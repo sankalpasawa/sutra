@@ -6,13 +6,13 @@ beside this file).
 
 For every real run that started, passed or failed, code writes `<run>/run_output/<receipt id>.json` (schema run-output/1):
 
-    receipt, workflow, command, folder      which run, and where it wrote
+    receipt, workflow, command, folder      which run, and where it wrote (folder_shown: the same, the home folder written ~)
     started_at, ended_at, exit, timed_out   exit is None when it was stopped at the time limit
     stdout, stderr                          {tail, lines_total, truncated}: the last lines of each, redacted
     files                                   {created, changed, deleted}: relative paths, sizes, sha256 (a changed file before
                                             and after); files_truncated when the lists stop at max_files
     results                                 the files it wrote that the plan's expect.created names
-    main_result                             None, or {path, exists, size, sha256, text, copy, copied, redacted, note}
+    main_result                             None, or {path, exists, size, sha256, text, copy, copied, redacted, note, lines}
     expect_mismatch, status, summary        filled by finish(): "passed" | "partial" | "failed", and {text, by, at}
     limits                                  the limits it was written with
 
@@ -35,6 +35,7 @@ none), created, changed, deleted (relative paths, at most max_files over the thr
   load(run_dir, rid)              a record by its receipt id, or None
   chunk(run_dir, rid, offset, n)  one part of the copied result (text), or the whole of it (not text)
   whole(run_dir, rec)             the copied result's bytes, for a download
+  page(run_dir, rid)              the copied result as the app renders it in a frame: a document, a page or a drawing
   target(run_dir, rid, action)    the command that opens the result or shows it in its folder; Refused with plain words
 """
 import codecs
@@ -49,7 +50,7 @@ import sys
 import time
 
 __all__ = ["SCHEMA", "Refused", "config", "limits", "snapshot", "tree", "output_tail", "rewritten", "as_planned", "main_result", "receipt_id", "redactor",
-           "record", "finish", "code_summary", "summary_of", "audit_result_line", "preview", "load", "row_of", "chunk", "whole", "target", "text_of"]
+           "record", "finish", "code_summary", "summary_of", "audit_result_line", "preview", "load", "row_of", "chunk", "whole", "page", "target", "text_of"]
 
 SCHEMA = "run-output/1"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -175,6 +176,12 @@ def _inside(path, root):
     return path != root and os.path.commonpath([path, root]) == root
 
 
+def _home(path):
+    """A path as a person reads it: the home folder written ~."""
+    home, p = os.path.expanduser("~").rstrip(os.sep), str(path)
+    return "~" + p[len(home):] if home and (p == home or p.startswith(home + os.sep)) else p
+
+
 def _text_of(data):
     """The text of a file's bytes, or None when it is not text (a zero byte, or not UTF-8)."""
     if b"\0" in data:
@@ -214,6 +221,8 @@ def _copy_main(run_dir, rid, folder, rel, redact, cap):
         with open(dest, "w", encoding="utf-8", newline="") as f:
             f.write(clean)
     main.update(text=text is not None, copy=copy, copied=True)
+    if text is not None:
+        main["lines"] = text.count("\n") + (1 if text and not text.endswith("\n") else 0)      # for a table's row count
     return main
 
 
@@ -236,7 +245,7 @@ def record(run_dir, wid, rr, res, capture, before, after, started_at, ended_at, 
     if main is not None and not main["exists"]:
         main = None
     rec = {"schema": SCHEMA, "receipt": rid, "workflow": wid, "command": [redact(str(x)) for x in rr["command"]],
-           "folder": rr["folder"], "started_at": started_at, "ended_at": ended_at, "exit": res.get("exit"),
+           "folder": rr["folder"], "folder_shown": _home(rr["folder"]), "started_at": started_at, "ended_at": ended_at, "exit": res.get("exit"),
            "timed_out": res.get("exit") is None, "main_result": main, "results": hits, "files": files,
            "files_truncated": total > lim["max_files"],
            "stdout": output_tail(redact(str(capture.get("stdout") or "")), lim["stdout_lines"], lim["tail_bytes"]),
@@ -414,6 +423,22 @@ def whole(run_dir, rec):
         return None
     with open(p, "rb") as f:
         return f.read(limits()["copy_cap_bytes"] + 1), os.path.basename(p), bool(rec["main_result"].get("text"))
+
+
+PAGE_KINDS = {".md": "doc", ".markdown": "doc", ".html": "page", ".htm": "page", ".svg": "drawing"}
+
+
+def page(run_dir, rid):
+    """{"kind": "doc" | "page" | "drawing", "text", "name"} of the copied result of receipt `rid`, for a frame: Markdown for
+    the document reader, HTML to be shown as a page, an SVG to be shown as a picture. None when there is no copy, it is
+    not text, it is another kind of file, or it is larger than render_cap_bytes (the app then reads it as text, in parts)."""
+    rec = load(run_dir, rid)
+    p = _copy_path(run_dir, rec) if rec else None
+    kind = PAGE_KINDS.get(os.path.splitext(p)[1].lower()) if p else None
+    if kind is None or not rec["main_result"].get("text") or os.path.getsize(p) > limits()["render_cap_bytes"]:
+        return None
+    with open(p, encoding="utf-8", errors="replace") as f:
+        return {"kind": kind, "text": f.read(), "name": os.path.basename(rec["main_result"]["path"])}
 
 
 def row_of(run_dir, rid):

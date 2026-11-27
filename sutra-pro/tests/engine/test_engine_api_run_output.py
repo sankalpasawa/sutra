@@ -176,3 +176,60 @@ def test_a_command_that_fails_is_a_plain_refusal(api, monkeypatch):
     monkeypatch.setattr(run_output, "launch", fail)
     got = client.post("/api/run-output/open?dept=web", json={"id": row["id"], "run": ref.run_id}, headers={"X-Sutra-Token": svc.token})
     assert got.status_code == 409 and got.json() == {"ok": False, "error": "The computer could not open it."}
+
+
+# ---- the copied result as a page for a frame ----------------------------------------------------------------------------------
+def test_a_markdown_result_is_shown_in_the_document_reader(api):
+    svc, client, _, make = api
+    ref, _, row = make(*_one("notes.md", f"# Made-up notes\n\n## First part\n\nA line with {SECRET}.\n"))
+    svc.secrets = [SECRET]
+    got = client.get(f"/api/run-output/view?dept=web&run={ref.run_id}&id={row['id']}")
+    assert got.status_code == 200 and got.headers["content-type"].startswith("text/html")
+    assert "Made-up notes" in got.text and "On this page" in got.text and 'href="#first-part"' in got.text, "the reader of D455, with its contents list"
+    assert SECRET not in got.text and "[redacted]" in got.text
+    assert 'id="dl"' not in got.text, "no Download menu in the reader: the Result tab has its own"
+    assert got.headers["content-security-policy"].startswith("sandbox allow-scripts"), "the engine's usual frame policy"
+
+
+def test_an_html_result_is_shown_as_a_page_that_runs_no_script(api):
+    svc, client, _, make = api
+    ref, _, row = make(*_one("page.html", "<h1>Made-up page</h1><script>window.x = 1</script>\n"))
+    got = client.get(f"/api/run-output/view?dept=web&run={ref.run_id}&id={row['id']}")
+    assert got.status_code == 200 and "<h1>Made-up page</h1>" in got.text
+    csp = got.headers["content-security-policy"]
+    assert csp.startswith("sandbox;") and "allow-scripts" not in csp and "default-src 'none'" in csp and "script-src" not in csp
+    assert got.headers["x-content-type-options"] == "nosniff" and got.headers["cache-control"] == "no-store"
+
+
+def test_an_svg_result_is_shown_as_a_picture(api):
+    svc, client, _, make = api
+    ref, _, row = make(*_one("drawing.svg", "<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>\n"))
+    got = client.get(f"/api/run-output/view?dept=web&run={ref.run_id}&id={row['id']}")
+    assert got.status_code == 200 and "<img src='data:image/svg+xml;base64," in got.text and "<script>" not in got.text
+    assert "allow-scripts" not in got.headers["content-security-policy"]
+
+
+def test_the_view_refuses_other_kinds_large_files_and_unknown_ids(api, monkeypatch):
+    svc, client, _, make = api
+    ref, _, row = make(*_one("title.txt", "Made-up title\n"))
+    assert client.get(f"/api/run-output/view?dept=web&run={ref.run_id}&id={row['id']}").status_code == 404, "plain text is read in parts"
+    ref, _, row = make(*_one("big.md", "# Big\n" + "x" * 2000))
+    monkeypatch.setitem(runout.config()["limits"], "render_cap_bytes", 1000)
+    assert client.get(f"/api/run-output/view?dept=web&run={ref.run_id}&id={row['id']}").status_code == 404, "over the cap: text, in parts"
+    assert client.get(f"/api/run-output/result?dept=web&run={ref.run_id}&id={row['id']}").json()["text"].startswith("# Big")
+    assert client.get(f"/api/run-output/view?dept=web&run={ref.run_id}&id=rr-W-9-9").status_code == 404
+
+
+def test_the_record_says_the_folder_as_a_person_reads_it_and_counts_the_lines(api, monkeypatch, tmp_path):
+    svc, client, _, make = api
+    monkeypatch.setenv("HOME", str(tmp_path))
+    ref, folder, row = make(*_one("rows.csv", "a,b\n1,2\n3,4\n"))
+    rec = client.get(f"/api/run-output?dept=web&run={ref.run_id}&id={row['id']}").json()
+    assert rec["folder"] == str(folder) and rec["folder_shown"] == "~/" + folder.name and rec["main_result"]["lines"] == 3
+
+
+def test_open_takes_the_run_from_the_query_too(api):
+    svc, client, launched, make = api
+    ref, folder, row = make(*_one("notes.md", "# Notes\n"))
+    got = client.post(f"/api/run-output/folder?dept=web&run={ref.run_id}", json={"id": row["id"]}, headers={"X-Sutra-Token": svc.token})
+    assert got.json() == {"ok": True} and launched == [["open", "-R", os.path.join(os.path.realpath(folder), "notes.md")]]

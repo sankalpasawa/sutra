@@ -1,5 +1,5 @@
 {
-  "_note": "Data for the record code keeps of a real run (engine/runout.py; patch P49, D464). folder: where the records are, in the run folder. limits: stdout_lines and stderr_lines (the last lines kept of each), tail_bytes (the most bytes of either tail), max_files (the most files listed, over created, changed and deleted), copy_cap_bytes (the largest main result that is copied whole), audit_preview_bytes (the most of a text result Audit is shown), chunk_bytes (the most of a copied result one request returns). open_extensions: the kinds of file the Open file button may open with the computer's own program; anything else, a folder and a file that may be executed are refused (Show in folder is always allowed). No HTML or SVG: the computer's browser would run a script in such a file; the app shows HTML only in a sandboxed frame.",
+  "_note": "Data for the record code keeps of a real run (engine/runout.py; patch P49, D464). folder: where the records are, in the run folder. limits: stdout_lines and stderr_lines (the last lines kept of each), tail_bytes (the most bytes of either tail), max_files (the most files listed, over created, changed and deleted), copy_cap_bytes (the largest main result that is copied whole), audit_preview_bytes (the most of a text result Audit is shown), chunk_bytes (the most of a copied result one request returns), render_cap_bytes (the largest document, page or drawing the app renders in a frame; a larger one is read as text, in parts). open_extensions: the kinds of file the Open file button may open with the computer's own program; anything else, a folder and a file that may be executed are refused (Show in folder is always allowed). No HTML or SVG: the computer's browser would run a script in such a file; the app shows HTML only in a sandboxed frame.",
   "folder": "run_output",
   "limits": {
     "stdout_lines": 200,
@@ -8,7 +8,8 @@
     "max_files": 500,
     "copy_cap_bytes": 5242880,
     "audit_preview_bytes": 16384,
-    "chunk_bytes": 262144
+    "chunk_bytes": 262144,
+    "render_cap_bytes": 1048576
   },
   "open_extensions": [".md", ".txt", ".csv", ".tsv", ".json", ".log", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp"]
 }

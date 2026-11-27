@@ -8,8 +8,12 @@
                                                          text: its bytes, whole (it is at most 5 MB): a picture inline with its
                                                          own media type, anything else as a download
     GET  /api/run-output/result?...&download=1           the copied result as a download, whole
-    POST /api/run-output/open     {id, run?}             opens the result file with the computer's own program
-    POST /api/run-output/folder   {id, run?}             shows the result in its folder (the folder itself when there is no result)
+    GET  /api/run-output/view?dept=&run=&id=             the copied result as a page for a frame, at most `render_cap_bytes`: Markdown in
+                                                         the document reader (D455, the same reader as Files; no Download menu: the
+                                                         Result tab has its own), HTML as it is but under a policy that runs no
+                                                         script and loads nothing from outside, an SVG as a picture; 404 otherwise
+    POST /api/run-output/open     {id}  (?run= or run)   opens the result file with the computer's own program
+    POST /api/run-output/folder   {id}  (?run= or run)   shows the result in its folder (the folder itself when there is no result)
 
 `id` is a real-run receipt id (`rr-<workflow>-<n>`); an id of another shape is never looked up. The reads are like every
 engine GET: `?dept=` names the team, `?run=` a saved run of it, else the team's current run; no token; text is redacted by
@@ -25,17 +29,22 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import runout
+import base64
+import html
+
+from .. import doc_reader, runout
 from .commands import read_json_body
 from .ctx import build_ctx, first_values
+from ..views import Reply
 from .reply import SECURITY_HEADERS, json_reply, not_found, to_response
 
 __all__ = ["PATHS", "POSTS", "PICTURES", "launch", "add_routes"]
 
-PATHS = ("/api/run-output", "/api/run-output/result")          # not `ROUTES`: that name is the J2 rows the traceability script reads
+PATHS = ("/api/run-output", "/api/run-output/result", "/api/run-output/view")          # not `ROUTES`: that name is the J2 rows the traceability script reads
 POSTS = (("/api/run-output/open", "open"), ("/api/run-output/folder", "folder"))
 PICTURES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}      # shown inline; never SVG (it is text)
 LAUNCH_TIMEOUT_S = 15
+NO_SCRIPT_CSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"      # a page a script wrote: shown, never run
 
 
 def launch(argv) -> None:
@@ -83,13 +92,30 @@ def add_routes(router: APIRouter, services, dept_dep) -> None:
         rec = runout.load(folder, q.get("id"))
         return to_response(json_reply({**got, "name": os.path.basename(rec["main_result"]["path"])}), services.redact)
 
+    def view(request: Request, dept: str = Depends(dept_dep)) -> Response:
+        q = first_values(request)
+        got = runout.page(build_ctx(services, dept, q.get("run")).dir, q.get("id"))
+        if got is None:
+            raise not_found()
+        text = services.redact(got["text"])
+        if got["kind"] == "doc":      # the reader's own script needs to run: the engine's usual frame policy (to_response)
+            return to_response(Reply(200, doc_reader.reader_html(text, got["name"], None, name=""), "text/html"), services.redact)
+        if got["kind"] == "drawing":      # an <img> never runs an SVG's scripts
+            src = "data:image/svg+xml;base64," + base64.b64encode(text.encode("utf-8")).decode()
+            text = ("<!doctype html><meta charset='utf-8'><body style='margin:0;display:grid;place-items:center;min-height:100vh'>"
+                    f"<img src='{src}' alt='{html.escape(got['name'], quote=True)}' style='max-width:100%;height:auto'></body>")
+        return Response(content=text.encode("utf-8"), status_code=200,
+                        headers={**SECURITY_HEADERS, "Cache-Control": "no-store", "Content-Type": "text/html; charset=utf-8",
+                                 "Content-Security-Policy": NO_SCRIPT_CSP})
+
+    router.get("/api/run-output/view", response_class=Response)(view)
     router.get("/api/run-output", response_class=Response)(record)
     router.get("/api/run-output/result", response_class=Response)(result)
 
     for path, action in POSTS:
         def make(action=action):
-            def act(body: dict, dept: str) -> Response:
-                folder = build_ctx(services, dept, body.get("run") if isinstance(body.get("run"), str) else None).dir
+            def act(body: dict, dept: str, run) -> Response:
+                folder = build_ctx(services, dept, body.get("run") if isinstance(body.get("run"), str) else run).dir
                 try:
                     launch(runout.target(folder, body.get("id"), action))
                 except runout.Refused as e:
@@ -102,7 +128,7 @@ def add_routes(router: APIRouter, services, dept_dep) -> None:
                 body = await read_json_body(request)
                 if body is None:
                     return to_response(json_reply({"error": "bad json"}, 400), services.redact)
-                return await run_in_threadpool(act, body, dept)
+                return await run_in_threadpool(act, body, dept, first_values(request).get("run"))
             post.__name__ = "run_output_" + action
             return post
         router.post(path, dependencies=[Depends(services.require_token)], response_class=Response)(make())

@@ -80,7 +80,7 @@ def test_the_route_table_is_the_40_j2_rows_the_two_settings_routes_the_capabilit
                                                                                   ("PUT", "/api/engine/settings"),
                                                                                   ("GET", "/api/engine/capabilities"),
                                                                                   ("GET", "/api/calls"), ("GET", "/api/agent-live"),
-                                                                                  ("GET", "/api/run-output"), ("GET", "/api/run-output/result"),      # P49 (D464)
+                                                                                  ("GET", "/api/run-output"), ("GET", "/api/run-output/result"), ("GET", "/api/run-output/view"),      # P49 (D464)
                                                                                   ("POST", "/api/run-output/open"), ("POST", "/api/run-output/folder")}
     assert not [path for _, path in table if path.startswith("/d/")]
 
