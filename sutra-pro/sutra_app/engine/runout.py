@@ -32,6 +32,7 @@ none), created, changed, deleted (relative paths, at most max_files over the thr
   preview(run_dir, rec)           the first part of a copied text result, for Audit
   load(run_dir, rid)              a record by its receipt id, or None
   chunk(run_dir, rid, offset, n)  one part of the copied result (text), or the whole of it (not text)
+  whole(run_dir, rec)             the copied result's bytes, for a download
   target(run_dir, rid, action)    the command that opens the result or shows it in its folder; Refused with plain words
 """
 import codecs
@@ -46,7 +47,7 @@ import sys
 import time
 
 __all__ = ["SCHEMA", "Refused", "config", "limits", "snapshot", "tree", "output_tail", "main_result", "receipt_id", "redactor",
-           "record", "finish", "code_summary", "preview", "load", "row_of", "chunk", "target"]
+           "record", "finish", "code_summary", "preview", "load", "row_of", "chunk", "whole", "target", "text_of"]
 
 SCHEMA = "run-output/1"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -353,6 +354,15 @@ def chunk(run_dir, rid, offset=0, n=None):
         return {"text": text, "offset": min(max(0, offset), size), "next": nxt, "size": size, "eof": nxt >= size}
     with open(p, "rb") as f:
         return {"bytes": f.read(limits()["copy_cap_bytes"]), "name": os.path.basename(p), "size": os.path.getsize(p)}
+
+
+def whole(run_dir, rec):
+    """(bytes, file name, is text) of the copied result, for a download; None when there is no copy."""
+    p = _copy_path(run_dir, rec)
+    if p is None:
+        return None
+    with open(p, "rb") as f:
+        return f.read(limits()["copy_cap_bytes"] + 1), os.path.basename(p), bool(rec["main_result"].get("text"))
 
 
 def row_of(run_dir, rid):
