@@ -277,6 +277,8 @@ def test_show_in_folder_without_a_result_opens_the_folder(tmp_path):
 
 @pytest.mark.parametrize("name, mode, said", [("tool.command", 0o644, "kind of file"), ("run.sh", 0o644, "kind of file"),
                                              ("page.terminal", 0o644, "kind of file"), ("noext", 0o644, "kind of file"),
+                                             ("page.html", 0o644, "kind of file"), ("page.htm", 0o644, "kind of file"),
+                                             ("drawing.svg", 0o644, "kind of file"),
                                              ("notes.md", 0o755, "run as a program")])
 def test_open_refuses_what_is_not_on_the_list_or_may_be_executed(tmp_path, name, mode, said):
     run_dir, folder = _target(tmp_path, name, mode=mode)
@@ -319,6 +321,7 @@ def test_the_open_list_is_data_and_holds_no_launcher(tmp_path):
     exts = runout.config()["open_extensions"]
     assert ".md" in exts and ".txt" in exts and all(e.startswith(".") and e == e.lower() for e in exts)
     assert not {".command", ".app", ".sh", ".terminal", ".webloc", ".inetloc", ".py", ".scpt", ".workflow", ".pkg", ".dmg"} & set(exts)
+    assert not {".html", ".htm", ".svg", ".xhtml", ".js"} & set(exts), "nothing the browser would run a script from"
 
 
 # ---- a repeated run: the result was already there and is written again ------------------------------------------------------
