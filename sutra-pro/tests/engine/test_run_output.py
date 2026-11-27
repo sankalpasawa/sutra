@@ -319,3 +319,41 @@ def test_the_open_list_is_data_and_holds_no_launcher(tmp_path):
     exts = runout.config()["open_extensions"]
     assert ".md" in exts and ".txt" in exts and all(e.startswith(".") and e == e.lower() for e in exts)
     assert not {".command", ".app", ".sh", ".terminal", ".webloc", ".inetloc", ".py", ".scpt", ".workflow", ".pkg", ".dmg"} & set(exts)
+
+
+# ---- a repeated run: the result was already there and is written again ------------------------------------------------------
+def test_a_repeated_run_that_rewrites_its_result_still_has_it_as_the_result(tmp_path):
+    expect = {"created": ["digest.md"], "changed": [], "deleted": []}
+    run_dir, _, first, rec1 = _run(tmp_path, lambda f: (f / "digest.md").write_text("# Made-up digest 1\n", encoding="utf-8"), expect=expect)
+    assert (first["result"], first["created"], first["changed"]) == ("digest.md", ["digest.md"], [])
+    _, _, second, rec2 = _run(tmp_path, lambda f: (f / "digest.md").write_text("# Made-up digest 2, longer\n", encoding="utf-8"), expect=expect)
+    assert (second["id"], second["result"], second["created"], second["changed"]) == ("rr-W-1-2", "digest.md", [], ["digest.md"])
+    assert rec2["results"] == ["digest.md"] and rec2["main_result"]["copied"] is True
+    assert (run_dir / rec2["main_result"]["copy"]).read_text(encoding="utf-8") == "# Made-up digest 2, longer\n"
+    assert (run_dir / rec1["main_result"]["copy"]).read_text(encoding="utf-8") == "# Made-up digest 1\n", "the first run's copy stays"
+    assert "1 file changed" in runout.code_summary(rec2)[1]
+
+
+def test_expect_is_checked_with_a_rewritten_planned_file_counted_as_created():
+    expect = {"created": ["digest.md", "out/*.csv"], "changed": ["state.json"], "deleted": []}
+    first = {"created": ["digest.md", "out/a.csv"], "changed": ["state.json"], "deleted": []}
+    again = {"created": [], "changed": ["digest.md", "out/a.csv", "state.json"], "deleted": []}
+    assert runout.as_planned(expect, first) == first
+    assert runout.as_planned(expect, again) == first, "the second run reads as the first did"
+    assert again == {"created": [], "changed": ["digest.md", "out/a.csv", "state.json"], "deleted": []}, "the real lists are not touched"
+    assert runout.rewritten(expect, ["digest.md", "state.json", "other.txt"]) == ["digest.md"]
+    assert runout.as_planned({}, again) == again and runout.as_planned(None, again) == again
+
+
+def test_a_changed_file_the_plan_does_not_name_as_created_is_never_the_result(tmp_path):
+    _, _, keys, rec = _run(tmp_path, lambda f: (f / "keep.txt").write_text("new", encoding="utf-8"), pre={"keep.txt": b"old"},
+                           expect={"created": [], "changed": ["keep.txt"], "deleted": []})
+    assert keys["result"] == "" and rec["results"] == []
+
+
+def test_one_created_and_one_rewritten_planned_file_are_both_listed_and_none_is_picked(tmp_path):
+    def write(f):
+        (f / "a.md").write_text("new a", encoding="utf-8")
+        (f / "b.md").write_text("b", encoding="utf-8")
+    _, _, keys, rec = _run(tmp_path, write, pre={"a.md": b"old a"}, expect={"created": ["*.md"], "changed": [], "deleted": []})
+    assert keys["result"] == "" and rec["results"] == ["a.md", "b.md"]

@@ -3221,7 +3221,8 @@ def sandbox_rerun(folder, runner, target, timeout):
             if res.get("ran"):      # P49 (D464): a run that started, passed or failed, leaves its record; one that did not, none
                 extra = self._run_output(wid, rr, res, capture, snap, after, started)
             if ran_ok:
-                mm = expect_mismatch(rr["expect"], diff) if rr.get("expect") else ""      # a real run registered before P35 has none
+                # P49 (D464): a file expect.created names that was there and was written again counts as created (a repeated run)
+                mm = expect_mismatch(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ""      # a real run registered before P35 has none
                 judged = ({t: (False, "not what it said it would do: " + mm) for t in mine} if mm
                           else self._judge_real_run(w, res, diff, mine) if mine else {})
             self._run_output_summary(extra, mm, judged)      # P49 (D464)

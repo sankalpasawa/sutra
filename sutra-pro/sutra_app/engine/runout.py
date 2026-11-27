@@ -11,13 +11,13 @@ For every real run that started, passed or failed, code writes `<run>/run_output
     stdout, stderr                          {tail, lines_total, truncated}: the last lines of each, redacted
     files                                   {created, changed, deleted}: relative paths, sizes, sha256 (a changed file before
                                             and after); files_truncated when the lists stop at max_files
-    results                                 the created files the plan's expect.created names
+    results                                 the files it wrote that the plan's expect.created names
     main_result                             None, or {path, exists, size, sha256, text, copy, copied, redacted, note}
     expect_mismatch, status, summary        filled by finish(): "passed" | "partial" | "failed", and {text, by, at}
     limits                                  the limits it was written with
 
-The main result is the one created file that the plan's `expect.created` names. Several such files are listed in
-`results` and none is picked; a run that failed (a non-zero exit or the time limit) has no main result. Only the main
+The main result is the one file the run wrote that the plan's `expect.created` names: created, or already there and
+written again (a repeated run). Several such files are listed in `results` and none is picked; a run that failed (a non-zero exit or the time limit) has no main result. Only the main
 result is copied, whole, to `<run>/run_output/<receipt id>/result/<name>`, when it is at most copy_cap_bytes: a text file
 is redacted before it is written (`redacted` says whether anything was replaced; `sha256` is always the original file's),
 any other file is copied as it is. A larger file is not copied, and `note` says so.
@@ -46,7 +46,7 @@ import stat
 import sys
 import time
 
-__all__ = ["SCHEMA", "Refused", "config", "limits", "snapshot", "tree", "output_tail", "main_result", "receipt_id", "redactor",
+__all__ = ["SCHEMA", "Refused", "config", "limits", "snapshot", "tree", "output_tail", "rewritten", "as_planned", "main_result", "receipt_id", "redactor",
            "record", "finish", "code_summary", "preview", "load", "row_of", "chunk", "whole", "target", "text_of"]
 
 SCHEMA = "run-output/1"
@@ -109,11 +109,30 @@ def output_tail(text, lines, max_bytes):
     return {"tail": cut, "lines_total": len(rows), "truncated": len(rows) > lines or cut != tail}
 
 
-def main_result(expect, created):
-    """(the main result or "", the candidates): the created files that the plan's expect.created names (paths or globs,
-    as P35 matches them). One candidate is the main result; none or several: "" (no guess)."""
-    globs = [g for g in (expect.get("created") if isinstance(expect, dict) else None) or [] if isinstance(g, str)]
-    hits = [p for p in created if any(fnmatch.fnmatchcase(p, g) for g in globs)]
+def _named(expect, key, path):
+    return any(isinstance(g, str) and fnmatch.fnmatchcase(path, g) for g in (expect.get(key) if isinstance(expect, dict) else None) or [])
+
+
+def rewritten(expect, changed):
+    """The changed files that the plan's expect.created names (and its expect.changed does not): files the run was planned
+    to write that were already there, as on every run of a program after its first."""
+    return [p for p in changed if _named(expect, "created", p) and not _named(expect, "changed", p)]
+
+
+def as_planned(expect, diff):
+    """A run's {created, changed, deleted} as P35's expect is checked against it: a file expect.created names that was
+    already there and was written again counts as created, so a repeated run still does what its plan said. The row and
+    the record keep the real lists."""
+    moved = set(rewritten(expect, diff.get("changed") or []))
+    return {**diff, "created": sorted(set(diff.get("created") or []) | moved),
+            "changed": [p for p in diff.get("changed") or [] if p not in moved]}
+
+
+def main_result(expect, created, changed=()):
+    """(the main result or "", the candidates): the files the run wrote that the plan's expect.created names (paths or
+    globs, as P35 matches them): created, or already there and written again. One candidate is the main result; none or
+    several: "" (no guess)."""
+    hits = sorted([p for p in created if _named(expect, "created", p)] + rewritten(expect, changed))
     return (hits[0] if len(hits) == 1 else ""), hits
 
 
@@ -207,7 +226,7 @@ def record(run_dir, wid, rr, res, capture, before, after, started_at, ended_at, 
                          if k in before and after[k] != before[k]],
              "deleted": [{"path": k, **before[k]} for k in sorted(before) if k not in after]}
     total, left = sum(len(v) for v in files.values()), lim["max_files"]
-    result, hits = main_result(rr.get("expect"), [x["path"] for x in files["created"]])
+    result, hits = main_result(rr.get("expect"), [x["path"] for x in files["created"]], [x["path"] for x in files["changed"]])
     for k in files:      # max_files over the three lists, in this order
         files[k], left = files[k][:left], max(0, left - len(files[k]))
     failed = res.get("exit") != 0
@@ -276,7 +295,7 @@ def code_summary(rec, mismatch="", unmet=()):
     if main:
         lines.append(f"Its result is {main['path']} ({main['size']:,} bytes)" + ("" if main.get("copied") else f"; {main.get('note')}") + ".")
     elif status != "failed" and len(hits) > 1:
-        lines.append(f"It created {len(hits)} files the plan named and none is marked as the result: {', '.join(hits[:5])}.")
+        lines.append(f"It wrote {len(hits)} files the plan named and none is marked as the result: {', '.join(hits[:5])}.")
     lines.append(("Before it failed: " if status == "failed" else "In its folder: ") + _counts(rec) + ".")
     return status, "\n".join(lines[:5])
 

@@ -5203,3 +5203,33 @@ def test_p49_a_run_stopped_at_the_time_limit_keeps_what_it_had_printed(j2ft, tmp
     capture = {}
     res = j2ft.real_run(str(out), {"command": [sys.executable, "slow.py"], "folder": str(folder)}, 1.5, capture)
     assert res["ran"] is True and res["exit"] is None and "made-up start" in capture["stdout"] and capture["stderr"] == ""
+
+
+def test_p49_a_run_that_rewrites_its_planned_file_matches_expect_and_has_it_as_the_result(p31, j2ft, monkeypatch):
+    """A repeated run: done.txt, which expect.created names, is already in the folder. The run writes it again: no mismatch,
+    Audit is asked, the row says changed (the truth) and done.txt is the result, as on the first run."""
+    go, real = p31
+    run = go(P49_LONG)
+    p31_audit(run)
+    (Path(real) / "done.txt").write_text("from an earlier run\n")
+    asked, real_call = [], run.call
+    monkeypatch.setattr(run, "call", lambda fn, *a, **k: asked.append(fn) or real_call(fn, *a, **k))
+    assert run._real_run_next({}) is True
+    row = p31_receipts(run)[-1]
+    assert (row["created"], row["changed"], row["result"]) == ([], ["done.txt"], "done.txt")
+    assert "audit" in asked and row["audit"]["3"]["verdict"] == "PASS", "expect was satisfied, so Audit read the run"
+    rec = p49_record(run, row)
+    assert rec["expect_mismatch"] == "" and rec["status"] == "passed" and rec["main_result"]["path"] == "done.txt"
+    assert (Path(run.dir) / rec["main_result"]["copy"]).read_text() == "first line\nsecond line\n"
+    assert not any("Not what it said it would do" in m["text"] for m in run.chat) and str(run.outcome).startswith("Done:")
+
+
+def test_p49_a_changed_file_the_plan_did_not_name_is_still_a_mismatch(p31, j2ft, monkeypatch):
+    go, real = p31
+    (Path(real) / "other.txt").write_text("before\n")
+    run = go("import os, sys\nopen(os.path.join(sys.argv[1], 'done.txt'), 'w').write('1')\n"
+             "open(os.path.join(sys.argv[1], 'other.txt'), 'w').write('after')\n")
+    p31_audit(run)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["audit"]["3"]["evidence"] == "not what it said it would do: changed: unexpected other.txt" and row["result"] == "done.txt"
