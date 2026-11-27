@@ -401,3 +401,8 @@ def target(run_dir, rid, action, platform=None):
     if os.path.splitext(path)[1].lower() not in config()["open_extensions"]:
         raise Refused("This kind of file is not opened from here. Use Show in folder.")
     return ["open", path]
+
+
+def text_of(stream):
+    """What a stopped command had printed, as text (subprocess hands bytes, or None, with a TimeoutExpired)."""
+    return stream.decode("utf-8", "replace") if isinstance(stream, bytes) else str(stream or "")

@@ -64,6 +64,7 @@ from . import j2_map
 from . import j2_realization
 from . import j2_rules
 from . import runenv as j2_runenv      # P42 (D447): Sutra's copy of J2's j2_runenv.py, the environment a built script runs in
+from . import runout as j2_runout      # P49 (D464): Sutra's own module, the record code keeps of a real run
 from . import j2_schema
 from . import j2_send
 from . import j2_studio
@@ -858,7 +859,7 @@ def real_run_env_problems(rr, source, run_dir):
     return out
 
 
-def real_run(out_dir, rr, timeout, runner=("python3", "{target}")):
+def real_run(out_dir, rr, timeout, runner=("python3", "{target}"), capture=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr)
     # ponytail: default = types.json's only runner, for direct callers; production passes the form's
     """Run a planned real run once, in the plan's folder (its working directory; P48, D463: the argument at the runner's
     {target} is the built file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
@@ -907,6 +908,8 @@ def real_run(out_dir, rr, timeout, runner=("python3", "{target}")):
         p = subprocess.run(argv, cwd=folder, capture_output=True, text=True, timeout=timeout,      # P48 (D463): the plan's folder
                            env=llm.run_env(None if wrap else extra))      # P41 (D446): a clean environment
         out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
+        if capture is not None:      # P49 (D464): all of it for the caller's record; the receipt keeps the ends, as before
+            capture.update(stdout=p.stdout or "", stderr=p.stderr or "")
         last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
         where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
         return {"ran": True, "exit": p.returncode, "output": out, "stdout": j2_runenv.tail(p.stdout),      # P42 (D447): the end
@@ -915,7 +918,9 @@ def real_run(out_dir, rr, timeout, runner=("python3", "{target}")):
                 "evidence": f"{shlex.join(rr['command'])} exited {p.returncode} {where} ({last[:160]})"}
     except OSError as e:      # P48 (D463): a folder it cannot start in (no permission) is not run, as a missing one
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {e.strerror or e} for {folder}"}
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as e:
+        if capture is not None:      # P49 (D464): what it had printed when it was stopped
+            capture.update(stdout=j2_runout.text_of(e.stdout), stderr=j2_runout.text_of(e.stderr))
         return {"ran": True, "exit": None, "sha256": shas, "seconds": round(time.time() - t0, 2),
                 "evidence": f"{shlex.join(rr['command'])} ran past {timeout:g}s {'in the sandbox' if cmd else 'without a sandbox'} "
                             "and was stopped"}
@@ -6173,15 +6178,20 @@ class J2Run:
         folder = os.path.realpath(rr["folder"])
         nums = {as_int(c) for c in rr.get("checks") or []}
         mine = [t for t in (self.goal or {}).get("done_when") or [] if self._no(t) in nums]
-        before = _tree(folder)
-        res = real_run(self._out_dir(), rr, builder_timeout(), self.out.get("test_runner") or ())      # P48 (D463): the form's runner
+        snap, capture, extra = j2_runout.snapshot(folder), {}, {"result": ""}      # P49 (D464): the folder read once, with sizes;
+        before, started = j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
+        res = real_run(self._out_dir(), rr, builder_timeout(), self.out.get("test_runner") or (), capture)      # P48 (D463): the form's runner
         try:      # review R1-3: once the command ran its row is always written, so a follow-up never runs it again
-            diff = _tree_diff(before, _tree(folder))
+            after = j2_runout.snapshot(folder)      # P49 (D464)
+            diff = _tree_diff(before, j2_runout.tree(after))
             ran_ok = bool(res.get("ran") and res.get("exit") == 0)
+            if res.get("ran"):      # P49 (D464): a run that started, passed or failed, leaves its record; one that did not, none
+                extra = self._run_output(wid, rr, res, capture, snap, after, started)
             if ran_ok:
                 mm = expect_mismatch(rr["expect"], diff) if rr.get("expect") else ""      # a real run registered before P35 has none
                 judged = ({t: (False, "not what it said it would do: " + mm) for t in mine} if mm
                           else self._judge_real_run(w, res, diff, mine) if mine else {})
+            self._run_output_summary(extra, mm, judged)      # P49 (D464)
         except BaseException as e:      # the items stay open: not judged
             judged = {t: (False, f"not judged: {type(e).__name__}: {str(e)[:200]}") for t in mine}
             raise
@@ -6190,6 +6200,7 @@ class J2Run:
                 f.write(json.dumps({"type": "real_run", "workflow": wid, **rr, **res,
                                     **({"audit": {self._no(t): {"verdict": "PASS" if v[0] else "NEEDS_REVISION", "evidence": v[1]}
                                                   for t, v in judged.items()}} if judged else {}),
+                                    **extra,      # P49 (D464): id, run_output, result, created, changed, deleted, files_truncated
                                     "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
         self._event("code", "real_run", f"{wid}: {res['evidence']}" + (f"; not what it said it would do: {mm}" if mm else ""))
         self.post("system", ("Ran for real: " if res.get("ran") else "") + res["evidence"] + "."
@@ -6212,6 +6223,27 @@ class J2Run:
                                       + (f"; {j[1]}" if j and mm else f"; Audit read its output: {j[1]}" if j else "")})
             last["after_real_run"] = [t for t in last.get("after_real_run") or [] if t not in items]
             self._save_audits()
+
+    def _run_output(self, wid, rr, res, capture, before, after, started):
+        """P49 (D464): the record of a real run that started (runout.record: run_output/<receipt id>.json, and the whole
+        copy of its main result when it has one), and what its row gains: id, run_output, result, created, changed,
+        deleted, files_truncated. A record that cannot be written never stops the row: the row then says result ""."""
+        try:
+            return j2_runout.record(self.dir, wid, rr, res, capture, before, after, started, time.strftime("%Y-%m-%dT%H:%M:%S"))
+        except Exception as e:
+            self._event("code", "run_output", f"{wid}: its record was not written ({type(e).__name__}: {str(e)[:200]})")
+            return {"result": ""}
+
+    def _run_output_summary(self, extra, mm, judged):
+        """P49 (D464): the record's status (passed, partial or failed: code's, from the exit code, the expect mismatch and
+        the items' verdicts) and its summary, written by code from the record alone."""
+        if not extra.get("run_output"):
+            return
+        try:
+            status, text = j2_runout.code_summary(j2_runout.load(self.dir, extra["id"]), mm, [v[1] for v in judged.values() if not v[0]])
+            j2_runout.finish(self.dir, extra["run_output"], status, text, "code", mm)
+        except Exception as e:
+            self._event("code", "run_output", f"{extra.get('id')}: its summary was not written ({type(e).__name__}: {str(e)[:200]})")
 
     def _real_run_back(self, w, detail):
         """P46 (D452), from P31's _dry_run_failed (D434): a real run that cannot start (its packages or an import are missing,
