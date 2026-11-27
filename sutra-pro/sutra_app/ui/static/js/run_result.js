@@ -51,6 +51,8 @@
     notCopied: "This file is larger than 5 MB, so it is not shown here. It is in your folder.",
     notText: "This kind of file has no preview here. Open it, or show it in its folder.",
     search: "Search the rows shown",
+    status: {passed: "Status: passed", partial: "Status: partial", failed: "Status: failed"},
+    cover: (k, total) => `Sorting and search cover the first ${Number(k).toLocaleString("en-US")} of ${Number(total).toLocaleString("en-US")} rows`,
     byAudit: "Summary written by Audit, who read the result.",
     byCode: "Summary written by code, from the run's record.",
     nothing: "It printed nothing.",
@@ -138,7 +140,8 @@
       + `<button type="button" data-rvsort="${i}">${esc(c)}${sort.col === i ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}</button></th>`;
     const tr = r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`;
     return `<div class="rvtools"><input type="search" class="rvq" data-rvq placeholder="${WORDS.search}" aria-label="${WORDS.search}">`
-      + `<span class="rvnote" data-rvcount>${n(total, "row")} in the file${rows.length < total ? `; the first ${n(rows.length, "row")} shown` : ""}</span></div>`
+      + `<span class="rvnote" data-rvcount>${n(total, "row")} in the file${rows.length < total ? `; the first ${n(rows.length, "row")} shown` : ""}</span>`
+      + (t.rows.length < total ? `<span class="rvnote rvcover">${WORDS.cover(t.rows.length, total)}</span>` : "") + "</div>"
       + `<div class="rvtable"><table><thead><tr>${t.head.map(th).join("")}</tr></thead><tbody>${rows.map(tr).join("")}</tbody></table></div>`;
   }
 
@@ -203,7 +206,7 @@
     const main = rec.main_result, failed = rec.status === "failed", hits = rec.results || [];
     const latest = !m.list || m.row === m.list[m.list.length - 1];
     const kick = failed ? WORDS.failed : main ? (rec.status === "partial" ? WORDS.partial : WORDS.yours) : hits.length > 1 ? WORDS.several : WORDS.none;
-    const reason = str((rec.summary || {}).text).split(/\r?\n/)[0] || (rec.timed_out ? "It was stopped at the time limit." : `It ended with exit code ${rec.exit}.`);
+    const reason = rec.timed_out ? "It was stopped at the time limit." : `It ended with exit code ${rec.exit}.`;      // code's own facts
     const title = failed ? reason : main ? base(main.path) : hits.length > 1 ? n(hits.length, "file") : "";
     const where = `In ${str(rec.folder_shown) || str(rec.folder)}`, at = when(rec.ended_at);
     const acts = `<div class="rvacts">${main ? `<button type="button" data-rvact="open">${WORDS.open}</button>` : ""}`
@@ -213,13 +216,14 @@
     const card = `<section class="rvcard${failed ? " rvfail" : ""}"><p class="rvkick">${esc(kick)}${latest ? "" : " (an earlier run)"}</p>`
       + (title ? `<h2>${esc(title)}</h2>` : "")
       + p(esc, [where, changeLine(rec), at].filter(Boolean).join(" · ")) + acts + "</section>";
-    const sum = rec.summary && str(rec.summary.text) && !failed
-      ? `<section class="rvsum2">${lines(esc, rec.summary.text)}<small>${rec.summary.by === "audit" ? WORDS.byAudit : WORDS.byCode}</small></section>` : "";
+    // the status is code's (the exit code, the plan's expect, the items' verdicts), on a line of its own; the summary stays as written
+    const said = rec.summary && str(rec.summary.text);
+    const sum = `<section class="rvsum2"><p class="rvstatus">${WORDS.status[rec.status] || ""}</p>`
+      + (said ? `${lines(esc, said)}<small>${rec.summary.by === "audit" ? WORDS.byAudit : WORDS.byCode}</small>` : "") + "</section>";
     let body = "";
     if (failed) {
       const err = str((rec.stderr || {}).tail), made = fileNames(rec, "created").concat(fileNames(rec, "changed"));
-      body = (rec.summary && str(rec.summary.text) ? `<section class="rvsum2">${lines(esc, rec.summary.text.split(/\r?\n/).slice(1).join("\n"))}</section>` : "")
-        + (err ? pre(esc, err, "rverr") : "")
+      body = (err ? pre(esc, err, "rverr") : "")
         + (made.length ? `<h3 class="rvh">${WORDS.created}</h3><ul class="rvfiles">${made.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : "");
     } else if (main) body = fileHTML(m, esc, table);
     else if (hits.length > 1) body = `<ul class="rvfiles">${hits.map(f => `<li>${esc(f)}</li>`).join("")}</ul>`;

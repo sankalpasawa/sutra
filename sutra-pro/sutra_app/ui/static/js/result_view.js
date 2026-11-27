@@ -44,6 +44,7 @@
     noFiles: "This run produced no files.",
     cantShow: "This file can't be shown here (it may be over 2 MB).",
     inFolder: "This result is in your folder; it shows here once the run's output is recorded.",
+    noFullView: "Could not open the full result view.",
     checking: "Checking the work",
     partDrawer: "The part, in the result.",
     finished: "Finished.",
@@ -203,7 +204,8 @@
   }
 
   // ---- the page glue (T2). Runs only on a team page: J2's page globals are read by bare name, typeof guarded.
-  const T = {adopted: false, last: null, files: new Map(), runs: [], gkey: ""};
+  const T = {adopted: false, last: null, files: new Map(), runs: [], gkey: "", rrFailed: false, rrWait: false, giveUp: null};
+  const RR_WAIT_MS = 5000;      // how long the Result tab waits for run_result.js before it shows the plain view
   const NEEDS = ["renderSimple", "sViews", "sLoad", "paint", "sTeamwork", "sSkTime", "sDecorate"];
   const TABS = [["result", "Result"], ["files", "Files"], ["team", "How it was made"]];
   const enc = encodeURIComponent;
@@ -288,7 +290,14 @@
     if (main.kind === "file") return one(main.row, false);
     if (main.kind === "real-run") {      // P49 (D464): what the real run left, shown by run_result.js (loaded by adopt; "Opening…" until it is)
       const RR = runResult(root);
-      return {pane: RR ? (RR.pane(root, G, s, rows, T.runs, table) || note(G, WORDS.inFolder)) : note(G, "Opening…")};
+      if (RR) return {pane: RR.pane(root, G, s, rows, T.runs, table) || note(G, WORDS.inFolder)};
+      if (!T.rrFailed) {      // wait for it, RR_WAIT_MS at most, counted from the first time the tab needs it
+        if (!T.rrWait && T.giveUp && typeof root.setTimeout === "function") { T.rrWait = true; root.setTimeout(T.giveUp, RR_WAIT_MS); }
+        return {pane: note(G, "Opening…")};
+      }
+      // run_result.js did not load (an error, or RR_WAIT_MS passed): one line, then the plain view: the result's name and the run's files
+      return {pane: note(G, WORDS.noFullView) + (main.result ? `<div class="rvhead"><b>${G.esc(main.result)}</b></div>` : "")
+        + (rows.length ? fileList(G, rows) : note(G, WORDS.noFiles))};
     }
     return {pane: main.kind === "list" ? fileList(G, rows) : note(G, WORDS.noFiles)};
   }
@@ -372,7 +381,10 @@
     }
     if (d.head && !root.RunResult && !d.querySelector('script[src$="/ui/js/run_result.js"]')) {      // the real-run result (P49, D464)
       const sc = d.createElement("script"); sc.src = "/ui/js/run_result.js";
-      sc.onload = () => { if (T.last) root.renderSimple(T.last); };
+      const again = () => { if (T.last) root.renderSimple(T.last); };
+      T.giveUp = () => { if (!root.RunResult && !T.rrFailed) { T.rrFailed = true; again(); } };      // it may still load later: it then takes over
+      sc.onload = again;
+      sc.onerror = T.giveUp;
       d.head.appendChild(sc);
     }
     const orig = root.sViews;

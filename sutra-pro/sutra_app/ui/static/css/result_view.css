@@ -42,6 +42,7 @@
 #sview .rvmsg{margin:10px 0 0;color:var(--s-bad)}
 #sview .rvsum2{margin:0 0 14px;padding:0 2px}
 #sview .rvsum2 p{margin:0 0 4px}
+#sview .rvsum2 .rvstatus{font-weight:600}
 #sview .rvsum2 small{display:block;margin-top:6px;color:var(--s-muted);font-size:12.5px}
 #sview .rvframe{display:block;width:100%;height:min(72vh,900px);border:1px solid var(--s-line);border-radius:8px;background:var(--s-surface)}
 #sview .rvpic{border:1px solid var(--s-line);border-radius:8px;background:var(--s-surface);padding:12px;text-align:center}

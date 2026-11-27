@@ -312,16 +312,13 @@ def code_summary(rec, mismatch="", unmet=()):
 
 
 def summary_of(rec, said, mismatch="", unmet=()):
-    """(status, text, by) of a real run's summary. status is code's (code_summary). said: what Audit wrote in the call it
-    makes after a real run, or nothing. Audit's words are kept (at most 5 lines), by "audit"; when the run is partial or
-    failed and they do not say so, code's own first line, which does, is put before them. Without Audit's words: code's
-    summary, by "code"."""
+    """(status, text, by) of a real run's summary. status is code's (code_summary) and is stored beside the summary, never
+    inside it: the app shows it as a line of its own. said: what Audit wrote in the call it makes after a real run, or
+    nothing. Audit's words are kept as written (at most 5 lines), by "audit". Without them: code's summary, by "code"."""
     status, text = code_summary(rec, mismatch, unmet)
     lines = [x.strip() for x in str(said or "").splitlines() if x.strip()] if isinstance(said, str) else []
     if not lines:
         return status, text, "code"
-    if status != "passed" and not re.search(r"\b(?:partial|partly|failed|fails?|failure)\b", " ".join(lines), re.I):
-        lines.insert(0, text.splitlines()[0])
     return status, "\n".join(x[:400] for x in lines[:5]), "audit"
 
 

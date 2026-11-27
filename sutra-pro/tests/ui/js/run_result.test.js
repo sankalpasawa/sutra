@@ -78,7 +78,7 @@ test("a passed run with a Markdown result: the card, the summary, the document r
   assert.match(html, /<p class="rvnote">In ~\/made-up\/work · 1 file created, nothing else changed · 2 Jan 2026, 03:04<\/p>/);
   assert.match(html, /<button type="button" data-rvact="open">Open file<\/button><button type="button" data-rvact="folder">Show in folder<\/button>/);
   assert.match(html, /<a class="rvbtn" href="\/api\/run-output\/result\?download=1&amp;id=rr-W-1-1&amp;run=r1&amp;dept=web" download="notes\.md">Download<\/a>/);
-  assert.match(html, /<section class="rvsum2"><p>A made-up summary\.<\/p><p>Second line\.<\/p><small>Summary written by Audit, who read the result\.<\/small>/);
+  assert.match(html, /<section class="rvsum2"><p class="rvstatus">Status: passed<\/p><p>A made-up summary\.<\/p><p>Second line\.<\/p><small>Summary written by Audit, who read the result\.<\/small>/);
   assert.match(html, /<iframe class="rvframe" title="notes\.md" sandbox="allow-scripts" src="\/api\/run-output\/view\?id=rr-W-1-1&amp;run=r1&amp;dept=web"><\/iframe>/);
   assert.match(html, /<details class="rvmore" data-key="rv-printed"><summary>/, "folded: no open attribute");
   assert.match(html, /<details class="rvmore" data-key="rv-made"><summary><b>How it was made<\/b><span>1 file built, checked by Audit, ran for 4 seconds<\/span>/);
@@ -127,7 +127,8 @@ test("a CSV is a table: the row count of the whole file, sort by a column, a sea
   const cut = text.slice(0, text.length - 5);      // the part ends inside a row
   const html = RR.html({...m, part: part(cut, {eof: false})}, esc, RV.table);
   assert.match(html, /<input type="search" class="rvq" data-rvq placeholder="Search the rows shown"/);
-  assert.match(html, /<span class="rvnote" data-rvcount>5,000 rows in the file; the first 500 rows shown<\/span>/);
+  assert.match(html, /<span class="rvnote" data-rvcount>5,000 rows in the file; the first 500 rows shown<\/span><span class="rvnote rvcover">Sorting and search cover the first 1,000 of 5,000 rows<\/span>/,
+    "1,000 rows are loaded: the table says what its sort and search cover");
   assert.equal((html.match(/<tr><td>/g) || []).length, 500, "500 rows drawn, not thousands");
   assert.match(html, /<th aria-sort="none"><button type="button" data-rvsort="1">amount<\/button><\/th>/);
   assert.doesNotMatch(html, /made-up 1999,/, "the half row at the end of the part is left for the next part");
@@ -135,7 +136,10 @@ test("a CSV is a table: the row count of the whole file, sort by a column, a sea
   const sorted = RR.html({...m, part: part(text), sort: {col: 1, dir: "desc"}}, esc, RV.table);
   assert.match(sorted, /<th aria-sort="descending"><button type="button" data-rvsort="1">amount ↓<\/button>/);
   assert.match(sorted, /<tbody><tr><td>made-up 57<\/td><td>99<\/td><\/tr>/, "numbers sort as numbers, ties keep the file's order");
-  assert.match(sorted, /2,000 rows in the file; the first 500 rows shown/);
+  assert.match(sorted, /2,000 rows in the file; the first 500 rows shown<\/span><span class="rvnote rvcover">Sorting and search cover the first 1,000 of 2,000 rows<\/span>/);
+  const small = RR.html({...m, rec: rec({main_result: main("rows.csv", {lines: 4})}), part: part("a,b\n1,2\n3,4\n5,6\n")}, esc, RV.table);
+  assert.match(small, /3 rows in the file<\/span><\/div>/, "every row is loaded: nothing to say");
+  assert.doesNotMatch(small, /rvcover/);
 });
 
 test("sortRows: numbers as numbers, words as words, both directions, the file's order on a tie", () => {
@@ -176,23 +180,27 @@ test("a failed run: Ran, but it failed, the reason, the errors, what it created;
     files: {created: [{path: "half.txt"}], changed: [{path: "state.json"}], deleted: []},
     stderr: {tail: "Traceback (made-up)\nValueError: no such column", lines_total: 30, truncated: true},
     summary: {text: "The run failed: it ended with exit code 1.\nIts last error line: ValueError: no such column\nBefore it failed: 1 file created, 1 file changed.", by: "code"}}));
-  assert.match(html, /^<section class="rvcard rvfail"><p class="rvkick">Ran, but it failed<\/p><h2>The run failed: it ended with exit code 1\.<\/h2>/);
-  assert.match(html, /<section class="rvsum2"><p>Its last error line: ValueError: no such column<\/p><p>Before it failed: 1 file created, 1 file changed\.<\/p><\/section>/);
+  assert.match(html, /^<section class="rvcard rvfail"><p class="rvkick">Ran, but it failed<\/p><h2>It ended with exit code 1\.<\/h2>/);
+  assert.match(html, /<section class="rvsum2"><p class="rvstatus">Status: failed<\/p><p>The run failed: it ended with exit code 1\.<\/p><p>Its last error line: ValueError: no such column<\/p><p>Before it failed: 1 file created, 1 file changed\.<\/p><small>Summary written by code, from the run's record\.<\/small><\/section>/);
   assert.match(html, /<pre class="rvtext rverr">Traceback \(made-up\)\nValueError: no such column<\/pre>/);
   assert.match(html, /<h3 class="rvh">What it created before it failed<\/h3><ul class="rvfiles"><li>half\.txt<\/li><li>state\.json<\/li><\/ul>/);
   assert.match(html, /What the script printed<\/b><span>1 line, 30 lines of errors or warnings<\/span>/);
   assert.match(html, /The last lines of 30 lines\./);
   assert.match(html, /data-rvact="folder"/);
-  assert.doesNotMatch(html, /Your result|ready|data-rvact="open"|download=|Summary written/i);
+  assert.doesNotMatch(html, /Your result|ready|data-rvact="open"|download=|Status: passed/i);
   const stopped = pane(rec({exit: null, timed_out: true, status: "failed", main_result: null, summary: null, stderr: {tail: "", lines_total: 0}}));
   assert.match(stopped, /<h2>It was stopped at the time limit\.<\/h2>/);
+  assert.match(stopped, /<section class="rvsum2"><p class="rvstatus">Status: failed<\/p><\/section>/, "no summary: the status line alone");
 });
 
 test("a partial run keeps its result and says partial; several files and none picked are listed", () => {
   const partial = pane(rec({status: "partial", main_result: main("title.txt"), summary: {text: "The run finished, but the result is partial: made-up.", by: "code"}}),
     {part: part("x")});
   assert.match(partial, /<p class="rvkick">Your result, but it is partial<\/p><h2>title\.txt<\/h2>/);
-  assert.match(partial, /The run finished, but the result is partial: made-up\.<\/p><small>Summary written by code, from the run's record\.<\/small>/);
+  assert.match(partial, /<p class="rvstatus">Status: partial<\/p><p>The run finished, but the result is partial: made-up\.<\/p><small>Summary written by code, from the run's record\.<\/small>/);
+  const cheerful = pane(rec({status: "partial", main_result: main("title.txt"), summary: {text: "Everything looks fine.", by: "audit"}}), {part: part("x")});
+  assert.match(cheerful, /<p class="rvstatus">Status: partial<\/p><p>Everything looks fine\.<\/p><small>Summary written by Audit/,
+    "the status is code's, on its own line; Audit's words stay as written");
   const several = pane(rec({main_result: null, results: ["a.md", "b.json"], files: {created: [{path: "a.md"}, {path: "b.json"}], changed: [], deleted: []}}));
   assert.match(several, /<p class="rvkick">The run wrote these files<\/p><h2>2 files<\/h2>/);
   assert.match(several, /<ul class="rvfiles"><li>a\.md<\/li><li>b\.json<\/li><\/ul>/);

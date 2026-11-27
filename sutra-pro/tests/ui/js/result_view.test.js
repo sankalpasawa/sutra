@@ -706,7 +706,7 @@ test("P49 glue: a passed real run shows Your result, the summary, the file's tex
   assert.ok(q.log.fetch.includes("/api/run-output/result?id=rr-W-2-1&offset=0&limit=262144&run=r1"), "the text comes in parts");
   assert.match(html, /<p class="rvkick">Your result<\/p><h2>report\.txt<\/h2>/);
   assert.match(html, /In ~\/made-up\/work · 1 file created, nothing else changed · 2 Jan 2026, 03:04/);
-  assert.match(html, /Two made-up lines\.<\/p><p>Nothing needs attention\.<\/p><small>Summary written by Audit/);
+  assert.match(html, /<p class="rvstatus">Status: passed<\/p><p>Two made-up lines\.<\/p><p>Nothing needs attention\.<\/p><small>Summary written by Audit/);
   assert.match(html, /<pre class="rvtext">line one\nline two\n<\/pre>/);
   assert.match(html, /<details class="rvmore" data-key="rv-printed"><summary><b>What the script printed<\/b><span>1 line, no errors/);
   assert.match(html, /<details class="rvmore" data-key="rv-made"><summary><b>How it was made<\/b>/);
@@ -747,7 +747,8 @@ test("P49 glue: a failed real run says so, with its reason, its errors and what 
   q.render(scriptRun());
   await settle(q);
   const html = q.html("rvbody");
-  assert.match(html, /<section class="rvcard rvfail"><p class="rvkick">Ran, but it failed<\/p><h2>The run failed: it ended with exit code 1\.<\/h2>/);
+  assert.match(html, /<section class="rvcard rvfail"><p class="rvkick">Ran, but it failed<\/p><h2>It ended with exit code 1\.<\/h2>/);
+  assert.match(html, /<p class="rvstatus">Status: failed<\/p><p>The run failed: it ended with exit code 1\.<\/p>/);
   assert.match(html, /<pre class="rvtext rverr">Traceback\nValueError: made-up failure<\/pre>/);
   assert.match(html, /What it created before it failed<\/h3><ul class="rvfiles"><li>half\.txt<\/li>/);
   assert.doesNotMatch(html, /Your result|ready|data-rvact="open"|\/api\/run-output\/result/i);
@@ -779,4 +780,44 @@ test("P49 glue: a run with no real run is drawn as before, and run_result.js is 
   await tick();
   assert.ok(!q.log.fetch.some(u => u.startsWith("/api/run-output")));
   assert.doesNotMatch(q.html("rvbody"), /rvcard/);
+});
+
+test("P49 glue: when run_result.js does not load, the tab waits 5 seconds, then says so in one line and shows the plain view", async () => {
+  const q = page({groups: {groups: [{id: "documents", rows: [{id: "x", real_runs: RUNS.p45}]}]}});      // no rr: the script never arrives
+  q.SV.arts = {deliverables: [ARTS[1]]}; q.SV.akey = "k1"; q.SV.pick = "result";
+  q.render(scriptRun());
+  await tick();
+  q.render(scriptRun());
+  assert.match(q.html("rvbody"), /^<p class="rvnote">Opening…<\/p>$/);
+  const wait = q.log.timers.find(t => t.ms === 5000);
+  assert.ok(wait, "a 5 second wait is set when the tab first needs the script");
+  assert.equal(q.log.timers.filter(t => t.ms === 5000).length, 1, "set once, however often the page is drawn");
+  assert.equal(page().log.timers.length, 0, "a page that never shows a real run's result sets no timer");
+  wait.fn();
+  const html = q.html("rvbody");
+  assert.match(html, /^<p class="rvnote">Could not open the full result view\.<\/p><div class="rvhead"><b>report\.txt<\/b><\/div><ul class="rvfiles">/);
+  assert.match(html, /data-view="file:env_report\/report\.txt"/, "the run's files, as the Files list shows them");
+  assert.equal((html.match(/Could not open the full result view/g) || []).length, 1);
+  wait.fn();
+  assert.equal(q.html("rvbody"), html, "a second firing changes nothing");
+  // the script arrives late after all: it takes over
+  vm.runInContext(RRSRC, q.ctx, {filename: "run_result.js"});
+  q.render(scriptRun());
+  assert.doesNotMatch(q.html("rvbody"), /Could not open the full result view/);
+});
+
+test("P49 glue: a script that fails to load at once shows the plain view without waiting; one that loads in time never shows the note", async () => {
+  const q = page({groups: {groups: [{id: "documents", rows: [{id: "x", real_runs: RUNS.p45}]}]}});
+  q.SV.arts = {deliverables: []}; q.SV.akey = "k1"; q.SV.pick = "result";
+  q.render(scriptRun());
+  await tick();
+  const tag = q.ctx.document.head.children.find(c => String(c.src).endsWith("/ui/js/run_result.js"));
+  tag.onerror();
+  assert.match(q.html("rvbody"), /^<p class="rvnote">Could not open the full result view\.<\/p><div class="rvhead"><b>report\.txt<\/b><\/div><p class="rvnote">This run produced no files\.<\/p>$/);
+  const ok = rrPage(rrRecord(), {0: {text: "x\n", offset: 0, next: 2, size: 2, eof: true}});
+  ok.render(scriptRun());
+  await settle(ok);
+  ok.log.timers.filter(t => t.ms === 5000).forEach(t => t.fn());
+  ok.render(scriptRun());
+  assert.doesNotMatch(ok.html("rvbody"), /Could not open the full result view/);
 });

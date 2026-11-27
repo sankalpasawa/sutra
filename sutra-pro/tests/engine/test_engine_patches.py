@@ -5285,12 +5285,14 @@ def test_p49_audits_summary_is_stored_and_trimmed_to_five_lines(p31, monkeypatch
     assert "summary" not in row, "the summary is in the record, not in the receipt row"
 
 
-def test_p49_a_partial_run_whose_summary_does_not_say_so_gets_codes_line_first(p31, monkeypatch):
+def test_p49_the_status_is_codes_own_and_audits_summary_stays_as_written(p31, monkeypatch):
+    """Audit passes no item and still writes a cheerful summary: the record's status says partial (code's, from the verdict),
+    and the summary is Audit's words, unchanged. The app shows the status as a line of its own."""
     reply = lambda run: {"say": "x", "summary": "Everything looks fine.\nTwo files were sorted.",
                          "findings": [{"item": 3, "verdict": "NEEDS_REVISION", "evidence": "made-up: two files are not named"}]}
     _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
-    lines = rec["summary"]["text"].splitlines()
-    assert rec["status"] == "partial" and "partial" in lines[0] and lines[1:] == ["Everything looks fine.", "Two files were sorted."]
+    assert rec["status"] == "partial"
+    assert rec["summary"] == {"text": "Everything looks fine.\nTwo files were sorted.", "by": "audit", "at": rec["summary"]["at"]}
 
 
 def test_p49_a_summary_that_says_partial_itself_is_kept_as_it_is(p31, monkeypatch):
