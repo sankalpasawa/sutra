@@ -5108,7 +5108,7 @@ def test_p49_a_passed_real_run_leaves_its_record_its_copy_and_the_row_keys(p31, 
     main = rec["main_result"]
     assert main["path"] == "done.txt" and main["copied"] is True and main["size"] == 23
     assert (Path(run.dir) / main["copy"]).read_text() == "first line\nsecond line\n"
-    assert rec["summary"]["by"] == "code" and rec["summary"]["at"] and "exit code 0" in rec["summary"]["text"]
+    assert rec["summary"] == {"text": "mock: the result was read", "by": "audit", "at": rec["summary"]["at"]} and rec["summary"]["at"]
     assert not P49_FORBIDDEN & set(row) and not P49_FORBIDDEN & set(rec)
     assert str(run.outcome).startswith("Done:"), run.outcome
 
@@ -5233,3 +5233,104 @@ def test_p49_a_changed_file_the_plan_did_not_name_is_still_a_mismatch(p31, j2ft,
     run._real_run_next({})
     row = p31_receipts(run)[-1]
     assert row["audit"]["3"]["evidence"] == "not what it said it would do: changed: unexpected other.txt" and row["result"] == "done.txt"
+
+
+# ---- P49 (D464): Audit is shown the result file in the call it already makes, and writes the summary ------------------------
+P49_AUDIT_FMT = ('{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str (one line: what in the '
+                 'output, the folder changes or the result file shows it)}] (exactly one per item), "summary": str (3 to 5 short plain '
+                 'lines for the Requester on what the result says)}')
+P49_AUDIT_END = ("Judge each item only from this output, what the run did to the folder and the result file, against the brief: PASS "
+                 "only when they show the item done; say what shows it.\n"
+                 "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in it, the numbers "
+                 "that matter, what needs attention), from the result file and the output only. If the result is partial, cut short or "
+                 'not what the brief asked for, the summary says "partial" or "failed" in plain words. Do not copy long passages of the '
+                 "result.")
+
+
+def p49_audited(p31, monkeypatch, script, reply=None):
+    """p31's run with `script`, its real run done; (run, the Audit call's (format, task), the row, the record). reply: what
+    Audit answers (a function of the item numbers), else the mock's own."""
+    go, real = p31
+    run = go(script)
+    p31_audit(run)
+    seen, real_call = [], run.call
+
+    def call(fn, fmt, task, *a, **k):
+        seen.append((fn, fmt, task))
+        return reply(run) if reply and fn == "audit" else real_call(fn, fmt, task, *a, **k)
+    monkeypatch.setattr(run, "call", call)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    audit = [(fmt, task) for fn, fmt, task in seen if fn == "audit"]
+    return run, audit, row, p49_record(run, row)
+
+
+def test_p49_audit_is_shown_the_result_file_and_the_prompt_is_the_approved_text(p31, monkeypatch):
+    run, audit, row, rec = p49_audited(p31, monkeypatch, P49_LONG)
+    assert len(audit) == 1, "the one call that already happened; no second call"
+    fmt, task = audit[0]
+    assert fmt == P49_AUDIT_FMT and task.endswith(P49_AUDIT_END)
+    lines = task.splitlines()
+    at = lines.index("ITS RESULT FILE (by code): done.txt (23 bytes), all of it:")
+    assert lines[at - 1] == 'WHAT THE RUN DID TO THE FOLDER: {"created": ["done.txt"], "changed": [], "deleted": []}'
+    assert lines[at + 1:at + 4] == ["first line", "second line", ""] and lines[at + 4].startswith("ITS OUTPUT (the end, by code): ")
+    assert rec["summary"]["by"] == "audit" and rec["summary"]["text"] == "mock: the result was read" and rec["status"] == "passed"
+
+
+def test_p49_audits_summary_is_stored_and_trimmed_to_five_lines(p31, monkeypatch):
+    said = "\n".join(f"made-up line {i}" for i in range(1, 9)) + "\n\n"
+    reply = lambda run: {"say": "x", "summary": said, "findings": [{"item": 3, "verdict": "PASS", "evidence": "made-up evidence"}]}
+    _, _, row, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["summary"]["text"].splitlines() == [f"made-up line {i}" for i in range(1, 6)] and rec["summary"]["by"] == "audit"
+    assert "summary" not in row, "the summary is in the record, not in the receipt row"
+
+
+def test_p49_a_partial_run_whose_summary_does_not_say_so_gets_codes_line_first(p31, monkeypatch):
+    reply = lambda run: {"say": "x", "summary": "Everything looks fine.\nTwo files were sorted.",
+                         "findings": [{"item": 3, "verdict": "NEEDS_REVISION", "evidence": "made-up: two files are not named"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    lines = rec["summary"]["text"].splitlines()
+    assert rec["status"] == "partial" and "partial" in lines[0] and lines[1:] == ["Everything looks fine.", "Two files were sorted."]
+
+
+def test_p49_a_summary_that_says_partial_itself_is_kept_as_it_is(p31, monkeypatch):
+    reply = lambda run: {"say": "x", "summary": "The result is partial: two files are not named.",
+                         "findings": [{"item": 3, "verdict": "NEEDS_REVISION", "evidence": "made-up: two files are not named"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["status"] == "partial" and rec["summary"] == {"text": "The result is partial: two files are not named.", "by": "audit",
+                                                              "at": rec["summary"]["at"]}
+
+
+def test_p49_when_audit_writes_no_summary_code_writes_it(p31, monkeypatch):
+    reply = lambda run: {"say": "x", "findings": [{"item": 3, "verdict": "PASS", "evidence": "made-up evidence"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["summary"]["by"] == "code" and "exit code 0" in rec["summary"]["text"] and rec["status"] == "passed"
+
+
+def test_p49_a_failed_run_makes_no_audit_call_and_its_summary_is_codes(p31, monkeypatch):
+    run, audit, _, rec = p49_audited(p31, monkeypatch, P31_FAIL)
+    assert audit == [] and rec["summary"]["by"] == "code" and "failed" in rec["summary"]["text"]
+    assert getattr(run, "_real_run_said", None) is None
+
+
+def test_p49_what_audit_is_shown_of_the_result(j2ft, tmp_path):
+    ro = j2ft.j2_runout
+    assert ro.audit_result_line(str(tmp_path), None) == "none (the plan names no single created file as the result)"
+    assert ro.audit_result_line(str(tmp_path), {"result": ""}) == "none (the plan names no single created file as the result)"
+
+    def one(name, data, secret=None):
+        run_dir, folder = tmp_path / ("run-" + name), tmp_path / ("work-" + name)
+        run_dir.mkdir()
+        folder.mkdir()
+        before = ro.snapshot(str(folder))
+        (folder / name).write_bytes(data)
+        keys = ro.record(str(run_dir), "W-1", {"command": ["python3", "x.py"], "folder": str(folder),
+                                              "expect": {"created": [name], "changed": [], "deleted": []}},
+                         {"ran": True, "exit": 0}, {}, before, ro.snapshot(str(folder)), "t0", "t1",
+                         redact=lambda t: t.replace(secret, "[redacted]") if secret else t)
+        return ro.audit_result_line(str(run_dir), keys)
+    assert one("a.md", b"# Made-up\n") == "a.md (10 bytes), all of it:\n# Made-up\n"
+    big = one("big.txt", b"x" * 20000)
+    assert big == "big.txt (20,000 bytes), its first 16,384 bytes:\n" + "x" * 16384
+    assert one("pic.png", b"\x89PNG\x00\x01") == "pic.png (6 bytes; not text, or larger than 5 MB: not shown)"
+    assert one("s.txt", b"key made-up-secret-789 end\n", "made-up-secret-789") == "s.txt (27 bytes), all of it:\nkey [redacted] end\n"

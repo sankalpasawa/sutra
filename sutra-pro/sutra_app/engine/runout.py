@@ -29,6 +29,8 @@ none), created, changed, deleted (relative paths, at most max_files over the thr
   record(...)                     writes the record and the copy; returns the row's keys
   finish(run_dir, path, ...)      writes status, expect_mismatch and summary into a record
   code_summary(rec, ...)          the summary code writes when Audit was not called
+  summary_of(rec, said, ...)      the summary that is stored: Audit's when it wrote one, else code's
+  audit_result_line(run_dir, x)   what Audit is shown of the main result
   preview(run_dir, rec)           the first part of a copied text result, for Audit
   load(run_dir, rid)              a record by its receipt id, or None
   chunk(run_dir, rid, offset, n)  one part of the copied result (text), or the whole of it (not text)
@@ -47,7 +49,7 @@ import sys
 import time
 
 __all__ = ["SCHEMA", "Refused", "config", "limits", "snapshot", "tree", "output_tail", "rewritten", "as_planned", "main_result", "receipt_id", "redactor",
-           "record", "finish", "code_summary", "preview", "load", "row_of", "chunk", "whole", "target", "text_of"]
+           "record", "finish", "code_summary", "summary_of", "audit_result_line", "preview", "load", "row_of", "chunk", "whole", "target", "text_of"]
 
 SCHEMA = "run-output/1"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -298,6 +300,36 @@ def code_summary(rec, mismatch="", unmet=()):
         lines.append(f"It wrote {len(hits)} files the plan named and none is marked as the result: {', '.join(hits[:5])}.")
     lines.append(("Before it failed: " if status == "failed" else "In its folder: ") + _counts(rec) + ".")
     return status, "\n".join(lines[:5])
+
+
+def summary_of(rec, said, mismatch="", unmet=()):
+    """(status, text, by) of a real run's summary. status is code's (code_summary). said: what Audit wrote in the call it
+    makes after a real run, or nothing. Audit's words are kept (at most 5 lines), by "audit"; when the run is partial or
+    failed and they do not say so, code's own first line, which does, is put before them. Without Audit's words: code's
+    summary, by "code"."""
+    status, text = code_summary(rec, mismatch, unmet)
+    lines = [x.strip() for x in str(said or "").splitlines() if x.strip()] if isinstance(said, str) else []
+    if not lines:
+        return status, text, "code"
+    if status != "passed" and not re.search(r"\b(?:partial|partly|failed|fails?|failure)\b", " ".join(lines), re.I):
+        lines.insert(0, text.splitlines()[0])
+    return status, "\n".join(x[:400] for x in lines[:5]), "audit"
+
+
+def audit_result_line(run_dir, extra):
+    """What Audit is shown of a real run's main result (the text after "ITS RESULT FILE (by code): "): the copied, redacted
+    text, all of it or its first audit_preview_bytes; or that there is none; or that it is not shown. extra: the row's
+    keys record() returned (its id names the record)."""
+    rec = load(run_dir, (extra or {}).get("id"))
+    main = (rec or {}).get("main_result")
+    if not main:
+        return "none (the plan names no single created file as the result)"
+    cap = limits()["audit_preview_bytes"]
+    got = preview(run_dir, rec, cap)
+    if got is None:
+        return f"{main['path']} ({main['size']:,} bytes; not text, or larger than 5 MB: not shown)"
+    return (f"{main['path']} ({main['size']:,} bytes), " + ("all of it:" if got["whole"] else f"its first {cap:,} bytes:")
+            + "\n" + got["text"])
 
 
 def finish(run_dir, path, status, text, by, mismatch=""):

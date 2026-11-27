@@ -6191,7 +6191,7 @@ class J2Run:
                 # P49 (D464): a file expect.created names that was there and was written again counts as created (a repeated run)
                 mm = expect_mismatch(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ""      # a real run registered before P35 has none
                 judged = ({t: (False, "not what it said it would do: " + mm) for t in mine} if mm
-                          else self._judge_real_run(w, res, diff, mine) if mine else {})
+                          else self._judge_real_run(w, res, diff, mine, extra) if mine else {})
             self._run_output_summary(extra, mm, judged)      # P49 (D464)
         except BaseException as e:      # the items stay open: not judged
             judged = {t: (False, f"not judged: {type(e).__name__}: {str(e)[:200]}") for t in mine}
@@ -6237,12 +6237,15 @@ class J2Run:
 
     def _run_output_summary(self, extra, mm, judged):
         """P49 (D464): the record's status (passed, partial or failed: code's, from the exit code, the expect mismatch and
-        the items' verdicts) and its summary, written by code from the record alone."""
+        the items' verdicts) and its summary: Audit's, when Audit was called for this run and wrote one (_judge_real_run),
+        else code's, from the record alone. A summary of a run that is partial or failed says so (runout.summary_of)."""
+        said, self._real_run_said = getattr(self, "_real_run_said", None), None
         if not extra.get("run_output"):
             return
         try:
-            status, text = j2_runout.code_summary(j2_runout.load(self.dir, extra["id"]), mm, [v[1] for v in judged.values() if not v[0]])
-            j2_runout.finish(self.dir, extra["run_output"], status, text, "code", mm)
+            status, text, by = j2_runout.summary_of(j2_runout.load(self.dir, extra["id"]), said, mm,
+                                                    [v[1] for v in judged.values() if not v[0]])
+            j2_runout.finish(self.dir, extra["run_output"], status, text, by, mm)
         except Exception as e:
             self._event("code", "run_output", f"{extra.get('id')}: its summary was not written ({type(e).__name__}: {str(e)[:200]})")
 
@@ -6264,23 +6267,31 @@ class J2Run:
                               "and keeps its real_run.")
         return True
 
-    def _judge_real_run(self, w, res, diff, items):
+    def _judge_real_run(self, w, res, diff, items, extra=None):
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
         the Requester's brief, for the items the run decides. {item text: (passed, evidence)}: PASS with evidence passes;
         anything else, or no finding, does not. Code reads only the verdict field, never the words. A plain call: budget
         and dollar accounting count it like any."""
-        rr = w["real_run"]
+        rr = w["real_run"]      # P49 (D464, the owner's yes of 2026-11-27): Audit is also shown the result file and writes the summary
         r = self.call("audit", '{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str '
-                               '(one line: what in the output shows it)}] (exactly one per item)}',
+                               '(one line: what in the output, the folder changes or the result file shows it)}] (exactly one per item), '
+                               '"summary": str (3 to 5 short plain lines for the Requester on what the result says)}',
                       f"REQUESTER'S BRIEF: {self.request}\n"
                       f"ITEMS THIS REAL RUN DECIDES: {json.dumps([{'item': self._no(t), 'criterion': t} for t in items], ensure_ascii=False)}\n"
                       f"COMMAND: {shlex.join(rr['command'])}\n"
                       f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
+                      f"ITS RESULT FILE (by code): {j2_runout.audit_result_line(self.dir, extra)}\n"      # P49 (D464)
                       f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
-                      "Judge each item only from this output against the brief: PASS only when the output shows the item "
-                      "done; say what shows it.",
+                      "Judge each item only from this output, what the run did to the folder and the result file, against the "
+                      "brief: PASS only when they show the item done; say what shows it.\n"
+                      "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in "
+                      "it, the numbers that matter, what needs attention), from the result file and the output only. If the "
+                      'result is partial, cut short or not what the brief asked for, the summary says "partial" or "failed" in '
+                      "plain words. Do not copy long passages of the result.",
                       lambda: json.dumps({"say": "Read the real run's output.", "findings": [
-                          {"item": self._no(t), "verdict": "PASS", "evidence": "mock: the output was read"} for t in items]}))
+                          {"item": self._no(t), "verdict": "PASS", "evidence": "mock: the output was read"} for t in items],
+                          "summary": "mock: the result was read"}))
+        self._real_run_said = r.get("summary") if isinstance(r, dict) else None      # P49 (D464): Audit's summary, for the record
         got = {as_int(f.get("item")): f for f in (r.get("findings") if isinstance(r, dict) else None) or [] if isinstance(f, dict)}
         out = {}
         for t in items:
