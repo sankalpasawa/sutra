@@ -318,8 +318,8 @@
       }
       if (!rec) return;
       if (t.dataset.rvmore) return void load(win, G, rec, t.dataset.rvmore, again);
-      const act = t.dataset.rvact === "open" ? "open" : "folder";
-      win.fetch(`/api/run-output/${act}?x=1${G.runQ()}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id: rec.receipt})})
+      const act = t.dataset.rvact === "open" ? "/api/run-output/open" : "/api/run-output/folder";      // both named in full: the route-table contract test reads them here
+      win.fetch(`${act}?x=1${G.runQ()}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id: rec.receipt})})
         .then(r => r.json().catch(() => ({}))).then(a => { R.msg = a && a.ok ? "" : str(a && a.error) || "The computer could not open it."; },
           () => { R.msg = "The app is not responding."; }).then(again);
     });
