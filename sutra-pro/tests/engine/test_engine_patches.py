@@ -5201,7 +5201,7 @@ def test_p49_a_run_stopped_at_the_time_limit_keeps_what_it_had_printed(j2ft, tmp
     folder.mkdir()
     (out / "slow.py").write_text("import sys, time\nprint('made-up start', flush=True)\ntime.sleep(30)\n")
     capture = {}
-    res = j2ft.real_run(str(out), {"command": [sys.executable, "slow.py"], "folder": str(folder)}, 1.5, capture)
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "slow.py"], "folder": str(folder)}, 1.5, capture=capture)
     assert res["ran"] is True and res["exit"] is None and "made-up start" in capture["stdout"] and capture["stderr"] == ""
 
 
