@@ -860,7 +860,7 @@ def real_run_env_problems(rr, source, run_dir):
 
 def real_run(out_dir, rr, timeout):
     """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D464: every argument
-    that names a built file is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
+    that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
     sandbox runtime (J2_SANDBOX_CMD): only the plan's hosts (P46); reads the built folder, the stated folder and its
     read-only folders; writes only the stated folder. Without it (the default) as a plain process; the receipt is the same
     either way (P46, D452: no approval, no dry run). {"ran", "exit", "output" (its end), "seconds", "sha256" of the built files it names,
@@ -883,9 +883,13 @@ def real_run(out_dir, rr, timeout):
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: its folder {folder} is not a folder"}
     if env:      # its python runs the command, and the sandbox may read it (P41's lines below take both from here)
         rr, reads = {**rr, "command": run_command(rr["command"], env)}, reads + list(env.get("reads") or [])
-    # P48 (D463, D464): what runs: each built file (shas' names) by its absolute path; sha256, evidence and the receipt keep
-    # rr["command"] as planned
-    argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in shas else x for x in rr["command"][1:]]
+    # P48 (D463, D464): what runs: each built file (shas' names) by its absolute path, but never an output the plan's expect
+    # creates or changes; sha256, evidence and the receipt keep rr["command"] as planned
+    # ponytail: expect's literal paths only; a glob ("*.json") would also leave a built input or the script unresolved
+    ex = rr.get("expect") or {}
+    outputs = {os.path.normpath(x) for k in ("created", "changed") for x in ex.get(k) or []}
+    argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in shas and os.path.normpath(x) not in outputs else x
+                                 for x in rr["command"][1:]]
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
     t0 = time.time()
     try:

@@ -4390,6 +4390,25 @@ def test_p48_an_option_before_the_script_still_runs_it(j2ft, p48):
     assert (plan / "out.txt").exists() and not (out / "out.txt").exists()
 
 
+@pytest.mark.parametrize("kind", ("created", "changed"))
+@pytest.mark.parametrize("name", ("digest.md", "./digest.md"))
+def test_p48_an_expected_output_is_the_plan_folders_even_when_the_build_left_one(j2ft, p48, kind, name):
+    """D464: an argument the plan's expect creates or changes stays relative; the build's own digest.md is not touched."""
+    out, plan = p48
+    (out / "digest.md").write_text("from the builder's test")
+    (out / "conf.json").write_text("conf")
+    if kind == "changed":
+        (plan / "digest.md").write_text("old")
+    (out / "w.py").write_text("import sys\nopen(sys.argv[2], 'w').write(open(sys.argv[3]).read())\n")
+    rr = {"command": [sys.executable, "-B", "w.py", "--out", name, "conf.json"], "folder": str(plan),
+          "expect": {"created": [], "changed": [], "deleted": [], kind: ["digest.md"]}}
+    res = j2ft.real_run(str(out), rr, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "digest.md").read_text() == "conf"
+    assert (out / "digest.md").read_text() == "from the builder's test"
+    assert set(res["sha256"]) == {"w.py", name, "conf.json"}, "sha256 is as before"
+
+
 # D464: {name} is a built file's name, resolved; everything else passes as written ({PLAN} is the plan's folder)
 P48_COMMANDS = {
     "script": ["python3", "{agent.py}"],
