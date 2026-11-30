@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P49" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P50" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -3421,6 +3421,14 @@ from . import runout as j2_runout      # P49 (D464): Sutra's own module, the rec
 
 def _deliverable_extras(d):
 '''),
+    # ---- P50 (D465): the tools builder is told a script reaches the internet through its environment's proxy settings
+    Edit("P50", "j2.py", "def _tree_diff(before, after):\n", '''# P50 (D465): the tools builder, after P46's sentence in the same rule (here, after P46's lines: no edit splits an earlier one)
+SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its environment and never turns proxies off: the "
+                    "real run reaches its hosts only through them.")
+
+
+def _tree_diff(before, after):
+'''),
 )
 
 OTHER_EDITS = (
@@ -3683,6 +3691,7 @@ PATCH_NOTES = {
     "P47": "(D462) the real run and the test rerun take the sandbox command from `llm.sandbox_cmd()`: the bundled srt, or J2_SANDBOX_CMD with a warning",
     "P48": "(D463, prompt-changing per D249: one sentence in artifacts/real_run.md, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) a real run starts its command in the plan's folder (cwd); the argument at the position of \"{target}\" in the form's runner (passed by _real_run_once) becomes its absolute path in the built folder when it is relative and a file there; sha256, evidence and the receipt keep the planned command; a folder missing at run time is not run. Its j2.py lines are amendments of P41, P42 and P46 (vendor_j2.py lets no edit split an earlier one); `artifacts/real_run.md` says the command runs with \"folder\" as its working directory",
     "P49": "(D464; prompt-changing per D249 in one place, which no golden scenario reaches: P33's Audit call after a real run is also shown the main result's copied, redacted text, all of it or its first 16,384 bytes, and its reply gains `summary`, 3 to 5 plain lines that are stored in the record with `by: audit`; code writes the summary when Audit was not called or wrote none; the record's `status` (passed, partial or failed) is always code's and is stored beside the summary, never inside it) every real run that started, passed or failed, leaves a record of its own, written by Sutra's `engine/runout.py`: `run_output/<receipt id>.json` (schema `run-output/1`: command, folder, times, exit, the last lines of stdout and stderr with their line counts, the files created, changed and deleted with sizes and sha256, `files_truncated`, the limits, the main result, a status and a summary) and the whole copy of the main result, redacted when it is text, up to 5 MB (`run_output/<receipt id>/result/<name>`). The main result is the one created file the plan's `expect.created` names; several are listed and none is picked; a failed run has none. `real_run` hands all it printed to the caller's `capture`; `_real_run_once` reads the folder once before and once after (`runout.snapshot`, the same `{path: sha256}` for P35's diff) and the row gains `id`, `run_output`, `result`, `created`, `changed`, `deleted`, `files_truncated` (`output` stays the last 1,500 characters); a file `expect.created` names that was already there and is written again is the result too, and counts as created for P35's `expect` check (`runout.as_planned`), so a repeated run passes; a run that could not start has an empty `result` and no record; the views' `real_runs` rows carry the keys (`j2_artifacts.RUN_OUTPUT_KEYS`). None of the keys D452 removed comes back",
+    "P50": "(D465, prompt-changing per D249: one sentence added to `SCRIPT_NET_RULE`, which the tools builder gets only with builder tools on and a form with a test_runner, which no golden scenario has) a script that reaches the internet uses the proxy settings in its environment and never turns proxies off: under the sandbox a real run reaches its hosts only through them. Its j2.py lines add to the rule after P46's lines (vendor_j2.py lets no edit split an earlier one)",
 }
 
 

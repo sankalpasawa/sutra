@@ -4953,6 +4953,15 @@ def p46_builder_prompt(j2ft, tmp_path, runner, body="print('made-up')\n", real_f
     return prompts[0]
 
 
+def test_p50_the_builder_is_told_a_script_reaches_the_internet_through_its_proxy_settings(j2ft):
+    """P50 (D465): under the sandbox a real run reaches its hosts only through the proxy in its environment, so the builder
+    is told never to turn proxies off; the sentence follows P46's, in the same rule."""
+    hint = j2ft.SCRIPT_NET_RULE
+    assert hint.endswith(" It reaches the internet through the proxy settings in its environment and never turns proxies off: "
+                         "the real run reaches its hosts only through them.")
+    assert hint.index("fake local server, never the internet.") < hint.index("through the proxy settings")
+
+
 def test_p46_rules_join_with_tools_and_runner(j2ft, tmp_path, monkeypatch):
     """FR-22: list every host, never set a proxy; nothing about offline, naming, asking, a card or approval."""
     rule = j2ft.REAL_RUN_NET_RULE
