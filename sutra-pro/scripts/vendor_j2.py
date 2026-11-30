@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P48" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P52" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -504,7 +504,7 @@ def saved_snapshot_dir(d, name, since=0):
 '''),
     # ---- P8: _ask_user
     Edit("P8", "j2.py", r'''        self.paused = {"kind": kind, "questions": questions, "to": to, "handoff": handoff or {}, "msg": m["id"]}
-''', r'''        self.paused = {"kind": kind, "questions": questions, "to": to, "handoff": handoff or {}, "msg": m["id"]}
+''', r'''        self.paused = {"kind": kind, "questions": questions, "to": to, "handoff": handoff or {}, "msg": m["id"], "about": about}
         self._hook("message_posted", m, questions=self.paused["questions"])      # P8: post() left this message to us
 '''),
     # ---- P4, P11 (and P8): the entry points
@@ -680,11 +680,17 @@ def saved_snapshot_dir(d, name, since=0):
                 + (f" (the validator rejected: {'; '.join(refused)})" if refused else "")
                 + ". Propose the workflow(s) that write them, naming each in \"sections\"; the other sections are "
                 "registered.")}} if missing else {"to": "coordination", "handoff": {"kind": "schedule"}})
+            if ask and not missing:      # P52 (D468); a plan gap goes first: the rejection is asked about when it comes back
+                self.repeat_rejected = []
+                return self._ask_settle(*ask)
             if self._repeat_stop(nxt):
                 return
             return self._handoff(nxt["to"], **nxt["handoff"])
         self._say("validator", f"Rejected: {'; '.join(refused) or 'the agreed set was empty'}. Adaptation reshapes or "
                                "parks it.", "adaptation", register=False)
+        if ask:      # P52 (D468)
+            self.repeat_rejected = []
+            return self._ask_settle(*ask)
         if self._repeat_stop():      # P22 (D246)
             return
         self._parked("the validator registered nothing")
@@ -763,7 +769,9 @@ def saved_snapshot_dir(d, name, since=0):
                              "what is built." if docs else ""), change=c["id"])
         # P22 (D246): a rejection the validator's last call also made is a repeated failure. Amended in D431: the same
         # code-set key (the rule and code-made ids, _reject), whatever any workflow is called; the words are for display
-        now = [(x["workflow"], x["reason"], json.dumps(x.get("key"))) for x in self.rejections[n0:]]
+        # P52 (D468): and the same line of work (what it covers, fixes or writes), never its name; work already left unbuilt is no repeat
+        now = [(x["workflow"], x["reason"], json.dumps([x.get("key"), self._row_line(self.repeat_rows.get(x["workflow"]) or {})]))
+               for x in self.rejections[n0:] if (x.get("key") or [None])[0] != "parked"]
         self.repeat_rejected = [x for x in now if x[2] in {k for *_, k in getattr(self, "last_rejected", None) or []}]
         self.last_rejected = now
         return registered, refused, defaults
@@ -796,15 +804,448 @@ def saved_snapshot_dir(d, name, since=0):
         """P22 (D246): the validator rejected a workflow for the same reason as at its last call, so another cycle would
         likely repeat it: the cycle stops and Identity asks the Requester (a safety limit). True when it stopped."""
         rep, self.repeat_rejected = getattr(self, "repeat_rejected", None) or [], []
+        # P52 (D468): asked once about this line of work; it is left unbuilt, never asked about again (a question about money is D246's)
+        asked = [x for x in rep if self._was_asked(x[2], self.repeat_rows.get(x[0]) or {}) and json.loads(x[2])[0][0] not in NOT_EDITABLE]
+        for n, *_ in asked:
+            self._park_row(n, self.repeat_rows.get(n) or {})
+        rep = [x for x in rep if x not in asked]
         if not rep:
             return False
         self.last_rejected = []
+        self.rejects_asked |= {k for *_, k in rep}
         said = "; ".join(f"{n} ({r})" for n, r, *_ in rep)
         self._event("validator", "repeat", said)
-        self._handoff("identity", kind="limit", reason=f"The same failure came back twice in a row: the validator rejected "
+        self._handoff("identity", kind="limit", repeat=True, reason=f"The same failure came back twice in a row: the validator rejected "
                                                        f"{said} again, so another cycle would likely repeat it.",
                       **({"resume": resume} if resume else {}))
         return True
+
+    # ---- P52 (D468): a repeated hold or rejection changes something: an exact field edit, one agent's decision, or one question
+    def _work_state(self):
+        """What a rejection was judged against: the Requester's decisions so far and every workflow's status."""
+        return [len(self.decisions), [[x["id"], x["status"]] for x in self.workflows]]
+
+    def _first_of(self, wid):
+        """The first workflow of the line of replacements wid ends (superseded_by), so a replacement is the same line of work."""
+        seen = set()
+        while wid not in seen:
+            seen.add(wid)
+            wid = next((x["id"] for x in self.workflows if x.get("superseded_by") == wid and x["id"] not in seen), wid)
+        return wid
+
+    def _note_edits(self, who, name, done, why):
+        """One visible line and one event per decided edit set: which field of which workflow, and why."""
+        fields = and_list(dict.fromkeys(x["field"] for x in done))
+        self._event(who, "field_edit", f"{name}: {fields}", edits=done, why=why)
+        self.post("system", f"{NAMES[who]} settled a repeated problem in {name} by editing {fields}" + (f": {why}" if why else "."))
+
+    def _decide_edit(self, name, row, fields, problem, proposed=(), asked=None):
+        """One agent, Identity, decides a repeated problem: (edits, why, question). `proposed` are the edits of the agent that found
+        it (Identity takes them as they are with use_proposed, so no agent edits alone); `asked` is the question the Requester
+        answered, with its answer. The question is there only when the charter leaves the choice to the Requester; its recommended
+        option is first and says so, and it says what it is about. The problem in plain words is kept for the Requester (plain)."""
+        ans = asked and f"YOU ASKED THE REQUESTER: {json.dumps(asked, ensure_ascii=False)}\nMake the edits their answer needs."
+        r = self.call("identity", '{"say": str, "use_proposed": bool (take the PROPOSED EDITS as they are), "edits": [{"field": str (a path '
+                      'into THE WORKFLOW, like "completion_check" or "atoms.0.constraints.1"), "value": the whole new value of that field, of '
+                      'the same type}], "why": str (why this value and not the other, one sentence), "plain": str (the problem for the '
+                      'Requester, one sentence in plain words: no field name, workflow id or file path)'
+                      + ("" if ans else ', "user_question": {"question": str, "options": [str] (2-4), "recommended": int (the option you '
+                         'recommend), ' + ABOUT_FMT + '}|null') + "}",
+                      f"THE SAME PROBLEM CAME BACK TWICE in {name}, so it is not sent back again: you decide it.\nTHE PROBLEM: {problem}\n"
+                      + (f"PROPOSED EDITS: {json.dumps(list(proposed), ensure_ascii=False)}\n" if proposed else "")
+                      + f"THE WORKFLOW: {json.dumps({k: row[k] for k in fields if row.get(k) is not None}, ensure_ascii=False, default=str)}\n"
+                      + (ans or "When two fields disagree, choose the value that stands from the charter and the Requester's answers, and "
+                         "edit every field that says otherwise. Never remove or loosen a check to make a problem go away, and never change "
+                         "what it costs. Ask the Requester (user_question, with edits []) only for a choice that is theirs: purpose, risk, "
+                         "access, someone's data or an outside commitment.")
+                      + f" You may edit only: {', '.join(fields)}.",
+                      lambda: json.dumps({"say": "", "edits": [], "why": "", "plain": "", "user_question": None}))
+        raw, q = r.get("user_question"), None
+        if str(r.get("plain") or "").strip():
+            self.plain[name] = str(r["plain"]).strip()
+        if not ans and isinstance(raw, dict) and (qs := clean_questions([raw])) and len(qs[0]["options"]) >= 2:
+            opts, k = qs[0]["options"][:4], as_int(raw.get("recommended"))
+            k = k if 1 <= k <= len(opts) else 1
+            q = {"question": qs[0]["question"], "options": [f"{opts[k - 1]} (recommended)"] + opts[:k - 1] + opts[k:],
+                 "about": raw.get("about") if raw.get("about") in ABOUT else "risk"}      # unsaid: it waits for the Requester
+        return list(proposed) if r.get("use_proposed") is True and proposed else r.get("edits"), str(r.get("why") or "").strip(), q
+
+    def _edit_held(self, w, edits):
+        """Make the edits of a held workflow; none of them when its work atoms would fail a check they passed before. The atoms are
+        kept as the validator's own fixes leave them, as at registration."""
+        new, done = edit_fields(w, edits, HOLD_FIELDS)
+        if any(field_parts(x["field"])[0] == "atoms" for x in done):
+            worse = set(self._atom_problems(new)) - set(self._atom_problems(copy.deepcopy(w)))
+            if worse:
+                self._event("validator", "refused", f"{w['id']}: edit refused ({'; '.join(sorted(worse))})")
+                return []
+        w.update(new)
+        return done
+
+    def _edit_rejected(self, name, row, edits, why):
+        """Make the edits of a rejected proposal, or None. The edited row is what _carry and the validator read from now on."""
+        new, done = edit_fields(row, edits, REJECT_FIELDS, add=True, types={*self.out["check_types"], *DOC_CHECK_TYPES, "file-exists"})
+        if not done:
+            return None
+        self._note_edits("identity", name, done, why)
+        self.proposed_atoms[name] = normalise_checks(new.get("atoms"))
+        for k in (new.get("id"), name):
+            if k:
+                self.proposed_fields[str(k)] = copy.deepcopy(new)
+        self.prop_sig[name] = work_sig(new)
+        return new
+
+    def _ask_settle(self, say, q, handoff):
+        """The one question a repeated problem may cost the Requester; the answer comes back to Identity (_identity_settle)."""
+        self.step = 4
+        if handoff.get("key"):
+            self.rejects_asked.add(handoff["key"])
+        self._ask_user(say, [q], "question", to="identity", handoff=handoff)
+
+    def _fix_rejected(self, counter=False):
+        """The validator's repeated rejections (repeat_rejected): (rows Identity edited, to be checked again now; the arguments of
+        _ask_settle when the choice is the Requester's). A rejection about money or scope, or one already asked about, is left."""
+        fixed, ask = [], None
+        for name, reason, k in getattr(self, "repeat_rejected", None) or []:
+            row, rule = self.repeat_rows.get(name), json.loads(k)[0][0]
+            if row is None or rule in NOT_EDITABLE or self._was_asked(k, row) or any(x.get("name") == name for x in fixed):
+                continue
+            edits, why, q = self._decide_edit(name, row, REJECT_FIELDS, f"the validator rejected it: {reason}")
+            if new := self._edit_rejected(name, row, edits, why):
+                fixed.append(new)
+            elif not ask:
+                ask = self._row_ask(name, row, k, reason, q, counter=counter)
+        return fixed, ask
+
+    def _row_line(self, w):
+        """The line of work a proposal is: what it covers, else fixes (numbers), never its name; one that does neither is known by what
+        it writes and its name (nearly every page workflow writes the same file)."""
+        return next(([k, sorted(map(str, w[k]))] for k in ("covers", "fixes") if isinstance(w.get(k), list) and w[k]),
+                    ["outputs", w.get("outputs"), w.get("name")])
+
+    def _row_ask(self, name, row, k, reason, q, **kw):
+        """_ask_settle's arguments for a rejected proposal, or None without a question. A real run's folder that nobody named is
+        always the Requester's choice, and code words it: the yes names the folder in full, so that answer is the permission."""
+        if json.loads(k)[0][0] == "real_run" and self.unnamed.get(name):
+            at = and_list(home_tilde(f) for f in self.unnamed[name])
+            kw["paths"] = list(self.unnamed[name])
+            denied = self._denied(row["real_run"])
+            self.denied_open = self.denied_open and not denied
+            no = and_list(dict.fromkeys(home_tilde(p) for _, f, p in denied if p != f))
+            q = {"question": f"The one real run of {self._called(name)} would use {at}, which you have not allowed"
+                 + (f" (you did not allow {no})" if no else "") + ". May it? (Pick an option: a typed answer does not allow it.)", "about": "access", "options": ["No, it must run without it (recommended)", f"Yes, it may use {at}"]}
+        return q and ("One choice is yours before this part can go on.", q, {"kind": "settle", "name": name, "row": row, "key": k,
+                                                                            "problem": reason, **kw})
+
+    def _was_asked(self, k, row):
+        """Whether the Requester was asked about this rejection already. One about a folder they did not allow (whatever the proposal
+        now is) counts as asked until they speak again: then it may be asked once more (_reopen, _row_ask)."""
+        return k in self.rejects_asked or json.loads(k)[0][0] == "real_run" and not self.denied_open and \
+            isinstance(row.get("real_run"), dict) and bool(self._denied(row["real_run"]))
+
+    def _denied(self, rr):
+        """What a real run would use that the Requester did not allow when asked (_row_ask): that folder, one inside it or one that
+        holds it, by file identity (a case variant is the same folder). Their words may name it ("never read it"), and naming allows
+        a folder everywhere else (D448). A secret file inside it is theirs to name, but not in the answer that refused. Kept on the
+        decisions, so a follow-up run reads it; the latest answer stands: picking the option that allows a folder allows it and what is
+        in it. [(field, path, the folder not allowed)]"""
+        at = lambda f: os.path.expanduser(f)
+        refusals = {squash(d.get("answer")) for d in self.decisions if d.get("denied")}
+        mine = [self.request] + [d["picked"] for d in self.decisions if d.get("picked")] + [m["text"] for m in self.chat if m["who"] == "user"]
+        said = [t for t in map(squash, mine) if t not in refusals]      # never the charter: it may copy the refusal
+        files = rr.get("secret_files") if isinstance(rr.get("secret_files"), dict) else {}
+        used = [("folder", rr.get("folder"))] + [("reads", x) for x in (rr.get("reads") if isinstance(rr.get("reads"), list) else [])] \
+            + [("secret_files", f) for f in files.values()
+               if isinstance(f, str) and not any(named_whole(g, said) for g in {at(f), home_tilde(at(f))})]
+        out = []
+        for what, f in used:
+            if not isinstance(f, str) or "\0" in f:
+                continue
+            no = None
+            for d in self.decisions:
+                no = next((p for p in d.get("denied") or [] if same_or_inside(at(f), at(p)) or same_or_inside(at(p), at(f))), no)
+                if any(same_or_inside(at(f), at(p)) for p in d.get("allowed") or []):
+                    no = None
+            if no is not None:
+                out.append((what, f, no))
+        return out
+
+    def _drop_identical(self, wfs):
+        """Work already held or refused, proposed again unchanged: (what goes on, the names left out, _ask_settle's arguments).
+        Held: the waiting workflow stays as it is, and Coordination's next hold of it is a repeat (that it names the held workflow
+        in replaces changes nothing). Refused, with nothing changed since, the rest of the proposal included when the rule that
+        refused it reads the rest (BATCH_RULES): Identity's edit goes on in its place, or it is left out."""
+        keep, same, ask = [], [], None
+        batch = self.prop_batch = sorted(work_sig(w) for w in wfs)
+        state = self._work_state()
+        for w in wfs:
+            name, sig = w.get("name") or "?", work_sig(w)
+            alone = work_sig({**w, "replaces": None})
+            reps = {str(x) for x in (w.get("replaces") if isinstance(w.get("replaces"), list) else [w.get("replaces")]) if x}
+            held = next((x for x in self.workflows if x["status"] == "held" and reps <= {x["id"]} and self.wf_sig.get(x["id"]) == alone), None)
+            self.prop_sig[name] = sig
+            ref = self.refused_sig.get(sig)
+            if not held and not (ref and ref["state"] == state and (ref["key"][0] not in BATCH_RULES or ref["batch"] == batch)):
+                keep.append(w)
+                continue
+            new = None
+            if not held and not self._was_asked(k := json.dumps([ref["key"], self._row_line(w)]), w):
+                edits, why, q = self._decide_edit(name, w, REJECT_FIELDS, f"the validator rejected it: {ref['reason']}")
+                new = self._edit_rejected(name, w, edits, why)
+                if not new and not ask:      # raw: Priority has not seen it, so after the answer it goes to Priority
+                    ask = self._row_ask(name, w, k, ref["reason"], q, raw=True)
+            elif not held:      # asked about already, and sent again as it was
+                self._park_row(name, w)
+            if new:
+                keep.append(new)
+                continue
+            same.append(name)
+            self._event("adaptation", "repeat", f"{name}: the same work again")
+            self.post("system", f"{name} is the same work as {held['id'] + ', which is on HOLD' if held else 'what the validator refused'}, "
+                                "with nothing changed, so it is not resubmitted.")
+        return keep, same, ask
+
+    def _hold_problems(self, held, waits):
+        """Coordination names each hold that is not waiting for other work, as fields: what is wrong, what it disagrees with, and
+        the exact edit that would settle it. Asked only when everything is held, so no scheduling prompt changes."""
+        ids = [i for i in held if not waits[i]]
+        if not ids:
+            return []
+        r = self.call("coordination", '{"problems": [{"id": str (the held workflow), "field": str (the path of the field that is wrong, '
+                      'like "completion_check"), "check": str (the path of the field it disagrees with), "edits": [{"field": str (a path), '
+                      '"value": the whole new value of that field, of the same type}], "why": str}]}',
+                      f"YOU HOLD {and_list(ids)}, and nothing they depend on is missing: {json.dumps({i: held[i] for i in ids}, ensure_ascii=False)}\n"
+                      "Say each problem as fields of that workflow (STATE.workflows), one entry per field that is wrong, and propose the "
+                      f"exact edit that settles it. Editable: {', '.join(HOLD_FIELDS[:2])}, envelope.stop_loss, atoms.N.(goal, constraints, "
+                      "how, expected_output, verification).", lambda: json.dumps({"problems": []}))
+        return [x for x in r.get("problems") or [] if isinstance(x, dict) and x.get("id") in ids
+                and has_field(self._wf(x["id"]), x.get("field"))]      # a path that names no field of it says nothing
+
+    def _settle_holds(self, held, waits, problems):
+        """The same line of work held again for the same field and the same check (or unchanged, or more than HOLD_MAX times): it
+        does not go back to Adaptation. Identity decides, with the edit Coordination proposes. When Identity edits nothing (or has
+        edited the line HOLD_EDITS times already), the Requester is asked, once for a line of work; held again after that, it is left
+        unbuilt (_park) and the rest goes on. A hold is never lifted here. True when something changed."""
+        changed, parked, ask = [], False, None
+        for i in [x for x in held if not waits[x]]:
+            w, mine = self._wf(i), [x for x in problems if x["id"] == i]
+            log = self.hold_log.setdefault(self._first_of(i), {"pairs": set(), "n": 0, "now": None, "decided": set(), "edits": 0, "q": None,
+                                                               "asked": False, "why": None, "answer": None})
+            pairs = {(field_key(x.get("field")), field_key(x.get("check"))) if field_key(x.get("check")) else (str(field_parts(x["field"])), "")
+                     for x in mine}
+            now = json.dumps([w.get(k) for k in HOLD_FIELDS], sort_keys=True, default=str)
+            log["n"] += 1
+            again = bool(pairs & log["pairs"]) or log["now"] == now or log["n"] > HOLD_MAX
+            log.update(pairs=pairs, now=now, why=held[i])
+            if not again:
+                continue
+            self._event("coordination", "repeat", f"{i}: held again ({and_list(sorted({f for f, _ in pairs})) or 'no field named'})")
+            if log["asked"]:
+                self._park(w, self._plain(i, HELD_PLAIN))
+                parked = True
+                continue
+            if log["edits"] < HOLD_EDITS and not (pairs or {("", "")}) <= log["decided"]:
+                log["decided"] |= pairs or {("", "")}
+                edits, why, log["q"] = self._decide_edit(i, w, HOLD_FIELDS, held[i], [e for x in mine for e in (
+                    x.get("edits") if isinstance(x.get("edits"), list) else [])])
+                if done := self._edit_held(w, edits):
+                    self._note_edits("identity", i, done, why)
+                    log.update(edits=log["edits"] + 1, why=None)
+                    changed.append(i)
+                    continue
+                self._event("identity", "undecided", f"{i}: {why or 'no edit'}")
+            if ask:      # one question at a time: it stays held, and is asked about after this answer
+                continue
+            log["asked"] = True
+            own = log["q"] is None      # code's own question: its first option leaves the work unbuilt
+            q = log["q"] or {"question": f"{self._called(w['name'])} cannot be built: {self._plain(i, HELD_PLAIN)}. Pick the option, or type what "
+                             "is right and the team goes on with that.", "about": "scope",
+                             "options": ["Leave this part unbuilt and finish the rest (recommended)"]}
+            ask = ("One choice is yours before this part can be built.", q, {"kind": "settle", "wid": i, "problem": held[i],
+                                                                           **({"park": 0} if own else {})})
+        if not changed and not parked and not ask:
+            return False
+        for i in changed:
+            self._wf(i)["status"] = "registered"
+        self.save("workflows.json", self.workflows)
+        if ask:
+            self._ask_settle(*ask)
+        else:
+            self._handoff("coordination", kind="schedule")
+        return True
+
+    def _identity_settle(self, h):
+        """The Requester answered a repeated problem's one question: Identity makes the edits the answer needs, and the work goes on:
+        a held workflow to Coordination, a rejected one back to the validator, or to Priority when Priority has not seen it. The
+        option of code's own question that leaves it unbuilt does that."""
+        self.step = 4
+        q, answer = (h.get("asked") or [{}])[0], h.get("answer")
+        bare = lambda t: str(t or "").strip().lower()      # an option is picked by its number alone or its full text; other words are words
+        i = option_picked(q, answer) if q.get("options") and ONLY_PICK.fullmatch(str(answer or "")) else \
+            next((n for n, o in enumerate(q.get("options") or []) if bare(o) == bare(answer)), None)
+        said = {"question": q.get("question"), "options": q.get("options"), "answer": q["options"][i] if i is not None else answer}
+        if w := self._wf(h.get("wid")):
+            if log := self.hold_log.get(self._first_of(w["id"])):
+                log["answer"] = said["answer"]
+            if i is not None and i == h.get("park"):
+                self._park(w, self._plain(w["id"], HELD_PLAIN))
+            else:
+                edits, why, _ = self._decide_edit(w["id"], w, HOLD_FIELDS, h.get("problem"), asked=said)
+                if done := self._edit_held(w, edits):
+                    self._note_edits("identity", w["id"], done, why)
+                if w["status"] == "held":      # Coordination looks again; held again for this, it is left unbuilt
+                    w["status"] = "registered"
+            self.save("workflows.json", self.workflows)
+        if not h.get("row"):
+            return self._handoff("coordination", kind="schedule")
+        name = h.get("name") or "?"
+        if h.get("paths") and self.decisions:      # only the option that allows a folder allows it: any other answer, whatever it names, does not
+            self.decisions[-1]["allowed" if i == 1 else "denied"] = h["paths"]
+            if i is None and not h.get("reasked"):      # typed: asked once more for a pick; typed again, it is a no
+                return self._ask_settle("I can only take one of the options here.", {**q, "about": "access"},
+                                        {**{x: v for x, v in h.items() if x not in ("answer", "asked")}, "reasked": True})
+        edits, why, _ = self._decide_edit(name, h["row"], REJECT_FIELDS, f"the validator rejected it: {h.get('problem')}", asked=said)
+        row = self._edit_rejected(name, h["row"], edits, why) or h["row"]      # unchanged: the answer itself may settle it
+        if h.get("raw"):
+            self.a_pos, self.bargain = [row], {"start": time.time(), "calls": self.calls}
+            return self._handoff("priority", kind="proposal", table=[row])
+        return self._agree([row], counter=bool(h.get("counter")))
+
+    # ---- P52 (D468): work nothing settled is left unbuilt, said in plain words, and never unreported at the end
+    # The record is the workflow's own row ("failed", failure ["parked", why]), so a follow-up run reads it too.
+    def _plain(self, name, fallback):
+        """The problem in plain words: Identity's own sentence, else code's; never an agent's reason, and never a home path."""
+        text = requester_words(self.plain.get(name) or "", self._fact_source()).strip().rstrip(".")
+        text = fallback if not text or AGENT_MARK.search(text) else text      # an internal id is no plain word
+        return text.replace(os.path.expanduser("~"), "~")
+
+    @staticmethod
+    def _called(name):
+        return str(name or "this part").replace("_", " ")
+
+    @staticmethod
+    def _is_parked(w):
+        return w.get("status") == "failed" and (w.get("failure") or [None])[0] == "parked"
+
+    def _park(self, w, why):
+        """Leave a waiting workflow unbuilt, and with it what waits for it (waits_for); everything else goes on. The Requester is
+        told now, and every ending lists it (_parked_lines)."""
+        if w.get("status") not in ("registered", "held"):
+            return
+        w["status"], w["failure"], w["last_check"], w["charged"] = "failed", ["parked", why], why[:2000], False
+        self._recalc_spent()
+        self._event("system", "parked", f"{w['id']}: {why}")
+        self.post("identity", f"@Requester {self._called(w['name'])} is not built: {why}. The rest goes on without it.", to_user=True, next="user")
+        keys = lambda x: {str(x[k]) for k in ("id", "name", "proposal_id") if x.get(k)}
+        mine = keys(w).difference(*[keys(x) for x in self.workflows if x["status"] in ("registered", "held", "running")])      # nobody else's name
+        for x in self.workflows:
+            if x["status"] in ("registered", "held") and mine & set(self._schedule_rows([x])[0]["waits_for"]):
+                self._park(x, f"it needs {self._called(w['name'])}, which is not built")
+
+    def _park_row(self, name, w):
+        """Leave a rejected proposal unbuilt: it gets a row of its own, never charged, so it is on the record (one row for a line of
+        work). What the proposal said may be what was wrong with it, so the row's work is code's own words; the proposal is in the chat."""
+        why = self._folder_plain(w.get("real_run")) or self._plain(name, REFUSED_PLAIN)
+        old = next((x for x in self.workflows if self._is_parked(x) and self.refused_rows.get(x["id"], [None])[0] == self._row_line(w)), None)
+        if old:      # the Requester is told again only when the reason is another one
+            self.refused_rows[old["id"]][1] = self._same_work(w)
+            if old["failure"][1] != why:
+                old["status"] = "registered"
+                self._park(old, why)
+                self.save("workflows.json", self.workflows)
+            return
+        at, crit, rr = self._item_at(), (self.goal or {}).get("done_when") or [], w.get("real_run")
+        nums = list(w.get("covers") or []) + list(rr["checks"] if isinstance(rr, dict) and isinstance(rr.get("checks"), list) else [])
+        mine = list(dict.fromkeys(at[as_int(n)] for n in nums if as_int(n) in at))
+        wid, words = self._next_wf_id(name), f"{self._called(name)[:200]}: proposed, not built"
+        row = {"id": wid, "proposal_id": str(w["id"])[:40] if w.get("id") else None, "name": str(name)[:120],
+               "covers": [self._no_at(i) for i in mine], "fixes": [], "covers_text": [crit[i - 1] for i in mine], "purpose": words, "cost": granted(w),
+               "estimate": 0, "envelope": {"money_limit": granted(w), **ENVELOPE_DEFAULTS}, "charged": False, "calls_used": 0, "retries_used": 0,
+               "outputs": ["not built"], "completion_check": words, "dependencies": [], "status": "registered", "cycle": self.cycle,
+               "kind": "build", "section": wid, "revises": None,
+               "atoms": [{"id": f"{wid}.a1", "goal": words, "context": ["the proposal"], "constraints": ["not built"],
+                          "how": {"kind": "AI", "agent": "Builder", "steps": words},
+                          "expected_output": [{"text": words, "kind": "file", "target": "not built"}],
+                          "verification": [{"text": words, "type": "file-exists", "target": "not built", "expect": True}]}]}
+        self.refused_rows[wid] = [self._row_line(w), self._same_work(w)]
+        add_workflow_agent(wid)
+        row["agent"] = NAMES[wid]
+        self.workflows.append(row)
+        self._park(row, why)
+        self.save("workflows.json", self.workflows)
+
+    def _folder_plain(self, rr):
+        """Why a real run that needs a folder the Requester did not allow is not built, and how to allow it, in code's words ("" else)."""
+        no = self._denied(rr) if isinstance(rr, dict) else []
+        needs, refused = (and_list(dict.fromkeys(home_tilde(os.path.expanduser(x[n])) for x in no)) for n in (1, 2))
+        return f"its one real run needs {needs}, and you did not allow {refused}: to allow it, send a message saying so and pick Yes on the " \
+            "folder question" if no else ""
+
+    @staticmethod
+    def _same_work(w):
+        """work_sig of a proposal as the validator sees it (its atoms' items covered, its real run's folders written out)."""
+        atoms = copy.deepcopy(w["atoms"]) if isinstance(w.get("atoms"), list) else None
+        return work_sig({**w, "replaces": None, "atoms": normalise_checks(atoms), "real_run": home_expanded(w.get("real_run"))})
+
+    def _left_items(self, w):
+        """The done-when items (texts) a workflow left unbuilt was for: what it covers and what its real run checks."""
+        at, crit = self._item_at(), (self.goal or {}).get("done_when") or []
+        nums = (w.get("real_run") or {}).get("checks") or []
+        return list(dict.fromkeys(list(w.get("covers_text") or []) + [crit[at[as_int(n)] - 1] for n in nums if as_int(n) in at]))
+
+    def _left_open(self, w):
+        """Whether the Requester still wants it: not when every item it was for has been left out since."""
+        items = self._left_items(w)
+        return w not in self.workflows or not items or bool(set(items) & set((self.goal or {}).get("done_when") or []))
+
+    def _parked_lines(self):
+        """One line per part of this run that is not built because nothing settled its problem: left unbuilt (until the workflow that
+        ends its line of work is done), or still on hold, or waiting for such a part. Every ending lists them."""
+        by, out = {w["id"]: w for w in self._all_wfs()}, []
+        waits = {r["id"]: r["waits_for"] for r in self._schedule_rows([w for w in self._all_wfs() if w["status"] == "registered"])}
+        for w in self._all_wfs():
+            end = w
+            for _ in by:      # at most one step per workflow, whatever a record says
+                end = by.get(end.get("superseded_by"), end) if end["status"] == "superseded" else end
+            named = end is not w and (end["status"] == "held" or waits.get(end["id"]) or self._is_parked(end))      # its own line says it
+            if (w.get("failure") or [None])[0] == "parked" and end["status"] != "done" and not named and self._left_open(w):
+                out.append(f"{self._called(w['name'])} is not built: {w['failure'][1]}")
+            if (w["status"] == "held" or waits.get(w["id"])) and self._left_open(w):
+                out.append(f"{self._called(w['name'])} is not built: " + ("it was on hold and the team did not settle why" if w["status"] == "held"
+                                                                          else "it waits for a part that is not built"))
+        return list(dict.fromkeys(out))
+
+    def _parked_items(self):
+        """{done-when item text: why} of this stage's work left unbuilt, for items no workflow of this run covers or will build."""
+        live = {t for x in self.workflows if x["status"] in ("registered", "held", "running", "done") for t in self._left_items(x)}
+        return {t: w["failure"][1] for w in self.workflows if self._is_parked(w) for t in self._left_items(w) if t not in live}
+
+    def _parked_by(self, w):
+        """The part left unbuilt that proposal w needs, or redoes, unless the Requester has taken it up again (_reopen). A held part is
+        redone by a proposal that names it or covers nothing beyond its items (those no done workflow covers); a rejected one only by
+        the same work again, since a corrected proposal is the validator's to judge."""
+        rep = w.get("replaces") if isinstance(w.get("replaces"), list) else [w.get("replaces")]
+        named = {str(x).upper() for x in rep + [w.get("revises")] if x}
+        crit, deps = (self.goal or {}).get("done_when") or [], {str(d) for d in w.get("dependencies") or []}
+        items = {crit[i - 1] for i in self._covers(w)}
+        keys = lambda x: {str(x[k]) for k in ("id", "name", "proposal_id") if x.get(k)}
+        deps -= set().union(*[keys(x) for x in self._all_wfs() if x["status"] in ("registered", "held", "running", "done")])
+        built = {t for x in self.workflows if x["status"] == "done" for t in x.get("covers_text") or []}
+        redoes = lambda x: self._same_work(w) == self.refused_rows[x["id"]][1] if x["id"] in self.refused_rows else \
+            x["id"] in named or items and items <= set(self._left_items(x)) and not items <= built
+        return next((x for x in self.workflows if self._is_parked(x) and x["id"] not in self.reopened and (redoes(x) or deps & keys(x))), None)
+
+    def _reopen(self):
+        """The Requester spoke about the work itself (a message of their own, or "keep going"): what was left unbuilt may be proposed."""
+        self.reopened |= {w["id"] for w in self.workflows if self._is_parked(w)}
+        self.rejects_asked = {k for k in self.rejects_asked if json.loads(k)[0][0] != "real_run"}
+        self.denied_open = True      # a folder may be asked about once more
+
+    def _parked_note(self):
+        """Adaptation's line while a part is left unbuilt and not taken up again ("" otherwise, so its prompt is unchanged)."""
+        lines = [f"{w['id']} {w['name']}: {w['failure'][1]}" for w in self.workflows if self._is_parked(w) and w["id"] not in self.reopened]
+        return "\nLEFT UNBUILT, waiting for the Requester (the validator refuses a workflow that redoes or needs one; propose only other " \
+            "work): " + "; ".join(lines) if lines else ""
 
     def _supersede(self, wf, replaces=None):
 '''),
@@ -1075,7 +1516,21 @@ def saved_snapshot_dir(d, name, since=0):
         registered, refused, defaults = self._register(wfs)
         self.cycle_registered = self.cycle_registered or bool(registered)
 ''', r'''        first = self.doc and not self.workflows       # a document stage's first plan
+        planning = bool(self.change and self.change["phase"] == "plan")      # the change plan has its own resend and judge
         registered, refused, defaults = self._register(wfs, counter)
+        fixed, ask = ([], None) if planning else self._fix_rejected(counter)      # P52 (D468): the same rejection twice: one agent's edit, checked again here
+        if fixed:
+            rep, last, names = self.repeat_rejected, self.last_rejected, {w.get("name") for w in fixed}
+            gone = {f"{n} ({r})" for n, r, *_ in rep if n in names}
+            more, again, filled = self._register(fixed, counter)
+            registered, refused, defaults = registered + more, [x for x in refused if x not in gone] + again, defaults + filled
+            for w in more:      # it is registered now: its items and sections are no longer "rejected by the validator"
+                for t in w.get("covers_text") or []:
+                    self.v_refused.pop(t, None)
+                for x in self._own_sections(w):
+                    self.v_refused_secs.pop(x, None)
+            self.repeat_rejected = [x for x in rep if x[0] not in names] + self.last_rejected
+            self.last_rejected = [x for x in last if x[0] not in names] + self.last_rejected
         self.cycle_registered = self.cycle_registered or bool(registered)
 '''),
     Edit('P24', "j2.py", r'''
@@ -1484,6 +1939,10 @@ def parse_usd(text):
 '''),
     Edit('P26', "j2.py", r'''        q["question"] = str(r.get("question") or "").strip() or q["question"]
 ''', r'''        q["question"] = str(r.get("question") or "").strip() or q["question"]
+        if h.get("repeat"):      # P52 (D468): the one question about a repeat carries a recommended answer, in place: choices keep their order
+            k = as_int(r.get("recommended"))
+            k = k if 1 <= k <= len(opts) else 1
+            opts[k - 1] += " (recommended)"
         if usd:      # P26 (D422): the dollar question is code's own words; P25 adds what was approved so far
             q["question"] = (f"This run has used {fmt_usd(self.usd_used)} of {fmt_usd(self.usd_limit)} (API price)."
                              + (f" Add {fmt_usd(add)}?" if "continue" in choices and add else f" {ask[0].upper() + ask[1:]}?"))
@@ -1526,11 +1985,13 @@ def parse_usd(text):
 ''', r'''        p = self.paused
         if not (self.auto and p) or p["kind"] in AUTO_ASK or len(self.auto_log) >= AUTO_CAP:
             return None
+        if set(p.get("about") or []) - {"detail"}:
+            return None      # P52 (D468): access, risk, money, scope, an outward action, someone's data, or unsaid: the Requester's
         if (p.get("handoff") or {}).get("usd"):
             return None      # P26 (D422): only the Requester answers the dollar question
 '''),
     Edit('P26', "j2.py", r'''"auto_waits": self.paused["kind"] in AUTO_ASK,''',
-         r'''"auto_waits": self.paused["kind"] in AUTO_ASK or bool(self.paused["handoff"].get("usd")),'''),
+         r'''"auto_waits": self.paused["kind"] in AUTO_ASK or bool(self.paused["handoff"].get("usd")) or bool(set(self.paused.get("about") or []) - {"detail"}),'''),
     Edit('P26', "j2.py", r'''                             f"Go with Priority's final answer ({dec.upper()}): {brief_list(wfs)}"]}
             c.update(user_question=q, escalated_to_user=True)
 ''', r'''                             f"Go with Priority's final answer ({dec.upper()}): {brief_list(wfs)}"]}
@@ -1664,10 +2125,15 @@ def parse_usd(text):
     Edit("P22", "j2.py", r'''                bad = real_run_problems(w["real_run"], self._fact_source(), self.out.get("test_runner"), self.dir)
                 if bad:
                     refused.append(self._reject(name, "; ".join(bad)))
-''', r'''                bad = real_run_problems(w["real_run"], self._fact_source(pieces=True),      # P43 (D448, review R1-1)
-                                        self.out.get("test_runner"), self.dir)
+''', r'''                at_fields = []      # P52 (D468): which of its folder fields, part of the key
+                bad = real_run_problems(w["real_run"], self._fact_source(pieces=True),      # P43 (D448, review R1-1)
+                                        self.out.get("test_runner"), self.dir, at_fields)
+                if isinstance(w["real_run"], dict) and (no := self._denied(w["real_run"])):
+                    bad = [f"real_run {what} {f}: the Requester did not allow {p}, so the run does without it" for what, f, p in no] + bad
+                    at_fields = [(what, f, True) for what, f, _ in no] + [x for x in at_fields if x[:2] not in [y[:2] for y in no]]
                 if bad:
-                    refused.append(self._reject(name, "; ".join(bad), ("real_run",)))      # key: P22 (D431)
+                    self.unnamed[name] = [f for _, f, unnamed in at_fields if unnamed]
+                    refused.append(self._reject(name, "; ".join(bad), ("real_run", *sorted({x[0] for x in at_fields}))))      # key: P22 (D431)
 '''),
     Edit("P22", "j2.py", r'''            if reason:
                 refused.append(self._reject(name, reason))
@@ -1746,6 +2212,8 @@ def build_failure(w):
         self.site_tag = kind + "-"
 ''', r'''        self.write_lock = self.atom = None
         self.last_failure, self.repeat_steps = None, []      # P28 (D431): a new stage's builds start fresh
+        self.hold_log, self.rejects_asked, self.repeat_rows, self.plain = {}, set(), {}, {}      # P52 (D468): and so does what repeated
+        self.prop_sig, self.wf_sig, self.refused_sig, self.unnamed, self.last_rejected = {}, {}, {}, {}, []
         self.site_tag = kind + "-"
 '''),
     Edit("P28", "j2.py", r'''            if got is None:      # code writes the failure report, so the unusable reply isn't route-checked
@@ -1793,6 +2261,7 @@ def build_failure(w):
 '''),
     Edit("P28", "j2.py", r'''        real, replan = None, self.real_replan
 ''', r'''        task += self._repeat_note()      # P28 (D431): only while a repeated step exists
+        task += self._parked_note()      # P52 (D468): only while a part is left unbuilt
         real, replan = None, self.real_replan
 '''),
     Edit("P28", "j2.py", r'''                      + self._priority_file_note(table))
@@ -2170,6 +2639,7 @@ def mock_item_check(out):
         if "item_checks" not in (self.goal or {}):
             return []
         states, out, by_run, tbc = self._item_states(), [], set(self._real_run_items()), self._tbc_blocked()
+        states = {**states, **{t: {"status": "not_built", "reason": why} for t, why in self._parked_items().items()}}      # P52 (D468)
         for t in (self.goal or {}).get("done_when") or []:
             if t in skip:
                 continue
@@ -2188,12 +2658,13 @@ def mock_item_check(out):
         """P30 (D433, beta fix): the done-when items whose latest done owner set them blocked (always with a reason:
         _store_item_status keeps blocked only with one). They never hold back the planned real run; the run then ends
         "Done with open items", naming each with its reason (_open_items). The builder's field, never a word of a reply."""
+        left = self._parked_items()      # P52 (D468): an item whose work is left unbuilt holds back nothing either
         if "item_checks" not in (self.goal or {}):
-            return []
+            return list(left)
         states, by_run = self._item_states(), set(self._real_run_items())     # review R3-1: a real-run item is decided
         tbc = self._tbc_blocked()                                             # by its receipt and Audit, never a builder
         return [t for t in self.goal.get("done_when") or []
-                if t in tbc or (t not in by_run and (states.get(t) or {}).get("status") == "blocked")]
+                if t in tbc or t in left or (t not in by_run and (states.get(t) or {}).get("status") == "blocked")]
 
     def _tbc_blocked(self):
         """P30 (D433, beta fix b): {item text: fact} for each done-when item the latest audit marks TO_BE_CONFIRMED because
@@ -2296,7 +2767,7 @@ def mock_item_check(out):
 ''', r'''        rest = workable({**self.audits[-1], "accepted": list(self.audits[-1].get("accepted") or []) + self._blocked_items()}) \
             + self._real_run_pending() if self.audits else []      # beta fix: a blocked item is no real-run failure
         open_rr = self._real_run_open()      # P46 (D452, FR-40): never "Done:" while a required real run has not passed
-        opened = self._stage_blocked() + (self._open_items() if self.audits else [])      # P30 (D433), R4-1: earlier stages too
+        opened = self._stage_blocked() + (self._open_items() if self.audits else []) + self._parked_lines()      # P30 (D433), R4-1: earlier stages too; P52 (D468)
         if open_rr or opened or (rest and self.real_runs_done):
             self.outcome = ("Done with open items: " + ("; ".join(open_rr) + "." if open_rr else "not every done-when item is built."
                                                         if opened else "not every done-when item passes.")
@@ -2309,7 +2780,7 @@ def mock_item_check(out):
         return f"Done with open items: shipped as is {why}. Still not workable: {'; '.join(fails)}."
 ''', r'''        fails = workable({**self.audits[-1], "accepted": list(self.audits[-1].get("accepted") or []) + self._blocked_items()}) \
             if self.audits else ["nothing has been checked"]      # beta fix (b): a blocked item is listed once, by _open_items
-        fails = self.open_docs + fails + self._real_run_open() + self._stage_blocked() + self._open_items()      # P30 (D433; D452)
+        fails = self.open_docs + fails + self._real_run_open() + self._stage_blocked() + self._open_items() + self._parked_lines()      # P30 (D433; D452); P52 (D468)
         if not fails:
             return self.out["done"]
         return f"Done with open items: shipped as is {why}. Still not workable: {'; '.join(fails).rstrip('.')}."      # beta fix d
@@ -2326,7 +2797,7 @@ def mock_item_check(out):
             # and no second audit (it looped to Adaptation and then the same-failure limit question: run 8b10)
             self.post("system", "Everything else is built and passes. What is left is blocked, so no fix round is started.")
             return self._goal_done({"to_requester": "Everything else is built and passes. Still open: "
-                                                    + "; ".join(self._open_items())})
+                                                    + "; ".join(self._open_items() or self._parked_lines())})
 '''),      # beta fix (D433): an item its builder set blocked, with a reason, does not hold back the real run
     # beta fix (D433): a follow-up to a charter with to-be-confirmed facts takes J2_FIXES' change-request intake, so Identity can
     # take the fact and drop the entry (by default it went straight to Adaptation and the entry stayed). The trigger is the entry.
@@ -2398,8 +2869,9 @@ def mock_item_check(out):
 ''', r'''        at, crit = self._item_at(), (self.goal or {}).get("done_when") or []
         ran = {n for w in self.workflows if w.get("real_run") and w["id"] in self.real_runs_done
                for n in w["real_run"].get("checks") or []} if pending else set()      # P31 (D434): any receipt decides it (a replacement)
+        left = self._parked_items()      # P52 (D468): a real run left unbuilt is not waited for
         return [crit[at[n] - 1] for w in self.workflows if w.get("real_run")
-                for n in w["real_run"].get("checks") or [] if n not in ran and n in at and at[n] <= len(crit)]
+                for n in w["real_run"].get("checks") or [] if n not in ran and n in at and at[n] <= len(crit) and crit[at[n] - 1] not in left]
 '''),
     # beta fix (D434): a real-run folder written ~/x is the folder it names: absolute, named in the brief as ~/x or written out
     Edit("P31", "j2.py", r'''def _repo_root():
@@ -2438,6 +2910,7 @@ def _repo_root():
 '''),
     Edit("P31", "j2.py", r'''    out, cmd, folder, reads = [], rr.get("command"), rr.get("folder"), rr.get("reads") or []
 ''', r'''    rr = home_expanded(rr)      # P31 (D434, beta fix): ~/x is the folder it names (absolute; named in the brief either way)
+    at_fields = [] if at_fields is None else at_fields      # P52 (D468): a problem names its own field, folder or reads
     out, cmd, folder, reads = [], rr.get("command"), rr.get("folder"), rr.get("reads") or []
 '''),
     Edit("P31", "j2.py", r'''        if not re.search(re.escape(squash(f).rstrip("/")) + r"/?(?=$|[\s,;:)'\"]|\.(?:\s|$))", source):
@@ -2528,7 +3001,7 @@ def expect_mismatch(expect, diff):
     return "; ".join(out)
 
 
-def real_run_problems(rr, source, runner, run_dir):
+def real_run_problems(rr, source, runner, run_dir, at_fields=None):
 '''),
     Edit("P35", "j2.py", r'''                checks = w["real_run"].get("checks") or []
 ''', r'''                if bad := real_run_expect_problems(w["real_run"]):      # P35 (D438): what it will create, change and delete
@@ -3069,7 +3542,8 @@ def sandbox_rerun(folder, runner, target, timeout):
     Edit("P46", "j2.py", r'''DECISION_PAUSES = ("limit", "conflict", "ruling_budget", "send_confirm", "real_run")''', r'''DECISION_PAUSES = ("limit", "conflict", "ruling_budget", "send_confirm")'''),
     Edit("P46", "j2.py", r'''                "send_confirm": self._identity_send_confirm,
                 "real_run": self._identity_real_run}.get(h.get("kind"), self._identity_question)(h)
-''', r'''                "send_confirm": self._identity_send_confirm}.get(h.get("kind"), self._identity_question)(h)
+''', r'''                "settle": self._identity_settle,      # P52 (D468)
+                "send_confirm": self._identity_send_confirm}.get(h.get("kind"), self._identity_question)(h)
 '''),
     Edit("P46", "j2.py", r'''        if self._ask_real_run(r):              # step 7: a planned real run waits for the Requester's exact approval
 ''', r'''        if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
@@ -3280,6 +3754,9 @@ def sandbox_rerun(folder, runner, target, timeout):
 ''', r'''        self.turn, self.done = None, True
         if (self.outcome or "").startswith("Done:") and (x := self._real_run_open()):      # P46 (D452, FR-40): the net for
             self.outcome = "Done with open items: " + "; ".join(x) + "."      # every ending, before snapshot, export or chat
+        if not self.paused and (self.outcome or "").startswith(("Done", "Stopped")) and \
+                (x := [line for line in self._parked_lines() if line not in self.outcome]):      # P52 (D468): nothing left unbuilt goes unreported
+            self.outcome = ("Done with open items: " if self.outcome.startswith("Done:") else self.outcome.rstrip(".") + ". ") + "; ".join(x) + "."
         self._board_tally()      # board/1 part C: what each document change reached, now that nothing is left to build
 '''),
     # ---- P46 (D452): what the prompts and J2's own words say of a real run: code runs it once, unasked, with no dry run
@@ -3349,6 +3826,371 @@ def sandbox_rerun(folder, runner, target, timeout):
     # ---- P48 (D463): a real run works in its plan's folder (its j2.py lines amend P41, P42 and P46 in place); the planner is told
     Edit("P48", "artifacts/real_run.md", r''' Code checks it, runs it once when the rest is workable, and keeps a receipt.''',
          r''' The command runs with "folder" as its working directory. Code checks it, runs it once when the rest is workable, and keeps a receipt.'''),
+    # ---- P52 (D468): a repeated hold or rejection changes something: an exact field edit, one agent's decision, or one question
+    Edit("P52", "j2.py", r'''def granted_total(wfs):
+''', r'''# P52 (D468): a field edit names its field by path ("completion_check", "atoms.0.constraints.1"); code only resolves the path
+FIELD_FIXED = {"id", "status", "results", "agent_output", "met"}      # the run's own record inside a work atom: never edited
+HOLD_FIELDS = ("purpose", "completion_check", "envelope", "atoms")      # what a held workflow may have edited (its stop_loss only, of the envelope)
+REJECT_FIELDS = ("goal_gap", "purpose", "outputs", "completion_check", "dependencies", "covers", "fixes", "sections", "revises",
+                 "replaces", "atoms", "real_run", "cause_change")      # never its price: that is Priority's
+NOT_EDITABLE = {"change_plan", "audit_job", "priority_refused", "counter_limit", "no_price", "parts", "floor", "sections_cost",
+                "cost_zero", "over_budget", "underpriced", "parked"}      # a rejection by these rules is about money or scope: no edit decides it
+BATCH_RULES = {"real_run_covers", "real_run_checks", "dependencies", "atom_problems"}      # rules that also read the other rows of a proposal
+WORK_KEYS = ("kind", "goal_gap", "purpose", "outputs", "completion_check", "dependencies", "covers", "fixes", "sections", "lld_sections",
+             "atoms", "real_run", "revises", "replaces", "parts", "estimated_resources", "cause_change")
+HELD_PLAIN = "two parts of its instructions disagree and the team could not settle it"      # code's own words, when Identity gave none
+REFUSED_PLAIN = "its plan did not pass the checks and the team could not settle it"
+HOLD_MAX, HOLD_EDITS = 4, 2      # a line of work held more often is a repeat whatever its labels; edited more often, it is asked about
+
+
+def work_sig(w):
+    """P52 (D468): what a proposal would build, as one comparable string: its fields, never its name, its id or its words about itself."""
+    return json.dumps({k: w[k] for k in WORK_KEYS if w.get(k) not in (None, "", [], {})}, sort_keys=True, default=str)
+
+
+def field_parts(path):
+    """P52 (D468): a field path as its keys and list positions ("atoms.0.how.steps" or "atoms[0].how.steps")."""
+    return [int(x) if x.isdigit() else x for x in re.split(r"[.\[\]]+", str(path or "").strip()) if x]
+
+
+def field_key(path):
+    """P52 (D468): a field path without its list positions, so the same field of a rewritten list compares equal."""
+    return ".".join(x for x in field_parts(path) if isinstance(x, str))
+
+
+def same_or_inside(path, folder):
+    """P52 (D468): whether path is the folder or inside it, by file identity (links followed, a case variant is the same folder);
+    by its resolved name when the folder is not there."""
+    p, f = os.path.realpath(path), os.path.realpath(folder)
+    try:
+        s = os.stat(f)
+    except OSError:
+        return p == f or llm.inside(p, f)
+    return any(os.path.exists(q) and os.path.samestat(os.stat(q), s) for q in _self_and_parents(p))
+
+
+def has_field(row, path):
+    """P52 (D468): whether the row has the field at this path (it may be empty)."""
+    try:
+        for x in field_parts(path):
+            row = row[x]
+    except (KeyError, IndexError, TypeError):
+        return False
+    return bool(field_parts(path))
+
+
+def editable(parts, roots):
+    """P52 (D468): whether an edit may name this path: under one of roots; of the envelope only stop_loss; inside a work atom only its
+    wording, inputs and checks, never the whole atom or the list of atoms, and never the run's own record."""
+    if not parts or parts[0] not in roots or FIELD_FIXED & set(parts):
+        return False
+    if parts[0] == "envelope":
+        return parts == ["envelope", "stop_loss"]
+    return parts[0] != "atoms" or parts[2:] == ["how", "steps"] or \
+        len(parts) > 2 and parts[2] in ("goal", "context", "constraints", "expected_output", "verification")
+
+
+def kept_checks(old, new, types=None):
+    """P52 (D468): whether edited work atoms keep every check they had: the same atoms with the run's own record as it was, and each
+    earlier check still there as it was but for its wording. Two exceptions: the words of a facts-present list may be renamed, never
+    fewer (the names two fields disagree about), and a check of a type that is not one of `types` (when given) may be corrected.
+    Checks may be added after them."""
+    if not isinstance(old, list) or not isinstance(new, list) or len(old) != len(new):
+        return old == new
+    for a, b in zip(old, new):
+        if not (isinstance(a, dict) and isinstance(b, dict)) or any(a.get(k) != b.get(k) for k in FIELD_FIXED):
+            return False
+        for field in ("expected_output", "verification"):
+            xs, ys = a.get(field) or [], b.get(field) or []
+            if not isinstance(ys, list) or len(ys) < len(xs):
+                return False
+            for x, y in zip(xs, ys):
+                if not (isinstance(x, dict) and isinstance(y, dict)):
+                    if x != y:
+                        return False
+                    continue
+                if field == "verification" and types is not None and x.get("type") not in types and y.get("type") in types:
+                    continue      # the validator can't run it as it is: corrected, not loosened
+                words = x.get("type", x.get("kind")) == "facts-present" and isinstance(x.get("target"), list) and \
+                    isinstance(y.get("target"), list) and len(y["target"]) >= len(x["target"]) and all(
+                        isinstance(v, str) and v.strip() for v in y["target"])
+                free = {"text"} | ({"target"} if words else set())
+                if any(x.get(k) != y.get(k) for k in (set(x) | FIELD_FIXED | {"expect", "count"}) - free):
+                    return False
+    return True
+
+
+def edit_fields(row, edits, roots, add=False, types=None):
+    """P52 (D468): (a copy of row with the edits made, what was edited). An edit names an `editable` field and its whole new value;
+    one that names another field, another type of value, or the value already there, is not made, nor one of a field the row lacks
+    (unless add). None is made when the work atoms would lose a check (kept_checks)."""
+    new, done = copy.deepcopy(row), []
+    for e in edits if isinstance(edits, list) else []:
+        parts = field_parts(e.get("field")) if isinstance(e, dict) else []
+        if not editable(parts, roots):
+            continue
+        at, value = new, e.get("value")
+        try:
+            for x in parts[:-1]:
+                at = at[x]
+            old = at[parts[-1]] if isinstance(at, list) else at.get(parts[-1])
+            if value in (None, "") or value == old or (type(old) is not type(value) if old is not None else
+                                                       not add and not (parts[-1] in at and isinstance(value, str))):
+                continue
+            at[parts[-1]] = value
+        except (KeyError, IndexError, TypeError, AttributeError):
+            continue
+        done.append({"field": str(e["field"]), "old": old, "new": value})
+    if not kept_checks(row.get("atoms") or [], new.get("atoms") or [], types):
+        return copy.deepcopy(row), []
+    return new, done
+
+
+def granted_total(wfs):
+'''),
+    Edit("P52", "j2.py", r'''    for f in [folder] + reads:
+        if not (isinstance(f, str) and os.path.isabs(f)):
+''', r'''    for what, f in [("folder", folder)] + [("reads", x) for x in reads]:
+        n0 = len(out)
+        if not (isinstance(f, str) and os.path.isabs(f)):
+'''),
+    Edit("P52", "j2.py", r'''            out.append(f"real_run folder {f!r} must be an absolute path")
+            continue
+''', r'''            out.append(f"real_run {what} {f!r} must be an absolute path")
+            at_fields.append((what, f, False))
+            continue
+'''),
+    Edit("P52", "j2.py", r'''            out.append(f"real_run folder {f} is not named in the brief or the Requester's answers: ask for it")
+        if not os.path.isdir(p):
+''', r'''            out.append(f"real_run {what} {f} is not named in the brief or the Requester's answers: ask for it")
+        if not os.path.isdir(p):
+'''),
+    Edit("P52", "j2.py", r'''            out.append(f"real_run folder {f} is not an existing folder")
+        elif p in ("/", home) or within(p, repo) or within(p, rd) or any(within(x, p) for x in (home, repo, rd)):
+''', r'''            out.append(f"real_run {what} {f} is not an existing folder")
+        elif p in ("/", home) or within(p, repo) or within(p, rd) or any(within(x, p) for x in (home, repo, rd)):
+'''),
+    Edit("P52", "j2.py", r'''            out.append(f"real_run folder {f} may not be /, the home folder, the repo, the run folder or a folder holding one")
+        roots.append(p)
+''', r'''            out.append(f"real_run {what} {f} may not be /, the home folder, the repo, the run folder or a folder holding one")
+        if len(out) > n0:      # the last part: the only thing wrong is that nobody named it (the Requester's call)
+            at_fields.append((what, f, len(out) == n0 + 1 and os.path.isdir(p) and not any(named_whole(g, source) for g in {f, home_tilde(f)})))
+        roots.append(p)
+'''),
+    Edit("P52", "j2.py", r'''        self.last_limit = None       # the last limit question: state then and the Requester's decision
+''', r'''        # P52 (D468): what repeated, compared by structure: each held line of work (by its first workflow) with the fields and
+        # checks held last time; the rejections (by key and line of work) already asked about; what each proposal would build
+        # (work_sig, and its whole batch); a real run's folders nobody named, by workflow; the problem of each in plain words;
+        # the ids of the work left unbuilt (_park) that the Requester has taken up again (_reopen)
+        self.hold_log, self.rejects_asked, self.repeat_rows = {}, set(), {}
+        self.prop_sig, self.wf_sig, self.refused_sig, self.prop_batch = {}, {}, {}, []
+        self.denied_open = False
+        self.unnamed, self.plain, self.reopened, self.refused_rows = {}, {}, set(), {}      # refused_rows: a rejected one's line and work, by its id
+        self.last_limit = None       # the last limit question: state then and the Requester's decision
+'''),
+    Edit("P52", "j2.py", r'''                      'numbers your words describe as built or on the site; [] when none)}',
+                      f"PASSED BY AUDIT (the only things you may describe as built or on the site): "
+''', r'''                      'numbers your words describe as built or on the site; [] when none)'
+                      + (', "recommended": int (the number of the option you recommend)' if h.get("repeat") else "") + '}',      # P52 (D468)
+                      f"PASSED BY AUDIT (the only things you may describe as built or on the site): "
+'''),
+    Edit("P52", "j2.py", r'''        st = self._adapt_state()
+''', r'''        same, ask = [], None
+        if act != "POLICY_QUESTION":      # P52 (D468)
+            wfs, same, ask = self._drop_identical(wfs)
+        st = self._adapt_state()
+'''),
+    Edit("P52", "j2.py", r'''        if not wfs and (left := self._left_by_ruling()):
+''', r'''        if not wfs and ask:      # P52 (D468): only the Requester can settle what was resubmitted
+            return self._ask_settle(*ask)
+        if not wfs and (same or any(w["status"] == "held" and self._first_of(w["id"]) in self.hold_log for w in self.workflows)) \
+                and self._waiting_work():      # a hold nobody answered goes back to Coordination, where unchanged it is a repeat
+            return self._handoff("coordination", kind="schedule")
+        if not wfs and (left := self._left_by_ruling()):
+'''),
+    Edit("P52", "j2.py", r'''            key = json.dumps([name, rv, w.get("goal_gap") or w.get("purpose"), w.get("completion_check"), w.get("dependencies"), w.get("covers")], sort_keys=True, default=str)
+            if key in seen:
+''', r'''            seen_with = self._late_context(w)      # P52 (D468): what a rewritten done_test must agree with
+            row_key = lambda: json.dumps([name, rv, w.get("goal_gap") or w.get("purpose"), w.get("completion_check"), w.get("dependencies"), w.get("covers"), seen_with], sort_keys=True, default=str)
+            key = row_key()
+            if key in seen:
+'''),
+    Edit("P52", "j2.py", r'''            jplan = {**plan, "workflows": [x for x in j2_change._wfs(plan) if x.get("name") != name] + [spec]}
+            s = j2_realization.Session(log=lambda m: None)
+''', r'''            spec = {**spec, **seen_with}      # P52 (D468)
+            jplan = self._plan_now(plan, spec, {as_int(i) for i in w.get("covers") or []}, {x.get("name") for x in batch})
+            s = j2_realization.Session(log=lambda m: None)
+'''),
+    Edit("P52", "j2.py", r'''            w["judge"] = seen[key] = j
+            self.calls += s.calls
+''', r'''            w["judge"] = seen[key] = seen[row_key()] = j      # P52 (D468): the improved row, checked again after an edit elsewhere, too
+            self.calls += s.calls
+'''),
+    Edit("P52", "j2.py", r'''
+    def _plan_row(self, name):
+''', r'''
+    def _late_context(self, w):
+        """P52 (D468): the fixed parts of a proposal the improvement cannot change, so its done_test agrees with them, and why the
+        work it replaces was held. runs/inbox-agent/j2-20261127-164638-ecbf: the improvement saw neither, and each time rewrote a
+        corrected completion_check back to the names of the plan's older workflows (W-15, W-16, W-18)."""
+        named = {str(x) for x in (w.get("replaces") if isinstance(w.get("replaces"), list) else [w.get("replaces")]) if x}
+        old = [x["id"] for x in self.workflows if x["status"] in ("registered", "held") and (x["id"] in named or x["name"] == w.get("name"))]
+        logs = [v for v in (self.hold_log.get(self._first_of(i)) for i in old) if v]
+        why, said = [v["why"] for v in logs if v.get("why")], [v["answer"] for v in logs if v.get("answer")]
+        atoms = [{k: a[k] for k in ("goal", "constraints", "how", "verification") if a.get(k)} for a in w.get("atoms") or [] if isinstance(a, dict)]
+        return {**({"work_atoms": atoms, "agree_rule": "done_test must agree with work_atoms: the same names, commands and values"} if atoms else {}),
+                **({"held_because": why} if why else {}), **({"requester_answers": said} if said else {})}
+
+    def _plan_now(self, plan, spec, covers=(), batch=()):
+        """P52 (D468): the plan as it stands, for judging and improving spec: a planned workflow that is registered reads as it was
+        registered, and one never registered (nor proposed in this batch) whose items the proposal covers (charter numbers, as the
+        plan writes them) is spec's work now: spec reads what it read and its readers read spec, unless spec itself reads them (the
+        plan never gets a cycle it did not have). The stored plan is the first plan's record and stays as it was made."""
+        live = {self._plan_name(x["name"]): x for x in self.workflows if x["status"] in ("registered", "held", "running", "done")}
+        lst, gone, out = j2_realization.lst, {}, []
+        for x in j2_change._wfs(plan):
+            n, d = x.get("name"), {as_int(i) for i in lst(x.get("delivers"))}
+            if n == spec["name"]:
+                continue
+            if n in live:
+                out.append({**x, "done_test": live[n].get("completion_check") or x.get("done_test")})
+            elif d and d <= set(covers) and n not in batch:
+                gone[n] = x
+            else:
+                out.append(x)
+        rows = {x.get("name"): x for x in out}
+        to = lambda i: spec["name"] if i in gone else i
+
+        def reads(n):      # every row n reads, directly or through others
+            seen, todo = set(), [n]
+            while todo:
+                for i in map(to, lst((rows.get(todo.pop()) or {}).get("inputs_from"))):
+                    if i not in seen:
+                        seen.add(i)
+                        todo.append(i)
+            return seen
+        mine = [i for i in spec["inputs_from"] if i not in gone]
+        mine += [i for x in gone.values() for i in lst(x.get("inputs_from")) if to(i) != spec["name"] and spec["name"] not in reads(i)]
+        up = set(mine).union(*map(reads, mine))
+        out = [{**x, "inputs_from": [i for i in dict.fromkeys(map(to, lst(x.get("inputs_from"))))
+                                     if not (i == spec["name"] and x.get("name") in up and i not in lst(x.get("inputs_from")))]} for x in out]
+        return {**plan, "workflows": out + [{**spec, "inputs_from": list(dict.fromkeys(mine))}]}
+
+    def _plan_row(self, name):
+'''),
+    Edit("P52", "j2.py", r'''        # J2_REALIZATION: register in the plan's run order, each under the id of its place in the plan (W-1 is the first
+''', r'''        self.repeat_rows.update({x.get("name") or "?": x for x in batch})      # P52 (D468): the rows a repeated rejection names
+        # J2_REALIZATION: register in the plan's run order, each under the id of its place in the plan (W-1 is the first
+'''),
+    Edit("P52", "j2.py", r'''            registered.append(wf)
+''', r'''            registered.append(wf)
+            sig = json.loads(self.prop_sig.get(name) or "{}")      # P52 (D468): as proposed, without what it replaces
+            self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
+'''),
+    Edit("P52", "j2.py", r'''        c = self.change
+        mine = {x["name"] for x in self.workflows if c and x.get("change") == c["id"]}
+''', r'''        for x in self.rejections[n0:]:      # P52 (D468): the same work in the same state would be refused for the same reason
+            if x["key"] and x["key"][0] not in NOT_EDITABLE and (sig := self.prop_sig.get(x["workflow"])):
+                self.refused_sig[sig] = {"reason": x["reason"], "state": self._work_state(), "key": x["key"], "batch": self.prop_batch}
+        c = self.change
+        mine = {x["name"] for x in self.workflows if c and x.get("change") == c["id"]}
+'''),
+    Edit("P52", "j2.py", r'''        self.hold_bounces += 1
+''', r'''        problems = self._hold_problems(held, waits)      # P52 (D468)
+        if self._settle_holds(held, waits, problems):
+            return
+        self.hold_bounces += 1
+'''),
+    Edit("P52", "j2.py", r'''                      + ". Address the missing conditions, or DISPUTE a HOLD you think is wrong.")
+''', r'''                      + (f". The fields to change, as Coordination named them: {json.dumps(problems, ensure_ascii=False)}" if problems else "")
+                      + ". Address the missing conditions, or DISPUTE a HOLD you think is wrong.")
+'''),
+    Edit("P52", "j2.py", r'''            missing = [f for f in self.REQUIRED if not (w.get(f) or (f == "goal_gap" and w.get("purpose")))]
+''', r'''            if got := self._parked_by(w):      # P52 (D468): left unbuilt, and the Requester has said nothing since
+                refused.append(self._reject(name, f"it redoes {got['name']}, which is not built because nothing settled its problem; it "
+                                                  "waits for the Requester", ("parked",)))
+                continue
+            missing = [f for f in self.REQUIRED if not (w.get(f) or (f == "goal_gap" and w.get("purpose")))]
+'''),
+    Edit("P52", "j2.py", r'''            if old["status"] not in ("registered", "held"):
+                continue
+            if old["id"] in named''', r'''            left = self._is_parked(old) and old["id"] in self.reopened | set(self.refused_rows)      # P52 (D468): left unbuilt, taken up again
+            if (fix or old["status"] not in ("registered", "held")) and not left:
+                continue
+            if left and (mine := set(self._left_items(old))) and mine <= set(self._left_items(wf)) or old["id"] in named'''),
+    Edit("P52", "j2.py", r'''                                                                         self._page_ready())), done=True,
+''', r'''                                                                         self._page_ready()))
+                  + "".join(f" {x}." for x in self._parked_lines() if x not in str(r.get("to_requester"))), done=True,      # P52 (D468)
+'''),
+    Edit("P52", "j2.py", r'''        if wf.get("revises"):
+            return
+        named = {str(x) for x in replaces''', r'''        fix = bool(wf.get("revises"))
+        named = {str(x) for x in replaces'''),
+    Edit("P52", "j2.py", r'''        if missed:
+            self._event("validator", "replaces"''', r'''        if missed and not fix:
+            self._event("validator", "replaces"'''),
+    Edit("P52", "j2.py", r'''            if not self.goal:
+                self.request = last_user
+''', r'''            self._reopen()      # P52 (D468)
+            if not self.goal:
+                self.request = last_user
+'''),
+    Edit("P52", "j2.py", r'''        if limit and self.last_limit:
+            self.last_limit["decision"] = decision
+''', r'''        if limit and decision == "continue":
+            self._reopen()      # P52 (D468)
+        if limit and self.last_limit:
+            self.last_limit["decision"] = decision
+'''),
+    Edit("P52", "j2.py", r'''        if self._milestone(r):                 # a goal''', r'''        if not self._parked_lines() and self._milestone(r):      # P52 (D468)      # a goal'''),
+    Edit("P52", "j2.py", r'''            return f"Stopped {why}: nothing was built."
+''', r'''            return f"Stopped {why}: nothing was built." + "".join(f" {x}." for x in self._parked_lines())      # P52 (D468)
+'''),
+    Edit("P52", "j2.py", r'''        self.post("identity", "Your design documents are ready." if len(self.docset) > 1 else
+                  "Your document is ready." if self.docset else self._page_ready(), done=True, to_user=True, next="user")
+''', r'''        self.post("identity", ("Your design documents are ready." if len(self.docset) > 1 else
+                  "Your document is ready." if self.docset else self._page_ready()) + "".join(f" {x}." for x in self._parked_lines()),
+                  done=True, to_user=True, next="user")      # P52 (D468)
+'''),
+    Edit("P52", "j2.py", r'''                for i in self._wf_items(w):
+                    out.setdefault(("item", i), f"{crit[i - 1]} (not built yet)")
+''', r'''                for i in self._wf_items(w):
+                    out.setdefault(("item", i), f"{crit[i - 1]} (not built yet)")
+                if self._is_parked(w) and not self._left_items(w):      # P52 (D468): left unbuilt, and no item names it
+                    out.setdefault(("parked", w["id"]), f"{self._called(w['name'])} (not built yet)")
+'''),
+    # Decide for me answers only a detail: what a question is about is a field
+    Edit("P52", "j2.py", r'''AUTO_CAP = int(os.getenv("J2_AUTO_CAP") or 6)
+''', r'''# P52 (D468): what a question is about, a field of the agent that asks (never read from its words); Decide for me answers only a detail
+ABOUT = ("detail", "access", "risk", "money", "scope", "outward", "data")
+ABOUT_FMT = ('"about": "detail"|"access"|"risk"|"money"|"scope"|"outward"|"data" (what the question is about: "detail" only when the answer '
+             'changes none of these: what may be opened, read or used; a risk; money; what gets built or left out; anything sent or done '
+             'outside this run; someone\'s data)')
+AUTO_CAP = int(os.getenv("J2_AUTO_CAP") or 6)
+'''),
+    Edit("P52", "j2.py", r'''                        **({"kind": x["kind"]} if isinstance(x, dict) and x.get("kind") in ("decision", "fact") else {}),
+''', r'''                        **({"about": x["about"]} if isinstance(x, dict) and x.get("about") in ABOUT else {}),      # P52 (D468)
+                        **({"kind": x["kind"]} if isinstance(x, dict) and x.get("kind") in ("decision", "fact") else {}),
+'''),
+    Edit("P52", "j2.py", r'''        say = to_requester(say, question=not questions, keep=src)
+''', r'''        say = to_requester(say, question=not questions, keep=src)
+        about = [q.get("about") or ("detail" if llm.MOCK else "unsaid") for q in questions]      # P52 (D468): the mock's questions say nothing
+        questions = [{k: v for k, v in q.items() if k != "about"} for q in questions]
+'''),
+    Edit("P52", "j2.py", r'''                      '(0-4)}] (when enough is false), "email_updates"''', r'''                      '(0-4)' + (", " + ABOUT_FMT if self.auto else "") + '}] (when enough is false), "email_updates"'''),
+    Edit("P52", "j2.py", r'''                                    "options": ["Keep them in scope", "Drop them"]}],
+''', r'''                                    "options": ["Keep them in scope", "Drop them"], "about": "scope"}],      # P52 (D468)
+'''),
+    Edit("P52", "j2.py", r'''                  'if one does)}|null') + "}")
+''', r'''                  'if one does)' + (", " + ABOUT_FMT if self.auto else "") + '}|null') + "}")
+'''),
+    Edit("P52", "j2.py", r'''                      '"user_question": {"question": str, "options": [str] (0-4)}|null, '
+''', r'''                      '"user_question": {"question": str, "options": [str] (0-4)' + (", " + ABOUT_FMT if self.auto else "") + '}|null, '
+'''),
+    Edit("P52", "j2.py", r'''                      '"requester_questions": [{"question": str, "kind": "decision"|"fact", "item": int|null}], '
+''', r'''                      '"requester_questions": [{"question": str, "kind": "decision"|"fact", "item": int|null'
+                      + (", " + ABOUT_FMT if self.auto else "") + '}], '
+'''),
 )
 
 OTHER_EDITS = (
@@ -3610,6 +4452,7 @@ PATCH_NOTES = {
     "P46": "(D452, prompt-changing per D249: `REAL_RUN_NET_RULE` joins `ATOM_RULES` after P41's rule and `SCRIPT_NET_RULE` follows P41's builder line, both only with builder tools on and a form with a `test_runner`, which no golden scenario has; `_real_run_note` (Audit and Identity) and P33's Audit prompt line; the vendored data files `agents/j2/identity.md` (line 43: code runs a planned real run once, when the rest is workable, and keeps a receipt; never ask whether to run it or whether it ran), Identity's system prompt in every run, so the prompt goldens' Identity system digests were recorded again, and `artifacts/real_run.md` (no folder-argument rule, no copies, no approval), `templates/builder.md` (the tools builder's system prompt: code runs it on the Requester's folder once, when the rest is workable; no copies, no folder-argument rule, no refusal) and `templates/atom_rules.md` (no approval); P35's `REAL_RUN_EXPECT_RULE` and P41's `REAL_RUN_ENV_RULE` lose their dry-run and approval sentences) a planned real run's `hosts` stay optional and are checked for their syntax only (`host_entry_ok`, key `real_run_hosts`), with no rule on where they come from and no question; they are stored (`real_hosts`) when listed, and the real run's srt settings allow exactly them (`[]` without). The planner's rule asks to list every host the script reaches and never to set the four proxy settings; the tools builder's line asks for tests that reach a fake local server, never the internet. The deliverables planner's replies that were not JSON are kept in `deliverables.json` under `unparsed` with one system line (moved from P44; `j2_realization.plan_goal` returns its calls only when asked). Step 7 runs a planned real run unasked: `_real_run_next(r)` (from `_goal_done` and the audit path, once the rest is workable) runs the next done workflow's real run that has no `real_run` row in receipts.jsonl (`_ran_real_run`, so a follow-up, which copies the file, never runs a parent's again, and a failed run never runs again; a replacement, a new id, runs its own once), with no card, code or pause, then `_goal_done` goes on; `real_runs_asked`, `PAUSES[\"real_run\"]`, `real_run` in `AUTO_ASK` (P29's line) and `DECISION_PAUSES`, the `real_run` dispatch and J2's `_ask_real_run` and `_identity_real_run` are gone; the row is `type`, `workflow`, the stored plan, the result of `real_run`, `audit` when judged or mismatched, `t`, `by` (no `code`, `approved`, `answer_msg`, `dry_run`); `_real_run_answer` says `<id>: ran, <evidence>` or `did not start`, else \"none yet: code runs it once the rest is workable\"; P30's real-run item evidence no longer says approved; `j2_artifacts._deliverable_extras` projects `approved` only from a row written before D452 that has it (page edit E31: such a row says \"approved by you\" or \"not approved\", any other \"ran automatically\" or \"did not start\"; review R1-6). The two rules that existed only for the dry run on copies are gone: `real_run_problems` no longer requires the command to pass each folder as an argument, and `_real_path_leak`, `real_paths_in` and `real_folders` with their callers are deleted. No dry run on copies: J2's `real_run_dry`, `real_runs_dry` and the card's dry-run lines are deleted; `_real_run_once(w)` runs the command once on the folder itself, records every file under its folder (path and sha256; a file it cannot read, such as a broken symlink, as `unreadable`, never an error) before and after it, writes its row even when a later step fails (its items then not judged, review R1-3), and when it exited 0 compares what it created, changed and deleted with its `expect` (P35): a mismatch makes every item it checks `NEEDS_REVISION` (\"not what it said it would do: ...\", also in the row's `audit` key) with no Audit call, else P33's Audit call reads the output and that diff; the row has no `dry_run` key; `_real_run_back(w, detail)` (from P31's `_dry_run_failed`) sends a real run that cannot start back to the build with the failure `[\"real_run_setup\", detail]` and no row (P28's repeat stop applies). A run never ends \"Done:\" while a required real run has not passed (FR-40): `_real_run_open()` lists each planned real run whose checked items, still on the checklist, no real run passed (\"<id>'s real run has not run\", or \"did not pass: <why>\" from `real_run_why`: the mismatch, the evidence or Audit's evidence; in a follow-up the copied row's), and P30's `_goal_done` outcome, `_ship_outcome` and `_chain_blocked` use it (so every chain, deed and run-template ending and the stage gate's \"finish as it is\" name it), and the run's end turns any other \"Done:\" outcome into \"Done with open items: ...\" while it is not empty, straight after the run's loop, before the board tally, the export, the snapshot and the closing system line (the net for every other ending, review R1-2, R2-1), so neither chat, the run summary panel nor `summary.json` says done.; amended in D463 (P48): `_real_run_once` passes the form's runner (`test_runner`) to `real_run`, whose docstring says it runs in the plan's folder",
     "P47": "(D462) the real run and the test rerun take the sandbox command from `llm.sandbox_cmd()`: the bundled srt, or J2_SANDBOX_CMD with a warning",
     "P48": "(D463, prompt-changing per D249: one sentence in artifacts/real_run.md, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) a real run starts its command in the plan's folder (cwd); the argument at the position of \"{target}\" in the form's runner (passed by _real_run_once) becomes its absolute path in the built folder when it is relative and a file there; sha256, evidence and the receipt keep the planned command; a folder missing at run time is not run. Its j2.py lines are amendments of P41, P42 and P46 (vendor_j2.py lets no edit split an earlier one); `artifacts/real_run.md` says the command runs with \"folder\" as its working directory",
+    "P52": "(D468, prompt-changing per D249, only on a repeat, when every workflow is held, while a part is left unbuilt, for a proposal judged late, or while Decide for me is on, which no golden scenario has) a repeated hold or rejection changes something. Coordination names a hold's fields and the exact edit (`_hold_problems`, asked only when everything is held); the same line of work held twice for the same field and check goes to Identity, which takes that edit, makes its own or leads to one question to the Requester, and held again it is left unbuilt (`_settle_holds`, `_park`), named in every ending (`_parked_lines`); no hold is lifted. A repeated rejection of the same line of work that is not about money or scope is decided by Identity (`_fix_rejected`, `_decide_edit`) and checked again by the validator; the same work is not resubmitted (`_drop_identical`). An edit never loosens a check (`edit_fields`, `kept_checks`). Decide for me answers only a question its asker calls a detail (`ABOUT`). A real run's folder problem names its own field. The late judge's improvement is given the proposal's work atoms and why it was held (`_late_context`) and the plan as it stands (`_plan_now`). Some lines amend P22, P24, P26, P31, P35 and P46 in place.",
 }
 
 

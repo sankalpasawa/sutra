@@ -2223,5 +2223,10 @@
   "id": "D463",
   "label": "real run works in its folder (P48)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D468",
+  "label": "a repeated hold or rejection is settled, never resent (P52)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

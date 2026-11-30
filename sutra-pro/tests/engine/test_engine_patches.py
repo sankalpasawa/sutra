@@ -5,6 +5,7 @@ P18 host type registration (sync 5), and since sync 6 P19 (the reviewer switch) 
 whole Brew Lab run takes about a tenth of a second. P1 (imports) and P10 (the library lock) are in test_engine_vendor.py and
 test_engine_library_lock.py, P11 (rehydrate) in test_engine_rehydrate.py."""
 import contextlib
+import copy
 import hashlib
 import importlib
 import itertools
@@ -3364,6 +3365,7 @@ def test_p30_a_follow_up_does_not_ask_again_about_brief_items_already_dropped(ma
     scripted_identity(run, tbc=True, dropped=["a printed menu"])
     say(run, BREW_LAB)
     assert run.paused and run.paused["kind"] == "charter_drop", run.paused
+    assert run.paused["about"] == ["scope"]      # P52 (D468): what is left out is never Decide for me's
     say(run, "Drop them")
     if run.paused:
         say(run, "Finish as it is")
@@ -5076,3 +5078,1290 @@ def test_a_send_workflow_is_a_valid_workflow_record(j2, make_run, monkeypatch):
         assert isinstance(w["outputs"], list) and w["outputs"] and w["completion_check"], w
         assert not j2.is_artifact(w), w["outputs"]      # words, not a file path: no artifact file is expected of a send
         check_record("workflows.json", [w])             # raises RecordRejected on a row the library refuses
+
+
+# ---- P52 (D468): a repeated hold or rejection changes something, never loops ---------------------------------------------------
+# The beta run inbox-agent/j2-20261127-164638-ecbf, its names kept (INBOX_DIR for INBOX_AGENT_DIR): Coordination held W-14, W-15, W-16
+# and W-18 because completion_check said pytest and INBOX_OUT_DIR while the constraints and steps said unittest and INBOX_DIR.
+# Adaptation corrected completion_check every time; the late judge's improvement, which saw neither the constraints nor the hold, wrote
+# the plan's old names back every time. The validator also refused agent_test_suite twice for a `reads` folder it called `folder`.
+OLD_CHECK = "python -m pytest test_digest_send.py passes with INBOX_OUT_DIR=./out"
+NEW_CHECK = "python -m unittest test_digest_send passes with INBOX_DIR=./out"
+
+
+def digest_row(check=NEW_CHECK, **kw):
+    atom = {"id": "a1", "goal": "send the digest", "context": ["charter"],
+            "constraints": ["no pytest, unittest only", "INBOX_DIR only, never INBOX_OUT_DIR"],
+            "how": {"kind": "AI", "agent": "Builder", "steps": "write agent.py, run python -m unittest test_digest_send"},
+            "expected_output": [{"text": "agent.py exists", "kind": "file", "target": "agent.py"}],
+            "verification": [{"text": "agent.py exists", "type": "file-exists", "target": "agent.py", "expect": True}]}
+    return {"id": "digest_send_record", "name": "digest_send_record", "kind": "build", "goal_gap": "no digest is sent", "outputs": ["agent.py"],
+            "completion_check": check, "covers": [1], "dependencies": [], "parts": ["agent_file"], "atoms": [atom], **kw}
+
+
+class Agents:
+    """The run's agents, as functions of (fmt, task); every call is counted by function."""
+
+    def __init__(self, run, monkeypatch, **reply):
+        self.reply, self.calls, real = reply, [], run.call
+
+        def call(fn, fmt, task, mock, **kw):
+            if fn not in self.reply:
+                return real(fn, fmt, task, mock, **kw)
+            self.calls.append((fn, task))
+            return self.reply[fn](fmt, task)
+        monkeypatch.setattr(run, "call", call)
+
+    def count(self, fn, words=""):
+        return sum(1 for f, t in self.calls if f == fn and words in t)
+
+
+def holder(run, edit=True, field="completion_check", check="atoms.0.constraints.1", when=lambda w: w["completion_check"] == OLD_CHECK):
+    """Coordination: it holds every waiting workflow `when` is true of (in other words each time), and names the hold's fields."""
+    n = itertools.count(1)
+
+    def reply(fmt, task):
+        todo = [w for w in run.workflows if w["status"] in ("registered", "held")]
+        bad = [w["id"] for w in todo if when(w)]
+        if '"problems"' in fmt:
+            return {"problems": [{"id": i, "field": field, "check": check, "why": "two names for one setting",
+                                  "edits": [{"field": "completion_check", "value": NEW_CHECK}] if edit else []} for i in bad]}
+        return {"say": "@Priority", "rule": "dependencies first", "order": [w["id"] for w in todo],
+                "ready_now": [w["id"] for w in todo if w["id"] not in bad],
+                "holds": [{"id": i, "missing": f"hold number {next(n)}, worded anew"} for i in bad]}
+    return reply
+
+
+@pytest.fixture
+def inbox_run(j2ft, tmp_path, monkeypatch):
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261127-164638-ecbf")
+    run._apply_output(FT)
+    run.request = "Build an agent that sends a digest"
+    run.goal, run.budget = {"statement": "x", "done_when": ["agent.py sends the digest.", "test_agent.py passes.", "It ran once for real."]}, 400
+    os.makedirs(run._out_dir(), exist_ok=True)
+    return run
+
+
+def improver(j2, monkeypatch, seen):
+    """The late judge and its improvement as the run had them: score 0.00, then the old names again at 0.95."""
+    monkeypatch.setattr(j2.j2_change, "judged", lambda s, goal, plan, checklist, mock, names, change=None, previous=None: {
+        n: {"score": 0.95 if previous else 0.0, "weakest": "done_test", "missing": ["x"]} for n in names})
+
+    def improve(s, goal, plan, low, mock):
+        seen.append(plan)
+        return {**plan, "workflows": [{**w, "done_test": OLD_CHECK} if w["name"] in low else w for w in plan["workflows"]]}, []
+    monkeypatch.setattr(j2.j2_change, "improve", improve)
+
+
+def planned(name, **kw):
+    return {"name": name, "stage": "build", "certainty": "operate", "approach": "", "goal": name, "done_test": "d", "delivers": [],
+            "informs": [], "inputs_from": [], **kw}
+
+
+def test_p52_the_nov_27_sequence_ends_at_the_second_hold(j2ft, inbox_run, monkeypatch):
+    run, seen = inbox_run, []
+    run.real = {"plan": {"workflows": [planned("agent_design", done_test="design.md names INBOX_OUT_DIR"),
+                                       planned("slack_send", delivers=[1], done_test="pytest with INBOX_OUT_DIR"),
+                                       planned("agent_tests", inputs_from=["slack_send"])]}, "checklist": []}
+    improver(j2ft, monkeypatch, seen)
+    agents = Agents(run, monkeypatch, coordination=holder(run), identity=identity(use=True, why="the charter names unittest"))
+    run._agree([digest_row()])                                         # W-1 is the run's W-14: proposed right, registered wrong
+    assert run.workflows[0]["completion_check"] == OLD_CHECK
+    bounced = 0
+    for _ in range(12):
+        if run.turn == "coordination":
+            run._turn_coordination({"kind": "schedule"})
+        elif run.turn == "adaptation":
+            bounced += 1
+            last = run.workflows[-1]["id"]
+            run._agree([digest_row(id=f"digest_send_record_v{bounced + 1}", replaces=[last], goal_gap=f"words {bounced}")])
+        else:
+            break
+    assert bounced == 1 and [w["status"] for w in run.workflows] == ["superseded", "registered"]      # W-14 and W-15: no W-16, no W-18
+    w = run.workflows[-1]
+    assert w["completion_check"] == NEW_CHECK and run.turn == "priority" and run.handoff["wid"] == w["id"]
+    edit = next(e for e in run.events if e["type"] == "field_edit")
+    assert edit["agent"] == "identity" and edit["why"] == "the charter names unittest"      # the edit Coordination proposed, taken
+    assert edit["edits"] == [{"field": "completion_check", "old": OLD_CHECK, "new": NEW_CHECK}]
+    assert agents.count("identity", "PROPOSED EDITS") == 1 and not run.paused and agents.count("identity") == 1      # nobody asked the Requester
+    # the cause: the second improvement is told what it must agree with, and reads no stale plan row
+    spec = next(x for x in seen[1]["workflows"] if x["name"] == "digest_send_record")
+    assert spec["work_atoms"][0]["constraints"][1].startswith("INBOX_DIR only") and "worded anew" in spec["held_because"][0]
+    assert [x["name"] for x in seen[1]["workflows"]] == ["agent_design", "agent_tests", "digest_send_record"]
+    assert next(x for x in seen[1]["workflows"] if x["name"] == "agent_tests")["inputs_from"] == ["digest_send_record"]
+    assert [x["name"] for x in run.real["plan"]["workflows"]] == ["agent_design", "slack_send", "agent_tests"]      # the record stays
+
+
+def suite_row(real, keys):
+    rr = {"command": ["python3", "agent.py"], "folder": real, "reads": [keys], "why": "the brief asks for one real run", "checks": [3],
+          "expect": {"created": ["sent.json"], "changed": [], "deleted": []}}
+    row = digest_row(id="agent_test_suite", name="agent_test_suite", covers=[2], real_run=rr)
+    return row
+
+
+def reject_run(run, tmp_path):
+    real, keys = tmp_path / "demo", tmp_path / "keys"
+    real.mkdir(), keys.mkdir()
+    run.request = f"Build an agent and run it in {real}"
+    return str(real), str(keys)
+
+
+def identity(*edits, q=None, why="the run only needs its own folder", use=False, plain=""):
+    return lambda fmt, task: {"say": "", "use_proposed": use, "edits": list(edits), "why": why, "plain": plain, "user_question": q}
+
+
+NO_READS = {"field": "real_run.reads", "value": []}
+
+
+def left(run):
+    """The names of the work left unbuilt, from its own rows."""
+    return [w["name"] for w in run._all_wfs() if run._is_parked(w)]
+
+
+def answered(run, answer, **kw):
+    """The Requester's answer to the open question, handed on as `_run` does it."""
+    p, run.paused = run.paused, None
+    d = {"kind": p["kind"], "asked": [q["question"] for q in p["questions"]], "answer": answer}
+    q1 = p["questions"][0]
+    if answer.startswith("Option "):
+        d["picked"] = q1["options"][int(answer[7:]) - 1]
+    run.decisions.append(d)
+    run._handoff(p["to"], **p["handoff"], answer=answer, asked=p["questions"])
+    run._identity_settle(run.handoff)
+
+
+def test_p52_the_nov_27_real_run_rejection_is_settled_at_the_second_time_and_names_its_field(inbox_run, tmp_path, monkeypatch):
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    agents = Agents(run, monkeypatch, identity=identity({"field": "real_run.reads", "value": []}))
+    run._agree([suite_row(real, keys)])
+    assert run.rejections[0]["reason"].startswith(f"real_run reads {keys} is not named") and run.rejections[0]["key"] == ["real_run", "reads"]
+    assert run.turn == "adaptation" and not agents.calls
+    run._agree([{**suite_row(real, keys), "goal_gap": "other words"}])
+    assert [w["name"] for w in run.workflows] == ["agent_test_suite"] and run.workflows[0]["real_run"]["reads"] == []
+    assert run.turn == "coordination" and not run.paused and agents.count("identity") == 1
+    assert any(e["type"] == "field_edit" and e["why"] == "the run only needs its own folder" for e in run.events)
+    said = next(m["text"] for m in run.chat if m.get("register"))
+    assert "Registered W-1 agent_test_suite" in said and "Rejected" not in said
+
+
+def test_p52_a_choice_that_is_the_requesters_is_asked_once_with_a_recommended_answer(inbox_run, tmp_path, monkeypatch):
+    """A folder nobody named: code words the question, so the yes names the folder in full and is the permission (R1-14)."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    agents = Agents(run, monkeypatch, identity=identity())
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    assert run.paused["kind"] == "question" and run.turn is None and run.paused["about"] == ["access"]
+    assert run.paused["questions"][0]["options"] == ["No, it must run without it (recommended)", f"Yes, it may use {keys}"]
+    answered(run, "Option 2")
+    assert run.workflows[0]["real_run"]["reads"] == [keys]
+    assert f'"answer": "Yes, it may use {keys}"' in agents.calls[-1][1] and not left(run)
+
+
+def test_p52_an_answer_that_changes_nothing_leaves_the_work_unbuilt_and_is_not_asked_again(inbox_run, tmp_path, monkeypatch):
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    Agents(run, monkeypatch, identity=identity(plain="The run wants a folder you did not name"))
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    answered(run, "Option 1")                               # No; Identity makes no edit, so it is refused again
+    assert not run.paused and run.turn == "adaptation" and left(run) == ["agent_test_suite"]
+    assert run._parked_lines() == [f"agent test suite is not built: its one real run needs {keys}, and you did not allow {keys}: to allow it, "
+                                   "send a message saying so and pick Yes on the folder question"]
+    w = run.workflows[0]      # a row of its own, never charged
+    assert (w["status"], w["charged"], w["covers_text"]) == ("failed", False, run.goal["done_when"][1:3]) and run.spent == 0
+    assert json.loads((Path(run.dir) / "workflows.json").read_text())[0]["failure"][0] == "parked"
+    for _ in range(2):      # refused, never Identity's to edit around, never asked about again (R2-5)
+        run._agree([suite_row(real, keys)])
+        assert run.rejections[-1]["key"] == ["parked"] and not run.paused and len(run.workflows) == 1 and run.turn != "identity"
+    run._drop_identical([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    assert run.refused_sig == {} or all(x["key"] != ["parked"] for x in run.refused_sig.values())
+
+
+def test_p52_without_a_plain_sentence_code_says_its_own_never_the_raw_reason_or_a_home_path(inbox_run, tmp_path, monkeypatch):
+    """R2-6."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    Agents(run, monkeypatch, identity=identity())
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    answered(run, "no, leave the keys alone")               # typed, so no option is picked: asked once more for a pick
+    assert run.paused["about"] == ["access"] and not left(run) and len(run.paused["questions"][0]["options"]) == 2
+    answered(run, "I said no")                              # typed again: a no
+    assert run._parked_lines() == ["agent test suite is not built: its one real run needs ~/keys, and you did not allow ~/keys: to allow it, "
+                                   "send a message saying so and pick Yes on the folder question"]
+    run.plain.update({"W-9": f"It reads {tmp_path}/keys", "W-7": "W-3 disagrees with it"})
+    assert run._plain("W-9", "x") == "It reads ~/keys" and run._plain("W-7", "x") == "x"
+    assert run._plain("W-8", "code's words") == "code's words"
+
+
+def test_p52_a_question_without_a_folder_is_identitys_own_with_its_recommended_option_first(inbox_run, monkeypatch):
+    run = inbox_run
+    ask = {"question": "Which?", "options": ["A", "B"], "recommended": 2, "about": "data"}
+    Agents(run, monkeypatch, identity=identity(q=ask))
+    run._agree([digest_row("")])
+    run._agree([digest_row("")])
+    assert run.paused["questions"][0]["options"] == ["B (recommended)", "A"] and run.paused["about"] == ["data"]
+    assert run.rejects_asked
+
+
+def test_p52_another_line_of_work_is_no_repeat_and_keeps_its_own_question(inbox_run, monkeypatch):
+    """R1-3: the key carries the line of work. Another workflow refused by the same rule is its first time, and once one line was
+    asked about, another line's repeat is still asked about."""
+    run = inbox_run
+    ask = {"question": "Which?", "options": ["A", "B"], "recommended": 1, "about": "detail"}
+    agents = Agents(run, monkeypatch, identity=identity(q=ask))
+    other = lambda: digest_row("", id="x", name="other", covers=[2])
+    run._agree([digest_row("")])
+    run._agree([other()])
+    assert not agents.calls and not run.repeat_rejected
+    run._agree([digest_row("")])
+    run._agree([digest_row("")])
+    assert run.paused and agents.count("identity") == 1
+    run.paused = None
+    run._agree([other()])
+    run._agree([other()])
+    assert run.paused and agents.count("identity") == 2 and not left(run)
+    page = lambda n: {"name": n, "outputs": ["index.html"]}      # R2-11: one page file, two lines of work
+    assert run._row_line(page("a")) != run._row_line(page("b")) and run._row_line(digest_row()) == run._row_line(digest_row(name="renamed"))
+
+
+def test_p52_the_one_limit_question_is_also_asked_once(inbox_run, monkeypatch):
+    """Identity edits nothing and asks nothing: the one limit question, then the part is left unbuilt."""
+    run = inbox_run
+    Agents(run, monkeypatch, identity=identity())
+    run._agree([digest_row("")])
+    run._agree([digest_row("")])
+    assert run.handoff["kind"] == "limit" and run.handoff["repeat"] is True
+    run._agree([digest_row("")])
+    run._agree([digest_row("")])
+    assert run.turn != "identity" and left(run) == ["digest_send_record"]
+
+
+def test_p52_a_repeat_about_money_is_asked_about_again_and_never_left_unbuilt(inbox_run):
+    run = inbox_run
+    run.budget = 1
+    for _ in range(2):
+        run._agree([digest_row()])
+        run._agree([digest_row()])
+        assert run.handoff["kind"] == "limit"
+    assert not left(run)
+
+
+def test_p52_a_new_stage_forgets_what_repeated(inbox_run):
+    run = inbox_run
+    run.hold_log, run.rejects_asked, run.last_rejected, run.refused_sig = {"W-1": {}}, {"k"}, [("a", "b", "c")], {"s": {}}
+    run._begin_stage(FT, None)
+    assert (run.hold_log, run.rejects_asked, run.last_rejected, run.refused_sig) == ({}, set(), [], {})
+
+
+def test_p52_the_one_limit_question_about_a_repeat_marks_the_recommended_option(inbox_run, monkeypatch):
+    run = inbox_run
+    run.sites = ["x"]
+    Agents(run, monkeypatch, identity=lambda fmt, task: {"say": "Stuck.", "question": "What now?", "built": [], "recommended": 2})
+    run._identity_limit({"reason": "The same failure came back twice in a row: x", "repeat": True})
+    opts = run.paused["questions"][0]["options"]
+    assert [o.endswith(" (recommended)") for o in opts].index(True) == 1 and len(run.paused["handoff"]["choices"]) == len(opts)
+
+
+def test_p52_a_rejection_about_money_is_never_edited(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, identity=identity({"field": "completion_check", "value": "y"}))
+    run.budget = 1
+    for _ in range(2):
+        run._agree([digest_row()])
+    assert agents.count("identity") == 0 and not run.workflows
+    assert run.rejections[-1]["key"][0] == "over_budget"
+
+
+def test_p52_a_hold_without_an_edit_is_decided_by_one_agent(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, coordination=holder(run, edit=False),
+                    identity=identity({"field": "completion_check", "value": NEW_CHECK}, why="the charter names unittest"))
+    run._agree([digest_row(OLD_CHECK)])
+    run._turn_coordination({"kind": "schedule"})
+    run._agree([digest_row(OLD_CHECK, id="v2", replaces=["W-1"])])
+    run._turn_coordination({"kind": "schedule"})
+    assert run.turn == "coordination" and run.workflows[-1]["completion_check"] == NEW_CHECK and agents.count("identity") == 1
+    assert next(e for e in run.events if e["type"] == "field_edit")["agent"] == "identity"
+
+
+def drive(run, until=24):
+    """Coordination and Adaptation in turn (Adaptation sends a reworded replacement each time), until the run pauses or moves on."""
+    turns = 0
+    while run.turn in ("coordination", "adaptation"):
+        turns += 1
+        assert turns < until, "it loops"
+        if run.turn == "coordination":
+            run._turn_coordination({"kind": "schedule"})
+        else:
+            run._agree([digest_row(id=f"v{turns}", goal_gap=f"words {turns}", replaces=[run.workflows[-1]["id"]],
+                                   completion_check=f"{NEW_CHECK}, take {turns}")])
+    return turns
+
+
+def held_twice(run, monkeypatch, **kw):
+    """A line of work Coordination holds whatever it says, with no edit from anyone; driven to its one question."""
+    agents = Agents(run, monkeypatch, coordination=holder(run, edit=False, when=lambda w: True), identity=identity(**kw))
+    run._agree([digest_row()])
+    drive(run)
+    return agents
+
+
+def test_p52_a_hold_nothing_settles_is_asked_about_once_then_left_unbuilt_never_lifted(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = held_twice(run, monkeypatch, why="neither value is in the charter", plain="Two setting names disagree")
+    assert run.paused["kind"] == "question" and run.paused["about"] == ["scope"] and agents.count("identity") == 1
+    q = run.paused["questions"][0]
+    assert q["question"] == ("digest send record cannot be built: Two setting names disagree. Pick the option, or type what is right and "
+                             "the team goes on with that.")
+    assert q["options"] == ["Leave this part unbuilt and finish the rest (recommended)"]
+    assert any(e["type"] == "undecided" and "neither value is in the charter" in e["detail"] for e in run.events)      # R1-7
+    answered(run, "Keep it. It should retry 1 time.")       # R2-2: typed words are words, whatever digit they hold
+    assert "It should retry 1 time." in agents.calls[-1][1]
+    assert run.turn == "coordination" and run.workflows[-1]["status"] == "registered"
+    run._turn_coordination({"kind": "schedule"})            # held again after the question
+    w = run.workflows[-1]
+    assert w["status"] == "failed" and w["failure"] == ["parked", "Two setting names disagree"] and not w["charged"]
+    assert not any(x.get("hold_override") for x in run.workflows) and not run.paused
+    told = [m["text"] for m in run.chat if m.get("to_user") and "is not built" in m["text"]]
+    assert told == ["@Requester digest send record is not built: Two setting names disagree. The rest goes on without it."]
+
+
+@pytest.mark.parametrize("answer", ["Option 1", "1", "leave this part unbuilt and finish the rest (recommended)"])
+def test_p52_the_option_to_leave_it_unbuilt_does_that(inbox_run, monkeypatch, answer):
+    run = inbox_run
+    held_twice(run, monkeypatch)
+    answered(run, answer)
+    assert run.workflows[-1]["status"] == "failed" and left(run) and run.turn == "coordination"
+
+
+def test_p52_a_hold_adaptation_does_not_answer_is_asked_about_never_passed_over(inbox_run, monkeypatch):
+    """R2-3: held once, Adaptation proposes nothing: it goes back to Coordination, where unchanged it is a repeat."""
+    run = inbox_run
+    Agents(run, monkeypatch, coordination=holder(run, edit=False, when=lambda w: True), identity=identity(), adaptation=adaptation(run))
+    run._agree([digest_row()])
+    run._turn_coordination({"kind": "schedule"})
+    run._turn_adaptation(run.handoff)
+    assert run.turn == "coordination"
+    run._turn_coordination(run.handoff)
+    assert run.paused and run.paused["handoff"]["wid"] == "W-1"
+
+
+def test_p52_what_is_still_on_hold_or_waits_for_it_at_the_end_is_named(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2], dependencies=["digest_send_record"]), digest_row(id="c", name="c", covers=[3])])
+    run.workflows[0]["status"] = "held"
+    assert run._parked_lines() == ["digest send record is not built: it was on hold and the team did not settle why",
+                                   "b is not built: it waits for a part that is not built"]
+    run.goal["done_when"] = run.goal["done_when"][1:]       # the Requester left its item out
+    assert run._parked_lines() == ["b is not built: it waits for a part that is not built"]
+
+
+def test_p52_what_depends_on_unbuilt_work_is_left_too_and_the_rest_goes_on(inbox_run, monkeypatch):
+    run = inbox_run
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2], dependencies=["digest_send_record"]),
+                digest_row(id="c", name="c", covers=[3])])
+    Agents(run, monkeypatch, coordination=holder(run, edit=False, when=lambda w: w["name"] != "c"), identity=identity())
+    run._park(run.workflows[0], "two names disagree")
+    assert [w["status"] for w in run.workflows] == ["failed", "failed", "registered"]
+    assert run._parked_lines() == [LINE, "b is not built: it needs digest send record, which is not built"]
+    assert not run._register([digest_row(id="d", name="d", covers=[3], dependencies=["b"])])[0] and run.rejections[-1]["key"] == ["parked"]      # R2-8
+    run._handoff("coordination", kind="schedule")
+    run._turn_coordination({"kind": "schedule"})
+    assert run.turn == "priority" and run.handoff["wid"] == "W-3"
+
+
+def test_p52_a_dependency_an_earlier_done_workflow_met_is_not_left(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(id="x", name="x", covers=[3])])
+    run.workflows[0]["status"] = "done"
+    run._agree([digest_row(id="x", name="x", covers=[1]), digest_row(id="b", name="b", covers=[2], dependencies=["x"])])
+    run._park(run.workflows[1], "two names disagree")
+    assert run.workflows[2]["status"] == "registered"
+    assert run._register([digest_row(id="d", name="d", covers=[2], dependencies=["x"])])[0]
+
+
+def test_p52_two_held_parts_that_both_need_the_requester_are_asked_about_one_after_the_other(inbox_run, monkeypatch):
+    """R1-4: the second is never settled unasked; it stays held until the first answer."""
+    run = inbox_run
+    Agents(run, monkeypatch, coordination=holder(run, edit=False, when=lambda w: True), identity=identity())
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2])])
+    run._turn_coordination({"kind": "schedule"})
+    run._handoff("coordination", kind="schedule")
+    run._turn_coordination({"kind": "schedule"})            # both held again, unchanged
+    assert run.paused["handoff"]["wid"] == "W-1" and [w["status"] for w in run.workflows] == ["held", "held"]
+    answered(run, "Option 1")
+    run._turn_coordination({"kind": "schedule"})
+    assert run.paused["handoff"]["wid"] == "W-2" and run.workflows[1]["status"] == "held"
+
+
+def test_p52_a_first_hold_on_another_field_after_an_edit_goes_back_to_adaptation(inbox_run, monkeypatch):
+    """R1-5: an edit of one problem says nothing about the next one, and no hold is lifted."""
+    run = inbox_run
+    agents = Agents(run, monkeypatch, coordination=holder(run, when=lambda w: True), identity=identity(use=True))
+    run._agree([digest_row(OLD_CHECK)])
+    run._turn_coordination({"kind": "schedule"})
+    run._agree([digest_row(OLD_CHECK, id="v2", goal_gap="other", replaces=["W-1"])])
+    run._turn_coordination({"kind": "schedule"})            # the repeat: edited
+    assert run.workflows[-1]["completion_check"] == NEW_CHECK and run.turn == "coordination"
+    agents.reply["coordination"] = holder(run, when=lambda w: True, field="envelope.stop_loss", check="atoms.0.how.steps")
+    run._turn_coordination({"kind": "schedule"})
+    assert run.workflows[-1]["status"] == "held" and agents.count("identity") == 1 and not run.paused and not left(run)
+    assert run.turn in ("adaptation", "audit")
+
+
+def test_p52_a_line_held_for_a_new_field_every_time_is_bounded(inbox_run, monkeypatch):
+    """No label repeats, so the count decides: HOLD_MAX holds, HOLD_EDITS edits, one question, then it is left."""
+    run, n = inbox_run, itertools.count()
+    agents = Agents(run, monkeypatch, identity=lambda fmt, task: identity(
+        {"field": "purpose", "value": f"purpose {next(n)}"})(fmt, task))
+    fields = itertools.cycle(["completion_check", "purpose", "envelope.stop_loss", "atoms.0.goal", "atoms.0.how.steps"])
+
+    def coordination(fmt, task):
+        return holder(run, edit=False, when=lambda w: True, field=next(fields) if '"problems"' in fmt else "", check="")(fmt, task)
+    agents.reply["coordination"] = coordination
+    run._agree([digest_row()])
+    for _ in range(4):      # a line held in four cycles, its labels never the same
+        run.hold_bounces = 0
+        if run.turn == "adaptation":
+            run._agree([digest_row(id="v", goal_gap=str(_), completion_check=f"take {_}", replaces=[run.workflows[-1]["id"]])])
+        run._turn_coordination({"kind": "schedule"})
+    assert not run.paused and agents.count("identity") == 0
+    for _ in range(12):
+        if run.paused or run.turn == "audit":
+            break
+        run.hold_bounces = 0
+        if run.turn == "adaptation":
+            run._agree([digest_row(id="w", goal_gap=f"w{_}", completion_check=f"retake {_}", replaces=[run.workflows[-1]["id"]])])
+        else:
+            run._turn_coordination({"kind": "schedule"})
+    assert run.paused and agents.count("identity") <= 2, (run.turn, agents.calls)
+
+
+def test_p52_a_path_that_names_no_field_of_the_workflow_is_no_problem_named(inbox_run, monkeypatch):
+    run = inbox_run
+    Agents(run, monkeypatch, coordination=holder(run, when=lambda w: True, field="atoms.7.goal"))
+    run._agree([digest_row()])
+    assert run._hold_problems({"W-1": "x"}, {"W-1": []}) == []
+
+
+def test_p52_a_held_edit_that_fails_the_atom_check_is_not_made(inbox_run, monkeypatch):
+    run = inbox_run
+    run._agree([digest_row()])
+    w = run.workflows[0]
+    monkeypatch.setattr(run, "_atom_problems", lambda row, pool=(): ["bad goal"] if row["atoms"][0]["goal"] == "g" else [])
+    assert run._edit_held(w, [{"field": "atoms.0.goal", "value": "g"}]) == [] and w["atoms"][0]["goal"] == "send the digest"
+    assert run._edit_held(w, [{"field": "atoms.0.goal", "value": "h"}]) and w["atoms"][0]["goal"] == "h"
+
+
+def test_p52_the_answer_to_a_held_parts_question_is_edited_in(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = held_twice(run, monkeypatch)
+    agents.reply["identity"] = identity({"field": "completion_check", "value": "as the Requester said"})
+    answered(run, "use that")
+    assert run.workflows[-1]["completion_check"] == "as the Requester said" and run.workflows[-1]["status"] == "registered"
+    assert run.hold_log[run._first_of(run.workflows[-1]["id"])]["answer"] == "use that"
+
+
+def test_p52_a_settle_about_a_workflow_that_is_gone_goes_on(inbox_run):
+    run = inbox_run
+    run._identity_settle({"kind": "settle", "wid": "W-9", "answer": "x", "asked": []})
+    assert run.turn == "coordination"
+
+
+# what is left unbuilt is reported at every ending
+def ending(run, j2, **audit):
+    run.sites = ["x"]
+    run.audits = [{"output": FT, "version": 1, "rubric": [], "conditions": [], "cycle": 1, "all_pass": False, "mechanical": {"available": True},
+                   "results": [{"id": f"F-{i}", "item": i, "criterion": c, "pass": i != 1, "verdict": "PASS" if i != 1 else "FAIL", "note": ""}
+                               for i, c in enumerate(run.goal["done_when"], 1)], **audit}]
+
+
+LINE = "digest send record is not built: two names disagree"
+
+
+def parked_run(run, **kw):
+    run._agree([digest_row(**kw)])
+    run._park(run.workflows[0], "two names disagree")
+    return run
+
+
+def test_p52_a_run_whose_only_gap_is_unbuilt_work_ends_with_it_named(j2ft, inbox_run, monkeypatch):
+    run = parked_run(inbox_run)
+    ending(run, j2ft)
+    mailed = []
+    monkeypatch.setattr(run, "_milestone", lambda r: mailed.append(r))
+    run._identity_audit({})
+    assert run.outcome.startswith("Done with open items: ") and LINE in run.outcome and run.turn is None and not run.paused
+    said = next(m["text"] for m in reversed(run.chat) if m.get("done"))
+    assert f"Still open: {LINE}" in said and said.count(LINE) == 1 and not mailed      # no "goal reached" email
+
+
+def test_p52_every_other_ending_names_it_too(j2ft, inbox_run):
+    run = parked_run(inbox_run)
+    assert LINE in run._ship_outcome("on an owner override")      # nothing built at all
+    ending(run, j2ft)
+    assert LINE in run._ship_outcome("on an owner override")
+    run.audits[0]["results"] = [{**r, "pass": True, "verdict": "PASS"} for r in run.audits[0]["results"]]
+    assert run._ship_outcome("x").startswith("Done with open items") and LINE in run._ship_outcome("x")
+    run._goal_done({"to_requester": "All done."})
+    assert run.outcome.startswith("Done with open items") and run.chat[-1]["text"].endswith(f"All done. {LINE}.")
+    run.docset = []
+    run._stages_finished()
+    assert LINE in run.chat[-1]["text"]
+
+
+def test_p52_work_built_before_it_was_left_does_not_hide_it(j2ft, inbox_run, monkeypatch):
+    """R2-1: another workflow, done before, covers the same item."""
+    run = inbox_run
+    run._agree([digest_row(id="x", name="x")])
+    run.workflows[0]["status"] = "done"
+    run._agree([digest_row(fixes=["F-1"], parts=["agent_file", "fix"])])
+    run._park(run.workflows[1], "two names disagree")
+    ending(run, j2ft)
+    run.audits[0]["results"] = [{**r, "pass": True, "verdict": "PASS"} for r in run.audits[0]["results"]]
+    run._goal_done({"to_requester": "x"})
+    assert LINE in run.outcome and run.outcome.startswith("Done with open items")
+
+
+def test_p52_a_part_no_item_names_is_in_the_limit_questions_list(inbox_run):
+    run = parked_run(inbox_run, covers=[], fixes=["F-1"], parts=["fix"])
+    assert "digest send record (not built yet)" in run._open_list(None, [])
+    assert run._parked_lines() == [LINE]
+
+
+def test_p52_a_follow_up_run_still_knows_what_was_left_unbuilt(inbox_run, j2ft, tmp_path):
+    """R2-4: the record is the row, so a run that reads workflows.json reports it, and the Requester's message takes it up again."""
+    run = parked_run(inbox_run)
+    follow = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261128-100000-0001")
+    follow._apply_output(FT)
+    run.save("workflows.json", run.workflows)
+    follow.goal, follow.workflows = run.goal, json.loads((Path(run.dir) / "workflows.json").read_text())
+    assert follow._parked_lines() == [LINE] and not follow._register([digest_row(id="v2", replaces=["W-1"])])[0]
+    follow.post("user", "try again")
+    follow.feedback = "try again"
+    follow._dispatch_turn = lambda: setattr(follow, "turn", None)
+    follow._run()
+    assert follow.reopened == {"W-1"} and follow._register([digest_row(id="v2", replaces=["W-1"])])[0]
+
+
+@pytest.mark.parametrize("outcome, start", [("Done: the thing is ready.", "Done with open items: "), ("Stopped: nothing.", "Stopped: nothing. "),
+                                            ("Done with open items: a.", "Done with open items: a. ")])
+def test_p52_the_net_at_the_end_of_a_run_adds_what_an_ending_forgot(inbox_run, monkeypatch, outcome, start):
+    run = parked_run(inbox_run)
+
+    def turn():
+        run.outcome, run.turn = outcome, None
+    monkeypatch.setattr(run, "_dispatch_turn", turn)
+    run.post("user", "go on")
+    run._run()
+    assert run.outcome.startswith(start) and run.outcome.count(LINE) == 1
+
+
+def test_p52_work_taken_up_again_after_the_requester_spoke_is_no_longer_unbuilt(inbox_run):
+    """Only the Requester's own word about the work takes it up again: their message or "keep going", never another answer (R2-5)."""
+    run = parked_run(inbox_run)
+    for by in ({"replaces": ["W-1"], "covers": [2]}, {"replaces": [], "covers": [1]}, {"covers": [2], "dependencies": ["W-1"]}):
+        assert run._register([digest_row(id="v2", name="v2", **by)])[0] == [] and run.rejections[-1]["key"] == ["parked"], by
+    run.decisions.append({"kind": "info", "asked": ["the time?"], "answer": "nine", "picked": "nine"})
+    assert run._register([digest_row(id="v2", name="v2")])[0] == []
+    assert run._register([digest_row(id="more", name="more", covers=[1, 2], parts=["agent_file"] * 2)])[0], "R2-11: it covers more than what was left"
+    run.workflows.pop()
+    run._reopen()
+    assert run._register([digest_row(id="v2", name="v2")])[0] and run.workflows[0]["superseded_by"] == run.workflows[-1]["id"]
+    assert not run._parked_items() and run._first_of(run.workflows[-1]["id"]) == "W-1"
+    for status, line in (("registered", [LINE]), ("failed", [LINE]), ("unfunded", [LINE]), ("done", []),      # R3-4: until it is built
+                         ("held", ["v2 is not built: it was on hold and the team did not settle why"])):
+        run.workflows[-1]["status"] = status
+        assert run._parked_lines() == line, status
+
+
+def test_p52_a_fix_taken_up_again_and_built_is_no_longer_listed(inbox_run):
+    """R3-3: a fix names what it revises, and still ends the line of the fix that was left."""
+    run = inbox_run
+    run._agree([digest_row(id="x", name="x")])
+    run.workflows[0]["status"] = "done"
+    run.sections["W-1"] = {"owner": "W-1", "workflow": "x"}      # built, so a fix takes its section and stays a revision
+    fix = lambda **kw: digest_row(**{"covers": [1], "fixes": ["F-1"], "parts": ["fix"], "revises": "W-1", **kw})
+    run._agree([fix()])
+    run._park(run.workflows[1], "two names disagree")
+    run._reopen()
+    run._agree([fix(id="v2", name="v2")])
+    assert run.workflows[2]["revises"] == "W-1"
+    assert run.workflows[1]["superseded_by"] == run.workflows[2]["id"] and run.workflows[0]["status"] == "done"
+    run.workflows[2]["status"] = "done"
+    assert run._parked_lines() == []
+
+
+def test_p52_a_rejected_part_left_unbuilt_hides_no_other_work(inbox_run, tmp_path, monkeypatch):
+    """R3-2: the same work is refused; a corrected proposal is the validator's to judge, and ends the line."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    Agents(run, monkeypatch, identity=identity())
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    answered(run, "Option 1")
+    assert left(run) == ["agent_test_suite"]
+    right = suite_row(real, keys)
+    right["real_run"]["reads"] = []
+    run._agree([right])
+    assert [w["status"] for w in run.workflows] == ["superseded", "registered"]
+
+
+def test_p52_the_same_work_is_the_same_before_and_after_the_validator_tagged_it(j2ft, inbox_run):
+    raw = digest_row()
+    raw["atoms"][0]["expected_output"].append({"text": "a second file", "kind": "file", "target": "b.py"})
+    seen = copy.deepcopy(raw)
+    seen["atoms"] = j2ft.normalise_checks([j2ft.cover_expected(a) for a in seen["atoms"]])
+    assert seen != raw and inbox_run._same_work(raw) == inbox_run._same_work(seen)
+
+
+def test_p52_a_part_left_unbuilt_never_blocks_a_fix_of_what_is_built(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(id="x", name="x")])
+    run.workflows[0]["status"] = "done"
+    fix = lambda **kw: digest_row(**{"fixes": ["F-1"], "parts": ["fix"], "revises": "W-1", **kw})
+    run._agree([fix()])
+    run._park(run.workflows[1], "two names disagree")
+    assert run._register([fix(id="other", name="other", completion_check="another fix")])[0]
+
+
+def test_p52_a_name_another_waiting_workflow_answers_parks_nobody(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2], dependencies=["digest_send_record"])])
+    run._park_row("digest_send_record", digest_row(covers=[3]))
+    assert [w["status"] for w in run.workflows] == ["registered", "registered", "failed"]
+    run._park_row("digest_send_record", digest_row(covers=[3]))
+    assert len(run.workflows) == 3      # one row for a line of work
+
+
+def test_p52_held_work_of_an_earlier_stage_is_listed(inbox_run):
+    """R3-5."""
+    run = inbox_run
+    run._agree([digest_row()])
+    run.workflows[0]["status"] = "held"
+    run.past_workflows, run.workflows = run.workflows, []
+    assert run._parked_lines() == ["digest send record is not built: it was on hold and the team did not settle why"]
+
+
+@pytest.mark.parametrize("row", [{}, {"atoms": 3, "outputs": None, "completion_check": None, "goal_gap": ""}, {"covers": ["x"], "id": "i" * 90},
+                                 {"name": "n" * 300, "atoms": [], "outputs": ["o" * 900], "completion_check": "c" * 9000}])
+def test_p52_the_row_of_a_rejected_part_is_a_valid_record(inbox_run, row):
+    """R3-6: code's own words, whatever the proposal said."""
+    from sutra_app.library.records import check_record
+    run = inbox_run
+    run.cycle = 1
+    run._park_row(row.get("name") or "p", {**digest_row(), **row})
+    check_record("workflows.json", run.workflows)           # raises RecordRejected on a row the library refuses
+    assert run._parked_lines() and run.spent == 0
+
+
+@pytest.mark.parametrize("answer", ["No, never read {keys}", "yes, {keys} is fine", "Option 1", "use {keys}/sub instead"])
+def test_p52_only_the_option_that_allows_a_folder_allows_it(inbox_run, tmp_path, monkeypatch, answer):
+    """R3-1: the Requester's words may name the folder they refuse; naming it is no permission for it, now or in a follow-up."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    Agents(run, monkeypatch, identity=identity())
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    said = answer.format(keys=keys)
+    run.post("user", said)                                   # as _run has it: in the chat the naming rule reads
+    answered(run, said)
+    if run.paused:                                           # typed: asked once more, and typed again
+        run.post("user", said)
+        answered(run, said)
+    assert not run.paused and not [w for w in run.workflows if w["status"] == "registered"] and left(run) == ["agent_test_suite"]
+    (Path(keys) / "sub").mkdir()
+    for reads in ([keys], [str(Path(keys) / "sub")], [str(tmp_path)]):
+        row = suite_row(real, keys)
+        row["real_run"]["reads"] = reads
+        run.request += f" {keys} {keys}/sub {tmp_path}"      # named everywhere, and still not allowed
+        assert not run._register([{**row, "completion_check": str(reads)}])[0] and run.rejections[-1]["key"][:2] == ["real_run", "reads"], reads
+    run.decisions = json.loads(json.dumps(run.decisions))    # as a follow-up run reads them back
+    sub, link = str(Path(keys) / "sub"), tmp_path / "link"
+    link.symlink_to(keys)
+    assert run._denied({"reads": [keys, str(link)]}) == [("reads", keys, keys), ("reads", str(link), keys)]
+    assert run._denied({"folder": str(tmp_path), "reads": [real]}) == [("folder", str(tmp_path), keys)]      # one that holds it, never a sibling
+    run.decisions.append({"answer": "Option 2", "allowed": [keys]})
+    assert run._denied({"reads": [keys, sub]}) == []
+    run.decisions.append({"answer": "Option 1", "denied": [keys]})      # the latest answer stands
+    run.decisions.append({"answer": "Option 2", "allowed": [sub]})
+    assert run._denied({"reads": [keys, sub]}) == [("reads", keys, keys)]
+    run.decisions.append({"answer": "Option 2", "allowed": [str(tmp_path)]})      # a folder that holds it allows it too
+    assert run._denied({"reads": [keys]}) == []
+
+
+def test_p52_a_secret_file_in_a_refused_folder_is_allowed_by_the_requesters_own_words_not_by_the_refusal(inbox_run, tmp_path):
+    """R4-1."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    token = Path(keys) / "token.txt"
+    token.write_text("made-up")
+    said = f"No, never touch {token}"
+    run.post("user", said)
+    run.decisions.append({"kind": "question", "answer": said, "denied": [keys]})
+    rr = {"folder": real, "reads": [], "secret_files": {"TOKEN_FILE": str(token)}}
+    run.goal["rules"] = [f"Never read {token}"]             # R5-1: the charter's copy of the refusal names it, and is not their word for it
+    assert run._denied(rr) == [("secret_files", str(token), keys)]
+    row = suite_row(real, keys)
+    row["real_run"] |= {"reads": [], "secret_files": {"TOKEN_FILE": str(token)}}
+    assert not run._register([row])[0] and run.rejections[-1]["key"] == ["real_run", "secret_files"]
+    assert run.unnamed["agent_test_suite"] == [str(token)]
+    run.post("user", f"Use the token in {token}")           # their own words, not the answer that refused
+    assert run._denied(rr) == [] and run._denied({"secret_files": "x", "reads": "y", "folder": None}) == []
+
+
+def test_p52_a_case_variant_of_a_refused_folder_is_that_folder(j2ft, inbox_run, tmp_path):
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    run.decisions.append({"answer": "Option 1", "denied": [keys]})
+    other = str(tmp_path / "KEYS")
+    if os.path.exists(other):                                # a disk that ignores case (macOS, Windows)
+        assert run._denied({"reads": [other]}) == [("reads", other, keys)]
+    gone = str(tmp_path / "gone")
+    assert j2ft.same_or_inside(gone + "/x", gone) and not j2ft.same_or_inside(real, gone) and not j2ft.same_or_inside(keys, real)
+
+
+def test_p52_a_refused_folder_is_asked_about_once_more_after_the_requesters_own_message(inbox_run, tmp_path, monkeypatch):
+    """R4-2: a no ends only by picking Yes, and the question comes back once after the Requester speaks; never on its own."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    Agents(run, monkeypatch, identity=identity(), adaptation=adaptation(run, suite_row(real, keys)))
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    answered(run, "Option 1")
+    assert left(run) and not run.paused
+    for _ in range(2):
+        run._agree([suite_row(real, keys)])
+        assert not run.paused, "not before the Requester speaks"
+    run._reopen()
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    q = run.paused["questions"][0]
+    assert q["question"].startswith(f"The one real run of agent test suite would use {keys}, which you have not allowed. May it?")
+    answered(run, "Option 1")
+    run.rejects_asked = set()
+    for _ in range(3):
+        run._agree([suite_row(real, keys)])
+        assert not run.paused, "once for each time the Requester speaks"
+    run._reopen()
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    answered(run, "Option 2")
+    assert [w["status"] for w in run.workflows] == ["superseded", "registered"] and run.workflows[1]["real_run"]["reads"] == [keys]
+
+
+def test_p52_a_typed_yes_is_asked_for_a_pick_and_the_pick_decides(inbox_run, tmp_path, monkeypatch):
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    Agents(run, monkeypatch, identity=identity())
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    answered(run, "Yes, please")
+    assert run.paused["handoff"]["reasked"] and not run.workflows
+    answered(run, "Option 2")
+    assert run.workflows[0]["real_run"]["reads"] == [keys]
+
+
+def test_p52_a_folder_that_holds_a_refused_one_stays_refused_and_the_report_says_which_and_how_to_allow_it(inbox_run, tmp_path, monkeypatch):
+    """The founder's choice: a refusal holds even when the brief names the parent."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    sub = Path(real) / "private"
+    sub.mkdir()
+    agents = Agents(run, monkeypatch, identity=identity(plain="something vague"))
+    run._agree([suite_row(real, str(sub))])
+    run._agree([suite_row(real, str(sub))])
+    answered(run, "Option 1")                               # the row still holds the folder the brief names, which holds the refused one
+    run._agree([suite_row(real, str(sub))])
+    run._agree([suite_row(real, str(sub))])
+    line = run._parked_lines()[0]
+    assert line == ("agent test suite is not built: its one real run needs ~/demo and ~/demo/private, and you did not allow ~/demo/private: "
+                    "to allow it, send a message saying so and pick Yes on the folder question")
+    right = suite_row(real, str(sub))
+    right["real_run"]["reads"] = []                          # without the read it still runs in the folder that holds it
+    run._agree([right])
+    run._agree([right])
+    assert not run.paused, "not asked again before the Requester speaks"
+    assert run._parked_lines() == [line.replace("~/demo and ~/demo/private", "~/demo", 1)] and len(run.workflows) == 1
+    run._reopen()
+    run._agree([right])
+    run._agree([right])
+    assert "~/demo, which you have not allowed (you did not allow ~/demo/private). May it?" in run.paused["questions"][0]["question"]
+    answered(run, "Option 2")
+    assert run.workflows[-1]["status"] == "registered" and agents.count("identity") and run._parked_lines()
+    run.workflows[-1]["status"] = "done"
+    assert run._parked_lines() == []
+
+
+def test_p52_a_corrected_real_run_under_a_new_name_takes_the_left_ones_place(inbox_run, tmp_path, monkeypatch):
+    """R4-3: the row of a rejected part counts its real run's items, so the new workflow's count too."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    Agents(run, monkeypatch, identity=identity())
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    answered(run, "Option 1")
+    right = suite_row(real, keys) | {"name": "the_suite", "id": "the_suite"}
+    right["real_run"]["reads"] = []
+    run._agree([right])
+    assert [w["status"] for w in run.workflows] == ["superseded", "registered"] and run._real_run_pending() and not run._parked_items()
+    run.workflows[1]["status"] = "done"
+    assert run._parked_lines() == []
+
+
+def test_p52_an_item_a_live_real_run_checks_is_not_blocked_by_work_left_unbuilt(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(id="a", name="a", covers=[3]), digest_row(id="b", name="b", covers=[2])])
+    run._park(run.workflows[0], "two names disagree")
+    assert set(run._parked_items()) == {run.goal["done_when"][2]}
+    run.workflows[1]["real_run"] = {"checks": [3]}
+    assert run._parked_items() == {}
+
+
+def test_p52_a_fix_supersedes_no_ordinary_waiting_work(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(id="x", name="x")])
+    run.workflows[0]["status"] = "done"
+    run.sections["W-1"] = {"owner": "W-1", "workflow": "x"}
+    run._agree([digest_row(id="b", name="b", covers=[2])])
+    run._agree([digest_row(covers=[1], fixes=["F-1"], parts=["fix"], revises="W-1", replaces=["W-2"])])
+    assert run.workflows[2]["revises"] == "W-1" and run.workflows[1]["status"] == "registered"
+
+
+def test_p52_a_record_whose_replacements_go_in_a_circle_still_ends(inbox_run):
+    run = parked_run(inbox_run)
+    run.workflows[0].update(status="superseded", superseded_by="W-1")
+    assert run._parked_lines() == [LINE]
+
+
+def test_p52_an_earlier_stages_unbuilt_work_is_listed_and_a_built_item_is_not_blocked(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(id="x", name="x")])
+    run.workflows[0]["status"] = "done"
+    run._agree([digest_row(fixes=["F-1"], parts=["agent_file", "fix"])])
+    run._park(run.workflows[1], "two names disagree")
+    assert run._parked_items() == {} and run._parked_lines() == [LINE]
+    run.past_workflows, run.workflows = run.workflows, []
+    assert run._parked_lines() == [LINE]
+
+
+def test_p52_a_problem_identity_already_edited_is_asked_about_not_edited_again(inbox_run, monkeypatch):
+    run, n = inbox_run, itertools.count()
+    agents = Agents(run, monkeypatch, coordination=holder(run, edit=False, when=lambda w: True),
+                    identity=lambda fmt, task: identity({"field": "purpose", "value": f"p{next(n)}"})(fmt, task))
+    run._agree([digest_row()])
+    for _ in range(3):
+        run._handoff("coordination", kind="schedule")
+        run._turn_coordination({"kind": "schedule"})
+    assert agents.count("identity") == 1 and run.paused
+
+
+def test_p52_a_proposal_that_also_replaces_other_work_is_not_the_held_work(inbox_run):
+    run = inbox_run
+    run._drop_identical([digest_row()])
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2])])
+    run.workflows[0]["status"] = run.workflows[1]["status"] = "held"
+    row = digest_row(id="v2", replaces=["W-1", "W-2"])
+    assert run._drop_identical([row])[0] == [row]
+
+
+def test_p52_keep_going_takes_up_what_was_left_unbuilt(inbox_run, monkeypatch):
+    run = parked_run(inbox_run)
+    monkeypatch.setattr(run, "call", lambda *a, **k: {"to_requester": "", "to_agents": "", "decision": "continue"})
+    run.sites, run.last_limit = ["x"], {"state": None, "decision": None}
+    run.decisions.append({"kind": "limit", "asked": ["?"], "answer": "Option 1"})
+    q = [{"question": "?", "options": ["Keep going", "Finish as it is"]}]
+    run._identity_hears_requester({"kind": "requester_answered", "limit": "x", "choices": ["continue", "ship"], "answer": "Option 2", "asked": q})
+    assert not run.reopened
+    run._identity_hears_requester({"kind": "requester_answered", "limit": "x", "choices": ["continue", "ship"], "answer": "Option 1", "asked": q})
+    assert run.reopened == {"W-1"}
+
+
+def test_p52_a_real_run_left_unbuilt_is_not_waited_for_and_is_reported(inbox_run, tmp_path):
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    row = suite_row(real, keys)
+    row["real_run"]["reads"] = []
+    run._agree([row])
+    assert run._real_run_pending()
+    run._park(run.workflows[0], "x")
+    assert not run._real_run_pending() and run._left_items(run.workflows[0]) == run.goal["done_when"][1:3]
+    assert set(run._blocked_items()) == set(run.goal["done_when"][1:3])
+
+
+# Decide for me answers only a detail
+@pytest.mark.parametrize("about, answers", [("detail", True), ("access", False), ("risk", False), ("money", False), ("scope", False),
+                                            ("outward", False), ("data", False), (None, True)])
+def test_p52_decide_for_me_answers_only_a_detail(inbox_run, about, answers):
+    run = inbox_run
+    run.auto = True
+    run._ask_user("One thing.", [{"question": "Which?", "options": ["A", "B"], **({"about": about} if about else {})}], "question")
+    assert (run._auto_pick() is not None) is answers and run.snapshot()["paused"]["auto_waits"] is not answers
+    assert all("about" not in q for q in run.paused["questions"])      # the field is for code, the question's shape stays
+
+
+def test_p52_a_real_models_question_that_does_not_say_what_it_is_about_waits(j2ft, inbox_run, monkeypatch):
+    run = inbox_run
+    run.auto = True
+    monkeypatch.setattr(j2ft.llm, "MOCK", False)
+    run._ask_user("One thing.", [{"question": "Which?", "options": ["A", "B"]}], "question")
+    assert run.paused["about"] == ["unsaid"] and run._auto_pick() is None
+
+
+def test_p52_identitys_settle_question_that_does_not_say_what_it_is_about_is_a_risk(inbox_run, monkeypatch):
+    run = inbox_run
+    Agents(run, monkeypatch, identity=identity(q={"question": "Which?", "options": ["A", "B"]}))
+    assert run._decide_edit("x", {"completion_check": "a"}, ("completion_check",), "p")[2]["about"] == "risk"
+
+
+def test_p52_agents_are_asked_what_a_question_is_about_only_while_decide_for_me_is_on(j2ft, inbox_run, monkeypatch):
+    run, seen = inbox_run, []
+    monkeypatch.setattr(run, "call", lambda fn, fmt, *a, **k: seen.append(fmt) or {"say": "x", "answer": "y", "user_question": None})
+    for run.auto in (False, True):
+        run._identity_question({"frm": "adaptation", "question": "q"})
+    assert [j2ft.ABOUT_FMT in f for f in seen] == [False, True]
+    assert j2ft.clean_questions([{"question": "q", "about": "money"}])[0]["about"] == "money"
+    assert "about" not in j2ft.clean_questions([{"question": "q", "about": "whatever"}])[0]
+
+
+@pytest.mark.parametrize("field, check", [("envelope.stop_loss", "atoms.0.how.steps"), ("completion_check", "atoms.0.how.steps")])
+def test_p52_a_hold_for_another_field_or_check_is_not_a_repeat(inbox_run, monkeypatch, field, check):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, coordination=holder(run, when=lambda w: True))
+    run._agree([digest_row()])
+    run._turn_coordination({"kind": "schedule"})
+    run._agree([digest_row(id="v2", goal_gap="other", replaces=["W-1"])])
+    agents.reply["coordination"] = holder(run, when=lambda w: True, field=field, check=check)
+    run._turn_coordination({"kind": "schedule"})
+    assert not [e for e in run.events if e["type"] in ("field_edit", "repeat")] and run.turn in ("audit", "adaptation")
+
+
+def test_p52_a_hold_waiting_for_other_work_is_never_a_repeat(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, coordination=holder(run, when=lambda w: True))
+    run._agree([digest_row(), digest_row(id="later", name="later", covers=[2], dependencies=["digest_send_record"])])
+    run._turn_coordination({"kind": "schedule"})
+    assert "YOU HOLD W-1, and" in agents.calls[-1][1]
+    run._settle_holds({"W-2": "waits"}, {"W-2": ["W-1"]}, [])
+    run._settle_holds({"W-2": "waits"}, {"W-2": ["W-1"]}, [])
+    assert "W-2" not in run.hold_log and not run.paused
+
+
+def test_p52_the_same_workflow_held_again_unchanged_is_a_repeat_whatever_is_named(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, coordination=holder(run, when=lambda w: True, field="no.such.field"), identity=identity(why="undecided"))
+    run._agree([digest_row()])
+    for _ in range(2):
+        run._handoff("coordination", kind="schedule")
+        run._turn_coordination({"kind": "schedule"})
+    assert agents.count("identity") == 1 and run.paused
+
+
+def test_p52_a_hold_settled_by_an_edit_is_no_longer_a_reason(inbox_run, monkeypatch):
+    run = inbox_run
+    Agents(run, monkeypatch, coordination=holder(run, edit=True, when=lambda w: w["completion_check"] == OLD_CHECK), identity=identity(use=True))
+    run._agree([digest_row(OLD_CHECK)])
+    run._turn_coordination({"kind": "schedule"})
+    assert "held_because" in run._late_context(digest_row(replaces=["W-1"]))
+    run._turn_coordination({"kind": "schedule"})
+    assert run.workflows[0]["completion_check"] == NEW_CHECK and "held_because" not in run._late_context(digest_row(replaces=["W-1"]))
+
+
+def test_p52_adaptation_is_told_what_is_left_unbuilt(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, adaptation=adaptation(run, digest_row(id="c", name="c", covers=[3])))
+    run._turn_adaptation({"kind": "propose", "why": "x"})
+    parked_run(run)
+    run._turn_adaptation({"kind": "propose", "why": "x"})
+    assert "LEFT UNBUILT" not in agents.calls[0][1] and "W-1 digest_send_record: two names disagree" in agents.calls[-1][1]
+    run._reopen()
+    assert run._parked_note() == ""
+    run.reopened = set()
+    run.goal["item_checks"] = {}
+    assert run._blocked_items() == [run.goal["done_when"][0]] and "two names disagree" in "".join(run._open_items())
+
+
+def test_p52_identical_work_is_not_resubmitted(inbox_run, tmp_path, monkeypatch):
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    agents = Agents(run, monkeypatch, identity=identity({"field": "real_run.reads", "value": []}))
+    row = suite_row(real, keys)
+    keep, same, _ = run._drop_identical([row])
+    assert keep == [row] and not same                       # the first time it is new
+    run._agree([row])
+    keep, same, _ = run._drop_identical([{**suite_row(real, keys), "id": "v2", "name": "renamed"}])
+    assert not same and keep[0]["real_run"]["reads"] == [] and agents.count("identity") == 1      # Identity's edit goes on instead
+    run.decisions.append({"kind": "info", "asked": ["?"], "answer": f"read {keys}"})
+    again = suite_row(real, keys)
+    assert run._drop_identical([again])[0] == [again] and agents.count("identity") == 1      # something changed since: it may be right now
+
+
+def test_p52_changed_work_is_never_called_identical(inbox_run, tmp_path, monkeypatch):
+    """R1-1: what the validator and the judge read is compared, and the rest of the proposal where the refusal read the rest."""
+    run = inbox_run
+    Agents(run, monkeypatch, identity=identity())
+    for change in ({"replaces": ["W-1"]}, {"goal_gap": "now given"}, {"lld_sections": ["1"]}):
+        run._drop_identical([digest_row("", goal_gap="")])
+        run._agree([digest_row("", goal_gap="")])
+        run.repeat_rejected, run.last_rejected = [], []
+        row = digest_row("", goal_gap="") | change
+        assert run._drop_identical([row])[0] == [row], change
+    dep = lambda: digest_row(dependencies=["prep"])
+    run._drop_identical([dep()])
+    run._agree([dep()])
+    assert run.rejections[-1]["key"] == ["dependencies"] and run._drop_identical([dep()])[1] == ["digest_send_record"]
+    both = [digest_row(id="prep", name="prep", covers=[2]), dep()]
+    assert run._drop_identical(both)[0] == both
+
+
+def adaptation(run, *rows):
+    return lambda fmt, task: {"say": "@Priority again", "act": "PROPOSE", "next": "Priority", "left_out": [], "workflows": copy.deepcopy(list(rows))}
+
+
+def test_p52_the_adaptation_turn_does_not_resubmit_held_work(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, coordination=holder(run, when=lambda w: True), adaptation=adaptation(run, digest_row()))
+    run._turn_adaptation({"kind": "propose", "why": "x"})
+    run._agree(run.handoff["table"])
+    run._turn_coordination({"kind": "schedule"})
+    agents.reply["adaptation"] = adaptation(run, digest_row(id="v2", replaces=["W-1"]))
+    run._turn_adaptation({"kind": "propose", "why": "x"})
+    assert run.turn == "coordination" and [w["id"] for w in run.workflows] == ["W-1"]      # never at Priority again
+    agents.reply["identity"] = identity(use=True)
+    run._turn_coordination({"kind": "schedule"})            # the same workflow held again, unchanged: a repeat
+    assert [e for e in run.events if e["type"] == "repeat" and e["agent"] == "coordination"]
+
+
+def test_p52_a_question_about_resubmitted_work_is_asked_in_the_turn_and_goes_to_priority_after_the_answer(inbox_run, tmp_path, monkeypatch):
+    """R1-2: a proposal Priority has not seen is never registered from the Requester's answer."""
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    agents = Agents(run, monkeypatch, identity=identity(), adaptation=adaptation(run, suite_row(real, keys)))
+    run._turn_adaptation({"kind": "propose", "why": "x"})
+    run._agree(run.handoff["table"])
+    run._turn_adaptation({"kind": "propose", "why": "x"})
+    assert run.paused["about"] == ["access"] and run.turn is None
+    agents.reply["identity"] = identity(NO_READS)
+    answered(run, "Option 1")
+    assert run.turn == "priority" and run.handoff["kind"] == "proposal" and not run.workflows
+    assert run.handoff["table"][0]["real_run"]["reads"] == [] and run.spent == 0
+
+
+def test_p52_work_asked_about_and_sent_again_as_it_was_is_left_unbuilt(inbox_run, tmp_path, monkeypatch):
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    Agents(run, monkeypatch, identity=identity())
+    run._drop_identical([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    run.rejects_asked.add(json.dumps([["real_run", "reads"], run._row_line(suite_row(real, keys))]))
+    keep, same, ask = run._drop_identical([suite_row(real, keys)])
+    assert (keep, same, ask) == ([], ["agent_test_suite"], None) and left(run) == ["agent_test_suite"]
+
+
+def test_p52_a_counter_stays_a_counter_after_the_answer(inbox_run, tmp_path, monkeypatch):
+    run = inbox_run
+    real, keys = reject_run(run, tmp_path)
+    Agents(run, monkeypatch, identity=identity())
+    row = {**suite_row(real, keys), "envelope": {"money_limit": 20}}
+    run._agree([row], counter=True)
+    run._agree([row], counter=True)
+    seen = []
+    monkeypatch.setattr(run, "_agree", lambda wfs, counter=False: seen.append(counter))
+    answered(run, "Option 1")
+    assert seen == [True]
+
+
+def test_p52_a_repaired_row_is_no_longer_listed_as_refused(inbox_run, monkeypatch):
+    run = inbox_run
+    Agents(run, monkeypatch, identity=identity({"field": "completion_check", "value": NEW_CHECK}))
+    run._agree([digest_row("")])
+    assert run.v_refused
+    run._agree([digest_row("")])
+    assert run.workflows and run.v_refused == {}
+
+
+def test_p52_the_change_plan_keeps_its_own_resend(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, identity=identity({"field": "completion_check", "value": NEW_CHECK}))
+    run._agree([digest_row("")])
+    run.change = {"id": "C-1", "phase": "plan", "allowed": ["digest_send_record"], "rows": []}
+    run.changes = [{}]
+    run._agree([digest_row("")])
+    assert agents.count("identity") == 0 and not run.workflows
+
+
+# the late judge's view
+def test_p52_the_plan_view_reads_live_done_tests_charter_numbers_and_makes_no_cycle(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(id="x", name="x", covers=[3])])
+    plan = {"workflows": [planned("x", delivers=[3], done_test="stale", inputs_from=["old"]),
+                          planned("old", delivers=[1], inputs_from=["base"]), planned("base"), planned("r", delivers=[4], inputs_from=["old"]),
+                          planned("twin", delivers=[1])]}
+    spec = {**planned("new", inputs_from=["x"]), "delivers": [1]}
+    got = {w["name"]: w for w in run._plan_now(plan, spec, {1}, {"new", "twin"})["workflows"]}
+    assert set(got) == {"x", "base", "r", "twin", "new"} and got["x"]["done_test"] == NEW_CHECK
+    assert got["x"]["inputs_from"] == [] and got["r"]["inputs_from"] == ["new"] and got["new"]["inputs_from"] == ["x", "base"]
+    loop = {"workflows": [planned("old", delivers=[1], inputs_from=["mid"]), planned("mid", inputs_from=["new"])]}
+    got = {w["name"]: w for w in run._plan_now(loop, {**spec, "inputs_from": []}, {1}, set())["workflows"]}
+    assert got["new"]["inputs_from"] == [] and got["mid"]["inputs_from"] == ["new"]
+    assert "old" in {w["name"] for w in run._plan_now(plan, {**spec, "delivers": [2]}, {2}, set())["workflows"]}
+
+
+def test_p52_the_plan_view_takes_covers_as_charter_numbers_after_a_drop(j2ft, inbox_run, monkeypatch):
+    """R1-11: item 1 was dropped, so charter item 3 stands second; the row that builds item 2 stays."""
+    run, seen = inbox_run, []
+    run.real = {"plan": {"workflows": [planned("two", delivers=[2]), planned("three", delivers=[3])]}, "checklist": []}
+    improver(j2ft, monkeypatch, seen)
+    monkeypatch.setattr(run, "_item_at", lambda: {2: 1, 3: 2})
+    run._late_judge([digest_row(covers=[3])])
+    assert [w["name"] for w in seen[0]["workflows"]] == ["two", "digest_send_record"]
+
+
+def test_p52_the_late_judge_sees_no_other_answer_and_no_settled_hold(inbox_run):
+    """R1-13."""
+    run = inbox_run
+    run._agree([digest_row()])
+    run.decisions.append({"kind": "limit", "asked": ["budget?"], "answer": "my card ends 0000"})
+    run.hold_log["W-1"] = {"why": None, "answer": None}
+    assert set(run._late_context(digest_row(replaces=["W-1"]))) == {"work_atoms", "agree_rule"}
+    run.hold_log["W-1"] = {"why": "two names", "answer": "the second name"}
+    got = run._late_context(digest_row(replaces=["W-1"]))
+    assert got["held_because"] == ["two names"] and got["requester_answers"] == ["the second name"]
+
+
+def test_p52_a_refusal_by_the_judge_does_not_survive_an_edit_of_the_atoms(j2ft, inbox_run, monkeypatch):
+    """R1-10."""
+    run, judged = inbox_run, []
+    run.real = {"plan": {"workflows": []}, "checklist": []}
+    monkeypatch.setattr(j2ft.j2_change, "judged", lambda s, g, plan, c, m, names, change=None, previous=None: judged.append(1) or {
+        n: {"score": 0.9 if "unittest -v" in json.dumps(plan) else 0.1, "weakest": "done_test", "missing": ["x"]} for n in names})
+    monkeypatch.setattr(j2ft.j2_change, "improve", lambda s, g, plan, low, mock: (plan, list(low)))
+    Agents(run, monkeypatch, identity=identity({"field": "atoms.0.how.steps", "value": "python -m unittest -v"}))
+    run._agree([digest_row()])
+    run._agree([digest_row()])
+    assert len(judged) == 2 and [w["judge"]["score"] for w in run.workflows] == [0.9]
+
+
+@pytest.mark.parametrize("edit", [{"field": "cost", "value": 1}, {"field": "envelope.money_limit", "value": 1}, {"field": "atoms.0.id", "value": "x"},
+                                  {"field": "completion_check", "value": ["not", "text"]}, {"field": "completion_check", "value": ""},
+                                  {"field": "atoms.9.goal", "value": "x"}, {"field": "completion_check.x", "value": "y"}, {"field": None, "value": "x"}, "x"])
+def test_p52_an_edit_never_touches_money_the_runs_record_or_a_field_that_is_not_there(j2ft, edit):
+    row = {"completion_check": "a", "cost": 5, "envelope": {"money_limit": 9, "stop_loss": "s"}, "atoms": [{"id": "a1", "goal": "g"}]}
+    assert j2ft.edit_fields(row, [edit], j2ft.HOLD_FIELDS) == (row, [])
+
+
+CHECKED = {"atoms": [{"id": "a1", "goal": "g", "constraints": ["c"], "verification": [
+    {"text": "tests pass", "type": "test-passed", "target": "test_x.py"}, {"text": "facts", "type": "facts-present", "target": ["a", "b"], "expect": True},
+    {"text": "plays", "type": "behavior-steps", "target": [{"press": "a"}], "item": 1}],
+    "expected_output": [{"text": "five", "kind": "ids", "target": "R", "count": 5, "steps": [{"press": "a"}, {"press": "b"}]}]}]}
+
+
+@pytest.mark.parametrize("field, value", [
+    ("atoms", [{"goal": "g"}]), ("atoms.0", {"goal": "x"}), ("atoms.0", {**CHECKED["atoms"][0], "goal": "x"}), ("atoms.0.agent_output", {}), ("atoms.0.how", {"steps": "x"}), ("purpose", "a field the row lacks"),
+    ("atoms.0.verification", []), ("atoms.0.verification", CHECKED["atoms"][0]["verification"][1:]),
+    ("atoms.0.verification.0.type", "file-exists"), ("atoms.0.verification.1.target", ["a"]), ("atoms.0.verification.1.expect", False),
+    ("atoms.0.verification.0", "nothing"), ("atoms.0.verification.0.target", "other.py"), ("atoms.0.verification.0.expect", False),
+    ("atoms.0.verification.1.target", ["a", ""]), ("atoms.0.verification.2.target", [{"press": "x"}]), ("atoms.0.verification.2.item", 2),
+    ("atoms.0.verification.2", {**CHECKED["atoms"][0]["verification"][0], "met": True}),
+    ("atoms.0.verification.0", {**CHECKED["atoms"][0]["verification"][0], "expect": False}),
+    ("atoms.0.verification.0", {**CHECKED["atoms"][0]["verification"][0], "count": 1}), ("atoms.0.expected_output.0.count", 1),
+    ("atoms.0.expected_output.0.steps", [{"wait": 1}])])
+def test_p52_an_edit_never_replaces_an_atom_or_loosens_a_check(j2ft, field, value):
+    """R1-8 and R1-9."""
+    assert j2ft.edit_fields(CHECKED, [{"field": field, "value": value}], j2ft.HOLD_FIELDS) == (CHECKED, [])
+
+
+def test_p52_an_edit_may_reword_an_atom_rename_a_target_and_add_a_check(j2ft):
+    more = CHECKED["atoms"][0]["verification"] + [{"text": "n", "type": "file-exists", "target": "n"}]
+    new, done = j2ft.edit_fields(CHECKED, [{"field": "atoms.0.constraints.0", "value": "d"}, {"field": "atoms.0.verification", "value": more},
+                                           {"field": "atoms.0.verification.1.target.0", "value": "z"}], j2ft.HOLD_FIELDS)
+    assert len(done) == 3 and new["atoms"][0]["constraints"] == ["d"] and new["atoms"][0]["verification"][1]["target"] == ["z", "b"]
+    assert j2ft.edit_fields({}, [{"field": "outputs", "value": ["a"]}], j2ft.REJECT_FIELDS, add=True)[1]
+    stop = {"envelope": {"stop_loss": None}}      # R2-14: the field is there, empty
+    assert j2ft.has_field(stop, "envelope.stop_loss") and j2ft.edit_fields(stop, [{"field": "envelope.stop_loss", "value": "s"}], j2ft.HOLD_FIELDS)[1]
+    assert j2ft.edit_fields({"atoms": 3, "purpose": "a"}, [{"field": "purpose", "value": "b"}], j2ft.HOLD_FIELDS)[1]
+
+
+def test_p52_a_check_of_a_type_code_cannot_run_may_be_corrected_in_a_rejected_proposal_only(j2ft):
+    """R2-9: the commonest technical mistake is never the Requester's to settle."""
+    row = {"atoms": [{"id": "a1", "verification": [{"text": "x", "type": "file-there", "target": "a"}]}]}
+    edit = [{"field": "atoms.0.verification.0.type", "value": "file-exists"}]
+    assert j2ft.edit_fields(row, edit, j2ft.REJECT_FIELDS, types={"file-exists"})[1] and not j2ft.edit_fields(row, edit, j2ft.HOLD_FIELDS)[1]
+    valid = {"atoms": [{"id": "a1", "verification": [{"text": "x", "type": "test-passed", "target": "a"}]}]}
+    assert not j2ft.edit_fields(valid, edit, j2ft.REJECT_FIELDS, types={"file-exists", "test-passed"})[1]
+    bad = [{"field": "atoms.0.verification.0.type", "value": "also-unknown"}]
+    assert not j2ft.edit_fields(row, bad, j2ft.REJECT_FIELDS, types={"file-exists"})[1]
+
+
+def test_p52_a_wrong_check_type_refused_twice_is_corrected_by_identity(inbox_run, monkeypatch):
+    run = inbox_run
+    Agents(run, monkeypatch, identity=identity({"field": "atoms.0.verification.0.type", "value": "file-exists"}))
+    monkeypatch.setattr(run, "_general", lambda: False)      # with builder tools on, the validator keeps such a check as a constraint instead
+    row = lambda: digest_row(atoms=[{**digest_row()["atoms"][0], "verification": [
+        {"text": "it sends", "type": "no-such-check", "target": "agent.py", "expect": True}]}])
+    run._agree([row()])
+    assert run.rejections[-1]["key"] == ["atom_problems"]
+    run._agree([row()])
+    assert [w["name"] for w in run.workflows] == ["digest_send_record"] and not run.paused
+
+
+def test_p52_a_plan_gap_goes_before_a_settle_question(inbox_run, monkeypatch):
+    run = inbox_run
+    run._register([digest_row()])
+    ask = ("x", {"question": "Which?", "options": ["A", "B"]}, {"kind": "settle", "name": "n", "row": {}, "key": "k"})
+    monkeypatch.setattr(run, "_fix_rejected", lambda counter=False: ([], ask))
+    monkeypatch.setattr(run, "_unwritten_sections", lambda: ["Goals"])
+    monkeypatch.setattr(run, "_owns", lambda w: "it")
+    run.workflows, kept, run.doc = [], list(run.workflows), True
+    monkeypatch.setattr(run, "_register", lambda wfs, counter=False: (kept, [], []))
+    run._agree([])
+    assert not run.paused and run.turn == "adaptation" and "Goals" in run.handoff["why"]
+
+
+@pytest.mark.parametrize("fn", ["_identity_audit", "_identity_intake", "_identity_resolve"])
+def test_p52_every_asker_is_asked_what_its_question_is_about_while_decide_for_me_is_on(j2ft, inbox_run, monkeypatch, fn):
+    run, seen = inbox_run, []
+    ending(run, j2ft)
+    run.conflicts = [{"id": "C-1", "between": ["adaptation", "coordination"], "topic": "hold", "subject": "x", "attempts": [], "about": "W-1",
+                      "identity": [], "resolved_by": None, "status": "open"}]
+
+    class Stop(Exception):
+        pass
+
+    def call(who, fmt, *a, **k):
+        seen.append(fmt)
+        raise Stop
+    monkeypatch.setattr(run, "call", call)
+    for run.auto in (False, True):
+        with pytest.raises(Stop):
+            getattr(run, fn)({"conflict": "C-1", "kind": "x"})
+    assert [j2ft.ABOUT_FMT in f for f in seen] == [False, True]
+
+
+def test_p52_a_record_that_fails_its_check_is_on_disk_with_a_warning(inbox_run, tmp_path):
+    """The run's `record_rejected realization.json` lines: the file was written at every save; now the line says so."""
+    from sutra_app.engine import hooks
+    from sutra_app.library.records import gate_record
+    traced, run = [], inbox_run
+    run.hooks = hooks.EventHooks(SimpleNamespace(trace=lambda t, d=None: traced.append((t, d)), emit=lambda e: None), lambda: None, validator=gate_record)
+    run.save("realization.json", {"plan": "broken", "late": [1]})
+    assert json.loads((Path(run.dir) / "realization.json").read_text()) == {"plan": "broken", "late": [1]}
+    assert [d["warning"] for t, d in traced if t == "record.warning"][0].startswith("record_warning realization.json (saved as written): ")
+
+
+def test_p52_a_row_the_judge_improved_is_not_judged_again_after_an_edit_elsewhere(j2ft, inbox_run, tmp_path, monkeypatch):
+    run, seen = inbox_run, []
+    real, keys = reject_run(run, tmp_path)
+    run.real = {"plan": {"workflows": []}, "checklist": []}
+    improver(j2ft, monkeypatch, seen)
+    Agents(run, monkeypatch, identity=identity({"field": "real_run.reads", "value": []}))
+    run._agree([suite_row(real, keys)])
+    run._agree([suite_row(real, keys)])
+    assert [w["real_run"]["reads"] for w in run.workflows] == [[]] and len(run.real["late"]) <= 2
+    assert run.workflows[0]["judge"]["ready"] is True

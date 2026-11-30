@@ -11,7 +11,7 @@ write. The catalogue says which library family a file is checked as; the gate va
     RecordRejected                           strict mode's error; `fatal = True` and the name is the one P8 stops a run on
 
 `log` mode: a rejection becomes a list of warning strings, which the engine's `EventHooks` writes as `record.warning` trace
-lines (this is the `record_rejected` event) and J2's write goes on; the run is never touched. `strict` mode: `RecordRejected`,
+lines (`record_warning <file> (saved as written): ...`) and J2's write, already made, stands; the run is never touched. `strict` mode: `RecordRejected`,
 and a file that is neither in the catalogue nor in `UNCHECKED` is rejected too.
 
 Files that have a closed model elsewhere in the library are checked as that model. The rest are small payloads registered
@@ -519,16 +519,16 @@ def check_record(name: str, data: Any) -> Optional[list[Checked]]:
 
 def _warnings(rejected: RecordRejected) -> list[str]:
     shown = rejected.violations[:MAX_WARNINGS_SHOWN]
-    out = [f"record_rejected {rejected.name}: {(v.path + ': ') if v.path else ''}{v.message}" for v in shown]
+    out = [f"record_warning {rejected.name} (saved as written): {(v.path + ': ') if v.path else ''}{v.message}" for v in shown]
     if len(rejected.violations) > len(shown):
-        out.append(f"record_rejected {rejected.name}: {len(rejected.violations) - len(shown)} more violations")
+        out.append(f"record_warning {rejected.name} (saved as written): {len(rejected.violations) - len(shown)} more violations")
     return out
 
 
 def gate_record(name: str, data: Any, *, mode: Optional[str] = None) -> Checked | list[str] | None:
     """The engine's `record_saved` validator (D47). Returns the `Checked` document of a file that is one document and passed,
     None for a list file that passed or a file the catalogue leaves alone, and in `log` mode a rejection returns the list of
-    warning strings (the `record_rejected` event; the engine writes them to its trace and J2's write goes on). In `strict`
+    warning strings (`record_warning`; the engine writes them to its trace and J2's write stands). In `strict`
     mode a rejection raises `RecordRejected`, and so does a file that is not in the catalogue."""
     chosen = record_mode(mode)
     try:
