@@ -14,6 +14,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -4322,7 +4323,7 @@ def test_p47_launch_sites_use_llm_sandbox_cmd(j2env, env_run, monkeypatch, tmp_p
     assert 'agent_setting("J2_SANDBOX_CMD")' not in Path(j2env.__file__).read_text(encoding="utf-8")
 
 
-# ---- P48 (D463): a real run works in its plan's folder ------------------------------------------------------------------
+# ---- P48 (D463, D464): a real run works in its plan's folder ------------------------------------------------------------------
 P48_W = "open('out.txt', 'w').write('1')\n"
 
 
@@ -4369,13 +4370,62 @@ def test_p48_the_receipt_keeps_the_planned_command(j2ft, p48):
     assert rr == kept
 
 
-def test_p48_only_the_target_is_resolved(j2ft, p48):
+def test_p48_every_built_file_is_resolved_and_other_names_are_the_plan_folders(j2ft, p48):
+    """D464: a name in both folders is the built file's (the one sha256 records); a name only in the plan folder is its own."""
     out, plan = p48
     (out / "data.txt").write_text("build")
     (plan / "data.txt").write_text("plan")
-    (out / "w.py").write_text("import sys\nprint(open(sys.argv[1]).read())\n")
-    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "data.txt"], "folder": str(plan)}, 30)
-    assert res["exit"] == 0 and res["output"].strip().endswith("plan"), res
+    (plan / "mine.txt").write_text("own")
+    (out / "w.py").write_text("import sys\nprint(*(open(x).read() for x in sys.argv[1:]))\n")
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "data.txt", "mine.txt"], "folder": str(plan)}, 30)
+    assert res["exit"] == 0 and res["output"].strip() == "build own", res
+    assert set(res["sha256"]) == {"w.py", "data.txt"}
+
+
+def test_p48_an_option_before_the_script_still_runs_it(j2ft, p48):
+    """D464 (run j2-20261127-164638-ecbf): `python3 -B agent.py` really runs, in the plan's folder."""
+    out, plan = p48
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "-B", "w.py"], "folder": str(plan)}, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "out.txt").exists() and not (out / "out.txt").exists()
+
+
+# D464: {name} is a built file's name, resolved; everything else passes as written ({PLAN} is the plan's folder)
+P48_COMMANDS = {
+    "script": ["python3", "{agent.py}"],
+    "one option": ["python3", "-B", "{agent.py}"],
+    "options and an output name": ["python3", "-u", "-B", "{agent.py}", "--out", "digest.md"],
+    "node": ["node", "{script.js}"],
+    "two built files": ["python3", "-B", "{agent.py}", "--config", "{conf/settings.json}"],
+    "a directory": ["python3", "-B", "{agent.py}", "conf"],
+    "an absolute path": ["python3", "-B", "{agent.py}", "{PLAN}/agent.py"],
+}
+
+
+@pytest.mark.parametrize("planned", P48_COMMANDS.values(), ids=P48_COMMANDS.keys())
+def test_p48_built_files_are_resolved_wherever_they_stand(j2ft, p31, monkeypatch, planned):
+    """D464: every built file in the command is made absolute, whatever the form's runner; the receipt keeps the plan's."""
+    go, real = p31
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    run = go(P31_OK)
+    out = Path(os.path.realpath(run._out_dir()))
+    (out / "conf").mkdir()
+    for name in ("agent.py", "script.js", "conf/settings.json"):
+        (out / name).write_text("")
+    built = lambda x: x.startswith("{") and x.endswith("}")
+    planned = [x.replace("{PLAN}", str(real)) for x in planned]
+    command = [x.strip("{}") for x in planned]
+    w = run.workflows[0]
+    w["real_run"] = {"command": command, "folder": str(real), "reads": [], "why": "x", "checks": []}
+    seen, done = [], subprocess.CompletedProcess([], 0, "ok", "")
+    monkeypatch.setattr(j2ft.subprocess, "run", lambda argv, **k: seen.append((argv, k["cwd"])) or done)
+    for runner in (["python3", "{target}"], ["python3", "-B", "{target}"], []):
+        monkeypatch.setitem(run.out, "test_runner", runner)
+        run._real_run_once(w)
+        assert seen.pop() == ([str(out / x[1:-1]) if built(x) else x for x in planned], os.path.realpath(real)), runner
+        row = p31_receipts(run)[-1]
+        assert row["command"] == command and row["evidence"].startswith(shlex.join(command) + " exited 0"), row
+        assert set(row["sha256"]) == {x[1:-1] for x in planned if built(x)}
 
 
 def test_p48_a_dash_c_command_runs_in_the_folder_unchanged(j2ft, p48):
@@ -4384,13 +4434,6 @@ def test_p48_a_dash_c_command_runs_in_the_folder_unchanged(j2ft, p48):
                                    "folder": str(plan)}, 30)
     assert res["exit"] == 0, res
     assert (plan / "o").read_text() == os.path.realpath(plan)
-
-
-def test_p48_a_runner_without_target_resolves_nothing(j2ft, p48):
-    out, plan = p48
-    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py"], "folder": str(plan)}, 30, runner=[sys.executable])
-    assert res["exit"] != 0 and "w.py" in res["output"], res
-    assert not (plan / "out.txt").exists() and not (out / "out.txt").exists()
 
 
 @p42_posix
@@ -4426,20 +4469,6 @@ def test_p48_a_folder_it_cannot_enter_is_not_run(j2ft, p48):
     assert res["ran"] is False and res["exit"] is None, res
     assert res["evidence"] == f"not run: Permission denied for {os.path.realpath(plan)}", res
     assert not (plan / "out.txt").exists() and not (out / "out.txt").exists()
-
-
-def test_p48_the_run_passes_the_forms_runner(p31, monkeypatch, j2ft):
-    go, _real = p31
-    seen, orig = [], j2ft.real_run
-
-    def wrapper(*args, **kwargs):
-        seen.append((args, kwargs))
-        return orig(*args, **kwargs)
-    monkeypatch.setattr(j2ft, "real_run", wrapper)
-    run = go(P31_OK)
-    run._real_run_next({})
-    args, kwargs = seen[-1]
-    assert (args[3] if len(args) > 3 else kwargs["runner"]) == run.out["test_runner"]
 
 
 def test_p48_the_planner_is_told_the_working_directory(j2ft):

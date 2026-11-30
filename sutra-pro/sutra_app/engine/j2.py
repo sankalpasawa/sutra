@@ -858,10 +858,9 @@ def real_run_env_problems(rr, source, run_dir):
     return out
 
 
-def real_run(out_dir, rr, timeout, runner=("python3", "{target}")):
-    # ponytail: default = types.json's only runner, for direct callers; production passes the form's
-    """Run a planned real run once, in the plan's folder (its working directory; P48, D463: the argument at the runner's
-    {target} is the built file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
+def real_run(out_dir, rr, timeout):
+    """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D464: every argument
+    that names a built file is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
     sandbox runtime (J2_SANDBOX_CMD): only the plan's hosts (P46); reads the built folder, the stated folder and its
     read-only folders; writes only the stated folder. Without it (the default) as a plain process; the receipt is the same
     either way (P46, D452: no approval, no dry run). {"ran", "exit", "output" (its end), "seconds", "sha256" of the built files it names,
@@ -884,10 +883,9 @@ def real_run(out_dir, rr, timeout, runner=("python3", "{target}")):
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: its folder {folder} is not a folder"}
     if env:      # its python runs the command, and the sandbox may read it (P41's lines below take both from here)
         rr, reads = {**rr, "command": run_command(rr["command"], env)}, reads + list(env.get("reads") or [])
-    argv0 = list(rr["command"])      # P48 (D463): what runs; sha256, evidence and the receipt keep rr["command"] as planned
-    i = list(runner).index("{target}") if "{target}" in runner else len(argv0)      # only the runner's {target} argument
-    if i < len(argv0) and not os.path.isabs(argv0[i]) and os.path.isfile(os.path.join(out_dir, argv0[i])):
-        argv0[i] = os.path.join(out_dir, argv0[i])
+    # P48 (D463, D464): what runs: each built file (shas' names) by its absolute path; sha256, evidence and the receipt keep
+    # rr["command"] as planned
+    argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in shas else x for x in rr["command"][1:]]
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
     t0 = time.time()
     try:
@@ -6174,7 +6172,7 @@ class J2Run:
         nums = {as_int(c) for c in rr.get("checks") or []}
         mine = [t for t in (self.goal or {}).get("done_when") or [] if self._no(t) in nums]
         before = _tree(folder)
-        res = real_run(self._out_dir(), rr, builder_timeout(), self.out.get("test_runner") or ())      # P48 (D463): the form's runner
+        res = real_run(self._out_dir(), rr, builder_timeout())
         try:      # review R1-3: once the command ran its row is always written, so a follow-up never runs it again
             diff = _tree_diff(before, _tree(folder))
             ran_ok = bool(res.get("ran") and res.get("exit") == 0)
