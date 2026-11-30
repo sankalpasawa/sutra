@@ -696,7 +696,7 @@ EXPECT_KEYS = ("created", "changed", "deleted")      # P35 (D438): a real run's 
 REAL_RUN_EXPECT_RULE = ('\nREAL RUN EXPECT: the real_run also carries "expect": {"created": [file paths or globs], "changed": [...], '
                         '"deleted": [...]}, each relative to folder, naming files, never a folder (pdf/a.pdf or pdf/*, not pdf/ '
                         'or ./a.pdf): exactly what running it on the folder creates, changes and deletes (an empty list: nothing '
-                        'of that kind). An output the command names: by exact path, never by glob; a glob only for names not known beforehand. '      # D464
+                        'of that kind). An output the command names: by exact path, never by glob; a glob only for names not known beforehand. '      # D466
                         'Code compares the result after the run, and a difference fails the items it checks.')      # D452
 
 
@@ -860,7 +860,7 @@ def real_run_env_problems(rr, source, run_dir):
 
 
 def real_run(out_dir, rr, timeout):
-    """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D464: every argument
+    """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
     that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
     sandbox runtime (J2_SANDBOX_CMD): only the plan's hosts (P46); reads the built folder, the stated folder and its
     read-only folders; writes only the stated folder. Without it (the default) as a plain process; the receipt is the same
@@ -884,13 +884,13 @@ def real_run(out_dir, rr, timeout):
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: its folder {folder} is not a folder"}
     if env:      # its python runs the command, and the sandbox may read it (P41's lines below take both from here)
         rr, reads = {**rr, "command": run_command(rr["command"], env)}, reads + list(env.get("reads") or [])
-    # P48 (D463, D464): what runs: each built file (shas' names) by its absolute path, but never an output the plan's expect
+    # P48 (D463, D466): what runs: each built file (shas' names) by its absolute path, but never an output the plan's expect
     # names; sha256, evidence and the receipt keep rr["command"] as planned
     # ponytail: expect's literal paths only; a glob ("*.json") would also leave a built input or the script unresolved
     ex = rr.get("expect") or {}
     outputs = {os.path.normpath(x) for k in EXPECT_KEYS for x in ex.get(k) or []}
     built = [x for x in shas if os.path.normpath(x) not in outputs]
-    for x in built:      # D464: the same name on another file in the plan's folder: code does not guess which one is meant
+    for x in built:      # D466: the same name on another file in the plan's folder: code does not guess which one is meant
         p = os.path.join(folder, x)
         if not os.path.isfile(p):
             continue

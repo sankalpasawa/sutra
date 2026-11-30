@@ -3695,7 +3695,7 @@ def test_p35_the_proposal_rules_ask_for_expect(j2ft, tmp_path, monkeypatch):
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE) and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE
     assert "file paths or globs" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
     assert j2ft.REAL_RUN_EXPECT_RULE.count("An output the command names: by exact path, never by glob; a glob only for names not "
-                                           "known beforehand.") == 1      # D464 (review R1-2, R2-1)
+                                           "known beforehand.") == 1      # D466 (review R1-2, R2-1)
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
     run._apply_output(FT)
     assert j2ft.REAL_RUN_EXPECT_RULE not in run.ATOM_RULES
@@ -4325,7 +4325,7 @@ def test_p47_launch_sites_use_llm_sandbox_cmd(j2env, env_run, monkeypatch, tmp_p
     assert 'agent_setting("J2_SANDBOX_CMD")' not in Path(j2env.__file__).read_text(encoding="utf-8")
 
 
-# ---- P48 (D463, D464): a real run works in its plan's folder ------------------------------------------------------------------
+# ---- P48 (D463, D466): a real run works in its plan's folder ------------------------------------------------------------------
 P48_W = "open('out.txt', 'w').write('1')\n"
 
 
@@ -4373,7 +4373,7 @@ def test_p48_the_receipt_keeps_the_planned_command(j2ft, p48):
 
 
 def test_p48_a_name_with_identical_contents_in_both_folders_runs(j2ft, p48):
-    """D464: the same file in both folders is no conflict; a name only in the plan folder is its own."""
+    """D466: the same file in both folders is no conflict; a name only in the plan folder is its own."""
     out, plan = p48
     for d in (out, plan):
         (d / "data.txt").write_text("same")
@@ -4391,7 +4391,7 @@ def test_p48_a_name_with_identical_contents_in_both_folders_runs(j2ft, p48):
     (["w.py", "orders.csv", "digest.md"], "orders.csv"),      # the builder's sample beside the Requester's data
 ), ids=("data", "dot-slash", "stale agent.py", "sample orders.csv"))
 def test_p48_a_name_with_different_contents_in_both_folders_is_not_run(j2ft, p31, monkeypatch, args, name):
-    """D464 (review R1-3): code does not guess which file is meant: nothing runs, and the receipt row says why."""
+    """D466 (review R1-3): code does not guess which file is meant: nothing runs, and the receipt row says why."""
     go, real = p31
     monkeypatch.setenv("J2_SANDBOX", "0")
     run = go(P31_OK)
@@ -4416,7 +4416,7 @@ def test_p48_a_name_with_different_contents_in_both_folders_is_not_run(j2ft, p31
 
 @pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="chmod 000 keeps out a non-root posix user only")
 def test_p48_a_same_named_file_it_cannot_read_is_not_run(j2ft, p48):
-    """D464: whether the two are the same cannot be known, so nothing runs; never an error."""
+    """D466: whether the two are the same cannot be known, so nothing runs; never an error."""
     out, plan = p48
     (plan / "w.py").write_text(P48_W)
     (plan / "w.py").chmod(0)
@@ -4427,7 +4427,7 @@ def test_p48_a_same_named_file_it_cannot_read_is_not_run(j2ft, p48):
 
 
 def test_p48_an_option_before_the_script_still_runs_it(j2ft, p48):
-    """D464 (run j2-20261127-164638-ecbf): `python3 -B agent.py` really runs, in the plan's folder."""
+    """D466 (run j2-20261127-164638-ecbf): `python3 -B agent.py` really runs, in the plan's folder."""
     out, plan = p48
     res = j2ft.real_run(str(out), {"command": [sys.executable, "-B", "w.py"], "folder": str(plan)}, 30)
     assert res["exit"] == 0, res
@@ -4437,7 +4437,7 @@ def test_p48_an_option_before_the_script_still_runs_it(j2ft, p48):
 @pytest.mark.parametrize("kind", ("created", "changed"))
 @pytest.mark.parametrize("name", ("digest.md", "./digest.md"))
 def test_p48_an_expected_output_is_the_plan_folders_even_when_the_build_left_one(j2ft, p48, kind, name):
-    """D464: an argument the plan's expect creates or changes stays relative; the build's own digest.md is not touched."""
+    """D466: an argument the plan's expect creates or changes stays relative; the build's own digest.md is not touched."""
     out, plan = p48
     (out / "digest.md").write_text("from the builder's test")
     (out / "conf.json").write_text("conf")
@@ -4454,7 +4454,7 @@ def test_p48_an_expected_output_is_the_plan_folders_even_when_the_build_left_one
 
 
 def test_p48_a_file_the_plan_deletes_is_the_plan_folders(j2ft, p48):
-    """D464 (review R1-1): expect.deleted is an output too, and no conflict: expect says which one is meant."""
+    """D466 (review R1-1): expect.deleted is an output too, and no conflict: expect says which one is meant."""
     out, plan = p48
     (out / "old.txt").write_text("built")
     (plan / "old.txt").write_text("the Requester's")
@@ -4468,7 +4468,7 @@ def test_p48_a_file_the_plan_deletes_is_the_plan_folders(j2ft, p48):
 
 @pytest.mark.parametrize("entry", ("sub//digest.md", "sub/./digest.md"))
 def test_p48_an_expect_entry_is_normalised_too(j2ft, p48, entry):
-    """D464 (review R1-7): both spellings are entries real_run_expect_problems accepts; each names sub/digest.md."""
+    """D466 (review R1-7): both spellings are entries real_run_expect_problems accepts; each names sub/digest.md."""
     out, plan = p48
     expect = {"created": [entry], "changed": [], "deleted": []}
     assert j2ft.real_run_expect_problems({"expect": expect}) == []
@@ -4482,7 +4482,7 @@ def test_p48_an_expect_entry_is_normalised_too(j2ft, p48, entry):
     assert (out / "sub" / "digest.md").read_text() == "from the builder's test"
 
 
-# D464: {name} is a built file's name, resolved; everything else passes as written ({PLAN} is the plan's folder)
+# D466: {name} is a built file's name, resolved; everything else passes as written ({PLAN} is the plan's folder)
 P48_COMMANDS = {
     "script": ["python3", "{agent.py}"],
     "one option": ["python3", "-B", "{agent.py}"],
@@ -4496,7 +4496,7 @@ P48_COMMANDS = {
 
 @pytest.mark.parametrize("planned", P48_COMMANDS.values(), ids=P48_COMMANDS.keys())
 def test_p48_built_files_are_resolved_wherever_they_stand(j2ft, p31, monkeypatch, planned):
-    """D464: every built file in the command is made absolute, whatever the form's runner; the receipt keeps the plan's."""
+    """D466: every built file in the command is made absolute, whatever the form's runner; the receipt keeps the plan's."""
     go, real = p31
     monkeypatch.setenv("J2_SANDBOX", "0")
     run = go(P31_OK)
@@ -4566,7 +4566,7 @@ def test_p48_a_folder_it_cannot_enter_is_not_run(j2ft, p48):
 def test_p48_the_planner_is_told_the_working_directory(j2ft):
     text = (Path(j2ft.__file__).parent / "artifacts" / "real_run.md").read_text(encoding="utf-8")
     assert text.count('The command runs with "folder" as its working directory.') == 1
-    assert text.count("Name the Requester's own input files by absolute path.") == 1      # D464 (review R2-2)
+    assert text.count("Name the Requester's own input files by absolute path.") == 1      # D466 (review R2-2)
 
 
 @p42_posix
