@@ -5871,6 +5871,32 @@ def test_p52_a_first_hold_in_turns_that_were_stopped_is_still_a_first_hold(j2ft,
     assert "W-2" not in asked and run.hold_log["W-2"]["n"] == 1 and run.workflows[0]["completion_check"].endswith("decided")
 
 
+@pytest.mark.parametrize("same", ["field", "words"])
+def test_p52_a_stopped_turn_leaves_no_field_or_state_of_a_part_held_before(j2ft, inbox_run, monkeypatch, same):
+    """R8-3: W-2 was held before the stopped turn, then held in it for another field and in other words. Held next with only that field,
+    or only those words, in common with the stopped turn, it is no repeat."""
+    run, stops = inbox_run, itertools.count(1)
+
+    def decide(i):
+        if i == "W-1" and next(stops) == 1:
+            raise j2ft.llm.BudgetReached(19.9, 20.0, need=0.5)
+        return [{"field": "completion_check", "value": f"{NEW_CHECK}, decided"}], "one name", None
+    at, asked = hold_all(run, monkeypatch, decide)
+    at["order"] = lambda holds: sorted(holds, key=lambda x: x["id"], reverse=True)      # W-2 is logged before the stop on W-1
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2])])
+    schedule(run)
+    before = copy.deepcopy(run.hold_log["W-2"])
+    at["field"]["W-2"], run.workflows[1]["purpose"] = "atoms.0.goal", "words of the stopped turn"
+    with pytest.raises(j2ft.llm.BudgetReached):
+        schedule(run)
+    assert run.hold_log["W-2"] == before and "W-2" not in asked
+    if same == "field":
+        run.workflows[1]["purpose"] = "words after it"
+    else:
+        at["field"]["W-2"] = "atoms.0.expected_output"
+    schedule(run)
+    assert "W-2" not in asked and run.hold_log["W-2"]["n"] == 2
+
 
 def test_p52_a_first_hold_on_another_field_after_an_edit_goes_back_to_adaptation(inbox_run, monkeypatch):
     """R1-5: an edit of one problem says nothing about the next one, and no hold is lifted."""
