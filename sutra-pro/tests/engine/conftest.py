@@ -126,7 +126,7 @@ def clean_env(monkeypatch):
 def llm_reset(monkeypatch):
     from sutra_app.engine import llm
     from sutra_app.engine.port import CallTag
-    for name, value in (("_PORT", None), ("_DEFAULT_PORT", None), ("_BASE_TAG", CallTag()), ("_BOUND_ATOM", None),
+    for name, value in (("_PORT", None), ("_DEFAULT_PORT", None), ("_BASE_TAG", CallTag()), ("_BOUND_ATOM", None), ("_BUDGET", None),
                         ("MOCK", False), ("PROVIDER", None), ("MODEL", None)):
         monkeypatch.setattr(llm, name, value)
     monkeypatch.setattr(llm, "TAG_HOOKS", [])           # the capabilities' hooks (D126) belong to one host run, not to the next test

@@ -109,6 +109,11 @@ test("raise input: the suggested dollars filled in, Add and keep going, the API 
   assert.match(BC.raiseHtml(12.5, 'data-act="fd-raise" data-msg="7"'), /value="\$12\.50"[\s\S]*data-act="fd-raise" data-msg="7">Add and keep going/);
 });
 
+test("raise input of a run stopped at its budget (D467): the button reads Raise budget", () => {
+  assert.match(BC.raiseHtml(10, "data-raise", true), /<button type="button" class="pri" data-raise>Raise budget<\/button>/);
+  assert.doesNotMatch(BC.raiseHtml(10, "data-raise", true), /keep going/);
+});
+
 test("raiseFromText: the continue option's [adds $Z] tail, else null (a credits tail is not a dollar raise)", () => {
   const q = "This run has used $20.40 of $20 (API price). Add $10? So far: $20 approved.\n   Option 1: Add $10 and keep going: more [adds $10]\n   Option 2: Finish as it is";
   assert.equal(BC.raiseFromText(q), 10);

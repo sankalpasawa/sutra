@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P50" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P51" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -123,6 +123,7 @@ import threading
 ''', r'''from . import llm
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
 from .port import ModelError as _ModelError      # P8: the code of a failed model call, for run_error
+from .run_budget import USD_PER_MTOK_FALLBACK, RunBudget, call_usd      # P51 (D467): the run's dollar limit, held by llm.ask
 '''),
     # ---- P2: the role files
     Edit("P2", "j2.py", r'''J2_DIR = os.path.join(HERE, "agents", "j2")
@@ -302,6 +303,7 @@ def saved_snapshot_dir(d, name, since=0):
         if run_dir is None and run_id is not None:
             raise ValueError("run_id needs run_dir: the id names a run folder the host has made")
         self.lock = threading.Lock()
+        self.summary_lock = threading.RLock()      # P51 (D467)
         self.hooks = hooks if hooks is not None else _hooks.NullHooks()
         self._given = (os.path.abspath(os.fspath(run_dir)) if run_dir is not None else None, run_id)
         self.reset()
@@ -459,8 +461,17 @@ def saved_snapshot_dir(d, name, since=0):
             json.dump(data, f, indent=2, ensure_ascii=False)
 
     COST_KEYS =''', r'''        os.makedirs(self.dir, exist_ok=True)
-        with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+        path = os.path.join(self.dir, name)
+        if name == "summary.json":      # P51 (D467): two threads write it (the run's and the reviewer's) and others read it meanwhile
+            from sutra_app import oslayer
+            with self.summary_lock:
+                tmp = oslayer.temp_path(path)
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=2, ensure_ascii=False)
+                oslayer.replace(tmp, path)
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
         self._hook("record_saved", name, data)      # P8: warnings only; the library's strict mode raises a fatal error
 
     COST_KEYS ='''),
@@ -574,7 +585,7 @@ def saved_snapshot_dir(d, name, since=0):
                 try:
                     self._write_summary()      # code only, before the slow reviewer call
 ''', r'''                self.post("system", f"Stopped: {self.error}")
-                self.outcome = f"Crashed: {self.error}"
+                self.outcome = f"Stopped: {self._budget_receipt(e, self.turn)}." if isinstance(e, llm.BudgetReached) else f"Crashed: {self.error}"
                 self._hook("run_error", getattr(e, "code", "internal") if isinstance(e, (_ModelError, llm.CallTimeout)) else "internal", self.error)
                 try:
                     self._write_summary()      # code only, before the slow reviewer call
@@ -593,7 +604,11 @@ def saved_snapshot_dir(d, name, since=0):
                 self._turn_workflow_agent(self.handoff)
             else:
                 getattr(self, "_turn_" + self.turn)(self.handoff)
-            if self.board_failed''', r'''            self._dispatch_turn()      # P8: the turn, between turn_started and turn_finished
+            if self.board_failed''', r'''            try:
+                self._dispatch_turn()      # P8: the turn, between turn_started and turn_finished
+            except llm.BudgetReached as e:      # P51 (D467): the dollar limit is checked before every call, not between turns
+                self._budget_stop(e)
+                continue
             if self.board_failed'''),
     Edit("P8", "j2.py", r'''        self.save("timing.json", self.timing())
         self._make_report(review=not self.paused)
@@ -1221,30 +1236,14 @@ MAX_ATTEMPTS = 4           # attempts two disagreeing agents get before Identity
 USD_BUDGET = float(os.environ["J2_USD_BUDGET"]) if os.getenv("J2_USD_BUDGET") else None
 USD_CAP = float(os.environ["J2_USD_CAP"]) if os.getenv("J2_USD_CAP") else None      # the most a run may be raised to; unset: no cap
 USD_PER_CREDIT = 0.0187          # D421: measured on the beta's runs (median dollars per work credit)
-USD_PER_MTOK_FALLBACK = 3.18     # D421: dollars per million tokens for a call with no price before any priced call in the run
 USD_RAISE_SHARE = 0.5            # the suggested raise without a stated need: half the run's limit
 BIG_RAISE = 5                    # a typed raise above this many times the limit is asked back
+APPROVE_TEXT = "Yes, approve it."      # P51 (D467): what an approval card's OK sends (and Decide for me's own answer)
+PLAIN_NO = re.compile(r"\s*no(?:, not now)?[.!]?\s*", re.I)      # P51 (D467): an answer that is a no and nothing else (an approval card's "Not now" sends "No, not now.")
 USD_RAISE_TEXT = re.compile(r"\s*add \$[\d,]+(?:\.\d{1,2})?(?: and keep going)?\.?\s*", re.I)      # what a card's raise input sends
 USD_RATE_MIN_CALLS = 8           # D422: a run's own dollars per credit counts from its 8th call (the opening, 7 calls, spends none)
 if USD_BUDGET:
     BUDGET = math.ceil(USD_BUDGET / USD_PER_CREDIT)      # P26 (D422): the starting credits follow the dollar limit; J2_BUDGET is ignored
-
-
-def call_tokens(rec):
-    """P26: a calls.jsonl row's tokens (input + output), or its characters / 4 when the call has no token count (mock mode)."""
-    t = rec.get("tokens") or {}
-    if t:
-        return (t.get("input") or 0) + (t.get("output") or 0)
-    c = rec.get("chars") or {}
-    return ((c.get("prompt") or 0) + (c.get("reply") or 0)) / 4
-
-
-def call_usd(rec, run_rate):
-    """P26 (D421): (dollars, estimated) for one calls.jsonl row: the usd it reported (or its rate card's), else its tokens times
-    `run_rate` (this run's dollars per token from its priced calls), else times USD_PER_MTOK_FALLBACK."""
-    if rec.get("usd") is not None:
-        return float(rec["usd"]), False
-    return call_tokens(rec) * (run_rate if run_rate else USD_PER_MTOK_FALLBACK / 1_000_000), True
 
 
 def fmt_usd(x):
@@ -1260,30 +1259,115 @@ def parse_usd(text):
     """P26: the dollar amount in an answer ("Add $10 and keep going", "$12.50", "add 10 dollars"), else None ("add 30")."""
     m = _USD.search(text or "")
     return float((m[1] or m[2]).replace(",", "")) if m else None
+
+
+def stated_usd(text):
+    """P51 (D467): the dollars of an answer that says nothing but an amount ("$12.50", "10 dollars", a card's "Add $10 and keep going"),
+    else None: an amount inside a longer answer ("no, don't add $3") is for the Requester to say again, never for a model to read."""
+    return parse_usd(text) if USD_RAISE_TEXT.fullmatch(text or "") or _USD.fullmatch((text or "").strip()) else None
 '''),
     Edit('P26', "j2.py", r'''        self.budget, self.raises = BUDGET, []
 ''', r'''        self.budget, self.raises = BUDGET, []
         # P26 (D422): the run's cost in dollar mode: used, its limit, the Requester's raises, calls estimated (by provider)
-        self.usd_used, self.usd_limit, self.usd_raises = 0.0, USD_BUDGET or 0.0, []
-        self.usd_estimated_calls, self.usd_estimated_by, self.usd_priced, self.usd_priced_tokens = 0, {}, 0.0, 0
+        # P51 (D467): the used and the limit live in the RunBudget that every model call passes (llm.ask), helper calls included
+        self.usd, self.usd_raises = RunBudget(USD_BUDGET or 0.0), []      # in force from _run_safe on: a J2Run made to be read calls no model
 '''),
     Edit('P26', "j2.py", r'''    def _log_call(self, fn, task, system, user, raw, reply, secs, tools=None):
-''', r'''    def _count_usd(self, rec):
-        """P26 (D421): in dollar mode, add this call's API price to the run's cost: what it reported, or an estimate at this
-        run's own rate (its priced calls' dollars per token), else at USD_PER_MTOK_FALLBACK. The row keeps what was counted."""
+''', r'''    # P51 (D467): what P26 reads and the Requester's raise sets; the RunBudget holds it
+    usd_used = property(lambda self: self.usd.used, lambda self, x: setattr(self.usd, "used", float(x)))
+    usd_limit = property(lambda self: self.usd.limit, lambda self, x: setattr(self.usd, "limit", float(x)))
+    usd_estimated_calls = property(lambda self: self.usd.estimated_calls, lambda self, x: setattr(self.usd, "estimated_calls", x))
+    usd_estimated_by = property(lambda self: self.usd.estimated_by, lambda self, x: setattr(self.usd, "estimated_by", x))
+
+    def _count_usd(self, rec):
+        """P26 (D421): in dollar mode the row keeps what was counted for its call: what it reported, or an estimate at this run's
+        own rate. P51 (D467): llm.ask counted it already, with every call that has no row; a row of no counted call counts here."""
         if not USD_BUDGET:
             return
-        usd, estimated = call_usd(rec, self.usd_priced / self.usd_priced_tokens if self.usd_priced_tokens else None)
+        m = llm.LAST_META
+        usd, estimated = (m["usd_counted"], m["usd_estimated"]) if "usd_counted" in m else self.usd.count(rec)
         if estimated:
-            self.usd_estimated_calls += 1
-            who = rec.get("provider") or "mock"
-            self.usd_estimated_by[who] = self.usd_estimated_by.get(who, 0) + 1
             rec["usd_estimated"] = True
-        else:
-            self.usd_priced += usd
-            self.usd_priced_tokens += call_tokens(rec)
-        self.usd_used += usd
         rec["usd_counted"] = round(usd, 6)
+
+    # ---- P51 (D467): the dollar limit stops the run, by code. No model is asked: none could be paid for
+    def _plan_or_stop(self):
+        try:
+            return self._plan_stages()
+        except llm.BudgetReached as e:
+            self._budget_stop(e)
+            return False
+
+    def _budget_stop(self, e):
+        """P51 (D467): what is left does not cover the next call (or the provider stopped one at that cap). The run stops where
+        it stands: a receipt, an event, one plain line, and a question only the Requester answers (more dollars, or stop). The
+        turn that was stopped is taken again after a raise."""
+        turn, h = self.turn, {k: v for k, v in self.handoff.items() if k != "new_cycle"}
+        w = self._wf(turn) if is_wf_agent(turn) else None
+        if w and not e.started:
+            w["calls_used"] = max(0, as_int(w.get("calls_used")) - 1)      # its call never started
+        self.thinking = self.write_lock = self.atom = None
+        said = self._budget_receipt(e, turn)
+        self._budget_ask({"turn": turn, "handoff": h, "need": e.need, "said": f"Stopped: {said}."})
+
+    def _call_or_none(self, *a, **k):
+        """P51 (D467): a call with a fallback by code, made after the turn's own work is paid for: refused by the budget it is
+        left out, so a paid build is not built again for one sentence. The next call stops the run."""
+        try:
+            return self.call(*a, **k)
+        except llm.BudgetReached:
+            return None
+
+    def _budget_receipt(self, e, turn):
+        """P51 (D467): the stop's event and its receipts.jsonl row, by code. "budget reached, $X of $Y"."""
+        said = f"budget reached, {fmt_usd(e.used)} of {fmt_usd(e.limit)}"
+        self._event("system", "budget_stop", f"{said}; " + ("a running call was stopped" if e.stopped else
+                                                            f"the next call needs about {fmt_usd(e.need)}"))
+        os.makedirs(self.dir, exist_ok=True)
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"atom": "budget", "check": "the run stays within its dollar budget", "type": "budget_stop",
+                                "used": round(e.used, 6), "limit": e.limit, "next_call": round(e.need, 6), "turn": turn,
+                                "stopped_a_running_call": e.stopped, "evidence": f"Stopped: {said}", "cycle": self.cycle,
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
+        return said
+
+    def _budget_ask(self, h, say="", add=None):
+        room = max(0.0, USD_CAP - self.usd_limit) if USD_CAP is not None else math.inf
+        short = math.ceil(max(0.0, self.usd_used + h["need"] - self.usd_limit) * 100) / 100
+        add = add or round(min(max(self._usd_raise(), short), room), 2)
+        go = add > 0 and add >= min(short, room)
+        q = {"question": f"Raise budget by {fmt_usd(add)} and keep going, or stop here?" if go else "The budget can't be raised any further.",
+             "options": [f"Raise budget by {fmt_usd(add)} and keep going. Or type your own amount", "Stop here"] if go else ["Stop here"],
+             "budget": [add, 0] if go else [0]}
+        self._ask_user(say or h["said"], [q], "limit", auto=True,
+                       handoff={**h, "budget_stop": True, "usd": True, "choices": ["continue", "stop"] if go else ["stop"]})
+        self.outcome = h["said"]
+
+    def _budget_answer(self, h, q, answer):
+        """P51 (D467): the Requester's answer to _budget_ask, read by code: an option's number, an amount and nothing else (the
+        card's own "Add $N and keep going" too), or a plain no, which is "stop here". Anything else is asked again."""
+        picked = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+        typed = stated_usd(answer)
+        choice = h["choices"][picked] if picked is not None else "stop" if PLAIN_NO.fullmatch(answer) else \
+            "continue" if typed and "continue" in h["choices"] else None
+        self.decisions[-1].update(decision=choice)
+        if choice == "stop":
+            self.outcome = h["said"]
+            return
+        ask = {k: v for k, v in h.items() if k not in ("budget_stop", "usd", "choices", "confirm_usd")}
+        if choice is None:
+            return self._budget_ask(ask, f"{h['said']} I couldn't tell which option you chose.")
+        add = typed or q["budget"][picked]
+        if typed and typed > BIG_RAISE * self.usd_limit and typed != h.get("confirm_usd"):
+            return self._budget_ask({**ask, "confirm_usd": typed}, f"You typed {fmt_usd(typed)}, more than {BIG_RAISE} times this run's "
+                                    f"limit of {fmt_usd(self.usd_limit)}. Pick it to confirm, or choose another option.", typed)
+        self._usd_add(add, answer)
+        self.decisions[-1].update(budget_added=add)
+        self.turn, self.handoff = h["turn"], dict(h["handoff"])
+        if self._plan_or_stop() is False:
+            self.turn = None
+        elif not self.turn and not self.goal:      # stopped while the stages were planned
+            self._handoff("identity", kind="intake")
 
     def _usd_metrics(self):
         """P26: the summary's `budget.usd` in dollar mode: used, limit, approved (the start, then each raise) and calls estimated."""
@@ -1342,7 +1426,7 @@ def parse_usd(text):
         n = self.usd_estimated_calls
         if n:
             who = and_list(k.capitalize() for k in sorted(self.usd_estimated_by))
-            out += f" {n} call{'s' if n != 1 else ''} estimated: {who} reports no price."
+            out += f" {n} call{'s' if n != 1 else ''} estimated: {who} {'reports no price' if set(self.usd_estimated_by) == {'codex'} else 'gave no price for ' + ('them' if n != 1 else 'it')}."
         return out
 
     def _usd_add(self, add, answer, rate=None):
@@ -1380,6 +1464,32 @@ def parse_usd(text):
                        [{**q, "question": question, "options": opts, "budget": budget}], "limit",
                        handoff={**{k: v for k, v in h.items() if k not in ("answer", "asked")}, "confirm_usd": typed})
 
+    @staticmethod
+    def _usd_no(choices):
+        """P51 (D467): the option a plain no means: "finish as it is" or "stop", when the card offers one of the two. With both it does
+        not say which, and with neither it names none: None, asked again."""
+        found = [x for x in ("ship", "stop") if x in choices]
+        return found[0] if len(found) == 1 else None
+
+    def _usd_answer(self, q, choices, answer):
+        """P51 (D467): the Requester's answer to a dollar question, read by code with no model call: an option's number, an amount
+        and nothing else (continue), or a plain no (_usd_no). decision None: anything else, asked again. What to
+        leave out is only ever the card's own option."""
+        add = stated_usd(answer)
+        decision = self._picked(answer, q, choices)["decision"] if ONLY_PICK.fullmatch(answer) else \
+            self._usd_no(choices) if PLAIN_NO.fullmatch(answer) else \
+            "continue" if add and "continue" in choices else None
+        said = {"continue": "Got it. We'll keep going.", "ship": "Got it. We'll finish with what is there now.",
+                "stop": "Got it. We're stopping here."}.get(decision, "Got it.")
+        return {"decision": decision, "add": add or None, "drop_items": [], "to_requester": said, "say": said,
+                "to_agents": f"The Requester decided: {decision}.", "instruction_to_adaptation": None, "next": "Adaptation"}
+
+    @staticmethod
+    def _usd_ruling_said(choice):
+        """P51 (D467): the dollar ruling's answer is read by code, so code says it."""
+        return {"say": "The Requester added the budget; the ruling is registered in full." if choice == 1 else
+                "The Requester kept Priority's final answer.", "choice": choice}
+
     def _usd_ruling_reask(self, c, h, typed, short=False):
         """P26 (D422, R2-2): the ruling's dollar question asked again. "Add $0" adds nothing and an amount that funds less than the
         ruling (`short`) is asked again with the amount offered; a typed raise above BIG_RAISE times the limit comes back with that
@@ -1397,7 +1507,8 @@ def parse_usd(text):
         else:
             keep["usd"] = (q.get("budget") or [h.get("usd")])[0]      # the amount first offered
             say = (f"{fmt_usd(typed)} does not fund the ruling in full: it needs {fmt_usd(keep['usd'])}. Approve that amount, type "
-                   "another, or go with Priority's final answer." if short else "Add $0 adds nothing. Approve the amount offered, "
+                   "another, or go with Priority's final answer." if short else
+                   ("Add $0 adds nothing." if typed == 0 else "I couldn't tell whether to add the amount.") + " Approve the amount offered, "
                    "type another, or go with Priority's final answer.")
         self._ask_user(say, [q], "ruling_budget", conflict=c["id"], auto=True, handoff=keep)
 
@@ -1418,13 +1529,7 @@ def parse_usd(text):
 ''', r'''                elif self.goal and not self._top_up(cheapest) and self.budget - self.spent < cheapest:      # P26: dollars left first
 '''),
     Edit('P26', "j2.py", r'''            if self.cycle_turns >= self._turn_cap() and self.handoff.get("kind") != "limit" and not j2h:
-''', r'''            # P26 (D422): the dollar limit, checked between turns (a turn in progress may pass it); the answer to it is let through
-            if USD_BUDGET and self.usd_used >= self.usd_limit and self.handoff.get("kind") not in ("limit", "requester_answered") \
-                    and not j2h:
-                self._handoff("identity", kind="limit", usd=True, reason=f"Dollar limit: this run has used {fmt_usd(self.usd_used)} "
-                                                                         f"of {fmt_usd(self.usd_limit)} (API price).")
-                continue
-            if self.cycle_turns >= self._turn_cap() and self.handoff.get("kind") != "limit" and not j2h:
+''', r'''            if self.cycle_turns >= self._turn_cap() and self.handoff.get("kind") != "limit" and not j2h:
 '''),
     Edit('P26', "j2.py", r'''        env, remaining = w.get("envelope") or {}, self.budget - self.spent
 ''', r'''        if USD_BUDGET and not w.get("charged"):      # P26 (D422): the dollars left fund it before Priority can hold it (R2-1)
@@ -1493,12 +1598,8 @@ def parse_usd(text):
 '''),
     Edit('P26', "j2.py", r'''            add = max(0, as_int(r.get("add"))) or None
 ''', r'''            add = max(0, as_int(r.get("add"))) or None
-            if h.get("usd"):      # P26 (D422): code reads a typed dollar amount, never the model's credits; a click takes the option's
-                add = None if ONLY_PICK.fullmatch(answer) else parse_usd(answer)
-                if add == 0:
-                    decision = None      # "Add $0" is no raise and names no option: asked again
-                if add and "continue" in choices and decision in (None, "continue"):
-                    decision = "continue"
+            if coded:      # P26 (D422), P51 (D467): never the model's credits; a click takes the option's
+                add = coded["add"]
 '''),
     Edit('P26', "j2.py", r'''                add = q["budget"][choices.index("continue")] or None       # the option's own amount
 ''', r'''                add = q["budget"][choices.index("continue")] or None       # the option's own amount
@@ -1552,18 +1653,22 @@ def parse_usd(text):
 ''', r'''        c, answer, need = self._conflict(h.get("conflict")), h.get("answer"), as_int(h.get("need"))
         # P26 (D422, R2-2): a typed dollar amount: "Add $0" and an amount that funds less than the ruling are asked again, one over
         # BIG_RAISE times the limit is asked back once; it is the raise only when the Requester chose to add (below)
-        typed = parse_usd(answer) if h.get("usd") and not ONLY_PICK.fullmatch(answer or "") else None
+        typed = stated_usd(answer) if h.get("usd") else None
         if typed is not None:
             buys = self._usd_credits(typed - max(0.0, self.usd_used - self.usd_limit), h.get("usd_rate"))
             if typed == 0 or buys < need:
                 return self._usd_ruling_reask(c, h, typed, short=bool(typed))
             if typed > BIG_RAISE * self.usd_limit and typed != h.get("confirm_usd"):
                 return self._usd_ruling_reask(c, h, typed)
+        pick = option_picked(c["user_question"], answer) if h.get("usd") and ONLY_PICK.fullmatch(answer or "") else None
+        choice = 1 if typed or (answer or "").strip() == APPROVE_TEXT else 2 if PLAIN_NO.fullmatch(answer or "") else None if pick is None else pick + 1
+        if h.get("usd") and choice is None:      # P51 (D467): neither an amount nor a no: asked again, never read as either
+            return self._usd_ruling_reask(c, h, None)
         c["user_answer"] = answer
 '''),
     Edit('P26', "j2.py", r'''        if as_int(r.get("choice")) == 1:
-''', r'''        if typed and (as_int(r.get("choice")) == 1 or USD_RAISE_TEXT.fullmatch(answer)):      # P26 (D422): the card's own raise
-            r["choice"], h = 1, {**h, "usd": typed}                                         # text is choice 1; a refusal never raises
+''', r'''        if typed:
+            h = {**h, "usd": typed}
         if as_int(r.get("choice")) == 1:
 '''),
     Edit('P26', "j2.py", r'''"need": need},''', r'''"need": need, **({"usd": usd, "usd_rate": usd_rate} if USD_BUDGET else {})},'''),
@@ -1610,9 +1715,7 @@ def parse_usd(text):
     Edit('P26', "j2.py", r'''        add = d.get("add") or (q.get("budget")[choices.index("continue")] if decision == "continue" and q.get("budget") else None)
 ''', r'''        add = d.get("add") or (q.get("budget")[choices.index("continue")] if decision == "continue" and q.get("budget") else None)
         if h.get("usd"):      # P26 (D422): a typed dollar amount, else the option's own; never the model's credits
-            typed = None if ONLY_PICK.fullmatch(answer) else parse_usd(answer)
-            if typed == 0:      # "Add $0" is no raise: asked again
-                return self._reask(q, h, ("kind", "stage_i", "started", "choices", "unfunded", "limit", "confirm_usd", "usd", "usd_rate"))
+            typed = d["add"]
             add = typed or (q["budget"][choices.index("continue")] if decision == "continue" and q.get("budget") else None)
             if typed and decision == "continue" and typed > BIG_RAISE * self.usd_limit and typed != h.get("confirm_usd"):
                 return self._usd_confirm(q, h, typed)      # over 5x the limit: asked back once
@@ -3083,6 +3186,7 @@ def sandbox_rerun(folder, runner, target, timeout):
         self.real_runs_asked = {}    # step 7: workflow id -> the one-time code its real run was asked for with
         self.real_runs_dry = {}      # step 7: workflow id -> its dry run on copies (real_run_dry), shown before the code
 ''', r'''        self.send_confirm = None     # J2_SEND_MODE=live: the Requester's answer (True/False) to "send real emails?", asked once a run
+        self.real_run_unjudged = {}  # P51 (D467): workflow id -> (result, diff, record) of a real run whose Audit call the budget refused
         self.real_run_why = {}       # P46 (D452): workflow id -> why its real run did not pass (FR-40)
 '''),
     Edit("P46", "j2.py", r'''          "send_confirm": "J2_SEND_MODE=live: may real emails go to the test address in this run",
@@ -3215,10 +3319,10 @@ def sandbox_rerun(folder, runner, target, timeout):
         has not run (_ran_real_run) runs it once, now: no card, no code, no pause (_real_run_once); then _goal_done goes on
         (the next real run, or the run's end). True when it ran one or sent it back to the build."""
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
-                  and not self._ran_real_run(x["id"])), None)
+                  and (x["id"] in self.real_run_unjudged or not self._ran_real_run(x["id"]))), None)
         if w is None:
             return False
-        if self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
+        if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
             return True
         self._real_run_once(w)
         self._goal_done(r)
@@ -3230,19 +3334,22 @@ def sandbox_rerun(folder, runner, target, timeout):
         deleted differs from its expect (P35's expect_mismatch), every item it checks is NEEDS_REVISION with that mismatch
         and no Audit call is made; else Audit reads its output and that diff (P33's _judge_real_run). One real_run row goes
         to receipts.jsonl (the mismatch, or Audit's verdicts, in its audit key), then the items get their verdicts."""
-        rr, wid, mm, judged = w["real_run"], w["id"], "", {}
+        rr, wid, mm, judged, unjudged = w["real_run"], w["id"], "", {}, ""
         folder = os.path.realpath(rr["folder"])
         nums = {as_int(c) for c in rr.get("checks") or []}
         mine = [t for t in (self.goal or {}).get("done_when") or [] if self._no(t) in nums]
-        snap, capture, extra = j2_runout.snapshot(folder), {}, {"result": ""}      # P49 (D464): the folder read once, with sizes;
-        before, started = j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
-        res = real_run(self._out_dir(), rr, builder_timeout(), capture)      # P49 (D464)
+        kept = self.real_run_unjudged.pop(wid, None)      # P51 (D467): it ran, the budget refused its Audit call: judged now, never run again
+        snap, capture, extra = (None, {}, kept[2]) if kept else (j2_runout.snapshot(folder), {}, {"result": ""})      # P49 (D464): the folder read once, with sizes;
+        before, started = None if kept else j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
+        res = kept[0] if kept else real_run(self._out_dir(), rr, builder_timeout(), capture)      # P49 (D464)
         try:      # review R1-3: once the command ran its row is always written, so a follow-up never runs it again
-            after = j2_runout.snapshot(folder)      # P49 (D464)
-            diff = _tree_diff(before, j2_runout.tree(after))
+            after = None if kept else j2_runout.snapshot(folder)      # P49 (D464)
+            diff = kept[1] if kept else _tree_diff(before, j2_runout.tree(after))
             ran_ok = bool(res.get("ran") and res.get("exit") == 0)
-            if res.get("ran"):      # P49 (D464): a run that started, passed or failed, leaves its record; one that did not, none
+            if res.get("ran") and not kept:      # P49 (D464): a run that started, passed or failed, leaves its record; one that did not, none
                 extra = self._run_output(wid, rr, res, capture, snap, after, started)
+                if USD_BUDGET and ran_ok and mine:      # P51 (D467): never "passed" before Audit has read it, also while its call runs
+                    self._run_output_unjudged(extra, "Audit has not read the result")
             if ran_ok:
                 # P49 (D464): a file expect.created names that was there and was written again counts as created (a repeated run)
                 mm = expect_mismatch(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ""      # a real run registered before P35 has none
@@ -3250,13 +3357,18 @@ def sandbox_rerun(folder, runner, target, timeout):
                           else self._judge_real_run(w, res, diff, mine, extra) if mine else {})
             self._run_output_summary(extra, mm, judged)      # P49 (D464)
         except BaseException as e:      # the items stay open: not judged
-            judged = {t: (False, f"not judged: {type(e).__name__}: {str(e)[:200]}") for t in mine}
+            if isinstance(e, llm.BudgetReached):
+                self.real_run_unjudged[wid] = (res, diff, extra)      # P51 (D467)
+                unjudged = f"budget reached, {fmt_usd(e.used)} of {fmt_usd(e.limit)}, before Audit could read the result"
+                self._run_output_unjudged(extra, unjudged)
+            judged = {t: (False, "not judged: " + (unjudged or f"{type(e).__name__}: {str(e)[:200]}")) for t in mine}
             raise
         finally:
             with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps({"type": "real_run", "workflow": wid, **rr, **res,
                                     **({"audit": {self._no(t): {"verdict": "PASS" if v[0] else "NEEDS_REVISION", "evidence": v[1]}
                                                   for t, v in judged.items()}} if judged else {}),
+                                    **({"not_judged": unjudged} if unjudged else {}),      # P51 (D467)
                                     **extra,      # P49 (D464): id, run_output, result, created, changed, deleted, files_truncated
                                     "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
         self._event("code", "real_run", f"{wid}: {res['evidence']}" + (f"; not what it said it would do: {mm}" if mm else ""))
@@ -3290,6 +3402,15 @@ def sandbox_rerun(folder, runner, target, timeout):
         except Exception as e:
             self._event("code", "run_output", f"{wid}: its record was not written ({type(e).__name__}: {str(e)[:200]})")
             return {"result": ""}
+
+    def _run_output_unjudged(self, extra, why):
+        """P51 (D467): the record of a real run Audit has not judged says so, with the reason, until _run_output_summary writes over it."""
+        if not extra.get("run_output"):
+            return
+        try:
+            j2_runout.finish(self.dir, extra["run_output"], "not_judged", f"Not judged: {why}.", "code")
+        except Exception as e:
+            self._event("code", "run_output", f"{extra.get('id')}: its summary was not written ({type(e).__name__}: {str(e)[:200]})")
 
     def _run_output_summary(self, extra, mm, judged):
         """P49 (D464): the record's status (passed, partial or failed: code's, from the exit code, the expect mismatch and
@@ -3325,9 +3446,10 @@ def sandbox_rerun(folder, runner, target, timeout):
 '''),
     Edit("P46", "j2_artifacts.py", r'''                runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "approved", "ran", "exit",
                                                    "evidence", "t")})
-''', r'''                runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "ran", "exit",      # P46 (D452)
+''', r'''                runs = [x for x in runs if not x.get("id") or x["id"] != r.get("id")]      # P51 (D467): one run, judged after a raise, has two rows: its last
+                runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "ran", "exit",      # P46 (D452)
                                                    "evidence", "t")} | ({"approved": r["approved"]} if "approved" in r else {})
-                            | {k: r[k] for k in RUN_OUTPUT_KEYS if k in r})      # P49 (D464): only on a row that has them
+                            | {k: r[k] for k in (*RUN_OUTPUT_KEYS, "not_judged") if k in r})      # P49 (D464): only on a row that has them
 '''),
     # ---- P46 (D452, FR-40): no ending says "Done:" while a required real run has not passed
     Edit("P46", "j2.py", r'''        self.turn, self.done = None, True
@@ -3401,6 +3523,91 @@ def sandbox_rerun(folder, runner, target, timeout):
     # ---- P47 (D462): the real run and the test rerun launch the bundled srt (or the J2_SANDBOX_CMD override, with a warning)
     Edit("P47", "j2.py", '''cmd = agent_setting("J2_SANDBOX_CMD") if sandbox_on() else None''',
          '''cmd = llm.sandbox_cmd() if sandbox_on() else None''', count=2),
+    # ---- P51 (D467, SUT-20): the dollar limit is held by code before every model call (its other lines amend P8, P16 and P26 in place)
+    Edit("P51", "j2.py", r'''        if p:
+            h = dict(p["handoff"])
+            if h.get("why"):''', r'''        if p and p["handoff"].get("budget_stop"):      # P51 (D467)
+            self._budget_answer(p["handoff"], p["questions"][0], last_user)
+        elif p:
+            h = dict(p["handoff"])
+            if h.get("why"):'''),
+    Edit("P51", "j2.py", r'''            if self._plan_stages() is False:      # the plan chose no buildable type
+''', r'''            if self._plan_or_stop() is False:      # the plan chose no buildable type
+'''),
+    Edit("P51", "j2.py", r'''                if self._plan_stages() is not False:
+''', r'''                if self._plan_or_stop() is not False:
+'''),
+    Edit("P51", "j2.py", r'''        with self.lock:
+            if self.auto:      # a saved run reads''', r'''        with self.lock:
+            llm.set_budget(self.usd if USD_BUDGET else None)      # P51 (D467): the limit of the run that works now
+            if self.auto:      # a saved run reads'''),
+    Edit("P51", "j2.py", r'''            except Exception as e:  # noqa: BLE001
+                self.error = f"{type(e).__name__}: {str(e)[:300]}"
+''', r'''            except (Exception, llm.BudgetReached) as e:  # noqa: BLE001  P51: a budget stop outside a turn still ends the run in words
+                self.error = f"{type(e).__name__}: {str(e)[:300]}"
+'''),
+    Edit("P51", "j2.py", r'''        except Exception as e:  # noqa: BLE001  the metrics are still worth saving
+            review = {"verdict": f"Reviewer call failed''', r'''        except llm.BudgetReached:      # P51 (D467): the reviewer is not worth passing the limit
+            review = {"verdict": "Not reviewed: the dollars left don't cover the reviewer's call."}
+        except Exception as e:  # noqa: BLE001  the metrics are still worth saving
+            review = {"verdict": f"Reviewer call failed'''),
+    Edit("P51", "j2.py", r'''"workflows": self._all_wfs(), "budget": self.budget, "spent": self.spent,
+                "conflicts": self.conflicts, "audits"''', r'''"workflows": self._all_wfs(), "budget": self.budget, "spent": self.spent,
+                **self._usd_metrics(),      # P51 (D467): dollars used and the limit, for the live view
+                "conflicts": self.conflicts, "audits"'''),
+    Edit("P51", "j2.py", r'''"budget": b.get("granted") or BUDGET, "spent": b.get("used") or 0, ''', r'''"budget": b.get("granted") or BUDGET, "spent": b.get("used") or 0, **({"usd": b["usd"]} if b.get("usd") else {}), '''),
+    Edit("P51", "j2.py", r'''        except Exception:
+            if tools:      # a stopped or failed call can still have written outside its folder: that is said first
+''', r'''        except (Exception, llm.BudgetReached):      # P51 (D467): a builder the budget stopped too
+            if tools:      # a stopped or failed call can still have written outside its folder: that is said first
+'''),
+    Edit("P51", "j2.py", r'''                              "workflow": self.paused["handoff"].get("wid")}) if self.paused else None,
+''', r'''                              **({"budget_stop": True} if self.paused["handoff"].get("budget_stop") else {}),      # P51 (D467)
+                              **({"usd": True} if self.paused["handoff"].get("usd") else {}),      # P51 (D467): a dollar question
+                              "workflow": self.paused["handoff"].get("wid")}) if self.paused else None,
+'''),
+    Edit("P51", "j2.py", r'''        r = self.call("identity", '{' + REPLY_FMT + ', "choice": 1|2}',
+''', r'''        r = self._usd_ruling_said(choice) if h.get("usd") else self.call("identity", '{' + REPLY_FMT + ', "choice": 1|2}',
+'''),
+    Edit("P51", "j2.py", r'''                    r = self.call(w["id"], '{"atom_human_output": str (1 or 2 plain sentences)}',
+''', r'''                    r = self._call_or_none(w["id"], '{"atom_human_output": str (1 or 2 plain sentences)}',
+'''),
+    Edit("P51", "j2.py", r'''        if gen == self.report_gen:
+            self._save_report(metrics, review)
+''', r'''        if gen == self.report_gen:
+            if USD_BUDGET:      # P51 (D467): the reviewer's own cost, in the report and in the summary written before it
+                metrics["budget"].update(self._usd_metrics())
+                with self.summary_lock:      # a status written meanwhile is read, never written over
+                    s = _read(self.dir, "summary.json")
+                    if isinstance(s, dict) and isinstance(s.get("budget"), dict):
+                        s["budget"].update(self._usd_metrics())
+                        self.save("summary.json", s)
+            self._save_report(metrics, review)
+'''),
+    Edit("P51", "j2.py", r'''        d = self._read_decision(answer, q, choices, dict(enumerate(labels, 1)), "THE STAGES STILL TO MAKE (by number)")
+''', r'''        d = self._usd_answer(q, choices, answer) if h.get("usd") else \
+            self._read_decision(answer, q, choices, dict(enumerate(labels, 1)), "THE STAGES STILL TO MAKE (by number)")      # P51 (D467): the dollar question is read by code
+'''),
+    Edit("P51", "j2.py", r'''        self.post("system", (self.outcome or "Stopped.") + where
+''', r'''        waits = self.paused and self.paused["handoff"].get("budget_stop")      # P51 (D467): stopped but not over: the question says why
+        self.post("system", ("The run waits for your answer." if waits else self.outcome or "Stopped.") + where
+'''),
+    Edit("P51", "j2.py", r'''        r = self.call("identity", '{' + REPLY_FMT + ', "clause": str, ' + DECISION_FMT + ', "confirmed": '
+''', r'''        coded = self._usd_answer(q, choices, answer) if limit and h.get("usd") else None      # P51 (D467): code reads it, no model call
+        r = coded or self.call("identity", '{' + REPLY_FMT + ', "clause": str, ' + DECISION_FMT + ', "confirmed": '
+'''),
+    Edit("P51", "j2.py", r'''        r = self.call("identity", '{"say": str (to the Requester: what has been done so far; don\'t list what is '
+''', r'''        r = {} if usd else self.call("identity", '{"say": str (to the Requester: what has been done so far; don\'t list what is '
+'''),
+    Edit("P51", "j2.py", r'''(" (send the missing details with your answer)" if h.get("tbc") else ""))''', r'''(" (send the missing details with your answer)" if h.get("tbc") and not usd else ""))      # P51 (D467): code reads a dollar answer: an amount or a pick, never details'''),
+    Edit("P51", "j2.py", r'''        self._ask_user(f"I couldn't tell which option you chose. Reply {nums}, or type what to add or leave out.", [q],
+''', r'''        ways = [f"Reply {nums}"]
+        if h.get("usd"):      # P51 (D467): what _usd_answer takes, and nothing else
+            ways += (["type an amount such as $5"] if "continue" in (h.get("choices") or []) else []) + (["no"] if self._usd_no(h.get("choices") or []) else [])
+        else:
+            ways.append("type what to add or leave out")
+        self._ask_user("I couldn't tell which option you chose. " + (", ".join(ways[:-1]) + ", or " + ways[-1] if len(ways) > 1 else ways[0]) + ".", [q],
+'''),
     # ---- P48 (D463, D466): a real run works in its plan's folder (its j2.py lines amend P41, P42 and P46 in place); the planner is told
     Edit("P48", "artifacts/real_run.md", r''' Code checks it, runs it once when the rest is workable, and keeps a receipt.''',
          r''' The command runs with "folder" as its working directory. Name the Requester's own input files by absolute path. Code checks it, runs it once when the rest is workable, and keeps a receipt.'''),
@@ -3447,6 +3654,11 @@ def _tree_diff(before, after):
 )
 
 OTHER_EDITS = (
+    # ---- P51 (D467): a budget stop's receipt is no failed check
+    Edit("P51", "j2_artifacts.py", r'''        ok = sum(1 for r in rs if isinstance(r, dict) and (r.get("pass") is True or r.get("met") is True))
+''', r'''        rs = [r for r in rs if not (isinstance(r, dict) and r.get("type") == "budget_stop")]      # P51 (D467): a stop is no check
+        ok = sum(1 for r in rs if isinstance(r, dict) and (r.get("pass") is True or r.get("met") is True))
+'''),
     # ---- P1 in the other modules: the rule (apply_p1) did the imports; the sys.path insert of j2_agent_views is an anchor edit
     Edit("P1", "j2_agent_views.py", "if HERE not in sys.path:\n    sys.path.insert(0, HERE)\n",
          "# P1: the siblings are package-relative, nothing is put on the import path\n"),
@@ -3707,6 +3919,7 @@ PATCH_NOTES = {
     "P48": "(D463, amended by D466, prompt-changing per D249: two sentences in artifacts/real_run.md, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) a real run starts its command in the plan's folder (cwd); every argument after the program that is relative and names a file in the built folder (the arguments sha256 records) becomes its absolute path there, wherever it stands, unless the plan's expect names it; a name that is another file in the plan's folder is not run (D466), and every other argument passes as written; sha256, evidence and the receipt keep the planned command; a folder missing at run time is not run. Its j2.py lines are amendments of P41, P42 and P46 (vendor_j2.py lets no edit split an earlier one); `artifacts/real_run.md` says the command runs with \"folder\" as its working directory and to name the Requester's own input files by absolute path (D466)",
     "P49": "(D464; prompt-changing per D249 in one place, which no golden scenario reaches: P33's Audit call after a real run is also shown the main result's copied, redacted text, all of it or its first 16,384 bytes, and its reply gains `summary`, 3 to 5 plain lines that are stored in the record with `by: audit`; code writes the summary when Audit was not called or wrote none; the record's `status` (passed, partial or failed) is always code's and is stored beside the summary, never inside it) every real run that started, passed or failed, leaves a record of its own, written by Sutra's `engine/runout.py`: `run_output/<receipt id>.json` (schema `run-output/1`: command, folder, times, exit, the last lines of stdout and stderr with their line counts, the files created, changed and deleted with sizes and sha256, `files_truncated`, the limits, the main result, a status and a summary) and the whole copy of the main result, redacted when it is text, up to 5 MB (`run_output/<receipt id>/result/<name>`). The main result is the one created file the plan's `expect.created` names; several are listed and none is picked; a failed run has none. `real_run` hands all it printed to the caller's `capture`; `_real_run_once` reads the folder once before and once after (`runout.snapshot`, the same `{path: sha256}` for P35's diff) and the row gains `id`, `run_output`, `result`, `created`, `changed`, `deleted`, `files_truncated` (`output` stays the last 1,500 characters); a file `expect.created` names that was already there and is written again is the result too, and counts as created for P35's `expect` check (`runout.as_planned`), so a repeated run passes; a run that could not start has an empty `result` and no record; the views' `real_runs` rows carry the keys (`j2_artifacts.RUN_OUTPUT_KEYS`). None of the keys D452 removed comes back",
     "P50": "(D465, prompt-changing per D249: one sentence added to `SCRIPT_NET_RULE`, which the tools builder gets only with builder tools on and a form with a test_runner, which no golden scenario has) a script that reaches the internet uses the proxy settings in its environment and never turns proxies off: under the sandbox a real run reaches its hosts only through them. Its j2.py lines add to the rule after P46's lines (vendor_j2.py lets no edit split an earlier one)",
+    "P51": "(D467, SUT-20) the dollar limit is held by code: `J2Run.usd` is a `run_budget.RunBudget` that `llm.ask` asks before EVERY model call (helper calls included), so `usd_used` counts the planner, judge, reviewer, summary and template calls too. `llm.BudgetReached` (a BaseException: no failed-call path takes it) ends the turn: `_budget_stop` writes a `budget_stop` receipt and event and asks, with no model call, `_budget_ask`; `_budget_answer` raises the limit only on an option's number or a stated amount (`stated_usd`) and takes the stopped turn again, or stops. P26's check between turns is gone; its dollar questions are read by code with no model call (`_usd_answer`; the limit's is asked with none too): a pick, a stated amount, a plain no, the ruling card's own OK, anything else asked again; a stopped builder still goes through the outside write check; a real run whose Audit call was refused is judged after a raise; the snapshot gains `usd` and `paused.budget_stop`; a stop's receipt is no check in `j2_artifacts.py`",
 }
 
 

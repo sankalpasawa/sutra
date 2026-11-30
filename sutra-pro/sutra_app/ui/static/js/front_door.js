@@ -193,7 +193,7 @@
         '<button type="button" class="fdbtn fdyes" data-act="fd-answer" data-msg="' + esc(msg) + '"' + dis + ">Send</button></div>";
     // D423: a dollar raise question also takes a typed amount, the suggested one filled in (its "[adds $Z]" tail in the question text)
     const add = BC() && !busy ? BC().raiseFromText(item.text) : null;
-    const raise = add !== null ? BC().raiseHtml(add, 'data-act="fd-raise" data-msg="' + esc(msg) + '"') : "";
+    const raise = add !== null ? BC().raiseHtml(add, 'data-act="fd-raise" data-msg="' + esc(msg) + '"', /\bRaise budget by \$/.test(item.text)) : "";
     const open = dept ? '<a class="fdopen" href="' + esc(teamHref(dept)) + '">Open ' + esc(who) + "</a>" : "";
     return '<article class="fdcard fdask" data-msg="' + esc(msg) + '" data-kind="question"' + (dept ? ' data-dept="' + esc(dept) + '"' : "") + ">" +
       '<header class="fdhead">' + asha(36, "ask", "ask") + '<span class="fdhw"><b class="fdasker">' + (ask.qs.length > 1 ? "Asha needs " + ask.qs.length + " answers" : "Asha needs one answer") +

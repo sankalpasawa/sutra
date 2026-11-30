@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping, Optional, Protocol, Sequence
 
 from sutra_app.engine.port import Allowance, CallTag, CompletionRequest, CompletionResult
+from sutra_app.engine.run_budget import BudgetReached
 
 from .base import ModelConnector, Hooks, CallInfo, CallRecord, prompted_prompt
 from .cancel import CancelToken
@@ -200,7 +201,7 @@ class _Request(Hooks):
         self.default_provider: Optional[str] = None
         self.last_native = False
         self.row: Optional[UsageIn] = None
-        self._held: list[tuple[threading.Semaphore, Any]] = []
+        self._held: list[tuple[threading.Semaphore, Any, Any]] = []
         self.cancel: Optional[CancelToken] = None     # a chat turn's stop token (D215); None for every other request
         self.routes = False                            # a chat turn that asked for the router's own events (route plan, attempt, failed; D217)
 
@@ -243,11 +244,11 @@ class _Request(Hooks):
         return timeout
 
     # ---- Hooks ------------------------------------------------------------------------------------------------------------
-    def before_call(self, info: CallInfo) -> None:
+    def before_call(self, info: CallInfo) -> Optional[float]:
         self.check_gate()
         sem = self.router._semaphore(info.provider)
         sem.acquire()
-        slot = None
+        slot = hold = None
         try:
             slots = getattr(self.router, "slots", None)
             if slots is not None:                      # SUTRA_NODES_SLOTS: the limit across processes too (MAN-12); the wait ends when the request is stopped
@@ -255,20 +256,27 @@ class _Request(Hooks):
                 if slot is None:
                     raise OverloadedError(f"the {info.provider} program is busy with other work on this computer", provider=info.provider, detail={"slots": True})      # never started: a node's meter does not count it (PB-14)
             self.check_gate()                         # the deadline may have passed while this request waited for the cap
+            if self.ctx.budget is not None:           # D467: every process passes the run's dollar limit, a retry and a fallback too (raises BudgetReached)
+                hold = self.ctx.budget.begin(info.provider, info.tools_usd)
         except BaseException:
             if slot is not None:
                 self.router.slots.release(slot)
             sem.release()
             raise
-        self._held.append((sem, slot))
+        self._held.append((sem, slot, hold))
         self.spawns += 1
         self.last_native = info.native
+        return None if hold is None else hold.cap
 
     def after_call(self, record: CallRecord) -> None:
-        sem, slot = self._held.pop() if self._held else (None, None)
+        sem, slot, hold = self._held.pop() if self._held else (None, None, None)
         try:
             self._record(record)
         finally:
+            if hold is not None:
+                u = record.usage
+                self.ctx.budget.finish(hold, usd=record.spent if record.spent is not None else record.usd, code="ok" if record.ok else record.code or "provider_error", provider=record.info.provider, ran=record.ran,
+                                       tokens={"input": u.input_total, "output": u.output_tokens} if u.input_total or u.output_tokens else None)
             if slot is not None:
                 self.router.slots.release(slot)
             if sem is not None:
@@ -281,7 +289,7 @@ class _Request(Hooks):
         info, turn = record.info, record.turn
         provider = info.provider
         usage = turn.usage if record.ok and turn is not None else None
-        usd = record.usd if record.ok else None
+        usd = record.usd      # a failed process that reported a price spent it all the same (D467)
         auth = self.router.health.peek_auth(provider)
         self.attempts.append(Attempt(
             provider=provider, model=(turn.model if turn is not None else None) or info.model, effort=info.effort,
@@ -745,7 +753,8 @@ class Router:
             failure = exc
             raise
         finally:
-            state.finish(ok=ok, error=failure)
+            if state.attempts or not isinstance(failure, BudgetReached):      # a call the budget refused before anything started is no usage row
+                state.finish(ok=ok, error=failure)
 
     def _text_call(self, state: _Request, plan: Plan, req: AskRequest, provider: str, connector: ModelConnector,
                    on_progress: Optional[Callable[[dict], None]]) -> TurnResult:
@@ -896,7 +905,7 @@ class Router:
         reply text comes back as it is; the router never repairs here, so every call the engine pays for is a call it sees."""
         run_tools = self.tools_for(req.tag, req.run_tools, req.allowance)
         ask = AskRequest(
-            system=req.system, user=req.user, ctx=RouteContext(tag=req.tag, allowance=req.allowance or Allowance()),
+            system=req.system, user=req.user, ctx=RouteContext(tag=req.tag, allowance=req.allowance or Allowance(), budget=req.budget),
             kind="json" if (req.json_mode or req.json_schema is not None) else "text", effort=req.effort, images=list(req.images),
             schema=req.json_schema, timeout_s=req.timeout_s, partials=on_progress is not None and req.json_schema is None,
             scripted=req.scripted, run_tools=run_tools, tools=tuple(tools) if req.run_tools is None else ())

@@ -193,6 +193,13 @@ test("a failed run: Ran, but it failed, the reason, the errors, what it created;
   assert.match(stopped, /<section class="rvsum2"><p class="rvstatus">Status: failed<\/p><\/section>/, "no summary: the status line alone");
 });
 
+test("a run Audit has not judged never says passed (D467): not judged, with the reason", () => {
+  const html = pane(rec({status: "not_judged", main_result: main("title.txt"), summary: {text: "Not judged: budget reached, $20 of $20, before Audit could read the result.", by: "code"}}));
+  assert.match(html, /<p class="rvkick">Your result, not judged<\/p><h2>title\.txt<\/h2>/);
+  assert.match(html, /<p class="rvstatus">Status: not judged<\/p><p>Not judged: budget reached, \$20 of \$20, before Audit could read the result\.<\/p>/);
+  assert.doesNotMatch(html, /passed/i);
+});
+
 test("a partial run keeps its result and says partial; several files and none picked are listed", () => {
   const partial = pane(rec({status: "partial", main_result: main("title.txt"), summary: {text: "The run finished, but the result is partial: made-up.", by: "code"}}),
     {part: part("x")});

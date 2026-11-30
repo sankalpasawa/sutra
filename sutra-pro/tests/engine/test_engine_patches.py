@@ -106,7 +106,7 @@ def make_run(j2, tmp_path):
 def say(run, text, timeout=60.0):
     assert run.user_says(text) is True
     deadline = time.time() + timeout
-    while run.status != "waiting":
+    while run.status != "waiting" or run.lock.locked():      # "waiting" is set before the run's thread lets its lock go: an answer sent between is refused
         assert time.time() < deadline, "the run did not stop"
         time.sleep(0.003)
 
@@ -1254,6 +1254,30 @@ def test_p21_a_host_file_the_cli_names_and_any_other_file_outside_are_still_stop
         tools_call(j2, run, extra={"notes.txt": "x"})                                         # not a host file: outside its folder
 
 
+@pytest.mark.parametrize("wrote, raised", [("notes.txt", "BuilderToolFault"), ("", "BudgetReached")])
+def test_p51_a_builder_stopped_at_the_budget_still_goes_through_the_outside_write_check(j2, make_run, monkeypatch, wrote, raised):
+    """SUT-20 (D467, review R1-3): a change outside its folder wins over the budget's own stop; with none, the stop goes on as it is."""
+    from sutra_app.engine.run_budget import BudgetReached
+    run = make_run()
+    run.post("user", "go")
+    run._apply_output("website")
+    cwd = Path(run.dir) / "out"
+    cwd.mkdir(parents=True)
+    tools = {"tools": ["Write"], "allow": ["Write"], "cwd": str(cwd), "root": str(run.dir), "usd": 1.0, "log_chars": 200,
+             "max_files": 50, "max_bytes": 1_000_000}
+
+    def stopped(*a, **k):
+        (cwd / "build.py").write_text("x")
+        if wrote:
+            (Path(run.dir) / wrote).write_text("x")
+        raise BudgetReached(20.0, 20.0, 0.0, stopped=True)
+    monkeypatch.setattr(j2, "_ask", stopped)
+    with pytest.raises(BaseException) as e:
+        run.call("identity", '{"say": str}', "build it", lambda: "{}", tools=tools)
+    assert type(e.value).__name__ == raised
+    assert [x["detail"] for x in run.events if x["type"] == "outside_write"] == (["identity: changed outside its folder: notes.txt"] if wrote else [])
+
+
 def test_p21_a_host_file_caught_mid_write_is_the_hosts_and_a_builders_temp_file_still_counts(j2, make_run):
     from sutra_app import oslayer
     t = oslayer.temp_path("runs/r/agent_live.json")
@@ -1779,7 +1803,8 @@ def built_run(mod, tmp_path, name="j2-20261104-100011-7f3a"):
     run = usd_run(mod, tmp_path, name)
     run.usd_limit = 10_000.0
     say(run, BREW_LAB)
-    run.paused, run.usd_used, run.usd_limit, run.usd_raises = None, 20.4, 20.0, []
+    run.review_thread.join(10)
+    run.paused, run.usd_used, run.usd_limit, run.usd_raises = None, 15.4, 20.0, []      # dollars left: a state the gate allows (D467)
     return run
 
 
@@ -1850,7 +1875,7 @@ def test_p26_no_cap_unless_set(usd_j2, tmp_path):
     assert run.usd_limit == 5020
 
 
-USD_Q = {"question": "This run has used $20.40 of $20 (API price). Add $10? So far: $20 approved.",
+USD_Q = {"question": "This run has used $15.40 of $20 (API price). Add $10? So far: $20 approved.",
          "options": ["Add $10 and keep going: you get more of the missing parts built. Or type your own amount", "Finish as it is: you get the site"],
          "budget": [10.0, 0]}
 
@@ -1866,7 +1891,7 @@ def test_p26_typed_over_5x_is_asked_back_and_a_click_confirms(usd_j2, tmp_path):
     answer_usd(run, "Add $150 and keep going")
     p = run.paused
     assert p and p["kind"] == "limit" and run.usd_limit == 20 and run.usd_raises == []
-    assert p["questions"][0]["question"].startswith("This run has used $20.40 of $20 (API price). Add $150? So far: $20 approved.")
+    assert p["questions"][0]["question"].startswith("This run has used $15.40 of $20 (API price). Add $150? So far: $20 approved.")
     assert p["questions"][0]["options"][0].startswith("Add $150 and keep going") and p["questions"][0]["budget"][0] == 150
     said = [m["text"] for m in run.chat if m.get("who") == "identity"][-1]
     assert "You typed $150, more than 5 times this run's limit of $20. Pick it to confirm, or choose another option." in said
@@ -1882,7 +1907,10 @@ def test_p26_typed_under_5x_is_applied_and_the_model_add_is_ignored(usd_j2, tmp_
     assert run.usd_limit == 50 and run.usd_raises[0]["from"] == 20 and run.usd_raises[0]["to"] == 50
     assert run._usd_so_far().startswith("So far: $20 + $30 = $50 approved.")
     other = built_run(usd_j2, tmp_path, "j2-20261104-100010-7f3a")
-    answer_usd(other, "add 30")                                             # no dollar amount: the option's own $10
+    answer_usd(other, "add 30")                                             # no dollar amount: asked again, never the model's reading (D467)
+    assert other.usd_limit == 20 and other.paused["handoff"].get("reasked")
+    other.paused = None
+    answer_usd(other, "Option 1")                                           # the option's own $10
     assert other.usd_limit == 30
 
 
@@ -2801,6 +2829,61 @@ def test_p46_a_step_that_fails_after_the_real_run_still_writes_its_row(p31, monk
     assert "not judged: RuntimeError" in rows[0]["audit"]["3"]["evidence"]
     assert run._real_run_next({}) is False
     assert any("W-1's real run did not pass" in x for x in run._real_run_open())
+
+
+@pytest.mark.parametrize("dollars, status", [(20.0, "not_judged"), (None, "passed")])
+def test_p51_a_real_run_never_reads_passed_while_audit_has_not_read_it(p31, j2ft, monkeypatch, dollars, status):
+    """R3-4: with a dollar limit the record is not judged also while Audit's call runs; with none it is main's own default."""
+    go, _ = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    monkeypatch.setattr(j2ft, "USD_BUDGET", dollars)
+    judge, seen = run._judge_real_run, []
+    monkeypatch.setattr(run, "_judge_real_run", lambda w, res, diff, mine, extra=None: (
+        seen.append(j2ft.j2_runout.load(run.dir, extra["id"])["status"]), judge(w, res, diff, mine, extra))[1])
+    assert run._real_run_next({}) is True
+    assert seen == [status] and j2ft.j2_runout.load(run.dir, p31_receipts(run)[0]["id"])["status"] == "passed"
+
+
+def test_p51_two_runs_with_no_record_id_are_both_shown(j2ft, tmp_path):
+    (tmp_path / "receipts.jsonl").write_text("".join(json.dumps({"type": "real_run", "workflow": w, "ran": True, "exit": 0}) + "\n" for w in ("W-1", "W-2")))
+    assert [r["workflow"] for r in j2ft.j2_artifacts._deliverable_extras(str(tmp_path))["real_runs"]] == ["W-1", "W-2"]
+
+
+def test_p51_a_real_run_whose_audit_call_the_budget_refused_is_judged_after_the_raise_and_never_run_again(p31, j2ft, monkeypatch):
+    """SUT-20 (D467, review R1-6): the command ran, the Audit call was refused: its row says not judged; taken again, the stored result is
+    judged, the command does not run a second time, and the run can end Done."""
+    from sutra_app.engine.run_budget import BudgetReached
+    go, _ = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    ran, orig, judge, refused = [], j2ft.real_run, run._judge_real_run, []
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: ran.append(a) or orig(*a, **k))
+
+    def refuse_once(w, res, diff, mine, extra=None):
+        if not refused:
+            refused.append((diff, extra))
+            raise BudgetReached(20.0, 20.0, 0.3)
+        assert (diff, extra) == refused[0], "judged on what the command did and the record it left, not on the folder as it is now"
+        return judge(w, res, diff, mine, extra)
+    monkeypatch.setattr(run, "_judge_real_run", refuse_once)
+    with pytest.raises(BudgetReached):
+        run._real_run_next({})
+    why = "budget reached, $20 of $20, before Audit could read the result"
+    row = p31_receipts(run)[0]
+    assert row["audit"]["3"] == {"verdict": "NEEDS_REVISION", "evidence": "not judged: " + why} and row["not_judged"] == why and run.outcome is None
+    rec = j2ft.j2_runout.load(run.dir, row["id"])      # R3-4: the record says so, with the reason, while the run waits and after "Stop here"
+    assert rec["status"] == "not_judged" and rec["summary"]["text"] == f"Not judged: {why}." and rec["summary"]["by"] == "code"
+    shown = j2ft.j2_artifacts._deliverable_extras(str(run.dir))["real_runs"]
+    assert [(r["id"], r["not_judged"]) for r in shown] == [(row["id"], why)]
+    monkeypatch.setattr(run, "_env_stops_real_run", lambda *a: pytest.fail("its packages were checked again: it already ran"))      # R3-8
+    assert run._real_run_next({}) is True
+    assert j2ft.j2_runout.load(run.dir, row["id"])["status"] == "passed" and "not_judged" not in p31_receipts(run)[-1]
+    shown = j2ft.j2_artifacts._deliverable_extras(str(run.dir))["real_runs"]
+    assert len(p31_receipts(run)) == 2 and [r["id"] for r in shown] == [row["id"]] and "not_judged" not in shown[0]      # R3-3: one run, shown once
+    assert len(ran) == 1 and p31_receipts(run)[-1]["audit"]["3"]["verdict"] == "PASS" and run.real_run_unjudged == {}
+    assert run._real_run_open() == [] and str(run.outcome).startswith("Done:"), run.outcome
+    assert run._real_run_next({}) is False and len(ran) == 1
 
 
 P46_NO_MODULE = "import sys, os\nimport made_up_module_d452\n"      # imports a module that is not installed: FR-9 sends it back

@@ -32,6 +32,7 @@
     yours: "Your result",
     partial: "Your result, but it is partial",
     failed: "Ran, but it failed",
+    unjudged: "Your result, not judged",
     several: "The run wrote these files",
     none: "The run finished and left no result file",
     opening: "Opening…",
@@ -52,7 +53,7 @@
     notCopied: "This file is larger than 5 MB, so it is not shown here. It is in your folder.",
     notText: "This kind of file has no preview here. Open it, or show it in its folder.",
     search: "Search the rows shown",
-    status: {passed: "Status: passed", partial: "Status: partial", failed: "Status: failed"},
+    status: {passed: "Status: passed", partial: "Status: partial", failed: "Status: failed", not_judged: "Status: not judged"},
     cover: (k, total) => `Sorting and search cover the first ${Number(k).toLocaleString("en-US")} of ${Number(total).toLocaleString("en-US")} rows`,
     byAudit: "Summary written by Audit, who read the result.",
     byCode: "Summary written by code, from the run's record.",
@@ -216,7 +217,7 @@
     if (!rec || rec.schema !== "run-output/1") return p(esc, m.loading ? WORDS.opening : WORDS.noRecord);
     const main = rec.main_result, failed = rec.status === "failed", hits = rec.results || [];
     const latest = !m.list || m.row === m.list[m.list.length - 1];
-    const kick = failed ? WORDS.failed : main ? (rec.status === "partial" ? WORDS.partial : WORDS.yours) : hits.length > 1 ? WORDS.several : WORDS.none;
+    const kick = failed ? WORDS.failed : main ? (rec.status === "partial" ? WORDS.partial : rec.status === "not_judged" ? WORDS.unjudged : WORDS.yours) : hits.length > 1 ? WORDS.several : WORDS.none;
     const reason = rec.timed_out ? "It was stopped at the time limit." : `It ended with exit code ${rec.exit}.`;      // code's own facts
     const title = failed ? reason : main ? base(main.path) : hits.length > 1 ? n(hits.length, "file") : "";
     const where = `In ${str(rec.folder_shown) || str(rec.folder)}`, at = when(rec.ended_at);
