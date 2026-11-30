@@ -3693,7 +3693,9 @@ def test_p35_the_proposal_rules_ask_for_expect(j2ft, tmp_path, monkeypatch):
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     # P41 (D446) appends its environment rule right after this one and P46 (D452) its internet rule after that
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE) and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE
-    assert "file paths or globs" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
+    assert "[file paths]" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
+    assert j2ft.REAL_RUN_EXPECT_RULE.count("List expected outputs by exact path, never by glob.") == 1      # D464 (review R1-2)
+    assert "or globs" not in j2ft.REAL_RUN_EXPECT_RULE and "*" not in j2ft.REAL_RUN_EXPECT_RULE
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
     run._apply_output(FT)
     assert j2ft.REAL_RUN_EXPECT_RULE not in run.ATOM_RULES
@@ -4370,16 +4372,58 @@ def test_p48_the_receipt_keeps_the_planned_command(j2ft, p48):
     assert rr == kept
 
 
-def test_p48_every_built_file_is_resolved_and_other_names_are_the_plan_folders(j2ft, p48):
-    """D464: a name in both folders is the built file's (the one sha256 records); a name only in the plan folder is its own."""
+def test_p48_a_name_with_identical_contents_in_both_folders_runs(j2ft, p48):
+    """D464: the same file in both folders is no conflict; a name only in the plan folder is its own."""
     out, plan = p48
-    (out / "data.txt").write_text("build")
-    (plan / "data.txt").write_text("plan")
+    for d in (out, plan):
+        (d / "data.txt").write_text("same")
     (plan / "mine.txt").write_text("own")
     (out / "w.py").write_text("import sys\nprint(*(open(x).read() for x in sys.argv[1:]))\n")
     res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "data.txt", "mine.txt"], "folder": str(plan)}, 30)
-    assert res["exit"] == 0 and res["output"].strip() == "build own", res
+    assert res["exit"] == 0 and res["output"].strip() == "same own", res
     assert set(res["sha256"]) == {"w.py", "data.txt"}
+
+
+@pytest.mark.parametrize("args, name", (
+    (["w.py", "data.txt"], "data.txt"),
+    (["w.py", "./data.txt"], "./data.txt"),
+    (["-B", "agent.py"], "agent.py"),      # a stale copy of the script in the plan folder
+    (["w.py", "orders.csv", "digest.md"], "orders.csv"),      # the builder's sample beside the Requester's data
+), ids=("data", "dot-slash", "stale agent.py", "sample orders.csv"))
+def test_p48_a_name_with_different_contents_in_both_folders_is_not_run(j2ft, p31, monkeypatch, args, name):
+    """D464 (review R1-3): code does not guess which file is meant: nothing runs, and the receipt row says why."""
+    go, real = p31
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    run = go(P31_OK)
+    out, real = Path(run._out_dir()), Path(real)
+    (out / "w.py").write_text(P48_W)
+    (out / name).write_text("built")
+    (real / name).write_text("the Requester's")
+    w = run.workflows[0]
+    command = ["python3", *args]
+    w["real_run"] = {"command": command, "folder": str(real), "reads": [], "why": "x", "checks": []}
+    started = []
+    monkeypatch.setattr(j2ft.subprocess, "run", lambda argv, **k: started.append(argv))
+    run._real_run_once(w)
+    assert started == []
+    row = p31_receipts(run)[-1]
+    assert row["ran"] is False and row["exit"] is None and row["command"] == command, row
+    assert row["evidence"] == (f"not run: {name} exists in both the build folder and the plan folder with different contents; "
+                               "the plan must name which one"), row
+    assert name in row["sha256"] and run.real_runs_done[w["id"]] is False
+    assert (out / name).read_text() == "built" and (real / name).read_text() == "the Requester's"
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="chmod 000 keeps out a non-root posix user only")
+def test_p48_a_same_named_file_it_cannot_read_is_not_run(j2ft, p48):
+    """D464: whether the two are the same cannot be known, so nothing runs; never an error."""
+    out, plan = p48
+    (plan / "w.py").write_text(P48_W)
+    (plan / "w.py").chmod(0)
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py"], "folder": str(plan)}, 30)
+    assert res["ran"] is False and res["exit"] is None, res
+    assert res["evidence"] == f"not run: Permission denied for {os.path.join(os.path.realpath(plan), 'w.py')}", res
+    assert not (plan / "out.txt").exists()
 
 
 def test_p48_an_option_before_the_script_still_runs_it(j2ft, p48):
@@ -4407,6 +4451,35 @@ def test_p48_an_expected_output_is_the_plan_folders_even_when_the_build_left_one
     assert (plan / "digest.md").read_text() == "conf"
     assert (out / "digest.md").read_text() == "from the builder's test"
     assert set(res["sha256"]) == {"w.py", name, "conf.json"}, "sha256 is as before"
+
+
+def test_p48_a_file_the_plan_deletes_is_the_plan_folders(j2ft, p48):
+    """D464 (review R1-1): expect.deleted is an output too, and no conflict: expect says which one is meant."""
+    out, plan = p48
+    (out / "old.txt").write_text("built")
+    (plan / "old.txt").write_text("the Requester's")
+    (out / "w.py").write_text("import os, sys\nos.remove(sys.argv[1])\n")
+    rr = {"command": [sys.executable, "w.py", "old.txt"], "folder": str(plan),
+          "expect": {"created": [], "changed": [], "deleted": ["old.txt"]}}
+    res = j2ft.real_run(str(out), rr, 30)
+    assert res["exit"] == 0, res
+    assert not (plan / "old.txt").exists() and (out / "old.txt").read_text() == "built"
+
+
+@pytest.mark.parametrize("entry", ("sub//digest.md", "sub/./digest.md"))
+def test_p48_an_expect_entry_is_normalised_too(j2ft, p48, entry):
+    """D464 (review R1-7): both spellings are entries real_run_expect_problems accepts; each names sub/digest.md."""
+    out, plan = p48
+    expect = {"created": [entry], "changed": [], "deleted": []}
+    assert j2ft.real_run_expect_problems({"expect": expect}) == []
+    for d in (out, plan):
+        (d / "sub").mkdir()
+    (out / "sub" / "digest.md").write_text("from the builder's test")
+    (out / "w.py").write_text("import sys\nopen(sys.argv[1], 'w').write('real')\n")
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "sub/digest.md"], "folder": str(plan), "expect": expect}, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "sub" / "digest.md").read_text() == "real"
+    assert (out / "sub" / "digest.md").read_text() == "from the builder's test"
 
 
 # D464: {name} is a built file's name, resolved; everything else passes as written ({PLAN} is the plan's folder)
