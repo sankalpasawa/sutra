@@ -180,8 +180,9 @@ def test_the_patch_table_has_p1_to_p50_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     counts a picked option's text (D448); P44 (D449, hosts the Requester named, an offline dry run) is retired by D452, which
     keeps its `unparsed` diagnostic in P46; P45 is another developer's, not on this base yet; P46 runs a planned real run once,
     unasked, with no dry run, checks expect against its own diff, and lets the planner list its hosts, checked for their syntax
-    only (D452); P47 launches the sandbox command `llm.sandbox_cmd()` gives, the bundled srt (D462); P48 runs a real run in its plan's folder with the runner's {target}
-    made absolute (D463); P49 has every real run that started leave a record of what it printed and did to its folder, with the
+    only (D452); P47 launches the sandbox command `llm.sandbox_cmd()` gives, the bundled srt (D462); P48 runs a real run in its plan's folder with every built file
+    it names made absolute, but for its expected outputs, and not at all when a name is a different file in both folders (D463, D466);
+    P49 has every real run that started leave a record of what it printed and did to its folder, with the
     whole copy of its main result (D464); P50 tells the builder a script reaches the internet through its environment's proxy
     settings (D465)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]

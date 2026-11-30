@@ -697,7 +697,8 @@ EXPECT_KEYS = ("created", "changed", "deleted")      # P35 (D438): a real run's 
 REAL_RUN_EXPECT_RULE = ('\nREAL RUN EXPECT: the real_run also carries "expect": {"created": [file paths or globs], "changed": [...], '
                         '"deleted": [...]}, each relative to folder, naming files, never a folder (pdf/a.pdf or pdf/*, not pdf/ '
                         'or ./a.pdf): exactly what running it on the folder creates, changes and deletes (an empty list: nothing '
-                        'of that kind). Code compares the result after the run, and a difference fails the items it checks.')      # D452
+                        'of that kind). An output the command names: by exact path, never by glob; a glob only for names not known beforehand. '      # D466
+                        'Code compares the result after the run, and a difference fails the items it checks.')      # D452
 
 
 def real_run_expect_problems(rr):
@@ -859,10 +860,9 @@ def real_run_env_problems(rr, source, run_dir):
     return out
 
 
-def real_run(out_dir, rr, timeout, runner=("python3", "{target}"), capture=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr)
-    # ponytail: default = types.json's only runner, for direct callers; production passes the form's
-    """Run a planned real run once, in the plan's folder (its working directory; P48, D463: the argument at the runner's
-    {target} is the built file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
+def real_run(out_dir, rr, timeout, capture=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr)
+    """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
+    that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
     sandbox runtime (J2_SANDBOX_CMD): only the plan's hosts (P46); reads the built folder, the stated folder and its
     read-only folders; writes only the stated folder. Without it (the default) as a plain process; the receipt is the same
     either way (P46, D452: no approval, no dry run). {"ran", "exit", "output" (its end), "seconds", "sha256" of the built files it names,
@@ -885,10 +885,25 @@ def real_run(out_dir, rr, timeout, runner=("python3", "{target}"), capture=None)
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: its folder {folder} is not a folder"}
     if env:      # its python runs the command, and the sandbox may read it (P41's lines below take both from here)
         rr, reads = {**rr, "command": run_command(rr["command"], env)}, reads + list(env.get("reads") or [])
-    argv0 = list(rr["command"])      # P48 (D463): what runs; sha256, evidence and the receipt keep rr["command"] as planned
-    i = list(runner).index("{target}") if "{target}" in runner else len(argv0)      # only the runner's {target} argument
-    if i < len(argv0) and not os.path.isabs(argv0[i]) and os.path.isfile(os.path.join(out_dir, argv0[i])):
-        argv0[i] = os.path.join(out_dir, argv0[i])
+    # P48 (D463, D466): what runs: each built file (shas' names) by its absolute path, but never an output the plan's expect
+    # names; sha256, evidence and the receipt keep rr["command"] as planned
+    # ponytail: expect's literal paths only; a glob ("*.json") would also leave a built input or the script unresolved
+    ex = rr.get("expect") or {}
+    outputs = {os.path.normpath(x) for k in EXPECT_KEYS for x in ex.get(k) or []}
+    built = [x for x in shas if os.path.normpath(x) not in outputs]
+    for x in built:      # D466: the same name on another file in the plan's folder: code does not guess which one is meant
+        p = os.path.join(folder, x)
+        if not os.path.isfile(p):
+            continue
+        try:
+            with open(p, "rb") as f:
+                same = hashlib.sha256(f.read()).hexdigest() == shas[x]
+        except OSError as e:
+            return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {e.strerror or e} for {p}"}
+        if not same:
+            return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {x} exists in both the build folder and "
+                    "the plan folder with different contents; the plan must name which one"}
+    argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
     t0 = time.time()
     try:
@@ -6185,7 +6200,7 @@ class J2Run:
         mine = [t for t in (self.goal or {}).get("done_when") or [] if self._no(t) in nums]
         snap, capture, extra = j2_runout.snapshot(folder), {}, {"result": ""}      # P49 (D464): the folder read once, with sizes;
         before, started = j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
-        res = real_run(self._out_dir(), rr, builder_timeout(), self.out.get("test_runner") or (), capture)      # P48 (D463): the form's runner
+        res = real_run(self._out_dir(), rr, builder_timeout(), capture)      # P49 (D464)
         try:      # review R1-3: once the command ran its row is always written, so a follow-up never runs it again
             after = j2_runout.snapshot(folder)      # P49 (D464)
             diff = _tree_diff(before, j2_runout.tree(after))
