@@ -11048,8 +11048,13 @@ class J2Run:
         for n in notes:
             self.post("system", n)
         problems = self._hold_problems(held, waits)      # P52 (D468)
-        if self._settle_holds(held, waits, problems):
-            return
+        kept = copy.deepcopy(self.hold_log)
+        try:
+            if self._settle_holds(held, waits, problems):
+                return
+        except llm.BudgetReached:      # P51 stops this turn and takes it again after a raise: a question never shown was not asked
+            self.hold_log = kept
+            raise
         self.hold_bounces += 1
         if self.hold_bounces > 1:
             self.post("system", "Everything is still on HOLD after Adaptation's attempt. Audit checks what was built.")

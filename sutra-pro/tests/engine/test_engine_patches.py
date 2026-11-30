@@ -5716,6 +5716,37 @@ def test_p52_two_held_parts_that_both_need_the_requester_are_asked_about_one_aft
     assert run.paused["handoff"]["wid"] == "W-2" and run.workflows[1]["status"] == "held"
 
 
+@pytest.mark.parametrize("stop_at", [1, 2])
+def test_p52_a_budget_stop_while_holds_are_settled_forgets_what_was_never_shown(j2ft, inbox_run, monkeypatch, stop_at):
+    """P51 (D467) stops the turn on Identity's call about the first or the second part, and the turn is taken again after the raise:
+    the first part's question is shown, the part is not parked, and Identity is asked about it (again)."""
+    run, calls = inbox_run, itertools.count(1)
+
+    def decide(fmt, task):
+        if next(calls) == stop_at:
+            raise j2ft.llm.BudgetReached(19.9, 20.0, need=0.5)
+        return identity()(fmt, task)
+    agents = Agents(run, monkeypatch, coordination=holder(run, edit=False, when=lambda w: True), identity=decide)
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2])])
+    run._turn_coordination({"kind": "schedule"})
+    run._handoff("coordination", kind="schedule")
+    with pytest.raises(j2ft.llm.BudgetReached) as e:
+        run._turn_coordination(run.handoff)                 # both held again, unchanged
+    run._budget_stop(e.value)                               # as _run does
+    p, run.paused = run.paused, None
+    assert p["handoff"]["budget_stop"] and not any("cannot be built" in m["text"] for m in run.chat)
+    run.decisions.append({"kind": p["kind"], "asked": [p["questions"][0]["question"]], "answer": "1"})
+    run._budget_answer(p["handoff"], p["questions"][0], "1")
+    assert run.decisions[-1]["budget_added"] and run.turn == "coordination" and agents.count("identity") == stop_at
+    run._turn_coordination(run.handoff)
+    assert [(w["status"], w.get("failure")) for w in run.workflows] == [("held", None), ("held", None)]
+    assert run.paused["handoff"]["wid"] == "W-1" and run.paused["questions"][0]["question"].startswith("digest send record cannot be built")
+    assert agents.count("identity") == stop_at + 2          # both parts decided in the turn taken again
+    answered(run, "Option 1")
+    run._turn_coordination({"kind": "schedule"})
+    assert run.workflows[0]["failure"][0] == "parked" and run.paused["handoff"]["wid"] == "W-2"      # asked about one after the other
+
+
 def test_p52_a_first_hold_on_another_field_after_an_edit_goes_back_to_adaptation(inbox_run, monkeypatch):
     """R1-5: an edit of one problem says nothing about the next one, and no hold is lifted."""
     run = inbox_run

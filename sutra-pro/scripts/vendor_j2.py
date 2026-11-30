@@ -4399,8 +4399,13 @@ def granted_total(wfs):
 '''),
     Edit("P52", "j2.py", r'''        self.hold_bounces += 1
 ''', r'''        problems = self._hold_problems(held, waits)      # P52 (D468)
-        if self._settle_holds(held, waits, problems):
-            return
+        kept = copy.deepcopy(self.hold_log)
+        try:
+            if self._settle_holds(held, waits, problems):
+                return
+        except llm.BudgetReached:      # P51 stops this turn and takes it again after a raise: a question never shown was not asked
+            self.hold_log = kept
+            raise
         self.hold_bounces += 1
 '''),
     Edit("P52", "j2.py", r'''                      + ". Address the missing conditions, or DISPUTE a HOLD you think is wrong.")
