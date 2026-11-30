@@ -247,3 +247,26 @@ test("the search box hides the rows that do not match, in place, and says how ma
   assert.equal(count.textContent, "3 rows in the file");
   RR.filter({querySelector: () => null, querySelectorAll: () => []});      // no table on the page: nothing to do
 });
+
+test("the summary shows the home folder as ~, as the card does; other text is left as written", () => {
+  const r = rec({folder: "/made-up-home/ann/work/out", folder_shown: "~/work/out"});
+  assert.equal(RR.tilde(r, "Location: /made-up-home/ann/work/out/title.txt, newly created."), "Location: ~/work/out/title.txt, newly created.");
+  assert.equal(RR.tilde(r, "/made-up-home/ann and /made-up-home/ann/a, not /made-up-home/ann2/a"), "~ and ~/a, not /made-up-home/ann2/a");
+  assert.equal(RR.tilde(r, "No path here."), "No path here.");
+  assert.equal(RR.tilde(rec(), "In /made-up/work/x"), "In /made-up/work/x", "the record names no home folder");
+  assert.equal(RR.tilde({folder: "/made-up-home/ann/work", folder_shown: "/made-up-home/ann/work"}, "/made-up-home/ann/work"), "/made-up-home/ann/work");
+  assert.equal(RR.tilde(null, "x"), "x");
+  const html = pane({...r, summary: {text: "Saved to /made-up-home/ann/work/out/title.txt.", by: "audit"}});
+  assert.match(html, /<p>Saved to ~\/work\/out\/title\.txt\.<\/p>/);
+  assert.doesNotMatch(html.split('class="rvsum2"')[1].split("</section>")[0], /made-up-home/);
+});
+
+test("with a teammate's side panel open the pane leaves it room, so the card and the summary wrap", () => {
+  const css = require("node:fs").readFileSync(path.join(STATIC, "css/result_view.css"), "utf8");
+  const pad = "padding-right:calc(min(360px,100% - 32px) + 28px)";
+  assert.ok(css.includes(`@media (min-width:1181px){#sview .sapp.chatclosed .sstage:has(.sdrawer.open) .rvpane:not(.rvbar){${pad}}}`));
+  assert.ok(css.includes(`@media (min-width:1521px){#sview .sstage:has(.sdrawer.open) .rvpane:not(.rvbar){${pad}}}`));
+  const j2 = require("node:fs").readFileSync(path.join(STATIC, "css/j2.css"), "utf8");
+  assert.ok(j2.includes("#sview .sdrawer{position:absolute;top:14px;right:16px;bottom:14px;width:min(360px,calc(100% - 32px));"), "the panel's own width and place, which the padding follows");
+  assert.match(css, /#sview \.rvcard \.rvnote\{margin:0;overflow-wrap:anywhere\}/);
+});

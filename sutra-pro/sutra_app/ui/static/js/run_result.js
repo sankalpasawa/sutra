@@ -11,6 +11,7 @@
      RunResult.pickRun(list, id)       the row to show: the one picked from "Earlier runs", else the latest
      RunResult.when(iso)               "27 Nov 2026, 05:20" of a recorded time; "" when it is not one
      RunResult.changeLine(rec)         "1 file created, nothing else changed"
+     RunResult.tilde(rec, text)        text with the home folder written as ~, as the card's folder line has it
      RunResult.viewer(main)            "doc" | "page" | "image" | "picture" | "table" | "json" | "log" | "text" | "none"
      RunResult.sortRows(t, sort)       a table's rows by one column (numbers as numbers), {col, dir}
      RunResult.jsonTree(value, esc)    a JSON value as nested, collapsible HTML
@@ -83,6 +84,16 @@
     if (!parts.length) return "nothing in the folder changed";
     const said = parts.map(([w, k]) => `${n(k, "file")} ${w}`).join(", ");
     return said + (parts.length === 1 ? ", nothing else changed" : "") + (rec.files_truncated ? " (the list is cut short)" : "");
+  }
+
+  // The home folder is what the record's folder has before the part its folder_shown writes after "~". A path under it reads "~/…", as on the
+  // card; a longer name that only starts the same way (/home/ann2 for /home/ann) is left as written. No home in the record: text unchanged.
+  function tilde(rec, text) {
+    const full = str(rec && rec.folder), shown = str(rec && rec.folder_shown), t = str(text);
+    if (shown[0] !== "~" || !full.endsWith(shown.slice(1))) return t;
+    const home = full.slice(0, full.length - shown.length + 1);
+    if (home.length < 2) return t;
+    return t.split(home).map((piece, i) => i && !/^[\w.-]/.test(piece) ? "~" + piece : (i ? home : "") + piece).join("");
   }
 
   // The viewer of the copied main result, from the file itself: its extension and whether it is text. Never from an output type or name.
@@ -216,8 +227,9 @@
     const card = `<section class="rvcard${failed ? " rvfail" : ""}"><p class="rvkick">${esc(kick)}${latest ? "" : " (an earlier run)"}</p>`
       + (title ? `<h2>${esc(title)}</h2>` : "")
       + p(esc, [where, changeLine(rec), at].filter(Boolean).join(" · ")) + acts + "</section>";
-    // the status is code's (the exit code, the plan's expect, the items' verdicts), on a line of its own; the summary stays as written
-    const said = rec.summary && str(rec.summary.text);
+    // the status is code's (the exit code, the plan's expect, the items' verdicts), on a line of its own; the summary stays as written,
+    // but for the home folder, shown as ~ like the card's folder line
+    const said = rec.summary && tilde(rec, rec.summary.text);
     const sum = `<section class="rvsum2"><p class="rvstatus">${WORDS.status[rec.status] || ""}</p>`
       + (said ? `${lines(esc, said)}<small>${rec.summary.by === "audit" ? WORDS.byAudit : WORDS.byCode}</small>` : "") + "</section>";
     let body = "";
@@ -331,7 +343,7 @@
     return true;
   }
 
-  const RunResult = {WORDS, SHOWN_ROWS, RENDER_CAP, runsOf, pickRun, when, changeLine, viewer, sortRows, jsonTree, html, pane, filter, install, _state: R};
+  const RunResult = {WORDS, SHOWN_ROWS, RENDER_CAP, runsOf, pickRun, when, changeLine, tilde, viewer, sortRows, jsonTree, html, pane, filter, install, _state: R};
   if (typeof module === "object" && module !== null && module.exports) module.exports = RunResult;
   else root.RunResult = RunResult;
 })(typeof window !== "undefined" ? window : globalThis);
