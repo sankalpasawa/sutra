@@ -138,7 +138,7 @@ def test_max_usd_zero_allows_no_spawn(tmp_path):
 
 
 def test_max_usd_stops_a_repair_round_once_the_money_is_spent(fake, tmp_path):
-    fake.sequence("ok_plain").cost(0.5).reply(text="not json at all")     # the native try fails (no structured output), the prompted one costs 0.5
+    fake.sequence("ok_plain").cost(0.3).reply(text="not json at all")     # the native try fails (no structured output) and costs 0.3 all the same (D467), the prompted one 0.3 more
     cfg = ConnectorConfig(**fake.config_kwargs(tmp_path))
     sink = MemoryUsageSink()
     router = Router({"claude": ClaudeConnector(cfg)}, policy(), usage_sink=sink, sleep=lambda s: None)
@@ -147,7 +147,7 @@ def test_max_usd_stops_a_repair_round_once_the_money_is_spent(fake, tmp_path):
     assert len(fake.model_calls("claude")) == 2                                       # no repair spawn was started
     assert len(e.value.detail["attempts"]) == 2
     row, = sink.rows
-    assert row.ok is False and row.usd == pytest.approx(0.5) and [a["code"] for a in row.detail["attempts"]] == ["structured", "ok"]
+    assert row.ok is False and row.usd == pytest.approx(0.6) and [a["code"] for a in row.detail["attempts"]] == ["structured", "ok"]
 
 
 def test_a_cheap_enough_request_is_not_stopped_by_max_usd(fake, tmp_path):

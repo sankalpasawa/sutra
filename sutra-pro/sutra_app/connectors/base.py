@@ -119,6 +119,7 @@ class CallInfo:
     native: bool
     attempt: int
     max_budget_usd: Optional[float] = None
+    tools_usd: Optional[float] = None            # a builder tools call's own cap (D467)
 
 
 @dataclass
@@ -136,13 +137,16 @@ class CallRecord:
     exit_code: Optional[int]
     native_schema_sha: Optional[str]             # set when a native schema was sent (the Router's `native_blocked` is keyed by it)
     cli_version: Optional[str] = None
+    spent: Optional[float] = None                # what the process said it cost, answered or failed, a $0 too (D467: the run's budget counts this)
+    ran: bool = True                             # its program started (D467)
 
 
 class Hooks:
     """The Router subclasses this. The defaults do nothing, so a connector works on its own in tests."""
 
-    def before_call(self, info: CallInfo) -> None:
-        """Called before each spawn. Raise EnvelopeExceededError to stop it: no process has started."""
+    def before_call(self, info: CallInfo) -> Optional[float]:
+        """Called before each spawn. Raise EnvelopeExceededError (or the run's BudgetReached, D467) to stop it: no process has started. A number is
+        the most this one process may spend; None leaves its own cap."""
 
     def after_call(self, record: CallRecord) -> None:
         """Called once after each spawn that `before_call` allowed."""
@@ -173,9 +177,10 @@ class _CountingHooks(Hooks):
         self.inner = inner
         self.calls = 0
 
-    def before_call(self, info: CallInfo) -> None:
-        self.inner.before_call(info)
+    def before_call(self, info: CallInfo) -> Optional[float]:
+        cap = self.inner.before_call(info)
         self.calls += 1
+        return cap
 
     def after_call(self, record: CallRecord) -> None:
         self.inner.after_call(record)
@@ -516,12 +521,16 @@ class ModelConnector(ABC):
     def _spawn(self, plan: TurnPlan, hooks: Hooks, box: dict) -> Iterator[ConnectorEvent]:
         info = CallInfo(provider=self.name, kind=plan.kind, model=plan.model, effort=plan.effort, ctx=plan.ctx,
                         session_id=plan.session.session_id if plan.session else None, native=plan.schema is not None,
-                        attempt=plan.attempt, max_budget_usd=plan.max_budget_usd)
-        hooks.before_call(info)                     # may raise EnvelopeExceededError: nothing has started
+                        attempt=plan.attempt, max_budget_usd=plan.max_budget_usd, tools_usd=plan.run_tools.usd if plan.run_tools is not None else None)
+        cap = hooks.before_call(info)               # may raise EnvelopeExceededError: nothing has started
+        if cap is not None:                         # what the run's budget lets this process spend (D467)
+            plan = replace(plan, max_budget_usd=cap if plan.max_budget_usd is None else min(cap, plan.max_budget_usd),
+                           run_tools=None if plan.run_tools is None else plan.run_tools.model_copy(update={"usd": min(cap, plan.run_tools.usd)}))
         started = self._clock()
         error: Optional[ConnectorError] = None
         turn: Optional[TurnResult] = None
         exit_info: Optional[ExitInfo] = None
+        ran = False
         sha = schema_sha(plan.schema) if plan.schema is not None else None
         key = plan.session.session_id if plan.session is not None else None
         try:
@@ -551,6 +560,7 @@ class ModelConnector(ABC):
                     raise CliMissingError(f"{cmd.argv[0]} cannot be run", provider=self.name,
                                           detail={"cli": cmd.argv[0]}) from e
                 raise
+            ran = True
             with proc:
                 self._track(key, proc)
                 if plan.cancel is not None:
@@ -584,7 +594,8 @@ class ModelConnector(ABC):
             hooks.after_call(CallRecord(
                 info=info, ok=error is None, code=None if error is None else error.code, error=error,
                 turn=turn if error is None else None, seconds=max(0.0, self._clock() - started),
-                usage=turn.usage if turn is not None else Usage(), usd=turn.usd if turn is not None else None,
+                usage=turn.usage if turn is not None else Usage(), usd=turn.usd if turn is not None else getattr(error, "usd", None) or None,
+                spent=turn.usd if turn is not None else getattr(error, "usd", None), ran=ran,
                 exit_code=None if exit_info is None else exit_info.returncode, native_schema_sha=sha,
                 cli_version=self._version))
         with self._lock:

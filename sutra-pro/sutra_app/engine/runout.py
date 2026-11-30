@@ -13,7 +13,7 @@ For every real run that started, passed or failed, code writes `<run>/run_output
                                             and after); files_truncated when the lists stop at max_files
     results                                 the files it wrote that the plan's expect.created names
     main_result                             None, or {path, exists, size, sha256, text, copy, copied, redacted, note, lines}
-    expect_mismatch, status, summary        filled by finish(): "passed" | "partial" | "failed", and {text, by, at}
+    expect_mismatch, status, summary        filled by finish(): "passed" | "partial" | "failed" | "not_judged" (Audit's call was refused, P51, D467), and {text, by, at}
     limits                                  the limits it was written with
 
 The main result is the one file the run wrote that the plan's `expect.created` names: created, or already there and

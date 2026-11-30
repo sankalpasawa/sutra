@@ -184,6 +184,16 @@ test("stopOf (D420): Stop while the box is empty, the card shows the work this s
   assert.deepEqual(FD.stopOf({...base, messages: step}), {show: true, taskId: tid(7), project: "prj_1"});
 });
 
+test("a run stopped at its budget (D467): the card says why, with Raise budget and Stop here, never Start over", () => {
+  const text = "@Requester Stopped: budget reached, $20.10 of $20.\nRaise budget by $10 and keep going, or stop here? So far: $20 approved." +
+    "\n   Option 1: Raise budget by $10 and keep going. Or type your own amount [adds $10]\n   Option 2: Stop here";
+  const html = FD.needCard(question(12, {text}), {});
+  assert.match(html, /<input class="bchipraisein"[^>]*value="\$10"/);
+  assert.match(html, /data-act="fd-raise" data-msg="12">Raise budget</);
+  assert.match(html, /Stop here/);
+  assert.doesNotMatch(html, /Start over|\[adds|credit/i);
+});
+
 test("raise input (D423): a dollar question's card takes a typed amount; the option tail is stripped; no credits; every $ says API price", () => {
   const text = "@Requester The site isn't finished yet.\nThis run has used $20.40 of $20 (API price). Add $10? So far: $20 approved. 3 calls estimated: Codex reports no price." +
     "\n   Option 1: Add $10 and keep going: you get more of the missing parts built. Or type your own amount [adds $10]\n   Option 2: Finish as it is: you get the site";

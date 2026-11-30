@@ -13,8 +13,9 @@
      popHtml(o)                  the popover: {def, shown, custom, typed, open, id}
      mount(el, def, source)      draws the chip in `el` and wires it; -> {value() (the chosen dollars, null for the default), reset()};
                                  source "team" ("team default") or "default" ("default") names the default for a screen reader
-     raiseHtml(suggested, attrs) the raise input of a dollar question: the suggested amount filled in, "Add and keep going" (its button carries
-                                 `attrs`, written by code: `data-raise` on the team page), and "API price, estimated"
+     raiseHtml(suggested, attrs, stopped) the raise input of a dollar question: the suggested amount filled in, "Add and keep going" (its button
+                                 carries `attrs`, written by code: `data-raise` on the team page), and "API price, estimated". `stopped`: the run
+                                 is stopped at its budget (D467) and the button reads "Raise budget"
      raiseFromText(text)         the suggested dollars of a question's continue option, read from its "[adds $Z]" tail; null when there is none
 
    Its look is `.bchip*` in sutra-panel.css (both pages link it). A classic script with ONE global, BudgetChip; in node it is module.exports. */
@@ -122,10 +123,10 @@
     return {value: () => chosen, reset: () => { chosen = null; custom = false; typed = ""; open = false; draw(); }};
   }
 
-  function raiseHtml(suggested, attrs) {
+  function raiseHtml(suggested, attrs, stopped) {
     return '<div class="bchipraise" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0">' +
       '<input class="bchipraisein" inputmode="decimal" value="' + esc(fmt(suggested)) + '" aria-label="Dollars to add (API price)" style="width:7em">' +
-      '<button type="button" class="pri" ' + (attrs || "data-raise") + ">Add and keep going</button>" +
+      '<button type="button" class="pri" ' + (attrs || "data-raise") + ">" + (stopped ? "Raise budget" : "Add and keep going") + "</button>" +
       '<small class="bchipapi" style="opacity:.65">API price, estimated</small></div>';
   }
 

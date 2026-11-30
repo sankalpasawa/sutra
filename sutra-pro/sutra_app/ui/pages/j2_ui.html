@@ -998,7 +998,7 @@ const PLAIN = [...TECH, [/(?<![\w.])@[\w-]+[,:]?/g, ""], [/\(?\bJ2(?:\.[a-h]|_[A
   [/\b[Tt]he Requester\b/g, "you"], [/\bRequester's\b/g, "your"], [/\bRequester\b/g, "you"],
   [/\bCOUNTER\b/g, "a smaller offer"], [/\bGRANT\b/g, "a yes"], [/\bREFUSE\b/g, "a no"],
   [/\bover (?:the )?budget\b/gi, "more than planned"], [/\bout of budget\b/gi, "out of planned effort"],
-  [/\bbudgets?\b/gi, "effort"], [/\bunits\b/g, "work credits"], [/\bunit\b/g, "work credit"],
+  [/(?<!Raise )\bbudgets?\b(?! reached)/gi, "effort"], [/\bunits\b/g, "work credits"], [/\bunit\b/g, "work credit"],
   [/\bdone[-_ ]when list\b/gi, "checklist"], [/\bdone[-_ ]when (items?)\b/gi, "checklist $1"], [/\bdone[-_ ]when\b/gi, "checklist"],
   [/\bthe render check is clean\b/gi, "it works on phones and computers"], [/\brender check\b/gi, "browser check"],
   [/\bworkable\b/gi, "ready to use"], [/\bcharter\b/gi, "plan"], [/\bworkflows\b/gi, "tasks"], [/\bworkflow\b/gi, "task"],
@@ -1008,9 +1008,10 @@ const PLAIN = [...TECH, [/(?<![\w.])@[\w-]+[,:]?/g, ""], [/\(?\bJ2(?:\.[a-h]|_[A
   [new RegExp(`\\b${AGENT}'s\\b`, "g"), "the team's"], [new RegExp(`\\b${AGENT}\\b`, "g"), "the team"]];
 const plain = t => PLAIN.reduce((a, [r, w]) => a.replace(r, w), String(t || "")).replace(/[ \t]{2,}/g, " ")
   .replace(/\s+([.,;:!?])/g, "$1").replace(/\(\s*\)/g, "").trim().replace(/(^|[.!?]\s+|\n)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+const usdWords = s => s.usd && s.usd.limit > 0 && window.BudgetChip ? `${BudgetChip.fmt(s.usd.used)} of ${BudgetChip.fmt(s.usd.limit)} spent` : "";      // E35 (D467)
 const STAGES = ["Understanding your request", "Planning", "Building", "Checking", "Ready"];
 const isReady = s => /^Done/.test(s.outcome || "") && !s.paused && s.status !== "running";
-const failed = s => !!s.error || /^(Crashed|Stopped)/.test(s.outcome || "");
+const failed = s => !!s.error || (!s.paused && /^(Crashed|Stopped)/.test(s.outcome || ""));      // E35 (D467)
 function stage(s){ if (isReady(s)) return 4; const n = s.step || 0; return n <= 1 ? 0 : n <= 5 ? 1 : n === 6 ? 2 : 3; }
 function parseAsk(text){   // "@Requester say\n1. question\n   Option 1: text" -> {say, qs:[{q, opts}]}
   const lines = String(text).split("\n"), qs = []; let say = [];
@@ -1155,7 +1156,7 @@ function qCard(s, m, live, where){      // one card per Needs you item: the ques
     else if (q.opts.length) h += `<div class="opts" data-q="${i + 1}" data-n="${qs.length}">${q.opts.map((o, j) => `<button type="button" data-opt="${j + 1}"${one && sug === j + 1 ? ' class="sug"' : ""}${live ? "" : " disabled"}><kbd aria-hidden="true">${j + 1}</kbd><span>${esc(optLabel(kind, o))}${one && sug === j + 1 ? '<span class="sugt">Suggested</span>' : ""}</span></button>`).join("")}</div>`; });
   if (!live) return h + `<p class="qnote">This question was waiting when the project was saved.</p></div>`;
   if (ok) h += sRaise(s, kind, live) + `<div class="acts"><button type="button" class="pri" data-approve="yes">Approve</button><button type="button" class="ghost" data-approve="no">Not now</button></div>`;
-  else h += sRaise(s, kind, live) + `<div class="own"><input aria-label="Your answer" placeholder="${one && qs[0].opts.length ? "Or say it in your own words…" : "Type your answer…"}"><button type="button" class="pri" data-own>Send</button></div>`
+  else h += sRaise(s, kind, live) + `<div class="own"><input aria-label="Your answer" placeholder="${one && qs[0].opts.length ? (live && s.paused && s.paused.usd ? "Or type an amount, like $5…" : "Or say it in your own words…") : "Type your answer…"}"><button type="button" class="pri" data-own>Send</button></div>`
     + `<div class="acts"><button type="button" class="ghost" data-later>Answer later</button></div>`;
   if (later) h += `<p class="qnote">Saved for later. The team waits for your answer. <button type="button" class="ghost" data-now>Answer now</button></p>`;
   else h += `<p class="qnote">${(s.paused || {}).auto_waits ? "Decide for me never answers this one: it needs you." : qp ? `${PEOPLE[qp.person].name} waits on this.` : "The team waits for your answer."}</p>`;
@@ -1168,9 +1169,9 @@ function sQText(t){      // a question that asks several things ("Please send th
 }
 // a click on a card (Asha's panel or the copy on the work): an option, your own words, Answer later / now, an approval
 function sRaise(s, kind, live){      // E27 (D423): the raise input, only on a live dollar question whose continue option adds dollars
-  const q = live && (kind === "limit" || kind === "ruling_budget") && s.paused && (s.paused.questions || [])[0], dollars = q && (q.options || []).some(o => /^Add \$/.test(o));
+  const q = live && (kind === "limit" || kind === "ruling_budget") && s.paused && (s.paused.questions || [])[0], dollars = q && (q.options || []).some(o => /^(Add|Raise budget by) \$/.test(o));
   const add = dollars ? Math.max(0, ...(q.budget || []).map(Number).filter(Number.isFinite)) : 0;
-  return add > 0 && window.BudgetChip ? BudgetChip.raiseHtml(add) : ""; }
+  return add > 0 && window.BudgetChip ? BudgetChip.raiseHtml(add, "data-raise", !!s.paused.budget_stop) : ""; }
 function sCardClick(e){
   const b = e.target.closest && e.target.closest("button"), c = b && b.closest(".qcard"); if (!c || b.disabled) return;
   if (b.dataset.approve) return sendText(b.dataset.approve === "yes" ? "Yes, approve it." : "No, not now.");      // only a click sends an approval
@@ -1286,9 +1287,9 @@ function sChat(s, open, live, M){      // Asha's panel: your messages, hers, a c
     const end = () => { $("smsgs").scrollTop = $("smsgs").scrollHeight; }; end(); requestAnimationFrame(end); setTimeout(end, 300);
   }
   // progress: one sentence + parts built from the run's workflows
-  const p = sParts(s), ready = isReady(s), pct = ready ? 100 : p.m ? 8 + 84 * p.n / p.m : [4, 8, 8, 8][stage(s)] || 8, ph = sPhase(s, open), pk = ph + "|" + p.n + "|" + p.m + "|" + pct;      // p: the parts, as the plan counts them
+  const p = sParts(s), ready = isReady(s), pct = ready ? 100 : p.m ? 8 + 84 * p.n / p.m : [4, 8, 8, 8][stage(s)] || 8, ph = sPhase(s, open), usd = usdWords(s), pk = ph + "|" + p.n + "|" + p.m + "|" + pct + "|" + usd;      // p: the parts, as the plan counts them
   if ($("sprog").__v !== pk){ $("sprog").__v = pk;
-    $("sprog").innerHTML = `<div class="txt"><span>${esc(ph)}</span><small>${p.m ? `${p.n} of ${p.m} parts built` : ""}</small></div><div class="track"><div class="fill" style="width:${pct.toFixed(0)}%"></div></div>`; }
+    $("sprog").innerHTML = `<div class="txt"><span>${esc(ph)}</span><small>${[p.m ? `${p.n} of ${p.m} parts built` : "", usd].filter(Boolean).join(" · ")}</small></div><div class="track"><div class="fill" style="width:${pct.toFixed(0)}%"></div></div>`; }
   $("smood").textContent = ready ? "Your project is ready" : s.status === "running" ? "Working with the team…" : open.length ? "Waiting for you" : s.saved ? "Saved project" : "";
   if (!$("sphav").__v){ $("sphav").__v = 1; $("sphav").innerHTML = face("asha", 38, {label: false}); }
   const busy = s.status === "running" || !!s.saved;
@@ -1993,7 +1994,7 @@ async function poll(){
     $("box").placeholder = boxHint(s);
     const canAsk = ASKMODE === "ask";      // a question to a function works on a saved run and while the run is busy
     $("box").disabled = busy && !canAsk; $("send").disabled = busy && !canAsk;
-    $("mode").textContent = (viewRun || s.saved ? `run ${viewRun || s.saved} · ` : "") + (s.mock ? "mock functions" : `model: ${s.model}`) + ` · ${s.calls} AI calls · cycle ${s.cycle}` + ((((s.report || {}).metrics || {}).minutes) != null ? ` · ${s.report.metrics.minutes} min` : "") + (prioModel(s).total != null ? ` · budget ${prioModel(s).total} credits` : "");
+    $("mode").textContent = (viewRun || s.saved ? `run ${viewRun || s.saved} · ` : "") + (s.mock ? "mock functions" : `model: ${s.model}`) + ` · ${s.calls} AI calls · cycle ${s.cycle}` + ((((s.report || {}).metrics || {}).minutes) != null ? ` · ${s.report.metrics.minutes} min` : "") + (usdWords(s) ? ` · ${usdWords(s)} (API price)` : prioModel(s).total != null ? ` · budget ${prioModel(s).total} credits` : "");
     $("fixes").textContent = s.fixes ? "J2_FIXES=1 (fixes)" : "J2_FIXES=0 (baseline, as in the diagram)";
     $("otype").textContent = `output: ${s.output_label || "not chosen yet"}`;
     $("doclinks").hidden = !(s.doc || (s.docset || []).length) || !(s.files || []).length;
@@ -2410,9 +2411,9 @@ function artDeliv(x){ const cs = x.conditions || [], ws = x.warnings || [];
       + ` <span class="empty">(attempt ${esc(c.attempt)}, its last)</span><span class="aev">${esc(c.evidence)}</span></span></li>`)}</div>` : "")
     + ((x.retried || []).length ? `<div class="ablk"><h5>Failed, then passed on a retry (${x.retried.length})</h5>${artList(x.retried, c => `<li>${artMark(true)}<span><span class="mono empty">${esc(c.atom)}</span> ${esc(c.check)}`
       + ` <span class="empty">(attempt ${esc(c.attempt)} failed)</span><span class="aev">${esc(c.evidence)}</span></span></li>`)}</div>` : "")
-    + ((x.real_runs || []).length ? `<div class="ablk"><h5>Run for real (${x.real_runs.length})</h5>${artList(x.real_runs, r => `<li>${artMark(r.ran ? r.exit === 0 : null)}<span>`
+    + ((x.real_runs || []).length ? `<div class="ablk"><h5>Run for real (${x.real_runs.length})</h5>${artList(x.real_runs, r => `<li>${artMark(r.ran && !r.not_judged ? r.exit === 0 : null)}<span>`
       + `<span class="mono">${esc((r.command || []).join(" "))}</span> <span class="empty">writes only ${esc(r.folder || "")}${(r.reads || []).length ? `, reads ${esc(r.reads.join(", "))}` : ""}`
-      + ` · ${"approved" in r ? (r.approved ? "approved by you" : "not approved") : r.ran ? "ran automatically" : "did not start"}</span><span class="aev">${esc(r.evidence || "")}</span></span></li>`)}</div>` : "")
+      + ` · ${"approved" in r ? (r.approved ? "approved by you" : "not approved") : r.ran ? "ran automatically" : "did not start"}</span><span class="aev">${esc(r.evidence || "")}${r.not_judged ? esc(` Not judged: ${r.not_judged}.`) : ""}</span></span></li>`)}</div>` : "")
     + artFiles(x); }
 function artFolder(x){ const fs = x.files || [], f = fs.some(y => y.file === ARTS.ver) ? ARTS.ver : (fs[0] || {}).file;
   return `<div class="avers" role="group" aria-label="File"><span class="empty">File</span>${fs.map(y => `<button type="button" data-afile="${esc(y.file)}" aria-pressed="${y.file === f}">${esc(y.name)}</button>`).join("")}</div>`

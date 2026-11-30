@@ -126,6 +126,7 @@ class CompletionRequest(BaseModel):
     allowance: Optional[Allowance] = None         # the engine sends None (S1-contracts-02, S1-contracts-06)
     scripted: Optional[Callable[[], str]] = Field(None, exclude=True)   # J2's `mock`; only the stub path calls it
     run_tools: Optional[ToolGrant] = None         # J2's builder tools for this call (D245); None for every other call
+    budget: Any = Field(None, exclude=True)       # a `run_budget.CallGate` every process of this call passes (D467); None: no dollar limit
 
 
 class CompletionResult(BaseModel):

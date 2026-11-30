@@ -29,7 +29,8 @@ host calls `configure(...)` BEFORE the vendored `j2` module is imported because 
 
 There is no silent offline mode (D36): with no port and mock mode off, `ask` raises `NoModelAvailable`. J2's own providers
 (the Anthropic API, Gemini, the `claude -p` runner) are gone; the router chooses models. The engine never retries a failed
-call and never sends an allowance (S1-contracts-06): the envelope belongs to `J2Run`.
+call; the envelope belongs to `J2Run` (S1-contracts-06). In dollar mode every process of every call passes the run's `RunBudget`
+(SUT-20, D467): `set_budget`, run_budget.py.
 """
 import itertools
 import json
@@ -57,11 +58,12 @@ from .port import (
     Allowance, CallTag, CompletionRequest, CompletionResult, ModelError, ModelPort, NoModelAvailable, PortInfo, PreflightResult,
     ToolGrant, UsageRecorder,
 )
+from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
     "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "sandbox_on", "sandbox_status", "sandbox_cmd", "bundled_srt", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
-    "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS",
+    "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
 ]
 
@@ -87,6 +89,7 @@ PROVIDER: Optional[str] = None
 MODEL: Optional[str] = None
 _PORT: Optional[ModelPort] = None
 _METER: "Optional[NodeMeter]" = None
+_BUDGET: Optional[RunBudget] = None      # the run's dollar limit (SUT-20, D467); None: dollar mode is off
 _DEFAULT_PORT: Optional["ScriptedPort"] = None     # mock mode with no port configured: made on first use
 _BASE_TAG: CallTag = CallTag()
 _BOUND_ATOM: Optional[str] = None
@@ -404,7 +407,7 @@ def configure(port: Optional[ModelPort] = None, *, mock: Optional[bool] = None,
     mock: True/False, else the port's `describe().mock`, else `env_mock()`. In mock mode `PROVIDER` and `MODEL` stay None
     (J2 wrote null provider and model into its run files in mock mode); otherwise they come from `port.describe()`.
     With `mock` true and no port, `ask` uses a `ScriptedPort` made on first use."""
-    global _PORT, _BASE_TAG, MOCK, PROVIDER, MODEL, _METER
+    global _PORT, _BASE_TAG, MOCK, PROVIDER, MODEL, _METER, _BUDGET
     info: Optional[PortInfo] = port.describe() if port is not None else None
     if mock is not None:
         is_mock = bool(mock)
@@ -413,10 +416,17 @@ def configure(port: Optional[ModelPort] = None, *, mock: Optional[bool] = None,
     else:
         is_mock = env_mock()
     _PORT = port
+    _BUDGET = None                       # a run sets its own when it works (`set_budget`)
     _METER = meter                       # a node's meter, or None: every run that is not a node (MAN-9)
     _BASE_TAG = _as_tag(base_tag)
     MOCK = is_mock
     PROVIDER, MODEL = (None, None) if is_mock or info is None else (info.provider, info.model)
+
+
+def set_budget(budget: Optional[RunBudget]) -> None:
+    """The run's dollar limit that every call of this process passes (SUT-20, D467); None: no limit. `J2Run` sets its own."""
+    global _BUDGET
+    _BUDGET = budget
 
 
 def current_tag() -> CallTag:
@@ -524,22 +534,44 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     if tag.atom is None and _BOUND_ATOM is not None:
         tag = tag.model_copy(update={"atom": _BOUND_ATOM})
     tag = _hooked_tag(tag)
-    meter = _METER
+    meter, budget = _METER, _BUDGET
     allowance = meter.begin() if meter is not None else None       # a node past its calls, dollars or time makes no call (raises `NodeCapReached`); the call is counted here, under a lock
+    gate = CallGate(budget, tag.purpose, len(system) + len(user)) if budget is not None else None      # SUT-20 (D467)
+    hold = None
+    if gate is not None and not getattr(port, "gates_budget", False):      # a port that gates each process itself (the router's) is left to it
+        hold = gate.begin(None, grant.usd if grant is not None else None)                 # what is left must cover it, or it is not started (raises `BudgetReached`)
+        if grant is not None:
+            grant = grant.model_copy(update={"usd": hold.cap})
+        elif allowance is None:
+            allowance = Allowance(max_usd=hold.cap)
     request = CompletionRequest(system=system, user=user, max_tokens=max_tokens, effort=effort, json_mode=json_mode,
                                 images=images, json_schema=schema, timeout_s=timeout or None, tag=tag, allowance=allowance,
-                                scripted=mock, run_tools=grant)
+                                scripted=mock, run_tools=grant, budget=gate if hold is None else None)
     try:
         result = port.complete(request, _hooked_progress(tag, on_progress))
     except ModelError as exc:
+        if hold is not None:
+            gate.finish(hold, usd=getattr(exc, "usd", None), code=exc.code, provider=getattr(exc, "provider", None))
+        if gate is not None and gate.stopped and exc.code == "envelope_exceeded":      # the provider stopped it at a cap that was what the run had left
+            raise BudgetReached(budget.used, budget.limit, 0.0, stopped=True) from exc
         if meter is not None and (getattr(exc, "detail", None) or {}).get("slots") is True:
             meter.refund()                                                    # it never started a program: not a call (PB-14)
         if exc.code == "timeout":
             raise CallTimeout(str(exc)) from exc
         raise
+    except BaseException:                                                    # not the model's failure (a bug, an interrupt): its price is unknown
+        if hold is not None:
+            gate.finish(hold, code="crashed")
+        raise
     else:
         if meter is not None:
             meter.charge(result.usd)
+        if hold is not None:
+            tokens = {"input": result.input_tokens, "output": result.output_tokens} if not MOCK and (result.input_tokens or result.output_tokens) else None
+            gate.finish(hold, usd=None if MOCK else result.usd, tokens=tokens, chars={"prompt": gate.prompt, "reply": len(result.text)},
+                        provider=None if MOCK else result.provider)
+        if gate is not None:
+            LAST_META.update(usd_counted=gate.usd, usd_estimated=gate.estimated)
     if MOCK:                          # J2 reported nothing for a mock reply, and returned it as it was
         return result.text
     meta = {"model": result.model, "provider": result.provider, "input_tokens": result.input_tokens,
