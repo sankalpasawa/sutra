@@ -68,7 +68,7 @@
 #sview .rvmore>summary span{color:var(--s-muted);font-size:12.5px}
 #sview .rvmore[open]{padding-bottom:14px}
 #sview .rvmore .rvfiles li .rvnote{margin:0}
-/* a teammate's side panel (j2.css .sdrawer.open) lies over the right of the frame: the pane's text wraps in the width left of it, where the
+/* a teammate's side panel (j2.css .sdrawer.open) lies over the right of the frame: the pane's (#rvpane, not the frame, which has the class too) text wraps in the width left of it, where the
    frame is wide enough to leave some (Asha's chat column closed from 1181px, open from 1521px); narrower, the panel covers the frame as before */
-@media (min-width:1181px){#sview .sapp.chatclosed .sstage:has(.sdrawer.open) .rvpane:not(.rvbar){padding-right:calc(min(360px,100% - 32px) + 28px)}}
-@media (min-width:1521px){#sview .sstage:has(.sdrawer.open) .rvpane:not(.rvbar){padding-right:calc(min(360px,100% - 32px) + 28px)}}
+@media (min-width:1181px){#sview .sapp.chatclosed .sstage:has(.sdrawer.open) #rvpane:not(.rvbar){padding-right:calc(min(360px,100% - 32px) + 28px)}}
+@media (min-width:1521px){#sview .sstage:has(.sdrawer.open) #rvpane:not(.rvbar){padding-right:calc(min(360px,100% - 32px) + 28px)}}

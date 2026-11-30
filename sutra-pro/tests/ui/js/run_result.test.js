@@ -264,8 +264,8 @@ test("the summary shows the home folder as ~, as the card does; other text is le
 test("with a teammate's side panel open the pane leaves it room, so the card and the summary wrap", () => {
   const css = require("node:fs").readFileSync(path.join(STATIC, "css/result_view.css"), "utf8");
   const pad = "padding-right:calc(min(360px,100% - 32px) + 28px)";
-  assert.ok(css.includes(`@media (min-width:1181px){#sview .sapp.chatclosed .sstage:has(.sdrawer.open) .rvpane:not(.rvbar){${pad}}}`));
-  assert.ok(css.includes(`@media (min-width:1521px){#sview .sstage:has(.sdrawer.open) .rvpane:not(.rvbar){${pad}}}`));
+  assert.ok(css.includes(`@media (min-width:1181px){#sview .sapp.chatclosed .sstage:has(.sdrawer.open) #rvpane:not(.rvbar){${pad}}}`));
+  assert.ok(css.includes(`@media (min-width:1521px){#sview .sstage:has(.sdrawer.open) #rvpane:not(.rvbar){${pad}}}`));
   const j2 = require("node:fs").readFileSync(path.join(STATIC, "css/j2.css"), "utf8");
   assert.ok(j2.includes("#sview .sdrawer{position:absolute;top:14px;right:16px;bottom:14px;width:min(360px,calc(100% - 32px));"), "the panel's own width and place, which the padding follows");
   assert.match(css, /#sview \.rvcard \.rvnote\{margin:0;overflow-wrap:anywhere\}/);
