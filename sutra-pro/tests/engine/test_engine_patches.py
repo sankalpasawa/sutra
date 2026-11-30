@@ -4489,7 +4489,35 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     if not theirs.is_file():
         pytest.skip("prototypes/j2 is not here")
     code = lambda p: p.read_text(encoding="utf-8").split('"""\nimport ast', 1)[1]
-    assert code(theirs) == code(Path(__file__).resolve().parents[2] / "sutra_app" / "engine" / "runenv.py")
+    ours = code(Path(__file__).resolve().parents[2] / "sutra_app" / "engine" / "runenv.py")
+    assert ours.count(P42_D469) == 1, "D469's one marked argument is in install(), once"
+    assert code(theirs) == ours.replace(P42_D469, ""), "but for D469's argument, the code is J2's"
+
+
+P42_D469 = " cwd=env_dir,      # D469: pip starts in the one folder it may read"      # the one difference from J2's j2_runenv.py
+
+
+def test_d469_the_install_step_starts_pip_in_the_environments_folder(j2env, tmp_path, monkeypatch):
+    """D469: with a sandbox command, pip is started in the environment's own folder, the one folder the install sandbox lets it read
+    and write: the engine's current folder (the run folder) is not readable there, and pip stopped at os.getcwd()."""
+    runenv, calls = j2env.j2_runenv, []
+    env_dir, req = tmp_path / "envs" / "made-up", tmp_path / "build" / "requirements.txt"
+    req.parent.mkdir()
+    req.write_text("pulsedep==1.2.0\n", encoding="utf-8")
+
+    def run(argv, **kw):
+        calls.append((list(argv), kw.get("cwd")))
+        if argv[1:3] == ["-m", "venv"]:
+            py = Path(runenv.env_python(str(env_dir)))
+            py.parent.mkdir(parents=True)
+            py.write_text("", encoding="utf-8")
+        return runenv.subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
+    monkeypatch.setattr(runenv.subprocess, "run", run)
+    plan = {"dir": str(env_dir), "base": {"python": "python3", "base": str(tmp_path / "base"), "python_version": "3.12.0"}, "requirements": str(req),
+            "hash": "made-up", "packages": ["pulsedep==1.2.0"], "python": runenv.env_python(str(env_dir))}
+    runenv.install(plan, 5, sandbox="made-up-sandbox")
+    step = [c for c in calls if c[0][0] == "made-up-sandbox"]
+    assert len(step) == 1 and step[0][1] == str(env_dir), "the sandboxed install step starts in the environment's folder"
 
 
 # ---- P43 (D448, D452): an answer confirms a real-run item like any other; a picked option counts with its full text, the Requester's only

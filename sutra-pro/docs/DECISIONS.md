@@ -3304,3 +3304,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: changing the sandbox to allow direct connections (the host list would no longer hold); rewriting the built script in code (guesses).
 - Known limits: a prompt sentence, not a check: a builder can still turn proxies off, and the real run's receipt then shows the failure.
 - Diagram: label "scripts use the proxy (P50)", pill on band:DEPARTMENT RUNTIME.
+
+## D469 — The install step starts pip in the environment's own folder (no patch number: `engine/runenv.py` is Sutra's module)
+- Sources: the run `j2-20261130-101714-d3e6` in the beta app (its `env_install` receipt: exit 1, pip's `PermissionError: [Errno 1] Operation not permitted` at `os.getcwd()`; the test rerun then had no packages and the build could not pass); a probe in the bundled sandbox with a made-up folder (an unreadable current folder fails the same way, a readable one works); the founder's yes to the exact change, 2026-11-30.
+- Decided: `runenv.install` passes `cwd=env_dir` to the install step. No patch number: the file is not a vendored one, and every patch owns an edit in a vendored file. `test_p42_runenv_is_j2s_module_below_its_docstring` allows this one marked argument and nothing else; a new test holds the folder.
+- Why: the engine's current folder is the run folder; the install sandbox lets pip read only the environment's folder, the folder of `requirements.txt` and the base Python, so pip could not read its own current folder. The engine does not install the same requirements twice in a run, so every build with a `requirements.txt` lost its test rerun.
+- Rejected: adding the run folder to what the install step may read (wider than it needs); changing `prototypes/j2` here (not this project's to change).
+- Known limits: J2's `j2_runenv.py` has the same line and needs the same fix from its owner; when it has it, the test's exception goes.
+- Diagram: label "pip starts in its own folder", pill on band:DEPARTMENT RUNTIME.
