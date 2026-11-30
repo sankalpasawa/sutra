@@ -1,9 +1,40 @@
 {
-  "_note": "A real_run receipt row for W-2 in two shapes: today's (`output` is the stdout+stderr tail, no `run_output`) and P45's (confirmed by Kaivan, lands after SUT-28; final key list pending once built): the same plus top-level `run_output`, `result` (engine-resolved) and the real run's own created/changed/deleted/files_truncated (D452: no row carries the approval or the dry run any more). The /api/artifacts/groups projection carries none of these today.",
+  "_note": "A real_run receipt row for W-2 in two shapes, both made up: the one before P49 (`output` is the stdout+stderr tail, no `run_output`) and P49's (D464): the same plus `id`, `run_output` (run_output/<id>.json), `result` (resolved by the engine, \"\" when there is none) and the real run's own created/changed/deleted/files_truncated. No row carries the approval or the dry run (D452). /api/artifacts/groups carries these keys in `real_runs`.",
   "today": [
-    {"workflow": "W-2", "command": ["python3", "report.py"], "ran": true, "exit": 0, "output": "PATH set\nSHELL set\nreport written to report.txt\n", "evidence": "python3 report.py exited 0 without a sandbox (report written to report.txt)", "t": "2026-11-25T10:00:06"}
+    {
+      "workflow": "W-2",
+      "command": [
+        "python3",
+        "report.py"
+      ],
+      "ran": true,
+      "exit": 0,
+      "output": "PATH set\nSHELL set\nreport written to report.txt\n",
+      "evidence": "python3 report.py exited 0 without a sandbox (report written to report.txt)",
+      "t": "2026-11-25T10:00:06"
+    }
   ],
   "p45": [
-    {"workflow": "W-2", "command": ["python3", "report.py"], "ran": true, "exit": 0, "output": "PATH set\nSHELL set\nreport written to report.txt\n", "run_output": "run_output/R-1.json", "result": "report.txt", "created": ["report.txt"], "changed": [], "deleted": [], "files_truncated": false, "evidence": "python3 report.py exited 0 without a sandbox (report written to report.txt)", "t": "2026-11-25T10:00:06"}
+    {
+      "workflow": "W-2",
+      "command": [
+        "python3",
+        "report.py"
+      ],
+      "ran": true,
+      "exit": 0,
+      "output": "PATH set\nSHELL set\nreport written to report.txt\n",
+      "run_output": "run_output/rr-W-2-1.json",
+      "result": "report.txt",
+      "created": [
+        "report.txt"
+      ],
+      "changed": [],
+      "deleted": [],
+      "files_truncated": false,
+      "evidence": "python3 report.py exited 0 without a sandbox (report written to report.txt)",
+      "t": "2026-11-25T10:00:06",
+      "id": "rr-W-2-1"
+    }
   ]
 }

@@ -761,6 +761,10 @@ def _folder_row(d, tt, files, folder, by):
             "files": [{"name": rel(f), "file": f, "made_by": wf(f)} for f in files]}
 
 
+RUN_OUTPUT_KEYS = ("id", "run_output", "result", "created", "changed", "deleted", "files_truncated")      # P49 (D464): what a real
+# run's receipt row gains (runout.record); the views read these, never "output"
+
+
 def _deliverable_extras(d):
     """What every deliverable row's Summary shows: the necessary conditions (conditions.json, the sandboxed test's result
     among them when the form has one), the warnings (an advisory check's receipt, a validator guess in autofix.json) and
@@ -777,7 +781,8 @@ def _deliverable_extras(d):
                 recs.append(r)
             elif isinstance(r, dict) and r.get("type") == "real_run":      # step 7: a build run for real, or refused
                 runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "ran", "exit",      # P46 (D452)
-                                                   "evidence", "t")} | ({"approved": r["approved"]} if "approved" in r else {}))
+                                                   "evidence", "t")} | ({"approved": r["approved"]} if "approved" in r else {})
+                            | {k: r[k] for k in RUN_OUTPUT_KEYS if k in r})      # P49 (D464): only on a row that has them
     last = {}
     for r in recs:      # receipts are in run order: the last one for an atom's check is its final attempt
         last[(r.get("atom"), r.get("check") or r.get("type"))] = r
