@@ -693,10 +693,10 @@ def _repo_root():
 
 
 EXPECT_KEYS = ("created", "changed", "deleted")      # P35 (D438): a real run's expected result, by kind
-REAL_RUN_EXPECT_RULE = ('\nREAL RUN EXPECT: the real_run also carries "expect": {"created": [file paths], "changed": [...], '
-                        '"deleted": [...]}, each relative to folder, naming files, never a folder (pdf/a.pdf, not pdf/ '
+REAL_RUN_EXPECT_RULE = ('\nREAL RUN EXPECT: the real_run also carries "expect": {"created": [file paths or globs], "changed": [...], '
+                        '"deleted": [...]}, each relative to folder, naming files, never a folder (pdf/a.pdf or pdf/*, not pdf/ '
                         'or ./a.pdf): exactly what running it on the folder creates, changes and deletes (an empty list: nothing '
-                        'of that kind). List expected outputs by exact path, never by glob. '      # D464
+                        'of that kind). An output the command names: by exact path, never by glob; a glob only for names not known beforehand. '      # D464
                         'Code compares the result after the run, and a difference fails the items it checks.')      # D452
 
 

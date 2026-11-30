@@ -3693,9 +3693,9 @@ def test_p35_the_proposal_rules_ask_for_expect(j2ft, tmp_path, monkeypatch):
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     # P41 (D446) appends its environment rule right after this one and P46 (D452) its internet rule after that
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE) and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE
-    assert "[file paths]" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
-    assert j2ft.REAL_RUN_EXPECT_RULE.count("List expected outputs by exact path, never by glob.") == 1      # D464 (review R1-2)
-    assert "or globs" not in j2ft.REAL_RUN_EXPECT_RULE and "*" not in j2ft.REAL_RUN_EXPECT_RULE
+    assert "file paths or globs" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
+    assert j2ft.REAL_RUN_EXPECT_RULE.count("An output the command names: by exact path, never by glob; a glob only for names not "
+                                           "known beforehand.") == 1      # D464 (review R1-2, R2-1)
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
     run._apply_output(FT)
     assert j2ft.REAL_RUN_EXPECT_RULE not in run.ATOM_RULES
@@ -4566,6 +4566,7 @@ def test_p48_a_folder_it_cannot_enter_is_not_run(j2ft, p48):
 def test_p48_the_planner_is_told_the_working_directory(j2ft):
     text = (Path(j2ft.__file__).parent / "artifacts" / "real_run.md").read_text(encoding="utf-8")
     assert text.count('The command runs with "folder" as its working directory.') == 1
+    assert text.count("Name the Requester's own input files by absolute path.") == 1      # D464 (review R2-2)
 
 
 @p42_posix
