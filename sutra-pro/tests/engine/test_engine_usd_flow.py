@@ -104,25 +104,27 @@ def test_cap_limits_the_raise(tmp_path):
         say(run, "Option 1")
         assert run.usd_limit == pytest.approx(min(limit + offered, cap))
         run.usd_limit = cap                                                   # at the cap: no continue option
-        run.usd_used = cap
+        run.usd_used = round(cap * 0.7, 2)                                    # dollars left: a state the gate allows (D467)
         run._handoff("identity", kind="limit", usd=True, reason="Dollar limit")
         run.turn = "identity"
         run._identity_limit(run.handoff)
         assert "continue" not in run.paused["handoff"]["choices"]
 
 
-def test_p26_limit_checked_between_turns(tmp_path, monkeypatch):
-    """With credits to spare (a tiny USD_PER_CREDIT), the dollars themselves stop the run: between turns, once usd_used reaches
-    the limit; the turn in progress may pass it (NFR-3)."""
+def test_the_dollars_themselves_stop_the_run_before_the_call_that_would_pass_the_limit(tmp_path, monkeypatch):
+    """SUT-20 (D467, was P26's check between turns): with credits to spare (a tiny USD_PER_CREDIT) the dollars stop the run, before the next
+    call, not after the turn."""
     limit = limit_of(cost(tmp_path), 0.5)
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET=limit) as j2:
         monkeypatch.setattr(j2, "USD_PER_CREDIT", 0.00001)
         monkeypatch.setattr(j2, "BUDGET", 100_000)
         run = start(j2, tmp_path)
-        p = run.paused
-        assert p and p["handoff"]["limit"].startswith("Dollar limit") and run.usd_used >= float(limit)
-        assert QUESTION.match(p["questions"][0]["question"])
-        assert run.usd_used - float(limit) <= max(r["usd_counted"] for r in run.call_log) * 20      # at most one turn's calls past it
+        assert run.paused["handoff"].get("budget_stop") and run.outcome.startswith("Stopped: budget reached, $"), run.outcome
+        q = run.paused["questions"][0]
+        assert re.match(r"^Raise budget by \$[\d.,]+ and keep going, or stop here\? So far: \$[\d.,]+ approved\.", q["question"]), q["question"]
+        assert re.match(r"^Raise budget by \$[\d.,]+ and keep going\. Or type your own amount$", q["options"][0]) and q["options"][1:] == ["Stop here"]
+        assert not [t for t in to_requester(run) if re.search(r"credit", t, re.I)]
+        assert run.usd_used <= float(limit) + max(r["usd_counted"] for r in run.call_log)      # at most one call's cost past it
 
 
 # ---- review round 1 (R1-2 to R1-5, R1-11): every shortfall the Requester can meet asks in dollars, never in credits ----------------
@@ -382,8 +384,8 @@ def test_the_ruling_question_takes_a_typed_amount(tmp_path):
 
 
 def test_a_typed_amount_in_a_refusal_raises_nothing(tmp_path):
-    """Review of R2-2: "No, don't add $3" names a dollar amount but declines; only the model's choice 1 or the card's own raise text
-    makes a typed amount the raise."""
+    """Review of R2-2: "No, don't add $3" names a dollar amount but declines. D467: code reads the answer, so it is asked again, and the model
+    this test would have decline is never asked."""
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET=limit_of(cost(tmp_path), 0.5)) as j2:
         run = start(j2, tmp_path)
         at_ruling(j2, run, credits=100)
@@ -396,6 +398,7 @@ def test_a_typed_amount_in_a_refusal_raises_nothing(tmp_path):
         run.call = declined
         say(run, "No, don't add $3, go with Priority's final answer")
         assert run.usd_limit == old and not run.usd_raises, (old, run.usd_limit, run.usd_raises)
+        assert run.paused and run.paused["kind"] == "ruling_budget", run.outcome
 
 
 def test_a_typed_amount_short_of_the_ruling_is_asked_again(tmp_path):
@@ -427,6 +430,95 @@ def test_the_ruling_question_asks_again_for_zero_and_confirms_a_big_amount(tmp_p
         assert c["user_question"] == asked      # the stored question stays the first one
         say(run, "Yes, approve it.")
         assert run.usd_limit == pytest.approx(old + big), (old, big, run.usd_limit)
+
+
+def obliging(run):
+    """A model that always reads the answer as "add the money" (choice 1). Counts its calls about the answer."""
+    call, read = run.call, []
+
+    def yes(fn, fmt, task, mock, *a, **k):
+        if fn == "identity" and task.startswith("YOU ASKED THE REQUESTER"):
+            read.append(task)
+            mock = lambda: '{"say": "The Requester added the budget.", "choice": 1}'
+        return call(fn, fmt, task, mock, *a, **k)
+    run.call = yes
+    return read
+
+
+@pytest.mark.parametrize("text", ["yes", "Add $1 please", "ok", "whatever you think", "No, don't add $1", "Yes, please approve it"])
+def test_the_ruling_question_asks_again_for_anything_but_an_amount_or_a_no(tmp_path, text):
+    """SUT-20 (D467, review R1-5): neither raised nor read as a refusal, and no model reads it."""
+    with fresh_j2(tmp_path / "env", J2_USD_BUDGET=limit_of(cost(tmp_path), 0.5)) as j2:
+        run = start(j2, tmp_path)
+        _, c = at_ruling(j2, run, credits=100)
+        old, read = run.usd_limit, obliging(run)
+        say(run, text)
+        assert run.paused and run.paused["kind"] == "ruling_budget", run.outcome
+        assert (run.usd_limit, run.usd_raises, read, c.get("user_answer")) == (old, [], [], None)
+
+
+@pytest.mark.parametrize("text", ["Option 2", "No, not now.", "no"])
+def test_a_no_to_the_ruling_question_never_raises_whatever_the_model_reads(tmp_path, text):
+    with fresh_j2(tmp_path / "env", J2_USD_BUDGET=limit_of(cost(tmp_path), 0.5)) as j2:
+        run = start(j2, tmp_path)
+        _, c = at_ruling(j2, run, credits=100)
+        old, read = run.usd_limit, obliging(run)
+        say(run, text)
+        assert (run.usd_limit, run.usd_raises, read) == (old, [], [])
+        assert not (run.paused and run.paused["kind"] == "ruling_budget") and c["user_answer"] == text
+        assert any("kept Priority's final answer" in m["text"] for m in run.chat), run.outcome
+
+
+def at_stages(j2, tmp_path):
+    """The document chain's dollar question, with a model that fails the test if it is asked to read the answer (D467)."""
+    run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261104-100002-7f3a")
+    say(run, DESIGN_BRIEF)
+    assert run.paused["handoff"].get("kind") == "stage_decision" and run.paused["handoff"].get("usd"), run.outcome
+
+    def never(*a, **k):
+        raise AssertionError("a model read the answer to a dollar question")
+    run._read_decision = never
+    return run
+
+
+@pytest.mark.parametrize("text", ["yes", "Add $1 please", "add 30", "whatever you think", "No, don't add $1", "Add $0", "leave out the HLD", "no thanks, leave out LLD"])
+def test_the_stage_question_asks_again_for_anything_but_the_card_an_amount_or_a_no(tmp_path, text):
+    """SUT-20 (D467, review R2-2): no free text raises, refuses or leaves a stage out, and no model reads it."""
+    with fresh_j2(tmp_path / "env", J2_USD_BUDGET="1") as j2:
+        run = at_stages(j2, tmp_path)
+        stages, calls, used = list(run.stages), run.calls, run.usd_used
+        say(run, text)
+        assert run.usd_raises == [] and run.usd_limit == 1 and run.stages == stages
+        assert run.paused and run.paused["handoff"].get("reasked") and (run.calls, run.usd_used) == (calls, used), run.outcome
+
+
+@pytest.mark.parametrize("text, raised", [("$1.50", 1.5), ("2 dollars", 2.0), ("Add $2", 2.0)])
+def test_the_stage_question_takes_an_amount_and_nothing_else(tmp_path, text, raised):
+    with fresh_j2(tmp_path / "env", J2_USD_BUDGET="1") as j2:
+        run = at_stages(j2, tmp_path)
+        say(run, text)
+        assert [r["asked"] for r in run.usd_raises][:1] == [raised], run.outcome
+
+
+def test_the_stage_questions_own_leave_out_option_leaves_out(tmp_path):
+    with fresh_j2(tmp_path / "env", J2_USD_BUDGET="1") as j2:
+        run = at_stages(j2, tmp_path)
+        h = run.paused["handoff"]
+        n = h["choices"].index("drop") + 1
+        say(run, f"Option {n}")
+        assert run.usd_raises == [] and not set(h["unfunded"]) & set(run.stages), (h["unfunded"], run.stages)
+
+
+def test_a_plain_no_to_the_stage_question_finishes_only_when_the_card_offers_that(tmp_path):
+    with fresh_j2(tmp_path / "env", J2_USD_BUDGET="1") as j2:
+        run = at_stages(j2, tmp_path)
+        assert "ship" not in run.paused["handoff"]["choices"]              # nothing is written yet: a no names no option, so it is asked again
+        say(run, "no")
+        assert run.usd_raises == [] and run.paused and run.paused["handoff"].get("reasked"), run.outcome
+        run.paused["handoff"]["choices"] = ["continue", "drop", "ship"]
+        run.paused["questions"][0]["options"] = ["Add", "Leave out", "Finish as it is"]
+        say(run, "no")
+        assert run.usd_raises == [] and run.paused is None and run.outcome.startswith("Done with open items"), run.outcome
 
 
 def run_fmt(j2, x):

@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P50" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P51" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -123,6 +123,7 @@ import threading
 ''', r'''from . import llm
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
 from .port import ModelError as _ModelError      # P8: the code of a failed model call, for run_error
+from .run_budget import USD_PER_MTOK_FALLBACK, RunBudget, call_usd      # P51 (D467): the run's dollar limit, held by llm.ask
 '''),
     # ---- P2: the role files
     Edit("P2", "j2.py", r'''J2_DIR = os.path.join(HERE, "agents", "j2")
@@ -302,6 +303,7 @@ def saved_snapshot_dir(d, name, since=0):
         if run_dir is None and run_id is not None:
             raise ValueError("run_id needs run_dir: the id names a run folder the host has made")
         self.lock = threading.Lock()
+        self.summary_lock = threading.RLock()      # P51 (D467)
         self.hooks = hooks if hooks is not None else _hooks.NullHooks()
         self._given = (os.path.abspath(os.fspath(run_dir)) if run_dir is not None else None, run_id)
         self.reset()
@@ -459,8 +461,17 @@ def saved_snapshot_dir(d, name, since=0):
             json.dump(data, f, indent=2, ensure_ascii=False)
 
     COST_KEYS =''', r'''        os.makedirs(self.dir, exist_ok=True)
-        with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+        path = os.path.join(self.dir, name)
+        if name == "summary.json":      # P51 (D467): two threads write it (the run's and the reviewer's) and others read it meanwhile
+            from sutra_app import oslayer
+            with self.summary_lock:
+                tmp = oslayer.temp_path(path)
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=2, ensure_ascii=False)
+                oslayer.replace(tmp, path)
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
         self._hook("record_saved", name, data)      # P8: warnings only; the library's strict mode raises a fatal error
 
     COST_KEYS ='''),
@@ -574,7 +585,7 @@ def saved_snapshot_dir(d, name, since=0):
                 try:
                     self._write_summary()      # code only, before the slow reviewer call
 ''', r'''                self.post("system", f"Stopped: {self.error}")
-                self.outcome = f"Crashed: {self.error}"
+                self.outcome = f"Stopped: {self._budget_receipt(e, self.turn)}." if isinstance(e, llm.BudgetReached) else f"Crashed: {self.error}"
                 self._hook("run_error", getattr(e, "code", "internal") if isinstance(e, (_ModelError, llm.CallTimeout)) else "internal", self.error)
                 try:
                     self._write_summary()      # code only, before the slow reviewer call
@@ -593,7 +604,11 @@ def saved_snapshot_dir(d, name, since=0):
                 self._turn_workflow_agent(self.handoff)
             else:
                 getattr(self, "_turn_" + self.turn)(self.handoff)
-            if self.board_failed''', r'''            self._dispatch_turn()      # P8: the turn, between turn_started and turn_finished
+            if self.board_failed''', r'''            try:
+                self._dispatch_turn()      # P8: the turn, between turn_started and turn_finished
+            except llm.BudgetReached as e:      # P51 (D467): the dollar limit is checked before every call, not between turns
+                self._budget_stop(e)
+                continue
             if self.board_failed'''),
     Edit("P8", "j2.py", r'''        self.save("timing.json", self.timing())
         self._make_report(review=not self.paused)
@@ -1221,30 +1236,14 @@ MAX_ATTEMPTS = 4           # attempts two disagreeing agents get before Identity
 USD_BUDGET = float(os.environ["J2_USD_BUDGET"]) if os.getenv("J2_USD_BUDGET") else None
 USD_CAP = float(os.environ["J2_USD_CAP"]) if os.getenv("J2_USD_CAP") else None      # the most a run may be raised to; unset: no cap
 USD_PER_CREDIT = 0.0187          # D421: measured on the beta's runs (median dollars per work credit)
-USD_PER_MTOK_FALLBACK = 3.18     # D421: dollars per million tokens for a call with no price before any priced call in the run
 USD_RAISE_SHARE = 0.5            # the suggested raise without a stated need: half the run's limit
 BIG_RAISE = 5                    # a typed raise above this many times the limit is asked back
+APPROVE_TEXT = "Yes, approve it."      # P51 (D467): what an approval card's OK sends (and Decide for me's own answer)
+PLAIN_NO = re.compile(r"\s*no(?:, not now)?[.!]?\s*", re.I)      # P51 (D467): an answer that is a no and nothing else (an approval card's "Not now" sends "No, not now.")
 USD_RAISE_TEXT = re.compile(r"\s*add \$[\d,]+(?:\.\d{1,2})?(?: and keep going)?\.?\s*", re.I)      # what a card's raise input sends
 USD_RATE_MIN_CALLS = 8           # D422: a run's own dollars per credit counts from its 8th call (the opening, 7 calls, spends none)
 if USD_BUDGET:
     BUDGET = math.ceil(USD_BUDGET / USD_PER_CREDIT)      # P26 (D422): the starting credits follow the dollar limit; J2_BUDGET is ignored
-
-
-def call_tokens(rec):
-    """P26: a calls.jsonl row's tokens (input + output), or its characters / 4 when the call has no token count (mock mode)."""
-    t = rec.get("tokens") or {}
-    if t:
-        return (t.get("input") or 0) + (t.get("output") or 0)
-    c = rec.get("chars") or {}
-    return ((c.get("prompt") or 0) + (c.get("reply") or 0)) / 4
-
-
-def call_usd(rec, run_rate):
-    """P26 (D421): (dollars, estimated) for one calls.jsonl row: the usd it reported (or its rate card's), else its tokens times
-    `run_rate` (this run's dollars per token from its priced calls), else times USD_PER_MTOK_FALLBACK."""
-    if rec.get("usd") is not None:
-        return float(rec["usd"]), False
-    return call_tokens(rec) * (run_rate if run_rate else USD_PER_MTOK_FALLBACK / 1_000_000), True
 
 
 def fmt_usd(x):
@@ -1260,30 +1259,115 @@ def parse_usd(text):
     """P26: the dollar amount in an answer ("Add $10 and keep going", "$12.50", "add 10 dollars"), else None ("add 30")."""
     m = _USD.search(text or "")
     return float((m[1] or m[2]).replace(",", "")) if m else None
+
+
+def stated_usd(text):
+    """P51 (D467): the dollars of an answer that says nothing but an amount ("$12.50", "10 dollars", a card's "Add $10 and keep going"),
+    else None: an amount inside a longer answer ("no, don't add $3") is for the Requester to say again, never for a model to read."""
+    return parse_usd(text) if USD_RAISE_TEXT.fullmatch(text or "") or _USD.fullmatch((text or "").strip()) else None
 '''),
     Edit('P26', "j2.py", r'''        self.budget, self.raises = BUDGET, []
 ''', r'''        self.budget, self.raises = BUDGET, []
         # P26 (D422): the run's cost in dollar mode: used, its limit, the Requester's raises, calls estimated (by provider)
-        self.usd_used, self.usd_limit, self.usd_raises = 0.0, USD_BUDGET or 0.0, []
-        self.usd_estimated_calls, self.usd_estimated_by, self.usd_priced, self.usd_priced_tokens = 0, {}, 0.0, 0
+        # P51 (D467): the used and the limit live in the RunBudget that every model call passes (llm.ask), helper calls included
+        self.usd, self.usd_raises = RunBudget(USD_BUDGET or 0.0), []      # in force from _run_safe on: a J2Run made to be read calls no model
 '''),
     Edit('P26', "j2.py", r'''    def _log_call(self, fn, task, system, user, raw, reply, secs, tools=None):
-''', r'''    def _count_usd(self, rec):
-        """P26 (D421): in dollar mode, add this call's API price to the run's cost: what it reported, or an estimate at this
-        run's own rate (its priced calls' dollars per token), else at USD_PER_MTOK_FALLBACK. The row keeps what was counted."""
+''', r'''    # P51 (D467): what P26 reads and the Requester's raise sets; the RunBudget holds it
+    usd_used = property(lambda self: self.usd.used, lambda self, x: setattr(self.usd, "used", float(x)))
+    usd_limit = property(lambda self: self.usd.limit, lambda self, x: setattr(self.usd, "limit", float(x)))
+    usd_estimated_calls = property(lambda self: self.usd.estimated_calls, lambda self, x: setattr(self.usd, "estimated_calls", x))
+    usd_estimated_by = property(lambda self: self.usd.estimated_by, lambda self, x: setattr(self.usd, "estimated_by", x))
+
+    def _count_usd(self, rec):
+        """P26 (D421): in dollar mode the row keeps what was counted for its call: what it reported, or an estimate at this run's
+        own rate. P51 (D467): llm.ask counted it already, with every call that has no row; a row of no counted call counts here."""
         if not USD_BUDGET:
             return
-        usd, estimated = call_usd(rec, self.usd_priced / self.usd_priced_tokens if self.usd_priced_tokens else None)
+        m = llm.LAST_META
+        usd, estimated = (m["usd_counted"], m["usd_estimated"]) if "usd_counted" in m else self.usd.count(rec)
         if estimated:
-            self.usd_estimated_calls += 1
-            who = rec.get("provider") or "mock"
-            self.usd_estimated_by[who] = self.usd_estimated_by.get(who, 0) + 1
             rec["usd_estimated"] = True
-        else:
-            self.usd_priced += usd
-            self.usd_priced_tokens += call_tokens(rec)
-        self.usd_used += usd
         rec["usd_counted"] = round(usd, 6)
+
+    # ---- P51 (D467): the dollar limit stops the run, by code. No model is asked: none could be paid for
+    def _plan_or_stop(self):
+        try:
+            return self._plan_stages()
+        except llm.BudgetReached as e:
+            self._budget_stop(e)
+            return False
+
+    def _budget_stop(self, e):
+        """P51 (D467): what is left does not cover the next call (or the provider stopped one at that cap). The run stops where
+        it stands: a receipt, an event, one plain line, and a question only the Requester answers (more dollars, or stop). The
+        turn that was stopped is taken again after a raise."""
+        turn, h = self.turn, {k: v for k, v in self.handoff.items() if k != "new_cycle"}
+        w = self._wf(turn) if is_wf_agent(turn) else None
+        if w and not e.started:
+            w["calls_used"] = max(0, as_int(w.get("calls_used")) - 1)      # its call never started
+        self.thinking = self.write_lock = self.atom = None
+        said = self._budget_receipt(e, turn)
+        self._budget_ask({"turn": turn, "handoff": h, "need": e.need, "said": f"Stopped: {said}."})
+
+    def _call_or_none(self, *a, **k):
+        """P51 (D467): a call with a fallback by code, made after the turn's own work is paid for: refused by the budget it is
+        left out, so a paid build is not built again for one sentence. The next call stops the run."""
+        try:
+            return self.call(*a, **k)
+        except llm.BudgetReached:
+            return None
+
+    def _budget_receipt(self, e, turn):
+        """P51 (D467): the stop's event and its receipts.jsonl row, by code. "budget reached, $X of $Y"."""
+        said = f"budget reached, {fmt_usd(e.used)} of {fmt_usd(e.limit)}"
+        self._event("system", "budget_stop", f"{said}; " + ("a running call was stopped" if e.stopped else
+                                                            f"the next call needs about {fmt_usd(e.need)}"))
+        os.makedirs(self.dir, exist_ok=True)
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"atom": "budget", "check": "the run stays within its dollar budget", "type": "budget_stop",
+                                "used": round(e.used, 6), "limit": e.limit, "next_call": round(e.need, 6), "turn": turn,
+                                "stopped_a_running_call": e.stopped, "evidence": f"Stopped: {said}", "cycle": self.cycle,
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
+        return said
+
+    def _budget_ask(self, h, say="", add=None):
+        room = max(0.0, USD_CAP - self.usd_limit) if USD_CAP is not None else math.inf
+        short = math.ceil(max(0.0, self.usd_used + h["need"] - self.usd_limit) * 100) / 100
+        add = add or round(min(max(self._usd_raise(), short), room), 2)
+        go = add > 0 and add >= min(short, room)
+        q = {"question": f"Raise budget by {fmt_usd(add)} and keep going, or stop here?" if go else "The budget can't be raised any further.",
+             "options": [f"Raise budget by {fmt_usd(add)} and keep going. Or type your own amount", "Stop here"] if go else ["Stop here"],
+             "budget": [add, 0] if go else [0]}
+        self._ask_user(say or h["said"], [q], "limit", auto=True,
+                       handoff={**h, "budget_stop": True, "usd": True, "choices": ["continue", "stop"] if go else ["stop"]})
+        self.outcome = h["said"]
+
+    def _budget_answer(self, h, q, answer):
+        """P51 (D467): the Requester's answer to _budget_ask, read by code: an option's number, an amount and nothing else (the
+        card's own "Add $N and keep going" too), or a plain no, which is "stop here". Anything else is asked again."""
+        picked = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+        typed = stated_usd(answer)
+        choice = h["choices"][picked] if picked is not None else "stop" if PLAIN_NO.fullmatch(answer) else \
+            "continue" if typed and "continue" in h["choices"] else None
+        self.decisions[-1].update(decision=choice)
+        if choice == "stop":
+            self.outcome = h["said"]
+            return
+        ask = {k: v for k, v in h.items() if k not in ("budget_stop", "usd", "choices", "confirm_usd")}
+        if choice is None:
+            return self._budget_ask(ask, f"{h['said']} I couldn't tell which option you chose.")
+        add = typed or q["budget"][picked]
+        if typed and typed > BIG_RAISE * self.usd_limit and typed != h.get("confirm_usd"):
+            return self._budget_ask({**ask, "confirm_usd": typed}, f"You typed {fmt_usd(typed)}, more than {BIG_RAISE} times this run's "
+                                    f"limit of {fmt_usd(self.usd_limit)}. Pick it to confirm, or choose another option.", typed)
+        self._usd_add(add, answer)
+        self.decisions[-1].update(budget_added=add)
+        self.turn, self.handoff = h["turn"], dict(h["handoff"])
+        if self._plan_or_stop() is False:
+            self.turn = None
+        elif not self.turn and not self.goal:      # stopped while the stages were planned
+            self._handoff("identity", kind="intake")
 
     def _usd_metrics(self):
         """P26: the summary's `budget.usd` in dollar mode: used, limit, approved (the start, then each raise) and calls estimated."""
@@ -1342,7 +1426,7 @@ def parse_usd(text):
         n = self.usd_estimated_calls
         if n:
             who = and_list(k.capitalize() for k in sorted(self.usd_estimated_by))
-            out += f" {n} call{'s' if n != 1 else ''} estimated: {who} reports no price."
+            out += f" {n} call{'s' if n != 1 else ''} estimated: {who} {'reports no price' if set(self.usd_estimated_by) == {'codex'} else 'gave no price for ' + ('them' if n != 1 else 'it')}."
         return out
 
     def _usd_add(self, add, answer, rate=None):
@@ -1380,6 +1464,32 @@ def parse_usd(text):
                        [{**q, "question": question, "options": opts, "budget": budget}], "limit",
                        handoff={**{k: v for k, v in h.items() if k not in ("answer", "asked")}, "confirm_usd": typed})
 
+    @staticmethod
+    def _usd_no(choices):
+        """P51 (D467): the option a plain no means: "finish as it is" or "stop", when the card offers one of the two. With both it does
+        not say which, and with neither it names none: None, asked again."""
+        found = [x for x in ("ship", "stop") if x in choices]
+        return found[0] if len(found) == 1 else None
+
+    def _usd_answer(self, q, choices, answer):
+        """P51 (D467): the Requester's answer to a dollar question, read by code with no model call: an option's number, an amount
+        and nothing else (continue), or a plain no (_usd_no). decision None: anything else, asked again. What to
+        leave out is only ever the card's own option."""
+        add = stated_usd(answer)
+        decision = self._picked(answer, q, choices)["decision"] if ONLY_PICK.fullmatch(answer) else \
+            self._usd_no(choices) if PLAIN_NO.fullmatch(answer) else \
+            "continue" if add and "continue" in choices else None
+        said = {"continue": "Got it. We'll keep going.", "ship": "Got it. We'll finish with what is there now.",
+                "stop": "Got it. We're stopping here."}.get(decision, "Got it.")
+        return {"decision": decision, "add": add or None, "drop_items": [], "to_requester": said, "say": said,
+                "to_agents": f"The Requester decided: {decision}.", "instruction_to_adaptation": None, "next": "Adaptation"}
+
+    @staticmethod
+    def _usd_ruling_said(choice):
+        """P51 (D467): the dollar ruling's answer is read by code, so code says it."""
+        return {"say": "The Requester added the budget; the ruling is registered in full." if choice == 1 else
+                "The Requester kept Priority's final answer.", "choice": choice}
+
     def _usd_ruling_reask(self, c, h, typed, short=False):
         """P26 (D422, R2-2): the ruling's dollar question asked again. "Add $0" adds nothing and an amount that funds less than the
         ruling (`short`) is asked again with the amount offered; a typed raise above BIG_RAISE times the limit comes back with that
@@ -1397,7 +1507,8 @@ def parse_usd(text):
         else:
             keep["usd"] = (q.get("budget") or [h.get("usd")])[0]      # the amount first offered
             say = (f"{fmt_usd(typed)} does not fund the ruling in full: it needs {fmt_usd(keep['usd'])}. Approve that amount, type "
-                   "another, or go with Priority's final answer." if short else "Add $0 adds nothing. Approve the amount offered, "
+                   "another, or go with Priority's final answer." if short else
+                   ("Add $0 adds nothing." if typed == 0 else "I couldn't tell whether to add the amount.") + " Approve the amount offered, "
                    "type another, or go with Priority's final answer.")
         self._ask_user(say, [q], "ruling_budget", conflict=c["id"], auto=True, handoff=keep)
 
@@ -1418,13 +1529,7 @@ def parse_usd(text):
 ''', r'''                elif self.goal and not self._top_up(cheapest) and self.budget - self.spent < cheapest:      # P26: dollars left first
 '''),
     Edit('P26', "j2.py", r'''            if self.cycle_turns >= self._turn_cap() and self.handoff.get("kind") != "limit" and not j2h:
-''', r'''            # P26 (D422): the dollar limit, checked between turns (a turn in progress may pass it); the answer to it is let through
-            if USD_BUDGET and self.usd_used >= self.usd_limit and self.handoff.get("kind") not in ("limit", "requester_answered") \
-                    and not j2h:
-                self._handoff("identity", kind="limit", usd=True, reason=f"Dollar limit: this run has used {fmt_usd(self.usd_used)} "
-                                                                         f"of {fmt_usd(self.usd_limit)} (API price).")
-                continue
-            if self.cycle_turns >= self._turn_cap() and self.handoff.get("kind") != "limit" and not j2h:
+''', r'''            if self.cycle_turns >= self._turn_cap() and self.handoff.get("kind") != "limit" and not j2h:
 '''),
     Edit('P26', "j2.py", r'''        env, remaining = w.get("envelope") or {}, self.budget - self.spent
 ''', r'''        if USD_BUDGET and not w.get("charged"):      # P26 (D422): the dollars left fund it before Priority can hold it (R2-1)
@@ -1493,12 +1598,8 @@ def parse_usd(text):
 '''),
     Edit('P26', "j2.py", r'''            add = max(0, as_int(r.get("add"))) or None
 ''', r'''            add = max(0, as_int(r.get("add"))) or None
-            if h.get("usd"):      # P26 (D422): code reads a typed dollar amount, never the model's credits; a click takes the option's
-                add = None if ONLY_PICK.fullmatch(answer) else parse_usd(answer)
-                if add == 0:
-                    decision = None      # "Add $0" is no raise and names no option: asked again
-                if add and "continue" in choices and decision in (None, "continue"):
-                    decision = "continue"
+            if coded:      # P26 (D422), P51 (D467): never the model's credits; a click takes the option's
+                add = coded["add"]
 '''),
     Edit('P26', "j2.py", r'''                add = q["budget"][choices.index("continue")] or None       # the option's own amount
 ''', r'''                add = q["budget"][choices.index("continue")] or None       # the option's own amount
@@ -1552,18 +1653,22 @@ def parse_usd(text):
 ''', r'''        c, answer, need = self._conflict(h.get("conflict")), h.get("answer"), as_int(h.get("need"))
         # P26 (D422, R2-2): a typed dollar amount: "Add $0" and an amount that funds less than the ruling are asked again, one over
         # BIG_RAISE times the limit is asked back once; it is the raise only when the Requester chose to add (below)
-        typed = parse_usd(answer) if h.get("usd") and not ONLY_PICK.fullmatch(answer or "") else None
+        typed = stated_usd(answer) if h.get("usd") else None
         if typed is not None:
             buys = self._usd_credits(typed - max(0.0, self.usd_used - self.usd_limit), h.get("usd_rate"))
             if typed == 0 or buys < need:
                 return self._usd_ruling_reask(c, h, typed, short=bool(typed))
             if typed > BIG_RAISE * self.usd_limit and typed != h.get("confirm_usd"):
                 return self._usd_ruling_reask(c, h, typed)
+        pick = option_picked(c["user_question"], answer) if h.get("usd") and ONLY_PICK.fullmatch(answer or "") else None
+        choice = 1 if typed or (answer or "").strip() == APPROVE_TEXT else 2 if PLAIN_NO.fullmatch(answer or "") else None if pick is None else pick + 1
+        if h.get("usd") and choice is None:      # P51 (D467): neither an amount nor a no: asked again, never read as either
+            return self._usd_ruling_reask(c, h, None)
         c["user_answer"] = answer
 '''),
     Edit('P26', "j2.py", r'''        if as_int(r.get("choice")) == 1:
-''', r'''        if typed and (as_int(r.get("choice")) == 1 or USD_RAISE_TEXT.fullmatch(answer)):      # P26 (D422): the card's own raise
-            r["choice"], h = 1, {**h, "usd": typed}                                         # text is choice 1; a refusal never raises
+''', r'''        if typed:
+            h = {**h, "usd": typed}
         if as_int(r.get("choice")) == 1:
 '''),
     Edit('P26', "j2.py", r'''"need": need},''', r'''"need": need, **({"usd": usd, "usd_rate": usd_rate} if USD_BUDGET else {})},'''),
@@ -1610,9 +1715,7 @@ def parse_usd(text):
     Edit('P26', "j2.py", r'''        add = d.get("add") or (q.get("budget")[choices.index("continue")] if decision == "continue" and q.get("budget") else None)
 ''', r'''        add = d.get("add") or (q.get("budget")[choices.index("continue")] if decision == "continue" and q.get("budget") else None)
         if h.get("usd"):      # P26 (D422): a typed dollar amount, else the option's own; never the model's credits
-            typed = None if ONLY_PICK.fullmatch(answer) else parse_usd(answer)
-            if typed == 0:      # "Add $0" is no raise: asked again
-                return self._reask(q, h, ("kind", "stage_i", "started", "choices", "unfunded", "limit", "confirm_usd", "usd", "usd_rate"))
+            typed = d["add"]
             add = typed or (q["budget"][choices.index("continue")] if decision == "continue" and q.get("budget") else None)
             if typed and decision == "continue" and typed > BIG_RAISE * self.usd_limit and typed != h.get("confirm_usd"):
                 return self._usd_confirm(q, h, typed)      # over 5x the limit: asked back once
@@ -2500,7 +2603,8 @@ def _repo_root():
 REAL_RUN_EXPECT_RULE = ('\nREAL RUN EXPECT: the real_run also carries "expect": {"created": [file paths or globs], "changed": [...], '
                         '"deleted": [...]}, each relative to folder, naming files, never a folder (pdf/a.pdf or pdf/*, not pdf/ '
                         'or ./a.pdf): exactly what running it on the folder creates, changes and deletes (an empty list: nothing '
-                        'of that kind). Code compares the result after the run, and a difference fails the items it checks.')      # D452
+                        'of that kind). An output the command names: by exact path, never by glob; a glob only for names not known beforehand. '      # D466
+                        'Code compares the result after the run, and a difference fails the items it checks.')      # D452
 
 
 def real_run_expect_problems(rr):
@@ -2634,8 +2738,7 @@ def real_run_env_problems(rr, source, run_dir):
     return out
 
 
-def real_run(out_dir, rr, timeout, runner=("python3", "{target}"), capture=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr)
-    # ponytail: default = types.json's only runner, for direct callers; production passes the form's
+def real_run(out_dir, rr, timeout, capture=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr)
 '''),
     Edit("P41", "j2.py", r'''        argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(rr["command"])] if cmd else list(rr["command"])
         p = subprocess.run(argv, cwd=out_dir, capture_output=True, text=True, timeout=timeout)
@@ -2712,10 +2815,25 @@ def env_missing(env):
         return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: its folder {folder} is not a folder"}
     if env:      # its python runs the command, and the sandbox may read it (P41's lines below take both from here)
         rr, reads = {**rr, "command": run_command(rr["command"], env)}, reads + list(env.get("reads") or [])
-    argv0 = list(rr["command"])      # P48 (D463): what runs; sha256, evidence and the receipt keep rr["command"] as planned
-    i = list(runner).index("{target}") if "{target}" in runner else len(argv0)      # only the runner's {target} argument
-    if i < len(argv0) and not os.path.isabs(argv0[i]) and os.path.isfile(os.path.join(out_dir, argv0[i])):
-        argv0[i] = os.path.join(out_dir, argv0[i])
+    # P48 (D463, D466): what runs: each built file (shas' names) by its absolute path, but never an output the plan's expect
+    # names; sha256, evidence and the receipt keep rr["command"] as planned
+    # ponytail: expect's literal paths only; a glob ("*.json") would also leave a built input or the script unresolved
+    ex = rr.get("expect") or {}
+    outputs = {os.path.normpath(x) for k in EXPECT_KEYS for x in ex.get(k) or []}
+    built = [x for x in shas if os.path.normpath(x) not in outputs]
+    for x in built:      # D466: the same name on another file in the plan's folder: code does not guess which one is meant
+        p = os.path.join(folder, x)
+        if not os.path.isfile(p):
+            continue
+        try:
+            with open(p, "rb") as f:
+                same = hashlib.sha256(f.read()).hexdigest() == shas[x]
+        except OSError as e:
+            return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {e.strerror or e} for {p}"}
+        if not same:
+            return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {x} exists in both the build folder and "
+                    "the plan folder with different contents; the plan must name which one"}
+    argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
 '''),
     Edit("P42", "j2.py", r'''        return {"ran": True, "exit": p.returncode, "output": out, "seconds": round(time.time() - t0, 2), "sha256": shas,
@@ -3068,6 +3186,7 @@ def sandbox_rerun(folder, runner, target, timeout):
         self.real_runs_asked = {}    # step 7: workflow id -> the one-time code its real run was asked for with
         self.real_runs_dry = {}      # step 7: workflow id -> its dry run on copies (real_run_dry), shown before the code
 ''', r'''        self.send_confirm = None     # J2_SEND_MODE=live: the Requester's answer (True/False) to "send real emails?", asked once a run
+        self.real_run_unjudged = {}  # P51 (D467): workflow id -> (result, diff, record) of a real run whose Audit call the budget refused
         self.real_run_why = {}       # P46 (D452): workflow id -> why its real run did not pass (FR-40)
 '''),
     Edit("P46", "j2.py", r'''          "send_confirm": "J2_SEND_MODE=live: may real emails go to the test address in this run",
@@ -3200,10 +3319,10 @@ def sandbox_rerun(folder, runner, target, timeout):
         has not run (_ran_real_run) runs it once, now: no card, no code, no pause (_real_run_once); then _goal_done goes on
         (the next real run, or the run's end). True when it ran one or sent it back to the build."""
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
-                  and not self._ran_real_run(x["id"])), None)
+                  and (x["id"] in self.real_run_unjudged or not self._ran_real_run(x["id"]))), None)
         if w is None:
             return False
-        if self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
+        if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
             return True
         self._real_run_once(w)
         self._goal_done(r)
@@ -3215,19 +3334,22 @@ def sandbox_rerun(folder, runner, target, timeout):
         deleted differs from its expect (P35's expect_mismatch), every item it checks is NEEDS_REVISION with that mismatch
         and no Audit call is made; else Audit reads its output and that diff (P33's _judge_real_run). One real_run row goes
         to receipts.jsonl (the mismatch, or Audit's verdicts, in its audit key), then the items get their verdicts."""
-        rr, wid, mm, judged = w["real_run"], w["id"], "", {}
+        rr, wid, mm, judged, unjudged = w["real_run"], w["id"], "", {}, ""
         folder = os.path.realpath(rr["folder"])
         nums = {as_int(c) for c in rr.get("checks") or []}
         mine = [t for t in (self.goal or {}).get("done_when") or [] if self._no(t) in nums]
-        snap, capture, extra = j2_runout.snapshot(folder), {}, {"result": ""}      # P49 (D464): the folder read once, with sizes;
-        before, started = j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
-        res = real_run(self._out_dir(), rr, builder_timeout(), self.out.get("test_runner") or (), capture)      # P48 (D463): the form's runner
+        kept = self.real_run_unjudged.pop(wid, None)      # P51 (D467): it ran, the budget refused its Audit call: judged now, never run again
+        snap, capture, extra = (None, {}, kept[2]) if kept else (j2_runout.snapshot(folder), {}, {"result": ""})      # P49 (D464): the folder read once, with sizes;
+        before, started = None if kept else j2_runout.tree(snap), time.strftime("%Y-%m-%dT%H:%M:%S")      # before is what _tree(folder) gives
+        res = kept[0] if kept else real_run(self._out_dir(), rr, builder_timeout(), capture)      # P49 (D464)
         try:      # review R1-3: once the command ran its row is always written, so a follow-up never runs it again
-            after = j2_runout.snapshot(folder)      # P49 (D464)
-            diff = _tree_diff(before, j2_runout.tree(after))
+            after = None if kept else j2_runout.snapshot(folder)      # P49 (D464)
+            diff = kept[1] if kept else _tree_diff(before, j2_runout.tree(after))
             ran_ok = bool(res.get("ran") and res.get("exit") == 0)
-            if res.get("ran"):      # P49 (D464): a run that started, passed or failed, leaves its record; one that did not, none
+            if res.get("ran") and not kept:      # P49 (D464): a run that started, passed or failed, leaves its record; one that did not, none
                 extra = self._run_output(wid, rr, res, capture, snap, after, started)
+                if USD_BUDGET and ran_ok and mine:      # P51 (D467): never "passed" before Audit has read it, also while its call runs
+                    self._run_output_unjudged(extra, "Audit has not read the result")
             if ran_ok:
                 # P49 (D464): a file expect.created names that was there and was written again counts as created (a repeated run)
                 mm = expect_mismatch(rr["expect"], j2_runout.as_planned(rr["expect"], diff)) if rr.get("expect") else ""      # a real run registered before P35 has none
@@ -3235,13 +3357,18 @@ def sandbox_rerun(folder, runner, target, timeout):
                           else self._judge_real_run(w, res, diff, mine, extra) if mine else {})
             self._run_output_summary(extra, mm, judged)      # P49 (D464)
         except BaseException as e:      # the items stay open: not judged
-            judged = {t: (False, f"not judged: {type(e).__name__}: {str(e)[:200]}") for t in mine}
+            if isinstance(e, llm.BudgetReached):
+                self.real_run_unjudged[wid] = (res, diff, extra)      # P51 (D467)
+                unjudged = f"budget reached, {fmt_usd(e.used)} of {fmt_usd(e.limit)}, before Audit could read the result"
+                self._run_output_unjudged(extra, unjudged)
+            judged = {t: (False, "not judged: " + (unjudged or f"{type(e).__name__}: {str(e)[:200]}")) for t in mine}
             raise
         finally:
             with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps({"type": "real_run", "workflow": wid, **rr, **res,
                                     **({"audit": {self._no(t): {"verdict": "PASS" if v[0] else "NEEDS_REVISION", "evidence": v[1]}
                                                   for t, v in judged.items()}} if judged else {}),
+                                    **({"not_judged": unjudged} if unjudged else {}),      # P51 (D467)
                                     **extra,      # P49 (D464): id, run_output, result, created, changed, deleted, files_truncated
                                     "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
         self._event("code", "real_run", f"{wid}: {res['evidence']}" + (f"; not what it said it would do: {mm}" if mm else ""))
@@ -3275,6 +3402,15 @@ def sandbox_rerun(folder, runner, target, timeout):
         except Exception as e:
             self._event("code", "run_output", f"{wid}: its record was not written ({type(e).__name__}: {str(e)[:200]})")
             return {"result": ""}
+
+    def _run_output_unjudged(self, extra, why):
+        """P51 (D467): the record of a real run Audit has not judged says so, with the reason, until _run_output_summary writes over it."""
+        if not extra.get("run_output"):
+            return
+        try:
+            j2_runout.finish(self.dir, extra["run_output"], "not_judged", f"Not judged: {why}.", "code")
+        except Exception as e:
+            self._event("code", "run_output", f"{extra.get('id')}: its summary was not written ({type(e).__name__}: {str(e)[:200]})")
 
     def _run_output_summary(self, extra, mm, judged):
         """P49 (D464): the record's status (passed, partial or failed: code's, from the exit code, the expect mismatch and
@@ -3310,9 +3446,10 @@ def sandbox_rerun(folder, runner, target, timeout):
 '''),
     Edit("P46", "j2_artifacts.py", r'''                runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "approved", "ran", "exit",
                                                    "evidence", "t")})
-''', r'''                runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "ran", "exit",      # P46 (D452)
+''', r'''                runs = [x for x in runs if not x.get("id") or x["id"] != r.get("id")]      # P51 (D467): one run, judged after a raise, has two rows: its last
+                runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "ran", "exit",      # P46 (D452)
                                                    "evidence", "t")} | ({"approved": r["approved"]} if "approved" in r else {})
-                            | {k: r[k] for k in RUN_OUTPUT_KEYS if k in r})      # P49 (D464): only on a row that has them
+                            | {k: r[k] for k in (*RUN_OUTPUT_KEYS, "not_judged") if k in r})      # P49 (D464): only on a row that has them
 '''),
     # ---- P46 (D452, FR-40): no ending says "Done:" while a required real run has not passed
     Edit("P46", "j2.py", r'''        self.turn, self.done = None, True
@@ -3334,8 +3471,8 @@ def sandbox_rerun(folder, runner, target, timeout):
     Edit("P46", "j2.py", r'''    """Run an approved real run once, from the built folder, within the builder's time limit. With J2_SANDBOX=1 inside the
     sandbox runtime (J2_SANDBOX_CMD): no network; reads the built folder, the stated folder and its read-only folders;
     writes only the stated folder. Without it (the default) as a plain process; the approval (RUN <code>), the dry run
-    and the receipt are the same either way.''', r'''    """Run a planned real run once, in the plan's folder (its working directory; P48, D463: the argument at the runner's
-    {target} is the built file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
+    and the receipt are the same either way.''', r'''    """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
+    that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
     sandbox runtime (J2_SANDBOX_CMD): only the plan's hosts (P46); reads the built folder, the stated folder and its
     read-only folders; writes only the stated folder. Without it (the default) as a plain process; the receipt is the same
     either way (P46, D452: no approval, no dry run).'''),
@@ -3386,9 +3523,94 @@ def sandbox_rerun(folder, runner, target, timeout):
     # ---- P47 (D462): the real run and the test rerun launch the bundled srt (or the J2_SANDBOX_CMD override, with a warning)
     Edit("P47", "j2.py", '''cmd = agent_setting("J2_SANDBOX_CMD") if sandbox_on() else None''',
          '''cmd = llm.sandbox_cmd() if sandbox_on() else None''', count=2),
-    # ---- P48 (D463): a real run works in its plan's folder (its j2.py lines amend P41, P42 and P46 in place); the planner is told
+    # ---- P51 (D467, SUT-20): the dollar limit is held by code before every model call (its other lines amend P8, P16 and P26 in place)
+    Edit("P51", "j2.py", r'''        if p:
+            h = dict(p["handoff"])
+            if h.get("why"):''', r'''        if p and p["handoff"].get("budget_stop"):      # P51 (D467)
+            self._budget_answer(p["handoff"], p["questions"][0], last_user)
+        elif p:
+            h = dict(p["handoff"])
+            if h.get("why"):'''),
+    Edit("P51", "j2.py", r'''            if self._plan_stages() is False:      # the plan chose no buildable type
+''', r'''            if self._plan_or_stop() is False:      # the plan chose no buildable type
+'''),
+    Edit("P51", "j2.py", r'''                if self._plan_stages() is not False:
+''', r'''                if self._plan_or_stop() is not False:
+'''),
+    Edit("P51", "j2.py", r'''        with self.lock:
+            if self.auto:      # a saved run reads''', r'''        with self.lock:
+            llm.set_budget(self.usd if USD_BUDGET else None)      # P51 (D467): the limit of the run that works now
+            if self.auto:      # a saved run reads'''),
+    Edit("P51", "j2.py", r'''            except Exception as e:  # noqa: BLE001
+                self.error = f"{type(e).__name__}: {str(e)[:300]}"
+''', r'''            except (Exception, llm.BudgetReached) as e:  # noqa: BLE001  P51: a budget stop outside a turn still ends the run in words
+                self.error = f"{type(e).__name__}: {str(e)[:300]}"
+'''),
+    Edit("P51", "j2.py", r'''        except Exception as e:  # noqa: BLE001  the metrics are still worth saving
+            review = {"verdict": f"Reviewer call failed''', r'''        except llm.BudgetReached:      # P51 (D467): the reviewer is not worth passing the limit
+            review = {"verdict": "Not reviewed: the dollars left don't cover the reviewer's call."}
+        except Exception as e:  # noqa: BLE001  the metrics are still worth saving
+            review = {"verdict": f"Reviewer call failed'''),
+    Edit("P51", "j2.py", r'''"workflows": self._all_wfs(), "budget": self.budget, "spent": self.spent,
+                "conflicts": self.conflicts, "audits"''', r'''"workflows": self._all_wfs(), "budget": self.budget, "spent": self.spent,
+                **self._usd_metrics(),      # P51 (D467): dollars used and the limit, for the live view
+                "conflicts": self.conflicts, "audits"'''),
+    Edit("P51", "j2.py", r'''"budget": b.get("granted") or BUDGET, "spent": b.get("used") or 0, ''', r'''"budget": b.get("granted") or BUDGET, "spent": b.get("used") or 0, **({"usd": b["usd"]} if b.get("usd") else {}), '''),
+    Edit("P51", "j2.py", r'''        except Exception:
+            if tools:      # a stopped or failed call can still have written outside its folder: that is said first
+''', r'''        except (Exception, llm.BudgetReached):      # P51 (D467): a builder the budget stopped too
+            if tools:      # a stopped or failed call can still have written outside its folder: that is said first
+'''),
+    Edit("P51", "j2.py", r'''                              "workflow": self.paused["handoff"].get("wid")}) if self.paused else None,
+''', r'''                              **({"budget_stop": True} if self.paused["handoff"].get("budget_stop") else {}),      # P51 (D467)
+                              **({"usd": True} if self.paused["handoff"].get("usd") else {}),      # P51 (D467): a dollar question
+                              "workflow": self.paused["handoff"].get("wid")}) if self.paused else None,
+'''),
+    Edit("P51", "j2.py", r'''        r = self.call("identity", '{' + REPLY_FMT + ', "choice": 1|2}',
+''', r'''        r = self._usd_ruling_said(choice) if h.get("usd") else self.call("identity", '{' + REPLY_FMT + ', "choice": 1|2}',
+'''),
+    Edit("P51", "j2.py", r'''                    r = self.call(w["id"], '{"atom_human_output": str (1 or 2 plain sentences)}',
+''', r'''                    r = self._call_or_none(w["id"], '{"atom_human_output": str (1 or 2 plain sentences)}',
+'''),
+    Edit("P51", "j2.py", r'''        if gen == self.report_gen:
+            self._save_report(metrics, review)
+''', r'''        if gen == self.report_gen:
+            if USD_BUDGET:      # P51 (D467): the reviewer's own cost, in the report and in the summary written before it
+                metrics["budget"].update(self._usd_metrics())
+                with self.summary_lock:      # a status written meanwhile is read, never written over
+                    s = _read(self.dir, "summary.json")
+                    if isinstance(s, dict) and isinstance(s.get("budget"), dict):
+                        s["budget"].update(self._usd_metrics())
+                        self.save("summary.json", s)
+            self._save_report(metrics, review)
+'''),
+    Edit("P51", "j2.py", r'''        d = self._read_decision(answer, q, choices, dict(enumerate(labels, 1)), "THE STAGES STILL TO MAKE (by number)")
+''', r'''        d = self._usd_answer(q, choices, answer) if h.get("usd") else \
+            self._read_decision(answer, q, choices, dict(enumerate(labels, 1)), "THE STAGES STILL TO MAKE (by number)")      # P51 (D467): the dollar question is read by code
+'''),
+    Edit("P51", "j2.py", r'''        self.post("system", (self.outcome or "Stopped.") + where
+''', r'''        waits = self.paused and self.paused["handoff"].get("budget_stop")      # P51 (D467): stopped but not over: the question says why
+        self.post("system", ("The run waits for your answer." if waits else self.outcome or "Stopped.") + where
+'''),
+    Edit("P51", "j2.py", r'''        r = self.call("identity", '{' + REPLY_FMT + ', "clause": str, ' + DECISION_FMT + ', "confirmed": '
+''', r'''        coded = self._usd_answer(q, choices, answer) if limit and h.get("usd") else None      # P51 (D467): code reads it, no model call
+        r = coded or self.call("identity", '{' + REPLY_FMT + ', "clause": str, ' + DECISION_FMT + ', "confirmed": '
+'''),
+    Edit("P51", "j2.py", r'''        r = self.call("identity", '{"say": str (to the Requester: what has been done so far; don\'t list what is '
+''', r'''        r = {} if usd else self.call("identity", '{"say": str (to the Requester: what has been done so far; don\'t list what is '
+'''),
+    Edit("P51", "j2.py", r'''(" (send the missing details with your answer)" if h.get("tbc") else ""))''', r'''(" (send the missing details with your answer)" if h.get("tbc") and not usd else ""))      # P51 (D467): code reads a dollar answer: an amount or a pick, never details'''),
+    Edit("P51", "j2.py", r'''        self._ask_user(f"I couldn't tell which option you chose. Reply {nums}, or type what to add or leave out.", [q],
+''', r'''        ways = [f"Reply {nums}"]
+        if h.get("usd"):      # P51 (D467): what _usd_answer takes, and nothing else
+            ways += (["type an amount such as $5"] if "continue" in (h.get("choices") or []) else []) + (["no"] if self._usd_no(h.get("choices") or []) else [])
+        else:
+            ways.append("type what to add or leave out")
+        self._ask_user("I couldn't tell which option you chose. " + (", ".join(ways[:-1]) + ", or " + ways[-1] if len(ways) > 1 else ways[0]) + ".", [q],
+'''),
+    # ---- P48 (D463, D466): a real run works in its plan's folder (its j2.py lines amend P41, P42 and P46 in place); the planner is told
     Edit("P48", "artifacts/real_run.md", r''' Code checks it, runs it once when the rest is workable, and keeps a receipt.''',
-         r''' The command runs with "folder" as its working directory. Code checks it, runs it once when the rest is workable, and keeps a receipt.'''),
+         r''' The command runs with "folder" as its working directory. Name the Requester's own input files by absolute path. Code checks it, runs it once when the rest is workable, and keeps a receipt.'''),
     # ---- P49 (D464): every real run that started leaves a record of what it printed and did to its folder, and its row says where
     # (Sutra's own engine/runout.py does the work; the edits only call it). real_run hands all it printed to the caller's
     # `capture`; _real_run_once reads the folder once before and once after (runout.snapshot: sizes too, the same {path: sha256}
@@ -3432,6 +3654,11 @@ def _tree_diff(before, after):
 )
 
 OTHER_EDITS = (
+    # ---- P51 (D467): a budget stop's receipt is no failed check
+    Edit("P51", "j2_artifacts.py", r'''        ok = sum(1 for r in rs if isinstance(r, dict) and (r.get("pass") is True or r.get("met") is True))
+''', r'''        rs = [r for r in rs if not (isinstance(r, dict) and r.get("type") == "budget_stop")]      # P51 (D467): a stop is no check
+        ok = sum(1 for r in rs if isinstance(r, dict) and (r.get("pass") is True or r.get("met") is True))
+'''),
     # ---- P1 in the other modules: the rule (apply_p1) did the imports; the sys.path insert of j2_agent_views is an anchor edit
     Edit("P1", "j2_agent_views.py", "if HERE not in sys.path:\n    sys.path.insert(0, HERE)\n",
          "# P1: the siblings are package-relative, nothing is put on the import path\n"),
@@ -3672,7 +3899,7 @@ PATCH_NOTES = {
     "P29": "(D431) with nothing built (`self.sites` empty): `workable()` gives \"nothing has been built yet\" for an audit at `version` 0 (an audit without `version` is unchanged), so Identity's done goes back to Adaptation; `_identity_limit` offers no \"Leave out\" that leaves no done-when item but the gate (`GATE_TEXT`) to build (a partial one stays, and \"Stop here\" is added when fewer than two options are left; a lone \"Stop here\" is asked, never applied without the Requester); `_identity_hears_requester` applies a typed answer that leaves out everything still to build as a stop (\"Stopped on the Requester's decision (...): nothing was built.\"); Decide for me never answers a limit question (`AUTO_ASK` holds `limit`, so `_auto_pick` waits and the snapshot's `auto_waits` says so, as for P26's dollar question): run 17e1's second limit question took its last option, which left out every item; `_identity_audit` asks the Requester (the limit question) when a necessary condition the charter decides (`from_charter`, set by `_folder_condition` when the charter lists no files or no test) is unmet for the same code-made reason (its id and evidence) in two audits in a row, whatever else moved: \"This condition comes from the charter, and building can't change it. The charter needs fixing.\" (any other condition goes back to Adaptation) (runs/j2-20261123-103238-3429: C1 \"the charter lists no files\", C2 \"the test '' is not a file in the folder\")",
     "P31": "(D434; amended by D448 and D452) a planned real run's item is no longer pending once any real run that checks it has a receipt (a replacement); a real-run folder written `~/x` is the folder it names (beta fix, run 8b10): `home_expanded` writes `~` out in its folder, reads and command arguments, `real_run_problems` judges that form and accepts the folder when the brief names it either way (`home_tilde`), and `_register` stores it written out; amended in D448: a path is named only whole (`named_whole`: no path character before it; after it the end, a space whose next word does not go on with a \"/\", a closing mark or a sentence's end, so `?`, `!` and a backtick end it), shared by the folder and the secret-file check, and read on each text of the source on its own (`_fact_source(pieces=True)`, review R1-1); amended in D452: no question (`REAL_RUN_DECLINE`, the exact `RUN <code>` reply, the snapshot's `paused.code` and the card are gone; P46 runs the real run unasked) and no dry run (`_dry_run_failed` and the `dry_run_failure` brief are gone; a real run that cannot start goes back through P46's `_real_run_back`)",
     "P33": "(D436, prompt-changing per D249: a new Audit prompt after a real run; no golden scenario reaches it) after a real run that ran, exited 0 and matched its `expect` (P35), one Audit call (`_judge_real_run`, a plain `self.call`, so calls.jsonl, budget and dollar accounting count it; its format has no `next`, and code reads no route from it) gets the Requester's brief, the items the run decides (its `real_run.checks`), the command, what the run did to its folder (`WHAT THE RUN DID TO THE FOLDER`: the created/changed/deleted paths code recorded before and after it, D452) and the run's output end; an item passes only when Audit filed PASS with evidence for it (no finding, or empty evidence, does not; no word of the output is read by code); the receipt's `audit` is `{item: {verdict, evidence}}`, the audit row's note gives the receipt evidence and Audit's, a judged failure is `NEEDS_REVISION`, and `real_runs_done` is true only when Audit passed every item the run decides (so P30's `real-run` item check requires it too); a run that did not start or did not exit 0 makes no Audit call and its items fail; without the real run the items stay pending (SUT-18: exit 0 alone passed the item). Called from P46's `_real_run_once`",
-    "P35": "(D438, prompt-changing per D249: the real-run rule asks for expect; it joins `ATOM_RULES` only with builder tools on and a form with a `test_runner`, which no golden scenario has) a planned real run carries `expect` `{\"created\": [glob], \"changed\": [glob], \"deleted\": [glob]}` relative to its folder, set by whoever proposes the real run (Adaptation, next to `command`; `REAL_RUN_EXPECT_RULE` follows `artifacts/real_run.md` in the proposal rules); `_register` refuses a missing or malformed one (`real_run_expect_problems`: exactly the three lists, non-empty relative paths or globs, not all empty) with the P22 key `(\"real_run_expect\",)` (no `key_rules` entry: that list follows the reason chain only) and stores it; `expect_mismatch(expect, diff)` compares a run's created/changed/deleted paths with it (`fnmatchcase`, sorted, a glob that matched nothing or a path no glob matched; no word read); amended in D452: the diff is the real run's own (P46 records the folder before and after it), and a mismatch fails the items the run checks (no Audit call) instead of sending a dry run back to the build; a real run registered before P35 (no `expect`) skips the comparison",
+    "P35": "(D438; amended by D466: REAL_RUN_EXPECT_RULE asks for an output the command names by exact path, a glob only for names not known beforehand; prompt-changing per D249: the real-run rule asks for expect; it joins `ATOM_RULES` only with builder tools on and a form with a `test_runner`, which no golden scenario has) a planned real run carries `expect` `{\"created\": [glob], \"changed\": [glob], \"deleted\": [glob]}` relative to its folder, set by whoever proposes the real run (Adaptation, next to `command`; `REAL_RUN_EXPECT_RULE` follows `artifacts/real_run.md` in the proposal rules); `_register` refuses a missing or malformed one (`real_run_expect_problems`: exactly the three lists, non-empty relative paths or globs, not all empty) with the P22 key `(\"real_run_expect\",)` (no `key_rules` entry: that list follows the reason chain only) and stores it; `expect_mismatch(expect, diff)` compares a run's created/changed/deleted paths with it (`fnmatchcase`, sorted, a glob that matched nothing or a path no glob matched; no word read); amended in D452: the diff is the real run's own (P46 records the folder before and after it), and a mismatch fails the items the run checks (no Audit call) instead of sending a dry run back to the build; a real run registered before P35 (no `expect`) skips the comparison",
     "P42": "(D447; amended by D452; no model prompt changes: the info lines are code's own words) a build with a `requirements.txt` gets an environment of its own, made by Sutra's `engine/runenv.py` (a copy of J2's `j2_runenv.py` from the branch `fix-real-run-approval`). `_run_tools` refuses lines that are not `name==version` back to the builder (`runenv.bad_lines`), then, before the checks (reused files too), `_env_install` installs it with no question (D452): `runenv.install`, a virtual environment kept by the hash of `requirements.txt` under `J2_DATA_DIR`/envs, `pip install --isolated --index-url https://pypi.org/simple`; with the sandbox on, the network is open to pypi.org and files.pythonhosted.org for that step alone; pip gets D446's clean environment. One info line names the packages and where they go; an `env_install` receipt is `type`, `workflow`, `requirements_sha256`, `packages`, the install's result (the interpreter, the installed versions, the exit code, the end of the output), `t`, `by`; a failed install goes back to the builder with pip's error, and the same requirements hash is not installed again in the run (`env_why`). `real_run` and `sandbox_rerun` look the environment up from the built folder (`runenv.plan`): its python runs the command (`run_command`), the sandbox may read it, and without an installed one nothing is run (`env_missing`: \"its packages are not installed yet\"), so the test rerun and the real run never use another python. Before the real run `_env_stops_real_run` sends a real run whose packages are not installed, or whose script has a top-level import that does not resolve (`runenv.missing_imports`), back to the build through P46's `_real_run_back`. A real-run receipt gains `stdout` and `stderr` (the last 2,000 characters of each) and, with an environment, `env`. A build without a `requirements.txt` runs as before; amended by D462: the install step's sandbox command is `llm.sandbox_cmd()`; amended in D463 (P48): a folder missing at run time, or one the command cannot start in (an `OSError`, such as no permission), is not run, and the env-swapped command's {target} argument is made absolute before it runs",
     "P41": "(D446, prompt-changing per D249: `REAL_RUN_ENV_RULE` joins `ATOM_RULES` right after P35's rule, and `SCRIPT_ENV_RULE` follows the tools builder's `Run a test with` line, both only with builder tools on and a form with a `test_runner`, which no golden scenario has) a script the engine runs gets a clean environment from an allowlist, never the engine's own: `real_run` passes `env=llm.run_env(...)`, the `llm.RUN_PASS_NAMES` found (PATH, HOME, USER, LOGNAME, SHELL, TZ, TERM, LANG, LC_ALL, LC_CTYPE, TMPDIR and the Windows start-up names) plus what the stored real run states: `settings` (`{NAME: value}`) and `secret_files` (`{NAME: absolute path}`, the script reads the file itself; the app never opens it); with no such keys only the base; the builder's test rerun (`sandbox_rerun`) passes `env=llm.run_env()`, the base only, nothing from the plan; `_register` checks the two fields by structure after P35's checks (`real_run_env_problems`, refused with the key `(\"real_run_env\",)`: each an object of strings; names match `ENV_NAME`, are not a base name, not a `llm.RUN_LOADER_NAMES` guardrail name and not in both; no NUL; values are never scanned; a secret file, `~` written out, is absolute, named in the brief or the Requester's answers as `real_run_problems` names a folder, an existing file once resolved, and not in the repo, the run folder or a `llm.login_homes()` location) and stores them on the real run only when stated (`real_run_env_fields`), so the receipts keep settings values and secret files by name and path, and no chat message shows them (D452: no card, so `real_run_env_lines` is gone); Adaptation is told the rule (`REAL_RUN_ENV_RULE`) and the tools builder that a script gets only the base and any other variable is named in the real run's settings (`SCRIPT_ENV_RULE`); `allowRead` of the sandbox settings also lists every secret path the run gets, so `denyRead: [\"~\"]` does not hide it (amended in D452: no dry run, so no placeholder files); defense in depth, on top of the fixed loader guardrail list (`llm.RUN_LOADER_NAMES`, a fixed safety guardrail, not a secret detector): under the sandbox runtime on macOS and Linux srt itself is started with the base only and the plan's names reach the script inside its `-c` command as `env NAME=value ... <command>`, so a name the guardrail list does not know never acts on srt; without srt, and on Windows (no `env` program), they are passed with `env=` (SUT-22: `J2_SMTP_PASSWORD`, proxy URLs, CLI-login pointers, `SUTRA_*` and `PYTHONPATH` reached every real run and test rerun); amended in D448: a path is named only whole (`named_whole`: no path character before it; after it the end, a space whose next word does not go on with a \"/\", a closing mark or a sentence's end, so `?`, `!` and a backtick end it), shared by the folder and the secret-file check, and read on each text of the source on its own (`_fact_source(pieces=True)`, review R1-1); amended in D449: the guardrail list also holds HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY, and the refusal says '... or where it connects'; amended in D463 (P48): `real_run` takes the form's runner (default `(\"python3\", \"{target}\")`), runs in the plan's folder (`cwd=folder`) and executes the plan's command with only the runner's {target} argument made absolute (`argv0`); `run`, `argv` and evidence otherwise as here",
     "P34": "(D437) `_tool_record` first removes `<builder folder>/.claude` entirely (`shutil.rmtree`, errors ignored), whatever it holds: the Claude CLI makes it in its cwd (the output folder), with an empty `.cc-writes` staging folder inside; it runs after every tools call (a failed or stopped one too) and before `file_states`, so the files-written list, the P21/P28 outside-write check and the folder limits never see it; `_publish_out` copies the output folder into `site/` without `.claude` (`shutil.ignore_patterns`) (SUT-12: `.claude/.cc-writes` showed in output and `site/` folders)",
@@ -3689,9 +3916,10 @@ PATCH_NOTES = {
     "P43": "(D448; amended by D452; no model prompt changes) the Requester's own pick of an option is their answer with the option's full text: `_run` records `picked` on the decision only when the Requester (never Decide for me) answered a one-question pause with an option number, and `_fact_source` (and `_fact_problems`) count it, so a clicked option names a folder or a secret file (`named_whole`, P31) and a charter fact; `_fact_source(pieces=True)` reads each text on its own (review R1-1). Amended in D452: an answer can confirm a done-when item the charter marks `real-run`, as any other item (the hold, its \"Noted. This part is checked ...\" line and the sentence after J2's own note are gone); the item still passes only on its real run's receipt",
     "P46": "(D452, prompt-changing per D249: `REAL_RUN_NET_RULE` joins `ATOM_RULES` after P41's rule and `SCRIPT_NET_RULE` follows P41's builder line, both only with builder tools on and a form with a `test_runner`, which no golden scenario has; `_real_run_note` (Audit and Identity) and P33's Audit prompt line; the vendored data files `agents/j2/identity.md` (line 43: code runs a planned real run once, when the rest is workable, and keeps a receipt; never ask whether to run it or whether it ran), Identity's system prompt in every run, so the prompt goldens' Identity system digests were recorded again, and `artifacts/real_run.md` (no folder-argument rule, no copies, no approval), `templates/builder.md` (the tools builder's system prompt: code runs it on the Requester's folder once, when the rest is workable; no copies, no folder-argument rule, no refusal) and `templates/atom_rules.md` (no approval); P35's `REAL_RUN_EXPECT_RULE` and P41's `REAL_RUN_ENV_RULE` lose their dry-run and approval sentences) a planned real run's `hosts` stay optional and are checked for their syntax only (`host_entry_ok`, key `real_run_hosts`), with no rule on where they come from and no question; they are stored (`real_hosts`) when listed, and the real run's srt settings allow exactly them (`[]` without). The planner's rule asks to list every host the script reaches and never to set the four proxy settings; the tools builder's line asks for tests that reach a fake local server, never the internet. The deliverables planner's replies that were not JSON are kept in `deliverables.json` under `unparsed` with one system line (moved from P44; `j2_realization.plan_goal` returns its calls only when asked). Step 7 runs a planned real run unasked: `_real_run_next(r)` (from `_goal_done` and the audit path, once the rest is workable) runs the next done workflow's real run that has no `real_run` row in receipts.jsonl (`_ran_real_run`, so a follow-up, which copies the file, never runs a parent's again, and a failed run never runs again; a replacement, a new id, runs its own once), with no card, code or pause, then `_goal_done` goes on; `real_runs_asked`, `PAUSES[\"real_run\"]`, `real_run` in `AUTO_ASK` (P29's line) and `DECISION_PAUSES`, the `real_run` dispatch and J2's `_ask_real_run` and `_identity_real_run` are gone; the row is `type`, `workflow`, the stored plan, the result of `real_run`, `audit` when judged or mismatched, `t`, `by` (no `code`, `approved`, `answer_msg`, `dry_run`); `_real_run_answer` says `<id>: ran, <evidence>` or `did not start`, else \"none yet: code runs it once the rest is workable\"; P30's real-run item evidence no longer says approved; `j2_artifacts._deliverable_extras` projects `approved` only from a row written before D452 that has it (page edit E31: such a row says \"approved by you\" or \"not approved\", any other \"ran automatically\" or \"did not start\"; review R1-6). The two rules that existed only for the dry run on copies are gone: `real_run_problems` no longer requires the command to pass each folder as an argument, and `_real_path_leak`, `real_paths_in` and `real_folders` with their callers are deleted. No dry run on copies: J2's `real_run_dry`, `real_runs_dry` and the card's dry-run lines are deleted; `_real_run_once(w)` runs the command once on the folder itself, records every file under its folder (path and sha256; a file it cannot read, such as a broken symlink, as `unreadable`, never an error) before and after it, writes its row even when a later step fails (its items then not judged, review R1-3), and when it exited 0 compares what it created, changed and deleted with its `expect` (P35): a mismatch makes every item it checks `NEEDS_REVISION` (\"not what it said it would do: ...\", also in the row's `audit` key) with no Audit call, else P33's Audit call reads the output and that diff; the row has no `dry_run` key; `_real_run_back(w, detail)` (from P31's `_dry_run_failed`) sends a real run that cannot start back to the build with the failure `[\"real_run_setup\", detail]` and no row (P28's repeat stop applies). A run never ends \"Done:\" while a required real run has not passed (FR-40): `_real_run_open()` lists each planned real run whose checked items, still on the checklist, no real run passed (\"<id>'s real run has not run\", or \"did not pass: <why>\" from `real_run_why`: the mismatch, the evidence or Audit's evidence; in a follow-up the copied row's), and P30's `_goal_done` outcome, `_ship_outcome` and `_chain_blocked` use it (so every chain, deed and run-template ending and the stage gate's \"finish as it is\" name it), and the run's end turns any other \"Done:\" outcome into \"Done with open items: ...\" while it is not empty, straight after the run's loop, before the board tally, the export, the snapshot and the closing system line (the net for every other ending, review R1-2, R2-1), so neither chat, the run summary panel nor `summary.json` says done.; amended in D463 (P48): `_real_run_once` passes the form's runner (`test_runner`) to `real_run`, whose docstring says it runs in the plan's folder",
     "P47": "(D462) the real run and the test rerun take the sandbox command from `llm.sandbox_cmd()`: the bundled srt, or J2_SANDBOX_CMD with a warning",
-    "P48": "(D463, prompt-changing per D249: one sentence in artifacts/real_run.md, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) a real run starts its command in the plan's folder (cwd); the argument at the position of \"{target}\" in the form's runner (passed by _real_run_once) becomes its absolute path in the built folder when it is relative and a file there; sha256, evidence and the receipt keep the planned command; a folder missing at run time is not run. Its j2.py lines are amendments of P41, P42 and P46 (vendor_j2.py lets no edit split an earlier one); `artifacts/real_run.md` says the command runs with \"folder\" as its working directory",
+    "P48": "(D463, amended by D466, prompt-changing per D249: two sentences in artifacts/real_run.md, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) a real run starts its command in the plan's folder (cwd); every argument after the program that is relative and names a file in the built folder (the arguments sha256 records) becomes its absolute path there, wherever it stands, unless the plan's expect names it; a name that is another file in the plan's folder is not run (D466), and every other argument passes as written; sha256, evidence and the receipt keep the planned command; a folder missing at run time is not run. Its j2.py lines are amendments of P41, P42 and P46 (vendor_j2.py lets no edit split an earlier one); `artifacts/real_run.md` says the command runs with \"folder\" as its working directory and to name the Requester's own input files by absolute path (D466)",
     "P49": "(D464; prompt-changing per D249 in one place, which no golden scenario reaches: P33's Audit call after a real run is also shown the main result's copied, redacted text, all of it or its first 16,384 bytes, and its reply gains `summary`, 3 to 5 plain lines that are stored in the record with `by: audit`; code writes the summary when Audit was not called or wrote none; the record's `status` (passed, partial or failed) is always code's and is stored beside the summary, never inside it) every real run that started, passed or failed, leaves a record of its own, written by Sutra's `engine/runout.py`: `run_output/<receipt id>.json` (schema `run-output/1`: command, folder, times, exit, the last lines of stdout and stderr with their line counts, the files created, changed and deleted with sizes and sha256, `files_truncated`, the limits, the main result, a status and a summary) and the whole copy of the main result, redacted when it is text, up to 5 MB (`run_output/<receipt id>/result/<name>`). The main result is the one created file the plan's `expect.created` names; several are listed and none is picked; a failed run has none. `real_run` hands all it printed to the caller's `capture`; `_real_run_once` reads the folder once before and once after (`runout.snapshot`, the same `{path: sha256}` for P35's diff) and the row gains `id`, `run_output`, `result`, `created`, `changed`, `deleted`, `files_truncated` (`output` stays the last 1,500 characters); a file `expect.created` names that was already there and is written again is the result too, and counts as created for P35's `expect` check (`runout.as_planned`), so a repeated run passes; a run that could not start has an empty `result` and no record; the views' `real_runs` rows carry the keys (`j2_artifacts.RUN_OUTPUT_KEYS`). None of the keys D452 removed comes back",
     "P50": "(D465, prompt-changing per D249: one sentence added to `SCRIPT_NET_RULE`, which the tools builder gets only with builder tools on and a form with a test_runner, which no golden scenario has) a script that reaches the internet uses the proxy settings in its environment and never turns proxies off: under the sandbox a real run reaches its hosts only through them. Its j2.py lines add to the rule after P46's lines (vendor_j2.py lets no edit split an earlier one)",
+    "P51": "(D467, SUT-20) the dollar limit is held by code: `J2Run.usd` is a `run_budget.RunBudget` that `llm.ask` asks before EVERY model call (helper calls included), so `usd_used` counts the planner, judge, reviewer, summary and template calls too. `llm.BudgetReached` (a BaseException: no failed-call path takes it) ends the turn: `_budget_stop` writes a `budget_stop` receipt and event and asks, with no model call, `_budget_ask`; `_budget_answer` raises the limit only on an option's number or a stated amount (`stated_usd`) and takes the stopped turn again, or stops. P26's check between turns is gone; its dollar questions are read by code with no model call (`_usd_answer`; the limit's is asked with none too): a pick, a stated amount, a plain no, the ruling card's own OK, anything else asked again; a stopped builder still goes through the outside write check; a real run whose Audit call was refused is judged after a raise; the snapshot gains `usd` and `paused.budget_stop`; a stop's receipt is no check in `j2_artifacts.py`",
 }
 
 

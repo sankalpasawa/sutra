@@ -628,6 +628,7 @@ def groups(d, m=None):
                     rs.append(json.loads(x))
                 except ValueError:
                     pass
+        rs = [r for r in rs if not (isinstance(r, dict) and r.get("type") == "budget_stop")]      # P51 (D467): a stop is no check
         ok = sum(1 for r in rs if isinstance(r, dict) and (r.get("pass") is True or r.get("met") is True))
         rec.append({"id": "receipts", "kind": "receipts", "name": "Check results", "file": "receipts.jsonl", "maker": RECORD_MAKER["receipts.jsonl"],
                     "count": len(rs), "passed": ok, "failed": len(rs) - ok, "nodes": []})
@@ -780,9 +781,10 @@ def _deliverable_extras(d):
             if isinstance(r, dict) and "pass" in r:
                 recs.append(r)
             elif isinstance(r, dict) and r.get("type") == "real_run":      # step 7: a build run for real, or refused
+                runs = [x for x in runs if not x.get("id") or x["id"] != r.get("id")]      # P51 (D467): one run, judged after a raise, has two rows: its last
                 runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "ran", "exit",      # P46 (D452)
                                                    "evidence", "t")} | ({"approved": r["approved"]} if "approved" in r else {})
-                            | {k: r[k] for k in RUN_OUTPUT_KEYS if k in r})      # P49 (D464): only on a row that has them
+                            | {k: r[k] for k in (*RUN_OUTPUT_KEYS, "not_judged") if k in r})      # P49 (D464): only on a row that has them
     last = {}
     for r in recs:      # receipts are in run order: the last one for an atom's check is its final attempt
         last[(r.get("atom"), r.get("check") or r.get("type"))] = r

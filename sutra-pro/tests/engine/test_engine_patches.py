@@ -14,6 +14,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -105,7 +106,7 @@ def make_run(j2, tmp_path):
 def say(run, text, timeout=60.0):
     assert run.user_says(text) is True
     deadline = time.time() + timeout
-    while run.status != "waiting":
+    while run.status != "waiting" or run.lock.locked():      # "waiting" is set before the run's thread lets its lock go: an answer sent between is refused
         assert time.time() < deadline, "the run did not stop"
         time.sleep(0.003)
 
@@ -1253,6 +1254,30 @@ def test_p21_a_host_file_the_cli_names_and_any_other_file_outside_are_still_stop
         tools_call(j2, run, extra={"notes.txt": "x"})                                         # not a host file: outside its folder
 
 
+@pytest.mark.parametrize("wrote, raised", [("notes.txt", "BuilderToolFault"), ("", "BudgetReached")])
+def test_p51_a_builder_stopped_at_the_budget_still_goes_through_the_outside_write_check(j2, make_run, monkeypatch, wrote, raised):
+    """SUT-20 (D467, review R1-3): a change outside its folder wins over the budget's own stop; with none, the stop goes on as it is."""
+    from sutra_app.engine.run_budget import BudgetReached
+    run = make_run()
+    run.post("user", "go")
+    run._apply_output("website")
+    cwd = Path(run.dir) / "out"
+    cwd.mkdir(parents=True)
+    tools = {"tools": ["Write"], "allow": ["Write"], "cwd": str(cwd), "root": str(run.dir), "usd": 1.0, "log_chars": 200,
+             "max_files": 50, "max_bytes": 1_000_000}
+
+    def stopped(*a, **k):
+        (cwd / "build.py").write_text("x")
+        if wrote:
+            (Path(run.dir) / wrote).write_text("x")
+        raise BudgetReached(20.0, 20.0, 0.0, stopped=True)
+    monkeypatch.setattr(j2, "_ask", stopped)
+    with pytest.raises(BaseException) as e:
+        run.call("identity", '{"say": str}', "build it", lambda: "{}", tools=tools)
+    assert type(e.value).__name__ == raised
+    assert [x["detail"] for x in run.events if x["type"] == "outside_write"] == (["identity: changed outside its folder: notes.txt"] if wrote else [])
+
+
 def test_p21_a_host_file_caught_mid_write_is_the_hosts_and_a_builders_temp_file_still_counts(j2, make_run):
     from sutra_app import oslayer
     t = oslayer.temp_path("runs/r/agent_live.json")
@@ -1778,7 +1803,8 @@ def built_run(mod, tmp_path, name="j2-20261104-100011-7f3a"):
     run = usd_run(mod, tmp_path, name)
     run.usd_limit = 10_000.0
     say(run, BREW_LAB)
-    run.paused, run.usd_used, run.usd_limit, run.usd_raises = None, 20.4, 20.0, []
+    run.review_thread.join(10)
+    run.paused, run.usd_used, run.usd_limit, run.usd_raises = None, 15.4, 20.0, []      # dollars left: a state the gate allows (D467)
     return run
 
 
@@ -1849,7 +1875,7 @@ def test_p26_no_cap_unless_set(usd_j2, tmp_path):
     assert run.usd_limit == 5020
 
 
-USD_Q = {"question": "This run has used $20.40 of $20 (API price). Add $10? So far: $20 approved.",
+USD_Q = {"question": "This run has used $15.40 of $20 (API price). Add $10? So far: $20 approved.",
          "options": ["Add $10 and keep going: you get more of the missing parts built. Or type your own amount", "Finish as it is: you get the site"],
          "budget": [10.0, 0]}
 
@@ -1865,7 +1891,7 @@ def test_p26_typed_over_5x_is_asked_back_and_a_click_confirms(usd_j2, tmp_path):
     answer_usd(run, "Add $150 and keep going")
     p = run.paused
     assert p and p["kind"] == "limit" and run.usd_limit == 20 and run.usd_raises == []
-    assert p["questions"][0]["question"].startswith("This run has used $20.40 of $20 (API price). Add $150? So far: $20 approved.")
+    assert p["questions"][0]["question"].startswith("This run has used $15.40 of $20 (API price). Add $150? So far: $20 approved.")
     assert p["questions"][0]["options"][0].startswith("Add $150 and keep going") and p["questions"][0]["budget"][0] == 150
     said = [m["text"] for m in run.chat if m.get("who") == "identity"][-1]
     assert "You typed $150, more than 5 times this run's limit of $20. Pick it to confirm, or choose another option." in said
@@ -1881,7 +1907,10 @@ def test_p26_typed_under_5x_is_applied_and_the_model_add_is_ignored(usd_j2, tmp_
     assert run.usd_limit == 50 and run.usd_raises[0]["from"] == 20 and run.usd_raises[0]["to"] == 50
     assert run._usd_so_far().startswith("So far: $20 + $30 = $50 approved.")
     other = built_run(usd_j2, tmp_path, "j2-20261104-100010-7f3a")
-    answer_usd(other, "add 30")                                             # no dollar amount: the option's own $10
+    answer_usd(other, "add 30")                                             # no dollar amount: asked again, never the model's reading (D467)
+    assert other.usd_limit == 20 and other.paused["handoff"].get("reasked")
+    other.paused = None
+    answer_usd(other, "Option 1")                                           # the option's own $10
     assert other.usd_limit == 30
 
 
@@ -2802,6 +2831,61 @@ def test_p46_a_step_that_fails_after_the_real_run_still_writes_its_row(p31, monk
     assert any("W-1's real run did not pass" in x for x in run._real_run_open())
 
 
+@pytest.mark.parametrize("dollars, status", [(20.0, "not_judged"), (None, "passed")])
+def test_p51_a_real_run_never_reads_passed_while_audit_has_not_read_it(p31, j2ft, monkeypatch, dollars, status):
+    """R3-4: with a dollar limit the record is not judged also while Audit's call runs; with none it is main's own default."""
+    go, _ = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    monkeypatch.setattr(j2ft, "USD_BUDGET", dollars)
+    judge, seen = run._judge_real_run, []
+    monkeypatch.setattr(run, "_judge_real_run", lambda w, res, diff, mine, extra=None: (
+        seen.append(j2ft.j2_runout.load(run.dir, extra["id"])["status"]), judge(w, res, diff, mine, extra))[1])
+    assert run._real_run_next({}) is True
+    assert seen == [status] and j2ft.j2_runout.load(run.dir, p31_receipts(run)[0]["id"])["status"] == "passed"
+
+
+def test_p51_two_runs_with_no_record_id_are_both_shown(j2ft, tmp_path):
+    (tmp_path / "receipts.jsonl").write_text("".join(json.dumps({"type": "real_run", "workflow": w, "ran": True, "exit": 0}) + "\n" for w in ("W-1", "W-2")))
+    assert [r["workflow"] for r in j2ft.j2_artifacts._deliverable_extras(str(tmp_path))["real_runs"]] == ["W-1", "W-2"]
+
+
+def test_p51_a_real_run_whose_audit_call_the_budget_refused_is_judged_after_the_raise_and_never_run_again(p31, j2ft, monkeypatch):
+    """SUT-20 (D467, review R1-6): the command ran, the Audit call was refused: its row says not judged; taken again, the stored result is
+    judged, the command does not run a second time, and the run can end Done."""
+    from sutra_app.engine.run_budget import BudgetReached
+    go, _ = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    ran, orig, judge, refused = [], j2ft.real_run, run._judge_real_run, []
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: ran.append(a) or orig(*a, **k))
+
+    def refuse_once(w, res, diff, mine, extra=None):
+        if not refused:
+            refused.append((diff, extra))
+            raise BudgetReached(20.0, 20.0, 0.3)
+        assert (diff, extra) == refused[0], "judged on what the command did and the record it left, not on the folder as it is now"
+        return judge(w, res, diff, mine, extra)
+    monkeypatch.setattr(run, "_judge_real_run", refuse_once)
+    with pytest.raises(BudgetReached):
+        run._real_run_next({})
+    why = "budget reached, $20 of $20, before Audit could read the result"
+    row = p31_receipts(run)[0]
+    assert row["audit"]["3"] == {"verdict": "NEEDS_REVISION", "evidence": "not judged: " + why} and row["not_judged"] == why and run.outcome is None
+    rec = j2ft.j2_runout.load(run.dir, row["id"])      # R3-4: the record says so, with the reason, while the run waits and after "Stop here"
+    assert rec["status"] == "not_judged" and rec["summary"]["text"] == f"Not judged: {why}." and rec["summary"]["by"] == "code"
+    shown = j2ft.j2_artifacts._deliverable_extras(str(run.dir))["real_runs"]
+    assert [(r["id"], r["not_judged"]) for r in shown] == [(row["id"], why)]
+    monkeypatch.setattr(run, "_env_stops_real_run", lambda *a: pytest.fail("its packages were checked again: it already ran"))      # R3-8
+    assert run._real_run_next({}) is True
+    assert j2ft.j2_runout.load(run.dir, row["id"])["status"] == "passed" and "not_judged" not in p31_receipts(run)[-1]
+    shown = j2ft.j2_artifacts._deliverable_extras(str(run.dir))["real_runs"]
+    assert len(p31_receipts(run)) == 2 and [r["id"] for r in shown] == [row["id"]] and "not_judged" not in shown[0]      # R3-3: one run, shown once
+    assert len(ran) == 1 and p31_receipts(run)[-1]["audit"]["3"]["verdict"] == "PASS" and run.real_run_unjudged == {}
+    assert run._real_run_open() == [] and str(run.outcome).startswith("Done:"), run.outcome
+    assert run._real_run_next({}) is False and len(ran) == 1
+
+
 P46_NO_MODULE = "import sys, os\nimport made_up_module_d452\n"      # imports a module that is not installed: FR-9 sends it back
 
 
@@ -3696,6 +3780,8 @@ def test_p35_the_proposal_rules_ask_for_expect(j2ft, tmp_path, monkeypatch):
     # P41 (D446) appends its environment rule right after this one and P46 (D452) its internet rule after that
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE) and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE
     assert "file paths or globs" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
+    assert j2ft.REAL_RUN_EXPECT_RULE.count("An output the command names: by exact path, never by glob; a glob only for names not "
+                                           "known beforehand.") == 1      # D466 (review R1-2, R2-1)
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
     run._apply_output(FT)
     assert j2ft.REAL_RUN_EXPECT_RULE not in run.ATOM_RULES
@@ -4325,7 +4411,7 @@ def test_p47_launch_sites_use_llm_sandbox_cmd(j2env, env_run, monkeypatch, tmp_p
     assert 'agent_setting("J2_SANDBOX_CMD")' not in Path(j2env.__file__).read_text(encoding="utf-8")
 
 
-# ---- P48 (D463): a real run works in its plan's folder ------------------------------------------------------------------
+# ---- P48 (D463, D466): a real run works in its plan's folder ------------------------------------------------------------------
 P48_W = "open('out.txt', 'w').write('1')\n"
 
 
@@ -4372,13 +4458,152 @@ def test_p48_the_receipt_keeps_the_planned_command(j2ft, p48):
     assert rr == kept
 
 
-def test_p48_only_the_target_is_resolved(j2ft, p48):
+def test_p48_a_name_with_identical_contents_in_both_folders_runs(j2ft, p48):
+    """D466: the same file in both folders is no conflict; a name only in the plan folder is its own."""
     out, plan = p48
-    (out / "data.txt").write_text("build")
-    (plan / "data.txt").write_text("plan")
-    (out / "w.py").write_text("import sys\nprint(open(sys.argv[1]).read())\n")
-    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "data.txt"], "folder": str(plan)}, 30)
-    assert res["exit"] == 0 and res["output"].strip().endswith("plan"), res
+    for d in (out, plan):
+        (d / "data.txt").write_text("same")
+    (plan / "mine.txt").write_text("own")
+    (out / "w.py").write_text("import sys\nprint(*(open(x).read() for x in sys.argv[1:]))\n")
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "data.txt", "mine.txt"], "folder": str(plan)}, 30)
+    assert res["exit"] == 0 and res["output"].strip() == "same own", res
+    assert set(res["sha256"]) == {"w.py", "data.txt"}
+
+
+@pytest.mark.parametrize("args, name", (
+    (["w.py", "data.txt"], "data.txt"),
+    (["w.py", "./data.txt"], "./data.txt"),
+    (["-B", "agent.py"], "agent.py"),      # a stale copy of the script in the plan folder
+    (["w.py", "orders.csv", "digest.md"], "orders.csv"),      # the builder's sample beside the Requester's data
+), ids=("data", "dot-slash", "stale agent.py", "sample orders.csv"))
+def test_p48_a_name_with_different_contents_in_both_folders_is_not_run(j2ft, p31, monkeypatch, args, name):
+    """D466 (review R1-3): code does not guess which file is meant: nothing runs, and the receipt row says why."""
+    go, real = p31
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    run = go(P31_OK)
+    out, real = Path(run._out_dir()), Path(real)
+    (out / "w.py").write_text(P48_W)
+    (out / name).write_text("built")
+    (real / name).write_text("the Requester's")
+    w = run.workflows[0]
+    command = ["python3", *args]
+    w["real_run"] = {"command": command, "folder": str(real), "reads": [], "why": "x", "checks": []}
+    started = []
+    monkeypatch.setattr(j2ft.subprocess, "run", lambda argv, **k: started.append(argv))
+    run._real_run_once(w)
+    assert started == []
+    row = p31_receipts(run)[-1]
+    assert row["ran"] is False and row["exit"] is None and row["command"] == command, row
+    assert row["evidence"] == (f"not run: {name} exists in both the build folder and the plan folder with different contents; "
+                               "the plan must name which one"), row
+    assert name in row["sha256"] and run.real_runs_done[w["id"]] is False
+    assert (out / name).read_text() == "built" and (real / name).read_text() == "the Requester's"
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="chmod 000 keeps out a non-root posix user only")
+def test_p48_a_same_named_file_it_cannot_read_is_not_run(j2ft, p48):
+    """D466: whether the two are the same cannot be known, so nothing runs; never an error."""
+    out, plan = p48
+    (plan / "w.py").write_text(P48_W)
+    (plan / "w.py").chmod(0)
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py"], "folder": str(plan)}, 30)
+    assert res["ran"] is False and res["exit"] is None, res
+    assert res["evidence"] == f"not run: Permission denied for {os.path.join(os.path.realpath(plan), 'w.py')}", res
+    assert not (plan / "out.txt").exists()
+
+
+def test_p48_an_option_before_the_script_still_runs_it(j2ft, p48):
+    """D466 (run j2-20261127-164638-ecbf): `python3 -B agent.py` really runs, in the plan's folder."""
+    out, plan = p48
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "-B", "w.py"], "folder": str(plan)}, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "out.txt").exists() and not (out / "out.txt").exists()
+
+
+@pytest.mark.parametrize("kind", ("created", "changed"))
+@pytest.mark.parametrize("name", ("digest.md", "./digest.md"))
+def test_p48_an_expected_output_is_the_plan_folders_even_when_the_build_left_one(j2ft, p48, kind, name):
+    """D466: an argument the plan's expect creates or changes stays relative; the build's own digest.md is not touched."""
+    out, plan = p48
+    (out / "digest.md").write_text("from the builder's test")
+    (out / "conf.json").write_text("conf")
+    if kind == "changed":
+        (plan / "digest.md").write_text("old")
+    (out / "w.py").write_text("import sys\nopen(sys.argv[2], 'w').write(open(sys.argv[3]).read())\n")
+    rr = {"command": [sys.executable, "-B", "w.py", "--out", name, "conf.json"], "folder": str(plan),
+          "expect": {"created": [], "changed": [], "deleted": [], kind: ["digest.md"]}}
+    res = j2ft.real_run(str(out), rr, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "digest.md").read_text() == "conf"
+    assert (out / "digest.md").read_text() == "from the builder's test"
+    assert set(res["sha256"]) == {"w.py", name, "conf.json"}, "sha256 is as before"
+
+
+def test_p48_a_file_the_plan_deletes_is_the_plan_folders(j2ft, p48):
+    """D466 (review R1-1): expect.deleted is an output too, and no conflict: expect says which one is meant."""
+    out, plan = p48
+    (out / "old.txt").write_text("built")
+    (plan / "old.txt").write_text("the Requester's")
+    (out / "w.py").write_text("import os, sys\nos.remove(sys.argv[1])\n")
+    rr = {"command": [sys.executable, "w.py", "old.txt"], "folder": str(plan),
+          "expect": {"created": [], "changed": [], "deleted": ["old.txt"]}}
+    res = j2ft.real_run(str(out), rr, 30)
+    assert res["exit"] == 0, res
+    assert not (plan / "old.txt").exists() and (out / "old.txt").read_text() == "built"
+
+
+@pytest.mark.parametrize("entry", ("sub//digest.md", "sub/./digest.md"))
+def test_p48_an_expect_entry_is_normalised_too(j2ft, p48, entry):
+    """D466 (review R1-7): both spellings are entries real_run_expect_problems accepts; each names sub/digest.md."""
+    out, plan = p48
+    expect = {"created": [entry], "changed": [], "deleted": []}
+    assert j2ft.real_run_expect_problems({"expect": expect}) == []
+    for d in (out, plan):
+        (d / "sub").mkdir()
+    (out / "sub" / "digest.md").write_text("from the builder's test")
+    (out / "w.py").write_text("import sys\nopen(sys.argv[1], 'w').write('real')\n")
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "sub/digest.md"], "folder": str(plan), "expect": expect}, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "sub" / "digest.md").read_text() == "real"
+    assert (out / "sub" / "digest.md").read_text() == "from the builder's test"
+
+
+# D466: {name} is a built file's name, resolved; everything else passes as written ({PLAN} is the plan's folder)
+P48_COMMANDS = {
+    "script": ["python3", "{agent.py}"],
+    "one option": ["python3", "-B", "{agent.py}"],
+    "options and an output name": ["python3", "-u", "-B", "{agent.py}", "--out", "digest.md"],
+    "node": ["node", "{script.js}"],
+    "two built files": ["python3", "-B", "{agent.py}", "--config", "{conf/settings.json}"],
+    "a directory": ["python3", "-B", "{agent.py}", "conf"],
+    "an absolute path": ["python3", "-B", "{agent.py}", "{PLAN}/agent.py"],
+}
+
+
+@pytest.mark.parametrize("planned", P48_COMMANDS.values(), ids=P48_COMMANDS.keys())
+def test_p48_built_files_are_resolved_wherever_they_stand(j2ft, p31, monkeypatch, planned):
+    """D466: every built file in the command is made absolute, whatever the form's runner; the receipt keeps the plan's."""
+    go, real = p31
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    run = go(P31_OK)
+    out = Path(os.path.realpath(run._out_dir()))
+    (out / "conf").mkdir()
+    for name in ("agent.py", "script.js", "conf/settings.json"):
+        (out / name).write_text("")
+    built = lambda x: x.startswith("{") and x.endswith("}")
+    planned = [x.replace("{PLAN}", str(real)) for x in planned]
+    command = [x.strip("{}") for x in planned]
+    w = run.workflows[0]
+    w["real_run"] = {"command": command, "folder": str(real), "reads": [], "why": "x", "checks": []}
+    seen, done = [], subprocess.CompletedProcess([], 0, "ok", "")
+    monkeypatch.setattr(j2ft.subprocess, "run", lambda argv, **k: seen.append((argv, k["cwd"])) or done)
+    for runner in (["python3", "{target}"], ["python3", "-B", "{target}"], []):
+        monkeypatch.setitem(run.out, "test_runner", runner)
+        run._real_run_once(w)
+        assert seen.pop() == ([str(out / x[1:-1]) if built(x) else x for x in planned], os.path.realpath(real)), runner
+        row = p31_receipts(run)[-1]
+        assert row["command"] == command and row["evidence"].startswith(shlex.join(command) + " exited 0"), row
+        assert set(row["sha256"]) == {x[1:-1] for x in planned if built(x)}
 
 
 def test_p48_a_dash_c_command_runs_in_the_folder_unchanged(j2ft, p48):
@@ -4387,13 +4612,6 @@ def test_p48_a_dash_c_command_runs_in_the_folder_unchanged(j2ft, p48):
                                    "folder": str(plan)}, 30)
     assert res["exit"] == 0, res
     assert (plan / "o").read_text() == os.path.realpath(plan)
-
-
-def test_p48_a_runner_without_target_resolves_nothing(j2ft, p48):
-    out, plan = p48
-    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py"], "folder": str(plan)}, 30, runner=[sys.executable])
-    assert res["exit"] != 0 and "w.py" in res["output"], res
-    assert not (plan / "out.txt").exists() and not (out / "out.txt").exists()
 
 
 @p42_posix
@@ -4431,23 +4649,10 @@ def test_p48_a_folder_it_cannot_enter_is_not_run(j2ft, p48):
     assert not (plan / "out.txt").exists() and not (out / "out.txt").exists()
 
 
-def test_p48_the_run_passes_the_forms_runner(p31, monkeypatch, j2ft):
-    go, _real = p31
-    seen, orig = [], j2ft.real_run
-
-    def wrapper(*args, **kwargs):
-        seen.append((args, kwargs))
-        return orig(*args, **kwargs)
-    monkeypatch.setattr(j2ft, "real_run", wrapper)
-    run = go(P31_OK)
-    run._real_run_next({})
-    args, kwargs = seen[-1]
-    assert (args[3] if len(args) > 3 else kwargs["runner"]) == run.out["test_runner"]
-
-
 def test_p48_the_planner_is_told_the_working_directory(j2ft):
     text = (Path(j2ft.__file__).parent / "artifacts" / "real_run.md").read_text(encoding="utf-8")
     assert text.count('The command runs with "folder" as its working directory.') == 1
+    assert text.count("Name the Requester's own input files by absolute path.") == 1      # D466 (review R2-2)
 
 
 @p42_posix
