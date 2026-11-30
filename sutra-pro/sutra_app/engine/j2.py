@@ -11052,8 +11052,11 @@ class J2Run:
         try:
             if self._settle_holds(held, waits, problems):
                 return
-        except llm.BudgetReached:      # P51 stops this turn and takes it again after a raise: a question never shown was not asked
-            self.hold_log = kept
+        except BaseException:      # a budget stop (P51 takes the turn again) or a failed call: a question never shown was not asked;
+            # an edit that was made stays made, and counted, and what was parked is in the file too
+            made = {k: v for k, v in self.hold_log.items() if v["edits"] > kept.get(k, {}).get("edits", 0)}
+            self.hold_log = {**kept, **made}
+            self.save("workflows.json", self.workflows)
             raise
         self.hold_bounces += 1
         if self.hold_bounces > 1:

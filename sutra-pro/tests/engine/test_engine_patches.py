@@ -5747,6 +5747,131 @@ def test_p52_a_budget_stop_while_holds_are_settled_forgets_what_was_never_shown(
     assert run.workflows[0]["failure"][0] == "parked" and run.paused["handoff"]["wid"] == "W-2"      # asked about one after the other
 
 
+STOPS = {"budget": lambda m: m.llm.BudgetReached(19.9, 20.0, need=0.5), "timeout": lambda m: m.llm.CallTimeout("made-up timeout"),
+         "model error": lambda m: RuntimeError("made-up model error")}
+
+
+def hold_all(run, monkeypatch, decide):
+    """Every waiting workflow is held, in other words each time; decide(wid) is Identity's reply, or raises. `at` holds what the test may
+    change: the field named for a workflow, and the order Coordination holds them in. The workflows Identity was asked about are in `asked`."""
+    at, asked, coord = {"field": {}, "order": lambda x: x}, [], holder(run, edit=False, when=lambda w: True)
+
+    def coordination(fmt, task):
+        r = coord(fmt, task)
+        for x in r.get("problems") or []:
+            x["field"] = at["field"].get(x["id"], x["field"])
+        return {**r, **({"holds": at["order"](r["holds"])} if "holds" in r else {})}
+
+    def ident(i, *a, **kw):
+        asked.append(i)
+        return decide(i)
+    monkeypatch.setattr(run, "_decide_edit", ident)
+    Agents(run, monkeypatch, coordination=coordination)
+    return at, asked
+
+
+def schedule(run):
+    run._handoff("coordination", kind="schedule")
+    run._turn_coordination({"kind": "schedule"})
+
+
+def on_disk(run):
+    return {w["id"]: w["status"] for w in json.loads((Path(run.dir) / "workflows.json").read_text(encoding="utf-8"))}
+
+
+@pytest.mark.parametrize("stop", STOPS)
+def test_p52_a_stop_keeps_an_edit_that_was_made_and_its_count(j2ft, inbox_run, monkeypatch, stop):
+    """R7-1: however often the turn stops on the second part, the first part's edit is made once; held again for the same, it is asked about."""
+    run, stops = inbox_run, itertools.count(1)
+
+    def decide(i):
+        if i == "W-1":
+            return [{"field": "atoms.0.goal", "value": f"send the digest, edit {asked.count(i)}"}], "one name", None
+        if next(stops) <= 3:
+            raise STOPS[stop](j2ft)
+        return [], "", None
+    _, asked = hold_all(run, monkeypatch, decide)
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2])])
+    schedule(run)
+    for _ in range(3):
+        with pytest.raises(type(STOPS[stop](j2ft))):
+            schedule(run)
+        assert not run.paused and run.hold_log["W-1"]["edits"] == 1 and not run.hold_log["W-1"]["asked"]
+        assert run.workflows[0]["atoms"][0]["goal"] == "send the digest, edit 1" and "edit 1" in (Path(run.dir) / "workflows.json").read_text(encoding="utf-8")
+    schedule(run)                                           # taken again: W-1 is held for the very same once more
+    assert asked == ["W-1"] + ["W-2"] * 4 and [e["type"] for e in run.events].count("field_edit") == 1
+    assert run.paused["handoff"]["wid"] == "W-1" and [w["status"] for w in run.workflows] == ["held", "held"]
+
+
+@pytest.mark.parametrize("stop", STOPS)
+def test_p52_a_stop_after_a_question_was_due_leaves_it_unasked_and_shows_it_next(j2ft, inbox_run, monkeypatch, stop):
+    """R7-2: a failed call forgets what was never shown, as a budget stop does: the part is asked about, never parked unasked."""
+    run, stops = inbox_run, itertools.count(1)
+
+    def decide(i):
+        if i == "W-2" and next(stops) == 1:
+            raise STOPS[stop](j2ft)
+        return [], "", None
+    _, asked = hold_all(run, monkeypatch, decide)
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2])])
+    schedule(run)
+    with pytest.raises(type(STOPS[stop](j2ft))):
+        schedule(run)
+    assert not run.paused and not any(m.get("to_user") for m in run.chat)
+    schedule(run)
+    assert run.paused["handoff"]["wid"] == "W-1" and not left(run) and asked == ["W-1", "W-2"] * 2
+
+
+@pytest.mark.parametrize("stop", STOPS)
+def test_p52_a_part_parked_before_a_stop_is_parked_in_the_file_and_told_once(j2ft, inbox_run, monkeypatch, stop):
+    """R7-3: what the Requester was told is in workflows.json when the run ends at the stop."""
+    run, late = inbox_run, []
+
+    def decide(i):
+        if late and i == "W-2":
+            raise STOPS[stop](j2ft)
+        return [], "", None
+    at, asked = hold_all(run, monkeypatch, decide)
+    run._agree([digest_row(), digest_row(id="b", name="b", covers=[2])])
+    schedule(run)
+    schedule(run)
+    assert run.paused["handoff"]["wid"] == "W-1"
+    answered(run, "Keep it.")
+    late.append(1)
+    at["field"]["W-2"] = "atoms.0.goal"                     # another field of W-2, so Identity is asked about it again
+    with pytest.raises(type(STOPS[stop](j2ft))):
+        schedule(run)                                       # W-1 is held after its question: parked; then the stop
+    assert left(run) == ["digest_send_record"] and on_disk(run) == {"W-1": "failed", "W-2": "held"}
+    late.clear()
+    schedule(run)
+    assert run.paused["handoff"]["wid"] == "W-2" and left(run) == ["digest_send_record"]
+    assert sum("digest send record is not built" in m["text"] for m in run.chat if m.get("to_user")) == 1
+
+
+def test_p52_a_first_hold_in_turns_that_were_stopped_is_still_a_first_hold(j2ft, inbox_run, monkeypatch):
+    """The interrupted turns count no hold, field or state of a part: W-2, held for the first time, is not a repeat after any number."""
+    run, stops = inbox_run, itertools.count(1)
+
+    def decide(i):
+        if i == "W-1" and next(stops) <= j2ft.HOLD_MAX + 1:
+            raise j2ft.llm.BudgetReached(19.9, 20.0, need=0.5)
+        return [{"field": "completion_check", "value": f"{NEW_CHECK}, decided"}], "one name", None
+    at, asked = hold_all(run, monkeypatch, decide)
+    run._agree([digest_row()])
+    schedule(run)
+    run._agree([digest_row(id="b", name="b", covers=[2])])
+    at["order"] = lambda holds: sorted(holds, key=lambda x: x["id"], reverse=True)      # W-2 is logged before the stop on W-1
+    for _ in range(j2ft.HOLD_MAX + 1):
+        with pytest.raises(j2ft.llm.BudgetReached):
+            schedule(run)
+        assert list(run.hold_log) == ["W-1"] and run.hold_log["W-1"]["n"] == 1
+    at["field"]["W-2"] = "atoms.0.goal"                     # no field or check in common with the stopped turns
+    run.workflows[1]["purpose"] = "other words"
+    schedule(run)
+    assert "W-2" not in asked and run.hold_log["W-2"]["n"] == 1 and run.workflows[0]["completion_check"].endswith("decided")
+
+
+
 def test_p52_a_first_hold_on_another_field_after_an_edit_goes_back_to_adaptation(inbox_run, monkeypatch):
     """R1-5: an edit of one problem says nothing about the next one, and no hold is lifted."""
     run = inbox_run
