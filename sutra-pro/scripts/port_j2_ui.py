@@ -15,13 +15,13 @@ file would be ported) into a new, empty folder:
 `--j2` is always such an extraction. `--commit` names the commit it was taken from: a `git archive` folder is not a repository, so
 the script cannot ask git; without the flag it asks git about the folder and says "unknown" when that fails.
 
-The page is J2's `j2_ui.html` with 65 edits (E1 to E13, E19 to E27, E30, E31, E32, E34; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a and E34b count). Every edit is `Edit(id, old, new, count)`:
+The page is J2's `j2_ui.html` with 74 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b and E35a to E35i count). Every edit is `Edit(id, old, new, count)`:
 `old` is a literal or a compiled regex and `count` is the number of places it must match in J2's file. Every count is checked against
 J2's own text first, so no edit anchors on another edit's output. A count that is not met means J2 changed under the port: the port
 stops, names every edit that no longer matches and writes nothing. Re-port; never hand-edit the copy.
 
 What it writes, under `sutra_app/ui/` of the repository the script lives in (or `--root`):
-    pages/j2_ui.html            the page after the 65 edits
+    pages/j2_ui.html            the page after the 74 edits
     pages/j2_ui_render.js       J2's render harness, three small changes (sutra_ctx.js runs first; d3 and its tag test move)
     pages/j2_graph_layout.js    J2's layout harness, one change (sutra_ctx.js runs first)
     static/css/j2.css           the page's `<style>` block, byte for byte (the leading newline included)
@@ -304,9 +304,9 @@ PAGE_EDITS: tuple[Edit, ...] = (
     Edit("E27a", '  else h += `<div class="own"><input aria-label="Your answer"', '  else h += sRaise(s, kind, live) + `<div class="own"><input aria-label="Your answer"', 1),
     Edit("E27b", "function sCardClick(e){",
          _lines("function sRaise(s, kind, live){      // E27 (D423): the raise input, only on a live dollar question whose continue option adds dollars",
-                '  const q = live && (kind === "limit" || kind === "ruling_budget") && s.paused && (s.paused.questions || [])[0], dollars = q && (q.options || []).some(o => /^Add \\$/.test(o));',
+                '  const q = live && (kind === "limit" || kind === "ruling_budget") && s.paused && (s.paused.questions || [])[0], dollars = q && (q.options || []).some(o => /^(Add|Raise budget by) \$/.test(o));',
                 "  const add = dollars ? Math.max(0, ...(q.budget || []).map(Number).filter(Number.isFinite)) : 0;",
-                '  return add > 0 && window.BudgetChip ? BudgetChip.raiseHtml(add) : ""; }',
+                '  return add > 0 && window.BudgetChip ? BudgetChip.raiseHtml(add, "data-raise", !!s.paused.budget_stop) : ""; }',
                 "function sCardClick(e){"), 1),
     Edit("E27c", '  const inp = c.querySelector(".own input");\n',
          _lines('  if (b.dataset.raise !== undefined){ const i = c.querySelector(".bchipraisein"), n = window.BudgetChip ? BudgetChip.parse(i && i.value) : null;      // E27',
@@ -364,6 +364,18 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # email address ("ana.lee@example.ai") keeps its domain in the question cards (PLAIN) and on the Map (mapClean)
     Edit("E34a", r'[/@[\w-]+[,:]?/g, ""]', r'[/(?<![\w.])@[\w-]+[,:]?/g, ""]', 1),
     Edit("E34b", r'.replace(/@[\w-]+[,:]?\s*/g, "")', r'.replace(/(?<![\w.])@[\w-]+[,:]?\s*/g, "")', 1),
+    # E35 (D467, SUT-20): what the run has spent against its dollar limit, in the live view: beside the parts built, and in the detailed
+    # view's line. "budget reached" keeps its word in the plain texts: it is the reason the run stopped.
+    Edit("E35a", "const STAGES = [", 'const usdWords = s => s.usd && s.usd.limit > 0 && window.BudgetChip ? `${BudgetChip.fmt(s.usd.used)} of ${BudgetChip.fmt(s.usd.limit)} spent` : "";      // E35 (D467)\nconst STAGES = [', 1),
+    Edit("E35b", 'pk = ph + "|" + p.n + "|" + p.m + "|" + pct;', 'usd = usdWords(s), pk = ph + "|" + p.n + "|" + p.m + "|" + pct + "|" + usd;', 1),
+    Edit("E35c", '<small>${p.m ? `${p.n} of ${p.m} parts built` : ""}</small>', '<small>${[p.m ? `${p.n} of ${p.m} parts built` : "", usd].filter(Boolean).join(" · ")}</small>', 1),
+    Edit("E35d", '(prioModel(s).total != null ? ` · budget ${prioModel(s).total} credits` : "")', '(usdWords(s) ? ` · ${usdWords(s)} (API price)` : prioModel(s).total != null ? ` · budget ${prioModel(s).total} credits` : "")', 1),
+    Edit("E35e", r'[/\bbudgets?\b/gi, "effort"]', r'[/(?<!Raise )\bbudgets?\b(?! reached)/gi, "effort"]', 1),
+    # while the run waits at its budget it is not over: the question card says "Raise budget" and "Stop here", and nothing offers "Start over"
+    Edit("E35f", 'const failed = s => !!s.error || /^(Crashed|Stopped)/.test(s.outcome || "");', 'const failed = s => !!s.error || (!s.paused && /^(Crashed|Stopped)/.test(s.outcome || ""));      // E35 (D467)', 1),
+    Edit("E35g", '"Or say it in your own words…"', '(live && s.paused && s.paused.usd ? "Or type an amount, like $5…" : "Or say it in your own words…")', 1),      # a dollar question: code reads the answer
+    Edit("E35h", "artMark(r.ran ? r.exit === 0 : null)", "artMark(r.ran && !r.not_judged ? r.exit === 0 : null)", 1),      # a real run Audit has not judged shows no tick, and says why
+    Edit("E35i", '<span class="aev">${esc(r.evidence || "")}</span></span></li>`)}</div>` : "")\n    + artFiles(x); }', '<span class="aev">${esc(r.evidence || "")}${r.not_judged ? esc(` Not judged: ${r.not_judged}.`) : ""}</span></span></li>`)}</div>` : "")\n    + artFiles(x); }', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").

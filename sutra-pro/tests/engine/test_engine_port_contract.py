@@ -124,7 +124,7 @@ def test_completion_request_defaults_match_j2_ask():
 
 def test_completion_request_field_list_and_closed():
     assert list(CompletionRequest.model_fields) == ["system", "user", "max_tokens", "effort", "json_mode", "images",
-                                                    "json_schema", "timeout_s", "tag", "allowance", "scripted", "run_tools"]      # run_tools: D245
+                                                    "json_schema", "timeout_s", "tag", "allowance", "scripted", "run_tools", "budget"]      # run_tools: D245; budget: D467
     with pytest.raises(ValidationError):
         CompletionRequest(system="s", user="u", model="sonnet")
     for name in ("system", "user"):
@@ -144,6 +144,13 @@ def test_completion_request_scripted_is_called_by_the_stub_only_and_never_dumped
     req = CompletionRequest(system="s", user="u", scripted=lambda: "x")
     assert req.scripted() == "x"
     assert "scripted" not in req.model_dump()
+
+
+def test_completion_request_budget_is_the_runs_gate_and_never_dumped():
+    """D467: the same object reaches the port (the run's own CallGate, never a copy), and it is in no dump; None without a dollar limit."""
+    gate = object()
+    req = CompletionRequest(system="s", user="u", budget=gate)
+    assert req.budget is gate and "budget" not in req.model_dump() and CompletionRequest(system="s", user="u").budget is None
 
 
 @pytest.mark.parametrize("bad", [{"effort": "medium"}, {"max_tokens": 0}, {"timeout_s": 0}, {"timeout_s": -1}, {"images": "a.png"}])

@@ -122,6 +122,7 @@ class RouteContext(M):
     allowance: Allowance = Field(default_factory=Allowance)
     avoid: list[Provider] = []
     pick: Optional[Pick] = None
+    budget: Any = Field(None, exclude=True)      # the run's `run_budget.CallGate` (D467): every process of the request passes it; None: no dollar limit
 
 
 with warnings.catch_warnings():

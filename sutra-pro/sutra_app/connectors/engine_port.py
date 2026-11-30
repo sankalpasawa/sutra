@@ -152,6 +152,7 @@ class RouterPort:
     def __init__(self, router: Router, *, mock: bool = False, tag: Optional[CallTag] = None, tools: tuple[str, ...] = ()) -> None:
         self.router = router
         self.mock = mock
+        self.gates_budget = not mock                     # every process passes the request's `budget` (D467): the router's before_call and after_call
         self._tag = tag or CallTag()
         self._tools = tuple(tools)                       # a node's granted app tools: on its agent-turn calls only (MAN-8, D298)
 

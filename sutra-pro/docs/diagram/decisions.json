@@ -2225,6 +2225,26 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D464",
+  "label": "a real run's record and the whole copy of its result (P49)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D465",
+  "label": "scripts use the proxy (P50)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D466",
+  "label": "real run finds every built file it names (P48)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D467",
+  "label": "the dollar budget is a hard limit (P51)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D468",
   "label": "a repeated hold or rejection is settled, never resent (P52)",
   "anchor": "band:DEPARTMENT RUNTIME"

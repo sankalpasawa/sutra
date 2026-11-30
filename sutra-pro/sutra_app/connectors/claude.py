@@ -293,6 +293,15 @@ class ClaudeParser(LineParser):
         return cls(message, provider="claude", detail=detail, resets_at=resets_at)
 
     def finish(self, exit: ExitInfo) -> TurnResult:
+        try:
+            return self._finish(exit)
+        except ConnectorError as e:          # SUT-20 (D467): a failed one-shot call still says what it cost. A session's total is cumulative: its next turn counts it
+            total = (self.result or {}).get("total_cost_usd")
+            if self.plan.session is None and isinstance(total, (int, float)) and not isinstance(total, bool) and total >= 0:
+                e.usd = float(total)
+            raise
+
+    def _finish(self, exit: ExitInfo) -> TurnResult:
         if exit.reason in ("total_timeout", "idle_timeout"):                      # C22
             which = "idle" if exit.reason == "idle_timeout" else "total"
             seconds = self.plan.idle_timeout_s if which == "idle" else self.plan.timeout_s

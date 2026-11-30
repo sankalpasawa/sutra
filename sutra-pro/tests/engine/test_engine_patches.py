@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -106,7 +107,7 @@ def make_run(j2, tmp_path):
 def say(run, text, timeout=60.0):
     assert run.user_says(text) is True
     deadline = time.time() + timeout
-    while run.status != "waiting":
+    while run.status != "waiting" or run.lock.locked():      # "waiting" is set before the run's thread lets its lock go: an answer sent between is refused
         assert time.time() < deadline, "the run did not stop"
         time.sleep(0.003)
 
@@ -1254,6 +1255,30 @@ def test_p21_a_host_file_the_cli_names_and_any_other_file_outside_are_still_stop
         tools_call(j2, run, extra={"notes.txt": "x"})                                         # not a host file: outside its folder
 
 
+@pytest.mark.parametrize("wrote, raised", [("notes.txt", "BuilderToolFault"), ("", "BudgetReached")])
+def test_p51_a_builder_stopped_at_the_budget_still_goes_through_the_outside_write_check(j2, make_run, monkeypatch, wrote, raised):
+    """SUT-20 (D467, review R1-3): a change outside its folder wins over the budget's own stop; with none, the stop goes on as it is."""
+    from sutra_app.engine.run_budget import BudgetReached
+    run = make_run()
+    run.post("user", "go")
+    run._apply_output("website")
+    cwd = Path(run.dir) / "out"
+    cwd.mkdir(parents=True)
+    tools = {"tools": ["Write"], "allow": ["Write"], "cwd": str(cwd), "root": str(run.dir), "usd": 1.0, "log_chars": 200,
+             "max_files": 50, "max_bytes": 1_000_000}
+
+    def stopped(*a, **k):
+        (cwd / "build.py").write_text("x")
+        if wrote:
+            (Path(run.dir) / wrote).write_text("x")
+        raise BudgetReached(20.0, 20.0, 0.0, stopped=True)
+    monkeypatch.setattr(j2, "_ask", stopped)
+    with pytest.raises(BaseException) as e:
+        run.call("identity", '{"say": str}', "build it", lambda: "{}", tools=tools)
+    assert type(e.value).__name__ == raised
+    assert [x["detail"] for x in run.events if x["type"] == "outside_write"] == (["identity: changed outside its folder: notes.txt"] if wrote else [])
+
+
 def test_p21_a_host_file_caught_mid_write_is_the_hosts_and_a_builders_temp_file_still_counts(j2, make_run):
     from sutra_app import oslayer
     t = oslayer.temp_path("runs/r/agent_live.json")
@@ -1779,7 +1804,8 @@ def built_run(mod, tmp_path, name="j2-20261104-100011-7f3a"):
     run = usd_run(mod, tmp_path, name)
     run.usd_limit = 10_000.0
     say(run, BREW_LAB)
-    run.paused, run.usd_used, run.usd_limit, run.usd_raises = None, 20.4, 20.0, []
+    run.review_thread.join(10)
+    run.paused, run.usd_used, run.usd_limit, run.usd_raises = None, 15.4, 20.0, []      # dollars left: a state the gate allows (D467)
     return run
 
 
@@ -1850,7 +1876,7 @@ def test_p26_no_cap_unless_set(usd_j2, tmp_path):
     assert run.usd_limit == 5020
 
 
-USD_Q = {"question": "This run has used $20.40 of $20 (API price). Add $10? So far: $20 approved.",
+USD_Q = {"question": "This run has used $15.40 of $20 (API price). Add $10? So far: $20 approved.",
          "options": ["Add $10 and keep going: you get more of the missing parts built. Or type your own amount", "Finish as it is: you get the site"],
          "budget": [10.0, 0]}
 
@@ -1866,7 +1892,7 @@ def test_p26_typed_over_5x_is_asked_back_and_a_click_confirms(usd_j2, tmp_path):
     answer_usd(run, "Add $150 and keep going")
     p = run.paused
     assert p and p["kind"] == "limit" and run.usd_limit == 20 and run.usd_raises == []
-    assert p["questions"][0]["question"].startswith("This run has used $20.40 of $20 (API price). Add $150? So far: $20 approved.")
+    assert p["questions"][0]["question"].startswith("This run has used $15.40 of $20 (API price). Add $150? So far: $20 approved.")
     assert p["questions"][0]["options"][0].startswith("Add $150 and keep going") and p["questions"][0]["budget"][0] == 150
     said = [m["text"] for m in run.chat if m.get("who") == "identity"][-1]
     assert "You typed $150, more than 5 times this run's limit of $20. Pick it to confirm, or choose another option." in said
@@ -1882,7 +1908,10 @@ def test_p26_typed_under_5x_is_applied_and_the_model_add_is_ignored(usd_j2, tmp_
     assert run.usd_limit == 50 and run.usd_raises[0]["from"] == 20 and run.usd_raises[0]["to"] == 50
     assert run._usd_so_far().startswith("So far: $20 + $30 = $50 approved.")
     other = built_run(usd_j2, tmp_path, "j2-20261104-100010-7f3a")
-    answer_usd(other, "add 30")                                             # no dollar amount: the option's own $10
+    answer_usd(other, "add 30")                                             # no dollar amount: asked again, never the model's reading (D467)
+    assert other.usd_limit == 20 and other.paused["handoff"].get("reasked")
+    other.paused = None
+    answer_usd(other, "Option 1")                                           # the option's own $10
     assert other.usd_limit == 30
 
 
@@ -2665,7 +2694,8 @@ def p31_receipts(run):
 
 
 FR27_KEYS = ["type", "workflow", "command", "folder", "reads", "why", "expect", "checks", "ran", "exit", "output", "stdout", "stderr",
-             "seconds", "sha256", "evidence", "audit", "t", "by"]      # FR-27, for a plan with no hosts, settings or secret files
+             "seconds", "sha256", "evidence", "audit", "id", "run_output", "result", "created", "changed", "deleted", "files_truncated",
+             "t", "by"]      # FR-27, for a plan with no hosts, settings or secret files; P49 (D464) added the seven before "t"
 
 
 def p31_audit(run):
@@ -2800,6 +2830,61 @@ def test_p46_a_step_that_fails_after_the_real_run_still_writes_its_row(p31, monk
     assert "not judged: RuntimeError" in rows[0]["audit"]["3"]["evidence"]
     assert run._real_run_next({}) is False
     assert any("W-1's real run did not pass" in x for x in run._real_run_open())
+
+
+@pytest.mark.parametrize("dollars, status", [(20.0, "not_judged"), (None, "passed")])
+def test_p51_a_real_run_never_reads_passed_while_audit_has_not_read_it(p31, j2ft, monkeypatch, dollars, status):
+    """R3-4: with a dollar limit the record is not judged also while Audit's call runs; with none it is main's own default."""
+    go, _ = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    monkeypatch.setattr(j2ft, "USD_BUDGET", dollars)
+    judge, seen = run._judge_real_run, []
+    monkeypatch.setattr(run, "_judge_real_run", lambda w, res, diff, mine, extra=None: (
+        seen.append(j2ft.j2_runout.load(run.dir, extra["id"])["status"]), judge(w, res, diff, mine, extra))[1])
+    assert run._real_run_next({}) is True
+    assert seen == [status] and j2ft.j2_runout.load(run.dir, p31_receipts(run)[0]["id"])["status"] == "passed"
+
+
+def test_p51_two_runs_with_no_record_id_are_both_shown(j2ft, tmp_path):
+    (tmp_path / "receipts.jsonl").write_text("".join(json.dumps({"type": "real_run", "workflow": w, "ran": True, "exit": 0}) + "\n" for w in ("W-1", "W-2")))
+    assert [r["workflow"] for r in j2ft.j2_artifacts._deliverable_extras(str(tmp_path))["real_runs"]] == ["W-1", "W-2"]
+
+
+def test_p51_a_real_run_whose_audit_call_the_budget_refused_is_judged_after_the_raise_and_never_run_again(p31, j2ft, monkeypatch):
+    """SUT-20 (D467, review R1-6): the command ran, the Audit call was refused: its row says not judged; taken again, the stored result is
+    judged, the command does not run a second time, and the run can end Done."""
+    from sutra_app.engine.run_budget import BudgetReached
+    go, _ = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    ran, orig, judge, refused = [], j2ft.real_run, run._judge_real_run, []
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: ran.append(a) or orig(*a, **k))
+
+    def refuse_once(w, res, diff, mine, extra=None):
+        if not refused:
+            refused.append((diff, extra))
+            raise BudgetReached(20.0, 20.0, 0.3)
+        assert (diff, extra) == refused[0], "judged on what the command did and the record it left, not on the folder as it is now"
+        return judge(w, res, diff, mine, extra)
+    monkeypatch.setattr(run, "_judge_real_run", refuse_once)
+    with pytest.raises(BudgetReached):
+        run._real_run_next({})
+    why = "budget reached, $20 of $20, before Audit could read the result"
+    row = p31_receipts(run)[0]
+    assert row["audit"]["3"] == {"verdict": "NEEDS_REVISION", "evidence": "not judged: " + why} and row["not_judged"] == why and run.outcome is None
+    rec = j2ft.j2_runout.load(run.dir, row["id"])      # R3-4: the record says so, with the reason, while the run waits and after "Stop here"
+    assert rec["status"] == "not_judged" and rec["summary"]["text"] == f"Not judged: {why}." and rec["summary"]["by"] == "code"
+    shown = j2ft.j2_artifacts._deliverable_extras(str(run.dir))["real_runs"]
+    assert [(r["id"], r["not_judged"]) for r in shown] == [(row["id"], why)]
+    monkeypatch.setattr(run, "_env_stops_real_run", lambda *a: pytest.fail("its packages were checked again: it already ran"))      # R3-8
+    assert run._real_run_next({}) is True
+    assert j2ft.j2_runout.load(run.dir, row["id"])["status"] == "passed" and "not_judged" not in p31_receipts(run)[-1]
+    shown = j2ft.j2_artifacts._deliverable_extras(str(run.dir))["real_runs"]
+    assert len(p31_receipts(run)) == 2 and [r["id"] for r in shown] == [row["id"]] and "not_judged" not in shown[0]      # R3-3: one run, shown once
+    assert len(ran) == 1 and p31_receipts(run)[-1]["audit"]["3"]["verdict"] == "PASS" and run.real_run_unjudged == {}
+    assert run._real_run_open() == [] and str(run.outcome).startswith("Done:"), run.outcome
+    assert run._real_run_next({}) is False and len(ran) == 1
 
 
 P46_NO_MODULE = "import sys, os\nimport made_up_module_d452\n"      # imports a module that is not installed: FR-9 sends it back
@@ -3635,7 +3720,8 @@ def p35_ran(run, monkeypatch, j2ft):
 
 def test_p46_an_expect_mismatch_fails_its_items_without_audit(p35, j2ft, monkeypatch):
     """AC-14: expect says a.txt and b.txt; the script also writes report.txt. Its items are NEEDS_REVISION with the mismatch,
-    no Audit call is made, the row's audit carries it, and the row has no created/changed/deleted keys."""
+    no Audit call is made and the row's audit carries it. Since P49 (D464) the row lists what the run created, and the one
+    file expect.created does not name is not the result: a.txt and b.txt are both named, so none is picked."""
     go, src, dst = p35
     run = go(expect={"created": ["a.txt", "b.txt"], "changed": [], "deleted": []})
     crit = run.goal["done_when"]
@@ -3646,7 +3732,8 @@ def test_p46_an_expect_mismatch_fails_its_items_without_audit(p35, j2ft, monkeyp
     mm = "not what it said it would do: created: unexpected report.txt"
     r = p31_receipts(run)[-1]
     assert calls == [] and len(runs) == 1 and r["ran"] and r["exit"] == 0, (calls, r)
-    assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": mm}} and not {"created", "changed", "deleted"} & set(r)
+    assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": mm}}
+    assert (r["created"], r["changed"], r["deleted"], r["result"]) == (["a.txt", "b.txt", "report.txt"], [], [], "")
     row = next(x for x in run.audits[-1]["results"] if x["item"] == 3)
     assert (row["pass"], row["verdict"]) == (False, "NEEDS_REVISION") and row["note"].endswith(mm), row
     assert run.real_runs_done == {"W-1": False} and run.real_run_item_ok == {crit[2]: False}
@@ -3695,6 +3782,8 @@ def test_p35_the_proposal_rules_ask_for_expect(j2ft, tmp_path, monkeypatch):
     # P41 (D446) appends its environment rule right after this one and P46 (D452) its internet rule after that
     assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE) and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE
     assert "file paths or globs" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
+    assert j2ft.REAL_RUN_EXPECT_RULE.count("An output the command names: by exact path, never by glob; a glob only for names not "
+                                           "known beforehand.") == 1      # D466 (review R1-2, R2-1)
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
     run._apply_output(FT)
     assert j2ft.REAL_RUN_EXPECT_RULE not in run.ATOM_RULES
@@ -4324,7 +4413,7 @@ def test_p47_launch_sites_use_llm_sandbox_cmd(j2env, env_run, monkeypatch, tmp_p
     assert 'agent_setting("J2_SANDBOX_CMD")' not in Path(j2env.__file__).read_text(encoding="utf-8")
 
 
-# ---- P48 (D463): a real run works in its plan's folder ------------------------------------------------------------------
+# ---- P48 (D463, D466): a real run works in its plan's folder ------------------------------------------------------------------
 P48_W = "open('out.txt', 'w').write('1')\n"
 
 
@@ -4371,13 +4460,152 @@ def test_p48_the_receipt_keeps_the_planned_command(j2ft, p48):
     assert rr == kept
 
 
-def test_p48_only_the_target_is_resolved(j2ft, p48):
+def test_p48_a_name_with_identical_contents_in_both_folders_runs(j2ft, p48):
+    """D466: the same file in both folders is no conflict; a name only in the plan folder is its own."""
     out, plan = p48
-    (out / "data.txt").write_text("build")
-    (plan / "data.txt").write_text("plan")
-    (out / "w.py").write_text("import sys\nprint(open(sys.argv[1]).read())\n")
-    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "data.txt"], "folder": str(plan)}, 30)
-    assert res["exit"] == 0 and res["output"].strip().endswith("plan"), res
+    for d in (out, plan):
+        (d / "data.txt").write_text("same")
+    (plan / "mine.txt").write_text("own")
+    (out / "w.py").write_text("import sys\nprint(*(open(x).read() for x in sys.argv[1:]))\n")
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "data.txt", "mine.txt"], "folder": str(plan)}, 30)
+    assert res["exit"] == 0 and res["output"].strip() == "same own", res
+    assert set(res["sha256"]) == {"w.py", "data.txt"}
+
+
+@pytest.mark.parametrize("args, name", (
+    (["w.py", "data.txt"], "data.txt"),
+    (["w.py", "./data.txt"], "./data.txt"),
+    (["-B", "agent.py"], "agent.py"),      # a stale copy of the script in the plan folder
+    (["w.py", "orders.csv", "digest.md"], "orders.csv"),      # the builder's sample beside the Requester's data
+), ids=("data", "dot-slash", "stale agent.py", "sample orders.csv"))
+def test_p48_a_name_with_different_contents_in_both_folders_is_not_run(j2ft, p31, monkeypatch, args, name):
+    """D466 (review R1-3): code does not guess which file is meant: nothing runs, and the receipt row says why."""
+    go, real = p31
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    run = go(P31_OK)
+    out, real = Path(run._out_dir()), Path(real)
+    (out / "w.py").write_text(P48_W)
+    (out / name).write_text("built")
+    (real / name).write_text("the Requester's")
+    w = run.workflows[0]
+    command = ["python3", *args]
+    w["real_run"] = {"command": command, "folder": str(real), "reads": [], "why": "x", "checks": []}
+    started = []
+    monkeypatch.setattr(j2ft.subprocess, "run", lambda argv, **k: started.append(argv))
+    run._real_run_once(w)
+    assert started == []
+    row = p31_receipts(run)[-1]
+    assert row["ran"] is False and row["exit"] is None and row["command"] == command, row
+    assert row["evidence"] == (f"not run: {name} exists in both the build folder and the plan folder with different contents; "
+                               "the plan must name which one"), row
+    assert name in row["sha256"] and run.real_runs_done[w["id"]] is False
+    assert (out / name).read_text() == "built" and (real / name).read_text() == "the Requester's"
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="chmod 000 keeps out a non-root posix user only")
+def test_p48_a_same_named_file_it_cannot_read_is_not_run(j2ft, p48):
+    """D466: whether the two are the same cannot be known, so nothing runs; never an error."""
+    out, plan = p48
+    (plan / "w.py").write_text(P48_W)
+    (plan / "w.py").chmod(0)
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py"], "folder": str(plan)}, 30)
+    assert res["ran"] is False and res["exit"] is None, res
+    assert res["evidence"] == f"not run: Permission denied for {os.path.join(os.path.realpath(plan), 'w.py')}", res
+    assert not (plan / "out.txt").exists()
+
+
+def test_p48_an_option_before_the_script_still_runs_it(j2ft, p48):
+    """D466 (run j2-20261127-164638-ecbf): `python3 -B agent.py` really runs, in the plan's folder."""
+    out, plan = p48
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "-B", "w.py"], "folder": str(plan)}, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "out.txt").exists() and not (out / "out.txt").exists()
+
+
+@pytest.mark.parametrize("kind", ("created", "changed"))
+@pytest.mark.parametrize("name", ("digest.md", "./digest.md"))
+def test_p48_an_expected_output_is_the_plan_folders_even_when_the_build_left_one(j2ft, p48, kind, name):
+    """D466: an argument the plan's expect creates or changes stays relative; the build's own digest.md is not touched."""
+    out, plan = p48
+    (out / "digest.md").write_text("from the builder's test")
+    (out / "conf.json").write_text("conf")
+    if kind == "changed":
+        (plan / "digest.md").write_text("old")
+    (out / "w.py").write_text("import sys\nopen(sys.argv[2], 'w').write(open(sys.argv[3]).read())\n")
+    rr = {"command": [sys.executable, "-B", "w.py", "--out", name, "conf.json"], "folder": str(plan),
+          "expect": {"created": [], "changed": [], "deleted": [], kind: ["digest.md"]}}
+    res = j2ft.real_run(str(out), rr, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "digest.md").read_text() == "conf"
+    assert (out / "digest.md").read_text() == "from the builder's test"
+    assert set(res["sha256"]) == {"w.py", name, "conf.json"}, "sha256 is as before"
+
+
+def test_p48_a_file_the_plan_deletes_is_the_plan_folders(j2ft, p48):
+    """D466 (review R1-1): expect.deleted is an output too, and no conflict: expect says which one is meant."""
+    out, plan = p48
+    (out / "old.txt").write_text("built")
+    (plan / "old.txt").write_text("the Requester's")
+    (out / "w.py").write_text("import os, sys\nos.remove(sys.argv[1])\n")
+    rr = {"command": [sys.executable, "w.py", "old.txt"], "folder": str(plan),
+          "expect": {"created": [], "changed": [], "deleted": ["old.txt"]}}
+    res = j2ft.real_run(str(out), rr, 30)
+    assert res["exit"] == 0, res
+    assert not (plan / "old.txt").exists() and (out / "old.txt").read_text() == "built"
+
+
+@pytest.mark.parametrize("entry", ("sub//digest.md", "sub/./digest.md"))
+def test_p48_an_expect_entry_is_normalised_too(j2ft, p48, entry):
+    """D466 (review R1-7): both spellings are entries real_run_expect_problems accepts; each names sub/digest.md."""
+    out, plan = p48
+    expect = {"created": [entry], "changed": [], "deleted": []}
+    assert j2ft.real_run_expect_problems({"expect": expect}) == []
+    for d in (out, plan):
+        (d / "sub").mkdir()
+    (out / "sub" / "digest.md").write_text("from the builder's test")
+    (out / "w.py").write_text("import sys\nopen(sys.argv[1], 'w').write('real')\n")
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py", "sub/digest.md"], "folder": str(plan), "expect": expect}, 30)
+    assert res["exit"] == 0, res
+    assert (plan / "sub" / "digest.md").read_text() == "real"
+    assert (out / "sub" / "digest.md").read_text() == "from the builder's test"
+
+
+# D466: {name} is a built file's name, resolved; everything else passes as written ({PLAN} is the plan's folder)
+P48_COMMANDS = {
+    "script": ["python3", "{agent.py}"],
+    "one option": ["python3", "-B", "{agent.py}"],
+    "options and an output name": ["python3", "-u", "-B", "{agent.py}", "--out", "digest.md"],
+    "node": ["node", "{script.js}"],
+    "two built files": ["python3", "-B", "{agent.py}", "--config", "{conf/settings.json}"],
+    "a directory": ["python3", "-B", "{agent.py}", "conf"],
+    "an absolute path": ["python3", "-B", "{agent.py}", "{PLAN}/agent.py"],
+}
+
+
+@pytest.mark.parametrize("planned", P48_COMMANDS.values(), ids=P48_COMMANDS.keys())
+def test_p48_built_files_are_resolved_wherever_they_stand(j2ft, p31, monkeypatch, planned):
+    """D466: every built file in the command is made absolute, whatever the form's runner; the receipt keeps the plan's."""
+    go, real = p31
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    run = go(P31_OK)
+    out = Path(os.path.realpath(run._out_dir()))
+    (out / "conf").mkdir()
+    for name in ("agent.py", "script.js", "conf/settings.json"):
+        (out / name).write_text("")
+    built = lambda x: x.startswith("{") and x.endswith("}")
+    planned = [x.replace("{PLAN}", str(real)) for x in planned]
+    command = [x.strip("{}") for x in planned]
+    w = run.workflows[0]
+    w["real_run"] = {"command": command, "folder": str(real), "reads": [], "why": "x", "checks": []}
+    seen, done = [], subprocess.CompletedProcess([], 0, "ok", "")
+    monkeypatch.setattr(j2ft.subprocess, "run", lambda argv, **k: seen.append((argv, k["cwd"])) or done)
+    for runner in (["python3", "{target}"], ["python3", "-B", "{target}"], []):
+        monkeypatch.setitem(run.out, "test_runner", runner)
+        run._real_run_once(w)
+        assert seen.pop() == ([str(out / x[1:-1]) if built(x) else x for x in planned], os.path.realpath(real)), runner
+        row = p31_receipts(run)[-1]
+        assert row["command"] == command and row["evidence"].startswith(shlex.join(command) + " exited 0"), row
+        assert set(row["sha256"]) == {x[1:-1] for x in planned if built(x)}
 
 
 def test_p48_a_dash_c_command_runs_in_the_folder_unchanged(j2ft, p48):
@@ -4386,13 +4614,6 @@ def test_p48_a_dash_c_command_runs_in_the_folder_unchanged(j2ft, p48):
                                    "folder": str(plan)}, 30)
     assert res["exit"] == 0, res
     assert (plan / "o").read_text() == os.path.realpath(plan)
-
-
-def test_p48_a_runner_without_target_resolves_nothing(j2ft, p48):
-    out, plan = p48
-    res = j2ft.real_run(str(out), {"command": [sys.executable, "w.py"], "folder": str(plan)}, 30, runner=[sys.executable])
-    assert res["exit"] != 0 and "w.py" in res["output"], res
-    assert not (plan / "out.txt").exists() and not (out / "out.txt").exists()
 
 
 @p42_posix
@@ -4430,23 +4651,10 @@ def test_p48_a_folder_it_cannot_enter_is_not_run(j2ft, p48):
     assert not (plan / "out.txt").exists() and not (out / "out.txt").exists()
 
 
-def test_p48_the_run_passes_the_forms_runner(p31, monkeypatch, j2ft):
-    go, _real = p31
-    seen, orig = [], j2ft.real_run
-
-    def wrapper(*args, **kwargs):
-        seen.append((args, kwargs))
-        return orig(*args, **kwargs)
-    monkeypatch.setattr(j2ft, "real_run", wrapper)
-    run = go(P31_OK)
-    run._real_run_next({})
-    args, kwargs = seen[-1]
-    assert (args[3] if len(args) > 3 else kwargs["runner"]) == run.out["test_runner"]
-
-
 def test_p48_the_planner_is_told_the_working_directory(j2ft):
     text = (Path(j2ft.__file__).parent / "artifacts" / "real_run.md").read_text(encoding="utf-8")
     assert text.count('The command runs with "folder" as its working directory.') == 1
+    assert text.count("Name the Requester's own input files by absolute path.") == 1      # D466 (review R2-2)
 
 
 @p42_posix
@@ -4950,6 +5158,15 @@ def p46_builder_prompt(j2ft, tmp_path, runner, body="print('made-up')\n", real_f
     if out is not None:
         out.update(run=run, w=w, prompts=prompts)
     return prompts[0]
+
+
+def test_p50_the_builder_is_told_a_script_reaches_the_internet_through_its_proxy_settings(j2ft):
+    """P50 (D465): under the sandbox a real run reaches its hosts only through the proxy in its environment, so the builder
+    is told never to turn proxies off; the sentence follows P46's, in the same rule."""
+    hint = j2ft.SCRIPT_NET_RULE
+    assert hint.endswith(" It reaches the internet through the proxy settings in its environment and never turns proxies off: "
+                         "the real run reaches its hosts only through them.")
+    assert hint.index("fake local server, never the internet.") < hint.index("through the proxy settings")
 
 
 def test_p46_rules_join_with_tools_and_runner(j2ft, tmp_path, monkeypatch):
@@ -6365,3 +6582,260 @@ def test_p52_a_row_the_judge_improved_is_not_judged_again_after_an_edit_elsewher
     run._agree([suite_row(real, keys)])
     assert [w["real_run"]["reads"] for w in run.workflows] == [[]] and len(run.real["late"]) <= 2
     assert run.workflows[0]["judge"]["ready"] is True
+
+
+# ---- P49 (D464): every real run that started leaves its record; the row says where; the keys D452 removed never come back ----
+P49_FORBIDDEN = {"code", "approved", "answer_msg", "dry_run", "offline"}
+P49_KEYS = ("id", "run_output", "result", "created", "changed", "deleted", "files_truncated")
+P49_LONG = ("import os, sys\nfor i in range(400):\n    print('made-up line %04d' % i)\n"
+            "open(os.path.join(sys.argv[1], 'done.txt'), 'w').write('first line\\nsecond line\\n')\n")
+
+
+def p49_record(run, row):
+    return json.loads((Path(run.dir) / row["run_output"]).read_text(encoding="utf-8"))
+
+
+def test_p49_a_passed_real_run_leaves_its_record_its_copy_and_the_row_keys(p31, j2ft):
+    go, real = p31
+    run = go(P49_LONG)
+    p31_audit(run)
+    assert run._real_run_next({}) is True
+    row = p31_receipts(run)[-1]
+    assert {k: row[k] for k in P49_KEYS} == {"id": "rr-W-1-1", "run_output": "run_output/rr-W-1-1.json", "result": "done.txt",
+                                             "created": ["done.txt"], "changed": [], "deleted": [], "files_truncated": False}
+    assert len(row["output"]) == 1500 and row["output"].endswith("made-up line 0399\n"), "output stays the 1,500-character end"
+    rec = p49_record(run, row)
+    assert rec["schema"] == "run-output/1" and rec["exit"] == 0 and rec["status"] == "passed" and rec["folder"] == row["folder"]
+    assert rec["command"] == row["command"] and rec["started_at"] <= rec["ended_at"] and rec["limits"] == j2ft.j2_runout.limits()
+    assert rec["stdout"]["lines_total"] == 400 and rec["stdout"]["truncated"] is True and rec["stdout"]["tail"].startswith("made-up line 0200")
+    main = rec["main_result"]
+    assert main["path"] == "done.txt" and main["copied"] is True and main["size"] == 23
+    assert (Path(run.dir) / main["copy"]).read_text() == "first line\nsecond line\n"
+    assert rec["summary"] == {"text": "mock: the result was read", "by": "audit", "at": rec["summary"]["at"]} and rec["summary"]["at"]
+    assert not P49_FORBIDDEN & set(row) and not P49_FORBIDDEN & set(rec)
+    assert str(run.outcome).startswith("Done:"), run.outcome
+
+
+def test_p49_a_failed_real_run_leaves_its_record_and_an_empty_result(p31):
+    go, real = p31
+    run = go()      # P31_FAIL: exit 2, "missing argument" on stderr
+    p31_audit(run)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["exit"] == 2 and row["result"] == "" and row["run_output"] == "run_output/rr-W-1-1.json" and row["created"] == []
+    rec = p49_record(run, row)
+    assert rec["exit"] == 2 and rec["status"] == "failed" and rec["main_result"] is None
+    assert rec["stderr"]["tail"].endswith("missing argument") and rec["stderr"]["lines_total"] == 2
+    assert rec["summary"]["by"] == "code" and "failed" in rec["summary"]["text"] and "missing argument" in rec["summary"]["text"]
+    assert not (Path(run.dir) / "run_output" / "rr-W-1-1").exists() and not P49_FORBIDDEN & set(row)
+
+
+def test_p49_a_real_run_that_could_not_start_has_a_row_with_the_reason_and_no_record(p31, j2ft, monkeypatch):
+    go, real = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: {"ran": False, "exit": None, "evidence": "not run: a made-up reason"})
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["ran"] is False and row["evidence"] == "not run: a made-up reason" and row["result"] == ""
+    assert not {"id", "run_output", "created", "changed", "deleted", "files_truncated"} & set(row)
+    assert not (Path(run.dir) / "run_output").exists() and not P49_FORBIDDEN & set(row)
+
+
+def test_p49_an_expect_mismatch_is_partial_and_says_so(p35, j2ft, monkeypatch):
+    go, src, dst = p35
+    run = go(expect={"created": ["a.txt", "b.txt"], "changed": [], "deleted": []})
+    p31_audit(run)
+    p35_ran(run, monkeypatch, j2ft)
+    row = p31_receipts(run)[-1]
+    rec = p49_record(run, row)
+    assert rec["status"] == "partial" and rec["expect_mismatch"] == "created: unexpected report.txt"
+    assert "partial" in rec["summary"]["text"] and rec["results"] == ["a.txt", "b.txt"] and rec["main_result"] is None
+
+
+def test_p49_one_file_named_by_expect_among_several_created_is_the_result(p35, j2ft, monkeypatch):
+    go, src, dst = p35
+    run = go(expect={"created": ["report.txt"], "changed": [], "deleted": []})      # a.txt and b.txt are unexpected: a mismatch
+    p31_audit(run)
+    p35_ran(run, monkeypatch, j2ft)
+    row = p31_receipts(run)[-1]
+    assert row["result"] == "report.txt" and row["created"] == ["a.txt", "b.txt", "report.txt"]
+    assert p49_record(run, row)["status"] == "partial", "it exited 0 and the file is there: kept, and the record says partial"
+
+
+def test_p49_a_record_that_cannot_be_written_never_stops_the_row(p31, j2ft, monkeypatch):
+    go, real = p31
+    run = go(P31_OK)
+    p31_audit(run)
+
+    def boom(*a, **k):
+        raise OSError("a made-up disk error")
+    monkeypatch.setattr(j2ft.j2_runout, "record", boom)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["ran"] and row["exit"] == 0 and row["result"] == "" and "run_output" not in row
+    assert str(run.outcome).startswith("Done:"), run.outcome
+
+
+def test_p49_the_views_real_runs_rows_carry_the_keys_and_old_rows_are_untouched(p31, j2ft):
+    go, real = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    old = {"type": "real_run", "workflow": "W-0", "command": ["python3", "x.py"], "folder": "/made-up", "reads": [], "code": "AB12",
+           "approved": True, "answer_msg": 7, "dry_run": {"exit": 0}, "ran": True, "exit": 0, "evidence": "old", "t": "2026-01-01T00:00:00"}
+    with open(Path(run.dir) / "receipts.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(old) + "\n")
+    before = (Path(run.dir) / "receipts.jsonl").read_text()
+    run._real_run_next({})
+    assert (Path(run.dir) / "receipts.jsonl").read_text().startswith(before), "an old row keeps its keys"
+    rows = j2ft.j2_artifacts._deliverable_extras(run.dir)["real_runs"]
+    new = next(r for r in rows if r["workflow"] == "W-1")
+    assert {k: new[k] for k in P49_KEYS} == {"id": "rr-W-1-1", "run_output": "run_output/rr-W-1-1.json", "result": "done.txt",
+                                             "created": ["done.txt"], "changed": [], "deleted": [], "files_truncated": False}
+    was = next(r for r in rows if r["workflow"] == "W-0")
+    assert was["approved"] is True and not set(P49_KEYS) & set(was), "a row written before P49 gains nothing"
+    assert tuple(j2ft.j2_artifacts.RUN_OUTPUT_KEYS) == P49_KEYS
+
+
+def test_p49_a_run_stopped_at_the_time_limit_keeps_what_it_had_printed(j2ft, tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_SANDBOX", raising=False)
+    out, folder = tmp_path / "built", tmp_path / "work"
+    out.mkdir()
+    folder.mkdir()
+    (out / "slow.py").write_text("import sys, time\nprint('made-up start', flush=True)\ntime.sleep(30)\n")
+    capture = {}
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "slow.py"], "folder": str(folder)}, 1.5, capture=capture)
+    assert res["ran"] is True and res["exit"] is None and "made-up start" in capture["stdout"] and capture["stderr"] == ""
+
+
+def test_p49_a_run_that_rewrites_its_planned_file_matches_expect_and_has_it_as_the_result(p31, j2ft, monkeypatch):
+    """A repeated run: done.txt, which expect.created names, is already in the folder. The run writes it again: no mismatch,
+    Audit is asked, the row says changed (the truth) and done.txt is the result, as on the first run."""
+    go, real = p31
+    run = go(P49_LONG)
+    p31_audit(run)
+    (Path(real) / "done.txt").write_text("from an earlier run\n")
+    asked, real_call = [], run.call
+    monkeypatch.setattr(run, "call", lambda fn, *a, **k: asked.append(fn) or real_call(fn, *a, **k))
+    assert run._real_run_next({}) is True
+    row = p31_receipts(run)[-1]
+    assert (row["created"], row["changed"], row["result"]) == ([], ["done.txt"], "done.txt")
+    assert "audit" in asked and row["audit"]["3"]["verdict"] == "PASS", "expect was satisfied, so Audit read the run"
+    rec = p49_record(run, row)
+    assert rec["expect_mismatch"] == "" and rec["status"] == "passed" and rec["main_result"]["path"] == "done.txt"
+    assert (Path(run.dir) / rec["main_result"]["copy"]).read_text() == "first line\nsecond line\n"
+    assert not any("Not what it said it would do" in m["text"] for m in run.chat) and str(run.outcome).startswith("Done:")
+
+
+def test_p49_a_changed_file_the_plan_did_not_name_is_still_a_mismatch(p31, j2ft, monkeypatch):
+    go, real = p31
+    (Path(real) / "other.txt").write_text("before\n")
+    run = go("import os, sys\nopen(os.path.join(sys.argv[1], 'done.txt'), 'w').write('1')\n"
+             "open(os.path.join(sys.argv[1], 'other.txt'), 'w').write('after')\n")
+    p31_audit(run)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["audit"]["3"]["evidence"] == "not what it said it would do: changed: unexpected other.txt" and row["result"] == "done.txt"
+
+
+# ---- P49 (D464): Audit is shown the result file in the call it already makes, and writes the summary ------------------------
+P49_AUDIT_FMT = ('{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str (one line: what in the '
+                 'output, the folder changes or the result file shows it)}] (exactly one per item), "summary": str (3 to 5 short plain '
+                 'lines for the Requester on what the result says)}')
+P49_AUDIT_END = ("Judge each item only from this output, what the run did to the folder and the result file, against the brief: PASS "
+                 "only when they show the item done; say what shows it.\n"
+                 "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in it, the numbers "
+                 "that matter, what needs attention), from the result file and the output only. If the result is partial, cut short or "
+                 'not what the brief asked for, the summary says "partial" or "failed" in plain words. Do not copy long passages of the '
+                 "result.")
+
+
+def p49_audited(p31, monkeypatch, script, reply=None):
+    """p31's run with `script`, its real run done; (run, the Audit call's (format, task), the row, the record). reply: what
+    Audit answers (a function of the item numbers), else the mock's own."""
+    go, real = p31
+    run = go(script)
+    p31_audit(run)
+    seen, real_call = [], run.call
+
+    def call(fn, fmt, task, *a, **k):
+        seen.append((fn, fmt, task))
+        return reply(run) if reply and fn == "audit" else real_call(fn, fmt, task, *a, **k)
+    monkeypatch.setattr(run, "call", call)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    audit = [(fmt, task) for fn, fmt, task in seen if fn == "audit"]
+    return run, audit, row, p49_record(run, row)
+
+
+def test_p49_audit_is_shown_the_result_file_and_the_prompt_is_the_approved_text(p31, monkeypatch):
+    run, audit, row, rec = p49_audited(p31, monkeypatch, P49_LONG)
+    assert len(audit) == 1, "the one call that already happened; no second call"
+    fmt, task = audit[0]
+    assert fmt == P49_AUDIT_FMT and task.endswith(P49_AUDIT_END)
+    lines = task.splitlines()
+    at = lines.index("ITS RESULT FILE (by code): done.txt (23 bytes), all of it:")
+    assert lines[at - 1] == 'WHAT THE RUN DID TO THE FOLDER: {"created": ["done.txt"], "changed": [], "deleted": []}'
+    assert lines[at + 1:at + 4] == ["first line", "second line", ""] and lines[at + 4].startswith("ITS OUTPUT (the end, by code): ")
+    assert rec["summary"]["by"] == "audit" and rec["summary"]["text"] == "mock: the result was read" and rec["status"] == "passed"
+
+
+def test_p49_audits_summary_is_stored_and_trimmed_to_five_lines(p31, monkeypatch):
+    said = "\n".join(f"made-up line {i}" for i in range(1, 9)) + "\n\n"
+    reply = lambda run: {"say": "x", "summary": said, "findings": [{"item": 3, "verdict": "PASS", "evidence": "made-up evidence"}]}
+    _, _, row, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["summary"]["text"].splitlines() == [f"made-up line {i}" for i in range(1, 6)] and rec["summary"]["by"] == "audit"
+    assert "summary" not in row, "the summary is in the record, not in the receipt row"
+
+
+def test_p49_the_status_is_codes_own_and_audits_summary_stays_as_written(p31, monkeypatch):
+    """Audit passes no item and still writes a cheerful summary: the record's status says partial (code's, from the verdict),
+    and the summary is Audit's words, unchanged. The app shows the status as a line of its own."""
+    reply = lambda run: {"say": "x", "summary": "Everything looks fine.\nTwo files were sorted.",
+                         "findings": [{"item": 3, "verdict": "NEEDS_REVISION", "evidence": "made-up: two files are not named"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["status"] == "partial"
+    assert rec["summary"] == {"text": "Everything looks fine.\nTwo files were sorted.", "by": "audit", "at": rec["summary"]["at"]}
+
+
+def test_p49_a_summary_that_says_partial_itself_is_kept_as_it_is(p31, monkeypatch):
+    reply = lambda run: {"say": "x", "summary": "The result is partial: two files are not named.",
+                         "findings": [{"item": 3, "verdict": "NEEDS_REVISION", "evidence": "made-up: two files are not named"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["status"] == "partial" and rec["summary"] == {"text": "The result is partial: two files are not named.", "by": "audit",
+                                                              "at": rec["summary"]["at"]}
+
+
+def test_p49_when_audit_writes_no_summary_code_writes_it(p31, monkeypatch):
+    reply = lambda run: {"say": "x", "findings": [{"item": 3, "verdict": "PASS", "evidence": "made-up evidence"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["summary"]["by"] == "code" and "exit code 0" in rec["summary"]["text"] and rec["status"] == "passed"
+
+
+def test_p49_a_failed_run_makes_no_audit_call_and_its_summary_is_codes(p31, monkeypatch):
+    run, audit, _, rec = p49_audited(p31, monkeypatch, P31_FAIL)
+    assert audit == [] and rec["summary"]["by"] == "code" and "failed" in rec["summary"]["text"]
+    assert getattr(run, "_real_run_said", None) is None
+
+
+def test_p49_what_audit_is_shown_of_the_result(j2ft, tmp_path):
+    ro = j2ft.j2_runout
+    assert ro.audit_result_line(str(tmp_path), None) == "none (the plan names no single created file as the result)"
+    assert ro.audit_result_line(str(tmp_path), {"result": ""}) == "none (the plan names no single created file as the result)"
+
+    def one(name, data, secret=None):
+        run_dir, folder = tmp_path / ("run-" + name), tmp_path / ("work-" + name)
+        run_dir.mkdir()
+        folder.mkdir()
+        before = ro.snapshot(str(folder))
+        (folder / name).write_bytes(data)
+        keys = ro.record(str(run_dir), "W-1", {"command": ["python3", "x.py"], "folder": str(folder),
+                                              "expect": {"created": [name], "changed": [], "deleted": []}},
+                         {"ran": True, "exit": 0}, {}, before, ro.snapshot(str(folder)), "t0", "t1",
+                         redact=lambda t: t.replace(secret, "[redacted]") if secret else t)
+        return ro.audit_result_line(str(run_dir), keys)
+    assert one("a.md", b"# Made-up\n") == "a.md (10 bytes), all of it:\n# Made-up\n"
+    big = one("big.txt", b"x" * 20000)
+    assert big == "big.txt (20,000 bytes), its first 16,384 bytes:\n" + "x" * 16384
+    assert one("pic.png", b"\x89PNG\x00\x01") == "pic.png (6 bytes; not text, or larger than 5 MB: not shown)"
+    assert one("s.txt", b"key made-up-secret-789 end\n", "made-up-secret-789") == "s.txt (27 bytes), all of it:\nkey [redacted] end\n"

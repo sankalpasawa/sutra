@@ -12,6 +12,7 @@ from fastapi import FastAPI
 
 from sutra_app.engine.api import MOUNT_MARK, mount
 from sutra_app.engine.api import rawchat
+from sutra_app.engine.api import run_output
 from sutra_app.engine.api.ports import EngineServices
 from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.orchestrator.api.deps import require_token
@@ -31,6 +32,8 @@ CAPABILITIES_PATH = "/api/engine/capabilities"      # D126: what the engine can 
 # served by a package that has not merged yet (ORCH-8: health); the page calls them, no router of this repo has them
 NOT_MOUNTED_YET = {"/api/health"}
 RAWCHAT_PATHS = set(rawchat.PATHS)                   # Sutra's own: the Raw AI chat debugger's two GETs; not J2's, so not in J2_PATHS
+RUN_OUTPUT_GETS = set(run_output.PATHS)              # Sutra's own (P49, D464): the real-run result's three GETs and two POSTs; not J2's, so not in J2_PATHS
+RUN_OUTPUT_POSTS = {path for (path, _) in run_output.POSTS}      # (the page's runQ() gives them `dept`, as it does its other calls)
 
 
 def not_in_engine_yet() -> set[str]:
@@ -86,10 +89,13 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     gets = {path for (method, path) in table if method == "GET"}
     posts = {path for (method, path) in table if method == "POST"}
     gets -= RAWCHAT_PATHS
+    assert RUN_OUTPUT_GETS <= gets and RUN_OUTPUT_POSTS <= posts and len(RUN_OUTPUT_GETS) == 3 and len(RUN_OUTPUT_POSTS) == 2
+    gets -= RUN_OUTPUT_GETS
+    posts -= RUN_OUTPUT_POSTS
     templated = {path for path in gets if "{" in path}
     assert {path for (method, path) in table if method == "PUT"} == {SETTINGS_PATH}
     assert len(gets - {SETTINGS_PATH, CAPABILITIES_PATH}) == 33 and len(posts) == 7      # 33 GET paths (/site/{key} answers two rows), J2 sync 4's, /api/timing (sync 5) and /api/run-template (sync 6) included
-    assert len(table) == 33 + 7 + 2 + 1 + len(RAWCHAT_PATHS)                             # the settings GET and PUT, the capabilities GET and the Raw AI chat routes
+    assert len(table) == 33 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2                     # the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
     assert len(templated) == 5 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)
     for prefix in prefixes:
         assert any(path.startswith(prefix) for path in templated), prefix

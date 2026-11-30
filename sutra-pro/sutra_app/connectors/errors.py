@@ -75,6 +75,7 @@ class ConnectorError(ModelError):
     kind = "unavailable"
     retryable = False
     fallback_ok = True
+    usd: Optional[float] = None       # what the failed process cost, when its stream said so (SUT-20, D467)
 
     def __init__(self, message: str = "", *, provider: Optional[str] = None, detail: Optional[Mapping[str, Any]] = None,
                  resets_at: Optional[float] = None) -> None:

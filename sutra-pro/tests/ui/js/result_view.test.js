@@ -43,7 +43,7 @@ test("main result, AC-10: one output, two outputs, real-run result only with a P
   // the P45 row's result names report.txt: a path in the user's folder, never matched against the outputs
   const rr = noEntry({workflows: [{id: "W-2"}]});
   assert.deepEqual(RV.mainResult(rr, two, RUNS.today), {kind: "list"}, "today's row has only the stdout tail in output: step skipped");
-  assert.deepEqual(RV.mainResult(rr, two, RUNS.p45), {kind: "real-run", workflow: "W-2", result: "report.txt", link: "run_output/R-1.json"});
+  assert.deepEqual(RV.mainResult(rr, two, RUNS.p45), {kind: "real-run", workflow: "W-2", result: "report.txt", link: "run_output/rr-W-2-1.json"});
   assert.deepEqual(RV.mainResult(rr, two), {kind: "list"}, "no receipt rows: skipped");
   assert.deepEqual(RV.mainResult(rr, two, [{workflow: "W-2"}]), {kind: "list"}, "today's projection: no run_output key");
   assert.deepEqual(RV.mainResult(rr, [row("one.txt")], RUNS.today), {kind: "file", row: row("one.txt")});
@@ -72,18 +72,20 @@ test("the real-run step reads only the receipt row's own result and run_output: 
   assert.deepEqual(RV.realRun(s, [ok("W-1", "R-1", "a.txt"), {workflow: "W-2", output: "tail"}]), {workflow: "W-1", result: "a.txt", link: "run_output/R-1.json"},
     "a later workflow without a link does not hide an earlier one");
   assert.equal(RV.realRun(s, [ok("W-9", "R-9")]), null, "a row for a workflow not in the plan is not read");
-  assert.equal(RV.realRun(s, [{workflow: "W-2", run_output: "run_output/R-1.json"}]), null, "run_output without result: skipped");
-  assert.equal(RV.realRun(s, [{workflow: "W-2", run_output: "run_output/R-1.json", result: ""}]), null);
-  assert.equal(RV.realRun(st({workflows: [{id: "W-2", real_run: {result: "b.txt"}}]}), [{workflow: "W-2", run_output: "run_output/R-1.json"}]), null,
+  // P49 (D464): a row with a record is shown even when it has no result (a failed run, or several files and none picked)
+  const none = {workflow: "W-2", result: "", link: "run_output/R-1.json"};
+  assert.deepEqual(RV.realRun(s, [{workflow: "W-2", run_output: "run_output/R-1.json"}]), none, "run_output without result: the record, no result");
+  assert.deepEqual(RV.realRun(s, [{workflow: "W-2", run_output: "run_output/R-1.json", result: ""}]), none);
+  assert.deepEqual(RV.realRun(st({workflows: [{id: "W-2", real_run: {result: "b.txt"}}]}), [{workflow: "W-2", run_output: "run_output/R-1.json"}]), none,
     "the plan's real_run.result is not read");
   for (const bad of ["run_output/../x.json", "run_output/a/b.json", "x/run_output/R.json", "run_output/R.json\nmore", "run_output/.json",
     "run_output/R.txt", " run_output/R.json", "...run_output/R-1.json", 7, null]) {
     assert.equal(RV.realRun(s, [{workflow: "W-2", run_output: bad, result: "b.txt"}]), null, String(bad));
   }
   assert.equal(RV.realRun(s, [{workflow: "W-2", output: "run_output/R-4.json", result: "b.txt"}]), null, "`output` is never read as a link");
-  assert.equal(RV.realRun(s, [{workflow: "W-2", run_output: "run_output/R-1.json", dry_run: {result: "b.txt"}, expect: {result: "b.txt"}}]), null,
+  assert.deepEqual(RV.realRun(s, [{workflow: "W-2", run_output: "run_output/R-1.json", dry_run: {result: "b.txt"}, expect: {result: "b.txt"}}]), none,
     "dry_run and expect are not read");
-  assert.deepEqual(RV.realRun(s, RUNS.p45), {workflow: "W-2", result: "report.txt", link: "run_output/R-1.json"},
+  assert.deepEqual(RV.realRun(s, RUNS.p45), {workflow: "W-2", result: "report.txt", link: "run_output/rr-W-2-1.json"},
     "only workflow, result and run_output come back: no folder changes are read");
   assert.equal(RV.realRun(s, RUNS.today), null);
   assert.equal(RV.realRun({}, RUNS.p45), null);
@@ -196,6 +198,7 @@ test("adopt is a stub until T2: it changes nothing", () => {
 // ---- the page glue (T2): the module loaded after a stub of J2's page, as the page loads it (a classic script, page globals by bare name)
 const vm = require("node:vm");
 const SRC = fs.readFileSync(path.join(STATIC, "js/result_view.js"), "utf8");
+const RRSRC = fs.readFileSync(path.join(STATIC, "js/run_result.js"), "utf8");
 
 function fakeEl(id) {
   const cls = new Set();
@@ -207,7 +210,8 @@ function fakeEl(id) {
 }
 
 // files: {file name: text | null (404)}; omit: page globals left out of the stub
-function page({files = {}, omit = [], groups = null} = {}) {
+// rr: {record, parts: {offset: answer}, post: answer}: run_result.js is loaded too, and /api/run-output answers with these (P49)
+function page({files = {}, omit = [], groups = null, rr = null} = {}) {
   const els = {}, el = id => (els[id] = els[id] || fakeEl(id));
   ["sframebox", "sviews", "surl", "steamwork", "sout", "sdbody", "sopen", "sfinish"].forEach(el);
   const head = fakeEl("head");
@@ -217,9 +221,15 @@ function page({files = {}, omit = [], groups = null} = {}) {
     createElement: () => { const e = fakeEl(""); return new Proxy(e, {set(t, k, v) { t[k] = v; if (k === "id" && v) els[v] = t; return true; }}); },
     querySelector: sel => head.children.find(c => sel.includes(c.href)) || null,
   };
-  const log = {load: [], fetch: [], toast: [], orig: 0, copied: [], timers: []};
-  const fetch = async url => {
+  const log = {load: [], fetch: [], toast: [], orig: 0, copied: [], timers: [], posts: []};
+  const fetch = async (url, init) => {
     log.fetch.push(url);
+    if (rr && url.startsWith("/api/run-output/result")) {
+      const got = (rr.parts || {})[(/[?&]offset=(\d+)/.exec(url) || [])[1] || "0"];
+      return got ? {ok: true, json: async () => got} : {ok: false, status: 404};
+    }
+    if (rr && init && init.method === "POST") { log.posts.push([url, JSON.parse(init.body)]); return {ok: true, json: async () => rr.post || {ok: true}}; }
+    if (rr && url.startsWith("/api/run-output?")) return rr.record ? {ok: true, json: async () => rr.record} : {ok: false, status: 404};
     if (url.startsWith("/api/artifacts/groups")) return groups ? {ok: true, json: async () => groups} : {ok: false, status: 404};
     const name = decodeURIComponent((/[?&]name=([^&]*)/.exec(url) || [])[1] || "");
     if (!url.startsWith("/api/artifact?") || files[name] === undefined || files[name] === null) return {ok: false, status: 404};
@@ -249,6 +259,7 @@ function page({files = {}, omit = [], groups = null} = {}) {
     + "\nfunction sPhase(s){ return s.phase || 'Checking it on a phone and a laptop'; }"
     + "\nfunction sTabs(s){ return (s.tabs || (s.versions > 0 && !(s.docset || []).length ? [{k: 'site', label: 'Page'}] : [])).concat([{k: 'team'}]); }";
   vm.runInContext(stub, ctx);
+  if (rr) vm.runInContext(RRSRC, ctx, {filename: "run_result.js"});
   vm.runInContext(SRC, ctx, {filename: "result_view.js"});
   const SV = omit.includes("SV") ? null : vm.runInContext("SV", ctx);
   return {ctx, els, log, SV, render: s => ctx.renderSimple(s), html: id => els[id].innerHTML};
@@ -553,8 +564,8 @@ test("finish bar: a real-run result (P45 rows from /api/artifacts/groups) has no
   const html = finishOf(q, scriptRun());
   assert.doesNotMatch(html, /data-share|class="pri"|data-view/);
   q.SV.pick = "result"; q.render(scriptRun());
-  assert.match(q.html("rvbody"), /<b>report.txt<\/b>/);
-  assert.match(q.html("rvbody"), /This result is in your folder; it shows here once the run's output is recorded\./, "R1-4: its own reason");
+  assert.match(q.html("rvbody"), /Opening…/, "run_result.js (P49) draws the real run's record; until it has loaded, the pane says so");
+  assert.ok(q.ctx.document.head.children.some(c => String(c.src).endsWith("/ui/js/run_result.js")), "adopt asks for run_result.js");
   assert.doesNotMatch(q.html("rvbody"), /2 MB/);
 });
 
@@ -669,4 +680,144 @@ test("E31 (D452, review R1-6): the Deliverables' Run for real line says ran auto
   assert.equal(say({ran: false}), "did not start");
   assert.equal(say({approved: true, ran: true, exit: 0}), "approved by you", "a row written before D452");
   assert.equal(say({approved: false, ran: false}), "not approved", "a row written before D452 that was declined");
+});
+
+// ---- P49 (D464): the Result tab of a run that ran for real is drawn by run_result.js from the run's record ---------------------
+const rrRecord = extra => ({schema: "run-output/1", receipt: "rr-W-2-1", workflow: "W-2", command: ["python3", "report.py"], folder: "/made-up/work",
+  folder_shown: "~/made-up/work", started_at: "2026-01-02T03:04:01", ended_at: "2026-01-02T03:04:05", exit: 0, timed_out: false, status: "passed",
+  files: {created: [{path: "report.txt"}], changed: [], deleted: []}, files_truncated: false, results: ["report.txt"],
+  main_result: {path: "report.txt", exists: true, size: 12, text: true, copied: true, copy: "run_output/rr-W-2-1/result/report.txt", lines: 2},
+  stdout: {tail: "report written", lines_total: 1, truncated: false}, stderr: {tail: "", lines_total: 0, truncated: false},
+  summary: {text: "Two made-up lines.\nNothing needs attention.", by: "audit", at: "2026-01-02T03:04:06"}, ...extra});
+const rrPage = (record, parts, runs) => {
+  const q = page({groups: {groups: [{id: "documents", rows: [{id: "x", real_runs: runs || RUNS.p45}]}]}, rr: {record, parts}});
+  q.SV.arts = {deliverables: [ARTS[1]]}; q.SV.akey = "k1"; q.SV.pick = "result";
+  return q;
+};
+const settle = async q => { for (let i = 0; i < 6; i++) { await tick(); q.render(scriptRun()); } };
+const click = (q, dataset) => q.els.rvbody.listeners.find(l => l.type === "click").fn({target: {closest: () => ({dataset})}});
+
+test("P49 glue: a passed real run shows Your result, the summary, the file's text and the folded sections, from /api/run-output", async () => {
+  const q = rrPage(rrRecord(), {0: {text: "line one\nline two\n", offset: 0, next: 18, size: 18, eof: true, name: "report.txt"}});
+  q.render(scriptRun());
+  await settle(q);
+  const html = q.html("rvbody");
+  assert.ok(q.log.fetch.includes("/api/run-output?id=rr-W-2-1&run=r1"), "the record is asked for by its receipt id");
+  assert.ok(q.log.fetch.includes("/api/run-output/result?id=rr-W-2-1&offset=0&limit=262144&run=r1"), "the text comes in parts");
+  assert.match(html, /<p class="rvkick">Your result<\/p><h2>report\.txt<\/h2>/);
+  assert.match(html, /In ~\/made-up\/work · 1 file created, nothing else changed · 2 Jan 2026, 03:04/);
+  assert.match(html, /<p class="rvstatus">Status: passed<\/p><p>Two made-up lines\.<\/p><p>Nothing needs attention\.<\/p><small>Summary written by Audit/);
+  assert.match(html, /<pre class="rvtext">line one\nline two\n<\/pre>/);
+  assert.match(html, /<details class="rvmore" data-key="rv-printed"><summary><b>What the script printed<\/b><span>1 line, no errors/);
+  assert.match(html, /<details class="rvmore" data-key="rv-made"><summary><b>How it was made<\/b>/);
+  assert.ok(html.indexOf("rvsum2") < html.indexOf("rvtext") && html.indexOf("rvtext") < html.indexOf("rv-printed"), "summary, file, then the folds");
+  assert.doesNotMatch(html, /undefined|\[object/);
+  assert.equal(q.SV.view, "result");
+});
+
+test("P49 glue: Open file and Show in folder post the receipt id only, and a refusal is shown in plain words", async () => {
+  const q = rrPage(rrRecord(), {0: {text: "x\n", offset: 0, next: 2, size: 2, eof: true}});
+  q.render(scriptRun());
+  await settle(q);
+  click(q, {rvact: "open"});
+  await settle(q);
+  click(q, {rvact: "folder"});
+  await settle(q);
+  assert.deepEqual(q.log.posts, [["/api/run-output/open?x=1&run=r1", {id: "rr-W-2-1"}], ["/api/run-output/folder?x=1&run=r1", {id: "rr-W-2-1"}]]);
+  assert.doesNotMatch(q.html("rvbody"), /class="rvmsg"/);
+  const r = rrPage(rrRecord(), {0: {text: "x\n", offset: 0, next: 2, size: 2, eof: true}});
+  r.ctx.RunResult._state.msg = "";
+  vm.runInContext("fetch", r.ctx);
+  r.render(scriptRun());
+  await settle(r);
+  const orig = r.ctx.fetch;
+  r.ctx.fetch = async (url, init) => init && init.method === "POST"
+    ? {ok: false, json: async () => ({ok: false, error: "This kind of file is not opened from here. Use Show in folder."})} : orig(url, init);
+  click(r, {rvact: "open"});
+  await settle(r);
+  assert.match(r.html("rvbody"), /<p class="rvmsg">This kind of file is not opened from here\. Use Show in folder\.<\/p>/);
+});
+
+test("P49 glue: a failed real run says so, with its reason, its errors and what it created; nothing says ready", async () => {
+  const rec = rrRecord({exit: 1, status: "failed", main_result: null, results: [], files: {created: [{path: "half.txt"}], changed: [], deleted: []},
+    stderr: {tail: "Traceback\nValueError: made-up failure", lines_total: 2, truncated: false},
+    summary: {text: "The run failed: it ended with exit code 1.\nIts last error line: ValueError: made-up failure\nBefore it failed: 1 file created.", by: "code"}});
+  const runs = [{...RUNS.p45[0], exit: 1, result: ""}];
+  const q = rrPage(rec, {}, runs);
+  q.render(scriptRun());
+  await settle(q);
+  const html = q.html("rvbody");
+  assert.match(html, /<section class="rvcard rvfail"><p class="rvkick">Ran, but it failed<\/p><h2>It ended with exit code 1\.<\/h2>/);
+  assert.match(html, /<p class="rvstatus">Status: failed<\/p><p>The run failed: it ended with exit code 1\.<\/p>/);
+  assert.match(html, /<pre class="rvtext rverr">Traceback\nValueError: made-up failure<\/pre>/);
+  assert.match(html, /What it created before it failed<\/h3><ul class="rvfiles"><li>half\.txt<\/li>/);
+  assert.doesNotMatch(html, /Your result|ready|data-rvact="open"|\/api\/run-output\/result/i);
+  assert.match(html, /data-rvact="folder"/, "the folder can still be shown");
+  assert.ok(!q.log.fetch.some(u => u.startsWith("/api/run-output/result")), "a failed run has no result to fetch");
+});
+
+test("P49 glue: the latest run is shown with its time; an earlier one is reached from the list", async () => {
+  const older = {...RUNS.p45[0], id: "rr-W-2-0", run_output: "run_output/rr-W-2-0.json", t: "2026-11-24T09:00:00", workflow: "W-0"};
+  const q = rrPage(rrRecord(), {0: {text: "x\n", offset: 0, next: 2, size: 2, eof: true}}, [RUNS.p45[0], older]);
+  q.render(scriptRun());
+  await settle(q);
+  let html = q.html("rvbody");
+  assert.match(html, /<p class="rvkick">Your result<\/p>/, "the latest by its time, whatever the row order");
+  assert.match(html, /data-key="rv-older"><summary><b>Earlier runs<\/b><span>1 earlier run<\/span>/);
+  assert.match(html, /data-rr="rr-W-2-1" aria-current="true">25 Nov 2026, 10:00<\/button><span class="rvnote">Latest run/);
+  assert.match(html, /data-rr="rr-W-2-0">24 Nov 2026, 09:00<\/button>/);
+  click(q, {rr: "rr-W-2-0"});
+  await settle(q);
+  assert.ok(q.log.fetch.includes("/api/run-output?id=rr-W-2-0&run=r1"));
+  assert.match(q.html("rvbody"), /Your result \(an earlier run\)/);
+  q.ctx.RunResult._state.pick = "";
+});
+
+test("P49 glue: a run with no real run is drawn as before, and run_result.js is asked nothing", async () => {
+  const q = page({files: {"env_report/report.py": "print(1)\n"}, rr: {record: rrRecord()}});
+  q.SV.arts = {deliverables: [ARTS[1]]}; q.SV.pick = "result";
+  q.render(scriptRun({workflows: [{id: "W-2"}]}));
+  await tick();
+  assert.ok(!q.log.fetch.some(u => u.startsWith("/api/run-output")));
+  assert.doesNotMatch(q.html("rvbody"), /rvcard/);
+});
+
+test("P49 glue: when run_result.js does not load, the tab waits 5 seconds, then says so in one line and shows the plain view", async () => {
+  const q = page({groups: {groups: [{id: "documents", rows: [{id: "x", real_runs: RUNS.p45}]}]}});      // no rr: the script never arrives
+  q.SV.arts = {deliverables: [ARTS[1]]}; q.SV.akey = "k1"; q.SV.pick = "result";
+  q.render(scriptRun());
+  await tick();
+  q.render(scriptRun());
+  assert.match(q.html("rvbody"), /^<p class="rvnote">Opening…<\/p>$/);
+  const wait = q.log.timers.find(t => t.ms === 5000);
+  assert.ok(wait, "a 5 second wait is set when the tab first needs the script");
+  assert.equal(q.log.timers.filter(t => t.ms === 5000).length, 1, "set once, however often the page is drawn");
+  assert.equal(page().log.timers.length, 0, "a page that never shows a real run's result sets no timer");
+  wait.fn();
+  const html = q.html("rvbody");
+  assert.match(html, /^<p class="rvnote">Could not open the full result view\.<\/p><div class="rvhead"><b>report\.txt<\/b><\/div><ul class="rvfiles">/);
+  assert.match(html, /data-view="file:env_report\/report\.txt"/, "the run's files, as the Files list shows them");
+  assert.equal((html.match(/Could not open the full result view/g) || []).length, 1);
+  wait.fn();
+  assert.equal(q.html("rvbody"), html, "a second firing changes nothing");
+  // the script arrives late after all: it takes over
+  vm.runInContext(RRSRC, q.ctx, {filename: "run_result.js"});
+  q.render(scriptRun());
+  assert.doesNotMatch(q.html("rvbody"), /Could not open the full result view/);
+});
+
+test("P49 glue: a script that fails to load at once shows the plain view without waiting; one that loads in time never shows the note", async () => {
+  const q = page({groups: {groups: [{id: "documents", rows: [{id: "x", real_runs: RUNS.p45}]}]}});
+  q.SV.arts = {deliverables: []}; q.SV.akey = "k1"; q.SV.pick = "result";
+  q.render(scriptRun());
+  await tick();
+  const tag = q.ctx.document.head.children.find(c => String(c.src).endsWith("/ui/js/run_result.js"));
+  tag.onerror();
+  assert.match(q.html("rvbody"), /^<p class="rvnote">Could not open the full result view\.<\/p><div class="rvhead"><b>report\.txt<\/b><\/div><p class="rvnote">This run produced no files\.<\/p>$/);
+  const ok = rrPage(rrRecord(), {0: {text: "x\n", offset: 0, next: 2, size: 2, eof: true}});
+  ok.render(scriptRun());
+  await settle(ok);
+  ok.log.timers.filter(t => t.ms === 5000).forEach(t => t.fn());
+  ok.render(scriptRun());
+  assert.doesNotMatch(ok.html("rvbody"), /Could not open the full result view/);
 });
