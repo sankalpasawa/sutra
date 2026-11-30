@@ -977,6 +977,11 @@ def _tree(root):
     return out
 
 
+# P50 (D465): the tools builder, after P46's sentence in the same rule (here, after P46's lines: no edit splits an earlier one)
+SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its environment and never turns proxies off: the "
+                    "real run reaches its hosts only through them.")
+
+
 def _tree_diff(before, after):
     """{created, deleted, changed}: relative paths, from two _tree() snapshots."""
     return {"created": sorted(set(after) - set(before)), "deleted": sorted(set(before) - set(after)),
