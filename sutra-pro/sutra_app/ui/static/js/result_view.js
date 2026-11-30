@@ -5,10 +5,11 @@
      ResultView.isPageRun(s)             a docset run, or one whose output type has form "page": the page's own wording and finish bar stay
      ResultView.done(s)                  the page's isReady (Done, not paused, not running), or a saved run
      ResultView.realRun(s, runs)         main-result step 1, from the real_run receipt rows (/api/artifacts/groups `real_runs`): each
-                                         workflow's last row, in plan order; the last of them with a `run_output` link (`run_output/<id>.json`)
-                                         and a non-empty `result` (a path in the user's folder, resolved by the engine, never one of the run's
-                                         outputs) gives {workflow, result, link}; else null. P45, not built yet. Only those two keys of the row
-                                         are read: never `output` (the stdout+stderr tail), `dry_run.*` or `expect`.
+                                         workflow's last row, in plan order; the last of them with a `run_output` link (`run_output/<id>.json`:
+                                         the record code keeps of a real run that started, P49, D464) gives {workflow, result, link}; else
+                                         null. `result` is a path in the user's folder, resolved by the engine, never one of the run's outputs,
+                                         and "" when the run failed or left no single result: the Result tab then shows the run's record all
+                                         the same (run_result.js). Never read: `output` (the stdout+stderr tail) or `expect`.
      ResultView.named(s)                 main-result step 2: the output type's entry file (`entry_file`, else `file`) when it is one concrete
                                          file, not a glob such as `<name>/*`; else ""
      ResultView.mainResult(s, rows, runs)  {kind: "real-run", workflow, result, link} | {kind: "file", row} | {kind: "list"} | {kind: "none"}.
@@ -43,6 +44,7 @@
     noFiles: "This run produced no files.",
     cantShow: "This file can't be shown here (it may be over 2 MB).",
     inFolder: "This result is in your folder; it shows here once the run's output is recorded.",
+    noFullView: "Could not open the full result view.",
     checking: "Checking the work",
     partDrawer: "The part, in the result.",
     finished: "Finished.",
@@ -61,8 +63,8 @@
 
   function realRun(s, runs) {
     const last = ((s && s.workflows) || []).map(w => w && (runs || []).filter(r => r && r.workflow === w.id).pop())
-      .filter(r => r && LINK.test(str(r.run_output)) && str(r.result)).pop();
-    return last ? {workflow: last.workflow, result: last.result, link: last.run_output} : null;
+      .filter(r => r && LINK.test(str(r.run_output))).pop();
+    return last ? {workflow: last.workflow, result: str(last.result), link: last.run_output} : null;
   }
 
   function named(s) {
@@ -150,7 +152,7 @@
     if (!done(s)) return isPageRun(s) && !(s.docset || []).length && s.versions > 0 ? siteLabel(s) : "result";      // a document set shows no site
     const k = (main && main.kind) || "none";
     if (k === "file") return viewerFor(main.row) === "site" ? siteLabel(s) : base(main.row.file);
-    if (k === "real-run") return base(main.result);
+    if (k === "real-run") return base(main.result) || "result";
     return k === "list" ? "files" : "no files";
   }
 
@@ -202,7 +204,8 @@
   }
 
   // ---- the page glue (T2). Runs only on a team page: J2's page globals are read by bare name, typeof guarded.
-  const T = {adopted: false, last: null, files: new Map(), runs: [], gkey: ""};
+  const T = {adopted: false, last: null, files: new Map(), runs: [], gkey: "", rrFailed: false, rrWait: false, giveUp: null};
+  const RR_WAIT_MS = 5000;      // how long the Result tab waits for run_result.js before it shows the plain view
   const NEEDS = ["renderSimple", "sViews", "sLoad", "paint", "sTeamwork", "sSkTime", "sDecorate"];
   const TABS = [["result", "Result"], ["files", "Files"], ["team", "How it was made"]];
   const enc = encodeURIComponent;
@@ -285,8 +288,24 @@
     if (isPageRun(s) && !(s.docset || []).length && s.versions > 0) return {site: true};      // a website: its site, live while it builds (Q-2)
     if (!done(s)) return {pane: note(G, WORDS.soon)};
     if (main.kind === "file") return one(main.row, false);
-    if (main.kind === "real-run") return {pane: `<div class="rvhead"><b>${G.esc(main.result)}</b></div>` + note(G, WORDS.inFolder)};      // ponytail: P45's route is not built; show its text once it is
+    if (main.kind === "real-run") {      // P49 (D464): what the real run left, shown by run_result.js (loaded by adopt; "Opening…" until it is)
+      const RR = runResult(root);
+      if (RR) return {pane: RR.pane(root, G, s, rows, T.runs, table) || note(G, WORDS.inFolder)};
+      if (!T.rrFailed) {      // wait for it, RR_WAIT_MS at most, counted from the first time the tab needs it
+        if (!T.rrWait && T.giveUp && typeof root.setTimeout === "function") { T.rrWait = true; root.setTimeout(T.giveUp, RR_WAIT_MS); }
+        return {pane: note(G, "Opening…")};
+      }
+      // run_result.js did not load (an error, or RR_WAIT_MS passed): one line, then the plain view: the result's name and the run's files
+      return {pane: note(G, WORDS.noFullView) + (main.result ? `<div class="rvhead"><b>${G.esc(main.result)}</b></div>` : "")
+        + (rows.length ? fileList(G, rows) : note(G, WORDS.noFiles))};
+    }
     return {pane: main.kind === "list" ? fileList(G, rows) : note(G, WORDS.noFiles)};
+  }
+
+  // run_result.js: required in node, a script tag in the page (adopt adds it)
+  function runResult(root) {
+    if (typeof module === "object" && module !== null && module.exports) return require("./run_result.js");
+    return root && root.RunResult ? root.RunResult : null;
   }
 
   function views(root, G, s, M) {
@@ -311,6 +330,8 @@
     $("steamwork").hidden = !team;
     pane.hidden = !(show.pane || show.frame); pane.classList.toggle("rvbar", !!show.frame);
     root.paint($("rvbody"), show.pane || show.head || "");
+    const RR = runResult(root);
+    if (RR && !team) { RR.install(root, G); RR.filter(d); }      // the real-run result's own clicks and its table search
     const url = label(s, v, main);
     if ($("surl").__t !== url) { $("surl").__t = url; $("surl").innerHTML = `<span>${G.esc(url)}</span>`; }
     if (team) { root.paint($("steamwork"), root.sTeamwork(s, M)); root.sSkTime($("steamwork")); }
@@ -357,6 +378,14 @@
     }
     if (d.head && !d.querySelector('script[src$="/ui/js/doc_frame.js"]')) {      // the document reader's theme, view mode and downloads (D455)
       const sc = d.createElement("script"); sc.src = "/ui/js/doc_frame.js"; d.head.appendChild(sc);
+    }
+    if (d.head && !root.RunResult && !d.querySelector('script[src$="/ui/js/run_result.js"]')) {      // the real-run result (P49, D464)
+      const sc = d.createElement("script"); sc.src = "/ui/js/run_result.js";
+      const again = () => { if (T.last) root.renderSimple(T.last); };
+      T.giveUp = () => { if (!root.RunResult && !T.rrFailed) { T.rrFailed = true; again(); } };      // it may still load later: it then takes over
+      sc.onload = again;
+      sc.onerror = T.giveUp;
+      d.head.appendChild(sc);
     }
     const orig = root.sViews;
     root.sViews = function (s, M, ready) {

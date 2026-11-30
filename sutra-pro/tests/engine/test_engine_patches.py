@@ -2665,7 +2665,8 @@ def p31_receipts(run):
 
 
 FR27_KEYS = ["type", "workflow", "command", "folder", "reads", "why", "expect", "checks", "ran", "exit", "output", "stdout", "stderr",
-             "seconds", "sha256", "evidence", "audit", "t", "by"]      # FR-27, for a plan with no hosts, settings or secret files
+             "seconds", "sha256", "evidence", "audit", "id", "run_output", "result", "created", "changed", "deleted", "files_truncated",
+             "t", "by"]      # FR-27, for a plan with no hosts, settings or secret files; P49 (D464) added the seven before "t"
 
 
 def p31_audit(run):
@@ -3634,7 +3635,8 @@ def p35_ran(run, monkeypatch, j2ft):
 
 def test_p46_an_expect_mismatch_fails_its_items_without_audit(p35, j2ft, monkeypatch):
     """AC-14: expect says a.txt and b.txt; the script also writes report.txt. Its items are NEEDS_REVISION with the mismatch,
-    no Audit call is made, the row's audit carries it, and the row has no created/changed/deleted keys."""
+    no Audit call is made and the row's audit carries it. Since P49 (D464) the row lists what the run created, and the one
+    file expect.created does not name is not the result: a.txt and b.txt are both named, so none is picked."""
     go, src, dst = p35
     run = go(expect={"created": ["a.txt", "b.txt"], "changed": [], "deleted": []})
     crit = run.goal["done_when"]
@@ -3645,7 +3647,8 @@ def test_p46_an_expect_mismatch_fails_its_items_without_audit(p35, j2ft, monkeyp
     mm = "not what it said it would do: created: unexpected report.txt"
     r = p31_receipts(run)[-1]
     assert calls == [] and len(runs) == 1 and r["ran"] and r["exit"] == 0, (calls, r)
-    assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": mm}} and not {"created", "changed", "deleted"} & set(r)
+    assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": mm}}
+    assert (r["created"], r["changed"], r["deleted"], r["result"]) == (["a.txt", "b.txt", "report.txt"], [], [], "")
     row = next(x for x in run.audits[-1]["results"] if x["item"] == 3)
     assert (row["pass"], row["verdict"]) == (False, "NEEDS_REVISION") and row["note"].endswith(mm), row
     assert run.real_runs_done == {"W-1": False} and run.real_run_item_ok == {crit[2]: False}
@@ -5072,6 +5075,15 @@ def p46_builder_prompt(j2ft, tmp_path, runner, body="print('made-up')\n", real_f
     return prompts[0]
 
 
+def test_p50_the_builder_is_told_a_script_reaches_the_internet_through_its_proxy_settings(j2ft):
+    """P50 (D465): under the sandbox a real run reaches its hosts only through the proxy in its environment, so the builder
+    is told never to turn proxies off; the sentence follows P46's, in the same rule."""
+    hint = j2ft.SCRIPT_NET_RULE
+    assert hint.endswith(" It reaches the internet through the proxy settings in its environment and never turns proxies off: "
+                         "the real run reaches its hosts only through them.")
+    assert hint.index("fake local server, never the internet.") < hint.index("through the proxy settings")
+
+
 def test_p46_rules_join_with_tools_and_runner(j2ft, tmp_path, monkeypatch):
     """FR-22: list every host, never set a proxy; nothing about offline, naming, asking, a card or approval."""
     rule = j2ft.REAL_RUN_NET_RULE
@@ -5198,3 +5210,260 @@ def test_a_send_workflow_is_a_valid_workflow_record(j2, make_run, monkeypatch):
         assert isinstance(w["outputs"], list) and w["outputs"] and w["completion_check"], w
         assert not j2.is_artifact(w), w["outputs"]      # words, not a file path: no artifact file is expected of a send
         check_record("workflows.json", [w])             # raises RecordRejected on a row the library refuses
+
+
+# ---- P49 (D464): every real run that started leaves its record; the row says where; the keys D452 removed never come back ----
+P49_FORBIDDEN = {"code", "approved", "answer_msg", "dry_run", "offline"}
+P49_KEYS = ("id", "run_output", "result", "created", "changed", "deleted", "files_truncated")
+P49_LONG = ("import os, sys\nfor i in range(400):\n    print('made-up line %04d' % i)\n"
+            "open(os.path.join(sys.argv[1], 'done.txt'), 'w').write('first line\\nsecond line\\n')\n")
+
+
+def p49_record(run, row):
+    return json.loads((Path(run.dir) / row["run_output"]).read_text(encoding="utf-8"))
+
+
+def test_p49_a_passed_real_run_leaves_its_record_its_copy_and_the_row_keys(p31, j2ft):
+    go, real = p31
+    run = go(P49_LONG)
+    p31_audit(run)
+    assert run._real_run_next({}) is True
+    row = p31_receipts(run)[-1]
+    assert {k: row[k] for k in P49_KEYS} == {"id": "rr-W-1-1", "run_output": "run_output/rr-W-1-1.json", "result": "done.txt",
+                                             "created": ["done.txt"], "changed": [], "deleted": [], "files_truncated": False}
+    assert len(row["output"]) == 1500 and row["output"].endswith("made-up line 0399\n"), "output stays the 1,500-character end"
+    rec = p49_record(run, row)
+    assert rec["schema"] == "run-output/1" and rec["exit"] == 0 and rec["status"] == "passed" and rec["folder"] == row["folder"]
+    assert rec["command"] == row["command"] and rec["started_at"] <= rec["ended_at"] and rec["limits"] == j2ft.j2_runout.limits()
+    assert rec["stdout"]["lines_total"] == 400 and rec["stdout"]["truncated"] is True and rec["stdout"]["tail"].startswith("made-up line 0200")
+    main = rec["main_result"]
+    assert main["path"] == "done.txt" and main["copied"] is True and main["size"] == 23
+    assert (Path(run.dir) / main["copy"]).read_text() == "first line\nsecond line\n"
+    assert rec["summary"] == {"text": "mock: the result was read", "by": "audit", "at": rec["summary"]["at"]} and rec["summary"]["at"]
+    assert not P49_FORBIDDEN & set(row) and not P49_FORBIDDEN & set(rec)
+    assert str(run.outcome).startswith("Done:"), run.outcome
+
+
+def test_p49_a_failed_real_run_leaves_its_record_and_an_empty_result(p31):
+    go, real = p31
+    run = go()      # P31_FAIL: exit 2, "missing argument" on stderr
+    p31_audit(run)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["exit"] == 2 and row["result"] == "" and row["run_output"] == "run_output/rr-W-1-1.json" and row["created"] == []
+    rec = p49_record(run, row)
+    assert rec["exit"] == 2 and rec["status"] == "failed" and rec["main_result"] is None
+    assert rec["stderr"]["tail"].endswith("missing argument") and rec["stderr"]["lines_total"] == 2
+    assert rec["summary"]["by"] == "code" and "failed" in rec["summary"]["text"] and "missing argument" in rec["summary"]["text"]
+    assert not (Path(run.dir) / "run_output" / "rr-W-1-1").exists() and not P49_FORBIDDEN & set(row)
+
+
+def test_p49_a_real_run_that_could_not_start_has_a_row_with_the_reason_and_no_record(p31, j2ft, monkeypatch):
+    go, real = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: {"ran": False, "exit": None, "evidence": "not run: a made-up reason"})
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["ran"] is False and row["evidence"] == "not run: a made-up reason" and row["result"] == ""
+    assert not {"id", "run_output", "created", "changed", "deleted", "files_truncated"} & set(row)
+    assert not (Path(run.dir) / "run_output").exists() and not P49_FORBIDDEN & set(row)
+
+
+def test_p49_an_expect_mismatch_is_partial_and_says_so(p35, j2ft, monkeypatch):
+    go, src, dst = p35
+    run = go(expect={"created": ["a.txt", "b.txt"], "changed": [], "deleted": []})
+    p31_audit(run)
+    p35_ran(run, monkeypatch, j2ft)
+    row = p31_receipts(run)[-1]
+    rec = p49_record(run, row)
+    assert rec["status"] == "partial" and rec["expect_mismatch"] == "created: unexpected report.txt"
+    assert "partial" in rec["summary"]["text"] and rec["results"] == ["a.txt", "b.txt"] and rec["main_result"] is None
+
+
+def test_p49_one_file_named_by_expect_among_several_created_is_the_result(p35, j2ft, monkeypatch):
+    go, src, dst = p35
+    run = go(expect={"created": ["report.txt"], "changed": [], "deleted": []})      # a.txt and b.txt are unexpected: a mismatch
+    p31_audit(run)
+    p35_ran(run, monkeypatch, j2ft)
+    row = p31_receipts(run)[-1]
+    assert row["result"] == "report.txt" and row["created"] == ["a.txt", "b.txt", "report.txt"]
+    assert p49_record(run, row)["status"] == "partial", "it exited 0 and the file is there: kept, and the record says partial"
+
+
+def test_p49_a_record_that_cannot_be_written_never_stops_the_row(p31, j2ft, monkeypatch):
+    go, real = p31
+    run = go(P31_OK)
+    p31_audit(run)
+
+    def boom(*a, **k):
+        raise OSError("a made-up disk error")
+    monkeypatch.setattr(j2ft.j2_runout, "record", boom)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["ran"] and row["exit"] == 0 and row["result"] == "" and "run_output" not in row
+    assert str(run.outcome).startswith("Done:"), run.outcome
+
+
+def test_p49_the_views_real_runs_rows_carry_the_keys_and_old_rows_are_untouched(p31, j2ft):
+    go, real = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    old = {"type": "real_run", "workflow": "W-0", "command": ["python3", "x.py"], "folder": "/made-up", "reads": [], "code": "AB12",
+           "approved": True, "answer_msg": 7, "dry_run": {"exit": 0}, "ran": True, "exit": 0, "evidence": "old", "t": "2026-01-01T00:00:00"}
+    with open(Path(run.dir) / "receipts.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(old) + "\n")
+    before = (Path(run.dir) / "receipts.jsonl").read_text()
+    run._real_run_next({})
+    assert (Path(run.dir) / "receipts.jsonl").read_text().startswith(before), "an old row keeps its keys"
+    rows = j2ft.j2_artifacts._deliverable_extras(run.dir)["real_runs"]
+    new = next(r for r in rows if r["workflow"] == "W-1")
+    assert {k: new[k] for k in P49_KEYS} == {"id": "rr-W-1-1", "run_output": "run_output/rr-W-1-1.json", "result": "done.txt",
+                                             "created": ["done.txt"], "changed": [], "deleted": [], "files_truncated": False}
+    was = next(r for r in rows if r["workflow"] == "W-0")
+    assert was["approved"] is True and not set(P49_KEYS) & set(was), "a row written before P49 gains nothing"
+    assert tuple(j2ft.j2_artifacts.RUN_OUTPUT_KEYS) == P49_KEYS
+
+
+def test_p49_a_run_stopped_at_the_time_limit_keeps_what_it_had_printed(j2ft, tmp_path, monkeypatch):
+    monkeypatch.delenv("J2_SANDBOX", raising=False)
+    out, folder = tmp_path / "built", tmp_path / "work"
+    out.mkdir()
+    folder.mkdir()
+    (out / "slow.py").write_text("import sys, time\nprint('made-up start', flush=True)\ntime.sleep(30)\n")
+    capture = {}
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "slow.py"], "folder": str(folder)}, 1.5, capture=capture)
+    assert res["ran"] is True and res["exit"] is None and "made-up start" in capture["stdout"] and capture["stderr"] == ""
+
+
+def test_p49_a_run_that_rewrites_its_planned_file_matches_expect_and_has_it_as_the_result(p31, j2ft, monkeypatch):
+    """A repeated run: done.txt, which expect.created names, is already in the folder. The run writes it again: no mismatch,
+    Audit is asked, the row says changed (the truth) and done.txt is the result, as on the first run."""
+    go, real = p31
+    run = go(P49_LONG)
+    p31_audit(run)
+    (Path(real) / "done.txt").write_text("from an earlier run\n")
+    asked, real_call = [], run.call
+    monkeypatch.setattr(run, "call", lambda fn, *a, **k: asked.append(fn) or real_call(fn, *a, **k))
+    assert run._real_run_next({}) is True
+    row = p31_receipts(run)[-1]
+    assert (row["created"], row["changed"], row["result"]) == ([], ["done.txt"], "done.txt")
+    assert "audit" in asked and row["audit"]["3"]["verdict"] == "PASS", "expect was satisfied, so Audit read the run"
+    rec = p49_record(run, row)
+    assert rec["expect_mismatch"] == "" and rec["status"] == "passed" and rec["main_result"]["path"] == "done.txt"
+    assert (Path(run.dir) / rec["main_result"]["copy"]).read_text() == "first line\nsecond line\n"
+    assert not any("Not what it said it would do" in m["text"] for m in run.chat) and str(run.outcome).startswith("Done:")
+
+
+def test_p49_a_changed_file_the_plan_did_not_name_is_still_a_mismatch(p31, j2ft, monkeypatch):
+    go, real = p31
+    (Path(real) / "other.txt").write_text("before\n")
+    run = go("import os, sys\nopen(os.path.join(sys.argv[1], 'done.txt'), 'w').write('1')\n"
+             "open(os.path.join(sys.argv[1], 'other.txt'), 'w').write('after')\n")
+    p31_audit(run)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    assert row["audit"]["3"]["evidence"] == "not what it said it would do: changed: unexpected other.txt" and row["result"] == "done.txt"
+
+
+# ---- P49 (D464): Audit is shown the result file in the call it already makes, and writes the summary ------------------------
+P49_AUDIT_FMT = ('{"say": str, "findings": [{"item": int, "verdict": "PASS"|"NEEDS_REVISION", "evidence": str (one line: what in the '
+                 'output, the folder changes or the result file shows it)}] (exactly one per item), "summary": str (3 to 5 short plain '
+                 'lines for the Requester on what the result says)}')
+P49_AUDIT_END = ("Judge each item only from this output, what the run did to the folder and the result file, against the brief: PASS "
+                 "only when they show the item done; say what shows it.\n"
+                 "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in it, the numbers "
+                 "that matter, what needs attention), from the result file and the output only. If the result is partial, cut short or "
+                 'not what the brief asked for, the summary says "partial" or "failed" in plain words. Do not copy long passages of the '
+                 "result.")
+
+
+def p49_audited(p31, monkeypatch, script, reply=None):
+    """p31's run with `script`, its real run done; (run, the Audit call's (format, task), the row, the record). reply: what
+    Audit answers (a function of the item numbers), else the mock's own."""
+    go, real = p31
+    run = go(script)
+    p31_audit(run)
+    seen, real_call = [], run.call
+
+    def call(fn, fmt, task, *a, **k):
+        seen.append((fn, fmt, task))
+        return reply(run) if reply and fn == "audit" else real_call(fn, fmt, task, *a, **k)
+    monkeypatch.setattr(run, "call", call)
+    run._real_run_next({})
+    row = p31_receipts(run)[-1]
+    audit = [(fmt, task) for fn, fmt, task in seen if fn == "audit"]
+    return run, audit, row, p49_record(run, row)
+
+
+def test_p49_audit_is_shown_the_result_file_and_the_prompt_is_the_approved_text(p31, monkeypatch):
+    run, audit, row, rec = p49_audited(p31, monkeypatch, P49_LONG)
+    assert len(audit) == 1, "the one call that already happened; no second call"
+    fmt, task = audit[0]
+    assert fmt == P49_AUDIT_FMT and task.endswith(P49_AUDIT_END)
+    lines = task.splitlines()
+    at = lines.index("ITS RESULT FILE (by code): done.txt (23 bytes), all of it:")
+    assert lines[at - 1] == 'WHAT THE RUN DID TO THE FOLDER: {"created": ["done.txt"], "changed": [], "deleted": []}'
+    assert lines[at + 1:at + 4] == ["first line", "second line", ""] and lines[at + 4].startswith("ITS OUTPUT (the end, by code): ")
+    assert rec["summary"]["by"] == "audit" and rec["summary"]["text"] == "mock: the result was read" and rec["status"] == "passed"
+
+
+def test_p49_audits_summary_is_stored_and_trimmed_to_five_lines(p31, monkeypatch):
+    said = "\n".join(f"made-up line {i}" for i in range(1, 9)) + "\n\n"
+    reply = lambda run: {"say": "x", "summary": said, "findings": [{"item": 3, "verdict": "PASS", "evidence": "made-up evidence"}]}
+    _, _, row, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["summary"]["text"].splitlines() == [f"made-up line {i}" for i in range(1, 6)] and rec["summary"]["by"] == "audit"
+    assert "summary" not in row, "the summary is in the record, not in the receipt row"
+
+
+def test_p49_the_status_is_codes_own_and_audits_summary_stays_as_written(p31, monkeypatch):
+    """Audit passes no item and still writes a cheerful summary: the record's status says partial (code's, from the verdict),
+    and the summary is Audit's words, unchanged. The app shows the status as a line of its own."""
+    reply = lambda run: {"say": "x", "summary": "Everything looks fine.\nTwo files were sorted.",
+                         "findings": [{"item": 3, "verdict": "NEEDS_REVISION", "evidence": "made-up: two files are not named"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["status"] == "partial"
+    assert rec["summary"] == {"text": "Everything looks fine.\nTwo files were sorted.", "by": "audit", "at": rec["summary"]["at"]}
+
+
+def test_p49_a_summary_that_says_partial_itself_is_kept_as_it_is(p31, monkeypatch):
+    reply = lambda run: {"say": "x", "summary": "The result is partial: two files are not named.",
+                         "findings": [{"item": 3, "verdict": "NEEDS_REVISION", "evidence": "made-up: two files are not named"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["status"] == "partial" and rec["summary"] == {"text": "The result is partial: two files are not named.", "by": "audit",
+                                                              "at": rec["summary"]["at"]}
+
+
+def test_p49_when_audit_writes_no_summary_code_writes_it(p31, monkeypatch):
+    reply = lambda run: {"say": "x", "findings": [{"item": 3, "verdict": "PASS", "evidence": "made-up evidence"}]}
+    _, _, _, rec = p49_audited(p31, monkeypatch, P49_LONG, reply)
+    assert rec["summary"]["by"] == "code" and "exit code 0" in rec["summary"]["text"] and rec["status"] == "passed"
+
+
+def test_p49_a_failed_run_makes_no_audit_call_and_its_summary_is_codes(p31, monkeypatch):
+    run, audit, _, rec = p49_audited(p31, monkeypatch, P31_FAIL)
+    assert audit == [] and rec["summary"]["by"] == "code" and "failed" in rec["summary"]["text"]
+    assert getattr(run, "_real_run_said", None) is None
+
+
+def test_p49_what_audit_is_shown_of_the_result(j2ft, tmp_path):
+    ro = j2ft.j2_runout
+    assert ro.audit_result_line(str(tmp_path), None) == "none (the plan names no single created file as the result)"
+    assert ro.audit_result_line(str(tmp_path), {"result": ""}) == "none (the plan names no single created file as the result)"
+
+    def one(name, data, secret=None):
+        run_dir, folder = tmp_path / ("run-" + name), tmp_path / ("work-" + name)
+        run_dir.mkdir()
+        folder.mkdir()
+        before = ro.snapshot(str(folder))
+        (folder / name).write_bytes(data)
+        keys = ro.record(str(run_dir), "W-1", {"command": ["python3", "x.py"], "folder": str(folder),
+                                              "expect": {"created": [name], "changed": [], "deleted": []}},
+                         {"ran": True, "exit": 0}, {}, before, ro.snapshot(str(folder)), "t0", "t1",
+                         redact=lambda t: t.replace(secret, "[redacted]") if secret else t)
+        return ro.audit_result_line(str(run_dir), keys)
+    assert one("a.md", b"# Made-up\n") == "a.md (10 bytes), all of it:\n# Made-up\n"
+    big = one("big.txt", b"x" * 20000)
+    assert big == "big.txt (20,000 bytes), its first 16,384 bytes:\n" + "x" * 16384
+    assert one("pic.png", b"\x89PNG\x00\x01") == "pic.png (6 bytes; not text, or larger than 5 MB: not shown)"
+    assert one("s.txt", b"key made-up-secret-789 end\n", "made-up-secret-789") == "s.txt (27 bytes), all of it:\nkey [redacted] end\n"
