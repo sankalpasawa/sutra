@@ -1,0 +1,91 @@
+# Baseline before plan-runs-documents (D472, P56)
+
+Main 50f5e292, Windows 11, offline. Command: scripts/py -m pytest tests/engine/{test_run_blockers,test_engine_patches,test_engine_rehydrate_chain,test_agent_docs,test_engine_views,test_engine_vendor,test_engine_prompts,test_engine_api_settings}.py -q
+
+Result: 83 failed (the list below); the run printed no pass count. Most fail because the real-run tests call `python3`, which this PC does not have under that name.
+
+Failing before any change (no task may add to this list):
+
+- `tests/engine/test_engine_patches.py::test_p30_a_blocked_item_does_not_hold_back_the_real_run_and_the_run_ends_done_with_open_items`
+- `tests/engine/test_engine_patches.py::test_p30_a_to_be_confirmed_item_is_blocked_with_its_missing_fact`
+- `tests/engine/test_engine_patches.py::test_p31_a_tilde_folder_and_its_expanded_form_both_register[{home}/demo/rename-test]`
+- `tests/engine/test_engine_patches.py::test_p31_a_tilde_folder_and_its_expanded_form_both_register[~/demo/rename-test]`
+- `tests/engine/test_engine_patches.py::test_p33_a_real_run_is_judged_by_audit_on_its_output`
+- `tests/engine/test_engine_patches.py::test_p33_an_item_checks_charter_with_a_real_run_item_ends_done`
+- `tests/engine/test_engine_patches.py::test_p33_exit_0_with_audit_needs_revision_leaves_the_item_open[None-Audit filed no finding]`
+- `tests/engine/test_engine_patches.py::test_p33_exit_0_with_audit_needs_revision_leaves_the_item_open[finding0-the output lists only a.pdf and b.jpg moved; c.txt and d.csv are not named]`
+- `tests/engine/test_engine_patches.py::test_p33_exit_0_with_audit_needs_revision_leaves_the_item_open[finding1-Audit gave no evidence]`
+- `tests/engine/test_engine_patches.py::test_p33_mixed_verdicts_leave_the_passed_item_passing`
+- `tests/engine/test_engine_patches.py::test_p33_the_judge_call_counts_in_budget_and_dollar_mode_and_raises_no_route_event`
+- `tests/engine/test_engine_patches.py::test_p41_real_run_env_is_clean_without_a_sandbox`
+- `tests/engine/test_engine_patches.py::test_p41_register_stores_and_refuses_with_its_key`
+- `tests/engine/test_engine_patches.py::test_p41_secret_file_rules`
+- `tests/engine/test_engine_patches.py::test_p46_a_passing_real_run_ends_done_and_a_replacement_that_passed_too`
+- `tests/engine/test_engine_patches.py::test_p46_a_planned_real_run_runs_once_unasked`
+- `tests/engine/test_engine_patches.py::test_p46_a_real_run_that_leaves_an_unreadable_file_still_writes_its_row`
+- `tests/engine/test_engine_patches.py::test_p46_a_replacements_real_run_decides_the_item_the_failed_one_checked`
+- `tests/engine/test_engine_patches.py::test_p46_a_step_that_fails_after_the_real_run_still_writes_its_row`
+- `tests/engine/test_engine_patches.py::test_p46_an_expect_mismatch_fails_its_items_without_audit`
+- `tests/engine/test_engine_patches.py::test_p46_decide_for_me_on_the_real_run_runs_once`
+- `tests/engine/test_engine_patches.py::test_p46_no_copy_no_placeholder_one_run`
+- `tests/engine/test_engine_patches.py::test_p46_no_done_without_the_required_real_run[mismatch]`
+- `tests/engine/test_engine_patches.py::test_p46_the_note_and_the_audit_prompt_promise_no_question`
+- `tests/engine/test_engine_patches.py::test_p46_the_receipt_answer_says_ran_not_approved`
+- `tests/engine/test_engine_patches.py::test_p48_built_files_are_resolved_wherever_they_stand[two built files]`
+- `tests/engine/test_engine_patches.py::test_p48_under_the_fake_srt_too`
+- `tests/engine/test_engine_patches.py::test_p49_a_changed_file_the_plan_did_not_name_is_still_a_mismatch`
+- `tests/engine/test_engine_patches.py::test_p49_a_failed_real_run_leaves_its_record_and_an_empty_result`
+- `tests/engine/test_engine_patches.py::test_p49_a_passed_real_run_leaves_its_record_its_copy_and_the_row_keys`
+- `tests/engine/test_engine_patches.py::test_p49_a_record_that_cannot_be_written_never_stops_the_row`
+- `tests/engine/test_engine_patches.py::test_p49_a_run_that_rewrites_its_planned_file_matches_expect_and_has_it_as_the_result`
+- `tests/engine/test_engine_patches.py::test_p49_a_summary_that_says_partial_itself_is_kept_as_it_is`
+- `tests/engine/test_engine_patches.py::test_p49_an_expect_mismatch_is_partial_and_says_so`
+- `tests/engine/test_engine_patches.py::test_p49_audit_is_shown_the_result_file_and_the_prompt_is_the_approved_text`
+- `tests/engine/test_engine_patches.py::test_p49_audits_summary_is_stored_and_trimmed_to_five_lines`
+- `tests/engine/test_engine_patches.py::test_p49_one_file_named_by_expect_among_several_created_is_the_result`
+- `tests/engine/test_engine_patches.py::test_p49_the_status_is_codes_own_and_audits_summary_stays_as_written`
+- `tests/engine/test_engine_patches.py::test_p49_the_views_real_runs_rows_carry_the_keys_and_old_rows_are_untouched`
+- `tests/engine/test_engine_patches.py::test_p49_when_audit_writes_no_summary_code_writes_it`
+- `tests/engine/test_engine_patches.py::test_p51_a_real_run_never_reads_passed_while_audit_has_not_read_it[20.0-not_judged]`
+- `tests/engine/test_engine_patches.py::test_p51_a_real_run_never_reads_passed_while_audit_has_not_read_it[None-passed]`
+- `tests/engine/test_engine_patches.py::test_p51_a_real_run_whose_audit_call_the_budget_refused_is_judged_after_the_raise_and_never_run_again`
+- `tests/engine/test_engine_patches.py::test_p52_a_choice_that_is_the_requesters_is_asked_once_with_a_recommended_answer`
+- `tests/engine/test_engine_patches.py::test_p52_a_folder_that_holds_a_refused_one_stays_refused_and_the_report_says_which_and_how_to_allow_it`
+- `tests/engine/test_engine_patches.py::test_p52_only_the_option_that_allows_a_folder_allows_it[No, never read {keys}]`
+- `tests/engine/test_engine_patches.py::test_p52_only_the_option_that_allows_a_folder_allows_it[Option 1]`
+- `tests/engine/test_engine_patches.py::test_p52_only_the_option_that_allows_a_folder_allows_it[use {keys}/sub instead]`
+- `tests/engine/test_engine_patches.py::test_p52_only_the_option_that_allows_a_folder_allows_it[yes, {keys} is fine]`
+- `tests/engine/test_engine_patches.py::test_p52_without_a_plain_sentence_code_says_its_own_never_the_raw_reason_or_a_home_path`
+- `tests/engine/test_engine_patches.py::test_p55_a_failed_real_run_before_the_last_stage_is_named_when_the_chain_ends[passes]`
+- `tests/engine/test_engine_patches.py::test_p55_a_real_run_that_never_started_or_was_not_judged_is_named`
+- `tests/engine/test_engine_patches.py::test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run[passes-_deeds_finished]`
+- `tests/engine/test_engine_patches.py::test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run[passes-_goal_done]`
+- `tests/engine/test_engine_patches.py::test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run[passes-_run_tpl_stage_end]`
+- `tests/engine/test_engine_patches.py::test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run[passes-_ship_outcome]`
+- `tests/engine/test_engine_patches.py::test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run[passes-_stages_finished]`
+- `tests/engine/test_engine_patches.py::test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run[passes-change]`
+- `tests/engine/test_engine_patches.py::test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed[Audit says no-last stage]`
+- `tests/engine/test_engine_patches.py::test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed[Audit says no-then a website]`
+- `tests/engine/test_engine_patches.py::test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed[not judged-last stage]`
+- `tests/engine/test_engine_patches.py::test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed[not judged-then a website]`
+- `tests/engine/test_engine_patches.py::test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed[passes-last stage]`
+- `tests/engine/test_engine_patches.py::test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed[passes-then a website]`
+- `tests/engine/test_engine_patches.py::test_p7_every_agent_call_carries_its_function_step_and_the_hosts_base_tag`
+- `tests/engine/test_engine_patches.py::test_p8_the_run_end_hook_fires_after_the_report_is_made_and_the_reviewer_is_running`
+- `tests/engine/test_engine_patches.py::test_p9_an_addendum_is_appended_to_that_functions_system_prompt_only`
+- `tests/engine/test_engine_patches.py::test_p9_an_addendum_still_reaches_the_prompt_with_the_new_delay`
+- `tests/engine/test_engine_patches.py::test_p9_an_addendum_that_raises_or_is_not_text_is_empty`
+- `tests/engine/test_engine_patches.py::test_p9_an_empty_addendum_leaves_every_prompt_byte_identical`
+- `tests/engine/test_engine_prompts.py::test_engine_asks_the_model_what_j2_asked[design_docs]`
+- `tests/engine/test_engine_prompts.py::test_engine_asks_the_model_what_j2_asked[prd]`
+- `tests/engine/test_engine_prompts.py::test_recorder_writes_checks_and_refuses_without_a_source`
+- `tests/engine/test_engine_rehydrate_chain.py::test_the_host_continues_a_finished_chain_and_says_so`
+- `tests/engine/test_engine_vendor.py::test_every_recorded_vendored_hash_matches_the_file`
+- `tests/engine/test_engine_vendor.py::test_every_vendored_file_is_listed_and_every_listed_file_exists`
+- `tests/engine/test_engine_vendor.py::test_the_data_files_are_all_there`
+- `tests/engine/test_run_blockers.py::test_p54_run_a_failed_workflow_with_no_receipt_does_not_hold_the_item`
+- `tests/engine/test_run_blockers.py::test_p54_run_a_later_failure_is_not_hidden`
+- `tests/engine/test_run_blockers.py::test_p54_run_a_later_run_not_judged_is_not_hidden`
+- `tests/engine/test_run_blockers.py::test_p54_run_later_pass_wins_and_starts_by_itself`
+- `tests/engine/test_run_blockers.py::test_p54_run_writes_only_its_own_rows[False]`
+- `tests/engine/test_run_blockers.py::test_p54_run_writes_only_its_own_rows[True]`
