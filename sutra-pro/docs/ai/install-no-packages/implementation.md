@@ -1,0 +1,183 @@
+# Implementation: a requirements.txt that names no package starts no install
+Task: install-no-packages | Branch: fix/install-no-packages | Decision: D472 | Patch: P56 | Date: 2026-12-01
+
+Paths are under `sutra-pro/`. Nothing is pushed. No pull request. No beta install, no release.
+
+## State
+
+| step | state | note |
+|---|---|---|
+| T0 | done | red list seen on b255deb1, exactly the plan's column |
+| C1 | done | made on b255deb1 (41dbf4ca), then rebased onto the new main: e4b96be3 |
+| #241 check | merged | `gh pr view 241 --json state,mergedAt` gave `MERGED`, `2026-12-01T12:23:06Z`, so the branch was rebased before C2 |
+| C2 | done | 5748bf55, on the rebased tree |
+| C3 | done | 362f3ab3 |
+| T4 | done, by the lead | not run by the developer (the merged case); run after the baseline was rebuilt from the new main. See "T4" at the end |
+
+Base now: origin/main 50f5e292 (#241, D470, D471, P54, P55). D472 and P56 were checked free on it: no `## D472`, no `"P56"`, no `_env_skip` anywhere under `sutra-pro/` outside `docs/ai/`.
+
+## Commits
+
+| hash | subject |
+|---|---|
+| e4b96be3 | D472: a requirements.txt that names no package gets no environment and no install |
+| 5748bf55 | D472: a skipped install leaves one env_install receipt row and event (P56) |
+| 362f3ab3 | D472: tests for a requirements.txt that names no package (P56) |
+
+Author and committer of all three are the identity the launching agent named, passed with `git -c` (it is not written here: AGENTS.md "Names and paths"). No trailer. `git log --format='%h %an <%ae> | %cn <%ce> | %s' -3` was run and is in the hand-back.
+
+Left untracked, because plan.md names no commit for them: `docs/ai/install-no-packages/` (spec.md, architecture.md, plan.md, this file).
+
+## T0: the new tests, red first
+
+File: `tests/engine/test_install_no_packages.py` (14 tests). Command: `scripts/py -m pytest tests/engine/test_install_no_packages.py`, on b255deb1 with no code change: `10 failed, 4 passed`.
+
+| test | AC | b255deb1 | decisive line |
+|---|---|---|---|
+| `..._starts_no_install[zero-bytes]` | AC-1 | red | `{'venv': 1} != {'venv': 0}`, `{'pip install': 1} != {'pip install': 0}`, `{'sandbox': 1} != {'sandbox': 0}` |
+| `..._starts_no_install[blank-lines]` | AC-1 | red | `{'venv': 2} != {'venv': 1}` (and pip install, sandbox) |
+| `..._starts_no_install[spaces-and-a-tab]` | AC-1 | red | `{'venv': 3} != {'venv': 2}` (and pip install, sandbox) |
+| `..._starts_no_install[one-comment]` | AC-1 | red | `{'venv': 4} != {'venv': 3}` (and pip install, sandbox) |
+| `..._starts_no_install[indented-comments-crlf]` | AC-1 | red | `{'venv': 5} != {'venv': 4}` (and pip install, sandbox) |
+| `test_d472_the_test_rerun_uses_the_commands_own_python` | AC-2 | red | `AssertionError: no environment's python ran the test`: a `run` entry for `test_s.py` from `.../data/envs/bd52bba4e76c89ea40b7a185/bin/python` |
+| `test_d472_the_real_run_is_not_held_back` | AC-3 | red | `AssertionError: ['real_run_setup', 'its packages are not installed yet']`, `'failed' == 'done'` |
+| `test_d472_the_skip_leaves_one_receipt_row_and_one_event` | AC-4 | red | `At index 6 diff: 'stdout' != 'evidence'`, `Left contains 8 more items` |
+| `test_d472_the_skip_posts_no_chat_message` | AC-5 | red | `assert not ['Installed  in .../data/envs/5474c197c3dbc8bf794a97c1 for W-1.']` |
+| `test_d472_an_environment_cached_for_such_a_file_is_not_used` | AC-9 | red | `AssertionError: the cached environment's python was not used`: a `run` entry from `.../data/envs/13fab2c3cab9624cd0ebf686/bin/python` |
+| `test_d472_a_file_of_only_bad_lines_is_still_refused` (3 cases) | AC-6 | green | as planned |
+| `test_d472_a_package_line_with_comments_around_it_installs_as_before` | AC-7 | green | as planned |
+
+AC-2, which the architect thought might be green with the fake pip, is red: its third assertion (no environment's python ran the test) is the one that fails. No test was "green at T0" against the plan.
+
+Each comments-only test uses its own comment text, so no test finds an environment another test's old-code run left in the module's shared data folder; each is red for its own reason.
+
+After C1 (on b255deb1, and again on the rebased tree): `1 failed, 13 passed`; the one red is `test_d472_the_skip_leaves_one_receipt_row_and_one_event` with `assert 0 == 1` (`len([])`: no row yet). After C2: `14 passed`.
+
+## C1 (e4b96be3)
+
+| file | change |
+|---|---|
+| `sutra_app/engine/runenv.py` | `plan`: two lines after the `packages(...)` call, `if not good and not bad:      # D472: ...` and `return None`, before the cache lookup. Docstring: "two marked places", D472's sentence, and the `plan(folder)` line |
+| `tests/engine/test_engine_patches.py` | `P42_D472` (the two source lines, byte for byte); the J2 comparison test asserts each marked text once and compares after both are taken out |
+| `docs/DECISIONS.md` | `## D472 — ...` (Sources, Decided, Why, Rejected, Known limits, Diagram) |
+| `docs/diagram/decisions.json` | the D472 entry |
+
+Rebase onto 50f5e292: two conflicts, both in files of this task and both "two appends at the same place": `docs/DECISIONS.md` and `docs/diagram/decisions.json`. Resolved by keeping both, D470 and D471 first, D472 after them. No judgment call. `runenv.py` and `test_engine_patches.py` merged cleanly.
+
+Tests on the rebased tree, after C1:
+
+| command | result |
+|---|---|
+| `scripts/py -m pytest tests/engine/test_install_no_packages.py` | 1 failed (AC-4, expected), 13 passed |
+| `scripts/py -m pytest tests/engine/test_engine_patches.py tests/engine/test_sandbox_runtime.py tests/test_diagram_decisions.py tests/test_ownership.py tests/test_docs.py` | 689 passed |
+| `scripts/py -m pytest tests/engine/test_engine_vendor.py -k test_d452_the_real_run_texts_promise_no_question_and_no_dry_run` | 1 passed |
+
+## C2 (5748bf55)
+
+| file | change |
+|---|---|
+| `scripts/vendor_j2.py` | the `Edit.patch` comment says "P56"; P42's `_env_install` text amended in place (docstring, and a None plan calls `self._env_skip(w, cwd)      # P56 (D472)` and returns `""`); one new `Edit("P56", "j2.py", ...)` at the end of `J2_EDITS` that adds `_env_skip` before `def _real_run_pending`; `PATCH_NOTES["P42"]` amended, `PATCH_NOTES["P56"]` added |
+| `sutra_app/engine/j2.py` | the same lines: `_env_skip` before `_real_run_pending`, and the lines in `_env_install` |
+| `sutra_app/engine/VENDORED.md` | the P56 row, P42's note, the shifted line ranges, `,P56` and the hash in the `j2.py` file row |
+| `tests/engine/test_engine_vendor.py` | the id test's name and docstring, `range(1, 57)`, the mark `"P56": ("j2.py", "def _env_skip")` |
+
+The stop conditions of the plan did not fire:
+
+| check | result |
+|---|---|
+| the repository's patch table equals what the script derives, before the change | yes: the `diff` of the two `## Patches`..`## Files` blocks printed nothing (on b255deb1 and on 50f5e292). More: the whole `VENDORED.md` was byte-equal to the derived one (`cmp`) |
+| the P56 anchor `def _real_run_pending` is accepted | yes: `vendor_j2.py --dest <temp>` ended `527 files written`, exit 0 |
+
+Proofs:
+
+| proof | result |
+|---|---|
+| derived `j2.py` before against after (`j2_derived.diff`) | the new method (20 added lines before `_real_run_pending`), and the lines in `_env_install`. `diff` prints three hunks, not two: the docstring lines and the `if` lines of `_env_install` are separated by the unchanged `p = j2_runenv.plan(cwd)` |
+| the lines put into `j2.py` equal the derived lines (`derived.txt` against `applied.txt`) | the `diff` printed nothing; 31 lines each |
+| the repository's patch table equals the derived one, after | the `diff` printed nothing |
+
+`vendor_j2.py --check`, before and after (`--source` an extraction of the pin ee659fb5):
+
+| | before (b255deb1) | before (50f5e292) | after C2 |
+|---|---|---|---|
+| last lines | `vendor_j2 --check: 527 files, 25 problem(s)`, `exit 1` | the same | the same |
+| `differs:` | `artifacts/types.json`, `conditions/prd.json`, `j2.py`, `j2_artifacts.py`, `templates/prd/builder.md`, `templates/prd/generic.json`, `templates/prd/intake.md` (7) | the same | the same |
+| `not in the J2 snapshot:` | 18 files: `conditions/agent_{hld,lld,prd}.json` and five files in each of `templates/agent_{hld,lld,prd}/` | the same | the same |
+
+`diff check_before.txt check_after.txt` printed nothing: no new problem. `VENDORED.md` is not in the list, before or after.
+
+Tests after C2:
+
+| command | result |
+|---|---|
+| `scripts/py -m pytest tests/engine/test_install_no_packages.py` | 14 passed |
+| `... -k test_d472_the_skip_leaves_one_receipt_row_and_one_event` | 1 passed |
+| `scripts/py -m pytest tests/engine/test_engine_vendor.py` | 3 failed, 45 passed, 1 skipped. The three are in main's baseline list: `test_the_data_files_are_all_there`, `test_every_recorded_vendored_hash_matches_the_file`, `test_every_vendored_file_is_listed_and_every_listed_file_exists`. The id test and the mark test pass |
+| `scripts/py -m pytest tests/engine/test_engine_patches.py` | 594 passed |
+| `scripts/py -m pytest tests/engine/test_engine_fn_golden.py tests/library/test_lib_records.py` | 7 failed, 138 passed. All seven names are in main's baseline list (2 golden, 5 records); their errors are `StopIteration` and token counts in the golden event file, and none names `env_install`, `requirements` or `_env_skip`. No golden file was changed |
+
+These failures were NOT compared with a baseline of the new main: none exists yet (see T4).
+
+## C3 (362f3ab3)
+
+The test file as written in T0, unchanged since. `scripts/py -m pytest tests/engine/test_install_no_packages.py`: 14 passed. `scripts/py -m pytest tests/test_ownership.py`: passed.
+
+## Deviations from the plan
+
+| # | plan | done | why |
+|---|---|---|---|
+| 1 | `VENDORED.md`, `j2.py` row, last column: "the output of `shasum -a 256 sutra_app/engine/j2.py`" | the hash the script derives (`1176072240c6...`), so the whole file is the script's | The plan assumed the recorded hash is the file's. It is not, on main: the column holds the derived hash (b255deb1: `afb452c5...` recorded, `aae3cf10...` on disk; 50f5e292: `909217bb...` recorded, `9d06ecaa...` on disk), and that mismatch IS the baseline failure `test_every_recorded_vendored_hash_matches_the_file` (`AssertionError: sutra_app/engine/j2.py`). The file's own hash (`7c913d9b...`) would have made `--check` name `VENDORED.md` as a new problem, against the plan's own "no new problem", and would have changed or cured a baseline failure. The test still fails on the same file, with new hash values. **Needs the lead's yes or no**; the other choice is that one cell |
+| 2 | `scripts/py -m pytest tests/engine/test_engine_patches.py -k "p42 or p47 or p48 or d469"` | run twice on C1 (b255deb1), then replaced by the whole file | See "Incident" below |
+| 3 | the scratch folders by `mktemp -d` | fixed folders in the session's scratch folder | shell variables do not last between commands here |
+| 4 | the P56 edit "after the last P52 edit" | at the end of `J2_EDITS`, after #241's last P54 edit | the rebase: P54's edits now end the list |
+| 5 | `j2_derived.diff` "two hunks only" | three hunks printed | two places as planned; see the proofs table |
+| 6 | the id list: "53, 54 and 55 added to the numbers left out" | only `range(1, 57)`; 53 was already left out | on the new main P54 and P55 exist |
+| 7 | T4 | not run | the #241 rule |
+
+## Incident: the plan's `-k` command ran the real pip and made `~/.j2`
+
+The command of deviation 2 selects tests so that the module fixture `j2ft` is set up after `j2env`. `fresh_j2` removes every `J2_` variable when it starts, so for the rest of the module `J2_RUN_PYTHON` and `J2_DATA_DIR` were gone: the `j2env` tests that followed used the machine's own Python and the default data folder. Seen:
+
+- two failures, only in that selection: `test_p48_a_built_environment_runs_the_absolute_target` (`ERROR: Could not find a version that satisfies the requirement pulsedep==1.2.0 (from versions: none)`) and `test_p42_the_sandbox_opens_the_network_for_the_install_step_only` (`TypeError`). Both pass alone and in the whole file;
+- the real pip asked the package index for the made-up name `pulsedep` (two runs of the command);
+- `~/.j2/envs` was made (born at the first run). It is empty. I did not remove it: it is outside the repository.
+
+This is the order of the selection, not this change: neither test's file has a comments-only `requirements.txt`. That it also happens on b255deb1 without this change is reasoned from the fixtures, not seen. The command was not run again; the whole file passes in the gate's order, and `~/.j2/envs` was not touched by any later run (same modification time).
+
+## Not verified
+
+- The whole gate (T4), the comparison by name and by error text, the JavaScript and desktop steps.
+- Any failure against a baseline of 50f5e292.
+- The beta app, a live run, the browser tests. Nothing was installed or released.
+- Whether the plan's `-k` selection fails the same way on an unchanged tree.
+
+## Follow-ups
+
+- The lead: rebuild the baseline names from 50f5e292, then run T4 on 362f3ab3.
+- The lead: yes or no on deviation 1.
+- The owner: `~/.j2/envs` (empty) may be removed.
+- `tests/engine/test_engine_patches.py`: a selection that sets up `j2ft` after `j2env` loses the fake interpreter. Not fixed here (no drive-by fixes).
+- J2's own `j2_runenv.py` keeps the old behaviour (D472 "Known limits").
+
+## T4: the full gate (run by the lead, after this report)
+
+The sections above were written before T4. Their "not verified" lines about the gate and the new-main baseline are answered here.
+
+| run | tree | result |
+|---|---|---|
+| baseline | origin/main 50f5e292, a clean detached worktree | 30 failed, 14442 passed, 389 skipped, 0 errors |
+| T4 | this branch at 362f3ab3 | 30 failed, 14456 passed, 389 skipped, 0 errors |
+
+Both ran `scripts/gate.sh` under `caffeinate -i`, one after the other, with no other test run beside them.
+
+- The 30 failing names are the same in both runs, and the same as on b255deb1.
+- The 14 more passes are the 14 new tests.
+- The error text is the same after temp paths are made equal, except in two baseline failures. `test_every_recorded_vendored_hash_matches_the_file` shows other hash values, because `j2.py` changed. The vendored file-list test prints a cut-off set in another order; the assertion is the same.
+- The gate's JavaScript and desktop steps did not run in either: pytest is red at baseline and the script stops there.
+
+Decisions by the owner after T4:
+
+- Deviation 1 is accepted: the `j2.py` row of `VENDORED.md` keeps the script-derived hash.
+- The empty `~/.j2/envs` was removed.
+
+Still not verified here: whether the plan's `-k` selection reaches the real pip on an unchanged tree (given to the review), and the desktop tests.
