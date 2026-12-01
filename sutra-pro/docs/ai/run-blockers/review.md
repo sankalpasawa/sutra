@@ -1,3 +1,44 @@
+## Round 3  (2026-12-01, commit 91a81cf3; scope 971ebd7e and 971ebd7e..91a81cf3)
+Verdict: Approve-ready. No P0 and no P1. Nothing of D468, D469, P51 or P52 is lost in the merge, the refused-work guard is main's but for one exception that is bounded in every run made here but R3-1's, and no failed real run can pass. Correct the PR draft (R3-2, R3-3) before it is used.
+
+Paths are relative to `sutra-pro/`. Scratch copies only; each printed its own `j2.__file__`, with no J2_ variable set.
+
+### Findings
+| ID | Sev | File:line | Finding | Evidence | Suggested fix |
+|---|---|---|---|---|---|
+| R3-1 | P3 | j2.py:10891 (`_drop_identical`), :10604-10606 | The finding mark is closed only when the work is refused again by an editable rule. A rule of `NOT_EDITABLE` (over_budget, priority_refused, parked ...) does not write `refused_sig`, so the mark stays open and the same work goes to Priority and the validator at every audit that has the finding. Two lines that take turns never meet "twice in a row" | Run: two real runs, each refused for its checks without its finding; then 20 audits with both findings and no money left: 20 of 20 sent, no question. main: 0 of 20 (Identity each time). Work never refused before: 20 of 20 on main too, so it is main's own weakness for money refusals, reached by one more way. One line alone stops at the second over_budget (D246's question). The audit/cycle limits were not simulated | In the `right` branch set `ref["finding"] = True` when the work is sent on: one time for each refusal, whatever refuses it next |
+| R3-2 | P3 doc | PR-draft.md:24 | "A conflict with a running workflow that later finishes stays D468's rule, refused until the Requester speaks" is true only when the work was left unbuilt (parked) meanwhile. Otherwise it registers when the workflow is done | Run, both ways (parked: refused `parked`; not parked: registered, which the branch's own `..._a_conflict_with_a_running_workflow_ends_when_it_is_done` asserts) | "once it was left unbuilt, ..." |
+| R3-3 | P3 doc | PR-draft.md:16, :32, :33 | (a) "kept as its own commit so it can be split": 971ebd7e is D471/P55 too (chat line, the net's full stop, its tests) and goes with it. (b) "no independent review yet" ends with this round. (c) The desktop step: desktop.log (17:09, after the draft) has 134 passed, 1 skipped | Read; `git show --stat` | Name both commits; update both lines |
+| R3-4 | P3 | j2.py:6732-6735 | A withdrawn finding, one failing row and an unmet necessary condition: a passing receipt turns `all_pass` from false to true while the condition is unmet (5076c9fc: false). It is the settled dispute's own rule, and not a Done: `workable` still names the condition | Run | None needed; or leave out the WITHDRAWN half when the audit's own value was false |
+| R3-5 | P3 (not new) | j2.py:6728 | A passing receipt writes PASS over a TO_BE_CONFIRMED real-run row (main's line); new is only that `all_pass` follows it | Run here and on 5076c9fc for the row; main by reading | Other ticket |
+| R3-6 | P3 test | j2.py:10892, :6734 | Survivors: `right` placed before `held` (equal in every state made here), WITHDRAWN read from extra issues only | Mutants | Optional |
+
+### The six points
+**1. Merge (5076c9fc).** Each side's added and removed lines against the base were compared with the merge, for j2.py, vendor_j2.py, the vendor, patches, library and record files, DECISIONS.md and decisions.json. Missing or altered: main's `_work_state` (restored in 6dc6c727), main's one `_real_run_items` line and ours (one merged line with both conditions, plus `_is_parked`), ours in `_stage_opts` (the mark), the vendor test's table, the "P1 .. P55" comment. Nothing else. Order D467 to D471 in both files. Derived from `ee659fb5`: 203 residual lines, byte for byte main's; VENDORED.md, j2_realization.py and j2_send.py equal; 25 `--check` problems as on main. The three resolutions hold; the fourth is as in R3-2. `test_engine_vendor.py` was resolved with Edit only. 971ebd7e: three Edits, replayed equal; its `_goal_done` line is right.
+
+**2. 6dc6c727.** `_work_state` is main's text. Its readers are `_register` (stores) and `_drop_identical` (compares); `hold_bounces`, `_settle_holds`, parking and the repeat stop read neither. `_sig_finding` reads `audits[-1]` only. Turns, counted on runs with no workflow change: a toggling finding: sent 2 times in 8 audits (1 when it was there at the refusal); 25 seeds of 25 random audits (0 to 3 issues, ids F-3 to F-5 moving, four texts, verdicts mixed, two names, three check lists): the same work in the same state at most 2 times (main: 3, by its own batch rule). Parked work: the same as main, send for send. Two lines: R3-1. A finding renumbered is read by its id, so it can become the item of another finding than was meant: D470's rule for new work too (reading only). A D2 item already added is in `charter_items`, so it never opens the mark (reading only). Failing first on 5076c9fc: `p52_a_new_audit_alone` 2, `changes_nothing` 2, `was_there_already` 1; `makes_right` fails on b255deb1 and 971ebd7e. `p52_a_new_audit_alone` passes on b255deb1.
+
+**3. 4142f206.** The formula is the audit's (rows, rubric, blocking conditions), or a settled dispute's when a finding is withdrawn. PASS_WITH_WARNING has `pass` true, so also a malformed-check pass; TO_BE_CONFIRMED and UNPAID have it false; `after_real_run` is no input. A failed row always gives false. No done or outcome path reads it: `workable`, `_real_run_open` and `_goal_done` read rows. `stage_audit` (run): a stage whose receipt failed said "pass" on 5076c9fc, says "fail" now. Other readers: STATE, page, wire, the dispute handoff (its own value). True over something unmet: R3-4 only.
+
+**4. 39bf5fed.** No reader in `sutra_app` distinguishes the two words for an engine decision except `failure_signature`. The guard, run: failed receipt, then Audit's NEEDS_REVISION: one question on 91a81cf3, Adaptation on 5076c9fc, as described. After a failed receipt a PASS of Audit's is BLOCKED_BY_EVIDENCE. Labels: the page has "needs revision"; `failed` there reads `pass === false` as well. The two changed tests still pin one run, one row, `real_runs_done` False, no judge call and the outcome, and now `pass` False too.
+
+**5. Edit only and commits.** Replayed from the transcript: 19 unique Edits on test_run_blockers.py and 4 on test_engine_patches.py turn 5076c9fc's files into 91a81cf3's exactly; fix-up 2's 3 likewise. Commits hold the stated files only, no trailer; `.enforcement/rtk-gate.jsonl` is not in any.
+
+**6. PR draft.** False or overstated: R3-2, R3-3. Loose: the event golden's first differing line against main is the planner's +72/+3; the +190 is a later line; the golden itself differs by +192/+3 there (main: +120). True as checked: 30 failed, 14442 passed, 389 skipped at 91a81cf3 (gate log), the same 30 names as main's 13 files; six goldens, digest lines only; the two changed tests; `all_pass`; both named survivors.
+
+### Mutants
+30 in all, 26 killed (three of them 971ebd7e's: the chat line, the full stop, R2-3's old blocked lines), 4 survived: `not in left` and `_cover_conflict` with done (both already stated), and R3-6's two.
+
+### Tests run (scratch copies)
+- test_run_blockers: 224 passed. The p22/p31/p33/p46/p52/p55, vendor, diagram and ownership tests: the 3 vendor baseline failures.
+- HEAD's tests on 5076c9fc, ca198ff7, 4142f206, 971ebd7e and b255deb1 (failing first). The full gate was not run.
+
+### Not verified
+Model, beta, desktop, browser, FAST or legacy runs; the five archives with FAIL (not opened); 138 of 187 on 0c4b9dfc (record only); the cherry-pick on b255deb1; R3-1 inside a whole run with cycle limits.
+
+### Earlier findings
+R2-1, R2-3, R2-4, R2-6: fixed (971ebd7e). R2-2: done. R2-5: own ticket. R1-8: partly open, as stated.
+
 ## Round 2  (2026-12-01, commit bdc108ae plus the uncommitted fix-up 1)
 Verdict: Approve-ready. No P0 and no P1, no failed real run found hidden in any new run, and every mutant of R1-3 to R1-7 is killed (R1-8 was left). R2-1 is the owner's decision; R2-2 must happen before the pull request.
 
