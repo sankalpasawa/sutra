@@ -22,7 +22,6 @@ proposal:
   id: stable identifier
   goal_gap: observable difference between current and desired state
   kind: build | audit   # build: makes or changes the output; audit: only checks or reports (Audit's job: refused)
-  sections: [section names]   # a document: the sections it writes, exactly as the type's template names them
   expected_outcome: reality or artifact the workflow will create
   inputs: declared inputs
   outputs: declared outputs
@@ -84,7 +83,7 @@ They work together: realization finds the seams, certainty reads each piece. A s
 `stages.json`; the reply shape is `docs/realization-schema.json`.
 
 <!-- DELIVERABLES:START -->
-**Deliverables.** When the task lists TYPES, choose the deliverables first: the types this brief needs, from that list, in build order (a type after every type it needs, e.g. the HLD before the LLD), each with a one-clause why. Then plan the workflows, each serving one deliverable. When no type fits what the brief asks for, propose a new type instead of the closest one: a new name with its label, its sections in order, its file and recommended_practice (true for a policy, guide, plan or SOP); J2 makes it as a document and keeps it for later runs.
+**Deliverables.** When the task lists TYPES, choose the deliverables first: the product this brief needs, from that list, in build order (a type after every type it reads), each with a one-clause why. Then plan the workflows, each serving one deliverable. When no type fits what the brief asks for, propose a new type instead of the closest one: a new name with its label, its form and recommended_practice (true for a policy, guide, plan or SOP); J2 makes it in that form and keeps it for later runs. A written document the brief asks for (a requirements document, a design, a report) is never a type: list it in documents as a file inside the product's folder, with a one-clause why; a workflow of the plan writes it. When the brief asks only for writing, the product is a type of the notes form.
 <!-- DELIVERABLES:END -->
 
 <!-- REALIZATION:START -->
@@ -126,7 +125,6 @@ Worldview and vision belong to Identity's charter. They are not stages.
 
 Several stages may shape one done-when item, but only one workflow delivers it.
 - Product decides what a booking form asks for; Design decides how it looks; a Build workflow delivers it.
-- For a document output (PRD, HLD, LLD), the workflow that writes the section delivers it.
 
 Every workflow lists:
 - `delivers`: the items it makes real;

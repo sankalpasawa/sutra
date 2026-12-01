@@ -65,3 +65,44 @@ def test_p56_agent_form_still_needs_test_runner(j2local, monkeypatch):
     monkeypatch.setattr(t, "_merged", lambda name, path=None: {**real(name, path), "test_runner": ["python3", "x.py"]})
     with pytest.raises(ValueError, match="test_runner must name"):
         t.load("no_runner")
+
+
+# ---------------------------------------------------------------------------------------------- Task 3: documents are named files
+@pytest.mark.parametrize("raw,want,bad", [
+    ([{"file": "prd.md", "why": "w"}], ["prd.md"], 0),
+    ([{"file": "pulse_agent/prd.md", "why": "w"}], ["prd.md"], 0),
+    ([{"file": "docs/design.md", "why": "w"}], ["docs/design.md"], 0),
+    ([{"file": "../x.md", "why": "w"}, {"file": "/a.md", "why": "w"}, {"file": "prd.txt", "why": "w"}, {"file": "C:\a.md", "why": "w"}], [], 4),
+    ([{"file": "prd.md", "why": "a"}, {"file": "prd.md", "why": "b"}], ["prd.md"], 1),
+    (None, [], 0), ([], [], 0), ("prd.md", [], 1), ([3, {"why": "w"}], [], 2)])
+def test_p56_documents_parse(j2, raw, want, bad):
+    docs, problems = j2.j2_realization.documents({"documents": raw}, product="pulse_agent")
+    assert [d["file"] for d in docs] == want and len(problems) == bad, problems
+    assert all(isinstance(d["why"], str) for d in docs)
+
+
+def test_p56_prompts_do_not_steer(j2):
+    R = j2.j2_realization
+    text = (R.planner_system() + R.types_text(R.type_list()) + R.plan_fmt(R.type_list()) + json.dumps(R.STAGES)
+            + json.dumps(R.QUESTIONS) + json.dumps(R.DELIVERABLE_QUESTIONS))
+    for word in ("HLD", "LLD", "PRD", "high-level and low-level", "one section per workflow", "sections fit", "document heading",
+                 "a finished document", "its sections in order"):
+        assert word not in text, word
+    assert "document:" not in R.types_text(R.type_list()).split("FORMS")[-1], "a templated form is not offered as a form"
+    assert '"documents": [{"file"' in R.plan_fmt(R.type_list())
+
+
+def test_p56_adaptation_role_has_no_document_rule(j2):
+    import os
+    role = open(os.path.join(j2.j2_realization.AGENTS, "adaptation.md"), encoding="utf-8").read()
+    assert "PRD, HLD, LLD" not in role and "the HLD before the LLD" not in role
+    assert "sections: [section names]" not in role
+
+
+def test_p56_mock_plan_has_no_chain(j2):
+    m = j2.j2_realization.deliverable_mocks({"statement": "x", "brief": True}, ["website", "copy_script"],
+                                             documents=lambda: [{"file": "prd.md", "why": "w"}])
+    p = json.loads(m["plan"](0))
+    assert all(not w["inputs_from"] for w in p["workflows"])
+    assert [w["writes"] for w in p["workflows"] if w.get("writes")] == [["prd.md"]]
+    assert p["documents"] == [{"file": "prd.md", "why": "w"}]

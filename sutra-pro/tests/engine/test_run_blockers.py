@@ -788,7 +788,7 @@ def test_p54_send_prompt_rule_and_plain_fmt(j2):
     types = R.type_list()
     assert '"sends": ["send_email"|"send_slack_message"]' in R.plan_fmt(types) and '"sends"' in R.plan_fmt(types, revise=True)
     assert "sends" not in R.plan_fmt() and "sends" not in R.plan_fmt(revise=True)
-    rule = ("list a send only when the Requester asks that a finished document of this run be sent to them by email or Slack. What the "
+    rule = ("list a send only when the Requester asks that a finished file of this run be sent to them by email or Slack. What the "
             "built product will do is not a send of this run, and a sentence that forbids sending is not one.")
     assert rule in R.types_text(types)
 

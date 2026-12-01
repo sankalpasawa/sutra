@@ -298,6 +298,34 @@ def new_types(p):
             if isinstance(d, dict) and isinstance(d.get("new"), dict)}
 
 
+DOC_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*\.md")
+
+
+def documents(p, product=None):
+    """P56 (D472): the written documents the plan names ({"file", "why"}, in its order) and what is wrong with the list.
+    A file is a relative .md path inside the product's folder: a leading "<product>/" is dropped; an absolute path, a
+    "..", another suffix or a second entry for the same file is refused."""
+    raw = (p or {}).get("documents")
+    if raw is None:
+        return [], []
+    if not isinstance(raw, list):
+        return [], ["documents must be a list of {file, why}"]
+    out, bad = [], []
+    for d in raw:
+        f = str(d.get("file") or "").strip().replace("\\", "/") if isinstance(d, dict) else ""
+        if product and f.startswith(f"{product}/"):
+            f = f[len(product) + 1:]
+        if not f:
+            bad.append(f"document {d!r} names no file")
+        elif not DOC_FILE.fullmatch(f) or ".." in f.split("/"):
+            bad.append(f"document {f!r} must be a relative .md path inside the product's folder")
+        elif f in [x["file"] for x in out]:
+            bad.append(f"document {f} appears twice")
+        else:
+            out.append({"file": f, "why": str(d.get("why") or "")})
+    return out, bad
+
+
 def deliverable_faults(p, types):
     """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
     type that needs it, a workflow serving no deliverable, a deliverable no workflow serves (R4)."""
@@ -346,7 +374,7 @@ QUESTIONS = (            # id, check, weight, question
                            "workflow it reads, or the analysis named in its approach). n/a if only one approach makes "
                            "sense."),
     ("D1", "done_test", 0.25, "The done-test names something observable: a file, page element, section, behaviour or "
-                              "document heading."),
+                              "the output's heading."),
     ("D2", "done_test", 0.08, "The done-test states a pass line: a number, a count, an exact text or an explicit "
                               "condition."),
     ("D3", "done_test", 0.10, "The done-test checks behaviour or content, not only that something exists."),
@@ -365,7 +393,7 @@ CHANGE_QUESTIONS = (     # asked only when the charter changed (j2_change): the 
 DELIVERABLE_QUESTIONS = (  # asked only when the plan chooses the deliverables (before the charter)
     ("T1", "deliverables", 0.25, "R4: the deliverable it serves earns its place: the brief asks for that type, or a "
                                  "chosen type needs it first; when no type in TYPES fits the brief, it is a new type "
-                                 "whose sections fit what the brief asks for."),
+                                 "whose form fits what the brief asks for."),
 )
 ITEM_WEIGHT, FACTOR_WEIGHT = 0.10, 0.08
 JUDGE_ANSWERS = ("yes", "no", "n/a")
@@ -556,10 +584,11 @@ PLAN_FMT = """{
 CHANGES_FMT = ',\n "changes": [{"workflow": str, "weakest": str, "remedy": str, "axis": "ask"|"research:find"|"research:method"|"certainty:analyze"|"certainty:experiment"|"certainty:stabilize"|"certainty:reread"|"realization:add"|"realization:deepen"|"realization:split"|"rewrite"}]\n}'
 REVISE_FMT = PLAN_FMT[:-2] + CHANGES_FMT
 DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, or a new name), "why": str (one clause), '
-                    '"new": {"label": str, "form": str (one of FORMS), "sections": [str] (a form with sections only), '
-                    '"file": str (a form with sections only), "recommended_practice": bool (true when the type is guidance '
+                    '"new": {"label": str, "form": str (one of FORMS), "recommended_practice": bool (true when the type is guidance '
                     'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
-                    'type after every type it needs),\n "sends": ["send_email"|"send_slack_message"] ([] when none)\n}')      # sends: P54 (D470)
+                    'type after every type it reads),\n "documents": [{"file": str (a .md path inside the product\'s folder), '
+                    '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
+                    '"sends": ["send_email"|"send_slack_message"] ([] when none)\n}')      # sends: P54 (D470); documents: P56 (D472)
 
 
 def plan_fmt(types=None, revise=False):
@@ -567,7 +596,8 @@ def plan_fmt(types=None, revise=False):
     f = PLAN_FMT
     if types is not None:
         f = f.replace('"inputs_from": [workflow name],', '"inputs_from": [workflow name], "serves": str (the '
-                      'deliverable type it builds),')[:-2] + DELIVERABLES_FMT
+                      'deliverable type it builds), "writes": [str] (the documents it writes, by their file; [] when none),'
+                      )[:-2] + DELIVERABLES_FMT
     return f[:-2] + CHANGES_FMT if revise else f
 
 
@@ -643,12 +673,15 @@ def types_text(types):
             "deliverable, and every deliverable is served by at least one workflow. A form is how a type is built, not a "
             "type: when no type in TYPES names what this brief makes, make a new one, named for what it makes: a "
             "deliverable whose type is a new name (lower case, _ between words) with \"new\": its label, its form from "
-            "FORMS, for a form with sections its sections in order and its file (<name>.md), and recommended_practice: "
-            "true when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
-            "form and keeps it for later runs.\nsends: list a send only when the Requester asks that a finished document of this "
+            "FORMS and recommended_practice: true when the type is guidance people follow (it may give labelled good "
+            "practice), else false; J2 makes it in that form and keeps it for later runs.\ndocuments: each written document "
+            "the brief asks for (requirements, a design, a report, rules), as a .md file inside the product's folder with a "
+            "one-clause why; a workflow that serves the product writes it and names it in writes. A document is never a "
+            "type.\nsends: list a send only when the Requester asks that a finished file of this "
             "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence "
             "that forbids sending is not one.\nFORMS (how a type is built):\n"
-            + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()))
+            + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+                        if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
 
 
 def _web_note(web):
@@ -1190,10 +1223,10 @@ def mock_judge(spec, fail=None, note="no step for the goal", compare=None):
         for n, q in spec.items()]})
 
 
-def deliverable_mocks(goal, names, sends=list):      # P54 (D470): sends is called only when the offline plan is asked for
-    """Choosing the deliverables offline: names as the choice, one build workflow per type (each reading the one before),
-    and a judge that passes every workflow. names may be a callable taking the call number (0, 1, ...), so a test can
-    give a first answer that fails the check and a revised one."""
+def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470): sends is called only when the offline plan is asked for
+    """Choosing the deliverables offline: names as the choice, one build workflow per type and one per named document
+    (P56: none reads another), and a judge that passes every workflow. names may be a callable taking the call number
+    (0, 1, ...), so a test can give a first answer that fails the check and a revised one."""
     n = {"i": 0}
 
     def plan(rnd):
@@ -1205,9 +1238,15 @@ def deliverable_mocks(goal, names, sends=list):      # P54 (D470): sends is call
         p["factors"][0]["stages"] = ["build"]
         p["workflows"] = [{**{k: v for k, v in mock_plan({"done_when": ["x"]})["workflows"][1].items()},
                            "name": f"Build {t}", "goal": f"The {t} is built", "done_test": f"The {t} passes its checks",
-                           "delivers": [], "serves": t, "inputs_from": [f"Build {got[i - 1]}"] if i else []}
-                          for i, t in enumerate(got)]
+                           "delivers": [], "serves": t, "inputs_from": [], "writes": []}
+                          for t in got]
+        docs = documents()
+        p["workflows"] += [{**{k: v for k, v in mock_plan({"done_when": ["x"]})["workflows"][1].items()},
+                            "name": f"Write {d['file']}", "goal": f"{d['file']} is written", "done_test": f"{d['file']} exists",
+                            "delivers": [], "serves": got[0] if got else None, "inputs_from": [], "writes": [d["file"]]}
+                           for d in docs]
         p["deliverables"] = [d if isinstance(d, dict) else {"type": d, "why": ""} for d in ent]
+        p["documents"] = docs
         p["sends"] = sends()
         return json.dumps(p)
     return {"plan": plan, "revise": plan, "checklist": lambda: json.dumps({"items": []}),
