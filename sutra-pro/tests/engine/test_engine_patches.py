@@ -6713,6 +6713,25 @@ def test_p52_identical_work_is_not_resubmitted(inbox_run, tmp_path, monkeypatch)
     assert run._drop_identical([again])[0] == [again] and agents.count("identity") == 1      # something changed since: it may be right now
 
 
+@pytest.mark.parametrize("names", [("a",), ("a", "b")])
+def test_p52_a_new_audit_alone_never_resubmits_refused_work(inbox_run, monkeypatch, names):
+    """Audit, the same refused fix, audit again, nothing built: each line of work reaches the validator once, then Identity; also when
+    two lines take turns, which the validator's own repeat rule (two in a row) never sees."""
+    run, seen = inbox_run, []
+    agents = Agents(run, monkeypatch, identity=identity())
+    row = lambda n: digest_row("", id=n, name=n, covers=[1 + names.index(n)])
+    for i in range(8):
+        run.audits.append({"cycle": i + 1, "version": 1, "results": [], "extra_issues": [{"id": f"F-{9 + i}", "verdict": "FAIL", "criterion": f"new {i}"}]})
+        n = names[i % len(names)]
+        agents.reply["adaptation"] = adaptation(run, row(n))
+        run._turn_adaptation({"kind": "propose", "why": "x"})
+        if run.turn == "priority":
+            seen.append(n)
+            run._agree(run.handoff["table"])
+    assert seen == list(names) and len(run.rejections) == len(names) and not run.workflows, seen
+    assert agents.count("identity") == 8 - len(names)
+
+
 def test_p52_changed_work_is_never_called_identical(inbox_run, tmp_path, monkeypatch):
     """R1-1: what the validator and the judge read is compared, and the rest of the proposal where the refusal read the rest."""
     run = inbox_run

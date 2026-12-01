@@ -197,7 +197,7 @@ Known gaps:
 | # | what | choice |
 |---|---|---|
 | 1 | Only D470 lets a done workflow cover an own-check item of a real run. When that real run is parked, `_parked_items` does not hold the item (the done workflow covers it), so it stayed "pending", which main forbids: the blocked-items ending would not be taken | `to_come` leaves a parked workflow out. `_real_run_open` and the parked line still name it, so the run ends "Done with open items"; an older receipt decides again |
-| 2 | P52 does not resubmit refused work "in the same state". D470's finding rule makes the validator read the latest audit, which the state did not hold: work a new audit makes right went to Identity's edit, or was parked, instead of registering | `_work_state` counts the audits |
+| 2 (changed, see Merge follow-ups) | P52 does not resubmit refused work "in the same state". D470's finding rule makes the validator read the latest audit, which the state did not hold: work a new audit makes right went to Identity's edit, or was parked, instead of registering | `_work_state` counts the audits |
 | 3 | `_stage_opts` cuts an option at `THEN_ON`, and with it P52's "(recommended)" at its end | the mark stays. When the recommended option is the removed "stop", none is marked |
 | 4 | a conflict with a running workflow, refused until parked: when that workflow is done, D470 would let the same work register, D468 keeps it until the Requester speaks | D468's, unchanged |
 
@@ -217,3 +217,16 @@ Known, not changed: the stage line still says "is workable: every check passes" 
 Ten scratch tests of the meeting points above pass, with strict mode on D2's goal and workflows, receipts, the stage file's `workflows`, and `deliverables.json` with `sends`. Mutants of choices 1, 2 and 3 are each killed by one. They are not in the repository (test files stay as merged), so no committed test holds choices 1 to 3. Main's own line `not in left` is killed by no p52 or p54 test in the merged code, because choice 1 overlaps it; it stays.
 
 Not verified: the full gate, FAST, legacy, desktop and browser tests, any model run or beta.
+
+## Merge follow-ups
+### 1. The state key (changes choice 2)
+`_work_state` is main's again: decisions and statuses, no audits. The finding rule keeps its own mark: `refused_sig` holds whether the finding was there at the refusal (`_sig_finding`, only for the rule `real_run_checks`); `_drop_identical` sends the same work on when it was not and now is. The audit count is gone: the strict split holds D2, so the capped form was not needed.
+
+| reader | key |
+|---|---|
+| `_register` stores, `_drop_identical` compares `refused_sig` (the loop check) | main's state, plus `finding` |
+| `hold_bounces`, `_settle_holds` | none of the two |
+| `_is_parked`, `_parked_items`, `_parked_by`, `_park_row` | none: status, failure and row line |
+| `_fix_rejected`, `_repeat_stop`, `_was_asked` | D431's key and the line of work, never a state |
+
+Failing first: `test_p52_a_new_audit_alone_never_resubmits_refused_work`, eight audits, one or two lines of work. b255deb1: each line reaches the validator once (passes). 5076c9fc: all eight do (fails). `test_p54_item_a_new_audit_that_changes_nothing_...` fails there too (a D470 rule, not on main). `test_p54_item_work_a_new_audit_makes_right_registers` is D2's positive.

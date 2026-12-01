@@ -10598,7 +10598,8 @@ class J2Run:
         self.save("workflows.json", self.workflows)
         for x in self.rejections[n0:]:      # P52 (D468): the same work in the same state would be refused for the same reason
             if x["key"] and x["key"][0] not in NOT_EDITABLE and (sig := self.prop_sig.get(x["workflow"])):
-                self.refused_sig[sig] = {"reason": x["reason"], "state": self._work_state(), "key": x["key"], "batch": self.prop_batch}
+                self.refused_sig[sig] = {"reason": x["reason"], "state": self._work_state(), "key": x["key"], "batch": self.prop_batch,
+                                         "finding": x["key"][0] == "real_run_checks" and self._sig_finding(sig)}      # P54 (D470)
         c = self.change
         mine = {x["name"] for x in self.workflows if c and x.get("change") == c["id"]}
         if c and c["phase"] == "plan" and mine:
@@ -10713,9 +10714,14 @@ class J2Run:
 
     # ---- P52 (D468): a repeated hold or rejection changes something: an exact field edit, one agent's decision, or one question
     def _work_state(self):
-        """What a rejection was judged against: the Requester's decisions so far, every workflow's status and the audits (P54, D470:
-        a real run's finding is read from the latest)."""
-        return [len(self.decisions), len(self.audits), [[x["id"], x["status"]] for x in self.workflows]]
+        """What a rejection was judged against: the Requester's decisions so far and every workflow's status."""
+        return [len(self.decisions), [[x["id"], x["status"]] for x in self.workflows]]
+
+    def _sig_finding(self, sig):
+        """P54 (D470): whether the latest audit has the one finding that becomes this proposal's item (_real_run_finding)."""
+        w = json.loads(sig)
+        rr = w.get("real_run")
+        return isinstance(rr, dict) and self._real_run_finding(w, rr.get("checks") or [], ())[0] is not None
 
     def _first_of(self, wid):
         """The first workflow of the line of replacements wid ends (superseded_by), so a replacement is the same line of work."""
@@ -10866,7 +10872,8 @@ class J2Run:
         """Work already held or refused, proposed again unchanged: (what goes on, the names left out, _ask_settle's arguments).
         Held: the waiting workflow stays as it is, and Coordination's next hold of it is a repeat (that it names the held workflow
         in replaces changes nothing). Refused, with nothing changed since, the rest of the proposal included when the rule that
-        refused it reads the rest (BATCH_RULES): Identity's edit goes on in its place, or it is left out."""
+        refused it reads the rest (BATCH_RULES): Identity's edit goes on in its place, or it is left out. An audit is no change by
+        itself: only one that has the finding a real run refused for its checks lacked (P54, D470) sends it to the validator again."""
         keep, same, ask = [], [], None
         batch = self.prop_batch = sorted(work_sig(w) for w in wfs)
         state = self._work_state()
@@ -10877,7 +10884,8 @@ class J2Run:
             held = next((x for x in self.workflows if x["status"] == "held" and reps <= {x["id"]} and self.wf_sig.get(x["id"]) == alone), None)
             self.prop_sig[name] = sig
             ref = self.refused_sig.get(sig)
-            if not held and not (ref and ref["state"] == state and (ref["key"][0] not in BATCH_RULES or ref["batch"] == batch)):
+            right = ref and ref["key"][0] == "real_run_checks" and not ref["finding"] and self._sig_finding(sig)      # P54 (D470)
+            if not held and (right or not (ref and ref["state"] == state and (ref["key"][0] not in BATCH_RULES or ref["batch"] == batch))):
                 keep.append(w)
                 continue
             new = None

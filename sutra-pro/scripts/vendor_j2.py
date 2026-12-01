@@ -874,9 +874,14 @@ def saved_snapshot_dir(d, name, since=0):
 
     # ---- P52 (D468): a repeated hold or rejection changes something: an exact field edit, one agent's decision, or one question
     def _work_state(self):
-        """What a rejection was judged against: the Requester's decisions so far, every workflow's status and the audits (P54, D470:
-        a real run's finding is read from the latest)."""
-        return [len(self.decisions), len(self.audits), [[x["id"], x["status"]] for x in self.workflows]]
+        """What a rejection was judged against: the Requester's decisions so far and every workflow's status."""
+        return [len(self.decisions), [[x["id"], x["status"]] for x in self.workflows]]
+
+    def _sig_finding(self, sig):
+        """P54 (D470): whether the latest audit has the one finding that becomes this proposal's item (_real_run_finding)."""
+        w = json.loads(sig)
+        rr = w.get("real_run")
+        return isinstance(rr, dict) and self._real_run_finding(w, rr.get("checks") or [], ())[0] is not None
 
     def _first_of(self, wid):
         """The first workflow of the line of replacements wid ends (superseded_by), so a replacement is the same line of work."""
@@ -1027,7 +1032,8 @@ def saved_snapshot_dir(d, name, since=0):
         """Work already held or refused, proposed again unchanged: (what goes on, the names left out, _ask_settle's arguments).
         Held: the waiting workflow stays as it is, and Coordination's next hold of it is a repeat (that it names the held workflow
         in replaces changes nothing). Refused, with nothing changed since, the rest of the proposal included when the rule that
-        refused it reads the rest (BATCH_RULES): Identity's edit goes on in its place, or it is left out."""
+        refused it reads the rest (BATCH_RULES): Identity's edit goes on in its place, or it is left out. An audit is no change by
+        itself: only one that has the finding a real run refused for its checks lacked (P54, D470) sends it to the validator again."""
         keep, same, ask = [], [], None
         batch = self.prop_batch = sorted(work_sig(w) for w in wfs)
         state = self._work_state()
@@ -1038,7 +1044,8 @@ def saved_snapshot_dir(d, name, since=0):
             held = next((x for x in self.workflows if x["status"] == "held" and reps <= {x["id"]} and self.wf_sig.get(x["id"]) == alone), None)
             self.prop_sig[name] = sig
             ref = self.refused_sig.get(sig)
-            if not held and not (ref and ref["state"] == state and (ref["key"][0] not in BATCH_RULES or ref["batch"] == batch)):
+            right = ref and ref["key"][0] == "real_run_checks" and not ref["finding"] and self._sig_finding(sig)      # P54 (D470)
+            if not held and (right or not (ref and ref["state"] == state and (ref["key"][0] not in BATCH_RULES or ref["batch"] == batch))):
                 keep.append(w)
                 continue
             new = None
@@ -4505,7 +4512,8 @@ def granted_total(wfs):
         mine = {x["name"] for x in self.workflows if c and x.get("change") == c["id"]}
 ''', r'''        for x in self.rejections[n0:]:      # P52 (D468): the same work in the same state would be refused for the same reason
             if x["key"] and x["key"][0] not in NOT_EDITABLE and (sig := self.prop_sig.get(x["workflow"])):
-                self.refused_sig[sig] = {"reason": x["reason"], "state": self._work_state(), "key": x["key"], "batch": self.prop_batch}
+                self.refused_sig[sig] = {"reason": x["reason"], "state": self._work_state(), "key": x["key"], "batch": self.prop_batch,
+                                         "finding": x["key"][0] == "real_run_checks" and self._sig_finding(sig)}      # P54 (D470)
         c = self.change
         mine = {x["name"] for x in self.workflows if c and x.get("change") == c["id"]}
 '''),
@@ -5277,7 +5285,7 @@ PATCH_NOTES = {
     "P50": "(D465, prompt-changing per D249: one sentence added to `SCRIPT_NET_RULE`, which the tools builder gets only with builder tools on and a form with a test_runner, which no golden scenario has) a script that reaches the internet uses the proxy settings in its environment and never turns proxies off: under the sandbox a real run reaches its hosts only through them. Its j2.py lines add to the rule after P46's lines (vendor_j2.py lets no edit split an earlier one)",
     "P51": "(D467, SUT-20) the dollar limit is held by code: `J2Run.usd` is a `run_budget.RunBudget` that `llm.ask` asks before EVERY model call (helper calls included), so `usd_used` counts the planner, judge, reviewer, summary and template calls too. `llm.BudgetReached` (a BaseException: no failed-call path takes it) ends the turn: `_budget_stop` writes a `budget_stop` receipt and event and asks, with no model call, `_budget_ask`; `_budget_answer` raises the limit only on an option's number or a stated amount (`stated_usd`) and takes the stopped turn again, or stops. P26's check between turns is gone; its dollar questions are read by code with no model call (`_usd_answer`; the limit's is asked with none too): a pick, a stated amount, a plain no, the ruling card's own OK, anything else asked again; a stopped builder still goes through the outside write check; a real run whose Audit call was refused is judged after a raise; the snapshot gains `usd` and `paused.budget_stop`; a stop's receipt is no check in `j2_artifacts.py`",
     "P52": "(D468, prompt-changing per D249, only on a repeat, when every workflow is held, while a part is left unbuilt, for a proposal judged late, or while Decide for me is on, which no golden scenario has) a repeated hold or rejection changes something. Coordination names a hold's fields and the exact edit (`_hold_problems`, asked only when everything is held); the same line of work held twice for the same field and check goes to Identity, which takes that edit, makes its own or leads to one question to the Requester, and held again it is left unbuilt (`_settle_holds`, `_park`), named in every ending (`_parked_lines`); no hold is lifted. A repeated rejection of the same line of work that is not about money or scope is decided by Identity (`_fix_rejected`, `_decide_edit`) and checked again by the validator; the same work is not resubmitted (`_drop_identical`). An edit never loosens a check (`edit_fields`, `kept_checks`). Decide for me answers only a question its asker calls a detail (`ABOUT`). A real run's folder problem names its own field. The late judge's improvement is given the proposal's work atoms and why it was held (`_late_context`) and the plan as it stands (`_plan_now`). Some lines amend P22, P24, P26, P31, P35 and P46 in place.",
-    "P54": "(D470, prompt-changing per D249: Identity's intake and answer formats, the planner's format and type text, and, only when a real run checks an item with a check of its own, Audit's reading of it and the planned-real-run note) run blockers. A check's target: `TARGET_NEEDS`, `target_ok` and `repaired_checks` beside `check_problems`; `_item_check_gate` runs the repaired check when the recorded one does not pass, and a check no build could pass as written leaves Audit's pass as PASS_WITH_WARNING (`_target_warning`); `_item_checks_from` repairs and `_stamp_check` refuses one at the charter; a check that raises did not run. A removed stage: `drop_stages` in Identity's two replies (`_removable`, `_stage_fmt`, `_hear_stages`), one `_drop_stages` (with `_stage_needs`) for them and for `_stage_decision`, `_stage_opts` for the question asked again, `site_tag` as the file prefix, the archived stage's `workflows` (an earlier stage's are put aside in a follow-up), and `_auto_reuse_pick` keeps what was left out. Sends: `sends` in the planner's plan, read in `_deliverables`; `detect_deeds` is the offline mock's. Real runs: `_register` and `_cover_conflict` do not count a done workflow; `_real_rows` and `_real_run_receipt` (the latest row decides) replace `real_run_item_ok`; `_own_check`; `_real_run_finding` and `_item_from_finding` (an open finding becomes the item). Lines inside P22, P30, P31, P33, P46 and P51 text are changed in those edits",
+    "P54": "(D470, prompt-changing per D249: Identity's intake and answer formats, the planner's format and type text, and, only when a real run checks an item with a check of its own, Audit's reading of it and the planned-real-run note) run blockers. A check's target: `TARGET_NEEDS`, `target_ok` and `repaired_checks` beside `check_problems`; `_item_check_gate` runs the repaired check when the recorded one does not pass, and a check no build could pass as written leaves Audit's pass as PASS_WITH_WARNING (`_target_warning`); `_item_checks_from` repairs and `_stamp_check` refuses one at the charter; a check that raises did not run. A removed stage: `drop_stages` in Identity's two replies (`_removable`, `_stage_fmt`, `_hear_stages`), one `_drop_stages` (with `_stage_needs`) for them and for `_stage_decision`, `_stage_opts` for the question asked again, `site_tag` as the file prefix, the archived stage's `workflows` (an earlier stage's are put aside in a follow-up), and `_auto_reuse_pick` keeps what was left out. Sends: `sends` in the planner's plan, read in `_deliverables`; `detect_deeds` is the offline mock's. Real runs: `_register` and `_cover_conflict` do not count a done workflow; `_real_rows` and `_real_run_receipt` (the latest row decides) replace `real_run_item_ok`; `_own_check`; `_real_run_finding` and `_item_from_finding` (an open finding becomes the item). refused work goes to the validator again when an audit has the finding it lacked (`_sig_finding`). Lines inside P22, P30, P31, P33, P46, P51 and P52 text are changed in those edits",
     "P55": "(D471) a real run that did not pass, was not judged or has not run in a stage that is not the last is named in the run's outcome: `_next_stage` keeps `_real_run_open()` with the archived stage's `blocked` lines, before `_begin_stage` empties the workflows; `_chain_blocked` names a line once and the net for every \"Done:\" ending reads `_stage_blocked` too and ends in one full stop (one line each inside P30's and P46's text); the chat line at a stage's end says \"is workable: every check passes\" only when `_real_run_open()` is empty, else \"has open items: \" with its lines",
 }
 

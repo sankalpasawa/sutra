@@ -1,5 +1,6 @@
 """P54 (D470), the run blockers: a check's target, a removed stage, a send from the planner, a real run over a finished workflow's item.
 `-k p54_check`, `p54_stage`, `p54_send`, `p54_run`, `p54_item` select a part. Made-up data only; no network, no model."""
+import copy
 import json
 import os
 import sys
@@ -1379,6 +1380,71 @@ def test_p54_item_is_never_added_twice(folder_run):
     run = with_finding(folder_run())
     reg, _, _ = run._register([folder_run.check(run, checks=(), fixes=("F-3",)), folder_run.check(run, name="Again", checks=(), fixes=("F-3",))])
     assert len(reg) == 1 and run.goal["done_when"] == [FILE, TEST, LIVE]
+
+
+def agent_calls(run, monkeypatch, identity=None):
+    """Every model call is its mock (Identity's is this reply); the list of (agent, task)."""
+    calls = []
+
+    def call(fn, fmt, task, mock, *a, **k):
+        calls.append((fn, task))
+        return copy.deepcopy(identity) if fn == "identity" and identity is not None else json.loads(mock())
+    monkeypatch.setattr(run, "call", call)
+    return calls
+
+
+def test_p54_item_work_a_new_audit_makes_right_registers(folder_run, monkeypatch):
+    """The merge with P52 (D468): the finding rule reads the latest audit, so the refused work is sent on once that audit has the one
+    finding it lacked, and never sent to Identity's edit or left unbuilt instead; asked about already or not."""
+    for asked in (False, True):
+        run = with_finding(folder_run(), 2)
+        run.cycle = 1
+        calls = agent_calls(run, monkeypatch, {"edits": []})
+        mk = lambda: folder_run.check(run, checks=(), fixes=("F-3", "F-4"))
+        run._drop_identical([mk()])
+        run._agree([mk()])
+        assert run._drop_identical([mk()])[1] and len(calls) == 1      # nothing changed: P52's rule holds
+        if asked:
+            run.rejects_asked.add(json.dumps([["real_run_checks", []], run._row_line(mk())]))
+        with_finding(run, 1)
+        keep, same, _ = run._drop_identical([mk()])
+        assert keep and not same and len(calls) == 1 and not run._parked_lines()
+        run._agree(keep)
+        assert run.goal["done_when"] == [FILE, TEST, LIVE] and run.workflows[-1]["status"] == "registered", run.rejections
+
+
+@pytest.mark.parametrize("n,over", [(2, {}), (1, {"completion_check": ""})])
+def test_p54_item_a_new_audit_that_changes_nothing_for_it_never_resubmits_it(folder_run, monkeypatch, n, over):
+    """The other half: two findings in every audit, or the one finding and another rule's refusal; nothing built. P52's count: the
+    validator once, then Identity each time."""
+    run = with_finding(folder_run(), n)
+    run.cycle = 1
+    calls = agent_calls(run, monkeypatch, {"edits": []})
+    for i in range(6):
+        keep, same, _ = run._drop_identical([{**folder_run.check(run, checks=(), fixes=("F-3", "F-4")), **over}])
+        assert bool(keep) is (i == 0), i
+        if keep:
+            run._agree(keep)
+        with_finding(run, n)
+    assert len(run.rejections) == 1 and len(calls) == 5
+
+
+def test_p54_item_a_finding_that_was_there_already_is_no_change(folder_run, monkeypatch):
+    """Refused because another row of the batch (refused too) covers its item. Audits lose and find the finding in turn: the first that
+    finds it is the one change, whatever comes after."""
+    for first, sent in ((1, 1), (0, 2)):
+        run = with_finding(folder_run(), first)
+        run.cycle, seen = 1, 0
+        agent_calls(run, monkeypatch, {"edits": []})
+        real, other = folder_run.check(run, checks=(2,), fixes=("F-3",)), {**folder_run.check(run, name="Cover it"), "covers": [2], "completion_check": ""}
+        other["real_run"] = {**other["real_run"], "checks": [1]}
+        for i in range(8):
+            keep, _, _ = run._drop_identical([copy.deepcopy(real), copy.deepcopy(other)])
+            seen += any(w["name"] == real["name"] for w in keep)
+            run._register(keep + [copy.deepcopy(other)] * (len(keep) == 1) if keep else [])
+            assert len(run.workflows) == 1
+            with_finding(run, (first + i + 1) % 2)
+        assert seen == sent, (first, seen)
 
 
 def test_p54_item_same_number_as_the_finding(folder_run, j2ft, monkeypatch):
