@@ -388,3 +388,32 @@ def test_p56_library_page_has_the_outputs_shelf():
     from pathlib import Path
     page = (Path(__file__).resolve().parents[2] / "sutra_app" / "ui" / "pages" / "j2_ui.html").read_text(encoding="utf-8")
     assert 'data-catview="outputs"' in page and "library_artifacts" in page and '"out|"' in page
+
+
+# ---------------------------------------------------------------------------------------------- Task 11: Documents tab and old runs
+def test_p56_named_documents_get_a_docx(j2ft, make_run_ft, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    run = make_run_ft()
+    run._apply_output(FT)
+    run.run_documents = [{"file": "prd.md", "why": "w"}, {"file": "never_written.md", "why": "w"}]
+    Path(run._out_dir()).mkdir(parents=True, exist_ok=True)
+    (Path(run._out_dir()) / "prd.md").write_text("# PRD\n\n## Problem\n\nPatients wait.\n", encoding="utf-8")
+    assert run._export_documents() == [f"{FT}/prd.docx"]
+    assert (Path(run._out_dir()) / "prd.docx").is_file()
+
+
+def test_p56_docs_tab_lists_a_new_runs_named_documents(j2, tmp_path):
+    from types import SimpleNamespace
+    from sutra_app.engine import views
+    d = tmp_path / "runs" / "j2-20261202-130001-7f3a"
+    (d / "app").mkdir(parents=True)
+    (d / "app" / "prd.md").write_text("# PRD\n", encoding="utf-8")
+    (d / "app" / "main.py").write_text("print(1)\n", encoding="utf-8")
+    lines = [{"workflow": "W-2", "workflow_name": "Write the PRD", "stage": "product", "zone": "analyze", "file": "app/prd.md",
+              "sha256": "1" * 64, "size": 6, "time": "t", "product": "app", "document": True},
+             {"workflow": "W-3", "workflow_name": "Build", "stage": "build", "zone": "operate", "file": "app/main.py",
+              "sha256": "2" * 64, "size": 9, "time": "t", "product": "app", "document": False}]
+    (d / "workflow_artifacts.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    body = json.loads(views.docs(SimpleNamespace(mode="saved", dir=str(d), extras=None), {}).body)
+    assert list(body) == ["app/prd.md"] and body["app/prd.md"]["text"] == "# PRD\n" and body["app/prd.md"]["workflows"] == ["W-2"]

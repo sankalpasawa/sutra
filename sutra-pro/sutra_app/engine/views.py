@@ -421,7 +421,32 @@ def docs(ctx: RunCtx, q: dict) -> Reply:
             continue                                                        # not one of this run's documents
         out[k] = {"asked": True, "text": text, "workflows": (made.get(k) or {}).get("workflows", []),
                   "label": t.get("label") or k, "tag": t.get("tag") or t.get("label") or k, "color": t.get("color") or "--other"}
+    if not out and d:      # D472: a new run's documents are the files the brief named, each written by a workflow of the plan
+        out = _named_documents(d)
     return _json(out)
+
+
+def _named_documents(d):
+    """D472: `{file: {asked, text, workflows, label, tag, color}}` for every named document a run wrote (workflow_artifacts.jsonl,
+    document true), by its run-relative file, the latest writer last."""
+    out = {}
+    try:
+        with open(os.path.join(d, "workflow_artifacts.jsonl"), encoding="utf-8") as f:
+            lines = [json.loads(x) for x in f if x.strip()]
+    except (OSError, ValueError):
+        return out
+    for x in lines:
+        if not (isinstance(x, dict) and x.get("document") and x.get("file")):
+            continue
+        p = os.path.join(d, str(x["file"]))
+        if ".." in str(x["file"]).replace("\\", "/").split("/") or not os.path.isfile(p):
+            continue
+        with open(p, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        prev = out.get(x["file"], {})
+        out[x["file"]] = {"asked": True, "text": text, "workflows": list(dict.fromkeys([*prev.get("workflows", []), x.get("workflow")])),
+                          "label": os.path.basename(x["file"]), "tag": "Document", "color": "--other"}
+    return out
 
 
 def timing(ctx: RunCtx, q: dict) -> Reply:

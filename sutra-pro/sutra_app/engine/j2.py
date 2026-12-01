@@ -5817,6 +5817,8 @@ class J2Run:
             self.step = 8
         if self.doc and self.sites and not self.paused:
             self._export()
+        if self.run_documents and not self.paused:      # P56 (D472): each named document gets its .docx beside it
+            self._export_documents()
         noun = (self.out["noun"] if self.doc else self.out["noun"][:1].upper() + self.out["noun"][1:]) if self.out else None
         where = " " if not noun or (self.folder and self.paused) else \
             f" The {self.out['noun']} is in {self.out['folder']}/ in the run folder. " if self.folder else \
@@ -14975,6 +14977,28 @@ class J2Run:
         self.post("system", f"Exported {f} from {self.out['file']}." if not self.export_note else
                   f"Export failed: {self.export_note}. {self.out['file']} is kept.", **({} if not self.export_note
                                                                                         else {"warning": True}))
+
+    def _export_documents(self):
+        """P56 (D472): a .docx beside each document the brief named that the run wrote. Returns the run-relative paths
+        written; a document that can't be exported is said once, and its markdown file is kept."""
+        done = []
+        base = os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/") if self.folder else None
+        for d in self.run_documents:
+            rel = next((p for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"artifacts/{d['file']}"]
+                        if os.path.isfile(os.path.join(self.dir, p))), None)
+            if rel is None:
+                continue
+            with open(os.path.join(self.dir, rel), encoding="utf-8") as f:
+                text = f.read()
+            out = rel[:-3] + ".docx"
+            why = export_docx(text, os.path.join(self.dir, out))
+            if why:
+                self.post("system", f"Export failed: {why}. {rel} is kept.", warning=True)
+            else:
+                done.append(out)
+        if done:
+            self.post("system", f"Exported {', '.join(done)}.")
+        return done
 
     def _write_summary(self):
         """runs/<run>/summary.json when a run ends (done, stopped, out of budget or crashed). Code only, no AI call."""

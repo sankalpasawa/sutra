@@ -84,7 +84,7 @@ def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
     out: set[str] = set()
     for row in rows or []:
         rel = str((row or {}).get("file") or "").replace("\\", "/").lstrip("/")
-        if (row or {}).get("form") == "agent":
+        if (row or {}).get("form") in ("agent", "notes"):      # a folder output (D472: notes, a folder of written files)
             top = rel.split("/")[0]
             if top and not top.startswith(".") and top not in _RECORD_TOPS and ".." not in rel.split("/") and ":" not in top:
                 out |= _walk(run_dir, top)
