@@ -344,8 +344,8 @@ def test_log_mode_turns_a_rejection_into_warnings_and_lets_the_write_go_on(golde
     bad = mutated(first(golden["site"] / "run", "goal.json"), "statement", "")
     with caplog.at_level(logging.WARNING, logger="sutra.library"):
         warnings = R.gate_record("goal.json", bad, mode="log")
-    assert isinstance(warnings, list) and warnings and warnings[0].startswith("record_rejected goal.json: ")
-    assert any("record_rejected goal.json" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
+    assert isinstance(warnings, list) and warnings and warnings[0].startswith("record_warning goal.json (saved as written): ")
+    assert any("record_warning goal.json" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
 
 
 def test_log_mode_names_three_violations_and_counts_the_rest():
@@ -427,7 +427,7 @@ def test_the_engine_hook_gets_the_library_validator_and_traces_a_rejection(monke
         else:
             warnings = h.record_saved("goal.json", {"statement": "", "business_type": "x", "done_when": ["a"], "constraints": [],
                                                     "to_be_confirmed": []})
-            assert warnings and warnings[0].startswith("record_rejected goal.json")
+            assert warnings and warnings[0].startswith("record_warning goal.json")
     assert any(t == "record.warning" and d["name"] == "goal.json" for t, d in traced)
     assert hooks.DEFAULT_RECORDS_HOOK == "sutra_app.library.records:gate_record"
 
@@ -724,7 +724,7 @@ REAL = sorted((Path(__file__).parent / "fixtures" / "records").glob("*.json"))
 
 @pytest.mark.parametrize("path", REAL, ids=[p.name for p in REAL])
 def test_real_j2_records_pass(path):
-    """Files from beta runs that the catalogue refused (`record_rejected` in run.stderr.log), home paths written as `~`.
+    """Files from beta runs that the catalogue refused (`record_rejected`, now `record_warning`, in run.stderr.log), home paths written as `~`.
     workflows.json keeps only the rows that were refused."""
     R.check_record(path.name.split(".", 1)[1], json.loads(path.read_text(encoding="utf-8")))
 

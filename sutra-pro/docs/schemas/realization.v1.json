@@ -550,7 +550,7 @@
           "title": "Judge Faults"
         },
         "plan": {
-          "$ref": "#/$defs/RealizationPlan"
+          "$ref": "#/$defs/RoundPlan"
         },
         "plan_faults": {
           "items": {
@@ -1092,6 +1092,180 @@
         "open_facts"
       ],
       "title": "RealizationPlan",
+      "type": "object"
+    },
+    "RoundFactor": {
+      "additionalProperties": false,
+      "description": "A factor of an earlier round's plan: kept as written, faults and all (the round's plan_faults says what is wrong).",
+      "properties": {
+        "citation": {
+          "anyOf": [
+            {
+              "pattern": "^research\\.md#R-[0-9]{1,6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Citation"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "quote": {
+          "anyOf": [
+            {
+              "maxLength": 100000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quote"
+        },
+        "source": {
+          "enum": [
+            "brief",
+            "general",
+            "research",
+            "budget"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "stages": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+            "type": "string"
+          },
+          "maxItems": 35,
+          "title": "Stages",
+          "type": "array"
+        },
+        "why": {
+          "maxLength": 100000,
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "why"
+      ],
+      "title": "RoundFactor",
+      "type": "object"
+    },
+    "RoundPlan": {
+      "additionalProperties": false,
+      "description": "The plan of one round. A round is the record of what was planned then, so a plan J2 sent back is history, not a\nrefusal: its faults are in the round's plan_faults (D468: the beta run j2-20261127-164638-ecbf warned at every save).",
+      "properties": {
+        "analysis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanAnalysis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "certainty_assessment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanCertainty"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "changes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlanChange"
+          },
+          "maxItems": 100,
+          "title": "Changes",
+          "type": "array"
+        },
+        "deferred": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlanDeferred"
+          },
+          "maxItems": 100,
+          "title": "Deferred",
+          "type": "array"
+        },
+        "factors": {
+          "items": {
+            "$ref": "#/$defs/RoundFactor"
+          },
+          "maxItems": 100,
+          "title": "Factors",
+          "type": "array"
+        },
+        "not_ready": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlanNotReady"
+          },
+          "maxItems": 100,
+          "title": "Not Ready",
+          "type": "array"
+        },
+        "open_facts": {
+          "items": {
+            "$ref": "#/$defs/PlanOpenFact"
+          },
+          "maxItems": 100,
+          "title": "Open Facts",
+          "type": "array"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/PlanStageRow"
+          },
+          "maxItems": 35,
+          "title": "Stages",
+          "type": "array"
+        },
+        "unplaced": {
+          "items": {
+            "$ref": "#/$defs/PlanUnplaced"
+          },
+          "maxItems": 100,
+          "title": "Unplaced",
+          "type": "array"
+        },
+        "workflows": {
+          "items": {
+            "$ref": "#/$defs/PlanWorkflow"
+          },
+          "maxItems": 200,
+          "title": "Workflows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "factors",
+        "unplaced",
+        "stages",
+        "workflows",
+        "open_facts"
+      ],
+      "title": "RoundPlan",
       "type": "object"
     },
     "StageConfidence": {

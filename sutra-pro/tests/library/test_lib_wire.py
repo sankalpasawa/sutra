@@ -652,6 +652,18 @@ def test_an_old_planning_record_without_late_is_valid_and_comes_back_without_it(
     assert passes("realization", record(late=[])).wire()["late"] == []
 
 
+def test_an_earlier_rounds_plan_is_kept_with_its_faults_and_the_plan_itself_is_still_checked():
+    """D468: round 0 of the run j2-20261127-164638-ecbf gave a budget factor a stage, J2 sent the plan back, and every later save of
+    the corrected record warned about round 0."""
+    bad = plan(factors=[factor(source="budget", quote=None), factor(name="Other", quote=" ")], workflows=[pworkflow(), pworkflow(inputs_from=["gone"])])
+    good = record()
+    first = {**good["rounds"][-1], "round": 0, "plan": bad}
+    rounds = [first] + [{**r, "round": i} for i, r in enumerate(good["rounds"], 1)]
+    doc = passes("realization", {**good, "rounds": rounds})
+    assert doc.rounds[0].plan.factors[0].stages == ["build"]
+    assert shape_errors("realization", {**good, "plan": bad})
+
+
 def test_a_late_entry_may_be_as_empty_as_a_judge_that_could_not_be_reached():
     bare = {k: LATE[k] for k in ("workflow", "t", "cycle", "calls", "seconds")}
     entry = passes("realization", record(late=[bare])).late[0]

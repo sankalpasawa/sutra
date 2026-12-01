@@ -962,6 +962,25 @@ class RealizationPlan(Wire):
         return self
 
 
+class RoundFactor(PlanFactor):
+    """A factor of an earlier round's plan: kept as written, faults and all (the round's plan_faults says what is wrong)."""
+
+    @model_validator(mode="after")
+    def _source_rules(self) -> Self:
+        return self
+
+
+class RoundPlan(RealizationPlan):
+    """The plan of one round. A round is the record of what was planned then, so a plan J2 sent back is history, not a
+    refusal: its faults are in the round's plan_faults (D468: the beta run j2-20261127-164638-ecbf warned at every save)."""
+
+    factors: seq(RoundFactor, 100)
+
+    @model_validator(mode="after")
+    def _names_are_unique_and_inputs_exist(self) -> Self:
+        return self
+
+
 class PlanScore(Value):
     """The confidence judge's mark for one workflow."""
 
@@ -977,7 +996,7 @@ class PlanScore(Value):
 
 class PlanRound(Value):
     round: Count
-    plan: RealizationPlan
+    plan: RoundPlan
     plan_faults: seq(Text, 200)
     changes: seq(PlanChange, 100)
     scores: Optional[table(PlanScore, 200)] = None
