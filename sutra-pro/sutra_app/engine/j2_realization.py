@@ -559,7 +559,7 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, 
                     '"new": {"label": str, "form": str (one of FORMS), "sections": [str] (a form with sections only), '
                     '"file": str (a form with sections only), "recommended_practice": bool (true when the type is guidance '
                     'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
-                    'type after every type it needs)\n}')
+                    'type after every type it needs),\n "sends": ["send_email"|"send_slack_message"] ([] when none)\n}')      # sends: P54 (D470)
 
 
 def plan_fmt(types=None, revise=False):
@@ -645,7 +645,9 @@ def types_text(types):
             "deliverable whose type is a new name (lower case, _ between words) with \"new\": its label, its form from "
             "FORMS, for a form with sections its sections in order and its file (<name>.md), and recommended_practice: "
             "true when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
-            "form and keeps it for later runs.\nFORMS (how a type is built):\n"
+            "form and keeps it for later runs.\nsends: list a send only when the Requester asks that a finished document of this "
+            "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence "
+            "that forbids sending is not one.\nFORMS (how a type is built):\n"
             + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()))
 
 
@@ -1188,7 +1190,7 @@ def mock_judge(spec, fail=None, note="no step for the goal", compare=None):
         for n, q in spec.items()]})
 
 
-def deliverable_mocks(goal, names):
+def deliverable_mocks(goal, names, sends=list):      # P54 (D470): sends is called only when the offline plan is asked for
     """Choosing the deliverables offline: names as the choice, one build workflow per type (each reading the one before),
     and a judge that passes every workflow. names may be a callable taking the call number (0, 1, ...), so a test can
     give a first answer that fails the check and a revised one."""
@@ -1206,6 +1208,7 @@ def deliverable_mocks(goal, names):
                            "delivers": [], "serves": t, "inputs_from": [f"Build {got[i - 1]}"] if i else []}
                           for i, t in enumerate(got)]
         p["deliverables"] = [d if isinstance(d, dict) else {"type": d, "why": ""} for d in ent]
+        p["sends"] = sends()
         return json.dumps(p)
     return {"plan": plan, "revise": plan, "checklist": lambda: json.dumps({"items": []}),
             "judge": lambda rnd, p, spec: mock_judge(spec)}

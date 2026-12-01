@@ -1,7 +1,7 @@
-# Repository analysis (sutra-pro, UI and run-file serving slice)
-Last updated: 2026-11-25 at commit f21add06
+# Repository analysis (sutra-pro)
+Last updated: 2026-11-30 at commit 0c4b9dfc (engine slice added; the UI slice below is from f21add06 and was not re-checked)
 
-Scope: this covers the parts of `sutra-pro/` that the team page's Simple view ("Studio") and its run-file routes touch, plus how to build and test them. It does not map the whole repository.
+Scope: the UI slice covers the parts of `sutra-pro/` that the team page's Simple view ("Studio") and its run-file routes touch, plus how to build and test them. It does not map the whole repository.
 
 ## Stack
 - Python >= 3.11, FastAPI >= 0.162, uvicorn, pydantic 2 (pyproject.toml [project]). Version 0.8.3.
@@ -57,3 +57,10 @@ Direction: the page calls /api/*, /view, /site/* and /file/* → engine/api → 
 
 ## Unverified / open
 - Desktop tests not inspected. Whether /site/* needs the page token is not checked.
+
+## Engine slice (added 2026-11-30, 0c4b9dfc; after D470 and D471: names, no line numbers, which move with every patch)
+- Engine files: sutra_app/engine/j2.py (the run), j2_send.py (send deeds), j2_realization.py (the planner), j2_types.py + artifacts/types.json + templates/ (types are data), agents/ (role prompts). Derived by scripts/vendor_j2.py from a pinned prototypes/j2 extraction plus numbered exact-text Edits; never edit only the vendored file. prototypes/j2 is frozen.
+- One change = an Edit in vendor_j2.py, a PATCH_NOTES row (vendor_j2.py), engine/VENDORED.md copied from a derivation into an empty folder (never `--dest` the checkout), a D entry in docs/DECISIONS.md and docs/diagram/decisions.json, and tests. tests/engine/test_engine_vendor.py pins the patch table (P1..P55 now, without P52 and P53, which are other tickets'). Prompt changes follow D249 (re-record tests/engine/golden).
+- Document chain path (j2.py): `_run` -> `_plan_stages` (planner `_deliverables`, whose plan lists the sends; `detect_deeds` is the offline mock's) -> `_identity_intake` (charter, item_checks) -> build -> `_turn_audit` (`_item_check_gate`) -> `_identity_audit` (`_real_run_next`) -> `_goal_done` -> `_next_stage` (archives the stage, its workflow ids and what it leaves open) / `_advance` -> `_begin_stage` or `_deed_stage`. Answers: `_run` resume -> `_identity_hears_requester`, `_stage_decision`; a stage is left out only by `_drop_stages`. Real runs: `_real_run_receipt` (the latest row decides).
+- Tests: tests/engine/test_engine_patches.py (per patch), tests/engine/legacy/j2_flow_test.py (SUTRA_SLOW=1). Helpers: `intake`, `passing_rows`, `blocked_prd`, `morning_goal` in test_engine_patches.py.
+- Never from words: an agent sets a field, code checks it (D433, hardcoding-inventory.md lists the keyword rules left).

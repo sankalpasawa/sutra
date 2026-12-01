@@ -1392,17 +1392,28 @@ def test_p22_following_the_advice_supersedes_the_waiting_workflow_and_the_real_r
     assert [w["name"] for w in reg] == ["Build sort_files.py", "Rewrite run_on_sort_me.md"]
 
 
-def test_p22_a_done_workflow_that_covers_the_item_cant_be_replaced_and_the_repeat_goes_to_the_requester(sort_run):
-    """Cycles 2 to 4 of the run: W-3 (here W-1) was built, so it can't be superseded (_supersede takes only registered or held):
-    the refusal says the item can't be met by this real run in this run, and the second identical refusal stops the cycle."""
+def test_p22_a_done_workflow_that_covers_the_item_does_not_stop_the_real_run(sort_run):
+    """Amended by D470 (P54): W-3 (here W-1) was built, so its coverage is no conflict: the real-run workflow registers."""
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
     run.workflows[0]["status"] = "done"
     reg, refused, _ = run._register(sort_proposals(real, fix=True))
+    assert [w["name"] for w in reg] == ["Build sort_files.py"] and not refused, refused
+    assert reg[0]["real_run"]["checks"] == [3] and run.workflows[0]["status"] == "done"
+
+
+def test_p22_a_running_workflow_that_covers_the_item_cant_be_replaced_and_the_repeat_goes_to_the_requester(sort_run):
+    """Cycles 2 to 4 of the run, with W-3 (here W-1) running (D470): it can't be superseded (_supersede takes only registered or
+    held): the refusal says the item can't be met by this real run in this run, and the second identical refusal stops the cycle."""
+    make, real = sort_run
+    run = make()
+    run._register(notes_alone(real))
+    run.workflows[0]["status"] = "running"
+    reg, refused, _ = run._register(sort_proposals(real, fix=True))
     who = "W-1 Write run_on_sort_me.md"
     assert not reg and refused == [f"Build sort_files.py (done-when item 3 is checked by this real run, but {who} covers it, so "
-                                   f"the conflict is in {who}: it is done and can't be superseded or replaced, so item 3 "
+                                   f"the conflict is in {who}: it is running and can't be superseded or replaced, so item 3 "
                                    "can't be met by this real run in this run)"]
     run._agree(sort_proposals(real, fix=True))
     assert run.turn == "identity" and run.handoff["kind"] == "limit" and "can't be superseded" in run.handoff["reason"]
@@ -1431,7 +1442,7 @@ def test_p22_the_same_rejection_of_the_same_workflow_twice_in_a_row_stops_the_cy
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
-    run.workflows[0]["status"] = "done"                       # W-3 was built before the script came back                  # W-3, the run notes
+    run.workflows[0]["status"] = "running"                    # W-3, the run notes, was being built when the script came back (D470)
     run._agree(sort_proposals(real, fix=True))                # first refusal: back to Adaptation
     assert run.turn == "adaptation" and not run.repeat_rejected
     run._agree(sort_proposals(real, fix=True))                # the same refusal again
@@ -1445,7 +1456,7 @@ def test_p22_a_repeated_rejection_beside_new_work_stops_the_cycle_and_keep_going
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
-    run.workflows[0]["status"] = "done"                       # W-3 was built before the script came back
+    run.workflows[0]["status"] = "running"                    # W-3 was being built when the script came back (D470)
     run._agree(sort_proposals(real, fix=True))
     test = sort_proposals(real)[1]
     run._agree(sort_proposals(real, fix=True) + [{**test, "dependencies": []}])
@@ -1457,7 +1468,7 @@ def test_p22_a_different_rejection_in_between_is_not_twice_in_a_row(sort_run):
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
-    run.workflows[0]["status"] = "done"                       # W-3 was built before the script came back
+    run.workflows[0]["status"] = "running"                    # W-3 was being built when the script came back (D470)
     run._agree(sort_proposals(real, fix=True))
     run._agree([{"name": "Something else"}])                 # another refusal in between
     run._agree(sort_proposals(real, fix=True))
@@ -1470,7 +1481,7 @@ def test_p22_a_renamed_proposal_rejected_for_the_same_reason_stops_the_cycle(sor
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
-    run.workflows[0]["status"] = "done"
+    run.workflows[0]["status"] = "running"                    # D470: a done one is no conflict
     run._agree(sort_proposals(real, fix=True))
     assert run.turn == "adaptation"
     run._agree([{**sort_proposals(real, fix=True)[0], "name": "Build the sorter"}])       # renamed, refused for the same reason
@@ -2724,7 +2735,7 @@ def test_p46_a_planned_real_run_runs_once_unasked(p31, j2ft, monkeypatch):
 
 
 def test_p46_a_failed_real_run_never_runs_again(p31, j2ft, monkeypatch):
-    """AC-2: it exits 2; the command ran exactly once, its item is FAIL, there is no second row for W-1."""
+    """AC-2: it exits 2; the command ran exactly once, its item failed (D470: the library's word), there is no second row for W-1."""
     go, real = p31
     run = go()      # P31_FAIL
     p31_audit(run)
@@ -2736,7 +2747,7 @@ def test_p46_a_failed_real_run_never_runs_again(p31, j2ft, monkeypatch):
         run._goal_done({})
     assert len(calls) == 1 and [x["workflow"] for x in p31_receipts(run)] == ["W-1"]
     row = next(x for x in run.audits[-1]["results"] if x["item"] == 3)
-    assert row["verdict"] == "FAIL" and run.real_runs_done == {"W-1": False}
+    assert row["verdict"] == "NEEDS_REVISION" and row["pass"] is False and run.real_runs_done == {"W-1": False}
 
 
 def test_p46_no_real_run_or_hosts_pause_exists(j2ft):
@@ -3095,7 +3106,7 @@ def test_p33_exit_0_with_audit_needs_revision_leaves_the_item_open(p33, monkeypa
     assert f"real run receipt (W-1): {r['evidence']}" in row["note"] and row["note"].endswith(f"Audit read its output: {says}")
     assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": says}}
     # the receipt's result stays "exit 0" (review R1-4); Audit's verdict is kept per item, and the check reads both
-    assert run.real_runs_done == {"W-1": True} and run.real_run_item_ok == {run.goal["done_when"][2]: False}
+    assert run.real_runs_done == {"W-1": True} and run._real_run_receipt(run.goal["done_when"][2]) == (r, False)      # D470: the row decides
     assert run._run_item_check(run.goal["done_when"][2], {"type": "real-run"}, "", {}) == {
         "pass": False, "evidence": "its real run did not pass"}
     assert str(run.outcome).startswith("Done with open items"), run.outcome
@@ -3108,7 +3119,7 @@ def test_p33_no_judge_call_when_the_run_did_not_pass(p33, j2ft, monkeypatch, ran
     monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: dict(ran))
     run._real_run_next({})
     r = p31_receipts(run)[-1]
-    assert calls == [] and "audit" not in r and p33_row(run)["verdict"] == "FAIL" and run.real_runs_done == {"W-1": False}
+    assert calls == [] and "audit" not in r and p33_row(run)["verdict"] == "NEEDS_REVISION" and p33_row(run)["pass"] is False and run.real_runs_done == {"W-1": False}
     assert "Audit read" not in p33_row(run)["note"] and str(run.outcome).startswith("Done with open items")
 
 
@@ -3122,7 +3133,7 @@ def test_p33_mixed_verdicts_leave_the_passed_item_passing(p33, monkeypatch):
     run._real_run_next({})
     rows = {x["item"]: x for x in run.audits[-1]["results"]}
     assert (rows[3]["pass"], rows[3]["verdict"]) == (True, "PASS") and (rows[2]["pass"], rows[2]["verdict"]) == (False, "NEEDS_REVISION")
-    assert run.real_runs_done == {"W-1": True} and run.real_run_item_ok == {crit[1]: False, crit[2]: True}
+    assert run.real_runs_done == {"W-1": True} and [run._real_run_receipt(t)[1] for t in crit[1:]] == [False, True]      # D470: the row decides
     assert run._run_item_check(crit[2], {"type": "real-run"}, "", {}) == {
         "pass": True, "evidence": "its real run exited 0 and Audit passed its output"}
     assert run._run_item_check(crit[1], {"type": "real-run"}, "", {})["pass"] is False
@@ -3585,6 +3596,179 @@ def test_p30_finishing_as_it_is_at_the_stage_gate_names_an_earlier_stages_blocke
     assert out.count(f"needs {WEBHOOK}") == 1 and ".." not in out, out
 
 
+# ---- P55 (D471): a real run that did not pass in a stage that is not the last is named in the run's outcome --------------------
+def app_then_website(p31, script, stages=("prd", FT, "website")):
+    """A chain PRD, app (W-1 and its real run), website; the app's stage is at its end: everything but its real run passes.
+    Made up: the PRD is an archived stage."""
+    go, _ = p31
+    run = go(script)
+    run.stages, run.stage_i, run.docset, run.budget, run.site_tag = list(stages), 1, ["prd"], 900, FT + "-"
+    run.stage_archive = [{"stage": "prd", "goal": {**run.goal, "product_name": "Sorter"}, "audits": [], "sections": {}}]
+    p31_audit(run)
+    return run
+
+
+def website_ends(run, ending="_goal_done"):
+    """The website stage, begun by the chain itself, ends with nothing open of its own."""
+    assert run.stage_kind == "website" and run.workflows == [], (run.stage_kind, run.workflows)
+    items = ["The page shows its name."]
+    run.goal, run.sites = {"statement": "x", "done_when": items}, ["<html></html>"]
+    run.audits = [{"output": "website", "rubric": [], "conditions": [], "cycle": 1, "version": 1, "all_pass": True, "results": passing_rows(items),
+                   "mechanical": {"available": True, "js_errors": [], "broken_in_page_links": []}}]
+    if ending == "_run_tpl_stage_end":
+        run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
+    if ending == "_ship_outcome":
+        run.outcome = run._ship_outcome("on the Requester's decision")
+    elif ending == "change":      # J2_CHANGE: an ending that writes "Done: ..." itself, through the run's own loop
+        run.turn, run.paused = None, None
+        run.goal["to_be_confirmed"] = []
+
+        def ends(*a, **k):
+            run.turn, run.outcome = None, "Done: the change left the charter's items, rules and standards as they were; nothing to build."
+        run._handoff = ends
+        run.done = True
+        run.post("user", "change nothing")
+        run._run()
+    elif ending == "_goal_done":
+        run._goal_done({})
+    else:
+        getattr(run, ending)()
+    return str(run.outcome)
+
+
+P55_LINE = FT.upper() + " W-1's real run "
+P55_CASES = pytest.mark.parametrize("script,done", [("import sys\nsys.exit(1)\n", False), (P31_OK, True)], ids=["exit 1", "passes"])
+
+
+@P55_CASES
+def test_p55_a_failed_real_run_before_the_last_stage_is_named_when_the_chain_ends(p31, script, done):
+    run = app_then_website(p31, script)
+    assert run._real_run_next({}) is True and len(p31_receipts(run)) == 1      # it runs once, then the chain goes on to the website
+    out = website_ends(run)
+    if done:
+        assert out.startswith("Done: ") and "real run" not in out and p46_summary_status(run) == "done", out
+        assert "blocked" not in run.stage_archive[1]
+    else:
+        assert out.startswith("Done with open items:") and out.count(P55_LINE + "did not pass: python3 sort_files.py") == 1, out
+        assert p46_summary_status(run) == "done_with_open_items"
+        assert "did not pass" in json.loads((Path(run.dir) / f"stage-{FT}.json").read_text())["blocked"][0]      # a follow-up reads it there
+
+
+@pytest.mark.parametrize("ending", ["_goal_done", "_stages_finished", "_run_tpl_stage_end", "_ship_outcome", "change", "_deeds_finished"])
+@P55_CASES
+def test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run(p31, ending, script, done):
+    run = app_then_website(p31, script)
+    run._real_run_next({})
+    if ending == "_deeds_finished":
+        run.deed_log = [{"note": "Sent.", "pass": True, "status": "done"}]
+    out = website_ends(run, ending)
+    assert out.count(P55_LINE) == (0 if done else 1) and out.startswith("Done with open items:") is not done, out
+
+
+def test_p55_a_real_run_that_never_started_or_was_not_judged_is_named(p31, monkeypatch):
+    run = app_then_website(p31, P31_OK)      # not started: the stage ends as a run template's partial stage
+    run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
+    run._run_tpl_stage_end()
+    assert P55_LINE + "has not run" in website_ends(run)
+    run = app_then_website(p31, P31_OK)      # ran, and Audit's reading failed: not judged
+
+    def boom(*a, **k):
+        raise RuntimeError("the model is away")
+    monkeypatch.setattr(run, "_judge_real_run", boom)
+    with pytest.raises(RuntimeError):
+        run._real_run_next({})
+    run._goal_done({})
+    out = website_ends(run)
+    assert out.startswith("Done with open items:") and P55_LINE + "did not pass" in out, out
+    run = app_then_website(p31, P46_NO_MODULE)      # sent back to the build, and the stage is left without it
+    assert run._real_run_next({}) is True and run.workflows[0]["status"] == "failed"
+    run._goal_done({})
+    assert P55_LINE + "has not run" in website_ends(run)
+
+
+@pytest.mark.parametrize("ending", ["gate_ship", "gate_drop", "last_stage_tpl"])
+def test_p55_an_ending_at_the_stage_itself_names_its_real_run_once(p31, monkeypatch, ending):
+    """The stage is archived and still the current one (the funding question before the website, or the last stage): its
+    real run is named, once."""
+    run = app_then_website(p31, P31_FAIL, ("prd", FT) if ending == "last_stage_tpl" else ("prd", FT, "website"))
+    if ending == "last_stage_tpl":
+        run._real_run_once(run.workflows[0])
+        run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
+        run._run_tpl_stage_end()
+    else:
+        monkeypatch.setattr(run, "_stage_gate", lambda i, started=False: True)
+        run._real_run_next({})
+        run.decisions.append({"kind": "stage"})
+        run._read_decision = lambda *a, **k: {"decision": ending[5:], "drop_items": [1]}
+        run._stage_decision({"answer": "x", "choices": ["continue", "drop", "ship"], "stage_i": 2, "asked": [{"question": "q"}]})
+    out = str(run.outcome)
+    assert out.startswith("Done with open items:") and out.count("W-1's real run did not pass") == 1, out
+
+
+@pytest.mark.parametrize("last", [False, True], ids=["then a website", "last stage"])
+@pytest.mark.parametrize("case", ["passes", "exit 1", "did not start", "not judged", "Audit says no", "sent back"])
+def test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed(p31, j2ft, monkeypatch, case, last):
+    """review R2-1: the line at a stage's end, right after its real run."""
+    script = {"exit 1": P31_FAIL, "sent back": P46_NO_MODULE}.get(case, P31_OK)
+    run = app_then_website(p31, script, ("prd", FT) if last else ("prd", FT, "website"))
+    noun, why = run.out["noun"], "W-1's real run did not pass: "
+    if case == "did not start":
+        monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: {"ran": False, "exit": None, "evidence": "nothing was run"})
+    if case == "not judged":
+        def boom(*a, **k):
+            raise RuntimeError("the model is away")
+        monkeypatch.setattr(run, "_judge_real_run", boom)
+        with pytest.raises(RuntimeError):
+            run._real_run_next({})
+        run._goal_done({})
+    else:
+        if case == "Audit says no":
+            monkeypatch.setattr(run, "_judge_real_run", lambda w, res, diff, mine, extra: {t: (False, "The log is empty.") for t in mine})
+        assert run._real_run_next({}) is True
+        if case == "sent back":      # back to the build, and the stage is left without it
+            run._goal_done({})
+    said = [m["text"] for m in run.chat if m["who"] == "system" and ("workable" in m["text"] or "has open items" in m["text"])]
+    if case == "passes":
+        assert said == [f"The {noun} is workable: every check passes."], said
+    else:
+        line = {"exit 1": why + "python3 sort_files.py", "did not start": why + "nothing was run", "Audit says no": why + "The log is empty",
+                "not judged": why + "python3 sort_files.py", "sent back": "W-1's real run has not run"}[case]
+        assert len(said) == 1 and said[0].startswith(f"The {noun} has open items: {line}"), said
+        assert said[0].endswith(".") and not said[0].endswith(".."), said
+
+
+def app_with_a_blocked_item(p31, script, reason="a channel token"):
+    """app_then_website whose app stage also has an item its builder set blocked (D433), left for the website."""
+    run = app_then_website(p31, script)
+    crit = run.goal["done_when"]
+    run.goal["item_checks"] = {crit[0]: {"type": "file-exists", "target": "sort_files.py", "expect": True},
+                               crit[1]: {"type": "file-exists", "target": "test_sort_files.py", "expect": True},
+                               crit[2]: {"type": "real-run"}}
+    run.workflows[0]["item_status"] = {crit[0]: {"status": "built", "reason": ""}}
+    run.workflows.append({**{k: v for k, v in run.workflows[0].items() if k != "real_run"}, "id": "W-2", "atoms": [], "covers_text": [crit[1]],
+                          "item_status": {crit[1]: {"status": "blocked", "reason": reason}}})
+    assert run._real_run_next({}) is True
+    return run, f"{FT.upper()} done-when item 2: {crit[1].rstrip('.')} blocked: needs {reason.rstrip('.')}. {NEW_RUN}"
+
+
+@pytest.mark.parametrize("ending", ["_goal_done", "_stages_finished", "_run_tpl_stage_end", "_ship_outcome", "change", "_deeds_finished"])
+def test_p55_a_failed_real_run_and_a_blocked_item_of_one_earlier_stage_are_both_named(p31, ending):
+    """review R2-3: the real run's line joins the stage's blocked lines, it never takes their place."""
+    run, item = app_with_a_blocked_item(p31, P31_FAIL)
+    if ending == "_deeds_finished":
+        run.deed_log = [{"note": "Sent.", "pass": True, "status": "done"}]
+    out = website_ends(run, ending)
+    assert out.startswith("Done with open items:") and out.count(P55_LINE + "did not pass") == 1 and out.count(item) == 1, out
+
+
+@pytest.mark.parametrize("script", [P31_OK, P31_FAIL], ids=["passes", "fails"])
+def test_p55_the_net_of_every_ending_never_doubles_the_full_stop(p31, script):
+    """review R2-4 (R4-3's rule): an earlier stage's line ends in "." already."""
+    run, item = app_with_a_blocked_item(p31, script)
+    out = website_ends(run, "change")
+    assert out.endswith(item) and ".." not in out, out
+
+
 # ---- beta fix, P31 amended (D434): a folder the brief names as ~/x is the same folder as its expanded form ------------------
 @pytest.mark.parametrize("stated", ["~/demo/rename-test", "{home}/demo/rename-test"])
 def test_p31_a_tilde_folder_and_its_expanded_form_both_register(sort_run, tmp_path, monkeypatch, stated):
@@ -3736,7 +3920,7 @@ def test_p46_an_expect_mismatch_fails_its_items_without_audit(p35, j2ft, monkeyp
     assert (r["created"], r["changed"], r["deleted"], r["result"]) == (["a.txt", "b.txt", "report.txt"], [], [], "")
     row = next(x for x in run.audits[-1]["results"] if x["item"] == 3)
     assert (row["pass"], row["verdict"]) == (False, "NEEDS_REVISION") and row["note"].endswith(mm), row
-    assert run.real_runs_done == {"W-1": False} and run.real_run_item_ok == {crit[2]: False}
+    assert run.real_runs_done == {"W-1": False} and run._real_run_receipt(crit[2]) == (r, False)      # D470: the row decides
     assert sorted(os.listdir(dst)) == ["a.txt", "b.txt", "report.txt"], "it ran on the folder itself; nothing runs again"
     assert any(mm.replace("not what", "Not what") in m["text"] for m in run.chat if m["who"] == "system")
 
@@ -5249,7 +5433,7 @@ def test_p46_the_deliverables_planners_unreadable_replies_are_kept(j2, make_run,
     """The plan and its one revision both come back as text: the run stops as before, and both replies are kept."""
     real = j2.j2_realization.deliverable_mocks
     monkeypatch.setattr(j2.j2_realization, "deliverable_mocks",
-                        lambda goal, names: {**real(goal, names), "plan": lambda rnd: NOT_JSON, "revise": lambda rnd: NOT_JSON})
+                        lambda goal, names, **k: {**real(goal, names, **k), "plan": lambda rnd: NOT_JSON, "revise": lambda rnd: NOT_JSON})
     run = make_run()
     say(run, BREW_LAB)
     assert run.outcome == "Stopped: the plan chose nothing J2 can build.", run.outcome
@@ -6527,6 +6711,25 @@ def test_p52_identical_work_is_not_resubmitted(inbox_run, tmp_path, monkeypatch)
     run.decisions.append({"kind": "info", "asked": ["?"], "answer": f"read {keys}"})
     again = suite_row(real, keys)
     assert run._drop_identical([again])[0] == [again] and agents.count("identity") == 1      # something changed since: it may be right now
+
+
+@pytest.mark.parametrize("names", [("a",), ("a", "b")])
+def test_p52_a_new_audit_alone_never_resubmits_refused_work(inbox_run, monkeypatch, names):
+    """Audit, the same refused fix, audit again, nothing built: each line of work reaches the validator once, then Identity; also when
+    two lines take turns, which the validator's own repeat rule (two in a row) never sees."""
+    run, seen = inbox_run, []
+    agents = Agents(run, monkeypatch, identity=identity())
+    row = lambda n: digest_row("", id=n, name=n, covers=[1 + names.index(n)])
+    for i in range(8):
+        run.audits.append({"cycle": i + 1, "version": 1, "results": [], "extra_issues": [{"id": f"F-{9 + i}", "verdict": "FAIL", "criterion": f"new {i}"}]})
+        n = names[i % len(names)]
+        agents.reply["adaptation"] = adaptation(run, row(n))
+        run._turn_adaptation({"kind": "propose", "why": "x"})
+        if run.turn == "priority":
+            seen.append(n)
+            run._agree(run.handoff["table"])
+    assert seen == list(names) and len(run.rejections) == len(names) and not run.workflows, seen
+    assert agents.count("identity") == 8 - len(names)
 
 
 def test_p52_changed_work_is_never_called_identical(inbox_run, tmp_path, monkeypatch):

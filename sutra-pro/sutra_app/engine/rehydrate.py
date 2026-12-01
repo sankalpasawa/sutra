@@ -273,6 +273,9 @@ def _chain(src: Path, summary: dict, workflows: list) -> dict:
     stage_kinds = [k for k in stages if _form(k, src) is not None]                   # the others are send deeds: no output
     last = stage_kinds[-1] if stage_kinds else docset[-1]
     earlier = {i for k, r in docs.items() if k != last for i in r.get("workflows") or []}
+    # D470: an earlier stage that is no document (an app before the website) has no record in documents.json; its archive names its
+    # workflows. One from before that key leaves them with the last stage's, as before
+    earlier |= {i for a in archive if a.get("stage") != last for i in a.get("workflows") or []}
     rows = [w for w in workflows if isinstance(w, dict)]
     past = [w for w in rows if w.get("id") in earlier or _is_deed_workflow(w)]
     files = []
@@ -287,7 +290,8 @@ def _chain(src: Path, summary: dict, workflows: list) -> dict:
         calls0 = max(done_calls, default=0)
     revisions = record.get("lld_revisions")
     return {"docset": docset, "stages": stages, "docs": docs, "archive": archive, "last": last, "doc_stage": _form(last, src) == forms.DOCUMENT,
-            "site_tag": f"{last}-" if len(stages) > 1 else "", "past": past,
+            # D470: a stage left out may leave one, whose files keep the prefix they already have
+            "site_tag": f"{last}-" if len(stages) > 1 or any((src / "site").glob(f"{last}-v*.md")) else "", "past": past,
             "current": [w for w in rows if w not in past], "files": files, "calls0": calls0,
             "lld_revisions": revisions if isinstance(revisions, list) else []}
 
@@ -401,7 +405,9 @@ def rehydrate(run, src_dir) -> dict:
     run.calls = max(int(summary.get("ai_calls") or 0), max((int(c.get("id") or 0) for c in rec["calls_logged"]), default=0))
     run.cycle = int(summary.get("cycles") or 0)
     run.spent, run.budget = int(budget.get("used") or 0), int(budget.get("granted") or run.budget)
-    run.receipts, run.decisions = rec["receipts"], list(summary.get("questions_to_user") or [])
+    # D470: only what J2 keeps in memory (its checks' rows); a real run's, a send's or an install's row has no atom or check, and stopped the
+    # follow-up's first build or ruling
+    run.receipts, run.decisions = [r for r in rec["receipts"] if "atom" in r and "check" in r], list(summary.get("questions_to_user") or [])
     run.done, run.status, run.outcome = True, "waiting", summary.get("outcome")
     run.auto_pick = {}                      # D187: J2's own "already decided" marker; `run_tpl` stays None (NOT_RESTORED_REUSE)
     if rec["realization"] is not None:
