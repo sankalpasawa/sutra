@@ -2248,5 +2248,10 @@
   "id": "D470",
   "label": "run blockers (P54)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D471",
+  "label": "a stage's failed real run is named (P55)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

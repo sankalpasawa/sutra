@@ -5657,7 +5657,7 @@ class J2Run:
                     resume = {"to": self.turn, "handoff": self.handoff} if self.turn else None
                     self._handoff("identity", kind="question", frm=r["from"], question=r.get("text") or "", resume=resume)
         self.turn, self.done = None, True
-        if (self.outcome or "").startswith("Done:") and (x := self._real_run_open()):      # P46 (D452, FR-40): the net for
+        if (self.outcome or "").startswith("Done:") and (x := self._real_run_open() + self._stage_blocked()):      # P46 (D452, FR-40; P55: earlier stages'): the net for
             self.outcome = "Done with open items: " + "; ".join(x) + "."      # every ending, before snapshot, export or chat
         self._board_tally()      # board/1 part C: what each document change reached, now that nothing is left to build
         if not self.paused:
@@ -5863,6 +5863,8 @@ class J2Run:
         left = self._open_items(skip=[t for t in base.get("done_when") or [] if t not in blocked]) if blocked else []
         self.stage_archive.append({"stage": self.stage_kind, "goal": base, "audits": self.audits, "sections": self.sections,
                                    **({"blocked": left} if left else {})})      # review R4-1 (D433)
+        if rr := self._real_run_open():      # P55 (D471): a required real run that has not passed leaves with the stage's blocked lines
+            self.stage_archive[-1]["blocked"] = rr + (self.stage_archive[-1].get("blocked") or [])
         self.save(f"stage-{self.stage_kind}.json", self.stage_archive[-1])
         return self._advance(self.stage_i + 1)
 
@@ -11615,7 +11617,7 @@ class J2Run:
             return rr + (self._open_items(skip=[t for t in (self.goal or {}).get("done_when") or [] if t not in blocked])
                          if blocked else [])
         return rr + self._stage_blocked() + [f"{a['stage'].upper()} {line}" for a in self.stage_archive
-                                             if a.get("stage") == self.stage_kind for line in a.get("blocked") or []]
+                                             if a.get("stage") == self.stage_kind for line in a.get("blocked") or [] if line not in rr]      # P55 (D471): named once
 
     def _chain_done(self, done, head="not every done-when item is built."):
         """P30 (D433, review R5-1): a chain ending's outcome: done as given while no blocked line is left, else "Done with

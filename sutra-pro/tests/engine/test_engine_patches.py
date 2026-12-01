@@ -3594,6 +3594,115 @@ def test_p30_finishing_as_it_is_at_the_stage_gate_names_an_earlier_stages_blocke
     assert out.count(f"needs {WEBHOOK}") == 1 and ".." not in out, out
 
 
+# ---- P55 (D471): a real run that did not pass in a stage that is not the last is named in the run's outcome --------------------
+def app_then_website(p31, script, stages=("prd", FT, "website")):
+    """A chain PRD, app (W-1 and its real run), website; the app's stage is at its end: everything but its real run passes.
+    Made up: the PRD is an archived stage."""
+    go, _ = p31
+    run = go(script)
+    run.stages, run.stage_i, run.docset, run.budget, run.site_tag = list(stages), 1, ["prd"], 900, FT + "-"
+    run.stage_archive = [{"stage": "prd", "goal": {**run.goal, "product_name": "Sorter"}, "audits": [], "sections": {}}]
+    p31_audit(run)
+    return run
+
+
+def website_ends(run, ending="_goal_done"):
+    """The website stage, begun by the chain itself, ends with nothing open of its own."""
+    assert run.stage_kind == "website" and run.workflows == [], (run.stage_kind, run.workflows)
+    items = ["The page shows its name."]
+    run.goal, run.sites = {"statement": "x", "done_when": items}, ["<html></html>"]
+    run.audits = [{"output": "website", "rubric": [], "conditions": [], "cycle": 1, "version": 1, "all_pass": True, "results": passing_rows(items),
+                   "mechanical": {"available": True, "js_errors": [], "broken_in_page_links": []}}]
+    if ending == "_run_tpl_stage_end":
+        run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
+    if ending == "_ship_outcome":
+        run.outcome = run._ship_outcome("on the Requester's decision")
+    elif ending == "change":      # J2_CHANGE: an ending that writes "Done: ..." itself, through the run's own loop
+        run.turn, run.paused = None, None
+        run.goal["to_be_confirmed"] = []
+
+        def ends(*a, **k):
+            run.turn, run.outcome = None, "Done: the change left the charter's items, rules and standards as they were; nothing to build."
+        run._handoff = ends
+        run.done = True
+        run.post("user", "change nothing")
+        run._run()
+    elif ending == "_goal_done":
+        run._goal_done({})
+    else:
+        getattr(run, ending)()
+    return str(run.outcome)
+
+
+P55_LINE = FT.upper() + " W-1's real run "
+P55_CASES = pytest.mark.parametrize("script,done", [("import sys\nsys.exit(1)\n", False), (P31_OK, True)], ids=["exit 1", "passes"])
+
+
+@P55_CASES
+def test_p55_a_failed_real_run_before_the_last_stage_is_named_when_the_chain_ends(p31, script, done):
+    run = app_then_website(p31, script)
+    assert run._real_run_next({}) is True and len(p31_receipts(run)) == 1      # it runs once, then the chain goes on to the website
+    out = website_ends(run)
+    if done:
+        assert out.startswith("Done: ") and "real run" not in out and p46_summary_status(run) == "done", out
+        assert "blocked" not in run.stage_archive[1]
+    else:
+        assert out.startswith("Done with open items:") and out.count(P55_LINE + "did not pass: python3 sort_files.py") == 1, out
+        assert p46_summary_status(run) == "done_with_open_items"
+        assert "did not pass" in json.loads((Path(run.dir) / f"stage-{FT}.json").read_text())["blocked"][0]      # a follow-up reads it there
+
+
+@pytest.mark.parametrize("ending", ["_goal_done", "_stages_finished", "_run_tpl_stage_end", "_ship_outcome", "change", "_deeds_finished"])
+@P55_CASES
+def test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run(p31, ending, script, done):
+    run = app_then_website(p31, script)
+    run._real_run_next({})
+    if ending == "_deeds_finished":
+        run.deed_log = [{"note": "Sent.", "pass": True, "status": "done"}]
+    out = website_ends(run, ending)
+    assert out.count(P55_LINE) == (0 if done else 1) and out.startswith("Done with open items:") is not done, out
+
+
+def test_p55_a_real_run_that_never_started_or_was_not_judged_is_named(p31, monkeypatch):
+    run = app_then_website(p31, P31_OK)      # not started: the stage ends as a run template's partial stage
+    run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
+    run._run_tpl_stage_end()
+    assert P55_LINE + "has not run" in website_ends(run)
+    run = app_then_website(p31, P31_OK)      # ran, and Audit's reading failed: not judged
+
+    def boom(*a, **k):
+        raise RuntimeError("the model is away")
+    monkeypatch.setattr(run, "_judge_real_run", boom)
+    with pytest.raises(RuntimeError):
+        run._real_run_next({})
+    run._goal_done({})
+    out = website_ends(run)
+    assert out.startswith("Done with open items:") and P55_LINE + "did not pass" in out, out
+    run = app_then_website(p31, P46_NO_MODULE)      # sent back to the build, and the stage is left without it
+    assert run._real_run_next({}) is True and run.workflows[0]["status"] == "failed"
+    run._goal_done({})
+    assert P55_LINE + "has not run" in website_ends(run)
+
+
+@pytest.mark.parametrize("ending", ["gate_ship", "gate_drop", "last_stage_tpl"])
+def test_p55_an_ending_at_the_stage_itself_names_its_real_run_once(p31, monkeypatch, ending):
+    """The stage is archived and still the current one (the funding question before the website, or the last stage): its
+    real run is named, once."""
+    run = app_then_website(p31, P31_FAIL, ("prd", FT) if ending == "last_stage_tpl" else ("prd", FT, "website"))
+    if ending == "last_stage_tpl":
+        run._real_run_once(run.workflows[0])
+        run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
+        run._run_tpl_stage_end()
+    else:
+        monkeypatch.setattr(run, "_stage_gate", lambda i, started=False: True)
+        run._real_run_next({})
+        run.decisions.append({"kind": "stage"})
+        run._read_decision = lambda *a, **k: {"decision": ending[5:], "drop_items": [1]}
+        run._stage_decision({"answer": "x", "choices": ["continue", "drop", "ship"], "stage_i": 2, "asked": [{"question": "q"}]})
+    out = str(run.outcome)
+    assert out.startswith("Done with open items:") and out.count("W-1's real run did not pass") == 1, out
+
+
 # ---- beta fix, P31 amended (D434): a folder the brief names as ~/x is the same folder as its expanded form ------------------
 @pytest.mark.parametrize("stated", ["~/demo/rename-test", "{home}/demo/rename-test"])
 def test_p31_a_tilde_folder_and_its_expanded_form_both_register(sort_run, tmp_path, monkeypatch, stated):

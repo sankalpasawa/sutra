@@ -2385,7 +2385,7 @@ def mock_item_check(out):
             return rr + (self._open_items(skip=[t for t in (self.goal or {}).get("done_when") or [] if t not in blocked])
                          if blocked else [])
         return rr + self._stage_blocked() + [f"{a['stage'].upper()} {line}" for a in self.stage_archive
-                                             if a.get("stage") == self.stage_kind for line in a.get("blocked") or []]
+                                             if a.get("stage") == self.stage_kind for line in a.get("blocked") or [] if line not in rr]      # P55 (D471): named once
 
     def _chain_done(self, done, head="not every done-when item is built."):
         """P30 (D433, review R5-1): a chain ending's outcome: done as given while no blocked line is left, else "Done with
@@ -2532,6 +2532,12 @@ def mock_item_check(out):
         left = self._open_items(skip=[t for t in base.get("done_when") or [] if t not in blocked]) if blocked else []
         self.stage_archive.append({"stage": self.stage_kind, "goal": base, "audits": self.audits, "sections": self.sections,
                                    **({"blocked": left} if left else {})})      # review R4-1 (D433)
+'''),
+    # ---- P55 (D471): a real run that did not pass in a stage that is not the last is named in the run's outcome
+    Edit("P55", "j2.py", '''        self.save(f"stage-{self.stage_kind}.json", self.stage_archive[-1])
+''', '''        if rr := self._real_run_open():      # P55 (D471): a required real run that has not passed leaves with the stage's blocked lines
+            self.stage_archive[-1]["blocked"] = rr + (self.stage_archive[-1].get("blocked") or [])
+        self.save(f"stage-{self.stage_kind}.json", self.stage_archive[-1])
 '''),
     Edit("P30", "j2.py", '''            elif self.fixes or self._change_applies():   # fix (b): a change request is checked at J2.a first
 ''', '''            elif self.fixes or self._change_applies() or self.goal.get("to_be_confirmed"):   # fix (b): a change request is
@@ -3547,7 +3553,7 @@ def sandbox_rerun(folder, runner, target, timeout):
     Edit("P46", "j2.py", r'''        self.turn, self.done = None, True
         self._board_tally()      # board/1 part C: what each document change reached, now that nothing is left to build
 ''', r'''        self.turn, self.done = None, True
-        if (self.outcome or "").startswith("Done:") and (x := self._real_run_open()):      # P46 (D452, FR-40): the net for
+        if (self.outcome or "").startswith("Done:") and (x := self._real_run_open() + self._stage_blocked()):      # P46 (D452, FR-40; P55: earlier stages'): the net for
             self.outcome = "Done with open items: " + "; ".join(x) + "."      # every ending, before snapshot, export or chat
         self._board_tally()      # board/1 part C: what each document change reached, now that nothing is left to build
 '''),
@@ -4401,6 +4407,7 @@ PATCH_NOTES = {
     "P50": "(D465, prompt-changing per D249: one sentence added to `SCRIPT_NET_RULE`, which the tools builder gets only with builder tools on and a form with a test_runner, which no golden scenario has) a script that reaches the internet uses the proxy settings in its environment and never turns proxies off: under the sandbox a real run reaches its hosts only through them. Its j2.py lines add to the rule after P46's lines (vendor_j2.py lets no edit split an earlier one)",
     "P51": "(D467, SUT-20) the dollar limit is held by code: `J2Run.usd` is a `run_budget.RunBudget` that `llm.ask` asks before EVERY model call (helper calls included), so `usd_used` counts the planner, judge, reviewer, summary and template calls too. `llm.BudgetReached` (a BaseException: no failed-call path takes it) ends the turn: `_budget_stop` writes a `budget_stop` receipt and event and asks, with no model call, `_budget_ask`; `_budget_answer` raises the limit only on an option's number or a stated amount (`stated_usd`) and takes the stopped turn again, or stops. P26's check between turns is gone; its dollar questions are read by code with no model call (`_usd_answer`; the limit's is asked with none too): a pick, a stated amount, a plain no, the ruling card's own OK, anything else asked again; a stopped builder still goes through the outside write check; a real run whose Audit call was refused is judged after a raise; the snapshot gains `usd` and `paused.budget_stop`; a stop's receipt is no check in `j2_artifacts.py`",
     "P54": "(D470, prompt-changing per D249: Identity's intake and answer formats, the planner's format and type text, and, only when a real run checks an item with a check of its own, Audit's reading of it and the planned-real-run note) run blockers. A check's target: `TARGET_NEEDS`, `target_ok` and `repaired_checks` beside `check_problems`; `_item_check_gate` runs the repaired check when the recorded one does not pass, and a check no build could pass as written leaves Audit's pass as PASS_WITH_WARNING (`_target_warning`); `_item_checks_from` repairs and `_stamp_check` refuses one at the charter; a check that raises did not run. A removed stage: `drop_stages` in Identity's two replies (`_removable`, `_stage_fmt`, `_hear_stages`), one `_drop_stages` (with `_stage_needs`) for them and for `_stage_decision`, `_stage_opts` for the question asked again, `site_tag` as the file prefix, and `_auto_reuse_pick` keeps what was left out. Sends: `sends` in the planner's plan, read in `_deliverables`; `detect_deeds` is the offline mock's. Real runs: `_register` and `_cover_conflict` do not count a done workflow; `_real_rows` and `_real_run_receipt` (the latest row decides) replace `real_run_item_ok`; `_own_check`, `_receipt_decides`; `_real_run_finding` and `_item_from_finding` (an open finding becomes the item). Lines inside P22, P30, P31, P33, P46 and P51 text are changed in those edits",
+    "P55": "(D471) a real run that did not pass, was not judged or has not run in a stage that is not the last is named in the run's outcome: `_next_stage` keeps `_real_run_open()` with the archived stage's `blocked` lines, before `_begin_stage` empties the workflows; `_chain_blocked` names a line once and the net for every \"Done:\" ending reads `_stage_blocked` too (one line each inside P30's and P46's text)",
 }
 
 
