@@ -5658,7 +5658,7 @@ class J2Run:
                     self._handoff("identity", kind="question", frm=r["from"], question=r.get("text") or "", resume=resume)
         self.turn, self.done = None, True
         if (self.outcome or "").startswith("Done:") and (x := self._real_run_open() + self._stage_blocked()):      # P46 (D452, FR-40; P55: earlier stages'): the net for
-            self.outcome = "Done with open items: " + "; ".join(x) + "."      # every ending, before snapshot, export or chat
+            self.outcome = "Done with open items: " + "; ".join(x).rstrip(".") + "."      # every ending, before snapshot, export or chat
         self._board_tally()      # board/1 part C: what each document change reached, now that nothing is left to build
         if not self.paused:
             self.step = 8
@@ -7581,7 +7581,8 @@ class J2Run:
         if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
             return
         if self.stages:                    # a design-document run: the next stage starts, or the last one is recorded
-            self.post("system", f"The {self.out['noun']} is workable: every check passes.")
+            rr = "; ".join(self._real_run_open()).rstrip(".")      # P55 (D471): workable is said only when every required real run passed
+            self.post("system", f"The {self.out['noun']} " + (f"has open items: {rr}." if rr else "is workable: every check passes."))
             if self._next_stage():
                 return
         self.post("identity", ("We're finished. Kept as they were: " + "; ".join(self.open_docs) + "." if self.open_docs else

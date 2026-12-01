@@ -3703,6 +3703,70 @@ def test_p55_an_ending_at_the_stage_itself_names_its_real_run_once(p31, monkeypa
     assert out.startswith("Done with open items:") and out.count("W-1's real run did not pass") == 1, out
 
 
+@pytest.mark.parametrize("last", [False, True], ids=["then a website", "last stage"])
+@pytest.mark.parametrize("case", ["passes", "exit 1", "did not start", "not judged", "Audit says no", "sent back"])
+def test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed(p31, j2ft, monkeypatch, case, last):
+    """review R2-1: the line at a stage's end, right after its real run."""
+    script = {"exit 1": P31_FAIL, "sent back": P46_NO_MODULE}.get(case, P31_OK)
+    run = app_then_website(p31, script, ("prd", FT) if last else ("prd", FT, "website"))
+    noun, why = run.out["noun"], "W-1's real run did not pass: "
+    if case == "did not start":
+        monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: {"ran": False, "exit": None, "evidence": "nothing was run"})
+    if case == "not judged":
+        def boom(*a, **k):
+            raise RuntimeError("the model is away")
+        monkeypatch.setattr(run, "_judge_real_run", boom)
+        with pytest.raises(RuntimeError):
+            run._real_run_next({})
+        run._goal_done({})
+    else:
+        if case == "Audit says no":
+            monkeypatch.setattr(run, "_judge_real_run", lambda w, res, diff, mine, extra: {t: (False, "The log is empty.") for t in mine})
+        assert run._real_run_next({}) is True
+        if case == "sent back":      # back to the build, and the stage is left without it
+            run._goal_done({})
+    said = [m["text"] for m in run.chat if m["who"] == "system" and ("workable" in m["text"] or "has open items" in m["text"])]
+    if case == "passes":
+        assert said == [f"The {noun} is workable: every check passes."], said
+    else:
+        line = {"exit 1": why + "python3 sort_files.py", "did not start": why + "nothing was run", "Audit says no": why + "The log is empty",
+                "not judged": why + "python3 sort_files.py", "sent back": "W-1's real run has not run"}[case]
+        assert len(said) == 1 and said[0].startswith(f"The {noun} has open items: {line}"), said
+        assert said[0].endswith(".") and not said[0].endswith(".."), said
+
+
+def app_with_a_blocked_item(p31, script, reason="a channel token"):
+    """app_then_website whose app stage also has an item its builder set blocked (D433), left for the website."""
+    run = app_then_website(p31, script)
+    crit = run.goal["done_when"]
+    run.goal["item_checks"] = {crit[0]: {"type": "file-exists", "target": "sort_files.py", "expect": True},
+                               crit[1]: {"type": "file-exists", "target": "test_sort_files.py", "expect": True},
+                               crit[2]: {"type": "real-run"}}
+    run.workflows[0]["item_status"] = {crit[0]: {"status": "built", "reason": ""}}
+    run.workflows.append({**{k: v for k, v in run.workflows[0].items() if k != "real_run"}, "id": "W-2", "atoms": [], "covers_text": [crit[1]],
+                          "item_status": {crit[1]: {"status": "blocked", "reason": reason}}})
+    assert run._real_run_next({}) is True
+    return run, f"{FT.upper()} done-when item 2: {crit[1].rstrip('.')} blocked: needs {reason.rstrip('.')}. {NEW_RUN}"
+
+
+@pytest.mark.parametrize("ending", ["_goal_done", "_stages_finished", "_run_tpl_stage_end", "_ship_outcome", "change", "_deeds_finished"])
+def test_p55_a_failed_real_run_and_a_blocked_item_of_one_earlier_stage_are_both_named(p31, ending):
+    """review R2-3: the real run's line joins the stage's blocked lines, it never takes their place."""
+    run, item = app_with_a_blocked_item(p31, P31_FAIL)
+    if ending == "_deeds_finished":
+        run.deed_log = [{"note": "Sent.", "pass": True, "status": "done"}]
+    out = website_ends(run, ending)
+    assert out.startswith("Done with open items:") and out.count(P55_LINE + "did not pass") == 1 and out.count(item) == 1, out
+
+
+@pytest.mark.parametrize("script", [P31_OK, P31_FAIL], ids=["passes", "fails"])
+def test_p55_the_net_of_every_ending_never_doubles_the_full_stop(p31, script):
+    """review R2-4 (R4-3's rule): an earlier stage's line ends in "." already."""
+    run, item = app_with_a_blocked_item(p31, script)
+    out = website_ends(run, "change")
+    assert out.endswith(item) and ".." not in out, out
+
+
 # ---- beta fix, P31 amended (D434): a folder the brief names as ~/x is the same folder as its expanded form ------------------
 @pytest.mark.parametrize("stated", ["~/demo/rename-test", "{home}/demo/rename-test"])
 def test_p31_a_tilde_folder_and_its_expanded_form_both_register(sort_run, tmp_path, monkeypatch, stated):

@@ -144,3 +144,25 @@ The code does not: `_real_run_open`, `_next_stage`, `_chain_blocked` and the net
 ### Commits
 bdc108ae is D471 alone. Everything else is uncommitted and unstaged.
 Diff: bdc108ae 7 files, +162 -27. Uncommitted: 8 tracked files, +67 -51, and the untracked `test_run_blockers.py` (1397 lines, 1236 before this round).
+
+## Fix-up 2 (review round 2)
+On cc8c4228, uncommitted (the orchestrator commits). R2-2 was done before this round; R2-5 has its own ticket note and is not touched.
+
+| ID | done | change | failing first (HEAD's j2.py) |
+|---|---|---|---|
+| R2-1 | fixed (P55) | `_goal_done` reads `_real_run_open()` before the line: "is workable: every check passes." only when it is empty, else "The <output> has open items: <its lines>." | 10 of 12 cases fail (exit 1, did not start, not judged after an error, Audit says no, sent back; each before a website and as the last stage); the passing run's 2 pass on both |
+| R2-3 | test | a failed real run and a blocked item of one earlier stage are both named, once each, at six endings | no product bug: passes on HEAD; the reviewer's mutant is killed |
+| R2-4 | fixed (P46's text) | the net drops a line's own final "." before it adds one | 2 of 2 fail |
+| R2-6 | fixed | one clause in D470's known limits; D471's decided and known limits follow R2-1. `decisions.json` holds labels only: unchanged | |
+
+Also in D471: what stays. Other places that say "workable" were read: the "Done:" texts go through `_chain_done`, `_goal_done`, `_ship_outcome` or the net, which all read the open real runs; "Workable (code)", the tag and `snapshot` come from `workable(audit)`, whose row the real run has written; "The site is workable. What is still open is what the Requester accepted as it is" needs the failed item to be accepted (by reading, not run).
+
+Mutants (scratch copy, `-k p55`): line always workable, never workable, its full stop doubled, blocked lines dropped, real run dropped when there are blocked lines, net without `rstrip`, net without its stop: 7 of 7 killed; no mutant: nothing fails.
+
+Results: the eight files named for this round: only the 8 baseline failures (3 vendor, 3 prompts, 2 fn_golden). Derivation: j2.py's hunks the baseline's 203 lines, j2_realization.py and j2_send.py equal, VENDORED.md copied from scratch. No golden changed. Test edits with the Edit tool only.
+
+Known gaps:
+- The stage line names open real runs, not the stage's blocked items: with only a blocked item left it still says "every check passes" (older, not asked for).
+- "Your script is ready." (a type's own words) is still said at the last stage or single output before the outcome.
+- `_goal_done`'s own outcome (`"; ".join(open_rr) + "."`) still doubles the stop when an open real run's reason ends in "."; seen by reading, outside R2-4's net.
+- No gate, FAST, legacy, desktop, browser or model run.
