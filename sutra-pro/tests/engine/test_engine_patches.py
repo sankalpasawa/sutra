@@ -1596,8 +1596,11 @@ P24 = json.loads((Path(__file__).parent / "fixtures" / "p24" / "counter_4a9c.jso
 def j2hp(tmp_path_factory):
     """J2 with the run's document type (hiring_policy, its nine sections) made in its own type store."""
     base = tmp_path_factory.mktemp("j2-hp")
-    with fresh_j2(base, J2_TYPES_DIR=base / "types") as mod:
+    with fresh_j2(base, J2_TYPES_DIR=base / "types") as mod, pytest.MonkeyPatch.context() as mp:
+        real = mod.j2_types.create_problems      # P56 (D472): the run made this document type before new ones were refused
+        mp.setattr(mod.j2_types, "create_problems", lambda *a, **k: [x for x in real(*a, **k) if "is not offered" not in x])
         mod.j2_types.create("hiring_policy", "Hiring policy", P24["sections"], practice=True, form="document")
+        mp.undo()
         mod._data_type.cache_clear()
         yield mod
 

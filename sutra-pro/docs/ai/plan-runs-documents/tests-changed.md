@@ -9,3 +9,4 @@
 | `test_engine_patches.py::test_p17_a_held_lock_gives_a_value_error_and_writes_nothing` | the same, agent form |
 | `test_engine_patches.py::test_p17_two_threads_creating_different_types_lose_neither` | the same, agent form; no template files to check |
 | `test_run_blockers.py::test_p54_send_prompt_rule_and_plain_fmt` | the send rule says "a finished file", not "a finished document" (P56) |
+| `test_engine_patches.py` fixture `j2hp` | the replayed run made a document type before D472; the fixture makes it with the refusal lifted |

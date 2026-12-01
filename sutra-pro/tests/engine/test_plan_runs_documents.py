@@ -185,3 +185,52 @@ def test_p56_j2_output_doc_type_ignored(j2, tmp_path, monkeypatch):
     run2._plan_stages()
     assert run.output == "website" and not run.doc
     assert sum("a document type; the plan decides what is built" in t for t in texts(run)) == 1
+
+
+# ---------------------------------------------------------------------------------------------- Task 5: each named document written once
+def test_p56_fault_unwritten_document(j2):
+    plan = {"workflows": [{"name": "a", "writes": ["x/prd.md"]}, {"name": "b", "writes": ["design.md"]},
+                          {"name": "c", "writes": ["design.md"]}]}
+    f = j2.j2_realization.document_faults(plan, [{"file": "prd.md"}, {"file": "hld.md"}, {"file": "design.md"}])
+    assert f == ["document hld.md is written by no workflow", "document design.md is written by 2 workflows (b, c)"]
+    assert j2.j2_realization.document_faults(plan, []) == []
+
+
+def test_p56_plan_format_asks_writes_only_with_documents(j2):
+    R = j2.j2_realization
+    assert '"writes"' not in R.plan_fmt() and '"writes"' in R.plan_fmt(writes=True) and '"writes"' in R.plan_fmt(writes=True, revise=True)
+    assert R.plan_task({"statement": "x", "done_when": ["a"]}, False) == R.plan_task({"statement": "x", "done_when": ["a"]}, False, writes=False)
+
+
+def test_p56_plan_goal_checks_documents(j2):
+    R = j2.j2_realization
+    goal = {"statement": "x", "done_when": ["prd.md states the problem"]}
+    r = R.plan_goal(goal, web=False, log=lambda m: None, documents=[{"file": "prd.md", "why": "w"}])
+    assert "document prd.md is written by no workflow" in r["plan_faults"]      # the default mock plan writes no document
+
+
+def test_p56_proposal_rows_carry_writes(j2):
+    R = j2.j2_realization
+    r = {"plan": {"workflows": [{"name": "Write PRD", "stage": "product", "writes": ["prd.md"], "inputs_from": [], "delivers": [1]}]},
+         "held": {}, "scores": {}}
+    rows, _ = R.proposal_brief(r)
+    assert rows[0]["writes"] == ["prd.md"]
+
+
+def test_p56_note_only_when_documents(j2ft, make_run_ft, monkeypatch):
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    run = make_run_ft()
+    run._apply_output(FT)
+    run.goal = {"statement": "x", "done_when": ["a"]}
+    assert "THE BRIEF ASKS FOR THESE DOCUMENTS" not in run._real_note()
+    run.run_documents = [{"file": "prd.md", "why": "the brief asks for it"}]
+    note = run._real_note()
+    assert "THE BRIEF ASKS FOR THESE DOCUMENTS" in note and "prd.md (the brief asks for it)" in note
+
+
+def test_p56_identity_lists_documents(j2ft, make_run_ft):
+    run = make_run_ft()
+    run._apply_output(FT)
+    assert "THE BRIEF ASKS FOR THESE DOCUMENTS" not in run._intake_documents()
+    run.run_documents = [{"file": "prd.md", "why": "w"}]
+    assert "prd.md" in run._intake_documents() and "one done-when item for each" in run._intake_documents()

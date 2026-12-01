@@ -7061,7 +7061,7 @@ class J2Run:
                       + next_field(("user", "adaptation"), "Requester when you ask; Adaptation once the charter is "
                                    "recorded") + "}",
                       f"REQUESTER'S BRIEF: {self.request}\nEARLIER QUESTIONS AND ANSWERS: {json.dumps(self.intake)}\n"
-                      f"{feedback}\n" + self._run_tpl_intake() + (self.out["intake"] + (SITE_FIRST.format(page=self._page_word()) if self._page_word() and not change else "") if self.doc else
+                      f"{feedback}\n" + self._run_tpl_intake() + self._intake_documents() + (self.out["intake"] + (SITE_FIRST.format(page=self._page_word()) if self._page_word() and not change else "") if self.doc else
                       self.out.get("intake") or "J2.a: is there enough information to work? You need enough to write the charter: "
                       "goal, audience, standards, rules and a checkable done-when list. Never invent a missing fact.\n"
                       "- Work out what kind of business this is and what its visitors usually need (for example a "
@@ -8822,8 +8822,26 @@ class J2Run:
                 "needs; " + WARN_NOTE + "):\n" + "\n".join(cond_line(c) for c in conditions_for(self.out["conditions"], self.goal,
                                                                                     self.out.get("practice", "")))
                 + "\nA goal that names a time, price, number or email needs a facts-present check or a named test."
+                + self._docs_note()      # P56 (D472): "" when the brief names no document
                 + ("\n" + (j2_types.builder_tools().get("atom_rules") or "") if llm.tools_on() and self.out.get("tools")
                    else ""))
+
+    def _docs_note(self):
+        """P56 (D472): the documents the brief asks for, for the realization planner ("" when none, so other runs' prompts
+        are unchanged): files inside the product, each written by exactly one workflow that lists it in writes."""
+        if not self.run_documents:
+            return ""
+        return ("\nTHE BRIEF ASKS FOR THESE DOCUMENTS, each a file inside the " + (self.out or {}).get("noun", "product")
+                + "'s folder, each written by exactly one workflow that lists it in writes and names it in its outputs:\n"
+                + "\n".join(f"- {d['file']} ({d['why']})" for d in self.run_documents))
+
+    def _intake_documents(self):
+        """P56 (D472): Identity's line about the documents the brief asks for ("" when none)."""
+        if not self.run_documents:
+            return ""
+        return ("THE BRIEF ASKS FOR THESE DOCUMENTS, files inside the " + (self.out or {}).get("noun", "product") + ": "
+                + ", ".join(d["file"] for d in self.run_documents) + ". Record one done-when item for each, naming the "
+                "file and what it must state.\n")
 
     def _realization_applies(self):
         """J2_REALIZATION=1 shapes the first plan of a website run (not documents, a blueprint build or a change request;
@@ -8843,7 +8861,8 @@ class J2Run:
         if self.real is None:
             self.post("system", "Realization is on: Adaptation plans by stage and certainty, and a separate judge scores "
                                 "every workflow before anything is built.")
-            r = j2_realization.plan_goal(self.goal, web=llm.tools_on(), log=lambda m: None, extra=self._real_note())
+            r = j2_realization.plan_goal(self.goal, web=llm.tools_on(), log=lambda m: None, extra=self._real_note(),
+                                         documents=self.run_documents or None)      # P56 (D472)
             self.real, self.real_base = r, copy.deepcopy(self.goal)     # a change is diffed against this charter
             self.calls += r["calls"]
             self.save("realization.json", r)
@@ -8878,7 +8897,9 @@ class J2Run:
         self.real_summary["left_out"] = left
         return (f"\nREALIZATION PLAN (judged before any build, plan confidence {r['plan_confidence']:.2f}; "
                 "realization.md): propose exactly these workflows, in this order, one J2 workflow each, with the same "
-                "name, the same covers, and dependencies naming the workflows in after. Give each one output in "
+                "name, the same covers, and dependencies naming the workflows in after. "
+                + ("A row's writes are among its outputs, by that file name. " if self.run_documents else "")
+                + "Give each one output in "
                 "outputs: index.html when it builds part of the site, or one file that later workflows read (you "
                 "choose its path, name and type, e.g. a .md or .json path; keep the same path in every reply). A file "
                 "workflow builds no part of the "
@@ -9662,7 +9683,8 @@ class J2Run:
                 "that the build workflows after it read and follow, so they cover no done-when item by design and are "
                 "not optional extras. Judge them like any workflow: fund them when the build workflows that depend on "
                 "them are funded, and question only their cost. Folding their work into the build workflows' steps "
-                "is not the plan.")
+                "is not the plan." + (" A workflow that writes a document the brief asks for covers that document's item."
+                                      if self.run_documents else ""))      # P56 (D472)
 
     def _file_wf(self, w):
         """A workflow whose output is a file later workflows read (J2_REALIZATION website runs only; a document run's

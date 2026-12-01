@@ -147,7 +147,7 @@ def _cycle(wfs):
     return next((n for n in deps if state.get(n) is None and visit(n)), None)
 
 
-def plan_faults(p, goal, items=None, types=None):
+def plan_faults(p, goal, items=None, types=None, documents=None):
     """What a plan breaks: [] when it follows the Realization and Certainty sections. Each fault names what to fix.
     items: the active charter numbers (a change); by default done-when positions 1 to n. types (before the
     charter): the type list the deliverables are checked against."""
@@ -267,7 +267,8 @@ def plan_faults(p, goal, items=None, types=None):
         if not isinstance(o, dict) or o.get("workflow") not in wnames or not isinstance(o.get("blocking"), bool):
             out.append(f"open fact {o!r}: needs fact, workflow (a workflow in this plan), blocking (true|false), "
                        "handling")
-    return out + certainty_faults(p) + (deliverable_faults(p, types) if types is not None else [])
+    return (out + certainty_faults(p) + (deliverable_faults(p, types) if types is not None else [])
+            + document_faults(p, documents or []))      # P56 (D472)
 
 
 # ---- deliverables (docs/remove-hardcoding-plan.md step 3): before the charter, Adaptation chooses which
@@ -324,6 +325,21 @@ def documents(p, product=None):
         else:
             out.append({"file": f, "why": str(d.get("why") or "")})
     return out, bad
+
+
+def document_faults(p, documents):
+    """P56 (D472): every document the brief asks for is written by exactly one workflow of the plan (its writes, or a
+    file path that ends in it). A workflow that writes no named document is never a fault."""
+    out = []
+    for d in documents or []:
+        f = d["file"] if isinstance(d, dict) else str(d)
+        by = [w.get("name") for w in lst((p or {}).get("workflows")) if isinstance(w, dict)
+              and any(str(x).replace("\\", "/") == f or str(x).replace("\\", "/").endswith("/" + f) for x in lst(w.get("writes")))]
+        if not by:
+            out.append(f"document {f} is written by no workflow")
+        elif len(by) > 1:
+            out.append(f"document {f} is written by {len(by)} workflows ({', '.join(map(str, by))})")
+    return out
 
 
 def deliverable_faults(p, types):
@@ -591,13 +607,16 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, 
                     '"sends": ["send_email"|"send_slack_message"] ([] when none)\n}')      # sends: P54 (D470); documents: P56 (D472)
 
 
-def plan_fmt(types=None, revise=False):
-    """PLAN_FMT (REVISE_FMT), with types: plus deliverables, and the type each workflow serves."""
+def plan_fmt(types=None, revise=False, writes=False):
+    """PLAN_FMT (REVISE_FMT), with types: plus deliverables, and the type each workflow serves. writes (P56, D472): the
+    brief names documents, so each workflow lists the ones it writes (with types, always)."""
     f = PLAN_FMT
+    w = ' "writes": [str] (the documents it writes, by their file; [] when none),'
     if types is not None:
         f = f.replace('"inputs_from": [workflow name],', '"inputs_from": [workflow name], "serves": str (the '
-                      'deliverable type it builds), "writes": [str] (the documents it writes, by their file; [] when none),'
-                      )[:-2] + DELIVERABLES_FMT
+                      'deliverable type it builds),' + w)[:-2] + DELIVERABLES_FMT
+    elif writes:
+        f = f.replace('"inputs_from": [workflow name],', '"inputs_from": [workflow name],' + w)
     return f[:-2] + CHANGES_FMT if revise else f
 
 
@@ -690,15 +709,15 @@ def _web_note(web):
             "unverified in why.")
 
 
-def plan_task(goal, web, extra="", types=None):
+def plan_task(goal, web, extra="", types=None, writes=False):
     return (f"{charter_block(goal)}\n\n{_web_note(web)}{extra}"
             + (f"\n\n{types_text(types)}" if types is not None else "") + "\n\nPlan how this goal becomes real. "
             "Work through the Realization section's Steps 1 to 3: factors, stages, then workflows inside the stages, each with "
             "its certainty zone. Every done-when item is delivered by exactly one workflow (or deferred). A separate "
-            f"judge will score each workflow afterwards; you don't score.\n\nReply format:\n{plan_fmt(types)}")
+            f"judge will score each workflow afterwards; you don't score.\n\nReply format:\n{plan_fmt(types, writes=writes)}")
 
 
-def revise_task(goal, web, plan, low, extra="", only=None, types=None):
+def revise_task(goal, web, plan, low, extra="", only=None, types=None, writes=False):
     """only (a change's one small fix): revise just these workflows, keeping their names; the charter by number."""
     if only is not None:
         low = {n: s for n, s in low.items() if n in only}
@@ -714,7 +733,7 @@ def revise_task(goal, web, plan, low, extra="", only=None, types=None):
             + (f"\n\n{types_text(types)}" if types is not None else "") + "\n\nYOUR CURRENT PLAN:\n"
             f"{json.dumps(plan, ensure_ascii=False)}\n\nTHE JUDGE SCORED THESE WORKFLOWS BELOW {THRESHOLD:.2f}:\n"
             + "\n".join(lines) + f"\n\n{how} Name each change in changes.\n\nReply with the full plan in this "
-            f"format:\n{plan_fmt(types, revise=True)}")
+            f"format:\n{plan_fmt(types, revise=True, writes=writes)}")
 
 
 def edit_task(goal, plan, owner, intents):
@@ -847,15 +866,15 @@ class Session:
         self.log(f"  {who}: {dt:.0f}s" + ("" if reply is not None else " (reply was not JSON)"))
         return reply
 
-    def plan(self, goal, task, mock, types=None):
+    def plan(self, goal, task, mock, types=None, documents=None):
         """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
         p = self.ask("adaptation", planner_system(), task, mock) or {}
-        faults = plan_faults(p, goal, types=types)
+        faults = plan_faults(p, goal, types=types, documents=documents)
         if faults:
             self.log(f"  plan faults: {len(faults)}; sent back once")
             p2 = self.ask("adaptation", planner_system(), task + "\n\nTHE PLAN CHECK FAILED:\n- " + "\n- ".join(faults)
                           + "\nFix exactly these and send the whole plan again.", mock) or {}
-            f2 = plan_faults(p2, goal, types=types)
+            f2 = plan_faults(p2, goal, types=types, documents=documents)
             if len(f2) <= len(faults) and p2.get("workflows"):
                 p, faults = p2, f2
         return p, faults
@@ -916,7 +935,8 @@ class Session:
         return scores, faults
 
 
-def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False):      # P46 (D452): trail
+def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
+              documents=None):      # P56 (D472): the documents the brief asks for, each written by one workflow
     """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
     offline runs (plan and revise take the round; judge takes the round, the plan and the question spec), used only
     when llm.MOCK. extra: rules of the system the plan runs in (J2 passes its own), added to Adaptation's task.
@@ -925,7 +945,8 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     mocks = mocks or default_mocks(goal)
     s = Session(log)
     checklist = [] if goal.get("brief") else s.checklist(goal, lambda: mocks["checklist"]())
-    plan, faults = s.plan(goal, plan_task(goal, web, extra, types), lambda: mocks["plan"](0), types)
+    writes = bool(documents)
+    plan, faults = s.plan(goal, plan_task(goal, web, extra, types, writes), lambda: mocks["plan"](0), types, documents)
     rounds = [{"round": 0, "plan": plan, "plan_faults": faults, "changes": []}]
     scores, jf = s.judge(goal, plan, checklist, lambda spec: mocks["judge"](0, plan, spec), types=types)
     rounds[0].update(scores=scores, judge_faults=jf)
@@ -939,7 +960,8 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
         if not low:
             break
         log(f"  round {rnd}: {len(low)} below {THRESHOLD:.2f}: {', '.join(low)}")
-        new, faults = s.plan(goal, revise_task(goal, web, plan, low, extra, types=types), lambda: mocks["revise"](rnd), types)
+        new, faults = s.plan(goal, revise_task(goal, web, plan, low, extra, types=types, writes=writes),
+                             lambda: mocks["revise"](rnd), types, documents)
         if not new.get("workflows"):
             log("  the revision came back empty; keeping the last plan")
             break
@@ -1099,7 +1121,8 @@ def proposal_brief(result, decisions=None, answered=False):
     rows = [{"name": w.get("name"), "stage": w.get("stage"), "certainty": w.get("certainty"), "approach": w.get("approach"),
              "goal": w.get("goal"), "done_test": w.get("done_test"), "covers": lst(w.get("delivers")),
              "informs": lst(w.get("informs")), "after": [d for d in lst(w.get("inputs_from")) if d in names],
-             **({"experiment": w["experiment"]} if isinstance(w.get("experiment"), dict) else {})} for w in go]
+             **({"experiment": w["experiment"]} if isinstance(w.get("experiment"), dict) else {}),
+             **({"writes": lst(w.get("writes"))} if lst(w.get("writes")) else {})} for w in go]      # writes: P56 (D472)
     return rows, left
 
 
