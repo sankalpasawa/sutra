@@ -1254,6 +1254,40 @@ def test_p54_run_a_passing_receipt_never_changes_a_row_whose_own_check_failed(fo
     assert next(x for x in run.audits[-1]["results"] if x["criterion"] == TEST) == before and before["verdict"] == "BLOCKED_BY_EVIDENCE"
 
 
+@pytest.mark.parametrize("own,verdict,blocked", [(True, "PASS", False), (True, "NEEDS_REVISION", False), (True, "exit 1", False),
+                                                 (False, "PASS", False), (False, "PASS", True), (False, "PASS", "withdrawn"), (False, "PASS", "rubric"), (False, "NEEDS_REVISION", False)])
+def test_p54_run_all_pass_follows_the_rows_a_receipt_decides(folder_run, j2ft, monkeypatch, own, verdict, blocked):
+    """Audit's own turn, then the receipt: audits.json never says all pass over a failed row, nor the other way round, unless a
+    necessary condition blocks."""
+    run = checked_run(folder_run)
+    run.cycle = 1
+    if not own:
+        run.goal["item_checks"][TEST] = {"type": "real-run", "target": None}
+    conds = [{"id": "X-1", "text": "c", "check": "x", "severity": "fail", "met": False, "evidence": "e", "source": "s"}] if blocked in (True, "withdrawn") else []
+    monkeypatch.setattr(run, "_audit_doc", lambda site, crit: (
+        {"say": "", "findings": [{"id": f"F-{i}", "item": i, "criterion": c, "verdict": "PASS", "severity": "low", "confidence": "high",
+                                  "evidence": "e"} for i, c in enumerate(crit, 1)],
+         "rubric": [{"id": n, "verdict": "PASS", "evidence": "e"} for n, _ in run.out["rubric"]]},
+        {"output": run.output, "conditions": conds, "read": "r"}))
+    run._turn_audit({})
+    assert run.audits[-1]["all_pass"] is (own and not blocked) and len(run.audits[-1]["results"]) == 2
+    if blocked == "withdrawn":      # a settled dispute leaves the conditions out (D430's reading of all_pass)
+        run.audits[-1]["extra_issues"] = [{**run.audits[-1]["results"][0], "id": "F-9", "item": None, "criterion": "z", "pass": True, "verdict": "WITHDRAWN"}]
+        blocked = False
+    if blocked == "rubric":
+        run.audits[-1]["rubric"] = [{"id": "D-1", "criterion": "c", "verdict": "NEEDS_REVISION", "pass": False, "severity": "low", "note": "n"}]
+    if verdict == "exit 1":
+        monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: dict(RUN_RESULTS["exit 1"]))
+    real = run._judge_real_run
+    monkeypatch.setattr(run, "_judge_real_run", lambda *a: {t: (verdict == "PASS", "e") for t in real(*a)})
+    run._real_run_once(run._wf("W-2"))
+    saved = json.loads((Path(run.dir) / "audits.json").read_text())
+    row = next(x for x in saved[-1]["results"] if x["criterion"] == TEST)
+    assert row["pass"] is (verdict == "PASS") and saved[-1]["all_pass"] is (verdict == "PASS" and not blocked), saved[-1]
+    if verdict != "exit 1" and not conds and not blocked:      # its row says FAIL, which the library's finding does not know (on main too)
+        check_record("audits.json", saved)
+
+
 def test_p54_run_audits_own_turn_keeps_a_failing_own_check_in_the_workable_decision(folder_run, j2ft):
     """FR-65 (review R1-4), through _turn_audit itself: the item is not left to the pending real run, which does not start."""
     run = checked_run(folder_run, test=FAILING_TEST)

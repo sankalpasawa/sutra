@@ -6729,6 +6729,10 @@ class J2Run:
                               "note": f"real run receipt ({wid}): {res['evidence']}"
                                       + (f"; {j[1]}" if j and mm else f"; Audit read its output: {j[1]}" if j else "")})
             last["after_real_run"] = [t for t in last.get("after_real_run") or [] if t not in mine]
+            rows = last["results"] + last.get("rubric", [])      # P54 (D470): all_pass follows its rows, by the audit's and a dispute's own rules
+            last["all_pass"] = all(x.get("pass") for x in rows) and (
+                any(x.get("verdict") == "WITHDRAWN" for x in rows + last.get("extra_issues", []))
+                or bool(last["results"]) and not any(blocks(c) for c in last.get("conditions") or []))
             self._save_audits()
 
     def _run_output(self, wid, rr, res, capture, before, after, started):

@@ -242,3 +242,21 @@ The ten scratch tests are in `test_run_blockers.py` (names `p54_run`, `p54_item`
 | choice 2: no memory of the finding; any rule; no finding asked for | `..._a_finding_that_was_there_already_is_no_change`; `..._changes_nothing_for_it_...`; both that and the positive |
 | choice 3: `_stage_opts` cuts the mark | `..._keeps_the_recommended_mark` |
 | main's `not in left` removed | none, as before (choice 1 overlaps it) |
+
+### 3. all_pass follows the receipt (real; on main too)
+Through `_turn_audit` and `_real_run_once`, on b255deb1 and on this branch: an item that failed at the audit and passed on its receipt left `all_pass` false (strict mode accepts it: D430's exception, `after_real_run` is there), and a row that passed at the audit (an item with its own check, or a charter without `item_checks`) and failed on its receipt left `all_pass` true. The second is refused in strict mode ("all_pass is true, but these rows do not pass"). The merge report's refusal came from its fixture. Not new here; D470's own-check items make the second likelier. Now `_real_run_once` sets `all_pass` from the rows, rubric and conditions as the audit and a settled dispute do.
+
+| who reads `all_pass` | effect |
+|---|---|
+| done and outcome (`workable`, `_real_run_open`, `_goal_done`) | none: they read the rows |
+| `j2_artifact_lib.stage_audit` | said "pass" for a stage whose receipt failed; now "fail" |
+| page and wire (audits tab, artifact cards), the report's counts (`_metrics`) | said all pass; now as the rows |
+| `state()`, every agent's STATE | the value after a receipt is now true; no golden has a real run |
+| `library/evaluation.py` (strict) | accepts both |
+
+Test: `test_p54_run_all_pass_follows_the_rows_a_receipt_decides` (eight cases; four fail before). Mutants: no recompute, conditions ignored, withdrawn ignored, rubric left out: each killed.
+
+Found, not changed (main too): a receipt that failed without a verdict of Audit's writes the row verdict "FAIL", which `evaluation.Finding` does not know, so strict mode still refuses that `audits.json`. J2's value, the library's literal: one more clause of D430's kind.
+
+### Results of the follow-ups
+The eleven files named for them, under `caffeinate -i`: 17 failed, 1184 passed, 4 skipped; the 17 are main's (fn_golden 2, prompts 3, vendor 3, lib_records 5, lib_wire 4), the goldens' failures line for line those of 5076c9fc. No golden changed. Derivation: the same 203 residual lines as main's, j2_realization.py and j2_send.py equal, 25 `--check` problems. Not run: the full gate, FAST, legacy, desktop and browser tests, any model run or beta.
