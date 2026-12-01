@@ -11,6 +11,7 @@ from test_engine_patches import (CAMPUS_DOCS, FT, MORNING, P31_FAIL, P31_OK, SOR
                                  p31, p31_audit, passing_rows, say, site_run, sort_proposals, sort_run)
 
 from sutra_app.library.records import RecordRejected, check_record
+from legacy_chain import restore
 
 # ---------------------------------------------------------------------------------------------- bug 1: a check's target (FR-1 to FR-16)
 T = "The Requirements section lists testable requirements with unique ids."
@@ -309,6 +310,7 @@ def chain_with_check(make_run, c):
     return run
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 @pytest.mark.parametrize("c", [chk("ids-unique", "Requirements"), chk("section-not-empty", "Requirements section"), chk("ids-unique", "All numbers")])
 def test_p54_check_chain_has_no_limit_pause(make_run, c):
     run = chain_with_check(make_run, c)
@@ -316,6 +318,7 @@ def test_p54_check_chain_has_no_limit_pause(make_run, c):
     assert [a["stage"] for a in run.stage_archive] == ["prd", "hld", "lld"]
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_check_chain_a_wrong_heading_still_pauses(make_run):
     run = chain_with_check(make_run, chk("heading-present", "Costs"))
     assert run.paused and run.paused["kind"] == "limit", (run.paused, run.outcome)
@@ -369,6 +372,7 @@ def at_charter_drop(make_run, stages, monkeypatch, **reply):
     return run, seen
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_stage_removed_at_charter_drop(make_run, monkeypatch):
     run, seen = at_charter_drop(make_run, ["send_email"], monkeypatch, to_requester="MADE UP CLAIM", say="MADE UP CLAIM", to_agents="MADE UP CLAIM")
     n = len(run.chat)
@@ -387,6 +391,7 @@ def test_p54_stage_removed_at_charter_drop(make_run, monkeypatch):
     assert plan["deliverables"] and "send_email" not in run.snapshot().get("stages", run.stages)
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_stage_all_later_removed_ends(make_run, monkeypatch):
     run, _ = at_charter_drop(make_run, ["lld", "send_email", "hld", "hld"], monkeypatch)
     n = len(run.chat)
@@ -401,6 +406,7 @@ def test_p54_stage_all_later_removed_ends(make_run, monkeypatch):
     assert follow.site_tag == "prd-" and len(follow.sites) == len(run.sites)
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_stage_bad_keys(make_run, monkeypatch):
     for bad in (["prd"], ["send_fax"], "send_email", {"send_email": True}, [["send_email"]], None, 3):
         run, _ = at_charter_drop(make_run, bad, monkeypatch, to_requester="MADE UP CLAIM", say="MADE UP CLAIM")
@@ -432,6 +438,7 @@ def at_limit(make_run, answers=()):
     return run
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_stage_removed_at_limit_then_option_2(make_run, monkeypatch):
     monkeypatch.setenv("J2_TEST_EMAIL", "me@example.invalid")
     run = at_limit(make_run, [{"drop_stages": ["send_email"], "decision": None, "drop_items": [], "add": None}])
@@ -659,6 +666,7 @@ def test_p54_stage_prefix_stays(stage_run):
     assert (Path(run.dir) / "site" / "prd-v2.md").is_file() and not (Path(run.dir) / "site" / "v2.md").exists()
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_stage_auto_reuse_keeps_it_out(stage_run, j2, monkeypatch):
     run = stage_run()
     run.decisions = [{"kind": "charter_drop", "left_out": ["lld", "send_email"]}]
@@ -716,6 +724,7 @@ def planned(j2, make_run, monkeypatch, brief, *sends, types=("prd",), words=Fals
 SEND_LINES = ("A send needs a document", "You named a different")
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_send_not_from_words(j2, make_run, monkeypatch):
     for brief, types in ((NO_SEND, ("prd", "hld")), (NO_SEND, ("website",)), (EMAIL + " Email it to bob@example.invalid.", ("prd", "hld"))):
         run = planned(j2, make_run, monkeypatch, brief, ABSENT, types=types, words=True)      # words=True: the old code fails on the stage it adds
@@ -723,14 +732,17 @@ def test_p54_send_not_from_words(j2, make_run, monkeypatch):
         assert run.stages == (list(types) if "prd" in types else []), run.stages
         assert not any(x in texts(run) for x in SEND_LINES), texts(run)
         monkeypatch.undo()
+        restore(monkeypatch, j2)      # P56 (D472): undo also took the old chain back
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_send_the_words_are_never_read(j2, make_run, monkeypatch):
     run = planned(j2, make_run, monkeypatch, NO_SEND, ABSENT)
     run._plan_stages()
     assert run.stages == ["prd"]
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_send_explicit_sends(j2, make_run, monkeypatch):
     run = planned(j2, make_run, monkeypatch, CAMPUS_DOCS, ["send_slack_message", "send_email", "send_email", "milestone_email", "fax", 3],
                   types=("prd", "website"))
@@ -739,6 +751,7 @@ def test_p54_send_explicit_sends(j2, make_run, monkeypatch):
     assert [e for e in run.events if e["type"] == "sends" and "fax" in json.dumps(e) and "milestone_email" in json.dumps(e)]
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 @pytest.mark.parametrize("bad", [None, "send_email", {"send_email": True}, 3, [["send_email"]]])
 def test_p54_send_a_bad_field_is_none(j2, make_run, monkeypatch, bad):
     run = planned(j2, make_run, monkeypatch, EMAIL, bad, words=True)
@@ -746,17 +759,20 @@ def test_p54_send_a_bad_field_is_none(j2, make_run, monkeypatch, bad):
     assert run.stages == ["prd"], run.stages
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_send_last_plan_counts(j2, make_run, monkeypatch):
     two = lambda i: ["no_such_type"] if i == 0 else ["prd"]      # the first plan has a fault, so it is revised
     run = planned(j2, make_run, monkeypatch, EMAIL, ["send_email"], ABSENT, types=two, words=True)
     run._plan_stages()
     assert run.stages == ["prd"], run.stages
     monkeypatch.undo()
+    restore(monkeypatch, j2)      # P56 (D472): undo also took the old chain back
     run = planned(j2, make_run, monkeypatch, CAMPUS_DOCS, ABSENT, ["send_email"], types=two)
     run._plan_stages()
     assert run.stages == ["prd", "send_email"], run.stages
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_send_lines_follow_the_planner(j2, make_run, monkeypatch):
     run = planned(j2, make_run, monkeypatch, EMAIL + " Email it to bob@example.invalid.", ["send_email"])
     run._plan_stages()
@@ -766,6 +782,7 @@ def test_p54_send_lines_follow_the_planner(j2, make_run, monkeypatch):
     assert run.stages == [] and SEND_LINES[0] in texts(run)
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_send_four_template_paths(j2, make_run, monkeypatch):
     def templated(stages, whole, types, *sends):
         run = planned(j2, make_run, monkeypatch, EMAIL, *sends, types=types, words=True)
@@ -793,6 +810,7 @@ def test_p54_send_prompt_rule_and_plain_fmt(j2):
     assert rule in R.types_text(types)
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_send_the_offline_mock_still_reads_the_brief(j2, make_run):
     run = make_run()
     run.post("user", EMAIL)
@@ -993,6 +1011,7 @@ def follow_up(j2ft, tmp_path, run, name="1208"):
 APP_LINE = f"{FT.upper()} W-12's real run did not pass"
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 @pytest.mark.parametrize("ok", [True, False])
 def test_p54_run_a_follow_up_does_not_take_an_earlier_stages_real_run_for_the_last_stage(j2ft, tmp_path, monkeypatch, ok):
     run = app_chain(j2ft, tmp_path, monkeypatch, P31_OK if ok else "import sys\nsys.exit(1)\n")
@@ -1007,6 +1026,7 @@ def test_p54_run_a_follow_up_does_not_take_an_earlier_stages_real_run_for_the_la
     assert (APP_LINE in nxt.outcome) is not ok      # the app's own failure is still said, by its stage
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_run_a_follow_up_never_passes_an_item_on_an_earlier_stages_receipt(j2ft, tmp_path, monkeypatch):
     run = app_chain(j2ft, tmp_path, monkeypatch, P31_OK)
     item, own = run.goal["done_when"][2], run.workflows[0]      # made up: the website's item 3 is decided by a real run, whose workflow failed
@@ -1021,6 +1041,7 @@ def test_p54_run_a_follow_up_never_passes_an_item_on_an_earlier_stages_receipt(j
     assert nxt._real_run_receipt(item) == (None, None) and nxt._real_run_open() == [f"{own['id']}'s real run has not run"]
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_run_a_follow_up_keeps_only_check_rows_in_memory(j2ft, tmp_path, monkeypatch):
     """A real run's row has no atom: a follow-up's first build or ruling stopped on it (KeyError)."""
     run = app_chain(j2ft, tmp_path, monkeypatch, P31_OK)

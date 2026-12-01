@@ -437,6 +437,7 @@ def test_a_missing_folder_is_refused(j2, new_run, tmp_path):
     assert refused(new_run(), tmp_path / "nowhere") == "the earlier run's folder is not there"
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_rehydrate_continues_a_finished_document_chain(j2, new_run, tmp_path):
     """E1-b (GAP-E1B): the limit is lifted. A finished PRD, HLD, LLD and website chain is brought back; the details are in
     test_engine_rehydrate_chain.py."""

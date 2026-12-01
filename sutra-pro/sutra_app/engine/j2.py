@@ -3412,8 +3412,10 @@ def is_page(kind):
 def _data_type(kind):
     """j2_types.load, with what the data can only name made real here: the docx export, and the mock functions (migration only)."""
     t = j2_types.load(kind)
-    if t["export"] == "docx":
+    if t["export"] == "docx" and str(t.get("file") or "").endswith(".md"):
         t["export"] = lambda doc, run_dir, name=t["file"][:-3] + ".docx": export_docx(doc, os.path.join(run_dir, name))
+    elif t["export"] == "docx":      # P56 (D472): a folder of written files is exported file by file (host/export.py), not here
+        t["export"] = None
     for k, v in (t.pop("mock", None) or {}).items():      # a function name, or the ids doc_atom_for checks for unique
         if not isinstance(v, dict) and not (str(v).startswith("mock_") and callable(globals().get(v))):
             raise ValueError(f"{kind}: mock {k} names no mock function: {v!r}")
@@ -4100,6 +4102,7 @@ class J2Run:
         # design documents (opt-in, code-detected): the stages of a run (PRD, HLD, LLD, then the site), each document's
         # agent_output, and what earlier stages left behind. Empty for every other run.
         self.docset, self.stages, self.stage_i, self.chain, self.docs = [], [], 0, {}, {}
+        self.run_documents = []      # P56 (D472): the written documents the plan names, files inside the product ({file, why})
         self.deed_log, self.deed_seen = [], set()      # send deeds done (note, result) and the notices already given
         self.milestone_log = []      # milestone emails (J2_MILESTONE_EMAILS=1, or the brief asks for updates by email): one per goal reached
         self.send_confirm = None     # J2_SEND_MODE=live: the Requester's answer (True/False) to "send real emails?", asked once a run
@@ -4262,7 +4265,9 @@ class J2Run:
         t = self.run_tpl
         t["auto"] = {"match": pick["score"]}
         out = {k for d in self.decisions for k in d.get("left_out") or []}      # P54 (D470): what the Requester left out stays out
-        stages = [k for k in t["stages"] if k in j2_types.names() and k not in out]
+        stages = [k for k in t["stages"] if k in j2_types.names() and k not in out and not self._doc_type(k)]      # P56 (D472)
+        if gone := [k for k in t["stages"] if k in j2_types.names() and self._doc_type(k)]:
+            self.post("system", f"Left out of the run template: {', '.join(gone)} (document stages are planned as files now).")
         extra = [k for k in asked if k not in stages]
         t["added_stages"] = extra
         self.post("system", f"Using similar run template {t['name']} (match {pick['score']:.2f}).",
@@ -4315,6 +4320,9 @@ class J2Run:
             self._event("system", "run_template", f"used_by not written: {type(e).__name__}: {e}")
         sel = set(t["selected"])
         stages = [k for k in t["stages"] if k in j2_types.names() and any(r["stage"] == k and r["key"] in sel for r in t["rows"])]
+        if gone := [k for k in stages if self._doc_type(k)]:      # P56 (D472)
+            self.post("system", f"Left out of the run template: {', '.join(gone)} (document stages are planned as files now).")
+            stages = [k for k in stages if k not in gone]
         if not stages:
             self.post("system", "The run template names no type J2 can build here, so Adaptation plans what to build.",
                       warning=True)
@@ -5885,12 +5893,21 @@ class J2Run:
             return
         said = [self.request] + [x["answer"] for x in self.intake]
         self.plan_sends = []      # P54 (D470): set by _deliverables from the plan; a run template used in part has none
+        if self.output and self._doc_type(self.output):      # P56 (D472): a start-page choice of a document type is not used
+            self.post("system", f"The start page chose {j2_types.info(self.output)['label']}, a document type; the plan "
+                                "decides what is built, so that choice is not used.")
+            self.output, self.out, self.doc, self.folder = None, None, False, False
         with llm.tagged(function="adaptation", step=2, cycle=self.cycle, stage=self.stage_kind or self.output):      # P7: Adaptation's planner call, made before its turn
             chosen = self._run_tpl_start(said) if self.run_tpl else self._deliverables(said)      # J2_RUN_TEMPLATES=1: the template's stages
         if chosen is None:
             return False
-        docs = [k for k in chosen if j2_types.info(k)["form"] == "document"]
-        site = [k for k in chosen if k not in docs]
+        # P56 (D472): the plan's product is the run output; the documents it names are files the plan's workflows write
+        # inside it. No document is a stage, and nothing is written "from the one before".
+        prods = [k for k in chosen if not self._doc_type(k) and k not in j2_send.DEEDS]
+        main = next((k for k in prods if j2_types.info(k)["form"] != "notes"), None) or (prods[0] if prods else None)
+        for k in prods:
+            if k != main:
+                self.post("system", f"Only one product is built per run: {k} is left out.")
         deeds = self.plan_sends
         for k in deeds:      # the brief never chooses the recipient: say so once, in plain words
             if j2_send.names_other(k, *said) and k not in self.deed_seen:
@@ -5898,26 +5915,15 @@ class J2Run:
                 self.post("system", f"You named a different {'address' if k == 'send_email' else 'Slack channel or person'}. "
                           f"Test mode sends only to the configured test {'address' if k == 'send_email' else 'Slack target'}, "
                           "so nothing goes to the one you named.", warning=True)
-        if deeds and not docs and "none" not in self.deed_seen:
+        if deeds and not self.run_documents and "none" not in self.deed_seen:
             self.deed_seen.add("none")
-            self.post("system", "A send needs a document to send. Ask for a PRD, HLD or LLD as well; nothing will be sent.",
-                      warning=True)
-        if not docs:
-            if site and site[0] != self.output:
-                self._apply_output(site[0])
+            self.post("system", "A send needs a written file to send; nothing will be sent.", warning=True)
+        if main is None:
             return
-        self.docset = docs
-        # ponytail: documents first, then sends, then pages, whatever order the plan gave (the stage flow knows no other)
-        self.stages = docs + deeds + site
-        self.stage_i = 0
-        self._apply_output(self.stages[0])
-        self.site_tag = self.stages[0] + "-" if len(self.stages) > 1 else ""      # one document keeps its plain file names
-        self.stage_checked = False       # the funding of the whole chain is checked once, when the first stage's plan starts
-        names = and_list(f"the {output_def(k)['noun']}" for k in docs)      # each type by its own noun
-        then = "".join(f", then {self._sw(k)}" for k in self.stages if k not in docs and k not in j2_send.DEEDS)
-        self.post("system", f"Documents asked for: {names}" + then
-                  + (f", then {and_list(j2_send.DEEDS[k]['words'] for k in deeds)} of the last document" if deeds else "")
-                  + ". They are written in that order, each from the one before.")
+        if main != self.output:
+            self._apply_output(main)
+        if deeds and self.run_documents:      # a send is a short stage after the product, of its newest named document
+            self.stages, self.stage_i, self.site_tag, self.stage_checked = [main] + deeds, 0, "", False
 
     def _deliverables(self, said):
         """the types to build, in order, chosen by Adaptation's planner from the brief and the answers so
@@ -5931,15 +5937,25 @@ class J2Run:
             if self.mock_deliverables is not None:
                 return self.mock_deliverables(i) if callable(self.mock_deliverables) else self.mock_deliverables
             text = " ".join(str(t or "") for t in said)
-            if self.output:      # chosen on the start page (J2_OUTPUT): the documents the brief names, else that type
-                return j2_types.named(text) or [self.output]
+            if self.output:      # chosen on the start page (J2_OUTPUT): the products the brief names, else that type
+                return [k for k in j2_types.named(text) if not self._doc_type(k)] or [self.output]
             # ponytail: a brief that names no type gets the first page type, the mock planner's guess
-            return j2_types.named(text, alone=True) or [j2_types.page_type()]
+            named = [k for k in j2_types.named(text, alone=True) if not self._doc_type(k)]
+            if not named and offline_docs():      # P56 (D472): only writing is asked: the documents product, with tools
+                return ["documents"] if llm.tools_on() else []
+            return named or [j2_types.page_type()]
+
+        def offline_docs():      # P56 (D472): offline, a document type the brief names is a file the plan writes
+            if self.mock_deliverables is not None:
+                return []
+            return [{"file": f"{k}.md", "why": "the brief names it"}
+                    for k in j2_types.named(" ".join(str(t or "") for t in said)) if self._doc_type(k)]
         note = (f"\nThe Requester chose the {output_def(self.output)['label']} on the start page: include it."
                 if self.output else "")
         r = j2_realization.plan_goal(goal, web=llm.tools_on(), log=lambda m: None, extra=note, types=types,
                                      mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only
-                                         j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends)), trail=True)      # P46 (D452)
+                                         j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),
+                                         documents=offline_docs), trail=True)      # P46 (D452); documents: P56 (D472)
         bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}
                for t in r.pop("trail") if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not
         if bad:
@@ -5961,10 +5977,19 @@ class J2Run:
                 self.post("system", f"New type {name} ({spec.get('label')}): made in the {spec.get('form') or 'default'} "
                                     "form" + (f" with the sections {', '.join(spec.get('sections'))}" if spec.get("sections")
                                               else "") + ", and saved for later runs.")
-        known = j2_types.names()
+        known = [k for k in j2_types.names() if not self._doc_type(k)]      # P56 (D472): a document is never a type to build
+        if left := [k for k in dict.fromkeys(r["deliverables"]) if k in j2_types.names() and k not in known]:
+            self._event("adaptation", "deliverables", f"not offered (a document is a file the plan writes): {', '.join(left)}")
         chosen = [k for k in dict.fromkeys(r["deliverables"]) if k in known]
+        self.run_documents, bad = j2_realization.documents(r["plan"], chosen[0] if chosen else None)
+        if bad:
+            self._event("adaptation", "documents", "; ".join(bad))
         if r["plan_faults"]:
             self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
+        if not chosen and self.run_documents and not llm.tools_on():
+            self.post("system", "Writing documents needs builder tools; none are available for this run.", warning=True)
+            self.outcome = "Stopped: writing documents needs builder tools."
+            return None
         if not chosen:
             self.post("system", "Adaptation's plan named no type J2 can build (" + ", ".join(known) + "), even after "
                       "one revision, so nothing is built.", warning=True)
@@ -5981,6 +6006,16 @@ class J2Run:
         if why:
             self.post("adaptation", "What I build: " + "; ".join(why) + ".")
         return chosen
+
+    @staticmethod
+    def _doc_type(k):
+        """P56 (D472): a type of a form built from a section template (a document), not a host's own output. Never chosen
+        for a new run: a written document is a file the plan's workflows write inside the product."""
+        try:
+            e = j2_types.info(k)
+        except (KeyError, ValueError):
+            return False
+        return j2_types.templated_form(e.get("form")) and not e.get("host")
 
     @property
     def stage_kind(self):

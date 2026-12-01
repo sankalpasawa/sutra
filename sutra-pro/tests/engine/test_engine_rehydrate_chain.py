@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("old_chain")      # P56 (D472): a chain is an old run's
+
 from test_engine_host import QUIET, Running, chat, events, fresh_j2 as host_fresh_j2, systems
 from test_engine_rehydrate import HOST_SENTINELS, edit_json, refused, say, tree_sha
 
@@ -50,7 +52,10 @@ def make_finished(j2, base: Path, name: str, brief: str):
     folder = base / "runs" / name
     folder.mkdir(parents=True)
     run = j2.J2Run(run_dir=folder)
-    say(run, brief, timeout=120)
+    with pytest.MonkeyPatch.context() as mp:      # P56 (D472): a chain is an old run's: built as before D472
+        from legacy_chain import restore
+        restore(mp, j2)
+        say(run, brief, timeout=120)
     assert run.outcome.startswith("Done"), run.outcome
     return run
 

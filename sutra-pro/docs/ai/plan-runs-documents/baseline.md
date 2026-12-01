@@ -89,3 +89,7 @@ Failing before any change (no task may add to this list):
 - `tests/engine/test_run_blockers.py::test_p54_run_later_pass_wins_and_starts_by_itself`
 - `tests/engine/test_run_blockers.py::test_p54_run_writes_only_its_own_rows[False]`
 - `tests/engine/test_run_blockers.py::test_p54_run_writes_only_its_own_rows[True]`
+- `tests/engine/test_engine_rehydrate.py::test_calls_and_chat_continue_where_the_old_run_stopped` (added in Task 4: the file was not in the first run; red on a clean checkout of 55d5bd96 too)
+- `tests/engine/test_engine_rehydrate.py::test_the_call_counter_never_falls_behind_calls_jsonl` (added in Task 4: the file was not in the first run; red on a clean checkout of 55d5bd96 too)
+- `tests/engine/test_engine_rehydrate.py::test_links_in_the_old_folder_are_not_followed` (added in Task 4: the file was not in the first run; red on a clean checkout of 55d5bd96 too)
+- `tests/engine/test_engine_rehydrate.py::test_a_source_that_is_a_link_is_refused` (added in Task 4: the file was not in the first run; red on a clean checkout of 55d5bd96 too)

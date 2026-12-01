@@ -106,3 +106,82 @@ def test_p56_mock_plan_has_no_chain(j2):
     assert all(not w["inputs_from"] for w in p["workflows"])
     assert [w["writes"] for w in p["workflows"] if w.get("writes")] == [["prd.md"]]
     assert p["documents"] == [{"file": "prd.md", "why": "w"}]
+
+
+# ---------------------------------------------------------------------------------------------- Task 4: one product, its documents
+@pytest.fixture
+def make_run_ft(j2ft, tmp_path):
+    n = [0]
+
+    def make(**kw):
+        n[0] += 1
+        return j2ft.J2Run(run_dir=tmp_path / "runs" / f"j2-20261201-1100{n[0]:02d}-7f3a", **kw)
+    return make
+
+
+def planned_docs(j2, make_run, monkeypatch, types, documents=(), sends=(), brief="A brief for Campus Notes."):
+    """A run whose offline planner chooses these deliverables, names these documents (files) and these sends."""
+    real = j2.j2_realization.deliverable_mocks
+
+    def mocks(goal, names, *a, **k):
+        return real(goal, list(types), sends=lambda: list(sends), documents=lambda: [{"file": f, "why": "the brief asks"} for f in documents])
+    monkeypatch.setattr(j2.j2_realization, "deliverable_mocks", mocks)
+    run = make_run()
+    run.post("user", brief)
+    run.request, run.mock_deliverables = brief, [t["type"] if isinstance(t, dict) else t for t in types]
+    return run
+
+
+def texts(run):
+    return [str(m.get("text") or "") for m in run.chat]
+
+
+def test_p56_plan_app_plus_documents(j2ft, make_run_ft, monkeypatch):
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    run = planned_docs(j2ft, make_run_ft, monkeypatch, [FT], documents=["prd.md", "hld.md"])
+    assert run._plan_stages() is not False
+    assert run.output == FT and run.stages == [] and run.docset == [] and not run.doc
+    assert [d["file"] for d in run.run_documents] == ["prd.md", "hld.md"]
+    assert not any("each from the one before" in t for t in texts(run))
+
+
+def test_p56_plan_doc_type_named_anyway(j2, make_run, monkeypatch):
+    run = planned_docs(j2, make_run, monkeypatch, ["prd", "website"])
+    run._plan_stages()
+    assert run.output == "website" and "prd" not in run.stages and not run.doc and run.docset == []
+
+
+def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    run = planned_docs(j2ft, make_run_ft, monkeypatch, ["website", FT])
+    run._plan_stages()
+    assert run.output == "website" and f"Only one product is built per run: {FT} is left out." in texts(run)
+
+
+def test_p56_plan_documents_only_tools_off(j2, make_run, monkeypatch):
+    run = planned_docs(j2, make_run, monkeypatch, ["prd"], documents=["prd.md"])
+    assert run._plan_stages() is False
+    assert "Writing documents needs builder tools; none are available for this run." in texts(run)
+    assert not run.doc and run.stages == []
+
+
+def test_p56_plan_send_needs_a_file(j2, make_run, monkeypatch):
+    run = planned_docs(j2, make_run, monkeypatch, ["website"], sends=["send_email"])
+    run._plan_stages()
+    assert "A send needs a written file to send; nothing will be sent." in texts(run) and run.stages == []
+
+
+def test_p56_plan_send_after_documents(j2, make_run, monkeypatch):
+    run = planned_docs(j2, make_run, monkeypatch, ["website"], documents=["prd.md"], sends=["send_email"])
+    run._plan_stages()
+    assert run.stages == ["website", "send_email"] and run.site_tag == "" and run.output == "website"
+
+
+def test_p56_j2_output_doc_type_ignored(j2, tmp_path, monkeypatch):
+    monkeypatch.setenv("J2_OUTPUT", "prd")
+    run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261201-120001-7f3a")
+    assert run.output == "prd"      # the start page's choice is read when the run starts
+    run2 = planned_docs(j2, lambda: run, monkeypatch, ["website"])
+    run2._plan_stages()
+    assert run.output == "website" and not run.doc
+    assert sum("a document type; the plan decides what is built" in t for t in texts(run)) == 1

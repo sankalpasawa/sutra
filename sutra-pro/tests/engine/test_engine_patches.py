@@ -3527,6 +3527,7 @@ def blocked_prd(make_run, text=CAMPUS_DOCS, stages=("prd",)):
     return run, (f"PRD {items['prd']}" if stages == ("prd",) else items)
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p30_a_blocked_item_in_an_earlier_stage_is_named_when_the_chain_ends(make_run):
     """Fix d ends the PRD stage at once and the chain moves on, so the run must end "Done with open items" naming it."""
     run, item = blocked_prd(make_run)
@@ -3537,6 +3538,7 @@ def test_p30_a_blocked_item_in_an_earlier_stage_is_named_when_the_chain_ends(mak
     assert out.count(f"needs {WEBHOOK}") == 1 and ".." not in out, out      # R4-3
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p30_only_an_earlier_stages_blocked_item_says_start_a_new_run(make_run):
     """review R5-3: a follow-up continues the last stage only, so an earlier stage's blocked item says start a new run, and
     the last stage's keeps "Send it as a follow-up to finish."."""
@@ -3553,6 +3555,7 @@ def assert_names_blocked(out, item):
     assert f"{item} blocked: needs {WEBHOOK}. {NEW_RUN}" in out and out.count(f"needs {WEBHOOK}") == 1 and ".." not in out, out
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p30_a_chain_that_ends_in_a_send_names_an_earlier_stages_blocked_item(make_run, monkeypatch):
     """review R5-1: the chain's last stage is a send deed, so _deeds_finished writes the outcome."""
     monkeypatch.setenv("J2_TEST_EMAIL", "me@example.invalid")
@@ -3564,6 +3567,7 @@ def test_p30_a_chain_that_ends_in_a_send_names_an_earlier_stages_blocked_item(ma
     assert run.deed_log[0]["note"] in run.outcome, run.outcome      # what the send did is still said
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 @pytest.mark.parametrize("ending", ["_stages_finished", "_run_tpl_stage_end"])
 def test_p30_every_chain_ending_names_an_earlier_stages_blocked_item(make_run, ending):
     """review R5-1: the stage gate's "leave out" (_stages_finished) and a run template's partial stage end write the outcome
@@ -3576,6 +3580,7 @@ def test_p30_every_chain_ending_names_an_earlier_stages_blocked_item(make_run, e
     assert_names_blocked(str(run.outcome), item)
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p30_finishing_as_it_is_at_the_stage_gate_names_an_earlier_stages_blocked_item(make_run):
     """review R6-1: the stage gate's "finish as it is" (_stage_decision, ship) writes its own outcome; after a PRD with a
     blocked item it must name it, keeping its own "finished as it is ... Not made: ..." words."""
@@ -5490,6 +5495,7 @@ def test_a_folder_the_charter_lists_is_present_when_it_holds_a_file(j2, tmp_path
     assert not j2.charter_folder_has_file(str(tmp_path / "absent"))
 
 
+@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_a_send_workflow_is_a_valid_workflow_record(j2, make_run, monkeypatch):
     """The test Slack message's workflow had outputs None and an empty completion_check: workflows.json was refused as a
     record on each of the 23 saves that followed."""
