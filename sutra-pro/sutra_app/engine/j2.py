@@ -6523,14 +6523,29 @@ class J2Run:
                 with open(os.path.join(self.dir, "workflow_artifacts.jsonl"), "a", encoding="utf-8") as fh:
                     fh.write(json.dumps(line, ensure_ascii=False) + "\n")
                 self.wrote.add("workflow_artifacts.jsonl")
-                self._store_artifact(line, path)
+                self._store_artifact(line, path, w)
             except Exception as e:  # noqa: BLE001  the record never stops a run
                 self._event("system", "artifact_record", f"{rel}: {type(e).__name__}: {e}")
         return lines
 
-    def _store_artifact(self, line, path):
-        """P56 (D472): the shared library's copy of a passed output (artifact_store). Filled in by the library task."""
-        return None
+    def _store_artifact(self, line, path, w):
+        """P56 (D472): the shared library's copy of a passed output (Sutra's artifact_store, beside the template library;
+        every team sees it). Only with a library folder set (J2_LIBRARY_DIR). A skipped one is an event, never a stop."""
+        lib = os.getenv("J2_LIBRARY_DIR")
+        if not lib:
+            return None
+        from . import artifact_store      # Sutra's own module: imported here, so J2's own code paths never need it
+        parts = os.path.normpath(self.dir).split(os.sep)
+        team = parts[parts.index("departments") + 1] if "departments" in parts[:-2] else None
+        meta = {"team": team, "run": os.path.basename(self.dir), "workflow": line["workflow"],
+                "workflow_name": line["workflow_name"], "stage": line["stage"], "zone": line["zone"],
+                "done_test": w.get("completion_check"), "time": line["time"], "brief": str(self.request or "").splitlines()[0][:300] if self.request else "",
+                "checks": [{"check": c.get("text"), "type": c.get("type"), "pass": (a.get("results") or [{}])[0].get("pass")
+                            if a.get("results") else None} for a in w.get("atoms") or [] for c in a.get("verification") or []]}
+        r = artifact_store.store(lib, path, self.output, line["file"], meta)
+        if "skipped" in r:
+            self._event("system", "library_skipped", f"{line['file']}: {r['skipped']}")
+        return r
 
     def _send_source(self):
         """P56 (D472): what a send sends, {"file" (from the run folder), "atoms"}: an old chain's last document; else the

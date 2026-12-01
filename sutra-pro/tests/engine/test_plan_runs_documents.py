@@ -341,3 +341,27 @@ def test_p56_workflow_artifacts_is_a_known_record():
     from sutra_app.library.records import RECORD_FAMILIES, check_record
     assert RECORD_FAMILIES["workflow_artifacts.jsonl"] == "run_file.object"
     check_record("workflow_artifacts.jsonl", {"workflow": "W-1", "file": "app/a.md", "sha256": "0" * 64})
+
+
+# ---------------------------------------------------------------------------------------------- Task 9: the library keeps passed outputs
+def test_p56_passed_outputs_reach_the_library(j2ft, make_run_ft, monkeypatch, tmp_path):
+    from pathlib import Path
+    from sutra_app.engine import artifact_store
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    lib = tmp_path / "shared-library"
+    monkeypatch.setenv("J2_LIBRARY_DIR", str(lib))
+    run = make_run_ft()
+    run._apply_output(FT)
+    out = Path(run._out_dir())
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "design.md").write_text("# Design\n", encoding="utf-8")
+    (out / ".env").write_text("TOKEN=1", encoding="utf-8")
+    w = {"id": "W-6", "name": "Design the parts", "stage": "engineering", "certainty": "analyze", "completion_check": "design.md names every part",
+         "outputs": [f"{FT}/design.md", f"{FT}/.env"]}
+    run._output_passed(w)
+    listed = artifact_store.listing(str(lib))
+    assert [x["slug"] for x in listed] == [artifact_store.slug(FT, "design.md")]
+    meta = artifact_store.item(str(lib), listed[0]["slug"], 1)["meta"]
+    assert (meta["workflow"], meta["stage"], meta["zone"], meta["done_test"], meta["run"]) == (
+        "W-6", "engineering", "analyze", "design.md names every part", os.path.basename(run.dir))
+    assert [e for e in run.events if e.get("type") == "library_skipped" and ".env" in json.dumps(e)]
