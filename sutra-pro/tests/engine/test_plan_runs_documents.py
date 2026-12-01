@@ -270,3 +270,37 @@ def test_p56_agent_run_writes_named_document_inside_folder(j2ft, tmp_path, monke
     run._mock_tools(writers[0], run._out_dir())
     assert (Path(run._out_dir()) / "prd.md").is_file() and (Path(run._out_dir()) / "prd.md").read_text(encoding="utf-8").startswith("# prd")
     assert not (Path(run.dir) / "documents.json").exists() and not list(Path(run.dir).glob("stage-*.json"))
+
+
+# ---------------------------------------------------------------------------------------------- Task 7: a send reads the named document
+def test_p56_send_source_is_the_newest_named_document(j2ft, make_run_ft, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    run = make_run_ft()
+    run._apply_output(FT)
+    assert run._send_source() is None
+    run.run_documents = [{"file": "prd.md", "why": "w"}, {"file": "plan.md", "why": "w"}]
+    out = Path(run._out_dir())
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "plan.md").write_text("# Plan\n", encoding="utf-8")
+    os.utime(out / "plan.md", (1, 1))
+    (out / "prd.md").write_text("# PRD\n", encoding="utf-8")
+    src = run._send_source()
+    assert src["file"] == f"{FT}/prd.md" and os.path.isfile(os.path.join(run.dir, src["file"]))
+
+
+def test_p56_send_after_documents_sends_the_named_document(j2ft, make_run_ft, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    monkeypatch.setenv("J2_TEST_SLACK_TARGET", "U0TEST")
+    run = make_run_ft()
+    run._apply_output(FT)
+    run.run_documents = [{"file": "prd.md", "why": "w"}]
+    Path(run._out_dir()).mkdir(parents=True, exist_ok=True)
+    (Path(run._out_dir()) / "prd.md").write_text("# PRD\n\nThe problem.\n", encoding="utf-8")
+    run.stages, run.stage_i = [FT, "send_slack_message"], 1
+    monkeypatch.setattr(run, "_advance", lambda i: True)
+    run._deed_stage("send_slack_message")
+    rec = [r for r in map(json.loads, open(os.path.join(run.dir, "receipts.jsonl"), encoding="utf-8"))
+           if r.get("type") == "deed-send-record"][-1]
+    assert rec["artifact"] == f"{FT}/prd.md" and not rec.get("refused"), rec

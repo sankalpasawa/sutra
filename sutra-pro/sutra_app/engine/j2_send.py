@@ -252,7 +252,7 @@ def check(c, run_dir):
     kind, art = rec.get("deed"), rec.get("artifact")
     path = os.path.join(run_dir, art or "")
     if kind not in DEEDS or not art or not os.path.isfile(path):
-        return {"actual": None, "pass": False, "evidence": "the receipt does not name a document that exists"}
+        return {"actual": None, "pass": False, "evidence": "the receipt does not name a file that exists"}      # P56 (D472)
     text = open(path, encoding="utf-8").read()
     body_ok = kind == "milestone_email" or digest(build(kind, art, text)["body"]) == rec.get("body_sha256")      # a milestone's body is built from the run record, not the file alone
     if digest(text) != rec.get("artifact_sha256") or not body_ok:

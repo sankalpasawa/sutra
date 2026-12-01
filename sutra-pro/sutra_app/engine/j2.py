@@ -6458,8 +6458,7 @@ class J2Run:
         self.workflows = []
         d, cost = j2_send.DEEDS[kind], RATES_DEED().get(kind, 0)
         wid = f"W-{len(self.past_workflows) + 1}"
-        src = next(reversed(self.docs)) if self.docs else None
-        art = self.docs[src] if src else None
+        art = self._send_source()      # P56 (D472): the newest named document; an old chain's last document
         text = open(os.path.join(self.dir, art["file"]), encoding="utf-8").read() if art else ""
         aid = f"{wid}.a1"
         atom = {"id": aid, "goal": f"Send the {d['words']} about {art['file'] if art else 'the document'}",
@@ -6498,6 +6497,25 @@ class J2Run:
         if self._advance(self.stage_i + 1):
             return
         self._deeds_finished()
+
+    def _send_source(self):
+        """P56 (D472): what a send sends, {"file" (from the run folder), "atoms"}: an old chain's last document; else the
+        newest document the brief named that the run wrote (in the product's folder, the run folder or artifacts/); else
+        the newest .md file of the run's artifacts/; None when there is none."""
+        if self.docs:
+            return self.docs[next(reversed(self.docs))]
+        base = os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/") if self.folder else None
+        cands = [p for d in self.run_documents for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"artifacts/{d['file']}"]
+                 if os.path.isfile(os.path.join(self.dir, p))]
+        if not cands and os.path.isdir(os.path.join(self.dir, "artifacts")):
+            cands = [f"artifacts/{f}" for f in os.listdir(os.path.join(self.dir, "artifacts")) if f.endswith(".md")]
+        if not cands:
+            return None
+        f = max(cands, key=lambda p: os.path.getmtime(os.path.join(self.dir, p)))
+        name = f.rsplit("/", 1)[-1]
+        atoms = [a["id"] for w in self._all_wfs() if any(str(o).replace("\\", "/").endswith(name) for o in w.get("outputs") or [])
+                 for a in w.get("atoms") or [] if a.get("id")]
+        return {"file": f, "atoms": atoms}
 
     GOAL_TAGS = {"prd": "PRD", "hld": "HLD", "lld": "LLD"}      # and a page type by its label (_milestone)
 
