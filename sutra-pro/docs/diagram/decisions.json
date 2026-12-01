@@ -2273,5 +2273,10 @@
   "id": "D473",
   "label": "no rule reads the brief before the planner",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D472",
+  "label": "no packages, no install (P56)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
