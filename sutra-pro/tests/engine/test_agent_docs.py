@@ -103,7 +103,9 @@ def test_the_agent_documents_cite_each_other_and_never_a_website_document(j2):
 
 
 def test_the_planner_can_tell_the_website_documents_from_the_agent_ones_by_their_labels(j2):
-    labels = {t["name"]: t["label"] for t in j2.j2_realization.type_list()}
+    # P56 (D472): the planner is offered no document type; the labels stay for old runs
+    assert {"prd", "hld", "lld", *DOCS}.isdisjoint(t["name"] for t in j2.j2_realization.type_list())
+    labels = {n: j2.j2_types.info(n)["label"] for n in ("prd", "hld", "lld", *DOCS)}
     assert [labels[n] for n in ("prd", "hld", "lld")] == ["Website product requirements", "Website high-level design",
                                                           "Website low-level design"]
     assert [labels[n] for n in DOCS] == ["Agent product requirements", "Agent high-level design", "Agent low-level design"]

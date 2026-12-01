@@ -280,10 +280,10 @@ def type_list(path=None):
     # a type whose form gives its builder tools is buildable only with tools on (llm.tools_on)
     tools_off = not llm.tools_on()
     ts = [t for t in d["types"] if t.get("kind") == "type" and t.get("deliverable")      # local ones too
+          and not j2_types.templated_form(t.get("form"), path)      # P56 (D472): a document is a file, never a type to choose
           and not (tools_off and ((d.get("forms") or {}).get(t.get("form")) or {}).get("output") == "folder")]
     return [{"name": t["name"], "label": t["label"], "form": t["form"], "file": t.get("file"),
-             "needs": list(t.get("depends_on") or []) if t["form"] == "document" else [],
-             "after": list(t.get("depends_on") or [])} for t in ts]
+             "needs": list(t.get("depends_on") or []), "after": list(t.get("depends_on") or [])} for t in ts]
 
 
 def deliverables(p):

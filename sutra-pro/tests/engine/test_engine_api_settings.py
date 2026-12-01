@@ -248,7 +248,8 @@ def test_output_types_are_the_data_in_file_order_with_the_datas_labels_and_a_pin
     by = {r["name"]: r for r in rows}
     assert by["project"] == {"name": "project", "label": "Project work", "form": "document", "pin": True}, "a host type may be pinned"
     entries = {e["name"]: e for e in j2.j2_types.entries() if e.get("kind") == "type"}
-    assert all(r["pin"] == (bool(entries[r["name"]].get("deliverable")) or bool(entries[r["name"]].get("host"))) for r in rows)
+    assert all(r["pin"] == ((bool(entries[r["name"]].get("deliverable")) or bool(entries[r["name"]].get("host")))      # D472: no document
+                            and (bool(entries[r["name"]].get("host")) or r["form"] != "document")) for r in rows)
 
 
 def test_a_type_the_data_gains_is_a_choice_with_no_code_change(api, tmp_path, monkeypatch):
@@ -257,9 +258,9 @@ def test_a_type_the_data_gains_is_a_choice_with_no_code_change(api, tmp_path, mo
     monkeypatch.setattr(j2.j2_types, "LOCAL_TYPES_PATH", str(store / "types.local.json"))
     monkeypatch.setattr(j2.j2_types, "LOCAL_LIBRARY_DIR", str(store / "templates"))
     j2.j2_types.template.cache_clear()
-    j2.j2_types.create("field_guide", "Field guide", ["Birds", "Trees"], form="document")
+    j2.j2_types.create("field_guide", "Field guide", None, form="agent")      # D472: a new type is never a document
     rows = {r["name"]: r for r in api.client.get(URL).json()["output_types"]}
-    assert rows["field_guide"] == {"name": "field_guide", "label": "Field guide", "form": "document", "pin": True}
+    assert rows["field_guide"] == {"name": "field_guide", "label": "Field guide", "form": "agent", "pin": True}
     assert put(api, {"set": {"output": "field_guide"}}, "web").status_code == 200
 
 

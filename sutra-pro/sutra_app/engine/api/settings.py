@@ -96,7 +96,8 @@ def _types():
 def output_types() -> list[dict]:
     """`[{name, label, form, pin}]`: every output type in the data, in order, for the pages' choices (D166)."""
     return [{"name": e["name"], "label": str(e.get("label") or e["name"]), "form": str(e.get("form") or ""),
-             "pin": bool(e.get("deliverable")) or bool(e.get("host"))}
+             "pin": (bool(e.get("deliverable")) or bool(e.get("host")))      # D472: a document type is never offered,
+                    and (bool(e.get("host")) or not _types().templated_form(str(e.get("form") or "")))}      # a host's own output is
             for e in _types().entries() if e.get("kind") == "type"]
 
 

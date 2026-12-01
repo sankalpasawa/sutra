@@ -1,0 +1,46 @@
+"""P56 (D472): documents come from the judged plan, never from a document chain; every passed workflow output is an artifact.
+`-k p56_` selects all. Made-up data only; no network, no model."""
+import json
+
+import pytest
+from test_engine_patches import FT, fresh_j2, j2, j2ft, make_run, mock_mode  # noqa: F401
+
+
+@pytest.fixture
+def j2local(tmp_path):
+    """J2 with a local type store of its own, so a test may add a local type without touching another test's."""
+    with fresh_j2(tmp_path / "env", J2_TYPES_DIR=tmp_path / "types") as mod:
+        yield mod
+
+
+# ---------------------------------------------------------------------------------------------- Task 1: document forms are not offered
+def test_p56_type_list_has_no_templated_form(j2):
+    listed = j2.j2_realization.type_list()
+    assert listed and all(not j2.j2_types.templated_form(t["form"]) for t in listed)
+    assert {"prd", "hld", "lld", "agent_prd", "agent_hld", "agent_lld", "business_report"}.isdisjoint(t["name"] for t in listed)
+
+
+def test_p56_needs_follow_depends_on_for_every_form(j2):
+    assert all(t["needs"] == t["after"] for t in j2.j2_realization.type_list())
+
+
+def test_p56_local_document_type_is_hidden(j2local, monkeypatch):
+    with monkeypatch.context() as m:      # a local type made before this change, such as the beta's operating_design
+        m.setattr(j2local.j2_types, "create_problems", lambda *a, **k: [])
+        j2local.j2_types.create("operating_design", "Operating design", ["Scope"], "operating_design.md", form="document")
+    assert "operating_design" in j2local.j2_types.names()      # old runs still resolve it
+    assert "operating_design" not in [t["name"] for t in j2local.j2_realization.type_list()]
+
+
+def test_p56_create_refuses_templated_form(j2):
+    problems = j2.j2_types.create_problems("my_doc", "My doc", ["A"], "my_doc.md", form="document")
+    assert "form 'document' is not offered: a written document is a file a workflow writes inside the product" in problems
+    assert j2.j2_types.create_problems("my_app", "My app", None, None, form="agent") == []
+
+
+def test_p56_picker_pins_no_document(j2):
+    from sutra_app.engine.api import settings
+    rows, host = settings.output_types(), {e["name"] for e in j2.j2_types.entries() if e.get("host")}
+    assert [r for r in rows if r["form"] == "document"]
+    assert not [r for r in rows if r["pin"] and r["form"] == "document" and r["name"] not in host]      # a host's own output stays
+    assert [r["pin"] for r in rows if r["name"] == "website"] == [True]

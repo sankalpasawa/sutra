@@ -277,6 +277,12 @@ def forms(path=None):
     return {k: v for k, v in (_read_types(path).get("forms") or {}).items() if not k.startswith("_") and isinstance(v, dict)}
 
 
+def templated_form(form, path=None):
+    """P56 (D472): True for a form built from a section template (the document form). Such a form is never offered to
+    the planner, the start page or a new type: a written document is a file a workflow writes inside the product."""
+    return bool((forms(path).get(form) or {}).get("template"))
+
+
 def builder_tools(path=None):
     """types.json "builder_tools": every builder's tools, rules, guidance text and default output folder."""
     d = dict(_read_types(path).get("builder_tools") or {})
@@ -477,6 +483,8 @@ def create_problems(name, label, secs, file, path=None, practice=False, form=Non
         return [f"it needs its form: one of FORMS ({', '.join(fs)})"]
     if form not in fs:
         return [f"form {form!r} is not one of {', '.join(fs)}"]
+    if fs[form].get("template"):      # P56 (D472)
+        return [f"form {form!r} is not offered: a written document is a file a workflow writes inside the product"]
     if not NAME_RE.match(str(name or "")):
         out.append(f"name {name!r} must be lower case letters, digits and _ (2 to 41 characters)")
     elif name in names(path) or name in {t.get("name") for t in _read_local()}:

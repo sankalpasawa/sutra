@@ -931,10 +931,9 @@ def test_p17_with_the_store_set_create_writes_under_it_and_nothing_under_the_pac
     store, package = tmp_path / "store", package_dir(jt)
     before = sorted(p.relative_to(package).as_posix() for p in package.rglob("*") if p.is_file())
     assert jt.LOCAL_TYPES_PATH == str(store / "types.local.json") and jt.LOCAL_LIBRARY_DIR == str(store / "templates")
-    entry = jt.create("brew_notes", "Brew notes", SECTIONS, form="document")
+    entry = jt.create("brew_notes", "Brew notes", None, form="agent")      # P56 (D472): a new type is never of a templated form
     assert entry["name"] == "brew_notes" and "brew_notes" in jt.names()
-    assert (store / "types.local.json").is_file() and (store / "templates" / "brew_notes" / "generic.json").is_file()
-    assert Path(jt.template_path("brew_notes")) == store / "templates" / "brew_notes" / "generic.json"
+    assert (store / "types.local.json").is_file()
     assert sorted(p.relative_to(package).as_posix() for p in package.rglob("*") if p.is_file()) == before
     assert not (package / "artifacts" / "types.local.json").exists() and not (package / "library" / "types").exists()
     assert not list(store.glob("*.tmp")), "the temp file of the atomic write is gone"
@@ -956,12 +955,12 @@ def test_p17_a_held_lock_gives_a_value_error_and_writes_nothing(jt, tmp_path, mo
     try:
         assert oslayer.try_lock(fd)
         with pytest.raises(ValueError, match="locked by another run"):
-            jt.create("brew_notes", "Brew notes", SECTIONS, form="document")
+            jt.create("brew_notes", "Brew notes", None, form="agent")
     finally:
         oslayer.unlock(fd)
         os.close(fd)
     assert not (store / "types.local.json").exists()
-    assert jt.create("brew_notes", "Brew notes", SECTIONS, form="document")["name"] == "brew_notes", "free again"
+    assert jt.create("brew_notes", "Brew notes", None, form="agent")["name"] == "brew_notes", "free again"
 
 
 def test_p17_two_threads_creating_different_types_lose_neither(jt, tmp_path):
@@ -969,7 +968,7 @@ def test_p17_two_threads_creating_different_types_lose_neither(jt, tmp_path):
 
     def make(name):
         try:
-            jt.create(name, name.replace("_", " ").title(), SECTIONS, form="document")
+            jt.create(name, name.replace("_", " ").title(), None, form="agent")
         except Exception as e:  # noqa: BLE001
             errors.append(e)
     threads = [threading.Thread(target=make, args=(n,)) for n in names]
@@ -980,7 +979,6 @@ def test_p17_two_threads_creating_different_types_lose_neither(jt, tmp_path):
     assert errors == []
     saved = json.loads((tmp_path / "store" / "types.local.json").read_text(encoding="utf-8"))["types"]
     assert sorted(t["name"] for t in saved) == sorted(names)
-    assert all((tmp_path / "store" / "templates" / n / "generic.json").is_file() for n in names)
 
 
 def host_entry(tmp_path, jt, name="host_doc", owner="tests", **extra):

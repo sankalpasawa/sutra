@@ -1,0 +1,10 @@
+# Existing tests changed by plan-runs-documents (D472, P56)
+
+| test | why |
+|---|---|
+| `test_agent_docs.py::test_the_planner_can_tell_the_website_documents_from_the_agent_ones_by_their_labels` | the planner is offered no document type now; the labels are read from `j2_types.info` (old runs still resolve them) |
+| `test_engine_api_settings.py::test_output_types_are_the_data_in_file_order_with_the_datas_labels_and_a_pin_flag` | pin rule: a document type is pinned only when a host owns it |
+| `test_engine_api_settings.py::test_a_type_the_data_gains_is_a_choice_with_no_code_change` | a new type is made in the agent form; a new document type is refused |
+| `test_engine_patches.py::test_p17_with_the_store_set_create_writes_under_it_and_nothing_under_the_package` | the store test makes an agent-form type; the template file assert went with the document form |
+| `test_engine_patches.py::test_p17_a_held_lock_gives_a_value_error_and_writes_nothing` | the same, agent form |
+| `test_engine_patches.py::test_p17_two_threads_creating_different_types_lose_neither` | the same, agent form; no template files to check |
