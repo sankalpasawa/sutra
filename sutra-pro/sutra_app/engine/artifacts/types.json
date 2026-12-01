@@ -44,7 +44,7 @@
     "agent": {
       "about": "a folder of files a builder writes and runs with its tools (code, scripts, configs), with a test it runs",
       "output": "folder", "min_done_when": 1, "folder": "{name}", "file": "{name}/*", "builder": "templates/agent/builder.md", "preview": "folder", "export": null,
-      "test_runner": ["python3", "{target}"],
+      "test_runner": ["python3", "{target}"], "tests": true,
       "check_types": ["file-exists", "test-passed", "inside-folder", "facts-present"],
       "intake": "templates/agent/intake.md", "charter_format": "templates/agent/charter.txt", "atom_rules": "templates/agent/atom_rules.md", "conditions": "agent.json",
       "rubric": [
@@ -56,6 +56,23 @@
       "done": "Done: the {label} is workable. Its test passed when code reran it and every done-when item, rubric item and necessary condition passes.",
       "ready": "Your {lower} is ready.",
       "cost": {"card": "rates_agent", "item_parts": [{"part": "agent_file", "about": "a file of the folder", "default": true}], "parts": {"agent_file": 2, "agent_test": 1}},
+      "workflow": {"template": "folder-files", "refs": "^{name}/"},
+      "mock": {"charter": "mock_form_folder_charter", "files": "mock_form_folder_files"}
+    },
+    "notes": {
+      "about": "a folder of written files (markdown): the documents, rules and designs a brief asks for when nothing is to be built (P56, D472)",
+      "output": "folder", "min_done_when": 1, "folder": "{name}", "file": "{name}/*", "builder": "templates/notes/builder.md", "preview": "markdown", "export": "docx",
+      "check_types": ["file-exists", "inside-folder", "facts-present"],
+      "intake": "templates/notes/intake.md", "charter_format": "templates/notes/charter.txt", "atom_rules": "templates/notes/atom_rules.md", "conditions": "notes.json",
+      "practice_rule": "; a line labelled \"Recommended practice:\" may give general good practice the brief does not state and is not an invented fact, but every number, name, price, date, law and claim about the business in it must still come from the charter or the Requester's answers",
+      "rubric": [
+        {"id": "D-1", "text": "Every file does the job its name says, for the charter's audience"},
+        {"id": "D-2", "text": "Specific and checkable: names, numbers and rules are stated, not implied"},
+        {"id": "D-3", "text": "No invented facts: every fact comes from the brief or the Requester's answers, or is labelled \"Assumption:\"{practice}"}
+      ],
+      "done": "Done: the {label} is workable. Every done-when item, rubric item and necessary condition passes.",
+      "ready": "Your {lower} is ready.",
+      "cost": {"card": "rates_agent", "item_parts": [{"part": "agent_file", "about": "a file of the folder", "default": true}], "parts": {"agent_file": 2}},
       "workflow": {"template": "folder-files", "refs": "^{name}/"},
       "mock": {"charter": "mock_form_folder_charter", "files": "mock_form_folder_files"}
     }

@@ -20,7 +20,7 @@ CONDITIONS_DIR = os.path.join(HERE, "conditions")
 NEEDED = ("label", "noun", "form", "output", "min_done_when", "conditions", "rubric", "check_types", "done", "intake", "charter_format", "workflow", "cost")
 DOC_NEEDED = ("file", "builder", "atom_rules")
 # What a form makes (its "output" in types.json) and what a form of that kind must declare. A form's name is never read.
-OUTPUTS = {"file": (), "folder": ("folder", "builder", "atom_rules", "tools", "allow", "test_runner")}
+OUTPUTS = {"file": (), "folder": ("folder", "builder", "atom_rules", "tools", "allow")}      # P56: test_runner when "tests" (load)
 EXPORTS = (None, "docx")
 TEXTS = {"intake": "intake", "charter_format": "charter_fmt", "atom_rules": "atom_rules"}      # field -> OUTPUTS key
 
@@ -399,14 +399,16 @@ def load(name, path=None):
     kind = entry.get("output")
     if kind is not None and kind not in OUTPUTS:
         raise ValueError(f"{name}: unknown output {kind!r} (one of {', '.join(OUTPUTS)})")
-    bad = [k for k in NEEDED + (DOC_NEEDED if doc else ()) + OUTPUTS.get(kind, ()) if entry.get(k) in (None, "", [])]
+    tests = kind == "folder" and bool(entry.get("tests"))      # P56 (D472): only a form whose builds run a test needs a runner
+    bad = [k for k in NEEDED + (DOC_NEEDED if doc else ()) + OUTPUTS.get(kind, ()) + (("test_runner",) if tests else ())
+           if entry.get(k) in (None, "", [])]
     if bad:
         raise ValueError(f"{name}: missing {', '.join(bad)}")
     folder = kind == "folder"
     if folder and not (isinstance(entry["tools"], list) and isinstance(entry["allow"], list)
                        and all(isinstance(x, str) and x for x in entry["tools"] + entry["allow"])):
         raise ValueError(f"{name}: tools and allow must be lists of names")
-    if folder and not any("{target}" in str(x) for x in entry["test_runner"]):
+    if tests and not any("{target}" in str(x) for x in entry["test_runner"]):
         raise ValueError(f"{name}: test_runner must name {{target}}, the test file")
     if not (isinstance(entry["min_done_when"], int) and entry["min_done_when"] >= 1):
         raise ValueError(f"{name}: min_done_when must be a whole number, at least 1")
@@ -448,7 +450,7 @@ def load(name, path=None):
     # the checks that only advise: a failure is a warning on the result, never a gate (the form's data)
     out["advisory_checks"] = tuple(entry.get("advisory_checks") or ())
     if folder:      # the builder's folder in the run folder, and the runner its test is run with (data only)
-        out.update(folder=fill(entry["folder"]), test_runner=tuple(entry["test_runner"]))
+        out.update(folder=fill(entry["folder"]), test_runner=tuple(entry.get("test_runner") or ()))      # P56: none for notes
     if entry.get("mock"):      # migration only: names of the mock functions in j2.py, which j2 resolves (j2.output_def)
         out["mock"] = dict(entry["mock"])
     out.update(HOST.get(name, {}).get("extras") or {})      # P18: the keys J2 cannot read from data (single, workspace, mocks)

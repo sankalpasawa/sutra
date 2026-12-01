@@ -1,0 +1,37 @@
+{
+  "_note": "P56 (D472): necessary conditions for any type made from the notes form (artifacts/types.json forms.notes, a folder of written files). gate: true marks a fact; every other condition is a warning, never a gate.",
+  "output": "notes",
+  "conditions": [
+    {
+      "id": "C1",
+      "gate": true,
+      "text": "Every file the charter lists is in the folder",
+      "check": "charter-files-present",
+      "charter_field": "files"
+    },
+    {
+      "id": "C2",
+      "gate": true,
+      "text": "Nothing was written outside the folder",
+      "check": "inside-folder"
+    },
+    {
+      "id": "C3",
+      "text": "Every brief fact the charter records is stated in the folder's files",
+      "check": "charter-fields-present",
+      "charter_fields": [
+        "facts"
+      ]
+    },
+    {
+      "id": "C4",
+      "text": "Nothing is \"to be confirmed\"",
+      "check": "nothing-to-be-confirmed",
+      "markers": [
+        "to be confirmed",
+        "TBC",
+        "TBD"
+      ]
+    }
+  ]
+}

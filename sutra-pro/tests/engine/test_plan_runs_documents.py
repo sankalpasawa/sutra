@@ -44,3 +44,24 @@ def test_p56_picker_pins_no_document(j2):
     assert [r for r in rows if r["form"] == "document"]
     assert not [r for r in rows if r["pin"] and r["form"] == "document" and r["name"] not in host]      # a host's own output stays
     assert [r["pin"] for r in rows if r["name"] == "website"] == [True]
+
+
+# ---------------------------------------------------------------------------------------------- Task 2: the notes folder form
+def test_p56_notes_form_loads(j2local):
+    j2local.j2_types.create("campus_notes", "Campus notes", None, form="notes")
+    d = j2local.j2_types.load("campus_notes")
+    assert (d["output"], d["folder"], d["export"]) == ("folder", "campus_notes", "docx")
+    assert j2local.j2_types.forms()["notes"]["preview"] == "markdown"
+    assert set(d["check_types"]) == {"file-exists", "inside-folder", "facts-present"} and not d.get("test_runner")
+    assert not j2local.j2_types.templated_form("notes")
+    assert "campus_notes" in [t["name"] for t in j2local.j2_realization.type_list()] or not j2local.llm.tools_on()
+
+
+def test_p56_agent_form_still_needs_test_runner(j2local, monkeypatch):
+    t = j2local.j2_types
+    assert t.forms()["agent"]["tests"] is True and not t.forms()["notes"].get("tests")
+    t.create("no_runner", "No runner", None, form="agent")
+    real = t._merged
+    monkeypatch.setattr(t, "_merged", lambda name, path=None: {**real(name, path), "test_runner": ["python3", "x.py"]})
+    with pytest.raises(ValueError, match="test_runner must name"):
+        t.load("no_runner")
