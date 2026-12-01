@@ -69,7 +69,12 @@ _LIVE_STATE = {"host", "host.pid", "host.alive", "run_id", "dept_id", "live"}   
 # D433: engine-only, on purpose: each done-when item's runnable check and its builder-set status (the J2 the golden is recorded from has neither)
 _DONE_BUILT = {"goal.item_checks", "goal.item_checks.*", "goal.item_checks.*.type", "goal.item_checks.*.target", "goal.item_checks.*.expect",
                "workflows[].item_status", "workflows[].item_status.*", "workflows[].item_status.*.status", "workflows[].item_status.*.reason"}
-ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "call": {"provider", "usd"}}
+# P56 (D472): an artifact row names the workflow that wrote it, its stage and zone, and each passed write
+_WORKFLOW_ROW = {f"{g}[].{k}" for g in ("deliverables", "records") for k in (
+    "workflow", "workflow_name", "stage", "zone", "document", "writes", "writes[].workflow", "writes[].sha256", "writes[].time",
+    "writes[].version")}
+ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "call": {"provider", "usd"},
+            "artifacts": _WORKFLOW_ROW}
 
 
 def key_paths(value, maps=MAPS, opaque=OPAQUE):

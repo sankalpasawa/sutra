@@ -677,6 +677,15 @@ class ReusedFrom(Value):
     key: Optional[Id] = None
 
 
+class ArtifactWrite(Value):
+    """P56 (D472): one passed write of a file by a workflow (workflow_artifacts.jsonl), in order."""
+
+    workflow: Optional[Id] = None
+    sha256: Optional[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]] = None
+    time: Optional[Id] = None
+    version: int
+
+
 class ArtifactRow(Value):
     """One thing the run made, a deliverable (`kind` type) or a record (j2_artifacts.rows)."""
 
@@ -694,6 +703,12 @@ class ArtifactRow(Value):
     sha256: Optional[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]] = None
     time: Optional[Id] = None
     reused_from: Optional[seq(ReusedFrom, 500)] = None          # the content door only: absent on every other run
+    workflow: Optional[Id] = None          # P56 (D472): the latest workflow that wrote it and passed its checks
+    workflow_name: Optional[Line] = None
+    stage: Optional[Id] = None
+    zone: Optional[Id] = None
+    document: Optional[bool] = None        # a document the brief asked for
+    writes: Optional[seq(ArtifactWrite, 500)] = None
 
 
 class ArtifactsDoc(Wire):

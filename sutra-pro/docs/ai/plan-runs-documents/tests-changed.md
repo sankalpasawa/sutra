@@ -10,3 +10,6 @@
 | `test_engine_patches.py::test_p17_two_threads_creating_different_types_lose_neither` | the same, agent form; no template files to check |
 | `test_run_blockers.py::test_p54_send_prompt_rule_and_plain_fmt` | the send rule says "a finished file", not "a finished document" (P56) |
 | `test_engine_patches.py` fixture `j2hp` | the replayed run made a document type before D472; the fixture makes it with the refusal lifted |
+| `test_engine_views.py` fixture `w` | its PRD run is an old run: built with `legacy_chain.restore` |
+| `test_lib_records.py` harness scenario `prd` | its PRD run is an old run: plans with `legacy_chain` |
+| `test_plan_runs_documents.py::test_p56_rows_same_file_two_workflows` | one row per file with a writes history (the map keys on one row per file) |

@@ -158,6 +158,7 @@ def rows(d, types=None):
                         **({"changed_by": changed} if changed else {}),
                         **({"rechecked_after": rechecked} if rechecked else {}),
                         "sha256": sha, "time": when})
+    out = _with_workflows(d, out)      # P56 (D472): each passed workflow output names its workflow
     built = {r["type"] for r in out}
     for r in out:      # what it depends on in this run: only the types that were built
         r["depends_on"] = [x for x in r["depends_on"] if x in built]
@@ -171,6 +172,43 @@ def rows(d, types=None):
         if hits:
             r["reused_from"] = hits
     return out
+
+
+def _with_workflows(d, out):
+    """P56 (D472): the rows joined with workflow_artifacts.jsonl (one line per passed workflow output). A file stays one
+    row (the map and the views key on it): workflow, workflow_name, stage and zone of its latest writer, workflows = every
+    writer in order, writes = each write {workflow, sha256, time, version}; a written file no type row lists gets a row."""
+    p = os.path.join(d, "workflow_artifacts.jsonl")
+    if not os.path.isfile(p):
+        return out
+    by = {}
+    with open(p, encoding="utf-8") as fh:
+        for raw in fh:
+            try:
+                x = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(x, dict) and x.get("file"):
+                by.setdefault(x["file"], []).append(x)
+    res, seen = [], set()
+    for r in out + [None]:
+        files = [r["file"]] if r else [f for f in by if f not in seen]
+        for f in files:
+            seen.add(f)
+            ls = by.get(f)
+            if not ls:
+                res.append(r)
+                continue
+            base = r or {"name": os.path.basename(f), "type": ls[0].get("product") or "file", "kind": "type", "form": "file", "file": f,
+                         "deliverable": False, "depends_on": [], "version": None, "sha256": ls[-1].get("sha256"),
+                         "time": ls[-1].get("time")}
+            last = ls[-1]
+            res.append({**base, "workflow": last.get("workflow"), "workflow_name": last.get("workflow_name"),
+                        "stage": last.get("stage"), "zone": last.get("zone"), "document": any(x.get("document") for x in ls),
+                        "workflows": list(dict.fromkeys([*(base.get("workflows") or []), *(x.get("workflow") for x in ls)])),
+                        "writes": [{"workflow": x.get("workflow"), "sha256": x.get("sha256"), "time": x.get("time"),
+                                    "version": i} for i, x in enumerate(ls, 1)]})
+    return res
 
 
 def write(d):

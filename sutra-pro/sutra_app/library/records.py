@@ -425,6 +425,7 @@ ROUTES: Final[tuple[Route, ...]] = (
     _r("timing.json", r"timing\.json", "run_file.object", _p_run_object),          # time per step (J2 sync 5)
     _r("autofix.json", r"autofix\.json", "run_file.list", _p_run_list),            # what the validator fixed itself
     _r("deliverables.json", r"deliverables\.json", "run_file.object", _p_run_object),   # the planner's choice of types
+    _r("workflow_artifacts.jsonl", r"workflow_artifacts\.jsonl", "run_file.object", _p_run_object),   # P56 (D472): one line per passed output
     _r("input_cuts.json", r"input_cuts\.json", "run_file.list", _p_run_list),      # a builder input cut at the limit
     *(_r(file, re.escape(file), family, _p_one(family)) for file, family in wire.WIRE_FILES.items()),
     # last, so every exact name above wins: a type's data file is `<type>.json` (the type is a name by shape, read from

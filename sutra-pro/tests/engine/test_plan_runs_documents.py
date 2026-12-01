@@ -304,3 +304,40 @@ def test_p56_send_after_documents_sends_the_named_document(j2ft, make_run_ft, mo
     rec = [r for r in map(json.loads, open(os.path.join(run.dir, "receipts.jsonl"), encoding="utf-8"))
            if r.get("type") == "deed-send-record"][-1]
     assert rec["artifact"] == f"{FT}/prd.md" and not rec.get("refused"), rec
+
+
+# ---------------------------------------------------------------------------------------------- Task 8: an artifact row per passed output
+def test_p56_output_passed_writes_a_line_per_file(j2ft, make_run_ft, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    run = make_run_ft()
+    run._apply_output(FT)
+    run.run_documents = [{"file": "triage_rules.md", "why": "w"}]
+    Path(run._out_dir()).mkdir(parents=True, exist_ok=True)
+    (Path(run._out_dir()) / "triage_rules.md").write_text("# Rules\n", encoding="utf-8")
+    w = {"id": "W-4", "name": "Set triage rules", "stage": "product", "certainty": "analyze",
+         "outputs": [f"{FT}/triage_rules.md", f"{FT}/missing.md"]}
+    lines = run._output_passed(w)
+    assert [(x["workflow"], x["file"], x["stage"], x["zone"], x["document"]) for x in lines] == [
+        ("W-4", f"{FT}/triage_rules.md", "product", "analyze", True)]
+    saved = [json.loads(x) for x in open(os.path.join(run.dir, "workflow_artifacts.jsonl"), encoding="utf-8")]
+    assert saved == lines and len(saved[0]["sha256"]) == 64 and saved[0]["product"] == FT
+
+
+def test_p56_rows_same_file_two_workflows(j2, tmp_path):
+    d = tmp_path / "run"
+    (d / "app").mkdir(parents=True)
+    (d / "app" / "research.md").write_text("# R\n", encoding="utf-8")
+    base = {"stage": "technical_research", "zone": "analyze", "file": "app/research.md", "size": 3, "product": "app", "document": False}
+    lines = [{**base, "workflow": "W-1", "workflow_name": "a", "sha256": "1" * 64, "time": "t1"},
+             {**base, "workflow": "W-2", "workflow_name": "b", "sha256": "2" * 64, "time": "t2"}]
+    (d / "workflow_artifacts.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    rs = [r for r in j2.j2_artifacts.rows(str(d)) if r.get("file") == "app/research.md"]
+    assert len(rs) == 1 and (rs[0]["workflow"], rs[0]["workflows"]) == ("W-2", ["W-1", "W-2"])
+    assert [(x["workflow"], x["version"]) for x in rs[0]["writes"]] == [("W-1", 1), ("W-2", 2)]
+
+
+def test_p56_workflow_artifacts_is_a_known_record():
+    from sutra_app.library.records import RECORD_FAMILIES, check_record
+    assert RECORD_FAMILIES["workflow_artifacts.jsonl"] == "run_file.object"
+    check_record("workflow_artifacts.jsonl", {"workflow": "W-1", "file": "app/a.md", "sha256": "0" * 64})

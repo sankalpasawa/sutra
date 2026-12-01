@@ -122,8 +122,11 @@ def w(tmp_path_factory):
         finish(site, rec.BREW_LAB)
         assert site.outcome.startswith("Done"), site.outcome
         prd = mods.j2.J2Run(run_dir=base / "runs" / PRD_ID)
-        prd.set_output("prd")
-        finish(prd, PRD_BRIEF)
+        with pytest.MonkeyPatch.context() as mp:      # P56 (D472): a PRD run is an old run's shape: built as before D472
+            from legacy_chain import restore
+            restore(mp, mods.j2)
+            prd.set_output("prd")
+            finish(prd, PRD_BRIEF)
         assert prd.outcome.startswith("Done"), prd.outcome
         server = Server(mods.j2_server)
         yield SimpleNamespace(j2=mods.j2, views=mods.views, j2_server=mods.j2_server, base=base, runs_dir=base / "runs", site=site,

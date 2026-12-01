@@ -6498,6 +6498,40 @@ class J2Run:
             return
         self._deeds_finished()
 
+    def _output_passed(self, w):
+        """P56 (D472): a workflow whose checks passed: each file of its outputs that exists is an artifact of the run (one
+        line in workflow_artifacts.jsonl: workflow, stage, zone, file, sha256) and goes to the shared library
+        (_store_artifact). Returns the lines. Never stops the run."""
+        folder = (self.out or {}).get("folder") if self.folder else None
+        named = {d["file"] for d in self.run_documents}
+        lines = []
+        for f in w.get("outputs") or []:
+            f = str(f).replace("\\", "/").lstrip("/")
+            rel = next((p for p in ([f] + ([f"{folder}/{f}"] if folder else []) + [f"site/{f}", f"artifacts/{f}"])
+                        if ".." not in p.split("/") and os.path.isfile(os.path.join(self.dir, p))), None)
+            if rel is None:
+                continue
+            path = os.path.join(self.dir, rel)
+            with open(path, "rb") as fh:
+                data = fh.read()
+            inner = rel[len(folder) + 1:] if folder and rel.startswith(folder + "/") else rel
+            line = {"workflow": w.get("id"), "workflow_name": w.get("name"), "stage": w.get("stage"), "zone": w.get("certainty"),
+                    "file": rel, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
+                    "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "product": self.output, "document": inner in named}
+            lines.append(line)
+            try:
+                with open(os.path.join(self.dir, "workflow_artifacts.jsonl"), "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(line, ensure_ascii=False) + "\n")
+                self.wrote.add("workflow_artifacts.jsonl")
+                self._store_artifact(line, path)
+            except Exception as e:  # noqa: BLE001  the record never stops a run
+                self._event("system", "artifact_record", f"{rel}: {type(e).__name__}: {e}")
+        return lines
+
+    def _store_artifact(self, line, path):
+        """P56 (D472): the shared library's copy of a passed output (artifact_store). Filled in by the library task."""
+        return None
+
     def _send_source(self):
         """P56 (D472): what a send sends, {"file" (from the run folder), "atoms"}: an old chain's last document; else the
         newest document the brief named that the run wrote (in the product's folder, the run folder or artifacts/); else
@@ -11890,6 +11924,7 @@ class J2Run:
             return self._handoff("adaptation", kind="atom_failed", wid=fn, atoms=bad, attempt=attempt, owner_note=owner)
         if served_state.get("live"):      # J2_ARTIFACT_LIBRARY=1: the served section passed every check: it counts, and is refunded
             self._serve_done(w, served)
+        self._output_passed(w)      # P56 (D472): its outputs are artifacts of the run and of the library
         self._handoff("coordination", kind="schedule")
 
     def _dep_wfs(self, w, revised=False):
@@ -12019,6 +12054,7 @@ class J2Run:
             self.post("system", f"{', '.join(bad)} failed its checks on all {attempt} attempts. Code sends the receipts "
                                 "to Adaptation, which decides whether the check or the artifact is wrong.")
             return self._handoff("adaptation", kind="atom_failed", wid=fn, atoms=bad, attempt=attempt, owner_note="")
+        self._output_passed(w)      # P56 (D472)
         self._handoff("coordination", kind="schedule")
 
     # ---- the general path (tools on, llm.tools_on): every builder writes files in the run's output folder with its
@@ -12258,6 +12294,7 @@ class J2Run:
             self.post("system", f"{', '.join(bad)} failed its checks on all {attempt} attempts. Code sends the receipts "
                                 "to Adaptation, which decides whether the check or the build is wrong.")
             return self._handoff("adaptation", kind="atom_failed", wid=fn, atoms=bad, attempt=attempt, owner_note="")
+        self._output_passed(w)      # P56 (D472)
         self._handoff("coordination", kind="schedule")
 
     def _human_output(self, w, meta, sid):

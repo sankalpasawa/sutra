@@ -45,7 +45,7 @@ GOOD_END = ("done", "done_with_open_items")
 USAGE_COLUMNS = ("id", "at", "provider", "model", "purpose", "session_id", "node_id", "task_id", "dept_id", "fn", "step", "atom_id", "usd",
                  "tokens_in", "tokens_out", "seconds", "ok", "how", "call_ref")
 GOAL_FILE = re.compile(r"goal(\.v[0-9]+)?\.json")
-TEAM_FILES = ("summary.json", "documents.json", "artifacts.json")
+TEAM_FILES = ("summary.json", "documents.json", "artifacts.json", "workflow_artifacts.jsonl")      # D472
 
 
 class ExportError(RuntimeError):
