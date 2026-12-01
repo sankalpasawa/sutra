@@ -2735,7 +2735,7 @@ def test_p46_a_planned_real_run_runs_once_unasked(p31, j2ft, monkeypatch):
 
 
 def test_p46_a_failed_real_run_never_runs_again(p31, j2ft, monkeypatch):
-    """AC-2: it exits 2; the command ran exactly once, its item is FAIL, there is no second row for W-1."""
+    """AC-2: it exits 2; the command ran exactly once, its item failed (D470: the library's word), there is no second row for W-1."""
     go, real = p31
     run = go()      # P31_FAIL
     p31_audit(run)
@@ -2747,7 +2747,7 @@ def test_p46_a_failed_real_run_never_runs_again(p31, j2ft, monkeypatch):
         run._goal_done({})
     assert len(calls) == 1 and [x["workflow"] for x in p31_receipts(run)] == ["W-1"]
     row = next(x for x in run.audits[-1]["results"] if x["item"] == 3)
-    assert row["verdict"] == "FAIL" and run.real_runs_done == {"W-1": False}
+    assert row["verdict"] == "NEEDS_REVISION" and row["pass"] is False and run.real_runs_done == {"W-1": False}
 
 
 def test_p46_no_real_run_or_hosts_pause_exists(j2ft):
@@ -3119,7 +3119,7 @@ def test_p33_no_judge_call_when_the_run_did_not_pass(p33, j2ft, monkeypatch, ran
     monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: dict(ran))
     run._real_run_next({})
     r = p31_receipts(run)[-1]
-    assert calls == [] and "audit" not in r and p33_row(run)["verdict"] == "FAIL" and run.real_runs_done == {"W-1": False}
+    assert calls == [] and "audit" not in r and p33_row(run)["verdict"] == "NEEDS_REVISION" and p33_row(run)["pass"] is False and run.real_runs_done == {"W-1": False}
     assert "Audit read" not in p33_row(run)["note"] and str(run.outcome).startswith("Done with open items")
 
 

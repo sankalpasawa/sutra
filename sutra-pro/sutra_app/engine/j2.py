@@ -6725,7 +6725,7 @@ class J2Run:
                     p = j[0] if j else passed
                     if p and self._own_check(x["criterion"]):
                         continue      # P54 (D470): its own check decided the row; a receipt that passed never changes it
-                    x.update({"pass": p, "verdict": "PASS" if p else "NEEDS_REVISION" if j else "FAIL",
+                    x.update({"pass": p, "verdict": "PASS" if p else "NEEDS_REVISION",      # P54 (D470): the one word for both; the note and the receipt say which
                               "note": f"real run receipt ({wid}): {res['evidence']}"
                                       + (f"; {j[1]}" if j and mm else f"; Audit read its output: {j[1]}" if j else "")})
             last["after_real_run"] = [t for t in last.get("after_real_run") or [] if t not in mine]

@@ -256,7 +256,21 @@ Through `_turn_audit` and `_real_run_once`, on b255deb1 and on this branch: an i
 
 Test: `test_p54_run_all_pass_follows_the_rows_a_receipt_decides` (eight cases; four fail before). Mutants: no recompute, conditions ignored, withdrawn ignored, rubric left out: each killed.
 
-Found, not changed (main too): a receipt that failed without a verdict of Audit's writes the row verdict "FAIL", which `evaluation.Finding` does not know, so strict mode still refuses that `audits.json`. J2's value, the library's literal: one more clause of D430's kind.
+Found there, changed in 4: the row verdict "FAIL".
 
 ### Results of the follow-ups
 The eleven files named for them, under `caffeinate -i`: 17 failed, 1184 passed, 4 skipped; the 17 are main's (fn_golden 2, prompts 3, vendor 3, lib_records 5, lib_wire 4), the goldens' failures line for line those of 5076c9fc. No golden changed. Derivation: the same 203 residual lines as main's, j2_realization.py and j2_send.py equal, 25 `--check` problems. Not run: the full gate, FAST, legacy, desktop and browser tests, any model run or beta.
+
+### 4. A failed receipt's row says NEEDS_REVISION (was "FAIL", on main too)
+`_real_run_once` writes the word the library knows, as an expect mismatch's row always had. `pass` stays false and the note names the receipt. Readers of a row's verdict:
+
+| reader | change |
+|---|---|
+| `workable`, `_findings`, `_gaps`, Adaptation's `fails`, STATE, a fix workflow's `findings_to_fix`, Audit's `say` and tally | the word only (choice of rework reads `pass`) |
+| `failure_signature` (same failure twice in a row) | a failed receipt, then an audit in which Audit itself files NEEDS_REVISION on that item with no new real run to come and nothing else failing, is now the same failure: one question to the Requester instead of one more rework. It was so already when Audit had judged the run. A replacement's run that is to come is left out, as before |
+| `TO_BE_CONFIRMED`, `UNPAID`, `WITHDRAWN`, PASS tests (`_tbc_blocked`, `_learn`, `_metrics`, studio, template library); D2's open finding (`extra_issues` only); `refused_sig`, holds, P28's build failure; `_real_run_receipt` (reads the receipt) | none |
+| page (agent cards `VERDICT`, audits table), artifact and agent views, wire (`Id`), `stopwords._plain_item`, `fnodes/output` (an agent's reply, not the stored row) | a card says "needs revision", not "failed"; the red mark and the note stay; stored FAIL rows still read |
+
+Test `test_p54_run_a_failed_receipts_audit_is_a_valid_record_and_never_passes` (exit 1 and did not start fail on 4142f206, four cases; unjudged, two, writes no row and is a guard). The mutant "FAIL" back dies. Two tests pinned the literal and now say the word and `pass` false: `test_p46_a_failed_real_run_never_runs_again`, `test_p33_no_judge_call_when_the_run_did_not_pass`. Five archived runs' `audits.json` (checked on copies) are refused in strict mode for their FAIL row only; files already written stay refused.
+
+Found, not changed (main too): a charter condition's `from_charter` is not in the library's `ConditionResult`, so an audit with one is refused in strict mode.
