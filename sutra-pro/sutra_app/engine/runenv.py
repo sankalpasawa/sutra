@@ -2,7 +2,9 @@
 
 Sutra's own module, not a vendored file: J2's `j2_runenv.py` from the branch `fix-real-run-approval` (J2 main is ahead of the
 pinned commit, so the file can't come from the extraction; when a sync moves the pin past it, this copy goes and P42's import
-becomes P1's). Everything below the imports is J2's code unchanged; `tests/engine/test_engine_patches.py` compares the two.
+becomes P1's). Everything below the imports is J2's code unchanged but for one marked argument (D469: install() starts pip
+in the environment's folder; in the sandbox pip may not read the engine's own current folder, the run folder, and stopped at
+os.getcwd()); `tests/engine/test_engine_patches.py` compares the two and allows that one difference.
 
 A built folder that holds a requirements.txt gets a virtual environment of its own, and the test rerun and the real run
 both use that environment's python, never the system one. j2.py calls install() before the build's checks, with no
@@ -203,7 +205,7 @@ def install(p, timeout, sandbox=None, env=None):
                 json.dump(settings, f)
             argv, out["sandbox"] = shlex.split(sandbox) + ["-s", conf, "-c", shlex.join(cmd)], settings
         os.makedirs(tmp, exist_ok=True)
-        got = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+        got = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=env_dir,      # D469: pip starts in the one folder it may read
                              env={**(os.environ if env is None else env), "TMPDIR": tmp, "TEMP": tmp, "TMP": tmp})
         shutil.rmtree(tmp, ignore_errors=True)
         if got.returncode != 0:

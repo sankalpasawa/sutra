@@ -166,3 +166,54 @@ Known gaps:
 - "Your script is ready." (a type's own words) is still said at the last stage or single output before the outcome.
 - `_goal_done`'s own outcome (`"; ".join(open_rr) + "."`) still doubles the stop when an open real run's reason ends in "."; seen by reading, outside R2-4's net.
 - No gate, FAST, legacy, desktop, browser or model run.
+
+## Merge with b255deb1
+`git merge --no-commit --no-ff origin/main` on 971ebd7e (merge base 0c4b9dfc). Not committed. Main brings D468/P52 (SUT-21) and D469.
+
+### Conflicts
+| file | resolution |
+|---|---|
+| `docs/DECISIONS.md`, `docs/diagram/decisions.json` | both sides, in the order D467 to D471; every section of both sides is there unchanged |
+| `scripts/vendor_j2.py` (5) | P52's Edits and note before P54's; P31's and P46's texts hold both sides' lines; the comment says "P55" |
+| `sutra_app/engine/j2.py` (3) | the same three places: the net in `_run`, `_real_run_items`, the intake format |
+| `sutra_app/engine/VENDORED.md` | copied from a scratch derivation. Rows P51, P52, P54, P55 |
+| `tests/engine/test_engine_vendor.py` (3) | Edit tool. The table is P1 to P55 without P53 (reserved for another fix, absent from main's script); marks of P52, P54 and P55 |
+
+`test_engine_patches.py`, `test_lib_records.py`, `test_lib_wire.py`, `runenv.py`, `records.py`, `wire.py` and `realization.v1.json` merged by themselves.
+
+### Functions both sides changed
+| function | main wants | this branch wants | merged |
+|---|---|---|---|
+| `_real_run_items` | a parked real run's items are not waited for | pending is read from the rows, `own` splits off items with a check of their own | both, and a parked workflow's run is never to come (see 1) |
+| `_run`, the net | adds `_parked_lines()` | reads `_stage_blocked()` too, one full stop | this branch's net, then main's |
+| `_goal_done` | no goal email while a part is parked, the closing words and `opened` name it | "is workable" only when no required real run is open (R2-1) | both, in different lines |
+| `_register` | `_parked_by`, folder fields in the key, `_denied`, `wf_sig`, `refused_sig` | a done workflow's coverage is no conflict; a finding becomes its item last | both; main's new refusals all come before the item is added |
+| `_cover_conflict`, `cover_now` | unchanged | done is no conflict | this branch's |
+| `_repeat_stop`, `_supersede`, rejection keys, `hold_bounces` | D468 | unchanged | main's |
+| `_identity_intake`, `_identity_hears_requester`, `_identity_limit` | `about` only while Decide for me is on; `_reopen`; "(recommended)" | `drop_stages`, target rules, `THEN_ON`, the question asked again | both texts (see 3 for the mark) |
+| `_stages_finished`, `_blocked_items`, `_open_items`, `_ship_outcome`, `_plan_stages` | parked work | through the calls above | both |
+
+### Where the two met, and the choice
+| # | what | choice |
+|---|---|---|
+| 1 | Only D470 lets a done workflow cover an own-check item of a real run. When that real run is parked, `_parked_items` does not hold the item (the done workflow covers it), so it stayed "pending", which main forbids: the blocked-items ending would not be taken | `to_come` leaves a parked workflow out. `_real_run_open` and the parked line still name it, so the run ends "Done with open items"; an older receipt decides again |
+| 2 | P52 does not resubmit refused work "in the same state". D470's finding rule makes the validator read the latest audit, which the state did not hold: work a new audit makes right went to Identity's edit, or was parked, instead of registering | `_work_state` counts the audits |
+| 3 | `_stage_opts` cuts an option at `THEN_ON`, and with it P52's "(recommended)" at its end | the mark stays. When the recommended option is the removed "stop", none is marked |
+| 4 | a conflict with a running workflow, refused until parked: when that workflow is done, D470 would let the same work register, D468 keeps it until the Requester speaks | D468's, unchanged |
+
+No contradiction without a safe answer. A real run whose item a done workflow covers registers, twice in a row too, with no rejection and no Identity call. Refusals that remain (a running cover, two findings) go through P52's edit at the second time, and an edited `fixes` adds the item.
+
+Known, not changed: the stage line still says "is workable: every check passes" when only a part that is not a real run is parked; a parked real run can be named twice (as a real run and as a part); a P52 settle question does not hear "leave out the website" (D470's two replies only); rows of the audit that a receipt passes leave `all_pass` false, which strict mode refuses in `audits.json` (main's code).
+
+### Results (under `caffeinate -i`; `j2.__file__` printed for both trees)
+| what | merged | b255deb1 (scratch clone) |
+|---|---|---|
+| the twelve files named for this merge (`test_run_blockers.py` is not on main) | 17 failed, 1276 passed, the same 17 names | 17 failed, 1040 passed |
+| red | fn_golden 2, prompts 3, vendor 3, lib_records 5, lib_wire 4 | the same |
+| goldens | none differs beyond main's red ones, none re-recorded | |
+| derivation from `ee659fb5` | 203 residual lines, line for line main's own; j2_realization.py and j2_send.py equal; 25 `--check` problems | 203 |
+| test functions | none of either side lost (`test_p22_a_done_workflow_...` was split by D470; the vendor table test has one new name) | |
+
+Ten scratch tests of the meeting points above pass, with strict mode on D2's goal and workflows, receipts, the stage file's `workflows`, and `deliverables.json` with `sends`. Mutants of choices 1, 2 and 3 are each killed by one. They are not in the repository (test files stay as merged), so no committed test holds choices 1 to 3. Main's own line `not in left` is killed by no p52 or p54 test in the merged code, because choice 1 overlaps it; it stays.
+
+Not verified: the full gate, FAST, legacy, desktop and browser tests, any model run or beta.
