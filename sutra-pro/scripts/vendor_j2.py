@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P51" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P54" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -729,7 +729,7 @@ def saved_snapshot_dir(d, name, since=0):
         # nothing for this check, so following the refusal's advice in one batch lets the real-run workflow register
         gone = {str(r) for x in batch for r in (x.get("replaces") if isinstance(x.get("replaces"), list)
                                                else [x.get("replaces")]) if r} | {x.get("name") for x in batch}
-        cover_now = {i for x in self.workflows if x["status"] in ("running", "done") or x["status"] in ("registered", "held")
+        cover_now = {i for x in self.workflows if x["status"] == "running" or x["status"] in ("registered", "held")      # P54 (D470): a done workflow's coverage never stops a real run
                      and x["id"] not in gone and x["name"] not in gone for i in self._wf_items(x)}
         at0 = self._item_at()
         rr_by = {at0[as_int(i)]: x.get("name") or "?" for x in batch if isinstance(x.get("real_run"), dict)
@@ -759,7 +759,8 @@ def saved_snapshot_dir(d, name, since=0):
                           "out of covers and keep it in real_run checks" for i in checks if at.get(as_int(i)) in planned])
                 if bad:
                     refused.append(self._reject(name, "; ".join(bad)))
-''', r'''                             "Requester's files can meet, so name them there"] if not checks
+''', r'''                             "Requester's files can meet, so name them there; or name in fixes the one open finding of the latest "
+                             "audit that has no done-when item: it becomes the item this run decides"] if not checks
                        else [f"real_run checks item {i}, which is not a done-when item" for i in checks if as_int(i) not in at]
                        + [self._cover_conflict(i, at[as_int(i)], batch, w, clash)     # P22 (D246): names the other workflow
                           or (f"done-when item {i} is checked by the real run's receipt, so no workflow covers it: take it "
@@ -786,13 +787,14 @@ def saved_snapshot_dir(d, name, since=0):
     def _cover_conflict(self, n, pos, batch, w, skip=()):
         """P22 (D246): the refusal when item n (at position pos), which w's real run checks, is covered by another workflow:
         it names that workflow and says the conflict is there. One still waiting (registered or held) can be superseded
-        (_supersede) or replaced; one running or done can't, so the item can't be met in this run, and the same rejection
+        (_supersede) or replaced; one running can't, so the item can't be met in this run, and the same rejection
         twice in a row stops the cycle for the Requester (_repeat_stop). Another proposal of this batch (not one in skip)
-        is named too. None when w covers the item itself or nothing else does."""
+        is named too. None when w covers the item itself or nothing else does. Amended in P54 (D470): a done workflow's
+        coverage is no conflict."""
         if pos in self._covers(w):
             return None
         head = f"done-when item {n} is checked by this real run, but {{}} covers it, so the conflict is in {{}}: "
-        old = next((x for x in self.workflows if x["status"] in ("registered", "held", "running", "done")
+        old = next((x for x in self.workflows if x["status"] in ("registered", "held", "running")
                     and pos in self._wf_items(x)), None)
         if old and old["status"] in ("registered", "held"):
             who = f"{old['id']} {old['name']}"
@@ -806,6 +808,41 @@ def saved_snapshot_dir(d, name, since=0):
         who = next((repr(x.get("name") or "?") for x in batch if x is not w and id(x) not in skip and pos in self._covers(x)), None)
         return who and (head.format(who, who) + f"a real run's receipt decides the item, so {who} takes it out of its covers; "
                                                 "this workflow keeps it in real_run checks")
+
+    def _real_run_finding(self, w, checks, planned):
+        """P54 (D470): (the finding, None) when w's real run has no item of its own to check (checks is empty, or names only
+        items with a check of their own that done workflows cover) and w fixes exactly one open finding of the latest audit
+        that has no done-when item; (None, why) when it fixes more than one; else (None, None). Fields only, no words."""
+        at, crit = self._item_at(), (self.goal or {}).get("done_when") or []
+        built = {i for x in self.workflows if x.get("status") == "done" for i in self._wf_items(x)}
+        if not isinstance(checks, list) or not all(
+                (p := at.get(as_int(n))) in built and p not in planned and self._own_check(crit[p - 1]) for n in checks):
+            return None, None
+        fixes, have = {str(f) for f in w.get("fixes") or []}, set((self.goal or {}).get("charter_items") or crit)
+        found = [x for x in (self.audits[-1].get("extra_issues") or [] if self.audits else [])
+                 if x.get("id") in fixes and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")
+                 and str(x.get("criterion") or "").strip() and str(x["criterion"]).strip() not in have]
+        if len(found) > 1:
+            return None, (f"real_run checks no item of its own, and fixes names {len(found)} findings with no done-when item "
+                          f"({', '.join(x['id'] for x in found)}): name the one this real run decides")
+        return (found[0] if found else None), None
+
+    def _item_from_finding(self, f, wf):
+        """P54 (D470): the finding's criterion becomes a done-when item that only wf's real run decides; saved and said in one
+        line. Its number."""
+        g, t = self.goal, str(f["criterion"]).strip()
+        g["done_when"] = list(g.get("done_when") or []) + [t]
+        n = self._no(t)
+        if "item_checks" in g:      # a charter without item_checks has none to add to
+            g["item_checks"][t] = {"type": "real-run", "target": None}
+        self.finding_items.add(t)
+        self.save("goal.json", g)
+        own = [i for i in wf["real_run"]["checks"] if i != n]
+        self._event("validator", "item_added", f"item {n} from {f['id']}: {t}", workflow=wf["id"])
+        self.post("system", f"Done-when item {n} was added from Audit's finding {f['id']}: {t.rstrip('.')}. The real run of {wf['name']} "
+                  "decides it, and nothing else." + (f" Item(s) {', '.join(map(str, own))} keep their own check, so this real run does "
+                                                     "not decide them." if own else ""))
+        return n
 
     def _repeat_stop(self, resume=None):
         """P22 (D246): the validator rejected a workflow for the same reason as at its last call, so another cycle would
@@ -2077,7 +2114,8 @@ def mock_item_check(out):
 '''),
     Edit("P30", "j2.py", r'''        self.real_runs_done = {}     # step 7: workflow id -> True when its real run was approved and exited 0 (its receipt)
 ''', r'''        self.real_runs_done = {}     # step 7: workflow id -> True when its real run exited 0 and matched its expect (D452)
-        self.real_run_item_ok = {}     # P30 (D433): item text -> Audit passed that item on its real run's output (P33 fills it)
+        self.finding_items = set()   # P54 (D470): the texts of the items made from an audit finding in this run (_item_from_finding)
+        self.target_warned = set()   # P54 (D470): (stage, item text) of each pass-with-warning already said in the chat
 '''),
     Edit("P30", "j2.py", r'''            "rules": ["No invented facts"], "done_when": items, "core": [True] * len(items), "item_kinds": kinds,
 ''', r'''            "rules": ["No invented facts"], "done_when": items, "core": [True] * len(items), "item_kinds": kinds,
@@ -2089,7 +2127,7 @@ def mock_item_check(out):
         kinds_fmt += ('"item_checks": [{"type": one of ' + json.dumps(self._item_check_types())
                       + ', "target": str|[str]|null, "expect": any|null}] (one per done-when item, same order: the check code '
                       'runs to show the item is built; "real-run" for an item only running it on the Requester\'s own files '
-                      'can show), ')      # P30 (D433)
+                      'can show' + self._target_rules() + '), ')      # P30 (D433), P54 (D470): what each type's target must be
 '''),
     Edit("P30", "j2.py", r'''"Don't plan costs or resources.") + (SITE_LATER.format(''',
          r'''"Don't plan costs or resources.") + BEHAVIOUR_RULE + (SITE_LATER.format('''),
@@ -2139,9 +2177,14 @@ def mock_item_check(out):
 ''', r'''                           f"needs at least {need})")
         if "item_checks" in g:      # P30 (D433): structural only, by set membership at normalise
             miss = [n for n, c in enumerate(g.get("done_when") or [], 1) if c not in g["item_checks"]]
-            if miss:
-                allowed = self._item_check_types()
-                return False, f"done-when item(s) {miss} have no runnable check (item_checks: one of {allowed})"
+            why = [f"done-when item(s) {miss} have no runnable check (item_checks: one of {self._item_check_types()})"] if miss else []
+            for n, c in enumerate(g.get("done_when") or [], 1):      # P54 (D470): and one no build could pass, as it is written
+                k = g["item_checks"].get(c)
+                if k and not target_ok(k):
+                    why.append(f"done-when item {n}'s check can't be run: {k['type']} with target {k.get('target')!r} and expect "
+                               f"{k.get('expect')!r}; {TARGET_NEEDS[k['type']]}")
+            if why:
+                return False, "; ".join(why)
         return True, "passes code checks"
 '''),
     Edit("P30", "j2.py", r'''        brief["covers_items"] = [((self.goal or {}).get("done_when") or [])[i - 1] for i in self._wf_items(w)]
@@ -2204,14 +2247,29 @@ def mock_item_check(out):
         allowed = set(self._item_check_types())
         if len(raw) != len(crit):
             return {}
-        return {c: {k: x[k] for k in ("type", "target", "expect") if k in x} for c, x in zip(crit, raw)
-                if isinstance(x, dict) and x.get("type") in allowed}
+        out = {c: {k: x[k] for k in ("type", "target", "expect") if k in x} for c, x in zip(crit, raw)
+               if isinstance(x, dict) and x.get("type") in allowed}
+        for t, c in out.items():      # P54 (D470): a target with one certain reading is recorded as it was meant
+            fix = repaired_checks(c, self.output)
+            if len(fix) == 1:
+                self._event("validator", "check_target", f"item {t}: {c['type']} target {c.get('target')!r} recorded as {fix[0]['target']!r}")
+                out[t] = fix[0]
+        return out
+
+    def _target_rules(self):
+        """P54 (D470): what target and expect mean for each check type this output offers, and its sections' id prefixes."""
+        types = self._item_check_types()
+        ids = {t["section"]: r["prefix"] for t in j2_types.template(self.output) for r in t.get("rules") or [] if r.get("rule") == "ids_sequential"}
+        return "".join(f"; {t}: {TARGET_NEEDS[t]}" for t in types if t in TARGET_NEEDS) + (
+            f"; the sections' id prefixes: {json.dumps(ids)}" if ids and "ids-unique" in types else "")
 
     def _owned_items(self, w):
         """P30 (D433): the texts of the done-when items a workflow owns: those it covers, and the items of the findings
         (F-n is item n) it fixes."""
         crit, at = (self.goal or {}).get("done_when") or [], self._item_at()
         fixed = [crit[at[int(f[2:])] - 1] for f in map(str, w.get("fixes") or []) if FINDING_ID.fullmatch(f) and int(f[2:]) in at]
+        # P54 (D470): an item made from a finding has a number an older finding's id may have had; no builder owns it
+        fixed = [t for t in fixed if t not in self.finding_items]
         return list(dict.fromkeys([crit[i - 1] for i in self._wf_items(w)] + fixed))
 
     def _built_status(self, w):
@@ -2341,10 +2399,7 @@ def mock_item_check(out):
         t, folder = chk.get("type"), self._out_dir() if self.folder else None
         try:
             if t == "real-run":      # decided by its real run's receipt (ran, exit 0, expect matched) and Audit's reading of
-                n = self._no(text)      # its output for this item (real_run_item_ok, P33; review R1-4), never by a builder
-                ok = any(self.real_runs_done.get(w["id"]) is True for w in self.workflows
-                         if n in {as_int(c) for c in (w.get("real_run") or {}).get("checks") or []}) \
-                    and self.real_run_item_ok.get(text, True)
+                ok = bool(self._real_run_receipt(text)[1])      # its output for this item (P33; review R1-4), never by a builder: the latest row (P54, D470)
                 return {"pass": ok, "evidence": "its real run exited 0 and Audit passed its output" if ok else
                         "its real run did not pass"}
             if t == "render-check":
@@ -2359,27 +2414,64 @@ def mock_item_check(out):
                 rr = sandbox_rerun(folder, self.out["test_runner"], tg[0] if isinstance(tg, list) else tg, builder_timeout())
                 return {"pass": rr["pass"], "evidence": rr["evidence"]}
             return run_check(chk, folder or os.path.join(self.dir, "site"), built, self.doc)
-        except (OSError, ValueError) as e:
+        except Exception as e:  # noqa: BLE001  P54 (D470): whatever a check's target makes the runner raise, the check did not run
             return {"pass": None, "evidence": f"the check could not run: {e}"}
 
     def _item_check_gate(self, results, built, mech):
         """P30 (D433): an item Audit passed stays passed only when code ran its check and it passed; otherwise the row is
-        BLOCKED_BY_EVIDENCE with code's evidence. Nothing for a charter without item_checks."""
+        BLOCKED_BY_EVIDENCE with code's evidence. Nothing for a charter without item_checks. Amended in P54 (D470): a check that
+        did not pass is first read as its target was meant (repaired_checks), and then the repaired check decides; one whose
+        target no build could pass (target_ok) cannot block: Audit's pass stands as PASS_WITH_WARNING."""
         checks = (self.goal or {}).get("item_checks")
         if checks is None:
             return
+        pend = set(self._real_run_items(pending=True, own=True))      # P54 (D470): an older receipt waits for the run still to come
         for i, row in enumerate(results):
             chk = checks.get(row["criterion"])
             if not row["pass"]:
                 continue
             res = self._run_item_check(row["criterion"], chk, built, mech) if chk else \
                 {"pass": False, "evidence": "this item has no runnable check"}
+            if chk and res.get("pass") is not True:      # P54 (D470)
+                try:
+                    fix, malformed = repaired_checks(chk, self.output), not target_ok(chk)
+                except Exception:  # noqa: BLE001  it stays blocked
+                    fix, malformed = [], False
+                for c in fix:
+                    self._event("validator", "item_check", f"{row['id']} item {row['item']}: target {chk.get('target')!r} read as {c['target']!r}")
+                    res = self._run_item_check(row["criterion"], c, built, mech)
+                    if res.get("pass") is not True:
+                        break
+                malformed = malformed and not fix
+            else:
+                malformed = False
+            rec, good = self._real_run_receipt(row["criterion"]) if (malformed or res.get("pass") is True) and self._own_check(row["criterion"]) else (None, None)
+            if rec and not good and row["criterion"] not in pend and self._receipt_decides(row["criterion"]):      # P54 (D470): one more condition
+                said = (rec.get("audit") or {}).get(str(self._no(row["criterion"])), {}).get("evidence") or rec.get("evidence")
+                res = {"pass": False, "evidence": f"{'code could not run its own check, and' if malformed else 'its own check passed, but'} the latest "
+                                                  f"real run that checks it ({rec.get('workflow')}) did not pass: {said}"}
+            elif malformed:
+                results[i] = self._target_warning(row, chk)
+                continue
             if res.get("pass") is True:
                 continue
             results[i] = {**row, "verdict": "BLOCKED_BY_EVIDENCE", "pass": False,
                           "note": f"Code ran this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
                                   f"(Audit's own note: {row.get('note') or 'none'})"}
             self._event("validator", "item_check", f"{row['id']} item {row['item']}: {res['evidence']}")
+
+    def _target_warning(self, row, chk):
+        """P54 (D470): the row of an item Audit passed whose check code cannot run because of how it is written: a pass with a
+        warning, said once per item and stage in the chat."""
+        t = chk.get("type")
+        expect = f", expect {chk.get('expect')!r}" if t in ("grep-count", "element-count") else ""
+        said = (f"item {row['item']} ({row['criterion'].rstrip('.')}): code could not run this check because of how it is written: "
+                f"{t}, target {chk.get('target')!r}{expect}; {TARGET_NEEDS[t]}. The pass rests on Audit's reading alone.")
+        self._event("validator", "check_target", f"{row['id']} {said}")
+        if (self.stage_kind, row["criterion"]) not in self.target_warned:
+            self.target_warned.add((self.stage_kind, row["criterion"]))
+            self.post("system", f"Passed with a warning: done-when {said}", warning=True)
+        return {**row, "verdict": "PASS_WITH_WARNING", "note": f"Done-when {said} (Audit's own note: {row.get('note') or 'none'})"}
 
     def _atom_outputs(self, w, meta, attempt):
         """Every atom's human_output (the builder's words, checked by atom_human_problem, asked once more if bad, else
@@ -2498,11 +2590,17 @@ def mock_item_check(out):
         return [crit[at[n] - 1] for w in self.workflows if w.get("real_run")
                 and not (pending and w["id"] in self.real_runs_done)
                 for n in w["real_run"].get("checks") or [] if n in at and at[n] <= len(crit)]
-''', r'''        at, crit = self._item_at(), (self.goal or {}).get("done_when") or []
-        ran = {n for w in self.workflows if w.get("real_run") and w["id"] in self.real_runs_done
-               for n in w["real_run"].get("checks") or []} if pending else set()      # P31 (D434): any receipt decides it (a replacement)
-        return [crit[at[n] - 1] for w in self.workflows if w.get("real_run")
-                for n in w["real_run"].get("checks") or [] if n not in ran and n in at and at[n] <= len(crit)]
+''', r'''        # P54 (D470), from P31 (D434): pending, a real run is still to come for the item: a workflow that checks it can still run
+        # and has no receipt (an older receipt does not end it, or the replacement's run would never start), or the item has none
+        # at all. An item with a check of its own is left out unless own: it stays workable, open and blocked like any item, so
+        # the real run starts only once that check passes.
+        at, crit = self._item_at(), (self.goal or {}).get("done_when") or []
+        rows = self._real_rows() if pending else []
+        ran, got = {x.get("workflow") for x in rows}, {as_int(c) for x in rows for c in x.get("checks") or []}
+        to_come = lambda w, n: n not in got or (w["id"] not in ran and w.get("status") in ("registered", "held", "running", "done"))
+        out = [crit[at[n] - 1] for w in self.workflows if w.get("real_run")
+               for n in w["real_run"].get("checks") or [] if n in at and at[n] <= len(crit) and (not pending or to_come(w, n))]
+        return [x for x in out if own or not self._own_check(x)]
 '''),
     # beta fix (D434): a real-run folder written ~/x is the folder it names: absolute, named in the brief as ~/x or written out
     Edit("P31", "j2.py", r'''def _repo_root():
@@ -2569,6 +2667,9 @@ def _repo_root():
                       f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
                       "Judge each item only from this output, what the run did to the folder and the result file, against the "
                       "brief: PASS only when they show the item done; say what shows it.\n"
+                      + (f"Item(s) {', '.join(str(self._no(t)) for t in items if self._own_check(t))} also have a check of their own, and code "
+                         "runs that check separately: for them, judge only whether the output shows the run did what it is for "
+                         f"({rr.get('why')}).\n" if any(map(self._own_check, items)) else "") +      # P54 (D470)
                       "Then write the summary: 3 to 5 short plain lines for the Requester on what the result says (what is in "
                       "it, the numbers that matter, what needs attention), from the result file and the output only. If the "
                       'result is partial, cut short or not what the brief asked for, the summary says "partial" or "failed" in '
@@ -3045,6 +3146,8 @@ def _tree(root):
                     continue
                 if real_hosts(w["real_run"]):
                     wf["real_run"]["hosts"] = real_hosts(w["real_run"])      # P46 (D452): stored only when listed
+                if finding:      # P54 (D470): every other test passed, so the finding becomes its item now
+                    wf["real_run"]["checks"] = [self._item_from_finding(finding, wf)]
 '''),
     Edit("P46", "j2.py", r'''            json.dump({"network": {"allowedDomains": [], "deniedDomains": []},
 ''', r'''            json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts
@@ -3275,13 +3378,7 @@ def sandbox_rerun(folder, runner, target, timeout):
 ''', r'''    def _real_run_row(self, wid):
         """P46 (D452): the last real_run row for wid in this run folder's receipts.jsonl (a follow-up copies the file, so a
         parent's row counts), or None."""
-        try:
-            with open(os.path.join(self.dir, "receipts.jsonl"), encoding="utf-8") as f:
-                rows = [x for x in (json.loads(line) for line in f if '"real_run"' in line)
-                        if x.get("type") == "real_run" and x.get("workflow") == wid]
-        except OSError:
-            return None
-        return rows[-1] if rows else None
+        return next((x for x in reversed(self._real_rows()) if x.get("workflow") == wid), None)      # P54 (D470)
 
     def _ran_real_run(self, wid):
         """P46 (D452): wid's real run has a row, so it never runs again (each workflow id at most once)."""
@@ -3289,29 +3386,24 @@ def sandbox_rerun(folder, runner, target, timeout):
 
     def _real_run_open(self):
         """P46 (D452, FR-40): one line per planned real run still required that has not passed: a done-when item on the
-        checklist is in its checks, and no real run that checks that item passed it (ran, exit 0, matched its expect,
-        Audit passed the item; from this run's own record, else from the row a follow-up copied). "<id>'s real run has not
-        run" or "<id>'s real run did not pass: <why>". [] when every required real run passed."""
+        checklist is in its checks, and the latest real run that checks that item (P54, D470: across workflows, from the rows
+        of receipts.jsonl, a follow-up's copied ones too) did not pass it. "<id>'s real run has not run" or "<id>'s real run
+        did not pass: <why>" (the one whose row is that latest). [] when every required real run passed."""
         texts = {self._no(t): t for t in (self.goal or {}).get("done_when") or []}
         planned = [(w, [texts[n] for n in dict.fromkeys(as_int(c) for c in w["real_run"].get("checks") or []) if n in texts])
                    for w in self.workflows if w.get("real_run")]
-        rows = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}
-
-        def passed(w, t):
-            row = rows[w["id"]] or {}
-            ran = self.real_runs_done[w["id"]] if w["id"] in self.real_runs_done else row.get("ran") and row.get("exit") == 0
-            item = self.real_run_item_ok[t] if t in self.real_run_item_ok else \
-                (row.get("audit") or {}).get(str(self._no(t)), {}).get("verdict", "PASS") == "PASS"
-            return bool(ran) and item
+        rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
         out = []
         for w, mine in planned:
-            if not mine or all(any(passed(x, t) for x, xs in planned if t in xs) for t in mine):
+            bad = [got[t][0] for t in mine if self._receipt_decides(t) and not got[t][1]]
+            if not bad:
                 continue
-            if rows[w["id"]] is None and w["id"] not in self.real_runs_done:
+            row = rows[w["id"]]
+            if row is None:
                 out.append(f"{w['id']}'s real run has not run")
-            else:
+            elif any(x and x.get("workflow") == w["id"] for x in bad):
                 out.append(f"{w['id']}'s real run did not pass: "
-                           + (self.real_run_why.get(w["id"]) or (rows[w["id"]] or {}).get("evidence") or "no receipt"))
+                           + (self.real_run_why.get(w["id"]) or row.get("not_judged") or row.get("evidence") or "no receipt"))
         return out
 
     def _real_run_next(self, r):
@@ -3378,19 +3470,19 @@ def sandbox_rerun(folder, runner, target, timeout):
         if not (ran_ok and all(v[0] for v in judged.values())):      # FR-40: why, for the run's outcome (_real_run_open)
             self.real_run_why[wid] = ("not what it said it would do: " + mm if mm else res["evidence"] if not ran_ok
                                       else next(v[1] for v in judged.values() if not v[0]))
-        self.real_run_item_ok.update({t: v[0] for t, v in judged.items()})      # P33 (D436): the verdict per item (P30 reads it)
         passed = ran_ok and all(v[0] for v in judged.values())      # P33 (D436): an item it did not judge needs every one passed
-        items = set(self._real_run_items()) - set(self._real_run_items(pending=True))
-        if self.audits and items:      # the items this run checks: decided by its receipt, never by a builder or Audit
+        if self.audits and mine:      # the items this run checks (P54, D470: these rows only): decided by its receipt, never by a builder or Audit
             last = self.audits[-1]
             for x in last["results"]:
-                if x["criterion"] in items:
+                if x["criterion"] in mine:
                     j = judged.get(x["criterion"])      # the mismatch, or Audit's verdict on the output, decides each item it judged
                     p = j[0] if j else passed
+                    if self._own_check(x["criterion"]) and (p or not self._receipt_decides(x["criterion"])):
+                        continue      # P54 (D470): its own check decided the row; a receipt that passed never changes it
                     x.update({"pass": p, "verdict": "PASS" if p else "NEEDS_REVISION" if j else "FAIL",
                               "note": f"real run receipt ({wid}): {res['evidence']}"
                                       + (f"; {j[1]}" if j and mm else f"; Audit read its output: {j[1]}" if j else "")})
-            last["after_real_run"] = [t for t in last.get("after_real_run") or [] if t not in items]
+            last["after_real_run"] = [t for t in last.get("after_real_run") or [] if t not in mine]
             self._save_audits()
 
     def _run_output(self, wid, rr, res, capture, before, after, started):
@@ -3486,8 +3578,13 @@ def sandbox_rerun(folder, runner, target, timeout):
                 "run's receipt. Code runs it after the build, once, only on the Requester's exact approval; no workflow "
                 "and no agent runs it or writes its receipt. Until the receipt exists these items are pending: a missing "
                 "run is not a failure, needs no workflow (none to record a receipt), and is no question for the "
-                "Requester. Declare done when everything else is workable; code then asks for the run. Receipts "''', r'''        return ("PLANNED REAL RUN: done-when items " + ", ".join(map(str, nums)) + " are decided only by the real "
-                "run's receipt. Code runs it once, when everything else is workable; no workflow and no agent runs it or "
+                "Requester. Declare done when everything else is workable; code then asks for the run. Receipts "''', r'''        texts = {self._no(t): t for t in (self.goal or {}).get("done_when") or []}
+        own = [n for n in nums if n in texts and self._own_check(texts[n])]      # P54 (D470)
+        only = [n for n in nums if n not in own]
+        return ("PLANNED REAL RUN: done-when items " + (", ".join(map(str, only)) + " are decided only by the real "
+                "run's receipt. " if only else "") + (("Done-when items " if only else "") + ", ".join(map(str, own)) + " have a check of their own: "
+                "code's run of that check and the latest real run's receipt must both pass. " if own else "") +
+                "Code runs it once, when everything else is workable; no workflow and no agent runs it or "
                 "writes its receipt. Until the receipt exists these items are pending: a missing run is not a failure, "
                 "needs no workflow (none to record a receipt), and is no question for the Requester. Declare done when "
                 "everything else is workable; code then runs it. Receipts "      # P46 (D452)'''),
@@ -3511,7 +3608,8 @@ def sandbox_rerun(folder, runner, target, timeout):
     # (`unparsed`, each clipped to 20000 characters) with one system line; the plan and the stop are J2's
     Edit("P46", "j2.py", r'''                                     mocks=j2_realization.deliverable_mocks(goal, offline))
         self.save("deliverables.json", r)      # its calls stay there: self.calls numbers calls.jsonl (documents.json ranges)
-''', r'''                                     mocks=j2_realization.deliverable_mocks(goal, offline), trail=True)      # P46 (D452)
+''', r'''                                     mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only
+                                         j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends)), trail=True)      # P46 (D452)
         bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}
                for t in r.pop("trail") if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not
         if bad:
@@ -3594,7 +3692,8 @@ def sandbox_rerun(folder, runner, target, timeout):
 '''),
     Edit("P51", "j2.py", r'''        r = self.call("identity", '{' + REPLY_FMT + ', "clause": str, ' + DECISION_FMT + ', "confirmed": '
 ''', r'''        coded = self._usd_answer(q, choices, answer) if limit and h.get("usd") else None      # P51 (D467): code reads it, no model call
-        r = coded or self.call("identity", '{' + REPLY_FMT + ', "clause": str, ' + DECISION_FMT + ', "confirmed": '
+        drop_fmt, drop_task = self._stage_fmt(h)      # P54 (D470)
+        r = coded or self.call("identity", '{' + REPLY_FMT + ', ' + drop_fmt + '"clause": str, ' + DECISION_FMT + ', "confirmed": '
 '''),
     Edit("P51", "j2.py", r'''        r = self.call("identity", '{"say": str (to the Requester: what has been done so far; don\'t list what is '
 ''', r'''        r = {} if usd else self.call("identity", '{"say": str (to the Requester: what has been done so far; don\'t list what is '
@@ -3651,6 +3750,362 @@ SCRIPT_NET_RULE += (" It reaches the internet through the proxy settings in its 
 
 def _tree_diff(before, after):
 '''),
+    # ---- P54 (D470): run blockers: a check's target, a removed stage, a send the planner lists, a real run over finished work.
+    # Lines inside an earlier patch's text are changed in that Edit, each marked "P54 (D470)" (no edit splits an earlier one).
+    Edit("P54", "j2.py", r'''def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=False, rules=None):
+''',
+         r'''# P54 (D470): what the target of an item's check must be, in one plain sentence per type: the intake prompt, the charter's refusal
+# and the gate's warning all say these words. A type that is not here reads no target (real-run, render-check).
+TARGET_NEEDS = {
+    "ids-unique": 'target is an id prefix of 1 to 3 capital letters, such as "R" for R1, R2, ..., never a section\'s name',
+    "heading-present": "target is the heading's own text",
+    "section-not-empty": "target is the heading's own text; expect is the minimum number of words (null: 1)",
+    "facts-present": "target is the fact, or a list of facts, each copied exactly as the result must show it",
+    "file-exists": "target is one file's path inside the output folder, such as \"index.html\"",
+    "test-passed": "target is one test file's path inside the output folder",
+    "grep-count": "target is the text to look for, such as a section id; expect is the exact count, a number of 0 or more",
+    "element-count": "target is one id or class; expect is the exact count, a number of 0 or more",
+    "named-test": "target is one of " + ", ".join(NAMED_TESTS),
+    "tap-targets": "target is one id or class; expect is the minimum size in px",
+    "behavior-steps": f"target is a list of 1 to {j2_check.MAX_STEPS} steps, each starting with one of {', '.join(j2_check.STEP_ARGS)}"}
+
+
+def target_ok(c):
+    """P54 (D470): False when no build could ever pass this check, because of how its target (or a counting type's expect) is
+    written. Reads the check alone: never the built text, the item or the brief. A target that could pass but does not is
+    True: it still blocks. real-run and render-check read no target: True."""
+    t, x = c.get("type"), c.get("target")
+    if t == "ids-unique":
+        return isinstance(x, str) and bool(re.fullmatch(r"[A-Z]{1,3}", x))
+    if t in HEADING_CHECKS:
+        many = x if isinstance(x, list) else [x]
+        return bool(many) and all(heading_target(h) for h in many)
+    if t == "facts-present":
+        many = x if isinstance(x, list) else [x]
+        return bool(many) and all(bool(f.strip()) if isinstance(f, str) else type(f) in (int, float) for f in many)
+    if t in ("file-exists", "test-passed"):
+        if t == "test-passed" and isinstance(x, list):
+            x = x[0] if x else None      # sandbox_rerun's own reading
+        return isinstance(x, str) and bool(x.strip()) and not os.path.isabs(x) and \
+            os.path.normpath(x).replace(os.sep, "/").split("/")[0] != ".."
+    if t in ("grep-count", "element-count"):
+        try:
+            return isinstance(x, str) and bool(x.lstrip("#.")) and as_int(c.get("expect"), -1) >= 0      # run_check's own reader
+        except OverflowError:      # an infinite number
+            return False
+    if t == "named-test":
+        return x in NAMED_TESTS
+    if t == "tap-targets":
+        return isinstance(x, str) and bool(x.strip())
+    if t == "behavior-steps":
+        try:
+            return isinstance(x, list) and 0 < len(x) <= j2_check.MAX_STEPS and all(j2_check.parse_step(s) for s in x)
+        except ValueError:
+            return False
+    return True
+
+
+# P54 (D470): the types whose target is one string, so a list of exactly one string is read as that string
+ONE_TARGET = ("ids-unique", "heading-present", "section-not-empty", "file-exists", "grep-count", "element-count", "named-test", "tap-targets")
+
+
+def repaired_checks(c, kind):
+    """P54 (D470): the checks that replace this one when only the way its target is written is wrong ([] = nothing to repair):
+    a list of one string is that string; an ids-unique target that names a section is the id prefix the type's own template
+    declares for it; a heading read loosely (loose_heading) is the section it then names exactly; a list of headings is one
+    check each. Only declared data decides (the template's section names and prefixes), never a document, and never a fact."""
+    t, x = c.get("type"), c.get("target")
+    if t in ONE_TARGET and isinstance(x, list) and len(x) == 1 and isinstance(x[0], str):
+        x = x[0]
+    secs = {squash(s["section"]): s for s in j2_types.template(kind)}
+    if t in HEADING_CHECKS:
+        many = x if isinstance(x, list) else [x]
+        fixed = [loose_heading(h) if squash(loose_heading(h)) in secs else h for h in many]
+        new = fixed if isinstance(x, list) else fixed[:1]
+    elif t == "ids-unique" and isinstance(x, str) and not target_ok({**c, "target": x}):
+        hit = secs.get(squash(x)) or secs.get(squash(loose_heading(x))) or {}
+        ids = [r["prefix"] for r in hit.get("rules") or [] if r.get("rule") == "ids_sequential"]
+        new = ids if len(ids) == 1 else [x]
+    else:
+        new = [x]
+    out = [{**c, "target": h} for h in new]
+    return out if new != [c.get("target")] and all(map(target_ok, out)) else []
+
+
+def check_problems(a, source, types=CHECK_TYPES, upstream="", ranges=False, tag=False, rules=None):
+'''),
+    Edit("P54", "j2.py", r'''def corrected_check(c, doc):
+''',
+         r'''def loose_heading(t):
+    """A heading target read loosely: no leading #, emphasis, trailing colon or period, or trailing word section or heading."""
+    return re.sub(r"\s*\b(?:section|heading)\s*$", "", re.sub(r"[*_`]+|[:.]+$", "", heading_target(t)), flags=re.I).strip()
+
+
+def corrected_check(c, doc):
+'''),
+    Edit("P54", "j2.py", r'''        loose = re.sub(r"\s*\b(?:section|heading)\s*$", "", re.sub(r"[*_`]+|[:.]+$", "", heading_target(target)),
+                       flags=re.I).strip()
+''',
+         r'''        loose = loose_heading(target)
+'''),
+    Edit("P54", "j2.py", r'''    def _stages_finished(self):
+        """The last stage left in the chain is done''',
+         r'''    # ---- P54 (D470): a later stage the Requester asks to leave out is taken out of the plan here, and nowhere else
+    def _removable(self, h):
+        """The stages an Identity reply to h may leave out: the later ones, when the Requester typed an answer or a change
+        request. A click, an option's own text, Decide for me and a dollar answer leave none out."""
+        said = str(h.get("answer") or h.get("change") or "").strip()
+        offered = [str(o).strip() for q in h.get("asked") or [] for o in (q.get("options") or [] if isinstance(q, dict) else [])]
+        last = next((m for m in reversed(self.chat) if m["who"] == "user"), {})
+        if not said or h.get("usd") or ONLY_PICK.fullmatch(said) or said in offered or last.get("auto"):
+            return []
+        return self.stages[self.stage_i + 1:]
+
+    def _stage_fmt(self, h):
+        """The reply field and the task line for leaving stages out ("" and "" when none can be: the prompt stays as it was)."""
+        later = self._removable(h)
+        if not later:
+            return "", ""
+        return ('"drop_stages": [str] (keys of STAGES STILL TO MAKE that the Requester asked to remove from this run; [] '
+                'otherwise), ',
+                f"\nSTAGES STILL TO MAKE (key: what it is): {json.dumps({k: self._sw(k) for k in later}, ensure_ascii=False)}. "
+                "drop_stages lists only a stage the Requester's words ask to remove from this run. Code removes it and tells "
+                "the Requester what was left out and what was not; never say yourself that a stage was removed.")
+
+    def _stage_needs(self, k):
+        """The documents stage k is made from: what its type declares (depends_on), and what the run's own plan says (a
+        workflow that serves k takes input from one that serves the document). A send needs no particular one. When it
+        can't be worked out, every document."""
+        if k in j2_send.DEEDS:
+            return set()
+        try:
+            needs = set(next((t.get("depends_on") or [] for t in j2_types.entries() if t.get("name") == k), []))
+            if os.path.exists(os.path.join(self.dir, "deliverables.json")):
+                with open(os.path.join(self.dir, "deliverables.json"), encoding="utf-8") as f:
+                    wfs = (json.load(f).get("plan") or {}).get("workflows") or []
+                by = {w["name"]: w.get("serves") for w in wfs}
+                needs |= {by.get(x) for w in wfs if w.get("serves") == k for x in w.get("inputs_from") or []}
+            return (needs - {k}) & set(self.docset)
+        except Exception:  # noqa: BLE001  fail closed: no document is left out
+            return set(self.docset)
+
+    def _drop_stages(self, keys):
+        """Takes these later stages out of the plan and says so; a document a later stage that stays is made from is not left
+        out, and the line says which stage needs it. Settled as one set. Returns the keys left out."""
+        later = self.stages[self.stage_i + 1:]
+        if bad := [k for k in keys if k not in later]:
+            self._event("system", "drop_stages", f"not a stage still to be made: {bad}")
+        gone, kept, needs = [k for k in dict.fromkeys(keys) if k in later], {}, {k: self._stage_needs(k) for k in later}
+        while hit := next(((k, b) for k in gone for b in later if b not in gone and k in needs[b]), None):
+            gone.remove(hit[0])
+            kept[hit[0]] = hit[1]
+        if gone:
+            self.stages = [k for k in self.stages if k not in gone]
+            self.docset = [k for k in self.docset if k not in gone]
+            self._event("system", "drop_stages", f"left out: {gone}")
+            self.post("system", f"Left out on the Requester's decision: {and_list(self._sw(k) for k in gone)}.")
+        for k, b in kept.items():
+            self._event("system", "drop_stages", f"{k} not left out: {b} needs it")
+            self.post("system", f"{self._sw(k)[0].upper() + self._sw(k)[1:]} is not left out: {self._sw(b)} is still to be made and is written from it.",
+                      warning=True)
+        return gone
+
+    def _hear_stages(self, r, h):
+        """Applies a reply's drop_stages, before anything else the reply decides. Code's words replace Identity's about it.
+        True when the reply asked to leave a stage out (done or refused)."""
+        if not self._removable(h):
+            return False
+        asked = r.get("drop_stages")
+        asked = asked if isinstance(asked, list) and all(isinstance(k, str) for k in asked) else []
+        gone = self._drop_stages(asked)
+        left = [self._sw(k) for k in self.stages[self.stage_i + 1:]]
+        todo = f"Still to be made: {and_list(left)}." if left else "Nothing else is left to make after this."
+        if not asked:
+            if not h.get("attempt") and not h.get("facts_reasked"):      # said once for one answer
+                self.post("system", todo)
+            return False
+        if gone and h.get("answer") and self.decisions:
+            self.decisions[-1]["left_out"] = gone
+        out = f"Got it. We'll leave out {and_list(self._sw(k) for k in gone)}." if gone else "Nothing was left out."
+        self.post("identity", f"{out} {todo}", to_user=True, next="user")
+        r.update(to_requester="", say="", to_agents=f"{'The Requester left out ' + and_list(self._sw(k) for k in gone) + '. ' if gone else ''}{todo}")
+        return True
+
+    def _stage_opts(self, q, h):
+        """The question and handoff of a limit question asked again after a stage was left out: without the option that stops
+        the whole run and without stage words, the choices and amounts still matching the options (FR-32 as cut)."""
+        keep = [i for i, c in enumerate(h.get("choices") or []) if c != "stop"]
+        pick = lambda xs: [xs[i] for i in keep if i < len(xs)]
+        q = {**q, "question": "What should the team do now?", "options": [o.split(THEN_ON)[0] for o in pick(q.get("options") or [])],
+             **({"budget": pick(q["budget"])} if q.get("budget") else {})}
+        return q, {**h, "choices": pick(h.get("choices") or [])}
+
+    def _stages_finished(self):
+        """The last stage left in the chain is done'''),
+    Edit("P54", "j2.py", r'''ONLY_PICK = re.compile(r"\s*(option\s*)?[1-9]\s*[.:)]?\s*", re.I)
+''',
+         r'''ONLY_PICK = re.compile(r"\s*(option\s*)?[1-9]\s*[.:)]?\s*", re.I)
+THEN_ON = ". Then the team goes on with "      # P54 (D470): how the limit question's "finish as it is" names the stages after it
+'''),
+    Edit("P54", "j2.py", r'''                        if gaps else "") + (f". Then the team goes on with {and_list(self._sw(k) for k in later)}"
+                                            if later else ""))''',
+         r'''                        if gaps else "") + (THEN_ON + and_list(self._sw(k) for k in later) if later else ""))'''),
+    Edit("P54", "j2.py", r'''        self.decisions[-1].update(decision=decision, **({"budget_added": add} if add else {}),
+                                  **({"left_out": named} if decision == "drop" else {}))
+        if decision == "ship":
+            left =''',
+         r'''        gone = self._drop_stages(named) if decision == "drop" else []      # P54 (D470)
+        if decision == "drop" and not gone:      # every one of them is still needed: the reason is said, the question asked again
+            return self._reask(q, h, [k for k in h if k not in ("answer", "asked", "why")])
+        self.decisions[-1].update(decision=decision, **({"budget_added": add} if add else {}))
+        if decision == "ship":
+            left ='''),
+    Edit("P54", "j2.py", r'''        if decision == "drop":
+            gone = [k for k in dict.fromkeys(named) if k in self.stages[i + (1 if h.get("started") else 0):]]
+            self.stages = [k for k in self.stages if k not in gone]
+            self.docset = [k for k in self.docset if k not in gone]
+''',
+         r'''        if decision == "drop":      # P54 (D470): what _drop_stages left out
+'''),
+    Edit("P54", "j2.py", r'''            self.post("system", f"Left out on the Requester's decision: {and_list(self._sw(k) for k in gone)}.")
+            self.decisions[-1]["left_out"] = gone
+''',
+         r'''            self.decisions[-1]["left_out"] = gone      # said by _drop_stages (P54, D470)
+'''),
+    Edit("P54", "j2.py", r'''            tag = f"{kind}-" if len(self.stages) > 1 else ""
+''',
+         r'''            tag = f"{kind}-" if self.site_tag else ""      # P54 (D470): one prefix for the run, whatever number of stages is left
+'''),
+    Edit("P54", "j2.py", r'''        stages = [k for k in t["stages"] if k in j2_types.names()]
+        extra = [''',
+         r'''        out = {k for d in self.decisions for k in d.get("left_out") or []}      # P54 (D470): what the Requester left out stays out
+        stages = [k for k in t["stages"] if k in j2_types.names() and k not in out]
+        extra = ['''),
+    Edit("P54", "j2.py", '        r = self.call("identity", \'{"say": str (when you ask: to the Requester), \' + REPLY_FMT + \' (when enough is \'',
+         '        drop_fmt, drop_task = self._stage_fmt(h)      # P54 (D470)\n        r = self.call("identity", \'{"say": str (when you ask: to the Requester), \' + REPLY_FMT + \' (when enough is \''),
+    Edit("P54", "j2.py", r''''progress updates by email), ' + kinds_fmt + '"goal": ''',
+         r''''progress updates by email), ' + drop_fmt + kinds_fmt + '"goal": '''),
+    Edit("P54", "j2.py", r'''                      + ("\nRecord the charter now (enough=true) from what you have." if last else ""), mock,
+''',
+         r'''                      + ("\nRecord the charter now (enough=true) from what you have." if last else "") + drop_task, mock,
+'''),
+    Edit("P54", "j2.py", r'''        qs = clean_questions(r.get("questions"))
+        if not r.get("enough") and not last and qs:
+            return self._ask_user(r.get("say", "")''',
+         r'''        self._hear_stages(r, h)      # P54 (D470): before its questions, its charter or a refusal
+        qs = clean_questions(r.get("questions"))
+        if not r.get("enough") and not last and qs:
+            return self._ask_user(r.get("say", "")'''),
+    Edit("P54", "j2.py", r'''                         "leaving out can come together. Code applies it. The Requester's decision is final: you may "
+                         "say what won't fit in the budget, never refuse it." if limit else ""), mock)
+''',
+         r'''                         "leaving out can come together. Code applies it. The Requester's decision is final: you may "
+                         "say what won't fit in the budget, never refuse it." if limit else "") + drop_task, mock)
+        heard = not coded and self._hear_stages(r, h)      # P54 (D470): before the decision is acted on
+'''),
+    Edit("P54", "j2.py", r'''            if decision == "drop" and not drops:
+                # the option itself''',
+         r'''            if heard and decision == "drop" and not drops:
+                decision = None      # P54 (D470): leaving a stage out is never by itself "leave out the failing items"
+            if decision == "drop" and not drops:
+                # the option itself'''),
+    Edit("P54", "j2.py", r'''                return self._reask(q, h, ("kind", "limit", "choices", "failing_items", "resume", "drop_texts",
+''',
+         r'''                return self._reask(*(self._stage_opts(q, h) if heard else (q, h)), ("kind", "limit", "choices", "failing_items", "resume", "drop_texts",
+'''),
+    Edit("P54", "j2.py", r'''    mock_deliverables = None      #''',
+         r'''    mock_sends = None             # offline: the planner's sends, set per test (default: the mock's reading of the brief, P54)
+    mock_deliverables = None      #'''),
+    Edit("P54", "j2.py", r'''            self.outcome = "Stopped: the plan chose nothing J2 can build."
+            return None
+''',
+         r'''            self.outcome = "Stopped: the plan chose nothing J2 can build."
+            return None
+        sends = r["plan"].get("sends")      # P54 (D470): the planner read the brief and lists the sends; code reads no word of it
+        sends = sends if isinstance(sends, list) else []
+        can = ("send_email", "send_slack_message")
+        if other := [s for s in sends if s not in can]:
+            self._event("adaptation", "sends", f"not a send this run can make: {other}")
+        self.plan_sends = [k for k in can if k in sends]
+'''),
+    Edit("P54", "j2.py", r'''        said = [self.request] + [x["answer"] for x in self.intake]
+        with llm.tagged(function="adaptation", step=2, cycle=self.cycle''',
+         r'''        said = [self.request] + [x["answer"] for x in self.intake]
+        self.plan_sends = []      # P54 (D470): set by _deliverables from the plan; a run template used in part has none
+        with llm.tagged(function="adaptation", step=2, cycle=self.cycle'''),
+    Edit("P54", "j2.py", r'''        deeds = j2_send.detect_deeds(*said)
+        for k in deeds:''',
+         r'''        deeds = self.plan_sends
+        for k in deeds:'''),
+    Edit("P54", "j2.py", r'''    def _real_run_items(self, pending=False):
+''',
+         r'''    def _real_rows(self):
+        """P54 (D470): every real_run row of this stage's workflows in this run folder's receipts.jsonl, in order (a follow-up
+        copies the file, so a parent's rows count): the one record of what a real run did. An earlier stage's rows are not
+        read: its item numbers are another charter's."""
+        mine = {w["id"] for w in self.workflows}
+        try:
+            with open(os.path.join(self.dir, "receipts.jsonl"), encoding="utf-8") as f:
+                return [x for x in (json.loads(line) for line in f if '"real_run"' in line)
+                        if x.get("type") == "real_run" and x.get("workflow") in mine]
+        except OSError:
+            return []
+
+    def _real_run_receipt(self, t):
+        """P54 (D470): (row, passed) of the latest real run that checks item t, across workflows; (None, None) when there is
+        none. passed: it ran, exited 0 and Audit passed this item (a mismatch, no finding and a run not judged are no PASS in
+        the row); a row without Audit's verdicts is from before P33."""
+        n = self._no(t)
+        row = next((x for x in reversed(self._real_rows()) if n in {as_int(c) for c in x.get("checks") or []}), None)
+        if row is None:
+            return None, None
+        ok = row.get("ran") is True and row.get("exit") == 0
+        return row, ok and ("audit" not in row or (row["audit"].get(str(n)) or {}).get("verdict") == "PASS")
+
+    def _own_check(self, t):
+        """P54 (D470): item t has a recorded check of its own (a test, a file, facts), so a real run's receipt is one more condition, never a substitute."""
+        return (((self.goal or {}).get("item_checks") or {}).get(t) or {}).get("type") not in (None, "real-run")
+
+    def _receipt_decides(self, t):
+        """P54 (D470, Q-4): a receipt that did not pass fails the item, also one whose own check passes. The other answer is `return not self._own_check(t)`."""
+        return True
+
+    def _real_run_items(self, pending=False, own=False):
+'''),
+    Edit("P54", "j2.py", r'''        try:
+            with open(os.path.join(self.dir, "receipts.jsonl"), encoding="utf-8") as f:
+                recs = [json.loads(x) for x in f if '"real_run"' in x]
+        except OSError:
+            recs = []
+        rec = next((x for x in reversed(recs) if x.get("type") == "real_run"
+                    and n in {as_int(c) for c in x.get("checks") or []}), None)
+''',
+         r'''        rec = next((x for x in reversed(self._real_rows()) if n in {as_int(c) for c in x.get("checks") or []}), None)      # P54 (D470)
+'''),
+    Edit("P54", "j2.py", r'''                for t in dict.fromkeys(self._real_run_items(pending=True))]
+''',
+         r'''                for t in dict.fromkeys(self._real_run_items(pending=True, own=True))]      # P54 (D470): whatever check it has
+'''),
+    Edit("P54", "j2.py", r'''                checks = w["real_run"].get("checks") or []
+                at = self._item_at()
+''',
+         r'''                checks = w["real_run"].get("checks") or []
+                at = self._item_at()
+                finding, two = self._real_run_finding(w, checks, planned)      # P54 (D470): an open finding with no item becomes the item
+'''),
+    Edit("P54", "j2.py", r'''                       else ["real_run checks is empty: a real run decides the done-when item(s) only running it on the "
+''',
+         r'''                       else [two] if two else [] if finding      # P54 (D470)
+                       else ["real_run checks is empty: a real run decides the done-when item(s) only running it on the "
+'''),
+    Edit("P54", "j2.py", r'''        for row in results:
+            if row["pass"] and row["item"] not in paid:
+                kind = item_kind''',
+         r'''        for row in results:
+            if (((self.goal or {}).get("item_checks") or {}).get(row["criterion"]) or {}).get("type") == "real-run":
+                continue      # P54 (D470): no workflow covers an item only a real run decides
+            if row["pass"] and row["item"] not in paid:
+                kind = item_kind'''),
 )
 
 OTHER_EDITS = (
@@ -3875,6 +4330,31 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
     # ---- P27 (main c9d4e662): a type's file pattern lists files only; Windows refuses to open (hash) a folder it matches
     Edit("P27", "j2_artifacts.py", 'sorted(glob.glob(os.path.join(d, t["file"])), key=_num)] \\\n',
          'sorted(glob.glob(os.path.join(d, t["file"])), key=_num) if os.path.isfile(p)] \\\n'),
+    Edit("P54", "j2_realization.py", r'''                    'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
+                    'type after every type it needs)\n}')
+''',
+         r'''                    'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
+                    'type after every type it needs),\n "sends": ["send_email"|"send_slack_message"] ([] when none)\n}')      # sends: P54 (D470)
+'''),
+    Edit("P54", "j2_realization.py", r'''            "true when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
+            "form and keeps it for later runs.\nFORMS (how a type is built):\n"
+''',
+         r'''            "true when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
+            "form and keeps it for later runs.\nsends: list a send only when the Requester asks that a finished document of this "
+            "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence "
+            "that forbids sending is not one.\nFORMS (how a type is built):\n"
+'''),
+    Edit("P54", "j2_realization.py", r'''def deliverable_mocks(goal, names):
+''',
+         r'''def deliverable_mocks(goal, names, sends=list):      # P54 (D470): sends is called only when the offline plan is asked for
+'''),
+    Edit("P54", "j2_realization.py", r'''        p["deliverables"] = [d if isinstance(d, dict) else {"type": d, "why": ""} for d in ent]
+        return json.dumps(p)
+''',
+         r'''        p["deliverables"] = [d if isinstance(d, dict) else {"type": d, "why": ""} for d in ent]
+        p["sends"] = sends()
+        return json.dumps(p)
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS
@@ -3920,6 +4400,7 @@ PATCH_NOTES = {
     "P49": "(D464; prompt-changing per D249 in one place, which no golden scenario reaches: P33's Audit call after a real run is also shown the main result's copied, redacted text, all of it or its first 16,384 bytes, and its reply gains `summary`, 3 to 5 plain lines that are stored in the record with `by: audit`; code writes the summary when Audit was not called or wrote none; the record's `status` (passed, partial or failed) is always code's and is stored beside the summary, never inside it) every real run that started, passed or failed, leaves a record of its own, written by Sutra's `engine/runout.py`: `run_output/<receipt id>.json` (schema `run-output/1`: command, folder, times, exit, the last lines of stdout and stderr with their line counts, the files created, changed and deleted with sizes and sha256, `files_truncated`, the limits, the main result, a status and a summary) and the whole copy of the main result, redacted when it is text, up to 5 MB (`run_output/<receipt id>/result/<name>`). The main result is the one created file the plan's `expect.created` names; several are listed and none is picked; a failed run has none. `real_run` hands all it printed to the caller's `capture`; `_real_run_once` reads the folder once before and once after (`runout.snapshot`, the same `{path: sha256}` for P35's diff) and the row gains `id`, `run_output`, `result`, `created`, `changed`, `deleted`, `files_truncated` (`output` stays the last 1,500 characters); a file `expect.created` names that was already there and is written again is the result too, and counts as created for P35's `expect` check (`runout.as_planned`), so a repeated run passes; a run that could not start has an empty `result` and no record; the views' `real_runs` rows carry the keys (`j2_artifacts.RUN_OUTPUT_KEYS`). None of the keys D452 removed comes back",
     "P50": "(D465, prompt-changing per D249: one sentence added to `SCRIPT_NET_RULE`, which the tools builder gets only with builder tools on and a form with a test_runner, which no golden scenario has) a script that reaches the internet uses the proxy settings in its environment and never turns proxies off: under the sandbox a real run reaches its hosts only through them. Its j2.py lines add to the rule after P46's lines (vendor_j2.py lets no edit split an earlier one)",
     "P51": "(D467, SUT-20) the dollar limit is held by code: `J2Run.usd` is a `run_budget.RunBudget` that `llm.ask` asks before EVERY model call (helper calls included), so `usd_used` counts the planner, judge, reviewer, summary and template calls too. `llm.BudgetReached` (a BaseException: no failed-call path takes it) ends the turn: `_budget_stop` writes a `budget_stop` receipt and event and asks, with no model call, `_budget_ask`; `_budget_answer` raises the limit only on an option's number or a stated amount (`stated_usd`) and takes the stopped turn again, or stops. P26's check between turns is gone; its dollar questions are read by code with no model call (`_usd_answer`; the limit's is asked with none too): a pick, a stated amount, a plain no, the ruling card's own OK, anything else asked again; a stopped builder still goes through the outside write check; a real run whose Audit call was refused is judged after a raise; the snapshot gains `usd` and `paused.budget_stop`; a stop's receipt is no check in `j2_artifacts.py`",
+    "P54": "(D470, prompt-changing per D249: Identity's intake and answer formats, the planner's format and type text, and, only when a real run checks an item with a check of its own, Audit's reading of it and the planned-real-run note) run blockers. A check's target: `TARGET_NEEDS`, `target_ok` and `repaired_checks` beside `check_problems`; `_item_check_gate` runs the repaired check when the recorded one does not pass, and a check no build could pass as written leaves Audit's pass as PASS_WITH_WARNING (`_target_warning`); `_item_checks_from` repairs and `_stamp_check` refuses one at the charter; a check that raises did not run. A removed stage: `drop_stages` in Identity's two replies (`_removable`, `_stage_fmt`, `_hear_stages`), one `_drop_stages` (with `_stage_needs`) for them and for `_stage_decision`, `_stage_opts` for the question asked again, `site_tag` as the file prefix, and `_auto_reuse_pick` keeps what was left out. Sends: `sends` in the planner's plan, read in `_deliverables`; `detect_deeds` is the offline mock's. Real runs: `_register` and `_cover_conflict` do not count a done workflow; `_real_rows` and `_real_run_receipt` (the latest row decides) replace `real_run_item_ok`; `_own_check`, `_receipt_decides`; `_real_run_finding` and `_item_from_finding` (an open finding becomes the item). Lines inside P22, P30, P31, P33, P46 and P51 text are changed in those edits",
 }
 
 

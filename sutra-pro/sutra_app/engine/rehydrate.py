@@ -287,7 +287,8 @@ def _chain(src: Path, summary: dict, workflows: list) -> dict:
         calls0 = max(done_calls, default=0)
     revisions = record.get("lld_revisions")
     return {"docset": docset, "stages": stages, "docs": docs, "archive": archive, "last": last, "doc_stage": _form(last, src) == forms.DOCUMENT,
-            "site_tag": f"{last}-" if len(stages) > 1 else "", "past": past,
+            # D470: a stage left out may leave one, whose files keep the prefix they already have
+            "site_tag": f"{last}-" if len(stages) > 1 or any((src / "site").glob(f"{last}-v*.md")) else "", "past": past,
             "current": [w for w in rows if w not in past], "files": files, "calls0": calls0,
             "lld_revisions": revisions if isinstance(revisions, list) else []}
 

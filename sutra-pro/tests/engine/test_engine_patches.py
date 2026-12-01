@@ -1391,17 +1391,28 @@ def test_p22_following_the_advice_supersedes_the_waiting_workflow_and_the_real_r
     assert [w["name"] for w in reg] == ["Build sort_files.py", "Rewrite run_on_sort_me.md"]
 
 
-def test_p22_a_done_workflow_that_covers_the_item_cant_be_replaced_and_the_repeat_goes_to_the_requester(sort_run):
-    """Cycles 2 to 4 of the run: W-3 (here W-1) was built, so it can't be superseded (_supersede takes only registered or held):
-    the refusal says the item can't be met by this real run in this run, and the second identical refusal stops the cycle."""
+def test_p22_a_done_workflow_that_covers_the_item_does_not_stop_the_real_run(sort_run):
+    """Amended by D470 (P54): W-3 (here W-1) was built, so its coverage is no conflict: the real-run workflow registers."""
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
     run.workflows[0]["status"] = "done"
     reg, refused, _ = run._register(sort_proposals(real, fix=True))
+    assert [w["name"] for w in reg] == ["Build sort_files.py"] and not refused, refused
+    assert reg[0]["real_run"]["checks"] == [3] and run.workflows[0]["status"] == "done"
+
+
+def test_p22_a_running_workflow_that_covers_the_item_cant_be_replaced_and_the_repeat_goes_to_the_requester(sort_run):
+    """Cycles 2 to 4 of the run, with W-3 (here W-1) running (D470): it can't be superseded (_supersede takes only registered or
+    held): the refusal says the item can't be met by this real run in this run, and the second identical refusal stops the cycle."""
+    make, real = sort_run
+    run = make()
+    run._register(notes_alone(real))
+    run.workflows[0]["status"] = "running"
+    reg, refused, _ = run._register(sort_proposals(real, fix=True))
     who = "W-1 Write run_on_sort_me.md"
     assert not reg and refused == [f"Build sort_files.py (done-when item 3 is checked by this real run, but {who} covers it, so "
-                                   f"the conflict is in {who}: it is done and can't be superseded or replaced, so item 3 "
+                                   f"the conflict is in {who}: it is running and can't be superseded or replaced, so item 3 "
                                    "can't be met by this real run in this run)"]
     run._agree(sort_proposals(real, fix=True))
     assert run.turn == "identity" and run.handoff["kind"] == "limit" and "can't be superseded" in run.handoff["reason"]
@@ -1430,7 +1441,7 @@ def test_p22_the_same_rejection_of_the_same_workflow_twice_in_a_row_stops_the_cy
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
-    run.workflows[0]["status"] = "done"                       # W-3 was built before the script came back                  # W-3, the run notes
+    run.workflows[0]["status"] = "running"                    # W-3, the run notes, was being built when the script came back (D470)
     run._agree(sort_proposals(real, fix=True))                # first refusal: back to Adaptation
     assert run.turn == "adaptation" and not run.repeat_rejected
     run._agree(sort_proposals(real, fix=True))                # the same refusal again
@@ -1444,7 +1455,7 @@ def test_p22_a_repeated_rejection_beside_new_work_stops_the_cycle_and_keep_going
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
-    run.workflows[0]["status"] = "done"                       # W-3 was built before the script came back
+    run.workflows[0]["status"] = "running"                    # W-3 was being built when the script came back (D470)
     run._agree(sort_proposals(real, fix=True))
     test = sort_proposals(real)[1]
     run._agree(sort_proposals(real, fix=True) + [{**test, "dependencies": []}])
@@ -1456,9 +1467,9 @@ def test_p22_a_different_rejection_in_between_is_not_twice_in_a_row(sort_run):
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
-    run.workflows[0]["status"] = "done"                       # W-3 was built before the script came back
+    run.workflows[0]["status"] = "running"                    # W-3 was being built when the script came back (D470)
     run._agree(sort_proposals(real, fix=True))
-    run._agree([{"name": "Something else"}])                 # another refusal in between
+    run._agree([{"name": "Something else"}])                # another refusal in between
     run._agree(sort_proposals(real, fix=True))
     assert run.turn == "adaptation", run.handoff
 
@@ -1469,7 +1480,7 @@ def test_p22_a_renamed_proposal_rejected_for_the_same_reason_stops_the_cycle(sor
     make, real = sort_run
     run = make()
     run._register(notes_alone(real))
-    run.workflows[0]["status"] = "done"
+    run.workflows[0]["status"] = "running"                    # D470: a done one is no conflict
     run._agree(sort_proposals(real, fix=True))
     assert run.turn == "adaptation"
     run._agree([{**sort_proposals(real, fix=True)[0], "name": "Build the sorter"}])       # renamed, refused for the same reason
@@ -3094,7 +3105,7 @@ def test_p33_exit_0_with_audit_needs_revision_leaves_the_item_open(p33, monkeypa
     assert f"real run receipt (W-1): {r['evidence']}" in row["note"] and row["note"].endswith(f"Audit read its output: {says}")
     assert r["audit"] == {"3": {"verdict": "NEEDS_REVISION", "evidence": says}}
     # the receipt's result stays "exit 0" (review R1-4); Audit's verdict is kept per item, and the check reads both
-    assert run.real_runs_done == {"W-1": True} and run.real_run_item_ok == {run.goal["done_when"][2]: False}
+    assert run.real_runs_done == {"W-1": True} and run._real_run_receipt(run.goal["done_when"][2]) == (r, False)      # D470: the row decides
     assert run._run_item_check(run.goal["done_when"][2], {"type": "real-run"}, "", {}) == {
         "pass": False, "evidence": "its real run did not pass"}
     assert str(run.outcome).startswith("Done with open items"), run.outcome
@@ -3121,7 +3132,7 @@ def test_p33_mixed_verdicts_leave_the_passed_item_passing(p33, monkeypatch):
     run._real_run_next({})
     rows = {x["item"]: x for x in run.audits[-1]["results"]}
     assert (rows[3]["pass"], rows[3]["verdict"]) == (True, "PASS") and (rows[2]["pass"], rows[2]["verdict"]) == (False, "NEEDS_REVISION")
-    assert run.real_runs_done == {"W-1": True} and run.real_run_item_ok == {crit[1]: False, crit[2]: True}
+    assert run.real_runs_done == {"W-1": True} and [run._real_run_receipt(t)[1] for t in crit[1:]] == [False, True]      # D470: the row decides
     assert run._run_item_check(crit[2], {"type": "real-run"}, "", {}) == {
         "pass": True, "evidence": "its real run exited 0 and Audit passed its output"}
     assert run._run_item_check(crit[1], {"type": "real-run"}, "", {})["pass"] is False
@@ -3734,7 +3745,7 @@ def test_p46_an_expect_mismatch_fails_its_items_without_audit(p35, j2ft, monkeyp
     assert (r["created"], r["changed"], r["deleted"], r["result"]) == (["a.txt", "b.txt", "report.txt"], [], [], "")
     row = next(x for x in run.audits[-1]["results"] if x["item"] == 3)
     assert (row["pass"], row["verdict"]) == (False, "NEEDS_REVISION") and row["note"].endswith(mm), row
-    assert run.real_runs_done == {"W-1": False} and run.real_run_item_ok == {crit[2]: False}
+    assert run.real_runs_done == {"W-1": False} and run._real_run_receipt(crit[2]) == (r, False)      # D470: the row decides
     assert sorted(os.listdir(dst)) == ["a.txt", "b.txt", "report.txt"], "it ran on the folder itself; nothing runs again"
     assert any(mm.replace("not what", "Not what") in m["text"] for m in run.chat if m["who"] == "system")
 
@@ -5219,7 +5230,7 @@ def test_p46_the_deliverables_planners_unreadable_replies_are_kept(j2, make_run,
     """The plan and its one revision both come back as text: the run stops as before, and both replies are kept."""
     real = j2.j2_realization.deliverable_mocks
     monkeypatch.setattr(j2.j2_realization, "deliverable_mocks",
-                        lambda goal, names: {**real(goal, names), "plan": lambda rnd: NOT_JSON, "revise": lambda rnd: NOT_JSON})
+                        lambda goal, names, **k: {**real(goal, names, **k), "plan": lambda rnd: NOT_JSON, "revise": lambda rnd: NOT_JSON})
     run = make_run()
     say(run, BREW_LAB)
     assert run.outcome == "Stopped: the plan chose nothing J2 can build.", run.outcome
