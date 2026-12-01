@@ -230,3 +230,15 @@ Not verified: the full gate, FAST, legacy, desktop and browser tests, any model 
 | `_fix_rejected`, `_repeat_stop`, `_was_asked` | D431's key and the line of work, never a state |
 
 Failing first: `test_p52_a_new_audit_alone_never_resubmits_refused_work`, eight audits, one or two lines of work. b255deb1: each line reaches the validator once (passes). 5076c9fc: all eight do (fails). `test_p54_item_a_new_audit_that_changes_nothing_...` fails there too (a D470 rule, not on main). `test_p54_item_work_a_new_audit_makes_right_registers` is D2's positive.
+
+### 2. The merge decisions are pinned
+The ten scratch tests are in `test_run_blockers.py` (names `p54_run`, `p54_item`, `p54_stage`). None changed what it asserts; D2's (choice 2) also runs the case already asked about, and checks that Identity is not called again. The records test says in code what its helper did (the made-up charter's other fields are refused, ours are not).
+
+| mutant of the merged code | killed by |
+|---|---|
+| choice 1: `to_come` counts a parked workflow | `..._a_parked_run_over_an_own_check_item_is_not_waited_for_but_named` |
+| choice 2: main's state, no finding mark | `..._work_a_new_audit_makes_right_registers` |
+| choice 2: the audit count in `_work_state` | `test_p52_a_new_audit_alone_...` (2), `..._changes_nothing_for_it_...` (2) |
+| choice 2: no memory of the finding; any rule; no finding asked for | `..._a_finding_that_was_there_already_is_no_change`; `..._changes_nothing_for_it_...`; both that and the positive |
+| choice 3: `_stage_opts` cuts the mark | `..._keeps_the_recommended_mark` |
+| main's `not in left` removed | none, as before (choice 1 overlaps it) |

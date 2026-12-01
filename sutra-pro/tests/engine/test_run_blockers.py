@@ -10,6 +10,8 @@ import pytest
 from test_engine_patches import (CAMPUS_DOCS, FT, MORNING, P31_FAIL, P31_OK, SORT_DONE_WHEN, intake, j2, j2ft, make_run, mock_mode,  # noqa: F401
                                  p31, p31_audit, passing_rows, say, site_run, sort_proposals, sort_run)
 
+from sutra_app.library.records import RecordRejected, check_record
+
 # ---------------------------------------------------------------------------------------------- bug 1: a check's target (FR-1 to FR-16)
 T = "The Requirements section lists testable requirements with unique ids."
 REQS = "# Campus Pulse\n\n## Requirements\n\n1. **R1** upload a note\n2. **R2** find a note\n\n## Users\n\nStudents and teachers.\n"
@@ -639,6 +641,13 @@ def test_p54_stage_refused_in_full_asks_again(stage_run):
     assert run.stages == ["prd", "hld", "lld"] and run.decisions[-1]["left_out"] == ["send_email"] and not run.paused
     stage_question(run, {"decision": "drop", "drop_items": [1, 2]})      # together: both
     assert run.stages == ["prd"] and run.docset == ["prd"]
+
+
+def test_p54_stage_a_question_asked_again_keeps_the_recommended_mark(stage_run, j2):
+    """P52 (D468) puts the mark at the option's end, behind the stage words that are cut."""
+    q, _ = stage_run()._stage_opts({"question": "x", "options": ["Keep going", f"Finish as it is: y{j2.THEN_ON}the site (recommended)", "Stop"],
+                                    "budget": [1, 0, 0]}, {"choices": ["continue", "ship", "stop"]})
+    assert q["options"] == ["Keep going", "Finish as it is: y (recommended)"], q
 
 
 def test_p54_stage_prefix_stays(stage_run):
@@ -1445,6 +1454,113 @@ def test_p54_item_a_finding_that_was_there_already_is_no_change(folder_run, monk
             assert len(run.workflows) == 1
             with_finding(run, (first + i + 1) % 2)
         assert seen == sent, (first, seen)
+
+
+# ---- where P54 meets P52 (D468): a repeated rejection, and work left unbuilt
+def test_p54_run_a_real_run_over_finished_work_is_no_repeat(folder_run, monkeypatch):
+    run = folder_run()
+    audited(run)
+    calls = agent_calls(run, monkeypatch)
+    for i in range(2):
+        keep, same, ask = run._drop_identical([folder_run.check(run, name=f"Check {i}")])
+        assert keep and not same and not ask
+        run._agree(keep)
+        assert run.repeat_rejected == [] and run.workflows[-1]["status"] == "registered" and not run.rejections
+        run.workflows[-1]["status"] = "done"
+    assert not [t for _, t in calls if "SAME PROBLEM" in t]
+
+
+def test_p54_run_a_conflict_with_a_running_workflow_twice_is_identitys(folder_run, monkeypatch):
+    run = folder_run()
+    audited(run)
+    run.workflows[0]["status"] = "running"
+    calls = agent_calls(run, monkeypatch, {"edits": [{"field": "real_run.checks", "value": [1]}], "why": "w", "plain": ""})
+    run._agree([folder_run.check(run)])
+    assert run.rejections[-1]["key"][0] == "real_run_checks"
+    run._agree([folder_run.check(run, name="Again")])
+    assert [t for _, t in calls if "SAME PROBLEM" in t]
+
+
+def test_p54_run_a_conflict_with_a_running_workflow_ends_when_it_is_done(folder_run, monkeypatch):
+    run = folder_run()
+    audited(run)
+    run.workflows[0]["status"] = "running"
+    agent_calls(run, monkeypatch, {"edits": []})
+    run._drop_identical([folder_run.check(run)])
+    run._agree([folder_run.check(run)])
+    run.workflows[0]["status"] = "done"
+    keep, same, _ = run._drop_identical([folder_run.check(run)])
+    assert keep and not same
+    run._agree(keep)
+    assert run.workflows[-1]["status"] == "registered" and run.workflows[-1]["real_run"]["checks"] == [2]
+
+
+def test_p54_run_a_parked_run_over_an_own_check_item_is_not_waited_for_but_named(folder_run, monkeypatch):
+    run = checked_run(folder_run)
+    run.cycle = run.workflows[1]["cycle"] = 1
+    run.workflows[1]["status"] = "held"
+    run._park(run._wf("W-2"), "x")
+    assert run._real_run_pending() == [] and run._parked_items() == {}
+    assert run._real_run_open() == ["W-2's real run has not run"] and run._parked_lines()
+    audited(run)
+    agent_calls(run, monkeypatch)
+    run._identity_audit({})
+    assert run.outcome.startswith("Done with open items") and "not built" in run.outcome and receipts(run) == [], run.outcome
+    check_record("workflows.json", run.workflows[1:])
+
+
+def test_p54_run_a_parked_replacement_leaves_the_older_receipt_deciding(folder_run, j2ft, monkeypatch):
+    run = checked_run(folder_run)
+    audited(run)
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: dict(RUN_RESULTS["exit 1"]))
+    run._real_run_once(run._wf("W-2"))
+    reg, refused, _ = run._register([{**folder_run.check(run, name="Check it again"), "revises": "W-2"}])
+    assert reg and not refused
+    assert audited(run)[TEST]["pass"] is True      # W-3's run is still to come
+    run._park(reg[0], "x")
+    assert audited(run)[TEST]["verdict"] == "BLOCKED_BY_EVIDENCE" and run._real_run_pending() == []
+
+
+def test_p54_item_a_findings_item_whose_run_is_parked_blocks_done(folder_run):
+    run = with_finding(folder_run())
+    run.cycle = 1
+    reg, _, _ = run._register([folder_run.check(run, checks=(), fixes=("F-3",))])
+    run._park(reg[0], "x")
+    assert run._real_run_pending() == [] and run._parked_items() == {LIVE: "x"} and LIVE in run._blocked_items()
+    audited(run, failing=[LIVE])
+    run._identity_audit({})
+    assert not run.outcome.startswith("Done:") and "not built" in run.outcome, run.outcome
+
+
+def test_p54_item_two_findings_twice_is_settled_and_the_edit_adds_the_item(folder_run, monkeypatch):
+    run = with_finding(folder_run(), 2)
+    run.cycle = 1
+    agent_calls(run, monkeypatch, {"edits": [{"field": "fixes", "value": ["F-3"]}], "why": "w", "plain": ""})
+    mk = lambda name: folder_run.check(run, name=name, checks=(), fixes=("F-3", "F-4"))
+    run._agree([mk("a")])
+    assert run.goal["done_when"] == [FILE, TEST]
+    run._agree([mk("b")])
+    assert run.goal["done_when"] == [FILE, TEST, LIVE] and run.workflows[-1]["real_run"]["checks"] == [3]
+    check_record("workflows.json", run.workflows[1:])
+
+
+def test_p54_item_the_files_it_leaves_are_valid_records(folder_run):
+    run = with_finding(folder_run())
+    run.cycle = 1
+    reg, _, _ = run._register([folder_run.check(run, checks=(2,), fixes=("F-3", "F-2"))])
+    done(run, reg)
+    audited(run, failing=[LIVE])
+    run._identity_audit({})
+    check_record("workflows.json", run.workflows[1:])
+    rows = (Path(run.dir) / "receipts.jsonl").read_text().splitlines()
+    assert rows
+    for line in rows:
+        check_record("receipts.jsonl", json.loads(line))
+    check_record("stage-prd.json", {"stage": "prd", "goal": {}, "audits": [], "sections": [], "workflows": ["W-1"], "blocked": ["x"]})
+    check_record("deliverables.json", {"plan": {"sends": ["send_email"]}})
+    with pytest.raises(RecordRejected) as no:      # the made-up charter has a statement and its items only
+        check_record("goal.json", run.goal)
+    assert not [w for w in ("done_when", "item_checks", "charter_items") if w in str(no.value)], no.value
 
 
 def test_p54_item_same_number_as_the_finding(folder_run, j2ft, monkeypatch):
