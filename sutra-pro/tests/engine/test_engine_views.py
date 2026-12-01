@@ -1243,7 +1243,8 @@ def test_activity_is_one_functions_feed_from_the_run_folder(w):
 
 def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
     body = jbody(call(w, "catalog", idle_ctx(w)))
-    assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf"} and body == w.j2.j2_template_lib.catalog_view()
+    assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf", "library_artifacts"}      # D472
+    assert {k: v for k, v in body.items() if k != "library_artifacts"} == w.j2.j2_template_lib.catalog_view()
     assert body["groups"] and body["runs"], "the seed library names the runs that gave it templates"
     assert len(body["run_templates"]) == 4 and {"run_templates", "types"} <= set(body["shelf"]), "sync 6: the run templates and the second shelf"
     for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID), saved_ctx(w, "j2-20200101-000000")):
@@ -1468,7 +1469,7 @@ def test_the_library_views_also_point_j2s_runs_folder_at_the_asking_teams_runs_a
     monkeypatch.setattr(w.j2.j2_template_lib, "catalog_view", spy("catalog", {"artifacts": []}))
     monkeypatch.setenv("J2_RUNS_DIR", "elsewhere")
     ctx = w.views.RunCtx("idle", None, None, str(runs), None, w.memory, snap={}, library=str(lib))
-    assert jbody(call(w, "catalog", ctx)) == {"artifacts": []}
+    assert jbody(call(w, "catalog", ctx)) == {"artifacts": [], "library_artifacts": []}      # D472: the shared library's outputs too
     assert seen == [("catalog", {"J2_LIBRARY_DIR": str(lib), "J2_RUNS_DIR": str(runs)})]
     assert os.environ["J2_RUNS_DIR"] == "elsewhere", "put back: it was another folder"
     monkeypatch.delenv("J2_RUNS_DIR")

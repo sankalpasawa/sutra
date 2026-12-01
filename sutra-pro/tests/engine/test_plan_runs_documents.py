@@ -365,3 +365,26 @@ def test_p56_passed_outputs_reach_the_library(j2ft, make_run_ft, monkeypatch, tm
     assert (meta["workflow"], meta["stage"], meta["zone"], meta["done_test"], meta["run"]) == (
         "W-6", "engineering", "analyze", "design.md names every part", os.path.basename(run.dir))
     assert [e for e in run.events if e.get("type") == "library_skipped" and ".env" in json.dumps(e)]
+
+
+# ---------------------------------------------------------------------------------------------- Task 10: the library page lists them
+def test_p56_catalog_lists_library_artifacts_for_every_team(j2, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from sutra_app.engine import artifact_store, views
+    lib = tmp_path / "shared"
+    monkeypatch.setenv("J2_LIBRARY_DIR", str(lib))
+    for team, name in (("pulse", "triage_rules.md"), ("brew", "menu_rules.md")):
+        f = tmp_path / name
+        f.write_text(f"# {name}\n", encoding="utf-8")
+        artifact_store.store(str(lib), str(f), "app", f"app/{name}", {"team": team, "workflow": "W-1", "stage": "product", "zone": "analyze"})
+    body = json.loads(views.VIEWS["catalog"](SimpleNamespace(library=None, runs_dir=None), {}).body)
+    rows = {r["slug"]: r for r in body["library_artifacts"]}
+    assert set(rows) == {"app--triage-rules-md", "app--menu-rules-md"}
+    assert {r["latest"]["team"] for r in rows.values()} == {"pulse", "brew"}
+    assert rows["app--triage-rules-md"]["text"] == "# triage_rules.md\n"
+
+
+def test_p56_library_page_has_the_outputs_shelf():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[2] / "sutra_app" / "ui" / "pages" / "j2_ui.html").read_text(encoding="utf-8")
+    assert 'data-catview="outputs"' in page and "library_artifacts" in page and '"out|"' in page

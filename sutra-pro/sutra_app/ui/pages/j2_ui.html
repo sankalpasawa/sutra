@@ -2624,7 +2624,7 @@ $("pane-library").addEventListener("click", libClick);
 // Every item, on either shelf, has ONE view: Summary / Agent-readable / Human-readable. ?run=<id> marks what that run produced or used;
 // ?open=<run>/<type> opens an artifact, ?open=<artifact>/<section>/<template>/vN a template (the link the run's Library tab writes), ?rt=<id>
 // a run template, ?tab=sum|agent|human the tab. No type, form or section name is written here: the lists come from the server.
-const CAT = {on: SutraCtx.onLibrary(), loaded: false, view: "templates", run: "", q: "", arts: [], rts: [], types: [], sel: {art: "", sec: "", rt: ""}, item: "", tab: "sum", detail: {}, open: null, hideMock: false};
+const CAT = {on: SutraCtx.onLibrary(), loaded: false, view: "templates", run: "", q: "", arts: [], outs: [], rts: [], types: [], sel: {art: "", sec: "", rt: "", out: ""}, item: "", tab: "sum", detail: {}, open: null, hideMock: false};
 const catMatch = (...texts) => { const q = CAT.q.trim().toLowerCase(); return !q || texts.some(t => String(t || "").toLowerCase().includes(q)); };
 const catRow = (key, title, sub, right, on, hl, cls) => `<button type="button" class="agrow${on ? " on" : ""}${hl ? " shelfhl" : ""}${cls ? " " + cls : ""}" data-catrow="${esc(key)}"${hl ? ` data-hl="${esc(hl)}"` : ""}${on ? ' aria-current="true"' : ""}><span class="agt"><b>${title}</b><span>${sub}</span></span>${right || ""}</button>`;
 const shelfHref = (view, open, extra) => `${SutraCtx.libraryPath}?view=${view}${CAT.run ? "&run=" + encodeURIComponent(CAT.run) : ""}${open ? "&open=" + String(open).split("/").map(encodeURIComponent).join("/") : ""}${extra || ""}`;
@@ -2793,7 +2793,24 @@ async function rtUse(go){      // both buttons open the brief box; a live run th
     if (started){ if (!confirm("Start a new project from this template? The current one stays in Recent work.")) return; await fetch("/api/reset", {method: "POST"}); } } catch (e) {}
   location.href = go;
 }
+// Shelf 3 (D472): every workflow output whose checks passed, from every team (library_artifacts of /api/catalog)
+const wfoRows = () => (CAT.outs || []).filter(o => catMatch(o.name, o.product, o.file, (o.latest || {}).team, (o.latest || {}).workflow_name, (o.latest || {}).stage));
+const wfoCur = rows => { rows = rows || wfoRows(); return rows.find(o => o.slug === CAT.sel.out) || rows[0] || null; };
+function renderWfoRows(){
+  const rows = wfoRows(); if (!rows.length) return '<p class="empty">Nothing yet. Each workflow output that passes its checks is kept here, for every team.</p>';
+  const cur = wfoCur(rows);
+  return rows.map(o => { const l = o.latest || {}; return catRow("out|" + o.slug, esc(o.name), `${esc(o.product)} · ${esc(l.team || "")} · ${esc(l.workflow || "")} ${esc(l.workflow_name || "")}`, `<span class="mappill">v${esc(l.version || 1)}</span>`, o === cur, ""); }).join("");
+}
+function wfoPane(o){
+  if (!o) return '<p class="empty">Nothing to show.</p>';
+  const l = o.latest || {};
+  return `<h2 data-shelftitle="1">${esc(o.name)} <span class="empty">${esc(o.product)}</span></h2>`
+    + `<div class="aby">${esc(l.team || "")} · ${esc(l.run || "")} · ${esc(l.workflow || "")} ${esc(l.workflow_name || "")} · stage ${esc(l.stage || "")} · zone ${esc(l.zone || "")} · ${plural((o.versions || []).length, "version")}</div>`
+    + (typeof o.text === "string" ? `<pre class="outtext" data-outtext="1">${esc(o.text)}</pre>` : '<p class="empty">This version is kept as a record only (too large or not text).</p>');
+}
 function renderCatBody(){      // the list and the details pane of the chosen shelf
+  if (CAT.view === "outputs"){ const cur = wfoCur();
+    return `<div class="agwrap" data-agroup="catalog" data-shelf="outputs"><div class="aglist" aria-label="Workflow outputs">${renderWfoRows()}</div><div class="agpane" data-apane="${esc(cur ? cur.slug : "")}">${wfoPane(cur)}</div></div>`; }
   if (CAT.view === "artifacts"){ const cur = shelfCurArt();
     const pane = !cur ? '<p class="empty">Nothing to show.</p>' : `<h2 data-shelftitle="1">${esc(cur.label)} <span class="empty">${esc(cur.business)}</span> ${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ${esc(cur.date)} ${libBadge(cur.mock)}</div>${shelfView("artifact", cur.id)}`;
     return `<div class="agwrap" data-agroup="catalog" data-shelf="artifacts"><div class="aglist" aria-label="Artifacts">${renderShelfArts()}</div><div class="agpane" data-apane="${esc(cur ? cur.id : "")}">${pane}</div></div>`; }
@@ -2802,27 +2819,28 @@ function renderCatBody(){      // the list and the details pane of the chosen sh
   return `<div class="agwrap" data-agroup="catalog" data-shelf="templates"><div class="aglist" aria-label="Artifact templates">${renderShelfTpls()}</div><div class="agpane" data-apane="${esc(sec ? sec.key : rt ? rt.id : "")}">${pane}</div></div>`;
 }
 function renderCatHead(){      // the tools above the list: the shelf, the search and the mock filter
-  return `<div class="libhead cattools"><div class="libviews" role="tablist" aria-label="Shelf"><button type="button" role="tab" data-catview="artifacts" aria-selected="${CAT.view === "artifacts"}">Artifacts</button> <button type="button" role="tab" data-catview="templates" aria-selected="${CAT.view === "templates"}">Artifact templates</button></div>`
+  return `<div class="libhead cattools"><div class="libviews" role="tablist" aria-label="Shelf"><button type="button" role="tab" data-catview="artifacts" aria-selected="${CAT.view === "artifacts"}">Artifacts</button> <button type="button" role="tab" data-catview="templates" aria-selected="${CAT.view === "templates"}">Artifact templates</button> <button type="button" role="tab" data-catview="outputs" aria-selected="${CAT.view === "outputs"}">Workflow outputs</button></div>`
     + `<input type="search" id="catq" placeholder="Search by business, project or type" aria-label="Search by business, project or type" value="${esc(CAT.q)}">`
     + `<label><input type="checkbox" id="cathide"${CAT.hideMock ? " checked" : ""}> Hide practice runs</label>${CAT.run ? `<span class="empty" data-shelfrun="1">Marked: what ${esc(CAT.run)} produced or used</span>` : ""}</div><div id="catbody"></div>`;
 }
 function catHead(){      // the Artifacts header: a breadcrumb, the title, a line and a count chip
   const nv = (CAT.types || []).reduce((n, t) => n + (t.sections || []).reduce((k, s) => k + (s.variants || []).length, 0), 0), ns = (CAT.types || []).reduce((n, t) => n + (t.sections || []).length, 0);
   $("wcrumbs").textContent = "Library"; $("wcrumbg").textContent = "Shared"; $("wcrumb").hidden = false; $("backmap").hidden = true;
-  $("wtitle").textContent = CAT.view === "artifacts" ? "Artifacts" : "Artifact templates";
-  $("wsub").textContent = CAT.view === "artifacts" ? "Finished work from the projects saved on this computer" : "Starting points for new work. Each business's own details are left blank."; $("wsub").removeAttribute("title");
-  $("wcnt").textContent = CAT.view === "artifacts" ? plural((CAT.arts || []).length, "artifact") : `${plural((CAT.rts || []).length, "run template")} · ${ns} sections · ${nv} business versions`; $("wcnt").hidden = false;
+  $("wtitle").textContent = CAT.view === "artifacts" ? "Artifacts" : CAT.view === "outputs" ? "Workflow outputs" : "Artifact templates";
+  $("wsub").textContent = CAT.view === "artifacts" ? "Finished work from the projects saved on this computer" : CAT.view === "outputs" ? "Every workflow output that passed its checks, from every team" : "Starting points for new work. Each business's own details are left blank."; $("wsub").removeAttribute("title");
+  $("wcnt").textContent = CAT.view === "artifacts" ? plural((CAT.arts || []).length, "artifact") : CAT.view === "outputs" ? plural((CAT.outs || []).length, "output") : `${plural((CAT.rts || []).length, "run template")} · ${ns} sections · ${nv} business versions`; $("wcnt").hidden = false;
 }
 function catUrl(){      // the shelf, the marked run, the open item and the tab stay in the address
   try { const q = new URLSearchParams(); q.set("view", CAT.view); if (CAT.run) q.set("run", CAT.run);
     if (CAT.view === "artifacts"){ const a = shelfCurArt(); if (a && CAT.sel.art) q.set("open", a.id); }
+    else if (CAT.view === "outputs"){ const o = wfoCur(); if (o && CAT.sel.out) q.set("open", o.slug); }
     else if (CAT.sel.sec){ const x = shelfCurSec(); if (x) q.set("open", CAT.item || x.s.generic.key); } else if (CAT.sel.rt) q.set("rt", CAT.sel.rt);
     if (CAT.tab !== "sum") q.set("tab", CAT.tab);
     history.replaceState(history.state, "", SutraCtx.libraryPath + "?" + q.toString().replace(/%2F/g, "/")); } catch (e) {}
 }
 function catPaint(){ paint($("catbody"), renderCatBody()); catHead(); catUrl(); }
 async function loadCatalog(){
-  try { const r = await fetch("/api/catalog", {cache: "no-store"}); if (r.ok){ const d = await r.json(), sh = d.shelf || {}; CAT.arts = d.artifacts || []; CAT.rts = sh.run_templates || []; CAT.types = sh.types || []; } } catch (e) {}
+  try { const r = await fetch("/api/catalog", {cache: "no-store"}); if (r.ok){ const d = await r.json(), sh = d.shelf || {}; CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || []; CAT.rts = sh.run_templates || []; CAT.types = sh.types || []; } } catch (e) {}
   CAT.loaded = true; shelfMarkRun();
   if (CAT.open && CAT.open.length === 4){      // a template's deep link: its section is the chosen row, the template the open item
     const key = CAT.open.join("/"), hit = shelfSecs().find(x => x.t.type === CAT.open[0] && [x.s.generic, ...(x.s.variants || [])].some(v => v.key === key)) || shelfSecs().find(x => x.t.type === CAT.open[0] && slugOf(x.s.section) === CAT.open[1]);
@@ -2849,7 +2867,7 @@ if (CAT.on){
   document.body.classList.add("libpage"); document.title = "Sutra library";
   const q = new URLSearchParams(location.search);      // read before setView rewrites ?view=
   CAT.q = q.get("business") || q.get("q") || ""; CAT.hideMock = q.get("mock") === "hide";
-  CAT.view = {artifacts: "artifacts", run: "artifacts", templates: "templates", artifact: "templates"}[q.get("view")] || "templates";      // the two shelves; the older view names open the shelf that took their place
+  CAT.view = {artifacts: "artifacts", run: "artifacts", templates: "templates", artifact: "templates", outputs: "outputs"}[q.get("view")] || "templates";      // the two shelves; the older view names open the shelf that took their place
   CAT.run = /^j2-[\w-]+$/.test(q.get("run") || "") ? q.get("run") : "";      // ?run=<id>: what that run produced or used is marked
   CAT.sel.rt = q.get("rt") || "";      // ?rt=<id>: that run template opened
   const o = (q.get("open") || "").split("/");      // <artifact>/<section>/<template>/vN (as libHref writes it), or <run>/<type>

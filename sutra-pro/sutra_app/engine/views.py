@@ -473,7 +473,25 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
     the Artifacts shelf: `artifacts` lists the finished runs of the asking team only (J2 sync 6, D184); the templates, the run templates
     and the `runs` rows of the index stay global (D26)."""
     with _library(ctx):
-        return _json(j2_template_lib.catalog_view())
+        return _json({**j2_template_lib.catalog_view(), "library_artifacts": library_artifacts(j2_template_lib.lib_dir())})
+
+
+LIBRARY_TEXT_MAX = 20_000      # D472: the latest version's text the catalog carries, per artifact
+
+
+def library_artifacts(lib):
+    """D472: the shared library's workflow outputs (artifact_store), every team's: each with its versions, its latest version's
+    team, run, workflow, stage and zone, and that version's text (up to LIBRARY_TEXT_MAX characters; None when not kept)."""
+    from . import artifact_store
+    out = []
+    for e in artifact_store.listing(lib):
+        vs = e.get("versions") or []
+        last = vs[-1] if vs else {}
+        got = artifact_store.item(lib, e.get("slug"), last.get("version")) if last else None
+        text = (got or {}).get("text")
+        out.append({"slug": e.get("slug"), "name": e.get("name"), "product": e.get("product"), "file": e.get("file"),
+                    "versions": vs, "latest": last, "text": text[:LIBRARY_TEXT_MAX] if isinstance(text, str) else None})
+    return out
 
 
 def library_item(ctx: RunCtx, q: dict) -> Reply:

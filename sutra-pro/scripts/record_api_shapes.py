@@ -73,8 +73,12 @@ _DONE_BUILT = {"goal.item_checks", "goal.item_checks.*", "goal.item_checks.*.typ
 _WORKFLOW_ROW = {f"{g}[].{k}" for g in ("deliverables", "records") for k in (
     "workflow", "workflow_name", "stage", "zone", "document", "writes", "writes[].workflow", "writes[].sha256", "writes[].time",
     "writes[].version")}
+# D472: the catalog also lists the shared library's workflow outputs (views.library_artifacts)
+_VERSION_KEYS = ("version", "sha256", "time", "stored", "team", "run", "workflow", "workflow_name", "stage", "zone")
+_LIBRARY_ARTIFACTS = ({"library_artifacts"} | {f"library_artifacts[].{k}" for k in ("slug", "name", "product", "file", "versions", "latest", "text")}
+                      | {f"library_artifacts[].versions[].{k}" for k in _VERSION_KEYS} | {f"library_artifacts[].latest.{k}" for k in _VERSION_KEYS})
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "call": {"provider", "usd"},
-            "artifacts": _WORKFLOW_ROW}
+            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS}
 
 
 def key_paths(value, maps=MAPS, opaque=OPAQUE):

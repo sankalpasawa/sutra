@@ -13,3 +13,5 @@
 | `test_engine_views.py` fixture `w` | its PRD run is an old run: built with `legacy_chain.restore` |
 | `test_lib_records.py` harness scenario `prd` | its PRD run is an old run: plans with `legacy_chain` |
 | `test_plan_runs_documents.py::test_p56_rows_same_file_two_workflows` | one row per file with a writes history (the map keys on one row per file) |
+| `test_engine_views.py::test_catalog_is_the_one_global_library_and_does_not_read_the_run` | the catalog also carries `library_artifacts` (D472) |
+| `test_engine_views.py::test_the_library_views_also_point_j2s_runs_folder_at_the_asking_teams_runs_and_put_it_back` | the catalog body also has `library_artifacts` |
