@@ -1469,7 +1469,7 @@ def test_p22_a_different_rejection_in_between_is_not_twice_in_a_row(sort_run):
     run._register(notes_alone(real))
     run.workflows[0]["status"] = "running"                    # W-3 was being built when the script came back (D470)
     run._agree(sort_proposals(real, fix=True))
-    run._agree([{"name": "Something else"}])                # another refusal in between
+    run._agree([{"name": "Something else"}])                 # another refusal in between
     run._agree(sort_proposals(real, fix=True))
     assert run.turn == "adaptation", run.handoff
 

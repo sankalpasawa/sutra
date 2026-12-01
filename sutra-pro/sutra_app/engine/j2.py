@@ -5862,6 +5862,7 @@ class J2Run:
         blocked = set(self._blocked_items())
         left = self._open_items(skip=[t for t in base.get("done_when") or [] if t not in blocked]) if blocked else []
         self.stage_archive.append({"stage": self.stage_kind, "goal": base, "audits": self.audits, "sections": self.sections,
+                                   "workflows": [w["id"] for w in self.workflows],      # P54 (D470): a follow-up puts an earlier stage's aside
                                    **({"blocked": left} if left else {})})      # review R4-1 (D433)
         if rr := self._real_run_open():      # P55 (D471): a required real run that has not passed leaves with the stage's blocked lines
             self.stage_archive[-1]["blocked"] = rr + (self.stage_archive[-1].get("blocked") or [])
@@ -6003,12 +6004,14 @@ class J2Run:
         return {"decision": str(r.get("decision") or "").lower() or None, "add": max(0, as_int(r.get("add"))) or None,
                 "drop_items": [as_int(n) for n in r.get("drop_items") or [] if as_int(n) in items]}
 
-    def _reask(self, q, h, keys):
+    def _reask(self, q, h, keys, clear=False):
         """An answer that names no option: asked again, every time, never defaulted. It can't loop: each re-ask is a
-        pause only a new Requester message resumes, and Decide for me answers with a bare option number."""
-        if self.decisions:
+        pause only a new Requester message resumes, and Decide for me answers with a bare option number. clear (P54, D470): the
+        answer was clear and can't be done (the reason is said): asked again without calling it unclear."""
+        if self.decisions and not clear:
             self.decisions[-1]["unclear"] = True
-        self._event("identity", "unclear_answer", f"answer to '{q.get('question')}' names no option")
+        if not clear:
+            self._event("identity", "unclear_answer", f"answer to '{q.get('question')}' names no option")
         n = len(q.get("options") or [])
         nums = ", ".join(str(i) for i in range(1, n)) + f" or {n}" if n > 1 else "1"
         ways = [f"Reply {nums}"]
@@ -6016,7 +6019,7 @@ class J2Run:
             ways += (["type an amount such as $5"] if "continue" in (h.get("choices") or []) else []) + (["no"] if self._usd_no(h.get("choices") or []) else [])
         else:
             ways.append("type what to add or leave out")
-        self._ask_user("I couldn't tell which option you chose. " + (", ".join(ways[:-1]) + ", or " + ways[-1] if len(ways) > 1 else ways[0]) + ".", [q],
+        self._ask_user(("None of that can be left out, for the reason above. " if clear else "I couldn't tell which option you chose. ") + (", ".join(ways[:-1]) + ", or " + ways[-1] if len(ways) > 1 else ways[0]) + ".", [q],
                        "limit", auto=True, options_only=True,
                        handoff={**{k: h[k] for k in keys if k in h}, "reasked": True})
 
@@ -6042,7 +6045,7 @@ class J2Run:
             (short if decision == "drop" else [])
         gone = self._drop_stages(named) if decision == "drop" else []      # P54 (D470)
         if decision == "drop" and not gone:      # every one of them is still needed: the reason is said, the question asked again
-            return self._reask(q, h, [k for k in h if k not in ("answer", "asked", "why")])
+            return self._reask(q, h, [k for k in h if k not in ("answer", "asked", "why")], clear=True)
         self.decisions[-1].update(decision=decision, **({"budget_added": add} if add else {}))
         if decision == "ship":
             left = and_list(self._sw(k) for k in self.stages[i:])
@@ -6360,10 +6363,6 @@ class J2Run:
         """P54 (D470): item t has a recorded check of its own (a test, a file, facts), so a real run's receipt is one more condition, never a substitute."""
         return (((self.goal or {}).get("item_checks") or {}).get(t) or {}).get("type") not in (None, "real-run")
 
-    def _receipt_decides(self, t):
-        """P54 (D470, Q-4): a receipt that did not pass fails the item, also one whose own check passes. The other answer is `return not self._own_check(t)`."""
-        return True
-
     def _real_run_items(self, pending=False, own=False):
         """Step 7: the done-when items (texts) planned real runs check ("checks"); pending: only those whose run has no
         receipt yet. A builder never meets them; the real run's receipt does (P46, D452: unasked)."""
@@ -6489,7 +6488,7 @@ class J2Run:
         rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
         out = []
         for w, mine in planned:
-            bad = [got[t][0] for t in mine if self._receipt_decides(t) and not got[t][1]]
+            bad = [got[t][0] for t in mine if not got[t][1]]
             if not bad:
                 continue
             row = rows[w["id"]]
@@ -6571,7 +6570,7 @@ class J2Run:
                 if x["criterion"] in mine:
                     j = judged.get(x["criterion"])      # the mismatch, or Audit's verdict on the output, decides each item it judged
                     p = j[0] if j else passed
-                    if self._own_check(x["criterion"]) and (p or not self._receipt_decides(x["criterion"])):
+                    if p and self._own_check(x["criterion"]):
                         continue      # P54 (D470): its own check decided the row; a receipt that passed never changes it
                     x.update({"pass": p, "verdict": "PASS" if p else "NEEDS_REVISION" if j else "FAIL",
                               "note": f"real run receipt ({wid}): {res['evidence']}"
@@ -11678,7 +11677,7 @@ class J2Run:
             else:
                 malformed = False
             rec, good = self._real_run_receipt(row["criterion"]) if (malformed or res.get("pass") is True) and self._own_check(row["criterion"]) else (None, None)
-            if rec and not good and row["criterion"] not in pend and self._receipt_decides(row["criterion"]):      # P54 (D470): one more condition
+            if rec and not good and row["criterion"] not in pend:      # P54 (D470, Q-4): one more condition, also when its own check passes
                 said = (rec.get("audit") or {}).get(str(self._no(row["criterion"])), {}).get("evidence") or rec.get("evidence")
                 res = {"pass": False, "evidence": f"{'code could not run its own check, and' if malformed else 'its own check passed, but'} the latest "
                                                   f"real run that checks it ({rec.get('workflow')}) did not pass: {said}"}

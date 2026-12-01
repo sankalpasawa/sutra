@@ -2446,7 +2446,7 @@ def mock_item_check(out):
             else:
                 malformed = False
             rec, good = self._real_run_receipt(row["criterion"]) if (malformed or res.get("pass") is True) and self._own_check(row["criterion"]) else (None, None)
-            if rec and not good and row["criterion"] not in pend and self._receipt_decides(row["criterion"]):      # P54 (D470): one more condition
+            if rec and not good and row["criterion"] not in pend:      # P54 (D470, Q-4): one more condition, also when its own check passes
                 said = (rec.get("audit") or {}).get(str(self._no(row["criterion"])), {}).get("evidence") or rec.get("evidence")
                 res = {"pass": False, "evidence": f"{'code could not run its own check, and' if malformed else 'its own check passed, but'} the latest "
                                                   f"real run that checks it ({rec.get('workflow')}) did not pass: {said}"}
@@ -2531,6 +2531,7 @@ def mock_item_check(out):
 ''', '''        blocked = set(self._blocked_items())
         left = self._open_items(skip=[t for t in base.get("done_when") or [] if t not in blocked]) if blocked else []
         self.stage_archive.append({"stage": self.stage_kind, "goal": base, "audits": self.audits, "sections": self.sections,
+                                   "workflows": [w["id"] for w in self.workflows],      # P54 (D470): a follow-up puts an earlier stage's aside
                                    **({"blocked": left} if left else {})})      # review R4-1 (D433)
 '''),
     # ---- P55 (D471): a real run that did not pass in a stage that is not the last is named in the run's outcome
@@ -3401,7 +3402,7 @@ def sandbox_rerun(folder, runner, target, timeout):
         rows, got = {w["id"]: self._real_run_row(w["id"]) for w, _ in planned}, {t: self._real_run_receipt(t) for _, ts in planned for t in ts}
         out = []
         for w, mine in planned:
-            bad = [got[t][0] for t in mine if self._receipt_decides(t) and not got[t][1]]
+            bad = [got[t][0] for t in mine if not got[t][1]]
             if not bad:
                 continue
             row = rows[w["id"]]
@@ -3483,7 +3484,7 @@ def sandbox_rerun(folder, runner, target, timeout):
                 if x["criterion"] in mine:
                     j = judged.get(x["criterion"])      # the mismatch, or Audit's verdict on the output, decides each item it judged
                     p = j[0] if j else passed
-                    if self._own_check(x["criterion"]) and (p or not self._receipt_decides(x["criterion"])):
+                    if p and self._own_check(x["criterion"]):
                         continue      # P54 (D470): its own check decided the row; a receipt that passed never changes it
                     x.update({"pass": p, "verdict": "PASS" if p else "NEEDS_REVISION" if j else "FAIL",
                               "note": f"real run receipt ({wid}): {res['evidence']}"
@@ -3711,7 +3712,7 @@ def sandbox_rerun(folder, runner, target, timeout):
             ways += (["type an amount such as $5"] if "continue" in (h.get("choices") or []) else []) + (["no"] if self._usd_no(h.get("choices") or []) else [])
         else:
             ways.append("type what to add or leave out")
-        self._ask_user("I couldn't tell which option you chose. " + (", ".join(ways[:-1]) + ", or " + ways[-1] if len(ways) > 1 else ways[0]) + ".", [q],
+        self._ask_user(("None of that can be left out, for the reason above. " if clear else "I couldn't tell which option you chose. ") + (", ".join(ways[:-1]) + ", or " + ways[-1] if len(ways) > 1 else ways[0]) + ".", [q],
 '''),
     # ---- P48 (D463, D466): a real run works in its plan's folder (its j2.py lines amend P41, P42 and P46 in place); the planner is told
     Edit("P48", "artifacts/real_run.md", r''' Code checks it, runs it once when the rest is workable, and keeps a receipt.''',
@@ -3962,7 +3963,7 @@ THEN_ON = ". Then the team goes on with "      # P54 (D470): how the limit quest
             left =''',
          r'''        gone = self._drop_stages(named) if decision == "drop" else []      # P54 (D470)
         if decision == "drop" and not gone:      # every one of them is still needed: the reason is said, the question asked again
-            return self._reask(q, h, [k for k in h if k not in ("answer", "asked", "why")])
+            return self._reask(q, h, [k for k in h if k not in ("answer", "asked", "why")], clear=True)
         self.decisions[-1].update(decision=decision, **({"budget_added": add} if add else {}))
         if decision == "ship":
             left ='''),
@@ -4019,6 +4020,21 @@ THEN_ON = ". Then the team goes on with "      # P54 (D470): how the limit quest
 ''',
          r'''                return self._reask(*(self._stage_opts(q, h) if heard else (q, h)), ("kind", "limit", "choices", "failing_items", "resume", "drop_texts",
 '''),
+    Edit("P54", "j2.py", r'''    def _reask(self, q, h, keys):
+        """An answer that names no option: asked again, every time, never defaulted. It can't loop: each re-ask is a
+        pause only a new Requester message resumes, and Decide for me answers with a bare option number."""
+        if self.decisions:
+            self.decisions[-1]["unclear"] = True
+        self._event("identity", "unclear_answer", f"answer to '{q.get('question')}' names no option")
+''', r'''    def _reask(self, q, h, keys, clear=False):
+        """An answer that names no option: asked again, every time, never defaulted. It can't loop: each re-ask is a
+        pause only a new Requester message resumes, and Decide for me answers with a bare option number. clear (P54, D470): the
+        answer was clear and can't be done (the reason is said): asked again without calling it unclear."""
+        if self.decisions and not clear:
+            self.decisions[-1]["unclear"] = True
+        if not clear:
+            self._event("identity", "unclear_answer", f"answer to '{q.get('question')}' names no option")
+'''),
     Edit("P54", "j2.py", r'''    mock_deliverables = None      #''',
          r'''    mock_sends = None             # offline: the planner's sends, set per test (default: the mock's reading of the brief, P54)
     mock_deliverables = None      #'''),
@@ -4071,10 +4087,6 @@ THEN_ON = ". Then the team goes on with "      # P54 (D470): how the limit quest
     def _own_check(self, t):
         """P54 (D470): item t has a recorded check of its own (a test, a file, facts), so a real run's receipt is one more condition, never a substitute."""
         return (((self.goal or {}).get("item_checks") or {}).get(t) or {}).get("type") not in (None, "real-run")
-
-    def _receipt_decides(self, t):
-        """P54 (D470, Q-4): a receipt that did not pass fails the item, also one whose own check passes. The other answer is `return not self._own_check(t)`."""
-        return True
 
     def _real_run_items(self, pending=False, own=False):
 '''),
@@ -4406,7 +4418,7 @@ PATCH_NOTES = {
     "P49": "(D464; prompt-changing per D249 in one place, which no golden scenario reaches: P33's Audit call after a real run is also shown the main result's copied, redacted text, all of it or its first 16,384 bytes, and its reply gains `summary`, 3 to 5 plain lines that are stored in the record with `by: audit`; code writes the summary when Audit was not called or wrote none; the record's `status` (passed, partial or failed) is always code's and is stored beside the summary, never inside it) every real run that started, passed or failed, leaves a record of its own, written by Sutra's `engine/runout.py`: `run_output/<receipt id>.json` (schema `run-output/1`: command, folder, times, exit, the last lines of stdout and stderr with their line counts, the files created, changed and deleted with sizes and sha256, `files_truncated`, the limits, the main result, a status and a summary) and the whole copy of the main result, redacted when it is text, up to 5 MB (`run_output/<receipt id>/result/<name>`). The main result is the one created file the plan's `expect.created` names; several are listed and none is picked; a failed run has none. `real_run` hands all it printed to the caller's `capture`; `_real_run_once` reads the folder once before and once after (`runout.snapshot`, the same `{path: sha256}` for P35's diff) and the row gains `id`, `run_output`, `result`, `created`, `changed`, `deleted`, `files_truncated` (`output` stays the last 1,500 characters); a file `expect.created` names that was already there and is written again is the result too, and counts as created for P35's `expect` check (`runout.as_planned`), so a repeated run passes; a run that could not start has an empty `result` and no record; the views' `real_runs` rows carry the keys (`j2_artifacts.RUN_OUTPUT_KEYS`). None of the keys D452 removed comes back",
     "P50": "(D465, prompt-changing per D249: one sentence added to `SCRIPT_NET_RULE`, which the tools builder gets only with builder tools on and a form with a test_runner, which no golden scenario has) a script that reaches the internet uses the proxy settings in its environment and never turns proxies off: under the sandbox a real run reaches its hosts only through them. Its j2.py lines add to the rule after P46's lines (vendor_j2.py lets no edit split an earlier one)",
     "P51": "(D467, SUT-20) the dollar limit is held by code: `J2Run.usd` is a `run_budget.RunBudget` that `llm.ask` asks before EVERY model call (helper calls included), so `usd_used` counts the planner, judge, reviewer, summary and template calls too. `llm.BudgetReached` (a BaseException: no failed-call path takes it) ends the turn: `_budget_stop` writes a `budget_stop` receipt and event and asks, with no model call, `_budget_ask`; `_budget_answer` raises the limit only on an option's number or a stated amount (`stated_usd`) and takes the stopped turn again, or stops. P26's check between turns is gone; its dollar questions are read by code with no model call (`_usd_answer`; the limit's is asked with none too): a pick, a stated amount, a plain no, the ruling card's own OK, anything else asked again; a stopped builder still goes through the outside write check; a real run whose Audit call was refused is judged after a raise; the snapshot gains `usd` and `paused.budget_stop`; a stop's receipt is no check in `j2_artifacts.py`",
-    "P54": "(D470, prompt-changing per D249: Identity's intake and answer formats, the planner's format and type text, and, only when a real run checks an item with a check of its own, Audit's reading of it and the planned-real-run note) run blockers. A check's target: `TARGET_NEEDS`, `target_ok` and `repaired_checks` beside `check_problems`; `_item_check_gate` runs the repaired check when the recorded one does not pass, and a check no build could pass as written leaves Audit's pass as PASS_WITH_WARNING (`_target_warning`); `_item_checks_from` repairs and `_stamp_check` refuses one at the charter; a check that raises did not run. A removed stage: `drop_stages` in Identity's two replies (`_removable`, `_stage_fmt`, `_hear_stages`), one `_drop_stages` (with `_stage_needs`) for them and for `_stage_decision`, `_stage_opts` for the question asked again, `site_tag` as the file prefix, and `_auto_reuse_pick` keeps what was left out. Sends: `sends` in the planner's plan, read in `_deliverables`; `detect_deeds` is the offline mock's. Real runs: `_register` and `_cover_conflict` do not count a done workflow; `_real_rows` and `_real_run_receipt` (the latest row decides) replace `real_run_item_ok`; `_own_check`, `_receipt_decides`; `_real_run_finding` and `_item_from_finding` (an open finding becomes the item). Lines inside P22, P30, P31, P33, P46 and P51 text are changed in those edits",
+    "P54": "(D470, prompt-changing per D249: Identity's intake and answer formats, the planner's format and type text, and, only when a real run checks an item with a check of its own, Audit's reading of it and the planned-real-run note) run blockers. A check's target: `TARGET_NEEDS`, `target_ok` and `repaired_checks` beside `check_problems`; `_item_check_gate` runs the repaired check when the recorded one does not pass, and a check no build could pass as written leaves Audit's pass as PASS_WITH_WARNING (`_target_warning`); `_item_checks_from` repairs and `_stamp_check` refuses one at the charter; a check that raises did not run. A removed stage: `drop_stages` in Identity's two replies (`_removable`, `_stage_fmt`, `_hear_stages`), one `_drop_stages` (with `_stage_needs`) for them and for `_stage_decision`, `_stage_opts` for the question asked again, `site_tag` as the file prefix, the archived stage's `workflows` (an earlier stage's are put aside in a follow-up), and `_auto_reuse_pick` keeps what was left out. Sends: `sends` in the planner's plan, read in `_deliverables`; `detect_deeds` is the offline mock's. Real runs: `_register` and `_cover_conflict` do not count a done workflow; `_real_rows` and `_real_run_receipt` (the latest row decides) replace `real_run_item_ok`; `_own_check`; `_real_run_finding` and `_item_from_finding` (an open finding becomes the item). Lines inside P22, P30, P31, P33, P46 and P51 text are changed in those edits",
     "P55": "(D471) a real run that did not pass, was not judged or has not run in a stage that is not the last is named in the run's outcome: `_next_stage` keeps `_real_run_open()` with the archived stage's `blocked` lines, before `_begin_stage` empties the workflows; `_chain_blocked` names a line once and the net for every \"Done:\" ending reads `_stage_blocked` too (one line each inside P30's and P46's text)",
 }
 
