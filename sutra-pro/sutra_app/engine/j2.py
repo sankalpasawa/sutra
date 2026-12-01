@@ -8593,7 +8593,14 @@ class J2Run:
                       "parts": [mock_item_kind(crit[i - 1]) for i in x["covers"] if 0 < i <= len(crit)] or ["page_section"],
                       "outputs": [PAGE_FILE], "completion_check": x.get("done_test") or x["name"],
                       "dependencies": x["after"], "estimated_resources": {"money": 10, "calls": 2, "time_minutes": 5}}
-                if not x["covers"]:
+                if x.get("writes"):      # P56 (D472): a workflow that writes a named document outputs that file
+                    w_.update(outputs=list(x["writes"]), atoms=[{
+                        "goal": f"{x['writes'][0]} is written", "constraints": [f"Write only {', '.join(x['writes'])}"],
+                        "context": ["charter goal"], "how": {"kind": "AI", "agent": "Builder", "steps": f"Write {x['writes'][0]}"},
+                        "expected_output": [{"text": f"{f} is written", "kind": "file", "target": f} for f in x["writes"]],
+                        "verification": [{"text": f"{f} exists.", "type": "file-exists", "target": f, "expect": True, "item": n}
+                                         for n, f in enumerate(x["writes"], 1)]}])
+                elif not x["covers"]:
                     f = "artifacts/" + re.sub(r"[^a-z0-9]+", "-", x["name"].lower()).strip("-") + ".md"
                     w_.update(outputs=[f], parts=[], estimated_resources={"money": 5, "calls": 1, "time_minutes": 3},
                               atoms=[{"goal": f"{f} states what {x['name']} sets", "constraints": [f"Write only {f}"],
@@ -12115,6 +12122,12 @@ class J2Run:
                          f'<a href="#i{self._no(c)}">{self._no(c)}</a> ' for c in crit) + "</nav>"
                      + "".join(f'<section id="i{self._no(c)}" data-item="{self._no(c)}"><h2>{html.escape(c)}</h2></section>' for c in crit)
                      + "</body></html>"}
+        named = {d["file"] for d in self.run_documents}      # P56 (D472): a named document the workflow writes
+        pre = (self.out.get("folder") or "") + "/"
+        for f in w.get("outputs") or []:
+            f = f[len(pre):] if pre != "/" and f.startswith(pre) else f      # outputs are written from the run folder
+            if f in named and f not in files:
+                files[f] = f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit if f in str(c))
         for name, text in files.items():
             p = os.path.join(cwd, name)
             os.makedirs(os.path.dirname(p), exist_ok=True)

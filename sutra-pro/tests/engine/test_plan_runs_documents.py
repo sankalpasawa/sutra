@@ -1,6 +1,7 @@
 """P56 (D472): documents come from the judged plan, never from a document chain; every passed workflow output is an artifact.
 `-k p56_` selects all. Made-up data only; no network, no model."""
 import json
+import os
 
 import pytest
 from test_engine_patches import FT, fresh_j2, j2, j2ft, make_run, mock_mode  # noqa: F401
@@ -205,8 +206,10 @@ def test_p56_plan_format_asks_writes_only_with_documents(j2):
 def test_p56_plan_goal_checks_documents(j2):
     R = j2.j2_realization
     goal = {"statement": "x", "done_when": ["prd.md states the problem"]}
+    r = R.plan_goal(goal, web=False, log=lambda m: None, documents=[{"file": "prd.md", "why": "w"}], mocks=R.default_mocks(goal))
+    assert "document prd.md is written by no workflow" in r["plan_faults"]      # a plan that writes no document
     r = R.plan_goal(goal, web=False, log=lambda m: None, documents=[{"file": "prd.md", "why": "w"}])
-    assert "document prd.md is written by no workflow" in r["plan_faults"]      # the default mock plan writes no document
+    assert not [f for f in r["plan_faults"] if "prd.md" in f]      # the offline plan writes it
 
 
 def test_p56_proposal_rows_carry_writes(j2):
@@ -234,3 +237,36 @@ def test_p56_identity_lists_documents(j2ft, make_run_ft):
     assert "THE BRIEF ASKS FOR THESE DOCUMENTS" not in run._intake_documents()
     run.run_documents = [{"file": "prd.md", "why": "w"}]
     assert "prd.md" in run._intake_documents() and "one done-when item for each" in run._intake_documents()
+
+
+# ---------------------------------------------------------------------------------------------- Task 6: end to end, offline
+def test_p56_default_mock_plan_writes_named_documents(j2):
+    R = j2.j2_realization
+    goal = {"statement": "x", "done_when": ["main.py runs", "prd.md states the problem and the users"]}
+    p = json.loads(R.default_mocks(goal, [{"file": "prd.md", "why": "w"}, {"file": "notes.md", "why": "w"}])["plan"](0))
+    assert R.document_faults(p, [{"file": "prd.md"}, {"file": "notes.md"}]) == []
+    writer = next(w for w in p["workflows"] if "prd.md" in (w.get("writes") or []))
+    assert 2 in writer["delivers"]
+
+
+def test_p56_agent_run_writes_named_document_inside_folder(j2ft, tmp_path, monkeypatch):
+    from test_engine_patches import say
+    from pathlib import Path
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    monkeypatch.setenv("J2_REALIZATION", "1")
+    monkeypatch.setenv("J2_SANDBOX", "0")
+    monkeypatch.setattr(j2ft, "MAX_TURNS", 300)
+    real = j2ft.j2_realization.deliverable_mocks
+    monkeypatch.setattr(j2ft.j2_realization, "deliverable_mocks", lambda goal, names, *a, **k: real(
+        goal, [FT], sends=list, documents=lambda: [{"file": "prd.md", "why": "the brief asks for a short PRD"}]))
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-090001-7f3a")
+    say(run, "A script that greets people by name, with a test. Also write a short PRD.", timeout=240)
+    assert [d["file"] for d in run.run_documents] == ["prd.md"] and not run.doc and run.output == FT
+    assert run.real and "document prd.md is written by no workflow" not in run.real["plan_faults"]
+    writers = [w for w in run._all_wfs() if any(o == "prd.md" or o.endswith("/prd.md") for o in w.get("outputs") or [])]
+    assert len(writers) == 1, [w.get("outputs") for w in run._all_wfs()]
+    # the offline realization mock gives a folder run's other workflows index.html, so the mock run never ends Done: the
+    # named document's writer is built here by the mock tools builder, as the run would build it
+    run._mock_tools(writers[0], run._out_dir())
+    assert (Path(run._out_dir()) / "prd.md").is_file() and (Path(run._out_dir()) / "prd.md").read_text(encoding="utf-8").startswith("# prd")
+    assert not (Path(run.dir) / "documents.json").exists() and not list(Path(run.dir).glob("stage-*.json"))

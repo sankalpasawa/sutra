@@ -942,7 +942,7 @@ def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", typ
     when llm.MOCK. extra: rules of the system the plan runs in (J2 passes its own), added to Adaptation's task.
     types : the plan also chooses the deliverables from this type list, checked by code and judged (T1);
     goal is then the brief ({"statement", "brief": True}), with no done-when items and so no item questions."""
-    mocks = mocks or default_mocks(goal)
+    mocks = mocks or default_mocks(goal, documents)      # documents: P56 (D472)
     s = Session(log)
     checklist = [] if goal.get("brief") else s.checklist(goal, lambda: mocks["checklist"]())
     writes = bool(documents)
@@ -1276,10 +1276,20 @@ def deliverable_mocks(goal, names, sends=list, documents=list):      # P54 (D470
             "judge": lambda rnd, p, spec: mock_judge(spec)}
 
 
-def default_mocks(goal):
-    """The first build workflow fails D1 (critical: 0.70) on the first look and passes (0.95) after one revision."""
+def default_mocks(goal, documents=None):
+    """The first build workflow fails D1 (critical: 0.70) on the first look and passes (0.95) after one revision.
+    documents (P56, D472): each named document is written by the workflow that delivers the item naming it, else by a
+    workflow of its own."""
     def plan(rnd):
         p = mock_plan(goal)
+        for d in documents or []:
+            f = d["file"] if isinstance(d, dict) else str(d)
+            w = next((w for w in p["workflows"] if any(f in str((goal.get("done_when") or [""])[i - 1])
+                                                       for i in lst(w.get("delivers")) if 0 < i <= len(goal.get("done_when") or []))), None)
+            if w is None:
+                w = {**p["workflows"][-1], "name": f"Write {f}", "delivers": [], "informs": [], "inputs_from": [], "writes": []}
+                p["workflows"].append(w)
+            w["writes"] = lst(w.get("writes")) + [f]
         if rnd:
             p["workflows"][1]["done_test"] = "Item 1 is on the page and its check passes"
             p["changes"] = [{"workflow": "Build item 1", "weakest": "done_test", "remedy": "mock: named what to check",
