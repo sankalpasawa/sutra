@@ -23,8 +23,11 @@ Paths are under `sutra-pro/`. Base: `fix/audit-input-cut` at 8d470591 (pull requ
 | 01507b01 | D???: a check that did not run keeps its cause in the audit and is labelled by it (P???) |
 | 7f4d3c79 | D???: a check the machine stopped is not sent to Adaptation, is no repeat failure and ends the run with it named (P???) |
 | 2728315f | D???: tests for a check that did not run (P???) |
+| 38407efd | D???: the analysis, spec, design, plan, implementation notes and two follow-up tickets for a check that did not run (P???) (by the lead) |
+| 325bb1db | D???: a failed install with a sign of a network problem is the machine's, not a bad pin; real pip text in the tests (P???) |
+| the commit after 325bb1db | D???: review round 1: a blocked item the machine stopped does not hold a real run back, a truer reason for a bad pin, more tests (P???), with review.md |
 
-Author and committer of each are the identity the lead named for this task, passed on the command line. No trailer. `docs/ai/untested-not-failing/` is not committed (the lead decides).
+Author and committer of each are the identity the lead named for this task, passed on the command line. No trailer. `docs/ai/untested-not-failing/` was committed by the lead in 38407efd.
 
 ## Before T0: the owner's conditions in the documents
 
@@ -135,7 +138,7 @@ Now: 30 functional (FR-1 to FR-31; FR-24 merged into FR-22), 7 non-functional (N
 
 - The whole gate (T4) and `scripts/live_smoke.py`: not run, by the rules.
 - `prd` and `design_docs` goldens fail on the base already. Equal error text shows no new first difference; a difference after the first one would not show. No golden scenario has a check that did not run, by reading, not by a green test.
-- A real pip: the markers are taken from pip's known wording; no real install ran.
+- A live run with a real pip: no install ran in any test. The fixed texts are pip 24.0's dry-run output; the owner ran pip 26.2.2 for a version that does not exist, a misspelled name, a version conflict, no network ("Retrying ... NewConnectionError") and an index answering 403 or 503: all match the markers except 403 and 503 (review R1-3, a known limit with a ticket).
 - A real restart of the app, a real email, a real browser-less computer: made-up runs only.
 - An older engine reading a new audit (it ignores `not_run`): by reading only.
 - `~/.j2`: empty before the first run and after the last one.
@@ -145,7 +148,7 @@ Now: 30 functional (FR-1 to FR-31; FR-24 merged into FR-22), 7 non-functional (N
 Why: the owner checked pip 26.2.2. Without a network pip prints "Retrying ... connection broken by 'NewConnectionError(...)'" and then the same "No matching distribution found", so C1's rule labelled a network failure `env_bad_pin` (build).
 
 - Rule (`_env_install`, once, stored in the receipt field as before): `bad_pin` only when the failed install's output holds a marker of `PIP_NO_SUCH_PIN` and none of `PIP_NETWORK = ("connection broken by", "Could not fetch URL", "ProxyError", "SSLError")`. Everything else: `env_install_failed` (machine).
-- `env_bad_pin`'s reason: "its requirements.txt names a package or version that does not exist" (`NOT_RUN`, spec, architecture, plan, D477, the test's `BAD_PIN`).
+- `env_bad_pin`'s reason: "its requirements.txt names a package or version that does not exist" (`NOT_RUN`, spec, architecture, plan, D477, the test's `BAD_PIN`). Review round 1 put "or cannot be installed with the others" back (R1-2).
 - Vendoring: the text changed inside P42's amended edit and P59's first edit in `scripts/vendor_j2.py`; derived difference applied to j2.py (12 changed lines, equal to the derived ones; the whole patch equal against 8d470591); `VENDORED.md` from the derived tree; `--check` output equal to `check_before.txt` (30 problems, exit 1).
 - The machine-only ending's condition in code (`_identity_audit`), unchanged: `held and not real and not self._open_items(skip=self._blocked_items())`. `held`: the lines of `workable()` with accepted and blocked items set aside (at least one is open). `real`: the same lines without the machine class (none: every open line is machine-class). The third part: no item is unbuilt apart from blocked ones. It is the lead's sentence with one addition the spec has (FR-21): accepted and blocked items are set aside first, as D433's ending does. Not changed, because without it a run with one blocked and one unchecked item would loop to Adaptation with nothing to fix. D477 says it in these words.
 - New test `test_an_open_build_class_item_never_reaches_the_machine_only_ending`: a build-class line, alone and beside a machine-class one, goes to Adaptation; no outcome, no ending line. It was green before the C4 code (a guard).
@@ -173,4 +176,40 @@ No text holds a local path or a name. The tests still replace `plan` and `instal
 | `tests/engine/test_engine_prompts.py tests/engine/test_engine_fn_golden.py` (`b3_goldens_c4.log`) | 5 failed, 52 passed, 3 skipped: the 5 names and the `E` lines of `b3_goldens_before.log` |
 | `tests/engine/test_engine_vendor.py tests/test_diagram_decisions.py tests/test_ownership.py` | 3 failed, 50 passed, 1 skipped: the base's 3 vendor names |
 
-Not verified in C4: pip 26.2.2's text (the owner's check; the tests hold pip 24.0's); a network fault whose sign is cut from the 2,000 characters a receipt keeps (D477, known limits); `tests/engine/test_engine_patches.py` and the gate were not run again.
+Not verified in C4: a network fault whose sign is cut from the 2,000 characters a receipt keeps (D477, known limits); `tests/engine/test_engine_patches.py` and the gate were not run again.
+
+## Review round 1
+
+review.md (on 325bb1db): Approved with comments, 0 P1, 4 P2, 4 P3. One commit, with review.md as the reviewer wrote it.
+
+| finding | state | what was done |
+|---|---|---|
+| R1-1 (P2) | fixed | `_unchecked()` sets blocked items aside (both `workable()` lists get `accepted + self._blocked_items()`, as `held` and `real` in `_identity_audit`). An item both blocked and unchecked no longer holds a planned real run back. Test `test_an_item_both_blocked_and_unchecked_does_not_hold_the_real_run_back` (the reviewer's probe `p3`) |
+| R1-2 (P2) | fixed, the owner's choice | `env_bad_pin`'s reason is "its requirements.txt names a package or version that does not exist or cannot be installed with the others" in `NOT_RUN`, spec, architecture, D477 and the test's `BAD_PIN` |
+| R1-3 (P2) | declined in code, by the owner | recorded in D477's and the spec's known limits with the owner's pip 26.2.2 evidence (an index answering 403 or 503 prints the same two lines as a misspelled name). Ticket `ticket-index-refused-reads-as-bad-pin.md` |
+| R1-4 (P2) | fixed | (a) `test_a_blocked_item_beside_an_unchecked_one_still_gets_the_ending_and_is_named` (probe `p1`); (b) `test_two_empty_signatures_are_not_the_same_failure` (probe `p4`) |
+| R1-5 (P3) | fixed | `test_an_entry_left_by_an_earlier_check_does_not_label_a_rerun_that_ran` (probe `p9`); `test_work_that_is_still_to_be_built_reads_not_built_before_not_checked` |
+| R1-6 (P3) | fixed | the ending's message to the Requester lists `self._unchecked() + self._open_items()`, so a blocked item beside an unchecked one is named. The system line is unchanged. Asserted in R1-4a's test |
+| R1-7 (P3) | fixed | D477: parked work is set aside too; what the render-check change means for a saved page audit; a network that recovers before a real bad pin is classed machine |
+| R1-8 (P3) | fixed | the commit table has every commit; the sentence on `env_bad_pin`'s reason is true again after R1-2, and the C4 section says so |
+
+Vendoring: the three texts changed inside P59's own edits in `scripts/vendor_j2.py`; the derived difference applied to j2.py (12 changed lines; the whole patch equal against 8d470591); `VENDORED.md` from the derived tree; `--check` output equal to `check_before.txt` (527 files, 30 problems, exit 1).
+
+| command (`scripts/py -m pytest ...`) | result |
+|---|---|
+| `tests/engine/test_untested_not_failing.py` | 47 passed |
+| `tests/engine/test_engine_patches.py tests/engine/test_run_blockers.py tests/engine/test_install_no_packages.py tests/engine/test_audit_input_cut.py` | 853 passed |
+| `tests/engine/test_engine_vendor.py tests/test_diagram_decisions.py tests/test_ownership.py` | 3 failed, 50 passed, 1 skipped: the base's 3 vendor names |
+
+Mutations, one at a time in the worktree's j2.py, the new file run on each, then j2.py restored and compared byte for byte with the saved copy:
+
+| mutation | result |
+|---|---|
+| R1-1: `_unchecked()` without blocked items set aside | 1 failed: `..._does_not_hold_the_real_run_back` |
+| R1-4a (M27): the ending's `real` without blocked items set aside | 1 failed: `test_a_blocked_item_beside_an_unchecked_one_...` |
+| R1-4b (M4): the empty-signature rule replaced by `and True` | 1 failed: `test_two_empty_signatures_are_not_the_same_failure` |
+| R1-5 (M13): the stale entry not cleared | 1 failed: `test_an_entry_left_by_an_earlier_check_...` |
+| R1-5 (M14): `_item_status` without `not waiting and` | 1 failed: `test_work_that_is_still_to_be_built_...` |
+| R1-6: the message without `_open_items()` | 1 failed: `test_a_blocked_item_beside_an_unchecked_one_...` |
+
+Not run in this round: the prompt and golden tests, the whole gate (the lead runs it next). `~/.j2` empty before and after.

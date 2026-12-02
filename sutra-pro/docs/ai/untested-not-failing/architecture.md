@@ -130,7 +130,7 @@ The cause table, in code as `NOT_RUN`:
 | code | class | reason |
 |---|---|---|
 | `env_bad_lines` | build | its requirements.txt has lines that cannot be installed |
-| `env_bad_pin` | build | its requirements.txt names a package or version that does not exist |
+| `env_bad_pin` | build | its requirements.txt names a package or version that does not exist or cannot be installed with the others |
 | `env_no_python` | machine | no Python was found on this computer to install its packages |
 | `env_install_failed` | machine | install failed (exit N) |
 | `env_install_stopped` | machine | the install of its packages did not finish |
@@ -350,3 +350,4 @@ No browser, live or end-to-end test: the change has no page and no real model ca
 
 - 2026-12-02 developer, the owner's conditions on the approved plan: components 24 to 26, the cause code `env_bad_pin`, the receipt key `bad_pin`, `PIP_NO_SUCH_PIN`, the interfaces of `_env_install` and `_milestone`, FR-29 to FR-31 in the traceability table, D-8 and D-9, and the risk row on the email and the playbook rewritten (it was a known limit; it is now built).
 - 2026-12-02 developer, C4: `PIP_NETWORK` beside `PIP_NO_SUCH_PIN`; `_env_install` sets `bad_pin` only with a build marker and no network sign; `env_bad_pin`'s reason reworded.
+- 2026-12-02 developer, review round 1: `_unchecked()` builds its two `workable()` lists with blocked items set aside (as `held` and `real` in `_identity_audit`); the ending's message joins `_open_items()` after the unchecked lines; `env_bad_pin`'s reason has "or cannot be installed with the others" again.

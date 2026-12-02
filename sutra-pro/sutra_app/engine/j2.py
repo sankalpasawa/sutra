@@ -3639,7 +3639,7 @@ FINDING_ID = re.compile(r"F-\d+")
 # finding for Adaptation ("check could not run because ..."). "machine": everything else; it is reported ("could not be checked:
 # ..."), never sent to Adaptation, never a repeat failure, never a lesson. A code this table does not hold reads as check_error.
 NOT_RUN = {"env_bad_lines": ("build", "its requirements.txt has lines that cannot be installed"),
-           "env_bad_pin": ("build", "its requirements.txt names a package or version that does not exist"),
+           "env_bad_pin": ("build", "its requirements.txt names a package or version that does not exist or cannot be installed with the others"),
            "env_no_python": ("machine", "no Python was found on this computer to install its packages"),
            "env_install_failed": ("machine", "install failed (exit {exit})"),
            "env_install_stopped": ("machine", "the install of its packages did not finish"),
@@ -8237,7 +8237,7 @@ class J2Run:
             # each, with no Identity, Adaptation or Audit call, no question and no real run (_real_run_next, _goal_done)
             self.post("system", "Everything else is built and passes. What is left could not be checked on this computer, so no fix round is started.")
             return self._goal_done({"to_requester": "Everything else is built and passes. Not checked on this computer: "
-                                                    + "; ".join(self._unchecked())})
+                                                    + "; ".join(self._unchecked() + self._open_items())})      # and a blocked item beside it
         rr = self._real_run_nums()
         facts = [x for x in findings if x.get("needs_requester_fact") and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")
                  and x.get("criterion") not in tbc and as_int(x.get("item")) not in rr]
@@ -14895,11 +14895,13 @@ class J2Run:
     def _unchecked(self):
         """P59 (D477): the lines of workable() on the latest audit that only the machine stopped: its unchecked rows and
         conditions and, for a page, the render check that did not run. [] without an audit. While it is not empty no real run
-        starts, no outcome reads "Done:", no playbook is saved, and the milestone email says so."""
+        starts, no outcome reads "Done:", no playbook is saved, and the milestone email says so. Blocked items are set aside,
+        as the endings do (D433: a blocked item never holds a real run back; _open_items names it)."""
         if not self.audits:
             return []
-        real = workable(self.audits[-1], machine=False)
-        return [x for x in workable(self.audits[-1]) if x not in real]
+        last = {**self.audits[-1], "accepted": list(self.audits[-1].get("accepted") or []) + self._blocked_items()}
+        real = workable(last, machine=False)
+        return [x for x in workable(last) if x not in real]
 
     def _folder_condition(self, c):
         """(met, evidence) of one folder condition (FOLDER_CHECKS) on the output folder; its data (charter_field,

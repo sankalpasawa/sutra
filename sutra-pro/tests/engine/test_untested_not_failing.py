@@ -25,9 +25,10 @@ from sutra_app.library.records import check_record
 NOT_RERUN = "J2_SANDBOX_CMD is not set, so the test was not rerun"
 MACHINE = "could not be checked: no sandbox command is set on this computer"
 BAD_LINES = "check could not run because its requirements.txt has lines that cannot be installed"
-BAD_PIN = "check could not run because its requirements.txt names a package or version that does not exist"
+BAD_PIN = "check could not run because its requirements.txt names a package or version that does not exist or cannot be installed with the others"
 # What a real pip printed (pip 24.0, the pip of a venv made by Python 3.11, which is how the engine makes an environment), captured
 # once with `pip install --dry-run` outside the repo and outside any test, and cut to the lines that matter. No test runs pip.
+# The fixed texts are pip 24.0's; the owner checked the same cases on pip 26.2.2 (the same markers).
 PIP_NO_VERSION = ("", "ERROR: Ignored the following yanked versions: 2.32.0, 2.32.1\n"      # requests==99.0 (the line listing every version is cut)
                       "ERROR: No matching distribution found for requests==99.0\n")
 PIP_NO_NAME = ("", "ERROR: Could not find a version that satisfies the requirement no-such-package-zz9-sutra-test==1.0 (from versions: none)\n"
@@ -453,6 +454,79 @@ def test_an_open_build_class_item_never_reaches_the_machine_only_ending(folder_r
         assert run.handoff["kind"] == "propose" and TEST in run.handoff["why"].split("Not workable yet: ")[1], run.handoff
         assert not getattr(run, "outcome", None), run.outcome
         assert not any("could not be checked on this computer, so no fix round" in m["text"] for m in run.chat)
+
+
+def test_a_blocked_item_beside_an_unchecked_one_still_gets_the_ending_and_is_named(folder_run, j2ft, monkeypatch):
+    """Review R1-4a, R1-6: blocked items are set aside before "every open line is the machine's"; the message names both."""
+    run = folder_run()
+    os.remove(Path(run._out_dir()) / "sort_files.py")      # item 1 really fails, and its builder set it blocked
+    run.workflows[0]["item_status"][FILE] = {"status": "blocked", "reason": "the mailbox key"}
+    stop_rerun(monkeypatch, j2ft)
+    audit(run, monkeypatch)
+    assert run._blocked_items() == [FILE] and run._unchecked() == [ITEM_LINE]
+    monkeypatch.setattr(run, "call", boom)
+    run._identity_audit({})
+    assert run.outcome.startswith("Done with open items") and "blocked: needs the mailbox key" in run.outcome and ITEM_LINE in run.outcome
+    told = next(m["text"] for m in reversed(run.chat) if "Not checked on this computer: " in m["text"])
+    assert f"{TEST} ({MACHINE})" in told and "blocked: needs the mailbox key" in told, told      # the chat words "done-when item" its own way
+
+
+def test_an_item_both_blocked_and_unchecked_does_not_hold_the_real_run_back(folder_run, j2ft, monkeypatch):
+    """Review R1-1: item 1 is blocked by its builder, passed by Audit, and its check did not run; item 2 passes; W-2's real run
+    has not run. As before this change, the real run starts and the run ends, with no fix round."""
+    run = checked_run(folder_run)
+    run.goal["item_checks"][FILE] = chk("test-passed", "test_sort_files.py")
+    run.workflows[0]["item_status"][FILE] = {"status": "blocked", "reason": "the mailbox key"}
+    n = []
+
+    def rerun(*a, **k):      # the first rerun (item 1's) does not run, the second (item 2's) passes
+        n.append(1)
+        return {"pass": None, "exit": None, "evidence": "x", "not_run": "no_sandbox_command"} if len(n) == 1 else \
+            {"pass": True, "exit": 0, "evidence": "ok"}
+    monkeypatch.setattr(j2ft, "sandbox_rerun", rerun)
+    a = audit(run, monkeypatch)
+    assert j2ft.unchecked(a, row(a, FILE)) and row(a)["pass"] and run._blocked_items() == [FILE] and run._unchecked() == []
+    calls, real = [], run.call
+    monkeypatch.setattr(run, "call", lambda fn, *x, **k: calls.append(fn) or real(fn, *x, **k))
+    run._identity_audit({})
+    assert "adaptation" not in calls and run.turn != "adaptation" and len(receipts(run)) == 1, (calls, run.turn)
+    assert run.outcome.startswith("Done with open items") and "blocked: needs the mailbox key" in run.outcome, run.outcome
+
+
+def test_two_empty_signatures_are_not_the_same_failure(folder_run, j2ft, monkeypatch):
+    """Review R1-4b (FR-16): one item not built and one the machine stopped, audited twice: both signatures are empty, so the
+    repeat question is not asked and the unbuilt item goes back to Adaptation."""
+    run = folder_run()
+    run.workflows[0]["item_status"][FILE] = {"status": "not_built", "reason": "ran out of turns"}
+    stop_rerun(monkeypatch, j2ft)
+    assert [j2ft.failure_signature(audit(run, monkeypatch)) for _ in range(2)] == [[], []]
+    run._identity_audit({})
+    assert not run.paused and [e for e in run.events if e["type"] == "limit"] == [] and run.handoff["kind"] == "propose", run.paused
+
+
+def test_an_entry_left_by_an_earlier_check_does_not_label_a_rerun_that_ran(folder_run, j2ft, monkeypatch):
+    """Review R1-5: a condition check outside an Audit turn leaves its cause on the run object; a later rerun that ran and failed
+    clears it, so the audit has no entry."""
+    run = folder_run(test=FAILS)
+    run.goal["test"] = "test_sort_files.py"
+    real = j2ft.sandbox_rerun
+    stop_rerun(monkeypatch, j2ft)
+    run._conditions("")
+    assert run.__dict__.get("cond_not_run") == {"C2": {"cause": "no_sandbox_command"}}
+    monkeypatch.setattr(j2ft, "sandbox_rerun", real)
+    c, a = cond_audit(run, monkeypatch)
+    assert c["met"] is False and "not_run" not in a["mechanical"] and not run.__dict__.get("cond_not_run"), a["mechanical"]
+
+
+def test_work_that_is_still_to_be_built_reads_not_built_before_not_checked(folder_run, j2ft, monkeypatch):
+    """Review R1-5 (FR-8's order): an item with funded work waiting says "not built", whatever its last check did."""
+    run = folder_run()
+    stop_rerun(monkeypatch, j2ft)
+    audit(run, monkeypatch)
+    assert run._item_status(TEST, ITEM_LINE) == MACHINE
+    run.workflows[0].update(covers=[1], covers_text=[FILE])      # no finished work covers the test's item now
+    run.workflows.append({**run.workflows[0], "id": "W-3", "status": "registered", "covers_text": [TEST], "covers": [2]})
+    assert run._item_status(TEST, ITEM_LINE) == "not built"
 
 
 def test_a_run_with_only_unchecked_items_ends_with_them_named(folder_run, j2ft, monkeypatch):
