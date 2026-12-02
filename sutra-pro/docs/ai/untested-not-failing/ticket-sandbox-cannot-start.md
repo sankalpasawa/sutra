@@ -1,6 +1,6 @@
 # Ticket note: a sandbox that cannot start reads as a failed test (not this branch)
 
-When the bundled sandbox runtime cannot start, a test rerun "ran and failed", so the item reads "built but failing" and goes to Adaptation. D??? (P???) does not fix it: it is a known limit of that decision (spec.md Q-9, "Known limits"), accepted by the owner on 2026-12-02.
+When the bundled sandbox runtime cannot start, a test rerun "ran and failed", so the item reads "built but failing" and goes to Adaptation. D477 (P59) does not fix it: it is a known limit of that decision (spec.md Q-9, "Known limits"), accepted by the owner on 2026-12-02.
 
 - What: `llm.sandbox_cmd()` never returns an empty command. When the bundle cannot start it returns `refusal_cmd(problem)`, a stand-in that prints "the sandbox runtime cannot start: ..." and exits 1 (D462, fail closed). `sandbox_rerun` runs it like any command, gets exit 1, and reports `pass: False`. Exit 1 is also what a test that fails gives. No field tells the two apart, so the cause code `could_not_start` is not set.
 - Where: `sutra_app/engine/llm.py`, `refusal_cmd` and `sandbox_cmd`; `sutra_app/engine/j2.py`, `sandbox_rerun` (the `subprocess.run` of `run_argv` and the result built from its exit code). `could_not_start` is set today only when the process itself cannot be started (`OSError`).

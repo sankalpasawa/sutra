@@ -1,7 +1,7 @@
 # Implementation: a check that did not run is not a failed build
-Task: untested-not-failing (bug B3) | Branch: fix/untested-not-failing | Decision: D??? | Patch: P??? | Date: 2026-12-02
+Task: untested-not-failing (bug B3) | Branch: fix/untested-not-failing | Decision: D477 | Patch: P59 | Date: 2026-12-02
 
-Paths are under `sutra-pro/`. Base: `fix/audit-input-cut` at 8d470591 (pull request #244, not merged). Nothing is pushed. No pull request. No fetch, no rebase, no beta install, no release. `D???` and `P???` are D477 and P59 in the files code reads; they are working numbers until the lead confirms them.
+Paths are under `sutra-pro/`. Base: `fix/audit-input-cut` at 8d470591 (pull request #244, not merged). Nothing is pushed. No pull request. No fetch, no rebase, no beta install, no release. `D477` and `P59` are D477 and P59 in the files code reads; they are working numbers until the lead confirms them.
 
 ## State
 
@@ -20,12 +20,12 @@ Paths are under `sutra-pro/`. Base: `fix/audit-input-cut` at 8d470591 (pull requ
 
 | hash | subject |
 |---|---|
-| 01507b01 | D???: a check that did not run keeps its cause in the audit and is labelled by it (P???) |
-| 7f4d3c79 | D???: a check the machine stopped is not sent to Adaptation, is no repeat failure and ends the run with it named (P???) |
-| 2728315f | D???: tests for a check that did not run (P???) |
-| 38407efd | D???: the analysis, spec, design, plan, implementation notes and two follow-up tickets for a check that did not run (P???) (by the lead) |
-| 325bb1db | D???: a failed install with a sign of a network problem is the machine's, not a bad pin; real pip text in the tests (P???) |
-| the commit after 325bb1db | D???: review round 1: a blocked item the machine stopped does not hold a real run back, a truer reason for a bad pin, more tests (P???), with review.md |
+| 01507b01 | D477: a check that did not run keeps its cause in the audit and is labelled by it (P59) |
+| 7f4d3c79 | D477: a check the machine stopped is not sent to Adaptation, is no repeat failure and ends the run with it named (P59) |
+| 2728315f | D477: tests for a check that did not run (P59) |
+| 38407efd | D477: the analysis, spec, design, plan, implementation notes and two follow-up tickets for a check that did not run (P59) (by the lead) |
+| 325bb1db | D477: a failed install with a sign of a network problem is the machine's, not a bad pin; real pip text in the tests (P59) |
+| the commit after 325bb1db | D477: review round 1: a blocked item the machine stopped does not hold a real run back, a truer reason for a bad pin, more tests (P59), with review.md |
 
 Author and committer of each are the identity the lead named for this task, passed on the command line. No trailer. `docs/ai/untested-not-failing/` was committed by the lead in 38407efd.
 
@@ -213,3 +213,16 @@ Mutations, one at a time in the worktree's j2.py, the new file run on each, then
 | R1-6: the message without `_open_items()` | 1 failed: `test_a_blocked_item_beside_an_unchecked_one_...` |
 
 Not run in this round: the prompt and golden tests, the whole gate (the lead runs it next). `~/.j2` empty before and after.
+
+## Fast lane before the merge (the lead, 2026-12-02)
+
+The owner moved this branch to the fast lane ("fix fast, test lightly, merge, fix anything later"). Numbers D477 and P59 were on no ref of origin and in no open pull request; the placeholders in this folder now carry them (review.md is left as the reviewer wrote it).
+
+| check | result |
+|---|---|
+| full gate on e0426af1 (after review round 1) | 49 failed, 8 errors, 14578 passed, 429 skipped: the same 57 names and error text as the base's gate (`~/Downloads/sutra-run-blockers-logs/b3_gate_r1.log`, `b1_gate_final.log`) |
+| `vendor_j2.py --check` on main ff2ff094, on fix/audit-input-cut and on this branch | 527 files, 30 problems each, the same lines |
+| `tests/engine/test_engine_patches.py` whole, `tests/engine/test_audit_input_cut.py`, `tests/engine/test_untested_not_failing.py` | see the pull request |
+| `~/.j2` | empty |
+
+Not done on the fast lane: a second review round after the fix-up, the desktop tests, `tests/js/*.mjs`.

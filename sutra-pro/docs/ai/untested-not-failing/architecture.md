@@ -1,5 +1,5 @@
 # Architecture: a check that did not run is not a failed build
-Task: untested-not-failing (bug B3) | Spec: spec.md (Refined) | Base read: origin/main ff2ff094 | Decision: D??? (working number D477) | Patch: P??? (working number P59)
+Task: untested-not-failing (bug B3) | Spec: spec.md (Refined) | Base read: origin/main ff2ff094 | Decision: D477 (working number D477) | Patch: P59 (working number P59)
 
 Line numbers are of ff2ff094 and are for reading only: PR #244 shifts them, so plan.md finds every place by anchor text. Paths are under `sutra-pro/`. `j2.py` is `sutra_app/engine/j2.py`; `vendor` is `scripts/vendor_j2.py`. Nothing was run in this stage.
 
@@ -68,7 +68,7 @@ Kept although small in effect, because the owner approved them: FR-12 (`still()`
 
 ## Components
 
-New and changed, by file. "Own" is a new P??? edit; "in place" is a change inside an earlier patch's own text in `vendor` (the earlier patch's note gains "amended in D??? (P???)").
+New and changed, by file. "Own" is a new P59 edit; "in place" is a change inside an earlier patch's own text in `vendor` (the earlier patch's note gains "amended in D477 (P59)").
 
 `sutra_app/engine/j2.py` and, with the same text, `scripts/vendor_j2.py`:
 
@@ -108,10 +108,10 @@ Other files:
 | file | change |
 |---|---|
 | `sutra_app/engine/fnodes/registry.py` | `workable_problems`: the same two line forms as `workable()` (it asks `j2.not_run`, with the import inside the function as `_legacy_output` has it). NFR-5 |
-| `sutra_app/engine/VENDORED.md` | the script's own output: the P??? row, the amended notes of P28, P29, P30, P42, P46, P55, the shifted ranges, P??? in the `j2.py` row, the derived hash |
-| `tests/engine/test_engine_vendor.py` | the id list and its docstring know P???; the mark `"P59": ("j2.py", "def not_run(")` |
+| `sutra_app/engine/VENDORED.md` | the script's own output: the P59 row, the amended notes of P28, P29, P30, P42, P46, P55, the shifted ranges, P59 in the `j2.py` row, the derived hash |
+| `tests/engine/test_engine_vendor.py` | the id list and its docstring know P59; the mark `"P59": ("j2.py", "def not_run(")` |
 | `tests/engine/test_untested_not_failing.py` | new: AC-1 to AC-21, AC-26 |
-| `docs/DECISIONS.md`, `docs/diagram/decisions.json` | D??? |
+| `docs/DECISIONS.md`, `docs/diagram/decisions.json` | D477 |
 
 Not changed: `run_check`, `j2_check.py`, `runenv.py`, `llm.py`, `rehydrate.py`, everything under `sutra_app/library/` and `sutra_app/ui/`, `_audit_doc`, `_conditions`, `_findings`, `_ship_outcome`, `_open_list`, `_identity_limit`, `GAP_KINDS`, `STILL`, every prompt's fixed text, every golden file, every existing test, `prototypes/j2`.
 
@@ -271,7 +271,7 @@ It ships with the next beta build and release like any engine change; no flag, n
 | Guards (new, green before and after) | a test that exits 1, a timeout, an import crash, a condition whose rerun ran, a malformed target (AC-9 to AC-11, AC-15, AC-16) | the same file |
 | Component (existing, unchanged) | the gate, real-run and limit tests | `tests/engine/test_run_blockers.py`, `tests/engine/test_engine_patches.py`, `tests/engine/test_install_no_packages.py` |
 | Parity (existing, unchanged, plus AC-21) | `workable_problems` equals `workable` | `tests/engine/test_engine_fn_registry.py` |
-| Records | the id list and mark know P???; D??? in both decision files; no personal identifier; the saved files are valid library records | `tests/engine/test_engine_vendor.py`, `tests/test_diagram_decisions.py`, `tests/test_ownership.py`, `tests/library/test_lib_records.py` |
+| Records | the id list and mark know P59; D477 in both decision files; no personal identifier; the saved files are valid library records | `tests/engine/test_engine_vendor.py`, `tests/test_diagram_decisions.py`, `tests/test_ownership.py`, `tests/library/test_lib_records.py` |
 | Goldens | the same result before and after, no golden file changed (AC-23) | `tests/engine/test_engine_prompts.py`, `tests/engine/test_engine_fn_golden.py` |
 | Whole gate | `scripts/gate.sh`, run by the lead, compared by failing name and error text with a fresh baseline | plan.md, last step |
 
@@ -312,8 +312,8 @@ No browser, live or end-to-end test: the change has no page and no real model ca
 | FR-30 | 25 | AC-28 |
 | FR-31 | 26 | AC-29 |
 | NFR-1 | no prompt text edit | AC-23 |
-| NFR-2 | D??? in `DECISIONS.md` and `decisions.json` | AC-24 |
-| NFR-3 | P??? in `vendor`, `j2.py`, `VENDORED.md` | AC-24; plan.md proofs |
+| NFR-2 | D477 in `DECISIONS.md` and `decisions.json` | AC-24 |
+| NFR-3 | P59 in `vendor`, `j2.py`, `VENDORED.md` | AC-24; plan.md proofs |
 | NFR-4 | removed | - |
 | NFR-5 | `fnodes/registry.py` | AC-21 |
 | NFR-6 | all changed files | AC-24 |
@@ -322,7 +322,7 @@ No browser, live or end-to-end test: the change has no page and no real model ca
 
 ## Decisions
 
-- D-1 (recorded as D???). Decision: a check that did not run keeps its verdict and `pass: False`, and its cause is written by code into `mechanical.not_run` under the row's or condition's id; one helper and one table turn it into a class and a status. Machine-class rows and conditions are labelled "could not be checked", leave the repeat signature, Adaptation's findings and the lesson, and a run with nothing else open ends "Done with open items". Build-class ones are labelled "check could not run because", stay findings and count for the repeat question by cause code. Context: the gate merged "did not run" with "failed" (D433), and run R3 read 14 such rows as "built but failing". Consequences: amends D433; D249 applies in such a run; six earlier patches are amended in place.
+- D-1 (recorded as D477). Decision: a check that did not run keeps its verdict and `pass: False`, and its cause is written by code into `mechanical.not_run` under the row's or condition's id; one helper and one table turn it into a class and a status. Machine-class rows and conditions are labelled "could not be checked", leave the repeat signature, Adaptation's findings and the lesson, and a run with nothing else open ends "Done with open items". Build-class ones are labelled "check could not run because", stay findings and count for the repeat question by cause code. Context: the gate merged "did not run" with "failed" (D433), and run R3 read 14 such rows as "built but failing". Consequences: amends D433; D249 applies in such a run; six earlier patches are amended in place.
 - D-2. Decision: the key of the map is the row's or condition's id. Context: both have ids, unique in an audit and of two forms that cannot be equal. Consequences: a reader that has only an item's text finds the row first (`_not_run`).
 - D-3. Decision: the folder condition's entry waits in a run attribute during Audit's turn. Context: the condition is checked before the audit's `mechanical` exists, and `_audit_doc` must keep its two arguments. Consequences: no key on the condition, in conditions.json or in a prompt; the attribute is emptied when it is read and is never saved.
 - D-4. Decision: the environment's cause is refined by the run (`_rerun_cause`), not by `sandbox_rerun`. Context: only the run knows its receipts; the label needs the exit code. Consequences: `sandbox_rerun` stays a plain function with one more key.
@@ -342,7 +342,7 @@ No browser, live or end-to-end test: the change has no page and no real model ca
 | A test double returns one shared `mechanical` object for every audit, so an entry of one audit shows in the next | low: the engine makes it new each time; the suite's stub builds a new one per call (`tests/engine/test_engine_patches.py:44-49`) | none in code; a new test that needs two audits makes them through Audit's turn |
 | The machine-only ending goes through `_goal_done`, which sends a milestone email and saves a playbook when those are switched on | certain when they are on | the owner's condition 2: no playbook while `_unchecked()` is not empty (component 25), and the email says "Done with open items" (component 26). C-14's blocked ending is not changed |
 | pip words the two errors differently in a later version | low | the install then reads `env_install_failed` (machine), today's behaviour; the markers are one constant |
-| The sandbox's refusal command still reads "built but failing"; a website without a browser still goes to Adaptation for N2 and N3 | certain | spec Q-9, Q-10; known limits in D??? |
+| The sandbox's refusal command still reads "built but failing"; a website without a browser still goes to Adaptation for N2 and N3 | certain | spec Q-9, Q-10; known limits in D477 |
 | Merge with #244: the patch tables, the id list, `decisions.json` and the hash conflict | certain | plan.md "After a rebase" |
 | The three "moderate" golden rows move | low | plan.md T0 and T3; a moved hash is reported, never re-recorded |
 

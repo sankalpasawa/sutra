@@ -1,7 +1,7 @@
 # Plan: a check that did not run is not a failed build
 Branch: fix/untested-not-failing (already cut; do not switch or create a branch)
 
-Inputs: spec.md (Refined), architecture.md. Commands run from `sutra-pro/`. Numbers: `D???` and `P???` in `docs/ai` and in commit messages; the working numbers `D477` and `P59` in every other file (`scripts/vendor_j2.py`, `j2.py`, `VENDORED.md`, `docs/DECISIONS.md`, `docs/diagram/decisions.json`, the tests), because code reads them as digits.
+Inputs: spec.md (Refined), architecture.md. Commands run from `sutra-pro/`. Numbers: `D477` and `P59` in `docs/ai` and in commit messages; the working numbers `D477` and `P59` in every other file (`scripts/vendor_j2.py`, `j2.py`, `VENDORED.md`, `docs/DECISIONS.md`, `docs/diagram/decisions.json`, the tests), because code reads them as digits.
 
 The base. This plan was written against origin/main ff2ff094. Stage 4 starts from a tree that holds PR #244 (D476, P58): main after the merge, or the branch `fix/audit-input-cut`. #244 shifts line numbers in all six shared files, so every place below is found by its anchor text. A line number here is only a hint for ff2ff094. Each anchor was checked at ff2ff094: it occurs once in `j2.py`.
 
@@ -10,7 +10,7 @@ The base. This plan was written against origin/main ff2ff094. Stage 4 starts fro
 | rule | detail |
 |---|---|
 | commits | C1, C2, C3 below. T0, T3 and T4 make no commit |
-| message | starts `D???:`, one plain sentence, patch id as `(P???)` |
+| message | starts `D477:`, one plain sentence, patch id as `(P59)` |
 | author | the identity the lead names for this task, passed on the command line (`git -c user.name=... -c user.email=... commit`). It is not written in any file |
 | trailers | none: no Co-Authored-By, no other trailer |
 | staging | `git add <each file named in the step>`; never `git add -A` or `git add .` |
@@ -76,7 +76,7 @@ Expected colours (not run in the design stage; T0 sees them). Test names carry n
 | step | goal | size (hand-written lines) | Impact | Effort |
 |---|---|---|---|---|
 | T0 | scratch, baselines, goldens before, the new tests seen red | about 450 test lines | proof only | 2 h |
-| C1 | the cause is written and labelled; D??? recorded | about 105 engine lines, written twice (script and file), plus about 60 with the edit wrappers, 15 notes, 8 registry, 6 vendor test, 14 decision records | high: true labels | 3 h |
+| C1 | the cause is written and labelled; D477 recorded | about 105 engine lines, written twice (script and file), plus about 60 with the edit wrappers, 15 notes, 8 registry, 6 vendor test, 14 decision records | high: true labels | 3 h |
 | C2 | the flow follows the cause | about 45 engine lines, written twice, plus about 30 wrappers and notes | high: no fix round for the machine class | 2 h |
 | C3 | the tests | the file from T0 | proof | 15 min |
 | T3 | goldens after, records, `implementation.md` | 0 | proof | 45 min |
@@ -128,7 +128,7 @@ The 200-line guide is met per mirrored file; C1 as a whole is over it because ev
   - Done when: `b3_red.log` holds the full output and shows the "base" column. A test expected red that is green does not show the bug: tighten it until it is red for the right reason, or, if the old code really behaves well there, keep it as a guard and say so in `implementation.md`. A test expected green that is red: stop and report. `~/.j2` is empty.
   - Covers: NFR-7 (AC-25); the proof for FR-1 to FR-28
 
-- [x] C1: The cause is written into `mechanical.not_run` and every label reads it; D??? is recorded
+- [x] C1: The cause is written into `mechanical.not_run` and every label reads it; D477 is recorded
   - Files: `scripts/vendor_j2.py`, `sutra_app/engine/j2.py`, `sutra_app/engine/VENDORED.md`, `sutra_app/engine/fnodes/registry.py`, `tests/engine/test_engine_vendor.py`, `docs/DECISIONS.md`, `docs/diagram/decisions.json`
   - Change, in this order:
     1. `scripts/vendor_j2.py`, amendments in place. Each is made inside the existing `new` string of the earlier patch's edit in `J2_EDITS`; its `old` string is not touched; each changed line ends with or sits under a comment `# P59 (D477)`.
@@ -197,7 +197,7 @@ The 200-line guide is met per mirrored file; C1 as a whole is over it because ev
     ```
   - Done when: `b3_after_c1.log` shows the "after C1" column; each of the four other outputs has the same failing names and error text as its `base_*.txt` (in the vendor file the same three, with new hash values in one of them; its id-list test and mark test pass); the two `diff` proofs print nothing; `~/.j2` is empty
   - Commit: `git add scripts/vendor_j2.py sutra_app/engine/j2.py sutra_app/engine/VENDORED.md sutra_app/engine/fnodes/registry.py tests/engine/test_engine_vendor.py docs/DECISIONS.md docs/diagram/decisions.json`
-    message: `D???: a check that did not run keeps its cause in the audit and is labelled by it (P???)`
+    message: `D477: a check that did not run keeps its cause in the audit and is labelled by it (P59)`
   - Covers: FR-1 to FR-5, FR-7 to FR-14, FR-22 (the line's form), FR-25 (entry and label), FR-26, FR-27, NFR-2, NFR-3, NFR-5, NFR-6, NFR-8
 
 - [x] C2: The flow follows the cause
@@ -231,7 +231,7 @@ The 200-line guide is met per mirrored file; C1 as a whole is over it because ev
   - Tests, one command at a time: the five commands of C1 with `c2` in place of `c1` in the output names (the first into `~/Downloads/sutra-run-blockers-logs/b3_after_c2.log`)
   - Done when: `b3_after_c2.log` is all green; the four other outputs match their `base_*.txt` by failing name and error text; the proofs print nothing; `~/.j2` is empty
   - Commit: `git add scripts/vendor_j2.py sutra_app/engine/j2.py sutra_app/engine/VENDORED.md`
-    message: `D???: a check the machine stopped is not sent to Adaptation, is no repeat failure and ends the run with it named (P???)`
+    message: `D477: a check the machine stopped is not sent to Adaptation, is no repeat failure and ends the run with it named (P59)`
   - Covers: FR-6, FR-15 to FR-23, FR-25 (flow), FR-28, NFR-1, NFR-3
 
 - [x] C3: The tests
@@ -240,7 +240,7 @@ The 200-line guide is met per mirrored file; C1 as a whole is over it because ev
   - Tests: `scripts/py -m pytest tests/engine/test_untested_not_failing.py`, then `scripts/py -m pytest tests/test_ownership.py`
   - Done when: both pass; `rtk git status` shows only this file (and `docs/ai/untested-not-failing/`) before the commit
   - Commit: `git add tests/engine/test_untested_not_failing.py`
-    message: `D???: tests for a check that did not run (P???)`
+    message: `D477: tests for a check that did not run (P59)`
   - Covers: AC-1 to AC-21, AC-25, AC-26
 
 - [x] T3: Goldens after, and the hand-over (no commit)
@@ -266,7 +266,7 @@ The 200-line guide is met per mirrored file; C1 as a whole is over it because ev
 - [ ] R (only if the lead says D477 or P59 was taken): renumber
   - Files: every file of C1 and C2 that holds `D477` or `P59`, and nothing in `docs/ai`
   - Change: the new numbers in `scripts/vendor_j2.py` (the `Edit` ids, `PATCH_NOTES` key and the "amended in" sentences), `j2.py` (the comments and docstrings), `tests/engine/test_engine_vendor.py` (range, list, docstring, mark), `docs/DECISIONS.md`, `docs/diagram/decisions.json`; then C2's steps 4 and 5 again for `j2.py` and `VENDORED.md`. Test names hold no number.
-  - Done when: the vendor file and the decision tests read as after C2; one commit, `D???: renumbered`
+  - Done when: the vendor file and the decision tests read as after C2; one commit, `D477: renumbered`
 
 ## Existing tests: what changes and what does not
 
@@ -322,4 +322,4 @@ Rollback: `git revert` C3, C2 and C1, newest first. Audits already written with 
 
 ## Change log
 
-- 2026-12-02 developer, the owner's conditions on the approved plan: T0 step 8 (fail fast: amend the six patches and run the vendor script after the red run and before any new code); the P42 amendment of `_env_install`, `PIP_NO_SUCH_PIN` and `env_bad_pin` in C1 (condition 3); O21 (no playbook) and O22 (the email) in C2 (condition 2); three new tests (AC-27 to AC-29); the rule on `_env_install` in the new test file narrowed to "only with `plan` and `install` both replaced"; the tickets and the requirements table in T3; D???'s text names the accepted limits and changes.
+- 2026-12-02 developer, the owner's conditions on the approved plan: T0 step 8 (fail fast: amend the six patches and run the vendor script after the red run and before any new code); the P42 amendment of `_env_install`, `PIP_NO_SUCH_PIN` and `env_bad_pin` in C1 (condition 3); O21 (no playbook) and O22 (the email) in C2 (condition 2); three new tests (AC-27 to AC-29); the rule on `_env_install` in the new test file narrowed to "only with `plan` and `install` both replaced"; the tickets and the requirements table in T3; D477's text names the accepted limits and changes.
