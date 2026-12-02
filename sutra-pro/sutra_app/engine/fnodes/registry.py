@@ -215,17 +215,19 @@ def workable_problems(audit: Optional[Mapping]) -> list[str]:
         return ["no site has been audited yet"]
     num = lambda r: r["id"][2:] if _FINDING_ID.fullmatch(str(r["id"])) else r["item"]
     ok = set(audit.get("accepted") or [])
-    out = [f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
+    from sutra_app.engine import j2      # D477: a check that did not run carries its status in the line, as j2's `workable` writes it
+    status = lambda x: (j2.not_run(audit, x) or {}).get("status")
+    cond = lambda c: f"necessary condition {c['id']} not met: {c['text']} ({status(c) or c['evidence']})"
+    out = [f"done-when item {num(r)}: {r['criterion']} ({status(r)})" if status(r) else
+           f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
            if not r["pass"] and r["criterion"] not in ok]
     if not _is_page(audit.get("output", _legacy_output())):
         return (out + [f"document rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
                        if not r["pass"]]
-                + [f"necessary condition {c['id']} not met: {c['text']} ({c['evidence']})"
-                   for c in audit.get("conditions") or [] if _blocks(c)])
+                + [cond(c) for c in audit.get("conditions") or [] if _blocks(c)])
     out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
             if not r["pass"] and r["id"] not in ok]
-    out += [f"necessary condition {c['id']} not met: {c['text']} ({c['evidence']})"
-            for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok]
+    out += [cond(c) for c in audit.get("conditions") or [] if _blocks(c) and c["id"] not in ok]
     mech = audit.get("mechanical") or {}
     if not mech.get("available"):
         return out + [f"render check didn't run, so JS errors, overflow and forms are unverified: {mech.get('note')}"]

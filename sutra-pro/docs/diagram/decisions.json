@@ -2288,5 +2288,10 @@
   "id": "D476",
   "label": "audit input cut is said (P58)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D477",
+  "label": "a check that did not run is not a failure (P59)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

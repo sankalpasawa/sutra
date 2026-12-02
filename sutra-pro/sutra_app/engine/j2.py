@@ -1131,7 +1131,8 @@ def sandbox_rerun(folder, runner, target, timeout):
     cmd = llm.sandbox_cmd() if sandbox_on() else None
     path = os.path.realpath(os.path.join(folder, str(target or "")))
     if sandbox_on() and not cmd:
-        return {"pass": None, "exit": None, "evidence": "J2_SANDBOX_CMD is not set, so the test was not rerun"}
+        return {"pass": None, "exit": None, "not_run": "no_sandbox_command",      # P59 (D477): a result that did not run names its cause
+                "evidence": "J2_SANDBOX_CMD is not set, so the test was not rerun"}
     if not target or not llm.inside(path, folder) or not os.path.isfile(path):
         return {"pass": False, "exit": None, "evidence": f"the test {target!r} is not a file in the folder"}
     with open(path, "rb") as f:
@@ -1139,7 +1140,8 @@ def sandbox_rerun(folder, runner, target, timeout):
     argv = [str(x).replace("{target}", os.path.relpath(path, os.path.realpath(folder))) for x in runner]
     env = j2_runenv.plan(folder)      # P42 (D447): the folder's environment (its requirements.txt), when it has one
     if env_missing(env):      # never with another python
-        return {"pass": None, "exit": None, "sha256": sha, "evidence": "the test was not rerun: " + env_missing(env)}
+        return {"pass": None, "exit": None, "sha256": sha, "not_run": "env_not_installed",      # P59 (D477): a result that did not run names its cause
+                "evidence": "the test was not rerun: " + env_missing(env)}
     as_run = run_command(argv, env)
     parent = os.path.dirname(os.path.realpath(folder))
     copy = tempfile.mkdtemp(prefix=".rerun-", dir=parent)
@@ -1162,7 +1164,7 @@ def sandbox_rerun(folder, runner, target, timeout):
                                                                          + ("in the sandbox" if cmd else "without a sandbox")
                                                                          + " and was stopped"}
     except OSError as e:
-        return {"pass": None, "exit": None, "sha256": sha,
+        return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start",      # P59 (D477)
                 "evidence": f"the sandbox could not start: {e}" if cmd else f"the test could not start: {e}"}
     finally:
         shutil.rmtree(copy, ignore_errors=True)
@@ -2619,6 +2621,9 @@ REJECTED = "rejected by the validator"      # an item whose workflow the validat
 
 def still(status):
     """A status as it stays when the Requester leaves the rest out ("still not built", "still rejected by ...")."""
+    for start, words in ((NOT_RUN_BUILD, "its check still could not run"), (NOT_RUN_MACHINE, "still not checked")):      # P59 (D477)
+        if str(status).startswith(start):
+            return words
     return STILL.get(status) or f"still {status}"
 
 
@@ -2627,6 +2632,9 @@ def gap_kind(g):
     g = str(g)
     if f"({REJECTED}: " in g:      # its reason is the validator's own words, which may hold brackets
         return REJECTED
+    for start, kind in ((NOT_RUN_BUILD, "check could not run"), (NOT_RUN_MACHINE, "could not be checked")):      # P59 (D477): by its
+        if f"({start}" in g:                                                                                   # code-written start, as REJECTED
+            return kind
     return next((k for end, k in GAP_KINDS if g.endswith(end)), "built but failing")
 
 
@@ -2681,6 +2689,8 @@ def gap_list(gaps, title=None):
                                                 if len(kinds) > 1 else "") + "):\n" + "\n".join(f"- {g}" for g in gaps))
     if "built but not checked yet" in kinds:
         out += "\nSome parts were built after the last check, so they're not checked yet."
+    if "could not be checked" in kinds:      # P59 (D477): it starts with "Some parts", which the page skips when it looks for the question
+        out += "\nSome parts could not be checked on this computer, so they are not confirmed."
     return out
 
 
@@ -3623,7 +3633,50 @@ def forced_note(criterion):
 FINDING_ID = re.compile(r"F-\d+")
 
 
-def workable(audit):
+# P59 (D477): a check that did not run is not a failed build. Code writes its cause where the result is made, into the audit's
+# mechanical["not_run"][<the row's or condition's id>] = {"cause": <a code of NOT_RUN>[, "exit": n]}; not_run() is the one reader.
+# NOT_RUN: cause code -> (class, the reason the Requester reads). "build": a file the build wrote stopped the check, so it stays a
+# finding for Adaptation ("check could not run because ..."). "machine": everything else; it is reported ("could not be checked:
+# ..."), never sent to Adaptation, never a repeat failure, never a lesson. A code this table does not hold reads as check_error.
+NOT_RUN = {"env_bad_lines": ("build", "its requirements.txt has lines that cannot be installed"),
+           "env_bad_pin": ("build", "its requirements.txt names a package or version that does not exist or cannot be installed with the others"),
+           "env_no_python": ("machine", "no Python was found on this computer to install its packages"),
+           "env_install_failed": ("machine", "install failed (exit {exit})"),
+           "env_install_stopped": ("machine", "the install of its packages did not finish"),
+           "env_not_installed": ("machine", "its packages are not installed"),
+           "no_sandbox_command": ("machine", "no sandbox command is set on this computer"),
+           "could_not_start": ("machine", "the test could not be started on this computer"),
+           "no_test_runner": ("machine", "this kind of output has no test runner"),
+           "no_browser": ("machine", "the browser check did not run on this computer"),
+           "check_error": ("machine", "code could not run the check")}
+NOT_RUN_BUILD, NOT_RUN_MACHINE = "check could not run because ", "could not be checked: "      # how a status starts, by class
+# The one place code reads an installer's output (_env_install, once per install): pip exits 1 for a pin that does not exist and
+# for a network fault alike. A marker of PIP_NO_SUCH_PIN means the first, but only when no sign of a network problem (PIP_NETWORK)
+# is there too: without a network pip prints "No matching distribution" as well. Never a word of the brief, a model or a built file.
+PIP_NO_SUCH_PIN = ("No matching distribution", "ResolutionImpossible")
+PIP_NETWORK = ("connection broken by", "Could not fetch URL", "ProxyError", "SSLError")
+
+
+def not_run(audit, x):
+    """P59 (D477): for a row or condition x of audit whose check did not run: {"cause", "class" ("build" or "machine"), "status"
+    (what the Requester reads)}; None when the audit has no entry for it, or it passes or is met (an entry then counts for
+    nothing). An audit saved before P59 has no entries. Never raises on an odd mechanical."""
+    entries = ((audit or {}).get("mechanical") or {}).get("not_run")
+    e = entries.get(x.get("id")) if isinstance(entries, dict) else None
+    if not isinstance(e, dict) or x.get("pass") or x.get("met"):
+        return None
+    cause = e.get("cause") if isinstance(e.get("cause"), str) and e["cause"] in NOT_RUN else "check_error"
+    kind, reason = NOT_RUN[cause]
+    return {"cause": cause, "class": kind,
+            "status": (NOT_RUN_BUILD if kind == "build" else NOT_RUN_MACHINE) + reason.replace("{exit}", str(e.get("exit")))}
+
+
+def unchecked(audit, x):
+    """P59 (D477): the machine, not the build, stopped the check of this row or condition."""
+    return (not_run(audit, x) or {}).get("class") == "machine"
+
+
+def workable(audit, machine=True):      # P59 (D477): machine=False leaves out what only the machine stopped (unchecked, and no render check)
     """Code's verdict on the latest audit, no model: what stops the site being workable ([] = workable).
     Every done-when item passes Audit (a "to be confirmed" item never does), every necessary condition is met
     (conditions/<type>.json; for a website that includes nothing to be confirmed), and for a website the render check
@@ -3635,21 +3688,23 @@ def workable(audit):
     num = lambda r: r["id"][2:] if FINDING_ID.fullmatch(str(r["id"])) else r["item"]    # F-n is charter item n
     ok = set(audit.get("accepted") or [])     # what the Requester finished with (_accept_open): ids, and item texts
     ok |= set(audit.get("after_real_run") or [])    # step 7: items only the real run meets; its receipt decides them (D452)
-    out = [f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
-           if not r["pass"] and r["criterion"] not in ok]
+    keep = lambda x: machine or not unchecked(audit, x)      # P59 (D477)
+    cond = lambda c: (f"necessary condition {c['id']} not met: {c['text']} "      # a condition whose rerun did not run: its status in the bracket
+                      f"({(not_run(audit, c) or {}).get('status') or c['evidence']})")
+    out = [f"done-when item {num(r)}: {r['criterion']} ({n['status']})" if (n := not_run(audit, r)) else      # P59 (D477): the status, no verdict
+           f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
+           if not r["pass"] and r["criterion"] not in ok and keep(r)]
     if not is_page(audit.get("output", LEGACY_OUTPUT)):
         # A document: Audit accepts (every item and document rubric item passes) and every necessary condition is met.
         return (out + [f"document rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
                        if not r["pass"]]
-                + [f"necessary condition {c['id']} not met: {c['text']} ({c['evidence']})"
-                   for c in audit.get("conditions") or [] if blocks(c)])
+                + [cond(c) for c in audit.get("conditions") or [] if blocks(c) and keep(c)])      # P59 (D477)
     out += [f"design rubric {r['id']} ({r['verdict']}): {r['criterion']}" for r in audit.get("rubric", [])
             if not r["pass"] and r["id"] not in ok]
-    out += [f"necessary condition {c['id']} not met: {c['text']} ({c['evidence']})"
-            for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok]
+    out += [cond(c) for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok and keep(c)]      # P59 (D477)
     mech = audit.get("mechanical") or {}
-    if not mech.get("available"):
-        return out + [f"render check didn't run, so JS errors, overflow and forms are unverified: {mech.get('note')}"]
+    if not mech.get("available"):      # P59 (D477): the machine's own line, left out with machine=False
+        return out + ([f"render check didn't run, so JS errors, overflow and forms are unverified: {mech.get('note')}"] if machine else [])
     return out + j2_check.problems(mech)
 
 
@@ -3668,16 +3723,22 @@ def check_summary(audit, what="the document"):
     txt = f"Check results for {what}: " + ", ".join(out) + "."
     if bad:
         txt += " Not met: " + "; ".join(c["text"] for c in bad) + "."
-    unmet = [r["criterion"] for r in res + rub if not r["pass"]]
+    unmet = [r["criterion"] for r in res + rub if not r["pass"] and not not_run(audit, r)]      # P59 (D477): a check that did not run is no failure
     if unmet:
         txt += " Still failing: " + "; ".join(unmet) + "."
+    if skipped := [r["criterion"] for r in res + rub if not r["pass"] and not_run(audit, r)]:      # P59 (D477)
+        txt += " Could not be checked: " + "; ".join(skipped) + "."
     return txt
 
 
 def failure_signature(audit):
-    return sorted(f"{r['criterion']}|{r['verdict']}" for r in audit["results"] + audit.get("rubric", []) if not r["pass"]) \
+    """Amended in P59 (D477): a row or condition whose check the machine stopped (unchecked) is no failure and has no entry;
+    one the build stopped is named by its cause code, so the same cause twice is the same failure."""
+    cause = lambda x, was: (not_run(audit, x) or {}).get("cause") or was
+    return sorted(f"{r['criterion']}|{cause(r, r['verdict'])}" for r in audit["results"] + audit.get("rubric", [])
+                  if not r["pass"] and not unchecked(audit, r)) \
         + sorted(j2_check.problems(audit.get("mechanical") or {})) \
-        + sorted(f"{c['id']}|{c['evidence']}" for c in audit.get("conditions") or [] if blocks(c))
+        + sorted(f"{c['id']}|{cause(c, c['evidence'])}" for c in audit.get("conditions") or [] if blocks(c) and not unchecked(audit, c))
 
 
 def build_failure(w):
@@ -6052,7 +6113,7 @@ class J2Run:
         self.stage_archive.append({"stage": self.stage_kind, "goal": base, "audits": self.audits, "sections": self.sections,
                                    "workflows": [w["id"] for w in self.workflows],      # P54 (D470): a follow-up puts an earlier stage's aside
                                    **({"blocked": left} if left else {})})      # review R4-1 (D433)
-        if rr := self._real_run_open():      # P55 (D471): a required real run that has not passed leaves with the stage's blocked lines
+        if rr := self._real_run_open() + self._unchecked():      # P55 (D471): a required real run that has not passed leaves with the stage's blocked lines; P59 (D477): and what could not be checked
             self.stage_archive[-1]["blocked"] = rr + (self.stage_archive[-1].get("blocked") or [])
         self.save(f"stage-{self.stage_kind}.json", self.stage_archive[-1])
         return self._advance(self.stage_i + 1)
@@ -6727,9 +6788,14 @@ class J2Run:
             return ""
         res = j2_runenv.install(p, max(builder_timeout(), 600), llm.sandbox_cmd() if sandbox_on() else None,
                                 env=llm.run_env())      # D446: pip and a package's own build code get the clean base only
+        # P59 (D477): pip exits 1 for a pin that does not exist and for a network fault alike, so its output is read here, once,
+        # for fixed markers, and the receipt keeps the answer as a field: every later reader uses the field. A bad pin only with
+        # a marker of PIP_NO_SUCH_PIN and no sign of a network problem (PIP_NETWORK): without a network pip prints both
+        said = str(res.get("stdout")) + " " + str(res.get("stderr"))
+        bad_pin = not res["ok"] and any(m in said for m in PIP_NO_SUCH_PIN) and not any(m in said for m in PIP_NETWORK)
         with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps({"type": "env_install", "workflow": w["id"], "requirements_sha256": p["hash"],
-                                "packages": p["packages"], **res,
+                                "packages": p["packages"], **res, **({"bad_pin": True} if bad_pin else {}),
                                 "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
         self._event("code", "env_install", f"{w['id']}: {res['evidence']}")
         if res["ok"]:
@@ -6793,7 +6859,10 @@ class J2Run:
     def _real_run_next(self, r):
         """Step 7 (P46, D452: J2's step 7 without its question): the next done workflow with a planned real run that
         has not run (_ran_real_run) runs it once, now: no card, no code, no pause (_real_run_once); then _goal_done goes on
-        (the next real run, or the run's end). True when it ran one or sent it back to the build."""
+        (the next real run, or the run's end). True when it ran one or sent it back to the build. Amended in P59 (D477): no
+        real run starts while a check could not be run on this computer (_unchecked): the run ends with it named as not run."""
+        if self._unchecked():
+            return False
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
                   and (x["id"] in self.real_run_unjudged or not self._ran_real_run(x["id"]))), None)
         if w is None:
@@ -7020,6 +7089,9 @@ class J2Run:
         else:
             summary = re.split(r"(?<=[.!?])\s", str(base.get("statement") or ""))[0]
         built = j2_send.milestone(project, tag, len(self.sites) or None, checks, summary)
+        if left := self._unchecked():      # P59 (D477): the email of a goal whose checks could not all be run says so (a count: no item text in an email)
+            built = {"subject": built["subject"] + " with open items",
+                     "body": built["body"] + f"\nDone with open items: {len(left)} could not be checked on this computer."}
         wid = f"W-{len(self.past_workflows) + len(self.workflows) + 1}"
         aid = f"{wid}.a1"
         atom = {"id": aid, "goal": f"Email: {tag} done", "how": {"agent": "code"}, "constraints": ["only to the target in J2_TEST_EMAIL", "built by code, no model"],
@@ -7814,6 +7886,8 @@ class J2Run:
         crit = (self.goal or {}).get("done_when") or []
         st = {w["status"] for w in self.workflows if text in [crit[i - 1] for i in self._wf_items(w)]}
         waiting = bool(st & {"registered", "held", "running", "failed"})     # funded work not built (yet)
+        if not waiting and (n := self._not_run(text)):      # P59 (D477): its check did not run: said by its cause, never "built but failing"
+            return n["status"]
         if "done" in st and gap_kind(gap) != "not built yet":
             return "built but failing"
         if waiting:
@@ -7852,10 +7926,11 @@ class J2Run:
             if t in crit:
                 st = self._item_status(t, g, left or ())
                 rows.append({"name": names[t], "text": t, "status": st,
-                             "drop": st != "built, not checked yet" and not (left and must_keep(t, self.goal))})
+                             "drop": st != "built, not checked yet" and not st.startswith(NOT_RUN_MACHINE)      # P59 (D477): nothing of
+                             and not (left and must_keep(t, self.goal))})                                       # the build's to leave out
             else:
-                rows.append({"name": short(t) if t in rubric else t, "text": t, "status": "failing",
-                             "drop": False})
+                rows.append({"name": short(t) if t in rubric else t, "text": t,
+                             "status": (self._not_run(t) or {}).get("status") or "failing", "drop": False})      # P59 (D477): a condition whose rerun did not run
         if self.doc:      # a document: one row per section(s) its workflow writes, named by them; their items leave out together
             by = {}
             for r in rows:
@@ -7878,7 +7953,7 @@ class J2Run:
         if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
             return
         if self.stages:                    # a design-document run: the next stage starts, or the last one is recorded
-            rr = "; ".join(self._real_run_open()).rstrip(".")      # P55 (D471): workable is said only when every required real run passed
+            rr = "; ".join(self._real_run_open() + self._unchecked()).rstrip(".")      # P55 (D471): workable is said only when every required real run passed; P59 (D477): and every check ran
             self.post("system", f"The {self.out['noun']} " + (f"has open items: {rr}." if rr else "is workable: every check passes."))
             if self._next_stage():
                 return
@@ -7899,12 +7974,12 @@ class J2Run:
             + self._real_run_pending() if self.audits else []      # beta fix: a blocked item is no real-run failure
         open_rr = self._real_run_open()      # P46 (D452, FR-40): never "Done:" while a required real run has not passed
         opened = self._stage_blocked() + (self._open_items() if self.audits else []) + self._parked_lines()      # P30 (D433), R4-1: earlier stages too; P52 (D468)
-        if open_rr or opened or (rest and self.real_runs_done):
+        if open_rr or opened or (rest and (self.real_runs_done or self._unchecked())):      # P59 (D477): never "Done:" while a check could not be run
             self.outcome = ("Done with open items: " + ("; ".join(open_rr) + "." if open_rr else "not every done-when item is built."
                                                         if opened else "not every done-when item passes.")
                             + (f" Still not workable: {'; '.join(rest + opened).rstrip('.')}." if rest + opened else ""))
         self.turn = None
-        if self.memory and not self.docset:
+        if self.memory and not self.docset and not self._unchecked():      # P59 (D477): no playbook from work nobody could check
             self._save_playbook()
 
     def _identity_limit(self, h):
@@ -8155,6 +8230,14 @@ class J2Run:
             self.post("system", "Everything else is built and passes. What is left is blocked, so no fix round is started.")
             return self._goal_done({"to_requester": "Everything else is built and passes. Still open: "
                                                     + "; ".join(self._open_items() or self._parked_lines())})
+        real = workable({**last, "accepted": list(last.get("accepted") or []) + self._blocked_items()}, machine=False) if last else fails
+        if held and not real and not self._open_items(skip=self._blocked_items()):
+            # P59 (D477): everything else is built and passes, and what is left could not be checked on this computer (no sandbox,
+            # interpreter, install or browser): the build has nothing to fix, so the run ends now, "Done with open items" naming
+            # each, with no Identity, Adaptation or Audit call, no question and no real run (_real_run_next, _goal_done)
+            self.post("system", "Everything else is built and passes. What is left could not be checked on this computer, so no fix round is started.")
+            return self._goal_done({"to_requester": "Everything else is built and passes. Not checked on this computer: "
+                                                    + "; ".join(self._unchecked() + self._open_items())})      # and a blocked item beside it
         rr = self._real_run_nums()
         facts = [x for x in findings if x.get("needs_requester_fact") and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")
                  and x.get("criterion") not in tbc and as_int(x.get("item")) not in rr]
@@ -8163,7 +8246,8 @@ class J2Run:
             self.post("system", "Real run, answered by code from receipts.jsonl: " + "; ".join(
                 f"item {a['item']}: {a['receipt']}" for a in (self._real_run_answer(as_int(x["item"])) for x in asked)) + ".")
         recent = self.audits[max(self.fail_floor, len(self.audits) - 2):]
-        same = len(recent) == 2 and failure_signature(recent[0]) == failure_signature(recent[1]) and fails
+        same = len(recent) == 2 and failure_signature(recent[0]) == failure_signature(recent[1]) and fails \
+            and failure_signature(recent[1])      # P59 (D477): nothing in the signature is no failure, so never the same one twice
         # P29 (D431): a necessary condition unmet for the same code-made reason (its id and evidence, never its wording) in two
         # audits in a row, whatever else moved, can't be met by building (runs/j2-20261123-103238-3429: C1 "the charter lists
         # no files" and C2 "the test '' is not a file in the folder" in every audit while the run kept building)
@@ -8259,7 +8343,7 @@ class J2Run:
         self._handoff("adaptation", kind="propose", new_cycle=True,
                       why=f"Identity at J2.h: {r.get('instruction_to_adaptation') or r.get('to_agents') or r.get('say')} "
                           "Not workable yet: "
-                          f"{json.dumps(fails, ensure_ascii=False)}")
+                          f"{json.dumps(workable(last, machine=False), ensure_ascii=False)}")      # P59 (D477): not what the machine stopped
 
     # ------------------------------------------------------------------ conflicts between any two agents
     def _open_conflict(self, topic, between, about, subject, detail=None):
@@ -8556,9 +8640,11 @@ class J2Run:
         fails = [{**{k: r.get(k) for k in ("id", "item", "criterion", "verdict", "note")},
                   **({"item": self._no(r["criterion"])} if last and r in last["results"] else {})}   # charter numbers
                  for r in (last["results"] + last.get("rubric", []) + last.get("extra_issues", []) if last else [])
-                 if not r.get("pass") and not self._is_accepted(r)]       # what the Requester accepted isn't reworked
+                 if not r.get("pass") and not self._is_accepted(r)       # what the Requester accepted isn't reworked
+                 and not unchecked(last, r)]      # P59 (D477): nor what the machine, not the build, stopped
         fails += [{"id": c["id"], "criterion": c["text"], "verdict": "NOT_MET", "note": c["evidence"]}
-                  for c in (last or {}).get("conditions") or [] if blocks(c) and c["id"] not in self.accepted]
+                  for c in (last or {}).get("conditions") or [] if blocks(c) and c["id"] not in self.accepted
+                  and not unchecked(last, c)]      # P59 (D477)
         held = [{"id": w["id"], "name": w["name"]} for w in self.workflows if w["status"] == "held"]
         lessons = relevant_lessons(load_lessons(), " ".join([str(h.get("why") or ""), json.dumps(fails),
                                                              json.dumps((self.goal or {}).get("done_when"))]),
@@ -12615,7 +12701,8 @@ class J2Run:
 
     def _run_item_check(self, text, chk, built, mech):
         """P30 (D433): {"pass": True|False|None (did not run), "evidence"} of one item's check on the latest build, with the
-        runners the work atoms' checks use."""
+        runners the work atoms' checks use. Amended in P59 (D477): a result that did not run names its cause, "not_run":
+        {"cause"[, "exit"]} (the codes of NOT_RUN)."""
         t, folder = chk.get("type"), self._out_dir() if self.folder else None
         try:
             if t == "real-run":      # decided by its real run's receipt (ran, exit 0, expect matched) and Audit's reading of
@@ -12624,16 +12711,22 @@ class J2Run:
                         "its real run did not pass"}
             if t == "render-check":
                 if not mech.get("available"):
-                    return {"pass": None, "evidence": f"the render check didn't run: {mech.get('note')}"}
+                    return {"pass": None, "evidence": f"the render check didn't run: {mech.get('note')}",
+                            "not_run": {"cause": "no_browser"}}      # P59 (D477)
                 probs = j2_check.problems(mech)
                 return {"pass": not probs, "evidence": "; ".join(probs) or "the render check found no problem"}
             if folder and t == "test-passed":
                 if not self.out.get("test_runner"):
-                    return {"pass": None, "evidence": "this output's form names no test runner"}
+                    return {"pass": None, "evidence": "this output's form names no test runner",
+                            "not_run": {"cause": "no_test_runner"}}      # P59 (D477)
                 tg = chk.get("target")
                 rr = sandbox_rerun(folder, self.out["test_runner"], tg[0] if isinstance(tg, list) else tg, builder_timeout())
-                return {"pass": rr["pass"], "evidence": rr["evidence"]}
-            return run_check(chk, folder or os.path.join(self.dir, "site"), built, self.doc)
+                return {"pass": rr["pass"], "evidence": rr["evidence"],
+                        **({"not_run": self._rerun_cause(rr, folder)} if rr["pass"] is None else {})}      # P59 (D477)
+            res = run_check(chk, folder or os.path.join(self.dir, "site"), built, self.doc)
+            if res.get("pass") is None and t in ("tap-targets", "behavior-steps"):      # P59 (D477): a browser check that did not run
+                return {**res, "not_run": {"cause": "no_browser"}}
+            return res
         except Exception as e:  # noqa: BLE001  P54 (D470): whatever a check's target makes the runner raise, the check did not run
             return {"pass": None, "evidence": f"the check could not run: {e}"}
 
@@ -12641,7 +12734,9 @@ class J2Run:
         """P30 (D433): an item Audit passed stays passed only when code ran its check and it passed; otherwise the row is
         BLOCKED_BY_EVIDENCE with code's evidence. Nothing for a charter without item_checks. Amended in P54 (D470): a check that
         did not pass is first read as its target was meant (repaired_checks), and then the repaired check decides; one whose
-        target no build could pass (target_ok) cannot block: Audit's pass stands as PASS_WITH_WARNING."""
+        target no build could pass (target_ok) cannot block: Audit's pass stands as PASS_WITH_WARNING. Amended in P59 (D477): a
+        check that did not run (pass None) is told apart from one that failed: its note says "Code could not run", and its
+        cause goes into mech["not_run"] under the row's id (mech is the object the audit keeps as "mechanical")."""
         checks = (self.goal or {}).get("item_checks")
         if checks is None:
             return
@@ -12675,8 +12770,11 @@ class J2Run:
                 continue
             if res.get("pass") is True:
                 continue
+            ran = res.get("pass") is not None      # P59 (D477): None is a check that did not run, with its cause (check_error without one)
+            if not ran:
+                mech.setdefault("not_run", {})[row["id"]] = res.get("not_run") or {"cause": "check_error"}
             results[i] = {**row, "verdict": "BLOCKED_BY_EVIDENCE", "pass": False,
-                          "note": f"Code ran this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
+                          "note": f"Code {'ran' if ran else 'could not run'} this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
                                   f"(Audit's own note: {row.get('note') or 'none'})"}
             self._event("validator", "item_check", f"{row['id']} item {row['item']}: {res['evidence']}")
 
@@ -14616,6 +14714,8 @@ class J2Run:
         results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
         self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
         forced = self._force_fail(results)
+        if waiting := self.__dict__.pop("cond_not_run", None):      # P59 (D477): the folder conditions whose rerun did not run
+            mech.setdefault("not_run", {}).update(waiting)
         self._flag_unpaid(results)
         rubric = self._audit_rubric(r.get("rubric") or [], measured, self.out["rubric"])
         audit = {"cycle": self.cycle, "version": len(self.sites), "results": results, "extra_issues": extras,
@@ -14755,6 +14855,54 @@ class J2Run:
                       max_tokens=1600, images=[shot] if shot else None)
         return r, mech, shot, measured, conds
 
+    def _rerun_cause(self, rr, folder):
+        """P59 (D477): the audit's entry, {"cause"[, "exit"]}, for a test rerun that did not run (rr: sandbox_rerun's result with
+        pass None). Its own code, or check_error without one. "env_not_installed" is refined from fields only: the plan's bad
+        lines (env_bad_lines) or problem (env_no_python), else the latest env_install row of this run's receipts.jsonl for the
+        plan's hash: a failed one with bad_pin (env_bad_pin: _env_install set it), with an exit code (env_install_failed, the
+        code kept for the label) or without one (env_install_stopped). The file, not env_why: memory is gone after a restart."""
+        code = rr.get("not_run") or "check_error"
+        if code != "env_not_installed":
+            return {"cause": code}
+        p, row = j2_runenv.plan(folder) or {}, None
+        if p.get("bad") or p.get("problem"):
+            return {"cause": "env_bad_lines" if p.get("bad") else "env_no_python"}
+        try:
+            with open(os.path.join(self.dir, "receipts.jsonl"), encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        x = json.loads(line) if '"env_install"' in line else None
+                    except ValueError:
+                        continue
+                    if isinstance(x, dict) and x.get("type") == "env_install" and x.get("requirements_sha256") == p.get("hash"):
+                        row = x
+        except OSError:
+            pass
+        if row is None or row.get("ok") is not False:
+            return {"cause": "env_not_installed"}
+        if row.get("bad_pin") is True:
+            return {"cause": "env_bad_pin"}
+        return {"cause": "env_install_failed", "exit": row["exit"]} if isinstance(row.get("exit"), int) else {"cause": "env_install_stopped"}
+
+    def _not_run(self, text):
+        """P59 (D477): not_run() for the latest audit's row with this criterion, else its condition with this text; None
+        without one."""
+        last = self.audits[-1] if self.audits else {}
+        x = next((r for r in last.get("results") or [] if r.get("criterion") == text), None) \
+            or next((c for c in last.get("conditions") or [] if c.get("text") == text), None)
+        return not_run(last, x) if x else None
+
+    def _unchecked(self):
+        """P59 (D477): the lines of workable() on the latest audit that only the machine stopped: its unchecked rows and
+        conditions and, for a page, the render check that did not run. [] without an audit. While it is not empty no real run
+        starts, no outcome reads "Done:", no playbook is saved, and the milestone email says so. Blocked items are set aside,
+        as the endings do (D433: a blocked item never holds a real run back; _open_items names it)."""
+        if not self.audits:
+            return []
+        last = {**self.audits[-1], "accepted": list(self.audits[-1].get("accepted") or []) + self._blocked_items()}
+        real = workable(last, machine=False)
+        return [x for x in workable(last) if x not in real]
+
     def _folder_condition(self, c):
         """(met, evidence) of one folder condition (FOLDER_CHECKS) on the output folder; its data (charter_field,
         charter_fields) from the conditions file."""
@@ -14778,6 +14926,10 @@ class J2Run:
             if not t:      # P29 (D431): the charter names no test: building can't change it
                 c["from_charter"] = True
             rr = sandbox_rerun(folder, self.out.get("test_runner") or (), t, builder_timeout())
+            waiting = self.__dict__.setdefault("cond_not_run", {})      # P59 (D477): a rerun that did not run leaves its cause here, by the
+            waiting.pop(c["id"], None)                                  # condition's id, until this Audit turn builds the audit (_turn_audit);
+            if rr["pass"] is None:                                      # nothing is added to the condition, conditions.json or a prompt
+                waiting[c["id"]] = self._rerun_cause(rr, folder)
             return rr["pass"] is True, ("code reran the test itself, on a copy of the folder, not the builder's own run: "
                                         + rr["evidence"]) if rr["pass"] is not None else rr["evidence"]
         if k == "inside-folder":      # a build that changed anything outside its folder is stopped before this
@@ -14986,7 +15138,8 @@ class J2Run:
         between), so Adaptation writes a lesson (problem, cause, fix) and code saves it to memory/lessons.jsonl."""
         now_ok = {r["criterion"] for r in cur["results"] + cur.get("rubric", []) if r["verdict"] in ("PASS", "PASS_WITH_WARNING")}
         fixed = [{"id": r["id"], "criterion": r["criterion"], "verdict": r["verdict"], "note": r.get("note")}
-                 for r in prev["results"] + prev.get("rubric", []) if not r["pass"] and r["criterion"] in now_ok]
+                 for r in prev["results"] + prev.get("rubric", []) if not r["pass"] and r["criterion"] in now_ok
+                 and not not_run(prev, r)]      # P59 (D477): a check that did not run and runs now was never fixed
         test = any(r.get("forced_test") for r in prev["results"] if r["criterion"] in now_ok)   # kept out of the prompt
         gone = set(j2_check.problems(prev.get("mechanical") or {})) - set(j2_check.problems(cur.get("mechanical") or {}))
         fixed += [{"id": "mechanical", "criterion": p, "verdict": "render check", "note": p} for p in sorted(gone)
