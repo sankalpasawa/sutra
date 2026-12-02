@@ -1,7 +1,7 @@
 # Plan: Audit is told what it did not receive
 Branch: fix/audit-input-cut (already cut from origin/main at 70908c5a; do not switch)
 
-Inputs: spec.md (Refined), architecture.md. Commands run from `sutra-pro/`. Line numbers are of 70908c5a. The decision and the patch are `D???` and `P???` in this folder and in every commit message; in the files of the change they are the working numbers D476 and P58 (architecture.md D-7, spec Q-8). The lead confirmed both free on every origin branch on 2026-12-02 (highest: D474, P57).
+Inputs: spec.md (Refined), architecture.md. Commands run from `sutra-pro/`. Line numbers are of 70908c5a. The decision and the patch are `D476` and `P58` in this folder and in every commit message; in the files of the change they are the working numbers D476 and P58 (architecture.md D-7, spec Q-8). The lead confirmed both free on every origin branch on 2026-12-02 (highest: D474, P57).
 
 The owner approved this plan on 2026-12-02 with five changes, all written in below: the numbers above; a `mode` key on every row of Audit's cut (spec FR-8); AC-18 and its test; T1's red output saved to `~/Downloads/sutra-run-blockers-logs/b1_red.log` and named in `implementation.md`; `_capped`'s overwrite is not fixed, it is the ticket `ticket-capped-overwrite.md`.
 
@@ -10,7 +10,7 @@ The owner approved this plan on 2026-12-02 with five changes, all written in bel
 | rule | detail |
 |---|---|
 | commits | one per step T2, T3, T4. T1 and T6 make none; T5 only if a number was taken |
-| message | starts `D???:`, one plain sentence, as `rtk git log --oneline -8` shows for D472 to D474 |
+| message | starts `D476:`, one plain sentence, as `rtk git log --oneline -8` shows for D472 to D474 |
 | author | the identity the launching agent names for this task, passed on the command line (`git -c user.name=... -c user.email=... commit`). It is not written in any file (AGENTS.md "Names and paths") |
 | trailers | none: no Co-Authored-By, no other trailer |
 | staging | `git add <each file named in the step>`; never `git add -A` or `git add .` |
@@ -110,7 +110,7 @@ Expected colours (not run in the design stage; T1 sees them):
   - Tests: `scripts/py -m pytest tests/test_diagram_decisions.py tests/test_ownership.py tests/test_docs.py`
   - Done when: the command passes
   - Commit: `git add docs/DECISIONS.md docs/diagram/decisions.json`
-    message: `D???: Audit is told what it did not receive; the decision`
+    message: `D476: Audit is told what it did not receive; the decision`
   - Size: about 12 lines
   - Covers: NFR-5, NFR-7
 
@@ -162,7 +162,7 @@ Expected colours (not run in the design stage; T1 sees them):
     ```
   - Done when: `after_t3.txt` is all green; the vendor tests fail only where `main_baseline_70908c5a.txt` names them (the recorded-hash test is one), with no new name; the other commands give the results they give on 70908c5a (compare names with the baseline file, do not rerun main); both `diff` proofs print nothing; `rtk git status` shows no file under `tests/engine/golden/` or `sutra_app/library/`; `~/.j2` is as noted
   - Commit: `git add scripts/vendor_j2.py sutra_app/engine/j2.py sutra_app/engine/VENDORED.md tests/engine/test_engine_vendor.py`
-    message: `D???: a cut of Audit's input is said in the prompt, the chat and input_cuts.json; whole files, the item checks' files first (P???)`
+    message: `D476: a cut of Audit's input is said in the prompt, the chat and input_cuts.json; whole files, the item checks' files first (P58)`
   - Size: about 75 lines in `j2.py`, the same in `vendor_j2.py`, 4 lines in the vendor test, the derived record
   - Covers: FR-1 to FR-9, FR-13 to FR-17, NFR-1 to NFR-4, NFR-6
 
@@ -172,7 +172,7 @@ Expected colours (not run in the design stage; T1 sees them):
   - Tests: `scripts/py -m pytest tests/engine/test_audit_input_cut.py`, then `scripts/py -m pytest tests/test_ownership.py`
   - Done when: both pass; `rtk git status` shows only this file before the commit and a clean tree after it (the files of `docs/ai/audit-input-cut/` aside)
   - Commit: `git add tests/engine/test_audit_input_cut.py`
-    message: `D???: tests for a cut of Audit's input (P???)`
+    message: `D476: tests for a cut of Audit's input (P58)`
   - Size: one file, about 230 lines
   - Covers: AC-1 to AC-6, AC-8 to AC-12, AC-14 to AC-18
 
@@ -186,7 +186,7 @@ Expected colours (not run in the design stage; T1 sees them):
     - `docs/DECISIONS.md` (heading, Decided, Diagram), `docs/diagram/decisions.json` (id, label)
   - Tests: T3's commands again, and `scripts/py -m pytest tests/test_diagram_decisions.py`
   - Done when: `grep -rn "D476\|P58" scripts/vendor_j2.py sutra_app/engine/j2.py sutra_app/engine/VENDORED.md tests/engine docs/DECISIONS.md docs/diagram/decisions.json` shows no line of this change, and the tests are as after T3
-  - Commit: the files above by name; message: `D???: renumbered to the free decision and patch numbers`
+  - Commit: the files above by name; message: `D476: renumbered to the free decision and patch numbers`
   - Covers: spec Q-6, Q-8
 
 - [ ] T6: The whole gate, compared with main's baseline (run by the lead, not the developer; no commit)

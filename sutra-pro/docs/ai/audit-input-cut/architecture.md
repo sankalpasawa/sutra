@@ -1,7 +1,7 @@
 # Architecture: Audit is told what it did not receive
-Task: audit-input-cut | Spec: spec.md (Refined) | Base: origin/main 70908c5a | Decision: D??? | Patch: P???
+Task: audit-input-cut | Spec: spec.md (Refined) | Base: origin/main 70908c5a | Decision: D476 | Patch: P58
 
-Line numbers are of 70908c5a. Paths are under `sutra-pro/`. `j2.py` is `sutra_app/engine/j2.py`. `D???` and `P???` are written D476 and P58 in the files that code reads (D-7).
+Line numbers are of 70908c5a. Paths are under `sutra-pro/`. `j2.py` is `sutra_app/engine/j2.py`. `D476` and `P58` are written D476 and P58 in the files that code reads (D-7).
 
 ## Context
 
@@ -279,8 +279,8 @@ D-6. The new code reads `input_cuts.json` before its first append; `_capped` is 
 - Consequences: Audit's rows never write over builder rows. A builder cut in a reopened run that comes before any Audit cut still writes over the file; that is `_capped`'s fault, outside this patch, and a follow-up (`ticket-capped-overwrite.md`; the owner's decision of 2026-12-02).
 
 D-7. Working numbers D476 and P58 in the files code reads.
-- Context: `_pnum` turns a patch id into a number (scripts/vendor_j2.py:5544-5545); the vendor test and the decision test read ids as a letter plus digits (tests/engine/test_engine_vendor.py:194-195, tests/test_diagram_decisions.py:16, :47). `P???` stops the script and fails the tests (spec Q-8).
-- Consequences: the documents of this task and the commit messages say `D???` and `P???`. If either number is taken at push time, one renumber commit replaces it in the places plan.md lists.
+- Context: `_pnum` turns a patch id into a number (scripts/vendor_j2.py:5544-5545); the vendor test and the decision test read ids as a letter plus digits (tests/engine/test_engine_vendor.py:194-195, tests/test_diagram_decisions.py:16, :47). `P58` stops the script and fails the tests (spec Q-8).
+- Consequences: the documents of this task and the commit messages say `D476` and `P58`. If either number is taken at push time, one renumber commit replaces it in the places plan.md lists.
 
 D-8. A file's size in every note and row is its block's length.
 - Context: the limit is counted on blocks, so only block sizes add up to what was sent.

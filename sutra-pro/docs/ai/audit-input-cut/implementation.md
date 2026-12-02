@@ -1,7 +1,7 @@
 # Implementation: Audit is told what it did not receive
-Task: audit-input-cut | Branch: fix/audit-input-cut | Decision: D??? | Patch: P??? | Date: 2026-12-02
+Task: audit-input-cut | Branch: fix/audit-input-cut | Decision: D476 | Patch: P58 | Date: 2026-12-02
 
-Paths are under `sutra-pro/`. Base: origin/main 70908c5a. Nothing is pushed. No pull request. No fetch, no rebase, no beta install, no release. `D???` and `P???` are D476 and P58 in the files code reads (the lead confirmed both free on every origin branch).
+Paths are under `sutra-pro/`. Base: origin/main 70908c5a. Nothing is pushed. No pull request. No fetch, no rebase, no beta install, no release. `D476` and `P58` are D476 and P58 in the files code reads (the lead confirmed both free on every origin branch).
 
 ## State
 
@@ -20,11 +20,11 @@ Paths are under `sutra-pro/`. Base: origin/main 70908c5a. Nothing is pushed. No 
 
 | hash | subject |
 |---|---|
-| 44bdda32 | D???: Audit is told what it did not receive; the decision |
-| 786c78fd | D???: a cut of Audit's input is said in the prompt, the chat and input_cuts.json; whole files, the item checks' files first (P???) |
-| cc05d333 | D???: tests for a cut of Audit's input (P???) |
-| 6df1ce56 | D???: the spec, design, plan, implementation notes and the follow-up ticket for a cut of Audit's input |
-| c8e29f18 | D???: renumbered to the working number D476 (P???) |
+| 44bdda32 | D476: Audit is told what it did not receive; the decision |
+| 786c78fd | D476: a cut of Audit's input is said in the prompt, the chat and input_cuts.json; whole files, the item checks' files first (P58) |
+| cc05d333 | D476: tests for a cut of Audit's input (P58) |
+| 6df1ce56 | D476: the spec, design, plan, implementation notes and the follow-up ticket for a cut of Audit's input |
+| c8e29f18 | D476: renumbered to the working number D476 (P58) |
 | the commit after c8e29f18 | the review's fix-up (round 1), with review.md |
 
 Author and committer of each are the identity the lead named for this task, passed on the command line (it is not written here: AGENTS.md "Names and paths"). No trailer.
@@ -180,7 +180,7 @@ One slip to report: the first attempt to correct three lines of the new test fil
 
 ## T5: renumbered D475 to D476 (the owner's word; P58 kept)
 
-Why: another pull request takes D475. The patch number P58 stays. Everything above that says D476 said D475 when it was written; the first four commits' files said D475 until this commit. `D???` and `P???` in these documents and in the commit messages are as they were.
+Why: another pull request takes D475. The patch number P58 stays. Everything above that says D476 said D475 when it was written; the first four commits' files said D475 until this commit. `D476` and `P58` in these documents and in the commit messages are as they were.
 
 | step | command or check | result |
 |---|---|---|
@@ -248,3 +248,19 @@ The four new cases were not run on 70908c5a: they are expected red there (no `_a
 `ls -A ~/.j2` printed nothing before and after these runs.
 
 Not verified in this round: the whole gate on the fix-up (the lead's, after the rebase); `tests/engine/test_engine_prompts.py`, `test_engine_fn_golden.py` and `tests/library/` were not run again (no file they read was changed; the prompt changes only in a cut call, as before).
+
+## Before the push (the lead, 2026-12-02)
+
+| step | result |
+|---|---|
+| rebase onto origin/main ff2ff094 (#243, which took D475) | six commits, head 7e199bda. Two conflicts, `docs/DECISIONS.md` and `docs/diagram/decisions.json`: both decisions kept, #243's as D475 and this one as D476 |
+| baseline, full gate on ff2ff094 | 50 failed, 8 errors, 14509 passed, 429 skipped: 58 names (`~/Downloads/sutra-run-blockers-logs/main_baseline_ff2ff094.log`, `.txt`) |
+| failing-first, the final test file on unpatched ff2ff094 | 15 failed, 6 passed (`~/Downloads/sutra-run-blockers-logs/b1_red_final.log`) |
+| full gate on 7e199bda | 49 failed, 8 errors, 14531 passed, 429 skipped: 57 names, each in the baseline with the same error text; no new name (`b1_gate_final.log`, `b1_gate_final.names`) |
+| the one baseline name not in this gate | `tests/ops/test_api_ops.py::test_the_engine_settings_source_is_defaults_then_the_file_then_the_environment`: a fault of that test, see `ticket-api-ops-77.md`. Not fixed and not caused by this branch |
+| desktop tests (`npm test` in `desktop/`, with the main checkout's `node_modules` linked in for the run) | 134 passed, 0 failed, 1 skipped on ff2ff094 and on 7e199bda; the same test names (`main_desktop_ff2ff094.log`, `b1_desktop_final.log`) |
+| `tests/js/*.mjs` | not run: the gate stops at pytest, which is red on main |
+| numbers | D476 and P58 were on no ref of origin and in no open pull request at push time; the placeholders in this folder now carry them (review.md is left as the reviewer wrote it) |
+| `~/.j2` | empty after every run |
+
+The fix-up of review round 1 was not reviewed again; its own tests, the three mutations and the gate cover it.
