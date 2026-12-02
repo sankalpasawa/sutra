@@ -2794,7 +2794,7 @@ async function rtUse(go){      // both buttons open the brief box; a live run th
   location.href = go;
 }
 // Shelf 3 (D472): every workflow output whose checks passed, from every team (library_artifacts of /api/catalog)
-const wfoRows = () => (CAT.outs || []).filter(o => catMatch(o.name, o.product, o.file, (o.latest || {}).team, (o.latest || {}).workflow_name, (o.latest || {}).stage));
+const wfoRows = () => (CAT.outs || []).filter(o => !(CAT.hideMock && (o.latest || {}).mock === true)).filter(o => catMatch(o.name, o.product, o.file, (o.latest || {}).team, (o.latest || {}).workflow_name, (o.latest || {}).stage));
 const wfoCur = rows => { rows = rows || wfoRows(); return rows.find(o => o.slug === CAT.sel.out) || rows[0] || null; };
 function renderWfoRows(){
   const rows = wfoRows(); if (!rows.length) return '<p class="empty">Nothing yet. Each workflow output that passes its checks is kept here, for every team.</p>';

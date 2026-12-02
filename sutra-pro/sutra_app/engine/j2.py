@@ -5986,6 +5986,11 @@ class J2Run:
         self.run_documents, bad = j2_realization.documents(r["plan"], chosen[0] if chosen else None)
         if bad:
             self._event("adaptation", "documents", "; ".join(bad))
+        have = {d["file"] for d in self.run_documents}      # a document type named anyway is the file the plan writes
+        self.run_documents += [{"file": f"{k}.md", "why": f"the plan named the {j2_types.info(k)['label']}"}
+                               for k in left if f"{k}.md" not in have]
+        if not chosen and self.run_documents and llm.tools_on() and "documents" in known:
+            chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief
         if r["plan_faults"]:
             self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
         if not chosen and self.run_documents and not llm.tools_on():
@@ -6506,17 +6511,22 @@ class J2Run:
         (_store_artifact). Returns the lines. Never stops the run."""
         folder = (self.out or {}).get("folder") if self.folder else None
         named = {d["file"] for d in self.run_documents}
+        home = os.path.realpath(self.dir)
         lines = []
         for f in w.get("outputs") or []:
-            f = str(f).replace("\\", "/").lstrip("/")
-            rel = next((p for p in ([f] + ([f"{folder}/{f}"] if folder else []) + [f"site/{f}", f"artifacts/{f}"])
-                        if ".." not in p.split("/") and os.path.isfile(os.path.join(self.dir, p))), None)
+            f = str(f).replace("\\", "/")
+            if os.path.isabs(f) or f.startswith("/") or ":" in f or ".." in f.split("/"):
+                continue      # never a file outside the run folder (a model's reply names the outputs)
+            rel = next((p for p in ([f] + ([f"{folder}/{f}"] if folder else []) + [f"site/{f}", f"out/{f}", f"artifacts/{f}"])
+                        if os.path.isfile(os.path.join(self.dir, p))
+                        and os.path.realpath(os.path.join(self.dir, p)).startswith(home + os.sep)), None)
             if rel is None:
                 continue
             path = os.path.join(self.dir, rel)
             with open(path, "rb") as fh:
                 data = fh.read()
-            inner = rel[len(folder) + 1:] if folder and rel.startswith(folder + "/") else rel
+            inner = next((rel[len(x) + 1:] for x in ([folder] if folder else []) + ["site", "out", "artifacts"]
+                          if rel.startswith(x + "/")), rel)      # the path inside the product
             line = {"workflow": w.get("id"), "workflow_name": w.get("name"), "stage": w.get("stage"), "zone": w.get("certainty"),
                     "file": rel, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
                     "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "product": self.output, "document": inner in named}
@@ -6539,7 +6549,7 @@ class J2Run:
         from . import artifact_store      # Sutra's own module: imported here, so J2's own code paths never need it
         parts = os.path.normpath(self.dir).split(os.sep)
         team = parts[parts.index("departments") + 1] if "departments" in parts[:-2] else None
-        meta = {"team": team, "run": os.path.basename(self.dir), "workflow": line["workflow"],
+        meta = {"team": team, "run": os.path.basename(self.dir), "mock": bool(llm.MOCK), "workflow": line["workflow"],
                 "workflow_name": line["workflow_name"], "stage": line["stage"], "zone": line["zone"],
                 "done_test": w.get("completion_check"), "time": line["time"], "brief": str(self.request or "").splitlines()[0][:300] if self.request else "",
                 "checks": [{"check": c.get("text"), "type": c.get("type"), "pass": (a.get("results") or [{}])[0].get("pass")
@@ -6556,7 +6566,8 @@ class J2Run:
         if self.docs:
             return self.docs[next(reversed(self.docs))]
         base = os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/") if self.folder else None
-        cands = [p for d in self.run_documents for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"artifacts/{d['file']}"]
+        cands = [p for d in self.run_documents
+                 for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"site/{d['file']}", f"artifacts/{d['file']}"]
                  if os.path.isfile(os.path.join(self.dir, p))]
         if not cands and os.path.isdir(os.path.join(self.dir, "artifacts")):
             cands = [f"artifacts/{f}" for f in os.listdir(os.path.join(self.dir, "artifacts")) if f.endswith(".md")]
@@ -14984,7 +14995,7 @@ class J2Run:
         done = []
         base = os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/") if self.folder else None
         for d in self.run_documents:
-            rel = next((p for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"artifacts/{d['file']}"]
+            rel = next((p for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"site/{d['file']}", f"artifacts/{d['file']}"]
                         if os.path.isfile(os.path.join(self.dir, p))), None)
             if rel is None:
                 continue

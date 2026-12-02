@@ -25,20 +25,22 @@ from . import j2_template_lib as L
 __all__ = ["MAX_BYTES", "SECRET_NAMES", "slug", "is_secret", "store", "listing", "item"]
 
 MAX_BYTES = 1024 * 1024
-SECRET_NAMES = (".env*", "*.pem", "*.key", "*.p12", "credentials*", "*token*")
-SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*$")
+SECRET_NAMES = (".env*", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "id_rsa*", "id_ed25519*", "id_ecdsa*",
+                ".npmrc", ".netrc", ".pypirc", "credentials*", "secrets*", "*token*")
+SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*(?:--[a-z0-9]+(?:-[a-z0-9]+)*){1,2}$")
 
 
 def _part(x):
     return re.sub(r"[^a-z0-9]+", "-", str(x or "").lower()).strip("-") or "x"
 
 
-def slug(product, rel):
-    """The library's name of an output: its product and its path inside the product's folder."""
+def slug(product, rel, run=None):
+    """The library's name of an output: its product, its path inside the product's folder and, when known, the run that
+    made it (two runs of a stock type, two businesses' PRDs, are two artifacts; a run's rewrites are its versions)."""
     rel = str(rel or "").replace("\\", "/")
     if product and rel.startswith(f"{product}/"):
         rel = rel[len(product) + 1:]
-    return f"{_part(product)}--{_part(rel)}"
+    return f"{_part(product)}--{_part(rel)}" + (f"--{_part(run)}" if run else "")
 
 
 def is_secret(name, text):
@@ -106,7 +108,7 @@ def store(lib, src, product, rel, meta):
                 text = None
         if is_secret(rel, text):
             return {"skipped": "secret"}
-        s, sha = slug(product, rel), hashlib.sha256(data).hexdigest()
+        s, sha = slug(product, rel, (meta or {}).get("run")), hashlib.sha256(data).hexdigest()
         inner = str(rel).replace("\\", "/")
         inner = inner[len(product) + 1:] if product and inner.startswith(f"{product}/") else inner
         with _lock(lib):
@@ -119,14 +121,14 @@ def store(lib, src, product, rel, meta):
                 idx["artifacts"].append(entry)
             version = max([v["version"] for v in entry["versions"]] or [0]) + 1
             d = os.path.join(lib, "artifacts", s, f"v{version}")
-            content = len(data) <= MAX_BYTES
+            content = len(data) <= MAX_BYTES and text is not None      # not text: never copied, kept as a record
             if content:
                 _write(os.path.join(d, os.path.basename(inner)), data)
             m = {**{k: v for k, v in (meta or {}).items() if isinstance(k, str)}, "slug": s, "version": version,
                  "product": product, "file": inner, "sha256": sha, "size": len(data), "content": content,
                  "stored": time.strftime("%Y-%m-%dT%H:%M:%S")}
             _write(os.path.join(d, "meta.json"), (json.dumps(m, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-            entry["versions"].append({k: m.get(k) for k in ("version", "sha256", "time", "stored", "team", "run", "workflow",
+            entry["versions"].append({k: m.get(k) for k in ("version", "sha256", "time", "stored", "team", "run", "mock", "workflow",
                                                              "workflow_name", "stage", "zone")})
             idx["artifacts"].sort(key=lambda e: e["slug"])
             _write(os.path.join(lib, "index.json"), (json.dumps(idx, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))

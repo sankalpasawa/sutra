@@ -72,3 +72,28 @@ def test_p56_item_refuses_paths(tmp_path):
     assert S.item(lib(tmp_path), "app--a-md", 9) is None
     index = json.loads((tmp_path / "lib" / "index.json").read_text(encoding="utf-8"))
     assert index["artifacts"][0]["slug"] == "app--a-md" and "templates" in index
+
+
+def test_p56_fix_each_run_is_its_own_artifact(tmp_path):
+    f = tmp_path / "prd.md"
+    f.write_text("# A\n", encoding="utf-8")
+    a = S.store(lib(tmp_path), str(f), "documents", "documents/prd.md", {"run": "j2-20261202-100000-aaaa"})
+    f.write_text("# B\n", encoding="utf-8")
+    b = S.store(lib(tmp_path), str(f), "documents", "documents/prd.md", {"run": "j2-20261202-110000-bbbb"})
+    assert a["slug"] != b["slug"] and (a["version"], b["version"]) == (1, 1)
+
+
+def test_p56_fix_a_practice_run_is_marked(tmp_path):
+    f = tmp_path / "a.md"
+    f.write_text("x", encoding="utf-8")
+    r = S.store(lib(tmp_path), str(f), "app", "app/a.md", {"run": "r1", "mock": True})
+    assert S.listing(lib(tmp_path))[0]["versions"][0]["mock"] is True and S.item(lib(tmp_path), r["slug"], 1)["meta"]["mock"] is True
+
+
+@pytest.mark.parametrize("name,data", [("store.pfx", b"x"), ("keys.jks", b"x"), ("id_rsa", b"x"), (".npmrc", b"x"), (".netrc", b"x"),
+                                       ("secrets.yaml", b"x"), ("blob.bin", b"\xff\xfe\x00k\x00e\x00y")])
+def test_p56_fix_more_secrets_and_binaries_are_not_copied(tmp_path, name, data):
+    f = tmp_path / name
+    f.write_bytes(data)
+    r = S.store(lib(tmp_path), str(f), "app", "app/" + name, {"run": "r1"})
+    assert r.get("skipped") == "secret" or S.item(lib(tmp_path), r["slug"], 1)["meta"]["content"] is False

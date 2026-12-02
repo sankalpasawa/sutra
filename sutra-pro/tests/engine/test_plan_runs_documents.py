@@ -360,7 +360,7 @@ def test_p56_passed_outputs_reach_the_library(j2ft, make_run_ft, monkeypatch, tm
          "outputs": [f"{FT}/design.md", f"{FT}/.env"]}
     run._output_passed(w)
     listed = artifact_store.listing(str(lib))
-    assert [x["slug"] for x in listed] == [artifact_store.slug(FT, "design.md")]
+    assert [x["slug"] for x in listed] == [artifact_store.slug(FT, "design.md", os.path.basename(run.dir))]      # each run its own
     meta = artifact_store.item(str(lib), listed[0]["slug"], 1)["meta"]
     assert (meta["workflow"], meta["stage"], meta["zone"], meta["done_test"], meta["run"]) == (
         "W-6", "engineering", "analyze", "design.md names every part", os.path.basename(run.dir))
@@ -417,3 +417,52 @@ def test_p56_docs_tab_lists_a_new_runs_named_documents(j2, tmp_path):
     (d / "workflow_artifacts.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
     body = json.loads(views.docs(SimpleNamespace(mode="saved", dir=str(d), extras=None), {}).body)
     assert list(body) == ["app/prd.md"] and body["app/prd.md"]["text"] == "# PRD\n" and body["app/prd.md"]["workflows"] == ["W-2"]
+
+
+# ---------------------------------------------------------------------------------------------- final review fixes
+def test_p56_fix_website_only_plan_has_no_deliverable_fault(j2):
+    R = j2.j2_realization
+    types = R.type_list()
+    web = next(t for t in types if t["name"] == "website")
+    assert web["needs"] == [] and web["after"] == []      # hld and lld are not offered, so nothing is needed first
+    p = {"deliverables": [{"type": "website", "why": "w"}], "workflows": [{"name": "a", "serves": "website"}]}
+    assert R.deliverable_faults(p, types) == []
+
+
+def test_p56_fix_page_run_named_document_is_flagged_exported_and_sent(j2, make_run, tmp_path):
+    from pathlib import Path
+    run = make_run()
+    run._apply_output("website")
+    run.run_documents = [{"file": "prd.md", "why": "w"}]
+    (Path(run.dir) / "site").mkdir(parents=True, exist_ok=True)
+    (Path(run.dir) / "site" / "prd.md").write_text("# PRD\n", encoding="utf-8")
+    lines = run._output_passed({"id": "W-2", "name": "Write PRD", "outputs": ["prd.md"]})
+    assert [(x["file"], x["document"]) for x in lines] == [("site/prd.md", True)]
+    assert run._send_source()["file"] == "site/prd.md"
+    assert run._export_documents() == ["site/prd.docx"]
+
+
+def test_p56_fix_output_outside_the_run_is_never_read(j2, make_run, tmp_path):
+    secret = tmp_path / "outside.md"
+    secret.write_text("# not the run's\n", encoding="utf-8")
+    run = make_run()
+    run._apply_output("website")
+    for bad in (str(secret), str(secret).replace("\\", "/"), "../outside.md", "site/../../outside.md"):
+        assert run._output_passed({"id": "W-1", "name": "x", "outputs": [bad]}) == [], bad
+
+
+def test_p56_fix_dropped_document_types_become_documents(j2, make_run, monkeypatch):
+    run = planned_docs(j2, make_run, monkeypatch, ["prd", "hld"])
+    monkeypatch.setattr(j2.llm, "tools_on", lambda: True)
+    run._plan_stages()
+    assert [d["file"] for d in run.run_documents] == ["prd.md", "hld.md"] and run.output == "documents" and not run.doc
+
+
+def test_p56_fix_follow_up_keeps_the_named_documents(j2, tmp_path):
+    from sutra_app.engine import rehydrate
+    old = tmp_path / "runs" / "j2-20261202-140001-7f3a"
+    old.mkdir(parents=True)
+    (old / "deliverables.json").write_text(json.dumps({"plan": {"documents": [{"file": "prd.md", "why": "w"}]}}), encoding="utf-8")
+    run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-140002-7f3a")
+    rehydrate.restore_documents(run, str(old))
+    assert run.run_documents == [{"file": "prd.md", "why": "w"}]

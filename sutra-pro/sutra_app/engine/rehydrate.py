@@ -386,6 +386,19 @@ def _restore_chain(run, chain: dict) -> None:
         run.GRANT_FMT = run.GRANT_FMT.replace('"covers": [int]', '"lld_sections": [str], "covers": [int]')
 
 
+def restore_documents(run, src_dir) -> None:
+    """D472: the documents the earlier run's brief named (deliverables.json, plan.documents), so a follow-up exports, records
+    and plans them as the earlier run did. Nothing when there is none."""
+    try:
+        plan = (json.loads((Path(src_dir) / "deliverables.json").read_text(encoding="utf-8")) or {}).get("plan") or {}
+    except (OSError, ValueError, AttributeError):
+        return
+    docs = [{"file": str(d["file"]), "why": str(d.get("why") or "")} for d in plan.get("documents") or []
+            if isinstance(d, dict) and isinstance(d.get("file"), str) and d["file"]]
+    if docs:
+        run.run_documents = docs
+
+
 def rehydrate(run, src_dir) -> dict:
     """Continue the finished run in `src_dir` inside `run`, a fresh `J2Run` whose folder is the new run's. See the module
     docstring. Returns {"source", "files", "messages", "workflows", "sites", "realization"}; raises `RehydrateRefused`
@@ -415,6 +428,7 @@ def rehydrate(run, src_dir) -> dict:
         run.real, run.real_base = rec["realization"], copy.deepcopy(run.goal)
         run.real_summary = {k: v for k, v in planned.items() if k != "applied"}
         run.real_asked = True           # the plan's blocking facts were asked in the earlier run (needed for J2_CHANGE=1)
+    restore_documents(run, src)      # D472
     if rec["chain"]:
         _restore_chain(run, rec["chain"])
     elif run.out is None:                   # a single page stage: the run is the earlier run's type (nothing is chosen for it: there is no default type)
