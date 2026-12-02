@@ -15,13 +15,13 @@ file would be ported) into a new, empty folder:
 `--j2` is always such an extraction. `--commit` names the commit it was taken from: a `git archive` folder is not a repository, so
 the script cannot ask git; without the flag it asks git about the folder and says "unknown" when that fails.
 
-The page is J2's `j2_ui.html` with 84 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i and E36a to E36j count). Every edit is `Edit(id, old, new, count)`:
+The page is J2's `j2_ui.html` with 88 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j and E37a to E37d count). Every edit is `Edit(id, old, new, count)`:
 `old` is a literal or a compiled regex and `count` is the number of places it must match in J2's file. Every count is checked against
 J2's own text first, so no edit anchors on another edit's output. A count that is not met means J2 changed under the port: the port
 stops, names every edit that no longer matches and writes nothing. Re-port; never hand-edit the copy.
 
 What it writes, under `sutra_app/ui/` of the repository the script lives in (or `--root`):
-    pages/j2_ui.html            the page after the 84 edits
+    pages/j2_ui.html            the page after the 88 edits
     pages/j2_ui_render.js       J2's render harness, three small changes (sutra_ctx.js runs first; d3 and its tag test move)
     pages/j2_graph_layout.js    J2's layout harness, one change (sutra_ctx.js runs first)
     static/css/j2.css           the page's `<style>` block, byte for byte (the leading newline included)
@@ -389,6 +389,12 @@ PAGE_EDITS: tuple[Edit, ...] = (
     Edit("E36h", '    if (CAT.view === "artifacts"){ const a = shelfCurArt(); if (a && CAT.sel.art) q.set("open", a.id); }', '    if (CAT.view === "artifacts"){ const a = shelfCurArt(); if (a && CAT.sel.art) q.set("open", a.id); }\n    else if (CAT.view === "outputs"){ const o = wfoCur(); if (o && CAT.sel.out) q.set("open", o.slug); }', 1),
     Edit("E36i", 'CAT.arts = d.artifacts || []; CAT.rts = sh.run_templates || [];', 'CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || []; CAT.rts = sh.run_templates || [];', 1),
     Edit("E36j", 'templates: "templates", artifact: "templates"}[q.get("view")]', 'templates: "templates", artifact: "templates", outputs: "outputs"}[q.get("view")]', 1),
+    # E37 (D474, library bug 16): on the Artifacts shelf the badge says how the artifact's run ended (done, done with open items, stopped, crashed, not recorded), from the
+    # row's own `status`; it said "live" for every run that was not a practice run, a stopped or crashed one too. A practice run keeps "mock".
+    Edit("E37a", 'const libBadge = m => m === true ?', 'const artBadge = a => (a || {}).mock === true ? libBadge(true) : (st => st === "done" ? \'<span class="libbadge live">done</span>\' : `<span class="libbadge">${esc(st.replace(/_/g, " "))}</span>`)(String((a || {}).status || "not recorded"));      // E37 (D474): how the artifact\'s run ended; a practice run keeps "mock"\nconst libBadge = m => m === true ?', 1),
+    Edit("E37b", 'libBadge(a.mock), a === cur, a.highlight ? "run" : "")', 'artBadge(a), a === cur, a.highlight ? "run" : "")', 1),
+    Edit("E37c", '${esc(cur.date)} ${libBadge(cur.mock)}</div>', '${esc(cur.date)} ${artBadge(cur)}</div>', 1),
+    Edit("E37d", 'shelfRow("Live or mock", libBadge(s.mock)) + shelfRow("File"', 'shelfRow("Run ended", artBadge(s)) + shelfRow("File"', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").

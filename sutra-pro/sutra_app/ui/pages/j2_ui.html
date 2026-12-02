@@ -2492,6 +2492,7 @@ async function openTemplate(artifact, section, name, version){
 }
 const libHref = (art, sec, name, ver) => `${SutraCtx.libraryPath}?open=${encodeURIComponent(art)}/${encodeURIComponent(slugOf(sec))}/${encodeURIComponent(name === "generic" ? "generic" : slugOf(name))}/v${encodeURIComponent(ver)}`;
 const runHref = id => `${SutraCtx.pagePath}?run=${encodeURIComponent(id)}&view=detail&tab=library`;
+const artBadge = a => (a || {}).mock === true ? libBadge(true) : (st => st === "done" ? '<span class="libbadge live">done</span>' : `<span class="libbadge">${esc(st.replace(/_/g, " "))}</span>`)(String((a || {}).status || "not recorded"));      // E37 (D474): how the artifact's run ended; a practice run keeps "mock"
 const libBadge = m => m === true ? '<span class="libbadge mock">mock</span>' : m === false ? '<span class="libbadge live">live</span>' : `<span class="libbadge">${esc(m || "not recorded")}</span>`;
 const libUses = u => (u || []).map(x => `${esc(x.run)} ${esc(x.workflow)}${x.action ? " (" + esc(x.action) + ")" : ""}`).join("<br>") || '<span class="empty">not used yet</span>';
 const libOpen = (art, sec, name, ver, text) => `<button type="button" class="linkbtn" data-tplopen="${esc(art)}|${esc(sec)}|${esc(name)}|${esc(ver)}">${text}</button>`;
@@ -2637,7 +2638,7 @@ const shelfCurArt = rows => { rows = rows || shelfArts(); return rows.find(a => 
 function renderShelfArts(){
   const rows = shelfArts(); if (!rows.length) return '<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>';
   const cur = shelfCurArt(rows);
-  return rows.map(a => catRow("art|" + a.id, esc(a.label), `${esc(a.business)} · ${esc(a.run)} · ${plural((a.sections || []).length, "section")}`, libBadge(a.mock), a === cur, a.highlight ? "run" : "")).join("");
+  return rows.map(a => catRow("art|" + a.id, esc(a.label), `${esc(a.business)} · ${esc(a.run)} · ${plural((a.sections || []).length, "section")}`, artBadge(a), a === cur, a.highlight ? "run" : "")).join("");
 }
 // Shelf 2: the run templates, then each type with its sections nested under it
 const shelfSecs = () => (CAT.types || []).flatMap(t => (t.sections || []).map(s => ({t, s, key: `${t.type}|${s.section}`}))).filter(x => catMatch(x.t.label, x.t.type, x.s.section, ...(x.s.variants || []).map(v => v.name)));
@@ -2711,7 +2712,7 @@ function shelfView(kind, key){
     const c = s.checks || {}, ck = [c.workflows && typeof c.workflows === "object" ? `${esc(c.workflows.done)} of ${esc(c.workflows.of)} workflows finished` : "", c.conditions ? `${esc(c.conditions.met)} of ${esc(c.conditions.of)} necessary conditions met` : "",
       c.done_when ? `${esc(c.done_when.passed)} of ${esc(c.done_when.of)} done-when items passed` : "", c.data_valid === true ? "its data is valid" : c.data_valid === false ? "its data is not valid" : ""].filter(Boolean);
     body = `<div class="tplmeta" data-shelfsum="artifact">` + shelfRow("Run", `<a href="${esc(runHref(s.run))}">${esc(s.run)}</a> <span class="empty">${esc(s.status || "")}</span>`) + shelfRow("Business", `${esc(s.business)}${s.business_type && s.business_type !== "not recorded" ? " (" + esc(s.business_type) + ")" : ""}`)
-      + shelfRow("Date", esc(s.date)) + shelfRow("Live or mock", libBadge(s.mock)) + shelfRow("File", `<span class="code">${esc(s.file)}</span>`) + shelfRow("Checks", ck.join(" · ") || nr)
+      + shelfRow("Date", esc(s.date)) + shelfRow("Run ended", artBadge(s)) + shelfRow("File", `<span class="code">${esc(s.file)}</span>`) + shelfRow("Checks", ck.join(" · ") || nr)
       + `<div data-shelfmade="whole"><b>Made from template</b> ${shelfMade(s.made_from)}</div>` + (s.run_template ? `<div data-shelfmade="rt"><b>${s.run_template.auto ? "Auto-picked run template" : "Run template"}</b> ${shelfMade(s.run_template)}</div>` : "") + `</div>`
       + `<div class="ablk" data-shelfsections="1"><h5>Sections (${(s.sections || []).length})</h5>` + ((s.sections || []).length ? `<ul class="ackl">${s.sections.map(x => `<li data-shelfsec="${esc(x.section)}"><span><b>${esc(x.label || x.section)}</b>${x.label && x.label !== x.section ? ` <span class="empty">${esc(x.section)}</span>` : ""}</span><span>Made from template ${shelfMade(x.template)} <span class="empty">${esc(x.action || "")}</span></span></li>`).join("")}</ul>`
         : (s.files || []).length ? `<p class="empty">A folder of ${plural(s.files.length, "file")}: see Human-readable.</p>` : '<p class="empty">No sections recorded.</p>') + `</div>`;
@@ -2812,7 +2813,7 @@ function renderCatBody(){      // the list and the details pane of the chosen sh
   if (CAT.view === "outputs"){ const cur = wfoCur();
     return `<div class="agwrap" data-agroup="catalog" data-shelf="outputs"><div class="aglist" aria-label="Workflow outputs">${renderWfoRows()}</div><div class="agpane" data-apane="${esc(cur ? cur.slug : "")}">${wfoPane(cur)}</div></div>`; }
   if (CAT.view === "artifacts"){ const cur = shelfCurArt();
-    const pane = !cur ? '<p class="empty">Nothing to show.</p>' : `<h2 data-shelftitle="1">${esc(cur.label)} <span class="empty">${esc(cur.business)}</span> ${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ${esc(cur.date)} ${libBadge(cur.mock)}</div>${shelfView("artifact", cur.id)}`;
+    const pane = !cur ? '<p class="empty">Nothing to show.</p>' : `<h2 data-shelftitle="1">${esc(cur.label)} <span class="empty">${esc(cur.business)}</span> ${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ${esc(cur.date)} ${artBadge(cur)}</div>${shelfView("artifact", cur.id)}`;
     return `<div class="agwrap" data-agroup="catalog" data-shelf="artifacts"><div class="aglist" aria-label="Artifacts">${renderShelfArts()}</div><div class="agpane" data-apane="${esc(cur ? cur.id : "")}">${pane}</div></div>`; }
   const sec = shelfCurSec(), rt = sec ? null : rtCur();
   const pane = sec ? shelfSecPane(sec) : rt ? `<h2 data-rtname="1">${esc(rt.name)} ${shelfMark(rt.highlight)}</h2><div class="aby">A whole project you can start again for a new business. Its details are left blank.</div>${shelfView("template", rt.key)}` : '<p class="empty">Nothing to show.</p>';

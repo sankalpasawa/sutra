@@ -7,6 +7,7 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
   bugs 1 and 14   the list and the detail of all three shelves (Artifacts, Artifact templates, Workflow outputs) scroll inside the pane, the last row can be
                   reached with the mouse wheel, and a 27-file list scrolls: at 1280x700 and at 1920x1080
   bug 2           after 60 presses of Tab the shelf tabs and the search box are still in view
+  bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ DEPT = "web"
 SIZES = ((1280, 700), (1920, 1080))
 SHELVES = ("templates", "artifacts", "outputs")
 FILES = 27
+OUTCOMES = ("done", "done_with_open_items", "stopped", "crashed", "not recorded")
 
 
 def made_up_catalog(captured: dict) -> dict:
@@ -49,6 +51,8 @@ def made_up_catalog(captured: dict) -> dict:
         item.update({"id": f"{run}/website", "run": run, "label": f"Made-up artifact {a}", "business": f"Example shop {a}", "business_type": "example", "date": "1999-01-01 00:00:00",
                      "mock": True, "status": "not recorded", "highlight": False, "sections": [], "data_file": None, "listing": None, "files": []})
         artifacts.append(item)
+    for n, status in enumerate(OUTCOMES, start=1):          # five runs that were not practice runs, one per way a run can end
+        artifacts[n].update({"mock": False, "status": status, "label": f"Made-up artifact that ended {status}"})
     listing = [{"path": f"folder/made-up-file-{n:02d}.txt", "bytes": 100 + n} for n in range(FILES)]
     artifacts[0].update({"label": "Made-up folder of files", "file": "folder", "preview": "files", "listing": {"folder": "folder", "files": listing}, "files": listing})
     catalog["artifacts"] = artifacts
@@ -213,3 +217,29 @@ def test_after_sixty_tabs_the_shelf_tabs_and_the_search_box_are_still_in_view(li
     where = shots_dir()
     if where:
         page.b.shot(where / f"library-after-60-tabs-{width}x{height}.png")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 16: the badge follows the run's outcome
+# ---------------------------------------------------------------------------------------------------------------------
+@browser_only
+def test_an_artifacts_badge_says_how_its_run_ended(library):
+    page = library.open("artifacts", 1280, 700)
+    rows = page.js("""Array.from(document.querySelectorAll('#catbody .aglist .agrow'), r => [r.querySelector('.agt b').textContent, r.querySelector('.libbadge').textContent,
+        r.querySelector('.libbadge').className])""")
+    said = {label: (words, cls) for label, words, cls in rows}
+    assert said["Made-up folder of files"] == ("mock", "libbadge mock")                    # a practice run keeps its word
+    assert said["Made-up artifact that ended done"] == ("done", "libbadge live")           # the one green badge
+    for status in OUTCOMES[1:]:
+        assert said[f"Made-up artifact that ended {status}"] == (status.replace("_", " "), "libbadge"), status
+    assert not any(words == "live" for _, words, _ in rows), "no artifact is called live"
+    page.b.expect_failed("/api/artifact", 404)                                             # the made-up run has no file to preview: the fake backend says so
+    page.b.click('#catbody .aglist .agrow:nth-child(4)')                                   # the stopped one: its header and its Summary say so too
+    page.b.wait_for("document.querySelector('#catbody .agpane h2').textContent.includes('ended stopped')")
+    assert page.js("document.querySelector('#catbody .agpane .aby .libbadge').textContent") == "stopped"
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfsum=\"artifact\"]')")
+    summary = page.js("document.querySelector('#catbody [data-shelfsum=\"artifact\"]').innerText")
+    assert "Run ended" in summary and "Live or mock" not in summary
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "artifact-badges-by-outcome-1280x700.png")
