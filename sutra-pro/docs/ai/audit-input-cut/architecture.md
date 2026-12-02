@@ -59,7 +59,7 @@ A document, or a folder whose list does not rebuild the stored string, takes the
 | `sutra_app/engine/j2.py` | the same text by hand: `_out_text` joins `_out_files`; new `_out_files`, `pack_files`, `_audit_text` between `_out_text` and `_publish_out` (:12185-12187); the last prompt line of `_audit_doc` (:14770) |
 | `sutra_app/engine/VENDORED.md` | the P58 row, the shifted line ranges, P58 in the `j2.py` file row with the script's hash |
 | `tests/engine/test_engine_vendor.py` | the id list and its test name (:169-195), the mark (:200) |
-| `tests/engine/test_audit_input_cut.py` | new: AC-1 to AC-6, AC-8 to AC-12, AC-15 to AC-18 |
+| `tests/engine/test_audit_input_cut.py` | new: AC-1 to AC-6, AC-8 to AC-12, AC-15 to AC-21 |
 | `docs/DECISIONS.md`, `docs/diagram/decisions.json` | D476 |
 
 Not changed: `_capped`, `_audit_site`, `_page_context`, `_doc_prompt`, `_turn_audit`, `_item_check_gate`, `_conditions`, the mock inside `_audit_doc`, the reply format, `SITE_LIMIT`, `agents/j2/audit.md`, `sutra_app/library/`, the page, every golden file, `prototypes/j2`.
@@ -117,8 +117,8 @@ def _audit_text(self, doc, crit):
 
 1. `if len(doc) <= SITE_LIMIT: return doc`. Nothing else happens (FR-1).
 2. `files = self._out_files() if self.folder else []`. When `files` is not empty and `"\n".join` of their blocks equals `doc`, pack: `first` is the set of item-check names (below), and `text, cut, missing = self.pack_files(files, SITE_LIMIT, first)`. Otherwise the plain cut: `text, cut, missing = doc[:SITE_LIMIT], [], []` and no file count. The row's `mode` is `"packed"` in the first case and `"fallback"` in the second; steps 4 to 6 run in both.
-3. Item-check names (FR-16): for each `c` in `crit`, `k = ((self.goal or {}).get("item_checks") or {}).get(c)`; when `k` is a dict, `k.get("type")` is `file-exists` or `test-passed`, and `target_ok(k)` is true, take `k["target"]`, or its first entry when it is a list, and add `os.path.normpath(...)` with `os.sep` replaced by `/`. Nothing else of the check is read. A name that is no file's name simply matches nothing in `pack_files`.
-4. The row of "Data model" is appended and saved. Before the first append, when the object has no `input_cuts` yet: `self.input_cuts = _read(self.dir, "input_cuts.json", []) or []`, so earlier rows stay (FR-8).
+3. Item-check names (FR-16): for each `c` in `crit`, `k = checks.get(c)` where `checks` is `(self.goal or {}).get("item_checks")` when that is a dict, else `k` is None (no file goes first; review R1-3); when `k` is a dict, `k.get("type")` is `file-exists` or `test-passed`, and `target_ok(k)` is true, take `k["target"]`, or its first entry when it is a list, and add `os.path.normpath(...)` with `os.sep` replaced by `/`. Nothing else of the check is read. A name that is no file's name simply matches nothing in `pack_files`.
+4. The row of "Data model" is appended and saved. Before the first append, when the object has no `input_cuts` yet: the file is read with `_read`; a list is taken as `self.input_cuts`, anything else counts as no earlier rows (review R1-3), so earlier rows stay (FR-8).
 5. `self._event("code", "input_cut", <event text>)` and `self.post("system", <warning text>, warning=True)`.
 6. `return note + text`.
 
@@ -129,12 +129,12 @@ Note, packed (it follows the label line, which ends with a newline):
 ```
 NOT ALL OF IT IS BELOW (said by code): v<N> is <chars> characters and you get at most <limit>. <files> file(s) are below whole.
 Cut, only its first part is below: <file> (<kept> of <chars> characters)
-Not received: <file> (<chars> characters); <file> (<chars> characters); and <n> more
+Not received: <file> (<chars> characters); <file> (<chars> characters); +<n> more files
 Judge only what you received. For an item you cannot judge without a file listed here, file BLOCKED_BY_EVIDENCE. File no NEEDS_REVISION about text you did not receive. Say in read what you did not receive.
 <blank line>
 ```
 
-The "Cut" line is left out when no file is cut, the "Not received" line when none is missing. The two lines together name at most 200 files, the cut one first; then "and <n> more".
+The "Cut" line is left out when no file is cut, the "Not received" line when none is missing. The two lines together name at most 200 files, the cut one first, and the entries of the "Not received" line (with the `; ` between them) are at most 8,000 characters; whichever bound comes first ends the list, and then `+<n> more files` gives the number of files not named. The number 8,000 stands in `_audit_text`'s own helper; there is no setting for it.
 
 Note, plain cut:
 
@@ -146,7 +146,7 @@ Judge only what you received. For an item you cannot judge without the rest, fil
 
 Event: `audit of v<N>: <kept> of <chars> characters sent (limit <limit>); <a> file(s) cut, <b> not received`.
 
-Chat warning, packed: `Warning: <label> v<N> is <chars> characters and Audit gets at most <limit>. <a> file(s) cut, <b> not received: <names>. Audit is told so; items that need them stay not judged.` `<names>` is the cut file and then the missing ones, at most 10, then `and <n> more`.
+Chat warning, packed: `Warning: <label> v<N> is <chars> characters and Audit gets at most <limit>. <a> file(s) cut, <b> not received: <names>. Audit is told so; items that need them stay not judged.` `<names>` is the cut file and then the missing ones, at most 10 (and the same 8,000 characters), then `+<n> more files`: one form in the note and in the chat.
 
 Chat warning, plain cut: `Warning: <label> v<N> is <chars> characters. Audit gets only the first <limit> and is told so; items that need the rest stay not judged.`
 
@@ -231,7 +231,7 @@ No end-to-end run with a real model: the brief forbids `scripts/live_smoke.py`, 
 | FR-2 | `pack_files` order and whole rules | AC-2, AC-15, AC-17 |
 | FR-3 | `pack_files` cut rule | AC-2, AC-6, AC-17 |
 | FR-4 | `pack_files` limit; the plain cut's slice | AC-2, AC-17, AC-9 |
-| FR-5 | the packed note | AC-3 |
+| FR-5 | the packed note and its two bounds | AC-3, AC-19, AC-20 |
 | FR-6 | the note's last line; the reply format untouched | AC-3 |
 | FR-7 | the plain cut | AC-9, AC-18 |
 | FR-8 | the row with its `mode`; `_read` before the first append | AC-4, AC-18 |

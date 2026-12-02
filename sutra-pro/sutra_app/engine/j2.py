@@ -12227,9 +12227,9 @@ class J2Run:
         n, files = len(self.sites), self._out_files() if self.folder else []
         packed = bool(files) and "\n".join(b for _, b, _ in files) == doc
         if packed:
-            first = set()
+            first, checks = set(), (self.goal or {}).get("item_checks")
             for c in crit:
-                k = ((self.goal or {}).get("item_checks") or {}).get(c)
+                k = checks.get(c) if isinstance(checks, dict) else None      # item_checks of another shape names no file
                 if isinstance(k, dict) and k.get("type") in ("file-exists", "test-passed") and target_ok(k):
                     t = k["target"][0] if isinstance(k["target"], list) else k["target"]
                     first.add(os.path.normpath(t).replace(os.sep, "/"))
@@ -12237,7 +12237,8 @@ class J2Run:
         else:
             text, cut, missing = doc[:SITE_LIMIT], [], []
         if "input_cuts" not in self.__dict__:      # _capped keeps its rows only in memory: the file's rows first
-            self.input_cuts = _read(self.dir, "input_cuts.json", []) or []
+            rows = _read(self.dir, "input_cuts.json")
+            self.input_cuts = rows if isinstance(rows, list) else []      # a file that is not a list holds no earlier rows
         self.input_cuts.append({"call": self.calls + 1, "function": "audit", "version": n,
                                 "mode": "packed" if packed else "fallback",
                                 "input": self._out_rel() if self.folder else self._main_file() or self._out_rel(),
@@ -12248,8 +12249,14 @@ class J2Run:
         self._event("code", "input_cut", f"audit of v{n}: {len(text):,} of {len(doc):,} characters sent (limit "
                                          f"{SITE_LIMIT:,}); {len(cut)} file(s) cut, {len(missing)} not received")
 
-        def listed(names, most, sep):
-            return sep.join(names[:most] + ([f"and {len(names) - most} more"] if len(names) > most else []))
+        def listed(names, most, sep):      # at most `most` names and 8,000 characters of them, then how many are not named
+            keep, size = [], 0
+            for x in names[:most]:
+                size += len(x) + (len(sep) if keep else 0)
+                if size > 8000:
+                    break
+                keep.append(x)
+            return sep.join(keep + ([f"+{len(names) - len(keep)} more files"] if len(keep) < len(names) else []))
         size = f"v{n} is {len(doc):,} characters"
         rule = ("Judge only what you received. For an item you cannot judge without {}, file BLOCKED_BY_EVIDENCE. File "
                 "no NEEDS_REVISION about text you did not receive. Say in read what you did not receive.\n\n")

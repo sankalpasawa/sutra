@@ -127,6 +127,7 @@ def test_audit_input_cut_under_the_limit_nothing_changes(sort_run, monkeypatch, 
     fmt, tail = audit(run, monkeypatch)
     assert tail == stored and NOTE not in run._seen[-1][2]
     assert not warnings(run) and not cut_events(run) and cut_rows(run) is None
+    assert "input_cuts" not in run.__dict__      # review R1-4: nothing is made on the run either
 
 
 # ------------------------------------------------------------------------------------------------ AC-2
@@ -183,7 +184,7 @@ def test_audit_input_cut_the_warning_names_ten_files_and_counts_the_rest(sort_ru
     assert [c["file"] for c in row["cut"]] == ["f01.py"] and [m["file"] for m in row["not_received"]] == names[1:]
     assert row["files"] == 1 and row["kept"] == LIMIT
     (said,) = warnings(run)
-    assert [n for n in names if n in said] == names[:10] and "and 4 more" in said
+    assert [n for n in names if n in said] == names[:10] and said.count("+4 more files") == 1 and "and 4 more" not in said
     assert "1 file(s) cut, 13 not received" in said
 
 
@@ -274,10 +275,11 @@ def test_audit_input_cut_a_page_audit_is_as_before(j2ft, tmp_path):
 def test_audit_input_cut_item_check_files_go_first(sort_run, monkeypatch):
     run = sort_run[0]()
     items = ["c.py is there.", "The test b.py passes.", "c.py is there, said twice.", "zz.py is there.", "The text a.md is shown.",
-             "A file above the folder is there."]
+             "A file above the folder is there.", "A file whose name is a number is there.", "A test that is not named passes."]
     folder(run, big(), monkeypatch, items=items, checks={
         items[0]: chk("file-exists", "c.py", True), items[1]: chk("test-passed", ["b.py"]), items[2]: chk("file-exists", "./c.py", True),
-        items[3]: chk("file-exists", "zz.py", True), items[4]: chk("facts-present", "a.md"), items[5]: chk("file-exists", "../a.md", True)})
+        items[3]: chk("file-exists", "zz.py", True), items[4]: chk("facts-present", "a.md"), items[5]: chk("file-exists", "../a.md", True),
+        items[6]: chk("file-exists", 5, True), items[7]: chk("test-passed", [])})      # review R1-4: target_ok refuses both
     _, tail = audit(run, monkeypatch)
     whole = blk("b.py", "b" * 80_000) + "\n" + blk("d.py", "d" * 300) + "\n"
     part = blk("c.py", "c" * 80_000)[:LIMIT - len(whole)]
@@ -286,6 +288,57 @@ def test_audit_input_cut_item_check_files_go_first(sort_run, monkeypatch):
     assert row["files"] == 2 and row["cut"] == [{"file": "c.py", "kept": len(part), "chars": 80_013}]
     assert row["not_received"] == [{"file": "a.md", "chars": 100_013}]
     assert not any("zz.py" in str(e) for e in run.events) and not any("zz.py" in w for w in warnings(run))
+
+
+# ------------------------------------------------------------------------------------------------ AC-19 (review R1-1)
+def test_audit_input_cut_the_note_names_two_hundred_files_and_counts_the_rest(sort_run, monkeypatch):
+    run = sort_run[0]()
+    names = [f"f{n:03d}.py" for n in range(1, 261)]
+    folder(run, {"a.md": "a" * 149_000, **{n: "f" * 2_000 for n in names}}, monkeypatch)
+    _, tail = audit(run, monkeypatch)
+    note = tail[:-LIMIT]
+    row = cut_rows(run)[-1]
+    assert [c["file"] for c in row["cut"]] == names[:1] and len(row["not_received"]) == 259
+    (gone,) = [line for line in note.splitlines() if line.startswith("Not received: ")]
+    assert "Cut, only its first part is below: f001.py (" in note
+    assert [n for n in names if f"{n} (" in gone] == names[1:200]      # 200 names in all, the cut file among them
+    assert gone.endswith("; +60 more files") and note.count("more files") == 1 and "and 60 more" not in note
+
+
+# ------------------------------------------------------------------------------------------------ AC-20 (review R1-6)
+def test_audit_input_cut_the_note_names_at_most_8000_characters_of_files(sort_run, monkeypatch):
+    run = sort_run[0]()
+    names = ["f" + "x" * 190 + f"{n:03d}.py" for n in range(1, 101)]      # 100 files with names of 197 characters
+    folder(run, {"a.md": "a" * 149_000, **{n: "f" * 2_000 for n in names}}, monkeypatch)
+    _, tail = audit(run, monkeypatch)
+    note = tail[:-LIMIT]
+    row = cut_rows(run)[-1]
+    assert [c["file"] for c in row["cut"]] == names[:1] and [m["file"] for m in row["not_received"]] == names[1:]
+    (gone,) = [line for line in note.splitlines() if line.startswith("Not received: ")]
+    named = [n for n in names if f"{n} (" in gone]
+    entry = len(f"{names[1]} ({len(blk(names[1], 'f' * 2_000)):,} characters)")
+    assert named == names[1:1 + len(named)] and 1 <= len(named) < 99      # fewer than the 200 the other cap allows
+    rest = f"; +{99 - len(named)} more files"
+    assert gone.endswith(rest) and note.count("more files") == 1      # the count is of the files not named
+    listed = gone[len("Not received: "):-len(rest)]
+    assert len(listed) == len(named) * entry + (len(named) - 1) * 2 <= 8_000 < len(listed) + 2 + entry      # one more would pass the cap
+    assert len(note) < 9_000 and len(row["not_received"]) == 99      # the row still names every file
+
+
+# ------------------------------------------------------------------------------------------------ AC-21 (review R1-3)
+@pytest.mark.parametrize("odd", ["item-checks-not-a-dict", "the-file-not-a-list"])
+def test_audit_input_cut_an_odd_shape_does_not_stop_a_cut_call(sort_run, monkeypatch, odd):
+    run = sort_run[0]()
+    stored = folder(run, big(), monkeypatch)
+    if odd == "item-checks-not-a-dict":
+        run.goal["item_checks"] = [chk("file-exists", "c.py", True)]
+    else:
+        (Path(run.dir) / "input_cuts.json").write_text(json.dumps({"rows": [{"call": 3}]}), encoding="utf-8")
+    sent = run._audit_text(stored, run.goal["done_when"])      # the method itself: no other reader of the charter runs
+    rows = cut_rows(run)
+    assert isinstance(rows, list) and len(rows) == 1 and rows[0]["mode"] == "packed"      # no file first; no earlier rows
+    assert [c["file"] for c in rows[0]["cut"]] == ["b.py"] and [m["file"] for m in rows[0]["not_received"]] == ["c.py"]
+    assert sent.startswith(NOTE) and len(cut_events(run)) == 1 and len(warnings(run)) == 1
 
 
 # ------------------------------------------------------------------------------------------------ AC-16

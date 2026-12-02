@@ -12,8 +12,9 @@ Paths are under `sutra-pro/`. Base: origin/main 70908c5a. Nothing is pushed. No 
 | T2 | done | 44bdda32 |
 | T3 | done | 786c78fd |
 | T4 | done | cc05d333 |
-| T5 | not done | the lead's, only if a number is taken |
-| T6 | not done | the lead's: the whole gate |
+| T5 | done | c8e29f18: D475 renumbered to D476 on the owner's word, P58 kept; see "T5" below |
+| T6 | done, by the lead | the whole gate on 6df1ce56: 49 failed, 8 errors, 14451 passed; the same 57 names and error text as `main_baseline_70908c5a`. Log: `~/Downloads/sutra-run-blockers-logs/b1_gate.log` |
+| review round 1 | done | see "Review round 1" at the end |
 
 ## Commits
 
@@ -22,7 +23,9 @@ Paths are under `sutra-pro/`. Base: origin/main 70908c5a. Nothing is pushed. No 
 | 44bdda32 | D???: Audit is told what it did not receive; the decision |
 | 786c78fd | D???: a cut of Audit's input is said in the prompt, the chat and input_cuts.json; whole files, the item checks' files first (P???) |
 | cc05d333 | D???: tests for a cut of Audit's input (P???) |
-| the commit after cc05d333 | D???: the spec, design, plan, implementation notes and the follow-up ticket for a cut of Audit's input |
+| 6df1ce56 | D???: the spec, design, plan, implementation notes and the follow-up ticket for a cut of Audit's input |
+| c8e29f18 | D???: renumbered to the working number D476 (P???) |
+| the commit after c8e29f18 | the review's fix-up (round 1), with review.md |
 
 Author and committer of each are the identity the lead named for this task, passed on the command line (it is not written here: AGENTS.md "Names and paths"). No trailer.
 
@@ -194,3 +197,54 @@ Why: another pull request takes D475. The patch number P58 stays. Everything abo
 | `ls -A ~/.j2` | before and after | empty |
 
 No gate was run for this step by the developer, and `tests/engine/test_engine_patches.py` was not run.
+
+## Review round 1 (review.md, 2026-12-02, on c8e29f18: Approved with comments; 0 P1, 1 P2, 5 P3)
+
+The owner approved one fix-up commit for all six findings. review.md is committed with it as the reviewer wrote it.
+
+| ID | Sev | state | what was done |
+|---|---|---|---|
+| R1-1 | P2 | fixed | New test `..._the_note_names_two_hundred_files_and_counts_the_rest` (AC-19): 1 file cut and 259 not received; the note names exactly 200 files (the cut one and `names[1:200]`) and its list ends `+60 more files`. A change of the 200 changes the named list and the count, so the reviewer's mutation (200 to 5) fails it |
+| R1-2 | P3 | recorded | D476 "Known limits" and spec.md "Known limit of A+" name the cause: a real run that writes into the built folder (Python's `__pycache__` with the sandbox off) makes a later audit of that version take the fallback, recorded as `mode: "fallback"`. No code change; a fix is its own patch (Follow-ups) |
+| R1-3 | P3 | fixed | Two guards in `_audit_text`: `item_checks` is read only when it is a dict (otherwise no file goes first), and the read-back of `input_cuts.json` is taken only when it is a list (otherwise no earlier rows). Test `..._an_odd_shape_does_not_stop_a_cut_call` (AC-21, 2 cases) calls `_audit_text` itself, so no other reader of the charter runs in it |
+| R1-4 | P3 | fixed | (a) AC-15's test has two more checks whose target `target_ok` refuses, the number 5 on `file-exists` and an empty list on `test-passed`: without `target_ok` the first raises in `os.path.normpath` and the second in `[0]`. (b) AC-1's test asserts `"input_cuts" not in run.__dict__` |
+| R1-5 | P3 | fixed | The State table (T5, T6, this round) and the commit table (6df1ce56, c8e29f18, the fix-up) above. Also corrected in the T5 commit: the derived hash of T3 |
+| R1-6 | P3 | fixed (the owner's addition) | The note's list of names is bounded by characters too: `listed` keeps names while there are fewer than the cap of names and the entries with their separators stay within 8,000 characters, then says `+N more files`, N being the names not kept. Test `..._the_note_names_at_most_8000_characters_of_files` (AC-20): 99 files with names of 197 characters not received; the listed part is at most 8,000 characters, one more entry would pass it, the count is right, the note is under 9,000 characters and the row still names all 99. spec.md FR-5, FR-9, A-1; architecture.md "Interfaces" |
+
+One form for the count of the rest: **`+N more files`** is kept, in the prompt note and in the chat warning. The earlier `and N more` is gone from the code, the spec and the design; AC-6's test now expects `+4 more files` (the wording changed by the owner's decision, the count and the ten names are as before).
+
+Deviations in this round:
+
+| # | asked | done | why |
+|---|---|---|---|
+| 12 | "about 8,000 characters of names" | exactly 8,000, counted on the entries of the `Not received:` line (name, size, and the `; ` between entries); the `Cut` line, one file, is outside it. The same helper bounds the chat's list (10 names) | one number in one helper; a path can be at most about 1,000 characters, so the one `Cut` line cannot grow the note much |
+| 13 | AC-21 through `_audit_doc` | through `_audit_text` | `_audit_doc` has other readers of the charter before the changed line; the guards are in `_audit_text` |
+
+Files changed in this round: `scripts/vendor_j2.py` (the P58 edit's text and `PATCH_NOTES["P58"]`), `sutra_app/engine/j2.py` (the same 3 places in `_audit_text`), `sutra_app/engine/VENDORED.md` (derived again), `tests/engine/test_audit_input_cut.py` (3 new tests, 4 cases; 3 lines in existing tests), `docs/DECISIONS.md`, and the documents of this folder. Not changed: `_capped`, any golden file, `sutra_app/library/`, the reply format, `SITE_LIMIT`.
+
+Proofs and tests of this round (one pytest process at a time; no gate; `tests/engine/test_engine_patches.py` whole, no `-k`):
+
+| check or command | result |
+|---|---|
+| `vendor_j2.py --source <pin> --commit <pin> --dest <a new empty folder>` | `527 files written`, exit 0 |
+| the 70908c5a `j2.py` with the two P58 edits of `scripts/vendor_j2.py` applied, against `j2.py` on disk | equal, byte for byte. The same for the derived trees: `before` plus the two edits equals the new derived `j2.py` |
+| the changed lines, derived against applied | 102 lines each, the same lines (`diff` of the two sorted lists printed nothing). Unsorted, `diff` reports one blank line at another position in the two lists: the two diffs attach an unchanged blank line to different hunks |
+| `sutra_app/engine/VENDORED.md` | the new derived file, `cmp` byte-equal. P58's row is `j2.py:12028-12132; j2.py:14699`; the `j2.py` row's last column is `bdcf48e2fa77...` (the file's own hash is `057648bdb42b...`) |
+| `vendor_j2.py --check` against `check_before.txt` | `diff` printed nothing: `527 files, 30 problem(s)`, `exit 1` |
+| `scripts/py -m pytest tests/engine/test_audit_input_cut.py tests/engine/test_engine_vendor.py tests/test_diagram_decisions.py tests/test_ownership.py` | `3 failed, 71 passed, 1 skipped`; the three are the baseline's vendor failures (`test_the_data_files_are_all_there`, `test_every_recorded_vendored_hash_matches_the_file`, `test_every_vendored_file_is_listed_and_every_listed_file_exists`). The new test file alone: 21 cases, all pass |
+| `scripts/py -m pytest tests/engine/test_engine_patches.py tests/engine/test_run_blockers.py tests/engine/test_plan_runs_documents.py` | `867 passed in 54.94s` |
+
+Mutations, each a temporary one-line edit of `sutra_app/engine/j2.py`, the new test file run, then the file put back from a copy (`cmp` with the copy: equal after each; `rtk git diff --stat` before the commit shows only the files of this fix-up):
+
+| mutation | result | failing tests |
+|---|---|---|
+| the note's 200 changed to 5 (R1-1) | 2 failed, 19 passed | `..._the_note_names_two_hundred_files_and_counts_the_rest`, `..._the_note_names_at_most_8000_characters_of_files` |
+| `target_ok(k)` removed (R1-4a) | 1 failed, 20 passed | `..._item_check_files_go_first` |
+| `self.input_cuts = []` under the limit (R1-4b) | 2 failed, 19 passed | `..._under_the_limit_nothing_changes`, both cases |
+| the 8,000 changed to 80,000 (R1-6; not asked, added) | 1 failed, 20 passed | `..._the_note_names_at_most_8000_characters_of_files` |
+
+The four new cases were not run on 70908c5a: they are expected red there (no `_audit_text`, no note), and that was not seen. `b1_red.log` is of the 17 cases of round 0.
+
+`ls -A ~/.j2` printed nothing before and after these runs.
+
+Not verified in this round: the whole gate on the fix-up (the lead's, after the rebase); `tests/engine/test_engine_prompts.py`, `test_engine_fn_golden.py` and `tests/library/` were not run again (no file they read was changed; the prompt changes only in a cut call, as before).

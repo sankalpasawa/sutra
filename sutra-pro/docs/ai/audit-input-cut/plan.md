@@ -53,6 +53,9 @@ Expected colours (not run in the design stage; T1 sees them):
 | `test_audit_input_cut_a_changed_folder_gets_the_plain_cut` | AC-16 | red | green |
 | `test_audit_input_cut_pack_files_edges` | AC-17 | red | green |
 | `test_audit_input_cut_the_fallback_writes_all_four` (2 cases: a changed folder, a document) | AC-18 | red | green |
+| `test_audit_input_cut_the_note_names_two_hundred_files_and_counts_the_rest` (review round 1) | AC-19 | red | green |
+| `test_audit_input_cut_the_note_names_at_most_8000_characters_of_files` (review round 1) | AC-20 | red | green |
+| `test_audit_input_cut_an_odd_shape_does_not_stop_a_cut_call` (2 cases; review round 1) | AC-21 | red | green |
 
 ## Steps
 

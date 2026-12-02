@@ -5391,9 +5391,9 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
         n, files = len(self.sites), self._out_files() if self.folder else []
         packed = bool(files) and "\n".join(b for _, b, _ in files) == doc
         if packed:
-            first = set()
+            first, checks = set(), (self.goal or {}).get("item_checks")
             for c in crit:
-                k = ((self.goal or {}).get("item_checks") or {}).get(c)
+                k = checks.get(c) if isinstance(checks, dict) else None      # item_checks of another shape names no file
                 if isinstance(k, dict) and k.get("type") in ("file-exists", "test-passed") and target_ok(k):
                     t = k["target"][0] if isinstance(k["target"], list) else k["target"]
                     first.add(os.path.normpath(t).replace(os.sep, "/"))
@@ -5401,7 +5401,8 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
         else:
             text, cut, missing = doc[:SITE_LIMIT], [], []
         if "input_cuts" not in self.__dict__:      # _capped keeps its rows only in memory: the file's rows first
-            self.input_cuts = _read(self.dir, "input_cuts.json", []) or []
+            rows = _read(self.dir, "input_cuts.json")
+            self.input_cuts = rows if isinstance(rows, list) else []      # a file that is not a list holds no earlier rows
         self.input_cuts.append({"call": self.calls + 1, "function": "audit", "version": n,
                                 "mode": "packed" if packed else "fallback",
                                 "input": self._out_rel() if self.folder else self._main_file() or self._out_rel(),
@@ -5412,8 +5413,14 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
         self._event("code", "input_cut", f"audit of v{n}: {len(text):,} of {len(doc):,} characters sent (limit "
                                          f"{SITE_LIMIT:,}); {len(cut)} file(s) cut, {len(missing)} not received")
 
-        def listed(names, most, sep):
-            return sep.join(names[:most] + ([f"and {len(names) - most} more"] if len(names) > most else []))
+        def listed(names, most, sep):      # at most `most` names and 8,000 characters of them, then how many are not named
+            keep, size = [], 0
+            for x in names[:most]:
+                size += len(x) + (len(sep) if keep else 0)
+                if size > 8000:
+                    break
+                keep.append(x)
+            return sep.join(keep + ([f"+{len(names) - len(keep)} more files"] if len(keep) < len(names) else []))
         size = f"v{n} is {len(doc):,} characters"
         rule = ("Judge only what you received. For an item you cannot judge without {}, file BLOCKED_BY_EVIDENCE. File "
                 "no NEEDS_REVISION about text you did not receive. Say in read what you did not receive.\n\n")
@@ -5488,7 +5495,7 @@ PATCH_NOTES = {
     "P55": "(D471) a real run that did not pass, was not judged or has not run in a stage that is not the last is named in the run's outcome: `_next_stage` keeps `_real_run_open()` with the archived stage's `blocked` lines, before `_begin_stage` empties the workflows; `_chain_blocked` names a line once and the net for every \"Done:\" ending reads `_stage_blocked` too and ends in one full stop (one line each inside P30's and P46's text); the chat line at a stage's end says \"is workable: every check passes\" only when `_real_run_open()` is empty, else \"has open items: \" with its lines",
     "P56": "(D472) documents come from the judged plan: a type of a templated form is not offered to the planner, the start page (a host's own output stays) or a new type; the deliverables planner names one product plus documents [{file, why}] and sends; `_plan_stages` builds no document chain (the product is the run output, a second product is named and left out, a document-only brief without builder tools stops, a send follows the product), the charter's realization plan writes each named document once (`writes`, `document_faults`), Identity records an item per named document, a send reads the newest named document; the notes folder form and the stock `documents` type; every passed workflow output is a line of workflow_artifacts.jsonl and, with J2_LIBRARY_DIR, a version in the shared library (Sutra's artifact_store); artifacts.json rows name their workflow, stage, zone and writes; prompts no longer name PRD, HLD or LLD (adaptation.md, stages.json, judge T1 and D1)",
     "P57": "(D474; no model prompt changes) a `requirements.txt` that names no package (blank lines and comments only, or an empty file) starts no install: `_env_install` calls the new `_env_skip`, which writes one `env_install` row to receipts.jsonl (`type`, `workflow`, `requirements_sha256`, `packages` `[]`, `ok` true, `exit` null, `evidence`, `t`, `by`) and one `env_install` event, once per content of the file in a run (`env_why`), and posts nothing in the chat. Its `_env_install` lines amend P42's text in place (vendor_j2.py lets no edit split an earlier one); the guard itself, `plan()` giving None for such a file, is in Sutra's own `engine/runenv.py`",
-    "P58": "(D476, prompt-changing per D249, only when Audit's input is over the limit, which no golden scenario reaches) a cut of Audit's input is never silent. `_audit_doc` ends its prompt with `_audit_text(doc, crit)` in place of `doc[:SITE_LIMIT]`: a text within `SITE_LIMIT` is sent exactly as before, with nothing else done. Over it, a folder whose files still rebuild the stored text is packed by `pack_files`: whole files, first the ones the audited items' `file-exists` and `test-passed` checks name (the `target` as `target_ok` accepts it, nothing else is read), then the rest in path order, then the first part of the first text file left out; a document, or a folder that changed since the version was published, gets its first `SITE_LIMIT` characters. Either way code puts a note before the text (\"NOT ALL OF IT IS BELOW (said by code)\": the total, the limit, the file cut and each file not received with its size, at most 200 names, and the rule to judge only what was received, to file BLOCKED_BY_EVIDENCE for an item that needs a missing file, no NEEDS_REVISION about text not received, and to say it in `read`), appends one row to `input_cuts.json` (`call`, `function` \"audit\", `version`, `mode` \"packed\" or \"fallback\", `input`, `kept`, `chars`, `files`, `cut` `[{file, kept, chars}]`, `not_received` `[{file, chars}]`; the rows already in the file are read back first and kept), writes one `input_cut` event and posts one system warning in the chat (at most 10 names). `_out_text` now joins the new `_out_files` (the same walk, moved, so the stored text and the file list come from one place). The reply format, `SITE_LIMIT`, `_capped`, `_audit_site`, the builder prompts and every verdict are unchanged; no model call is added",
+    "P58": "(D476, prompt-changing per D249, only when Audit's input is over the limit, which no golden scenario reaches) a cut of Audit's input is never silent. `_audit_doc` ends its prompt with `_audit_text(doc, crit)` in place of `doc[:SITE_LIMIT]`: a text within `SITE_LIMIT` is sent exactly as before, with nothing else done. Over it, a folder whose files still rebuild the stored text is packed by `pack_files`: whole files, first the ones the audited items' `file-exists` and `test-passed` checks name (the `target` as `target_ok` accepts it, nothing else is read), then the rest in path order, then the first part of the first text file left out; a document, or a folder that changed since the version was published, gets its first `SITE_LIMIT` characters. Either way code puts a note before the text (\"NOT ALL OF IT IS BELOW (said by code)\": the total, the limit, the file cut and each file not received with its size, at most 200 names and 8,000 characters of them, then \"+N more files\", and the rule to judge only what was received, to file BLOCKED_BY_EVIDENCE for an item that needs a missing file, no NEEDS_REVISION about text not received, and to say it in `read`), appends one row to `input_cuts.json` (`call`, `function` \"audit\", `version`, `mode` \"packed\" or \"fallback\", `input`, `kept`, `chars`, `files`, `cut` `[{file, kept, chars}]`, `not_received` `[{file, chars}]`; the rows already in the file are read back first and kept), writes one `input_cut` event and posts one system warning in the chat (at most 10 names, then \"+N more files\"). An `item_checks` that is not a dict names no file first, and an `input_cuts.json` that is not a list counts as no earlier rows; neither raises. `_out_text` now joins the new `_out_files` (the same walk, moved, so the stored text and the file list come from one place). The reply format, `SITE_LIMIT`, `_capped`, `_audit_site`, the builder prompts and every verdict are unchanged; no model call is added",
 }
 
 
