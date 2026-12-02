@@ -12,6 +12,7 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
   bug 4           with run templates off for the team the two Use buttons are disabled and the note names the switch in Settings; no developer wording
   bug 6           an Artifacts shelf with no finished work says so and links to the team's page; a search that matches nothing says that instead
   bug 10          the library page asks for no run's timing when it loads; a team's page still does
+  bug 12          a column header of the Used by table is on one line, never cut inside a word, and the table stays inside the pane
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
   bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
                   box when the run cannot be continued
@@ -440,3 +441,29 @@ def test_the_library_page_asks_for_no_runs_timing_and_a_teams_page_still_does(li
     deadline_js = "new Promise(r => setTimeout(r, 400)).then(() => true)"
     page.js(deadline_js)
     assert len(page.server.client.log("/api/timing")) >= 1, "a team's page asks as before"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 12: a column header is not cut inside a word
+# ---------------------------------------------------------------------------------------------------------------------
+USED_BY = """(() => { const scopes = ["documents", "website", "design", "report", "notes"].map(k => ({key: k, label: "Made-up " + k}));
+    const runs = Array.from({length: 6}, (_, n) => ({run: "j2-19990101-03000" + n + "-a-long-made-up-run-id-that-needs-room", workflows: 3, of: 20, scopes,
+        counts: Object.fromEntries(scopes.map(s => [s.key, {reused: 2, adapted: 1, created: 4}]))}));
+    const pane = document.querySelector('#catbody .agpane'); pane.innerHTML = rtUsedBy({used_by: runs});
+    const box = pane.getBoundingClientRect(), table = pane.querySelector('table').getBoundingClientRect();
+    return {heads: Array.from(pane.querySelectorAll('thead th'), th => { const r = document.createRange(); r.selectNodeContents(th);
+                const lines = new Set(Array.from(r.getClientRects(), c => Math.round(c.top))); return [th.textContent, lines.size, getComputedStyle(th).overflowWrap]; }),
+            inside: table.right <= box.right + 1, paneOverflow: pane.scrollWidth - pane.clientWidth, cellWrap: getComputedStyle(pane.querySelector('tbody td')).overflowWrap}; })()"""
+
+
+@browser_only
+@pytest.mark.parametrize("width, height", ((1280, 700), (1440, 900), (1920, 1080)))
+def test_a_column_header_of_the_used_by_table_is_never_cut_inside_a_word(library, width, height):
+    """The page's own rtUsedBy, drawn in the detail pane from six made-up runs with five groups of types (seven columns)."""
+    page = library.open("templates", width, height)
+    got = page.js(USED_BY)
+    heads = {text: (lines, wrap) for text, lines, wrap in got["heads"]}
+    assert heads["Workflows"] == (1, "normal") and heads["Run"] == (1, "normal"), heads
+    assert all(lines <= 2 and wrap == "normal" for lines, wrap in heads.values()), heads          # "Made-up documents" may take two lines: it breaks at its space
+    assert got["cellWrap"] == "anywhere", "the cells keep J2's rule: a long run id still wraps instead of widening the page"
+    assert got["inside"] is True and got["paneOverflow"] <= 1, got

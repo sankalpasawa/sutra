@@ -822,3 +822,7 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
   #rail .rtheme{width:26px;height:26px;font-size:12px}#rail .rdept{font-size:10px}
   #rail .ri.cur::before,#rail .ri[aria-expanded=true]::before,#rail #gochat[aria-current=page]::before{top:6px;bottom:6px}
 }
+/* A table's column header in the library's detail pane is never cut inside a word (D474; bug 12 of the template library audit). J2 lets everything in the pane
+   wrap anywhere (`.agpane{overflow-wrap:anywhere}`: a long run id or a long JSON line must not widen the page), and a narrow column's header was split in the
+   middle: "Workflo / ws" in the Used by table of a run template. A header breaks between words only; the cells keep J2's rule, so nothing overflows the pane. */
+#pane-catalog .agpane th{overflow-wrap:normal;word-break:normal}
