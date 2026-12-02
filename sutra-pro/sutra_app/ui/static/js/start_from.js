@@ -7,7 +7,7 @@
 
        POST /api/tasks {dept_id, text, follows: <the finished run's task>}
 
-   the route that already existed. The server refuses a run that did not finish (409, in plain words) and never starts a second run beside a live one: the new
+   the route that already existed. The server refuses a run that did not finish (409 `not_continuable`, in plain words) and never starts a second run beside a live one: the new
    task then waits its turn (status `queued`), and the box says so instead of leaving the page.
 
      canStart(status)                 true for "done" and "done_with_open_items", false for everything else (stopped, crashed, cancelled, a live run, not recorded)
@@ -39,6 +39,7 @@
     cancel: "Cancel",
     empty: "Say what should change first.",
     noRun: "This run cannot be continued: the app has no record of it.",
+    notContinuable: "This run didn't finish, so it can't be continued. Start a new run instead.",
     failed: "That did not work. Try again in a moment.",
     queued: "Added. It starts when the team's current run has ended."});
 
@@ -63,7 +64,8 @@
       '" data-sf="cancel">' + WORDS.cancel + '</button></span><p data-sf="note" role="alert" hidden></p></div>';
   }
 
-  const messageOf = e => (e && typeof e.message === "string" && e.message !== "" ? e.message : WORDS.failed);
+  // `not_continuable` (409, D477): the followed run was stopped, crashed or was cancelled. It has its own sentence here, whatever the server's wording
+  const messageOf = e => (e && e.code === "not_continuable" ? WORDS.notContinuable : e && typeof e.message === "string" && e.message !== "" ? e.message : WORDS.failed);
 
   async function send(api, o, words) {
     o = o || {};
@@ -86,7 +88,7 @@
     try {
       return {ok: true, task: await api.post("/api/tasks", {dept_id: dept, text: said, follows: task})};
     } catch (e) {
-      return {ok: false, message: messageOf(e)};          // the server's own sentence: a run that did not finish (409), a team that is gone (404)
+      return {ok: false, message: messageOf(e)};          // a run that did not finish (409 not_continuable), or the server's own sentence: a run still going (409 busy), a team that is gone (404)
     }
   }
 

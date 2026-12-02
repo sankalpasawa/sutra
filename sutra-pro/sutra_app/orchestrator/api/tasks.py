@@ -25,7 +25,7 @@ from sutra_app.orchestrator.agent_sessions import pick_dict
 from sutra_app.orchestrator.api.chat_v2 import ChoiceIn
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
-from sutra_app.orchestrator.errors import AppError, Busy, NotFound
+from sutra_app.orchestrator.errors import AppError, Busy, NotContinuable, NotFound
 from sutra_app.orchestrator.models import TASK_STATUSES
 from sutra_app.orchestrator.tasks import TaskService
 
@@ -37,7 +37,7 @@ TASK_ID_PATTERN = r"^tsk_[0-9a-f]{12}$"
 # start fresh and say so only in the run's first line), so a `follows` that names one is refused here, in plain words. The team chat's follow-up (D454) goes
 # through the service, not this route, and keeps its behaviour.
 CONTINUABLE = ("done", "done_with_open_items")
-NOT_CONTINUABLE = {"stopped": "was stopped before it finished", "crashed": "crashed before it finished", "cancelled": "was cancelled before it started"}
+NOT_CONTINUABLE = ("stopped", "crashed", "cancelled")      # ended without finishing: 409 `not_continuable` (D477). Any other status is a run still going: 409 `busy`
 
 
 class FileRefIn(BaseModel):
@@ -89,7 +89,9 @@ def build_router() -> APIRouter:
             with service.db.tx() as tx:
                 followed = service.store.row_in(tx.conn, body.follows) if body.follows is not None else None
                 if followed is not None and followed.dept_id == body.dept_id and followed.status not in CONTINUABLE:      # another team's task, or none: the service says so (422)
-                    raise Busy(f"That run {NOT_CONTINUABLE.get(followed.status, 'has not finished yet')}, so there is nothing to continue from. "
+                    if followed.status in NOT_CONTINUABLE:
+                        raise NotContinuable()
+                    raise Busy("That run has not finished yet, so there is nothing to continue from. "
                                "Only a run that ended done, or done with open items, can be continued.")
                 created = service.create(tx, dept_id=body.dept_id, text=text, title=body.title, scope_id=body.scope_id,
                                          follows=body.follows, settings=body.settings, input_files=[f.model_dump() for f in body.files])

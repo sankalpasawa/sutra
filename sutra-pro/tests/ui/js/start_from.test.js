@@ -14,7 +14,7 @@ const PAGE = fs.readFileSync(path.join(ROOT, "pages/j2_ui.html"), "utf8");
 
 const TASK = "tsk_b7c8d9e0f1a2";
 const RUN = "j2-19990101-000000-abcd";
-class ApiError extends Error { constructor(status, message){ super(message); this.status = status; } }
+class ApiError extends Error { constructor(status, message, code){ super(message); this.status = status; if (code) this.code = code; } }
 // a made-up API: records every call and answers from a table
 const fakeApi = answers => { const calls = []; const ask = (method, p, body) => { calls.push({method, path: p, body}); const a = answers[method + " " + p];
   if (a instanceof Error) return Promise.reject(a); if (a === undefined) return Promise.reject(new ApiError(404, "Not found.")); return Promise.resolve(a); };
@@ -57,9 +57,17 @@ test("empty words send nothing", async () => {
 });
 
 // ---- what it says when it cannot -----------------------------------------------------------------------------------
-test("the server's own sentence is shown for a run that did not finish (409)", async () => {
-  const refusal = "That run was stopped before it finished, so there is nothing to continue from. Only a run that ended done, or done with open items, can be continued.";
-  const api = fakeApi({"POST /api/tasks": new ApiError(409, refusal)});
+test("a run that did not finish (409 not_continuable) has one plain sentence, whatever the server wrote", async () => {
+  const said = "This run didn't finish, so it can't be continued. Start a new run instead.";
+  assert.equal(StartFrom.WORDS.notContinuable, said);
+  for (const wire of [said, "", "some other wording"]) {
+    const api = fakeApi({"POST /api/tasks": new ApiError(409, wire, "not_continuable")});
+    assert.deepEqual(await StartFrom.send(api, {deptId: "web", taskId: TASK}, "x"), {ok: false, message: said});
+  }
+});
+test("the server's own sentence is shown for a run that is still going (409 busy)", async () => {
+  const refusal = "That run has not finished yet, so there is nothing to continue from. Only a run that ended done, or done with open items, can be continued.";
+  const api = fakeApi({"POST /api/tasks": new ApiError(409, refusal, "busy")});
   assert.deepEqual(await StartFrom.send(api, {deptId: "web", taskId: TASK}, "x"), {ok: false, message: refusal});
 });
 test("a run the app has no record of (a seed run: 404) cannot be continued, and nothing is posted", async () => {
