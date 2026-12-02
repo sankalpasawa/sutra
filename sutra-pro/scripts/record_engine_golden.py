@@ -151,6 +151,11 @@ def child(kind: str, folder: str, name: str, work: str) -> int:
     else:
         sys.path.insert(0, str(REPO))
         from sutra_app.engine import j2, j2_check
+        if name in ("prd", "design_docs"):      # P56 (D472): a document chain is an old run's shape: it plans as before D472
+            sys.path.insert(0, str(REPO / "tests" / "engine"))
+            import legacy_chain
+            j2.J2Run._doc_type = staticmethod(lambda k: False)
+            j2.J2Run._plan_stages = legacy_chain.old_plan_stages
     if spec.get("ask"):
         freeze_time_of_day()
 

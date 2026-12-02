@@ -187,10 +187,11 @@ def test_the_patch_table_has_p1_to_p55_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     settings (D465); P51 holds the dollar budget before every model call (D467); P52 has a repeated hold or rejection change something
     instead of looping (D468); P53 is another ticket's, not on this base yet; P54 removes four run blockers: a check's target, a
     removed stage, a send the planner lists, a real run over a finished workflow's item (D470); P55 names an earlier stage's real
-    run that did not pass in the run's outcome (D471)."""
+    run that did not pass in the run's outcome (D471); P56 has the judged plan run every brief, a document being a file of the
+    product, and keeps every passed workflow output as an artifact (D472)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 56) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)]
+    assert ids == [f"P{n}" for n in range(1, 57) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)]      # P56: D472
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)
@@ -198,7 +199,7 @@ def test_the_patch_table_has_p1_to_p55_without_p6_p13_p20_p32_sut19s_p36_to_p40_
 
 def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
     marks = {"P54": ("j2.py", "def target_ok"), "P46": ("j2.py", "def _real_run_next"), "P42": ("j2.py", "def _env_install"), "P41": ("j2.py", "def real_run_env_problems"), "P35": ("j2.py", "def expect_mismatch"), "P34": ("j2.py", "ignore=shutil.ignore_patterns(\".claude\"))"), "P33": ("j2.py", "def _judge_real_run"), "P31": ("j2.py", "def home_expanded"), "P30": ("j2.py", "def _item_check_gate"), "P29": ("j2.py", "P29 (D431)"), "P28": ("j2.py", "def build_failure"), "P27": ("j2_artifacts.py", "key=_num) if os.path.isfile(p)]"), "P26": ("j2.py", "def _count_usd"), "P25": ("j2.py", "def budget_room"), "P24": ("j2.py", "PRICE_FMT = "), "P23": ("j2.py", "P23 (D247)"), "P22": ("j2.py", "def _repeat_stop"), "P21": ("j2.py", "from .rehydrate import HOST_FILES"), "P19": ("j2.py", "review_enabled"), "P3": ("j2.py", "run_dir=None"), "P4": ("j2.py", "def apply_override"), "P9": ("j2.py", "system_addendum"),
-             "P55": ("j2.py", "P55 (D471)"), "P52": ("j2.py", "def _settle_holds"),
+             "P55": ("j2.py", "P55 (D471)"), "P56": ("j2.py", "def _output_passed"), "P52": ("j2.py", "def _settle_holds"),
              "P10": ("j2_template_lib.py", "def _mark_run_template_used"), "P11": ("j2.py", "def rehydrate"),
              "P14": ("j2.py", '(self.out or {}).get("single")'),
              "P17": ("j2_types.py", "def _create"), "P18": ("j2_types.py", "def register"),

@@ -2263,5 +2263,10 @@
   "id": "D471",
   "label": "a stage's failed real run is named (P55)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D472",
+  "label": "the judged plan runs every brief; documents are files (P56)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
