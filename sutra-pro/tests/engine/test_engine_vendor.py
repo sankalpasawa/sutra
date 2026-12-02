@@ -166,7 +166,7 @@ def test_every_vendored_file_is_listed_and_every_listed_file_exists():
     assert on_disk == listed
 
 
-def test_the_patch_table_has_p1_to_p59_without_p6_p13_p20_p32_sut19s_p36_to_p40_p44_p45_and_p53():
+def test_the_patch_table_has_p1_to_p60_without_p6_p13_p20_p32_sut19s_p36_to_p40_p44_p45_and_p53():
     """P6 never existed; P13 (the run list and the change list) was retired into engine/runlist.py in sync 4 (D140); P17 and
     P18 are new in sync 5 (D162); P19 is new in sync 6 (D179); P20 is only reserved; P21 is new with builder tools live (D245); P22 with the real-run cover rule (D246); P23 makes ended_workable true only for a clean end (D247); P24 makes
     Priority's move a workflow's id and its envelope (D250); P25 takes the budget cap only from J2_BUDGET_CAP (D251); P26 is dollar mode (D421, D422); P27 lists only files for a type's pattern (main c9d4e662); P28 stops the cycle on the same build failure twice in a
@@ -191,10 +191,10 @@ def test_the_patch_table_has_p1_to_p59_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     product, and keeps every passed workflow output as an artifact (D472); P57 leaves one env_install row for a requirements.txt
     that names no package, which starts no install (D474); P58 says every cut of Audit's input in the prompt, the chat and
     input_cuts.json, and sends whole files, the item checks' files first (D476); P59 keeps a check that did not run apart from a
-    failed one, by its cause in the audit (D477)."""
+    failed one, by its cause in the audit (D477); P60 gives the planner and the judge the charter's facts word for word (D478)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 60) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)]      # P56: D472
+    assert ids == [f"P{n}" for n in range(1, 61) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)]      # P56: D472
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)
@@ -202,7 +202,7 @@ def test_the_patch_table_has_p1_to_p59_without_p6_p13_p20_p32_sut19s_p36_to_p40_
 
 def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
     marks = {"P54": ("j2.py", "def target_ok"), "P46": ("j2.py", "def _real_run_next"), "P42": ("j2.py", "def _env_install"), "P41": ("j2.py", "def real_run_env_problems"), "P35": ("j2.py", "def expect_mismatch"), "P34": ("j2.py", "ignore=shutil.ignore_patterns(\".claude\"))"), "P33": ("j2.py", "def _judge_real_run"), "P31": ("j2.py", "def home_expanded"), "P30": ("j2.py", "def _item_check_gate"), "P29": ("j2.py", "P29 (D431)"), "P28": ("j2.py", "def build_failure"), "P27": ("j2_artifacts.py", "key=_num) if os.path.isfile(p)]"), "P26": ("j2.py", "def _count_usd"), "P25": ("j2.py", "def budget_room"), "P24": ("j2.py", "PRICE_FMT = "), "P23": ("j2.py", "P23 (D247)"), "P22": ("j2.py", "def _repeat_stop"), "P21": ("j2.py", "from .rehydrate import HOST_FILES"), "P19": ("j2.py", "review_enabled"), "P3": ("j2.py", "run_dir=None"), "P4": ("j2.py", "def apply_override"), "P9": ("j2.py", "system_addendum"),
-             "P55": ("j2.py", "P55 (D471)"), "P56": ("j2.py", "def _output_passed"), "P57": ("j2.py", "def _env_skip"), "P58": ("j2.py", "def _audit_text"), "P59": ("j2.py", "def not_run("), "P52": ("j2.py", "def _settle_holds"),
+             "P55": ("j2.py", "P55 (D471)"), "P56": ("j2.py", "def _output_passed"), "P57": ("j2.py", "def _env_skip"), "P58": ("j2.py", "def _audit_text"), "P59": ("j2.py", "def not_run("), "P60": ("j2_realization.py", "P60 (D478)"), "P52": ("j2.py", "def _settle_holds"),
              "P10": ("j2_template_lib.py", "def _mark_run_template_used"), "P11": ("j2.py", "def rehydrate"),
              "P14": ("j2.py", '(self.out or {}).get("single")'),
              "P17": ("j2_types.py", "def _create"), "P18": ("j2_types.py", "def register"),
