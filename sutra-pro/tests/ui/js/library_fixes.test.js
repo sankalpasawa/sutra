@@ -48,3 +48,13 @@ test("the Artifacts shelf draws its three badges with it and the other shelves k
   assert.ok(PAGE.includes('shelfRow("Run ended", artBadge(s))'), "the Summary");
   assert.ok(PAGE.includes("libBadge(t.mock), t === curRt"), "a run template still says live or mock");
 });
+
+// ---- E39 (bug 4): the Use buttons and the brief box's line while run templates are off -------------------------------
+test("with run templates off the page names the switch in Settings, never a developer's setting", () => {
+  assert.ok(!PAGE.includes("J2_RUN_TEMPLATES"), "the setting's name is not in the page");
+  assert.equal(PAGE.split("Run templates are off for this team").length - 1, 2, "the note under the Use buttons, and the brief box's line");
+  assert.equal(PAGE.split("\u201cStart from a run template\u201d in Settings").length - 1, 2);
+  assert.ok(PAGE.includes('${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>`'), "Use this template is drawn disabled");
+  assert.ok(PAGE.includes("(t.enabled !== false && want.length ? `<a class=\"ghost\" data-rtuse=\"sel\" href="), "Use selected workflows too");
+  assert.ok(PAGE.includes('if (use.getAttribute("aria-disabled") !== "true") rtUse(use.getAttribute("href"))'), "and a disabled one does nothing when it is pressed");
+});

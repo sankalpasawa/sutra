@@ -9,6 +9,7 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
   bug 2           after 60 presses of Tab the shelf tabs and the search box are still in view
   bug 3           the left rail fits a window 700px and 600px tall, on the library page and on a team page: every entry is on screen, the page does not
                   scroll, the rail does not scroll, and a label still opens to its right
+  bug 4           with run templates off for the team the two Use buttons are disabled and the note names the switch in Settings; no developer wording
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
   bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
                   box when the run cannot be continued
@@ -354,3 +355,34 @@ def test_a_rail_entrys_label_still_opens_to_its_right_in_a_short_window(library)
     label = library.js("(() => { const b = document.querySelector('#rail .ri.s-set .rlbl').getBoundingClientRect(), r = document.getElementById('rail').getBoundingClientRect(); return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, rail: r.right}; })()")
     assert label["left"] >= label["rail"] - 14 and label["right"] > label["rail"] + 20, f"the label is drawn outside the rail, not clipped by it: {label}"
     assert 0 <= label["top"] and label["bottom"] <= 700
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 4: the Use buttons while run templates are off
+# ---------------------------------------------------------------------------------------------------------------------
+RT_PANE = """(() => { const row = {id: "made-up-template", key: "rt/made-up-template", name: "Made-up template"};
+    const base = {id: row.id, name: row.name, stages: ["build"], facts_slots: [], used_by: [],
+                  workflows: [{key: "W-1", name: "Made-up step", stage: "build", section: "Part", depends_on: []}, {key: "W-2", name: "Another made-up step", stage: "build", section: "Part", depends_on: []}]};
+    const draw = (enabled, picked) => { RTP.data[row.id] = Object.assign({}, base, enabled === undefined ? {} : {enabled}); RTP.picked[row.id] = picked;
+        const host = document.createElement("div"); host.innerHTML = rtPane(row, null);
+        const all = host.querySelector('[data-rtuse="all"]'), sel = host.querySelector('[data-rtuse="sel"]');
+        return {all: {disabled: all.getAttribute("aria-disabled"), href: all.getAttribute("href")}, sel: {disabled: sel.getAttribute("aria-disabled"), href: sel.getAttribute("href")},
+                note: host.querySelector("[data-rtnote]").textContent}; };
+    return {off: draw(false, ["W-1"]), offNone: draw(false, []), on: draw(true, ["W-1"]), onNone: draw(true, []), unknown: draw(undefined, ["W-1"])}; })()"""
+
+
+@browser_only
+def test_the_use_buttons_are_disabled_with_a_plain_reason_while_run_templates_are_off(library):
+    """The page's own rtPane, drawn in Chrome from a made-up run template: off for the team, on, and an answer that does not say (an older server)."""
+    page = library.open("templates", 1280, 700)
+    got = page.js(RT_PANE)
+    reason = "Run templates are off for this team. Turn on \u201cStart from a run template\u201d in Settings to use one."
+    for case in ("off", "offNone"):
+        assert got[case]["all"] == {"disabled": "true", "href": None} and got[case]["sel"] == {"disabled": "true", "href": None}, case
+        assert got[case]["note"] == reason, case
+    assert got["on"]["all"]["disabled"] is None and "template=made-up-template&workflows=all" in got["on"]["all"]["href"]
+    assert got["on"]["sel"]["disabled"] is None and "workflows=W-1" in got["on"]["sel"]["href"] and got["on"]["note"].startswith("1 workflow of 2 selected")
+    assert got["onNone"]["sel"] == {"disabled": "true", "href": None} and got["onNone"]["note"].startswith("Use the whole template, or tick only")      # as before: nothing ticked
+    assert got["unknown"] == got["on"], "an answer without `enabled` keeps the buttons: only a team that has them off loses them"
+    shown = page.js("document.documentElement.innerHTML")
+    assert "J2_RUN_TEMPLATES" not in shown, "no developer's setting name is on the page"

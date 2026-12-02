@@ -15,13 +15,13 @@ file would be ported) into a new, empty folder:
 `--j2` is always such an extraction. `--commit` names the commit it was taken from: a `git archive` folder is not a repository, so
 the script cannot ask git; without the flag it asks git about the folder and says "unknown" when that fails.
 
-The page is J2's `j2_ui.html` with 90 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d and E38a, E38b count). Every edit is `Edit(id, old, new, count)`:
+The page is J2's `j2_ui.html` with 94 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E39; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b and E39a to E39d count). Every edit is `Edit(id, old, new, count)`:
 `old` is a literal or a compiled regex and `count` is the number of places it must match in J2's file. Every count is checked against
 J2's own text first, so no edit anchors on another edit's output. A count that is not met means J2 changed under the port: the port
 stops, names every edit that no longer matches and writes nothing. Re-port; never hand-edit the copy.
 
 What it writes, under `sutra_app/ui/` of the repository the script lives in (or `--root`):
-    pages/j2_ui.html            the page after the 90 edits
+    pages/j2_ui.html            the page after the 94 edits
     pages/j2_ui_render.js       J2's render harness, three small changes (sutra_ctx.js runs first; d3 and its tag test move)
     pages/j2_graph_layout.js    J2's layout harness, one change (sutra_ctx.js runs first)
     static/css/j2.css           the page's `<style>` block, byte for byte (the leading newline included)
@@ -399,6 +399,12 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # The click is Sutra's (start_from.js, wired by library_ext.js): it asks "What should change?" and posts /api/tasks with `follows`.
     Edit("E38a", 'const shelfCurArt = rows => {', 'const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && /^j2-[A-Za-z0-9_-]{1,120}$/.test(a.run || "") ? `<div class="sfrow"><button type="button" class="ghost" data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";      // E38 (D474): only a run that finished can be continued; start_from.js asks what should change\nconst shelfCurArt = rows => {', 1),
     Edit("E38b", '${shelfView("artifact", cur.id)}', '${startFromBtn(cur)}${shelfView("artifact", cur.id)}', 1),
+    # E39 (D474, library bug 4): with run templates off for the team, "Use this template" and "Use selected workflows" are drawn disabled and the note under them
+    # says so in plain words with the name of the switch; the brief box's line named a developer's setting (J2_RUN_TEMPLATES=1) and now names the same switch.
+    Edit("E39a", '`<div class="rtuse"><a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`', '`<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : `<a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`}`', 1),
+    Edit("E39b", '(want.length ? `<a class="ghost" data-rtuse="sel" href=', '(t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href=', 1),
+    Edit("E39c", '<small>Run templates are off on this server (J2_RUN_TEMPLATES=1 turns them on), so this brief would run without the template.</small>', '<small>Run templates are off for this team, so this brief would run without the template. Turn on “Start from a run template” in Settings.</small>', 1),
+    Edit("E39d", 'const note = !want.length ? "Use the whole template, or tick only', 'const note = t.enabled === false ? "Run templates are off for this team. Turn on “Start from a run template” in Settings to use one." : !want.length ? "Use the whole template, or tick only', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").

@@ -1816,7 +1816,7 @@ function rtNewPaint(){
   el.hidden = false; el.dataset.rt = t.id; el.dataset.rtkeys = pick.chosen.join(",");
   el.innerHTML = `<span>Run template: <b>${esc(t.name)}</b> · ${esc(pick.chosen.length)} of ${esc(wfs.length)} workflows${pick.chosen.length < wfs.length ? " (" + esc(pick.chosen.join(", ")) + ")" : ""}</span><button type="button" data-rtdrop="1" aria-label="Remove the run template">Remove</button>`
     + (pick.added.length ? `<small>${esc(pick.added.join(", "))} added: the workflows you chose depend on ${pick.added.length === 1 ? "it" : "them"}.</small>` : "")
-    + (t.enabled ? "" : `<small>Run templates are off on this server (J2_RUN_TEMPLATES=1 turns them on), so this brief would run without the template.</small>`);
+    + (t.enabled ? "" : `<small>Run templates are off for this team, so this brief would run without the template. Turn on “Start from a run template” in Settings.</small>`);
   const box = $("lbox");
   if (!box.value){ const slots = t.facts_slots || [];
     box.value = "Use this run template for my business." + (slots.length ? "\n" + slots.map(x => `${x[0].toUpperCase() + x.slice(1)}: `).join("\n") : "");
@@ -2771,13 +2771,13 @@ function rtPane(row, sk){      // sk: the template's skeleton (Shelf 2). Its nam
       + mine.map(w => `<tr data-rtwf="${esc(w.key)}"${auto.has(w.key) ? ' class="rtauto"' : ""}><td><input type="checkbox" data-rtpick="${esc(w.key)}" aria-label="Select ${esc(w.key)} ${esc(w.name)}"${pick.chosen.includes(w.key) ? " checked" : ""}${auto.has(w.key) ? " disabled" : ""}></td>`
         + `<td class="mono">${esc(w.key)}</td><td>${esc(w.name)}${(w.covers || []).length ? `<div class="empty">${w.covers.map(esc).join("<br>")}</div>` : ""}</td><td>${esc(w.section)}</td><td>${tplCell(w)}</td>`
         + `<td>${(w.depends_on || []).map(esc).join(", ") || '<span class="empty">nothing</span>'}${auto.has(w.key) ? `<div class="empty">added: ${esc(why(w.key).join(", "))} depends on it</div>` : ""}</td></tr>`).join("") + `</tbody></table></div>`; }).join("");
-  const note = !want.length ? "Use the whole template, or tick only the steps you want. Anything they need is added for you." : `${plural(pick.chosen.length, "workflow")} of ${wfs.length} selected`
+  const note = t.enabled === false ? "Run templates are off for this team. Turn on “Start from a run template” in Settings to use one." : !want.length ? "Use the whole template, or tick only the steps you want. Anything they need is added for you." : `${plural(pick.chosen.length, "workflow")} of ${wfs.length} selected`
     + (pick.added.length ? `; ${esc(pick.added.join(", "))} added because ${pick.added.length === 1 ? "a selected workflow depends on it" : "selected workflows depend on them"}` : "") + ".";
   return `<div class="aby" data-rtbundle="1">${(t.stages || []).map(k => esc(rtStage(t, k))).join(", ")} · ${plural(wfs.length, "workflow")} ${libBadge(t.mock)} · made from <a href="${runHref(t.made_from_run)}">${esc(t.made_from_run)}</a></div>`
     + `<p class="empty">${esc(t.description || "")}</p>`
     + `<div class="rtslots">You will be asked for: ${(t.facts_slots || []).map(x => `<span class="mappill">${esc(x)}</span>`).join(" ") || '<span class="empty">no facts recorded</span>'}</div>`
-    + `<div class="rtuse"><a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`
-    + (want.length ? `<a class="ghost" data-rtuse="sel" href="${esc(rtHref(t.id, pick.chosen.join(",")))}">Use selected workflows</a>` : `<a class="ghost" data-rtuse="sel" role="link" aria-disabled="true">Use selected workflows</a>`)
+    + `<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : `<a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`}`
+    + (t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href="${esc(rtHref(t.id, pick.chosen.join(",")))}">Use selected workflows</a>` : `<a class="ghost" data-rtuse="sel" role="link" aria-disabled="true">Use selected workflows</a>`)
     + `</div><div class="rtnote" data-rtnote="1">${note}</div>` + stages + rtUsedBy(t);
 }
 function rtUsedBy(t){      // the runs that started from this run template, each with its counts and a link to its Library tab

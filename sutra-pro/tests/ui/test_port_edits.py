@@ -2,7 +2,7 @@
 
 Three groups, none of them needs a browser or the J2 source:
   1. the committed files (sutra_app/ui/pages/j2_ui.html, static/css/j2.css, static/vendor/*, the two harness copies, and the frozen
-     static/css/j2-shell.css that Home and the console keep): edit by edit (the 90 page edits) against a table written out here, and
+     static/css/j2-shell.css that Home and the console keep): edit by edit (the 94 page edits) against a table written out here, and
      the invariants the design lists;
   2. scripts/port_j2_ui.py on a miniature J2 built below: the same table holds for what the script produces, J2 drift stops the
      port, `--check`, `--commit`, J2 is never written, two ports give the same bytes;
@@ -72,7 +72,8 @@ EDIT_IDS = ["E1", "E2a", "E2b", "E2c", "E3", "E4", "E5", "E6a", "E6b", "E7", "E8
             "E35a", "E35b", "E35c", "E35d", "E35e", "E35f", "E35g", "E35h", "E35i",
             "E36a", "E36b", "E36c", "E36d", "E36e", "E36f", "E36g", "E36h", "E36i", "E36j",
             "E37a", "E37b", "E37c", "E37d",
-            "E38a", "E38b"]
+            "E38a", "E38b",
+            "E39a", "E39b", "E39c", "E39d"]
 COUNTS = {edit: 1 for edit in EDIT_IDS} | {"E13b": 3, "E20d": 2, "E20i": 2, "E27d": 2}
 E1_HEAD = ('<link rel="stylesheet" href="/ui/css/j2.css">\n'
            '<link rel="stylesheet" href="/ui/css/sutra-graph.css"><link rel="stylesheet" href="/ui/css/sutra-panel.css">\n'
@@ -238,6 +239,12 @@ CASES = {
     # The click is Sutra's (start_from.js, wired by library_ext.js): it asks "What should change?" and posts /api/tasks with `follows`.
     'E38a': ([('const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && ', 1), ('data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";', 1), ('\nconst shelfCurArt = rows => {', 1)], []),
     'E38b': ([('${startFromBtn(cur)}${shelfView("artifact", cur.id)}', 1)], []),
+    # E39 (D474, library bug 4): with run templates off for the team, "Use this template" and "Use selected workflows" are drawn disabled and the note under them
+    # says so in plain words with the name of the switch; the brief box's line named a developer's setting (J2_RUN_TEMPLATES=1) and now names the same switch.
+    'E39a': ([('`<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : ', 1)], []),
+    'E39b': ([('(t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href=', 1)], ['+ (want.length ? `<a class="ghost" data-rtuse="sel" href=']),
+    'E39c': ([('<small>Run templates are off for this team, so this brief would run without the template. Turn on “Start from a run template” in Settings.</small>', 1)], ['J2_RUN_TEMPLATES=1 turns them on']),
+    'E39d': ([('const note = t.enabled === false ? "Run templates are off for this team. Turn on “Start from a run template” in Settings to use one." : !want.length ? ', 1)], []),
     "E21": ([(E21_HYDRATE, 1)], ["Object.assign(FEED, v); } } catch (e) {}\n  paintFeed();"]),
     "E22": ([('runsettings: "appearance and saved runs"};', 1)], ["appearance, what to build, saved runs"]),
     "E23": ([("/* no web fonts in the app (UI-D3): the studio's Google Fonts link is not added to a generated document */ }", 1)],
@@ -262,9 +269,9 @@ def test_edit_is_in_the_committed_page(case):
 
 
 def test_every_edit_has_a_case_here_and_the_count_is_the_design_tables():
-    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 90 and sorted(CASES) == sorted(EDIT_IDS)
+    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 94 and sorted(CASES) == sorted(EDIT_IDS)
     assert [COUNTS[f"E13{letter}"] for letter in "abcd"] == [1, 3, 1, 1] and COUNTS["E20d"] == COUNTS["E20i"] == 2
-    assert sum(1 for count in COUNTS.values() if count == 1) == 86
+    assert sum(1 for count in COUNTS.values() if count == 1) == 90
 
 
 def test_the_retired_edits_left_nothing_behind():
@@ -657,6 +664,10 @@ ${esc(cur.date)} ${libBadge(cur.mock)}</div>
 shelfRow("Live or mock", libBadge(s.mock)) + shelfRow("File"
 const shelfCurArt = rows => {
 ${shelfView("artifact", cur.id)}
+`<div class="rtuse"><a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`
+(want.length ? `<a class="ghost" data-rtuse="sel" href=
+<small>Run templates are off on this server (J2_RUN_TEMPLATES=1 turns them on), so this brief would run without the template.</small>
+const note = !want.length ? "Use the whole template, or tick only
 if (!CAT.on) poll();
 </script>
 </body>
@@ -772,7 +783,7 @@ def test_check_is_quiet_about_files_in_step_and_writes_nothing(ported, capsys):
     j2, root = ported
     before = tree(root)
     code, out, err = run(capsys, "--j2", j2, "--root", root, "--check")
-    assert (code, err) == (0, "") and out.startswith("ok: the 90 anchors of the page edits match their counts, ")
+    assert (code, err) == (0, "") and out.startswith("ok: the 94 anchors of the page edits match their counts, ")
     assert "and the 7 committed files equal a fresh port of J2 " in out
     assert tree(root) == before
 
@@ -999,7 +1010,7 @@ def test_e13_words_are_the_four_pairs_of_the_design_and_the_script_prints_them_a
 
 def test_the_edit_table_has_the_design_ids_and_counts():
     assert [(edit.id, edit.count) for edit in port.PAGE_EDITS] == [(edit, COUNTS[edit]) for edit in EDIT_IDS]
-    assert len(port.PAGE_EDITS) == 90
+    assert len(port.PAGE_EDITS) == 94
     assert [(e.id, e.count) for e in port.RENDER_EDITS] == [("H1", 1), ("H2", 1), ("H3", 1)]
     assert [(e.id, e.count) for e in port.LAYOUT_EDITS] == [("H1", 1)]
     for retired in ("RUN_SETTINGS_EDITS", "OUTPUT_EDITS", "RUN_SETTINGS_CSS"):
@@ -1030,5 +1041,5 @@ def test_a_fresh_port_of_the_real_j2_equals_the_committed_files_and_leaves_j2_al
     before = [p.read_bytes() for p in watched]
     code, out, err = run(capsys, "--j2", j2, "--commit", PIN, "--check")
     assert (code, err) == (0, ""), out + err
-    assert out.startswith("ok: the 90 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
+    assert out.startswith("ok: the 94 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
     assert [p.read_bytes() for p in watched] == before
