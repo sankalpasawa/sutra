@@ -7,6 +7,8 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
   bugs 1 and 14   the list and the detail of all three shelves (Artifacts, Artifact templates, Workflow outputs) scroll inside the pane, the last row can be
                   reached with the mouse wheel, and a 27-file list scrolls: at 1280x700 and at 1920x1080
   bug 2           after 60 presses of Tab the shelf tabs and the search box are still in view
+  bug 3           the left rail fits a window 700px and 600px tall, on the library page and on a team page: every entry is on screen, the page does not
+                  scroll, the rail does not scroll, and a label still opens to its right
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
   bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
                   box when the run cannot be continued
@@ -294,3 +296,61 @@ def test_start_from_this_asks_what_should_change_and_says_why_when_the_run_canno
     assert [r for r in page.server.client.log("/api/") if r["method"] == "POST"] == [], "nothing was posted"
     page.b.click('#catbody [data-startfrom-box] [data-sf="cancel"]')
     assert page.js("document.querySelectorAll('#catbody [data-startfrom-box]').length") == 0
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 3: the rail fits a short window
+# ---------------------------------------------------------------------------------------------------------------------
+def test_the_rails_three_steps_are_in_sutras_sheet_and_none_makes_it_scroll():
+    """No browser needed: the steps are Sutra's (j2.css is not edited) and the rail gets no overflow of its own, which would clip its labels."""
+    panel = (CSS / "sutra-panel.css").read_text(encoding="utf-8")
+    for step, entry in (("990", "46"), ("780", "38"), ("630", "32")):
+        assert panel.count(f"@media (max-height:{step}px){{") == 1 and f"#rail .ri{{height:{entry}px}}" in panel, step
+    assert "max-height" not in (CSS / "j2.css").read_text(encoding="utf-8").split("#rail.rail.tabs{", 1)[1].split("}", 1)[0]
+    import re
+    assert not re.search(r"#rail(\.rail\.tabs)?\{[^}]*overflow", panel), "the rail never scrolls"
+
+
+RAIL = """(() => { const r = document.getElementById('rail'), box = r.getBoundingClientRect();
+    const entries = Array.from(r.querySelectorAll('.ri, .rtheme')).filter(e => e.offsetParent !== null).map(e => { const b = e.getBoundingClientRect();
+        return {name: e.getAttribute('aria-label') || e.id || e.className, top: b.top, bottom: b.bottom, height: b.height}; });
+    return {rail: {client: r.clientHeight, scroll: r.scrollHeight, bottom: box.bottom, overflowY: getComputedStyle(r).overflowY}, entries,
+            page: document.documentElement.scrollHeight, inner: innerHeight}; })()"""
+
+
+def rail_of(page: LibraryPage, where: str, width: int, height: int) -> dict:
+    page.b.set_size(width, height)
+    page.b.goto(f"{page.server.url}/d/{DEPT}/" + ("library" if where == "library" else "?view=detail"))
+    page.b.wait_for("window.DeptExt !== undefined && DeptExt.state().started === true")
+    page.b.wait_for("document.querySelectorAll('#rail .ri').length > 10")
+    return page.js(RAIL)
+
+
+@browser_only
+@pytest.mark.parametrize("where", ("library", "team"))
+@pytest.mark.parametrize("width, height", ((1280, 700), (1280, 600), (1920, 1080)))
+def test_the_rail_fits_the_window_and_never_scrolls(library, where, width, height):
+    got = rail_of(library, where, width, height)
+    rail, entries = got["rail"], got["entries"]
+    assert len(entries) >= 12, [e["name"] for e in entries]
+    assert rail["scroll"] <= rail["client"] + 1, f"the rail needs {rail['scroll']}px and has {rail['client']}px"
+    assert rail["overflowY"] == "visible", "the rail does not scroll: its labels open to the right of it"
+    assert got["page"] <= got["inner"] + 1, f"the page scrolls: {got['page']}px in a window of {got['inner']}px"
+    below = [e["name"] for e in entries if e["bottom"] > height + 0.5 or e["top"] < -0.5]
+    assert below == [], f"entries off screen at {width}x{height}: {below}"
+    assert min(e["height"] for e in entries) >= 26, "every entry keeps a size a mouse can hit"
+    if height >= 1000:
+        assert max(e["height"] for e in entries) == 58, "a tall window keeps J2's own size"
+    where_to = shots_dir()
+    if where_to:
+        library.b.shot(where_to / f"rail-{where}-{width}x{height}.png")
+
+
+@browser_only
+def test_a_rail_entrys_label_still_opens_to_its_right_in_a_short_window(library):
+    rail_of(library, "library", 1280, 700)
+    library.b.hover('#rail .ri.s-set')
+    library.b.wait_for("getComputedStyle(document.querySelector('#rail .ri.s-set .rlbl')).opacity === '1'")
+    label = library.js("(() => { const b = document.querySelector('#rail .ri.s-set .rlbl').getBoundingClientRect(), r = document.getElementById('rail').getBoundingClientRect(); return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, rail: r.right}; })()")
+    assert label["left"] >= label["rail"] - 14 and label["right"] > label["rail"] + 20, f"the label is drawn outside the rail, not clipped by it: {label}"
+    assert 0 <= label["top"] and label["bottom"] <= 700

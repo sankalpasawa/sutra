@@ -800,3 +800,25 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
 .startfrom label{flex:1 1 260px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .startfrom textarea:not(.canswerbox){width:100%;box-sizing:border-box;min-height:54px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;resize:vertical}
 .startfrom [data-sf="note"]{flex-basis:100%;margin:0;font-size:13px;color:var(--bad)}
+/* The rail fits a short window (D474; bug 3 of the template library audit). J2's rail is a fixed column of entries 58px tall: with the team's name and the Home and
+   back entries on top it needs 985px on the library page and 905px on a team page, so in a shorter window the whole page scrolled and Artifacts, Actions, Library,
+   Settings and the theme button started below the fold. Three steps by the window's height make the entries, their pictures and the room between them smaller, as J2's
+   own rule for a narrow window does (max-width:600px). The rail never scrolls: a scrolling rail would clip the labels that open to its right. Under about 510px of
+   height the page scrolls as before. */
+@media (max-height:990px){
+  #rail.rail.tabs{gap:2px;padding:8px 0}#rail .railhome{gap:2px}#rail .rsep{margin:4px 0}
+  #rail .ri{height:46px}#rail .ri svg{width:36px;height:38px}
+  #rail .ri.cur::before,#rail .ri[aria-expanded=true]::before,#rail #gochat[aria-current=page]::before{top:9px;bottom:9px}
+}
+@media (max-height:780px){
+  #rail.rail.tabs{gap:1px;padding:6px 0}#rail .railhome{gap:1px}#rail .rsep{margin:2px 0}
+  #rail .ri{height:38px}#rail .ri svg{width:30px;height:32px}#rail .railhome .ri svg{width:24px;height:24px}
+  #rail .rtheme{width:30px;height:30px;font-size:13px}
+  #rail .ri.cur::before,#rail .ri[aria-expanded=true]::before,#rail #gochat[aria-current=page]::before{top:7px;bottom:7px}
+}
+@media (max-height:630px){
+  #rail.rail.tabs{gap:0;padding:4px 0}#rail .railhome{gap:0}#rail .rsep{margin:1px 0}
+  #rail .ri{height:32px}#rail .ri svg{width:26px;height:27px}#rail .railhome .ri svg{width:20px;height:20px}
+  #rail .rtheme{width:26px;height:26px;font-size:12px}#rail .rdept{font-size:10px}
+  #rail .ri.cur::before,#rail .ri[aria-expanded=true]::before,#rail #gochat[aria-current=page]::before{top:6px;bottom:6px}
+}
