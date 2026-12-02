@@ -2293,5 +2293,10 @@
   "id": "D477",
   "label": "a check that did not run is not a failure (P59)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D478",
+  "label": "charter facts reach the planner (P60)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

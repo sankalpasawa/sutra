@@ -670,11 +670,19 @@ def charter_text(goal, by_number=False):
             lines.append(f"{k.upper()}: " + ("; ".join(v) if isinstance(v, list) else str(v)))
     lines.append("DONE WHEN:")
     lines += [f"  {i}. {d}" for i, d in (numbered(goal) if by_number else enumerate(goal.get("done_when") or [], 1))]
-    for k in ("open_inputs", "to_be_confirmed"):
-        if goal.get(k):
-            # to_be_confirmed holds {"criterion", "fact"} entries (j2.py's _tbc); older records and open_inputs are plain strings
-            lines.append(f"{k.upper()}: " + "; ".join(x if isinstance(x, str) else str(x.get("fact") or x.get("criterion") or x)
-                                                       for x in goal[k]))
+    def fact(x):      # P60 (D478): an entry as Identity wrote it: a plain string, or {"fact", "item"} / {"criterion", "fact"} (j2.py's _tbc)
+        return x if isinstance(x, str) else str(x.get("fact") or x.get("criterion") or x)
+    for k, head in (("facts", "FACTS (from the brief and the Requester, word for word)"),
+                    ("exact_facts", "EXACT FACTS (must appear exactly as written)"),
+                    ("confirmed_facts", "CONFIRMED BY THE REQUESTER (word for word)")):
+        if goal.get(k):      # P60 (D478): the planner and the judge read every fact of the charter, one per line
+            lines.append(head + ":")
+            lines += [f"  - {fact(x)}" + (f" (item {x['item']})" if isinstance(x, dict) and x.get("item") else "") for x in goal[k]]
+    if goal.get("open_inputs"):
+        lines.append("OPEN_INPUTS: " + "; ".join(fact(x) for x in goal["open_inputs"]))
+    if goal.get("to_be_confirmed"):      # P60 (D478): word for word, one per line, and named as not confirmed
+        lines.append("TO BE CONFIRMED (not confirmed by the Requester; do not treat as fact):")
+        lines += [f"  - {fact(x)}" for x in goal["to_be_confirmed"]]
     return "\n".join(lines)
 
 
