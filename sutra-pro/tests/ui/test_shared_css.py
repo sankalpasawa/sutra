@@ -42,7 +42,8 @@ OLD_SHEET_ONLY = ("barbadge", "has-site", "railoff", "smain", "stoggle")
 KNOWN_STRANDED = {"console.html": {"huacts", "huitem", "hulane", "humore", "huopen", "hutext", "huwhen", "huwhy", "nwait", "nylane"}}
 # Classes the page edits add that no sheet styles on purpose: the rail's icon buttons carry J2's `s-<name>` naming (J2 animates its own by it) and
 # the three new ones have no animation of their own.
-HOOKS = {"s-home", "s-graph", "s-org"}
+# `outtext` is the text box of a workflow output on the library page (D472; an edit of the port since E36, D474): no sheet styles it, it is drawn as J2 draws any `pre`
+HOOKS = {"s-home", "s-graph", "s-org", "outtext"}
 
 
 # ----------------------------------------------------------------------------------------------------------------------
