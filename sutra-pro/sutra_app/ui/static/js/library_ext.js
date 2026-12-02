@@ -18,7 +18,15 @@
                          serves only a file the run's own list names, at most 2 MB, with the app's redaction. A long text shows its first part and "Show
                          all". "All files" goes back to the list; Download is the Files tab's link.
 
+     A program's scripts     an artifact whose type has the agent form is a program. Its files are drawn in groups in place of the flat list: "Scripts" (the entry
+                         script with the command it ran with and how its last real run ended, the test scripts with their results, then the other code),
+                         "Documents", "Data and settings", "Other files". The entry and the tests are what the RUN RECORDED (`program` of the catalog row, from
+                         its receipts: views.artifact_extra); everything else is grouped by the kind of file its extension says. No file is put anywhere
+                         because of its name. Every file is still a button that opens in the viewer above.
+
      LibraryExt.init()   once; returns false when it has run already or there is no document
+     LibraryExt.groupFiles(files, program)   {scripts: [{path, bytes, role: "entry" | "test" | "code", test}], documents, data, other}, pure
+     LibraryExt.programHtml(artifact)        the grouped view's HTML for a program artifact, pure
      LibraryExt.fileName(artifact, path)   the file's name in its run ("<the artifact's folder>/<path>"), or "" when either part is not a plain path
      LibraryExt.firstPart(text, max)       the text up to `max` characters, cut at the end of a line; the whole text when it is shorter
      LibraryExt.viewerHtml(o)              the viewer's HTML for {path, name, run, kind, text, all, loading, failed}, pure
@@ -184,6 +192,74 @@
     return false;
   }
 
+  /* ---- a program's files, in groups ---- */
+  const PROGRAM_FORM = "agent";
+  // by the kind of file an extension is; a name is never looked at
+  const CODE_EXT = new Set(["py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sh", "bash", "zsh", "rb", "go", "rs", "java", "kt", "swift", "c", "h", "cpp", "hpp", "cs", "php", "pl", "lua", "r", "sql", "css", "scss"]);
+  const DOC_EXT = new Set(["md", "markdown", "txt", "rst", "html", "htm", "pdf", "docx", "doc"]);
+  const DATA_EXT = new Set(["json", "jsonl", "csv", "tsv", "yaml", "yml", "toml", "ini", "cfg", "conf", "env", "xml", "plist", "properties", "lock"]);
+  const extOf = p => { const m = /\.([A-Za-z0-9]+)$/.exec(String(p).split("/").pop()); return m ? m[1].toLowerCase() : ""; };
+  const PROGRAM_WORDS = Object.freeze({scripts: "Scripts", documents: "Documents", data: "Data and settings", other: "Other files", entry: "entry script", test: "test script",
+    code: "code", runsWith: "runs with", lastRun: "last real run", noRun: "This program has not been run for real yet.", given: "It was given",
+    status: {passed: "passed", partial: "partial", failed: "failed", not_judged: "not judged", ran: "ran", "not run": "did not run"}, testPassed: "passed", testFailed: "failed"});
+
+  function groupFiles(files, program) {
+    const p = program && typeof program === "object" ? program : {};
+    const entry = new Set(Array.isArray(p.entry) ? p.entry : []);
+    const tests = new Map((Array.isArray(p.tests) ? p.tests : []).filter(t => t && typeof t.file === "string").map(t => [t.file, t]));
+    const out = {scripts: [], documents: [], data: [], other: []};
+    const rank = {entry: 0, test: 1, code: 2};
+    (Array.isArray(files) ? files : []).forEach(f => {
+      if (!f || !plainPath(f.path)) return;
+      const ext = extOf(f.path);
+      if (entry.has(f.path)) out.scripts.push({path: f.path, bytes: f.bytes, role: "entry"});                    // the run said so
+      else if (tests.has(f.path)) out.scripts.push({path: f.path, bytes: f.bytes, role: "test", test: tests.get(f.path)});
+      else if (CODE_EXT.has(ext)) out.scripts.push({path: f.path, bytes: f.bytes, role: "code"});
+      else (DOC_EXT.has(ext) ? out.documents : DATA_EXT.has(ext) ? out.data : out.other).push({path: f.path, bytes: f.bytes});
+    });
+    out.scripts.sort((a, b) => rank[a.role] - rank[b.role]);          // a stable sort: the list's own order inside each role
+    return out;
+  }
+
+  const when = iso => (root.RunResult && typeof root.RunResult.when === "function" ? root.RunResult.when(iso) : "") || (typeof iso === "string" ? iso.replace("T", " ") : "");
+
+  function programHtml(artifact, opts) {
+    const e = escHtml, p = artifact && artifact.program && typeof artifact.program === "object" ? artifact.program : {};
+    const files = ((artifact && artifact.listing) || {}).files || [];
+    const g = groupFiles(files, p), time = (opts && opts.when) || when;
+    const button = f => '<button type="button" class="linkbtn mono" data-shelffile="' + e(f.path) + '">' + e(f.path) + "</button>";
+    const size = f => (Number.isFinite(f.bytes) ? e(f.bytes) + " bytes" : "");
+    const run = p.real_run && typeof p.real_run === "object" ? p.real_run : null;
+    const command = Array.isArray(p.command) ? p.command.join(" ") : "";
+    const said = {
+      entry: () => [command ? PROGRAM_WORDS.runsWith + ' <span class="code">' + e(command) + "</span>" : "",
+        run ? PROGRAM_WORDS.lastRun + ": " + e(PROGRAM_WORDS.status[run.status] || run.status || "") + (time(run.time) ? ", " + e(time(run.time)) : "") : ""].filter(Boolean).join(" \u00b7 "),
+      test: f => [f.test.pass === true ? PROGRAM_WORDS.testPassed : PROGRAM_WORDS.testFailed, e(time(f.test.time)), e(f.test.evidence || "")].filter(Boolean).join(" \u00b7 "),
+      code: f => size(f)};
+    const script = f => '<li data-shelffilepath="' + e(f.path) + '" data-shelfrole="' + f.role + '"><span>' + button(f) +
+      (f.role === "code" ? "" : ' <span class="empty">' + PROGRAM_WORDS[f.role] + "</span>") + '</span><span class="empty">' + said[f.role](f) + "</span></li>";
+    const plain = f => '<li data-shelffilepath="' + e(f.path) + '"><span>' + button(f) + '</span><span class="empty">' + size(f) + "</span></li>";
+    const block = (key, rows, draw, extra) => (rows.length || extra ? '<div class="ablk" data-shelfgroup="' + key + '"><h5>' + PROGRAM_WORDS[key] + " (" + rows.length + ")</h5>" +
+      (rows.length ? '<ul class="ackl">' + rows.map(draw).join("") + "</ul>" : "") + (extra || "") + "</div>" : "");
+    const again = run ? (p.folder ? '<p class="empty" data-shelfrerun="1">It ran in <span class="code">' + e(p.folder) + "</span>" +
+        (Array.isArray(p.given) && p.given.length ? ". " + PROGRAM_WORDS.given + ": " + p.given.map(n => '<span class="code">' + e(n) + "</span>").join(", ") + " (names only)" : "") +
+        ". To run it again, run the same command there with the same settings, or ask the team for a new real run.</p>" : "")
+      : '<p class="empty" data-shelfrerun="1">' + PROGRAM_WORDS.noRun + "</p>";
+    return block("scripts", g.scripts, script, again) + block("documents", g.documents, plain) + block("data", g.data, plain) + block("other", g.other, plain);
+  }
+
+  // the page drew a program's flat list of files: draw the groups in its place, once
+  function groupProgram() {
+    const d = doc();
+    const host = d && d.querySelector('#catbody [data-shelfhuman="files"]:not([data-shelfgrouped])');
+    if (!host) return false;
+    const art = artifactOf(host.closest(".agpane"));
+    host.setAttribute("data-shelfgrouped", "1");          // looked at once, a program or not
+    if (!art || art.form !== PROGRAM_FORM || !art.listing) return false;
+    host.innerHTML = programHtml(art);
+    return true;
+  }
+
   function init() {
     const d = doc();
     if (S.started || !d || typeof d.addEventListener !== "function") return false;
@@ -193,14 +269,15 @@
     d.addEventListener("keydown", onKey);
     const pane = d.getElementById("pane-catalog");
     if (pane && typeof root.MutationObserver === "function") {
-      new root.MutationObserver(() => decorate()).observe(pane, {childList: true, subtree: true, attributes: true, attributeFilter: ["aria-selected"]});
+      new root.MutationObserver(() => { decorate(); groupProgram(); }).observe(pane, {childList: true, subtree: true, attributes: true, attributeFilter: ["aria-selected"]});
     }
     decorate();
+    groupProgram();
     return true;
   }
 
   const api = Object.freeze({init: init, onClick: onClick, onKey: onKey, onFileClick: onFileClick, decorate: decorate, step: step, fileName: fileName, firstPart: firstPart,
-    viewerHtml: viewerHtml, PART: PART, FILE_WORDS: FILE_WORDS, state: () => ({started: S.started, file: V.view ? V.view.o.path : null}), BOX: BOX});
+    viewerHtml: viewerHtml, groupFiles: groupFiles, programHtml: programHtml, PROGRAM_WORDS: PROGRAM_WORDS, PART: PART, FILE_WORDS: FILE_WORDS, state: () => ({started: S.started, file: V.view ? V.view.o.path : null}), BOX: BOX});
   if (typeof module === "object" && module.exports) module.exports = api;
   else { root.LibraryExt = api; init(); }
 })(typeof self !== "undefined" ? self : this);

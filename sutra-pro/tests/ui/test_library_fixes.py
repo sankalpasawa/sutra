@@ -16,6 +16,8 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
   bug 12          a column header of the Used by table is on one line, never cut inside a word, and the table stays inside the pane
   bug 15          each file of a folder artifact opens in the detail pane by its kind (code, text, JSON tree, table, a frame with no script); a long text
                   shows its first part and Show all; All files goes back; a program's row says "Program, N files"
+  scripts         a program's files are drawn in groups: Scripts first (the entry and the test the run recorded, then other code), Documents, Data and
+                  settings, Other files; every one opens in the viewer
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
   bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
                   box when the run cannot be continued
@@ -39,7 +41,11 @@ FILES = 27
 OUTCOMES = ("done", "done_with_open_items", "stopped", "crashed", "not recorded")
 PROGRAM_RUN = "j2-19990101-040000"
 PROGRAM_FILES = (("main.py", 120), ("test_main.py", 90), ("notes.md", 400), ("data.json", 80), ("table.csv", 60), ("page.html", 200), ("picture.png", 900),
-                 ("big.txt", 430000), ("tool.bin", 64))
+                 ("big.txt", 430000), ("tool.bin", 64), ("start_here.py", 150), ("checks.py", 110), ("settings.yaml", 40))
+# What the made-up run recorded: its entry is start_here.py and its test is checks.py. main.py and test_main.py are in no receipt.
+PROGRAM_FACTS = {"entry": ["start_here.py"], "entry_from": "real run", "command": ["python3", "start_here.py"], "folder": "/made/up/folder", "given": ["MADE_UP_KEY_FILE"],
+                 "real_run": {"id": "rr-W-5-1", "workflow": "W-5", "ran": True, "exit": 0, "status": "partial", "time": "1999-01-01T05:00:00"}, "real_runs": 1,
+                 "tests": [{"file": "checks.py", "pass": True, "time": "1999-01-01T04:30:00", "evidence": "python3 checks.py exited 0 in the sandbox (OK)"}], "test_runner": None}
 
 
 def made_up_catalog(captured: dict) -> dict:
@@ -72,7 +78,7 @@ def made_up_catalog(captured: dict) -> dict:
     program = [{"path": name, "bytes": size} for name, size in PROGRAM_FILES]
     artifacts[6].update({"id": f"{PROGRAM_RUN}/made-up-program", "run": PROGRAM_RUN, "type": "made_up_program", "label": "Made-up program", "tag": "Program", "form": "agent",
                          "file": "made-up-program/", "preview": "folder", "mock": False, "status": "done", "listing": {"folder": "made-up-program", "files": program},
-                         "files": [name for name, _ in PROGRAM_FILES]})
+                         "files": [name for name, _ in PROGRAM_FILES], "program": PROGRAM_FACTS})
     catalog["artifacts"] = artifacts
     catalog["library_artifacts"] = [
         {"slug": f"made-up-output-{o}", "name": f"Made-up output {o}", "product": "example", "file": f"out-{o}.md", "text": "\n".join(f"Line {n} of a made-up output." for n in range(120)),
@@ -599,7 +605,7 @@ def test_each_file_of_an_artifact_opens_in_the_detail_pane_by_its_kind(library):
     open_file(page, "main.py")
     assert page.js("Array.from(document.querySelectorAll('#catbody [data-shelfviewer] .rvcode code'), c => c.textContent)") == ["import os", "print(os.name)"]
     assert page.js("getComputedStyle(document.querySelector('#catbody .rvcode')).fontFamily").lower().count("mono") >= 1, "code is in monospace"
-    assert page.js("document.querySelector('#catbody [data-shelfhuman] ul').hidden") is True, "the list makes room for the file"
+    assert page.js("Array.from(document.querySelectorAll('#catbody [data-shelfhuman] > :not([data-shelfviewer])'), e => e.hidden)") == [True] * 4, "the groups make room for the file"
     head = page.js("(() => { const h = document.querySelector('#catbody [data-shelfviewer] .rvhead'); return [h.querySelector('.rvback').textContent, h.querySelector('b').textContent, h.querySelector('.rvdl').textContent, h.querySelector('.rvdl').getAttribute('href'), h.querySelector('.rvdl').getAttribute('download')]; })()")
     assert head[:3] == ["All files", "main.py", "Download"] and head[4] == "main.py"
     assert head[3] == f"/api/artifact?name=made-up-program%2Fmain.py&run={PROGRAM_RUN}&dept={DEPT}"
@@ -608,7 +614,7 @@ def test_each_file_of_an_artifact_opens_in_the_detail_pane_by_its_kind(library):
     if where:
         page.b.shot(where / "artifact-file-code-in-the-detail-pane-1280x700.png")
     back(page)
-    assert page.js("[document.querySelector('#catbody [data-shelfhuman] ul').hidden, document.activeElement.dataset.shelffile]") == [False, "main.py"], "Back shows the list, the focus on the file"
+    assert page.js("[document.querySelector('#catbody [data-shelfhuman] > [data-shelfgroup]').hidden, document.activeElement.dataset.shelffile]") == [False, "main.py"], "Back shows the list, the focus on the file"
 
     open_file(page, "data.json")
     assert page.js("document.querySelectorAll('#catbody [data-shelfviewer] .rvjson details.rvj').length") >= 3
@@ -672,3 +678,44 @@ def test_a_file_the_server_does_not_serve_says_so_and_nothing_else_is_asked(libr
     page.js("document.querySelector('#catbody [data-shelffile=\"missing.py\"]').click()")
     page.b.wait_for("(document.querySelector('#catbody [data-shelfviewer] .rvnote') || {}).textContent === \"This file can't be shown here (it may be over 2 MB).\"")
     assert page.js("window.__asked") == [f"/api/artifact?name=made-up-program%2Fmissing.py&run={PROGRAM_RUN}"]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# a program's scripts, in groups
+# ---------------------------------------------------------------------------------------------------------------------
+@browser_only
+def test_a_programs_files_are_grouped_with_its_scripts_first(library):
+    page = open_program(library)
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfgroup=\"scripts\"]')")
+    groups = page.js("""Array.from(document.querySelectorAll('#catbody [data-shelfhuman="files"] [data-shelfgroup]'), g => [g.dataset.shelfgroup, g.querySelector('h5').textContent,
+        Array.from(g.querySelectorAll('li'), li => [li.dataset.shelffilepath, li.dataset.shelfrole || ""])])""")
+    assert [g[0] for g in groups] == ["scripts", "documents", "data", "other"], "Scripts is above the other files"
+    assert groups[0][1] == "Scripts (4)"
+    assert groups[0][2] == [["start_here.py", "entry"], ["checks.py", "test"], ["main.py", "code"], ["test_main.py", "code"]], "the run's entry and test first; main.py and test_main.py are plain code"
+    assert [p for p, _ in groups[1][2]] == ["notes.md", "page.html", "big.txt"] and groups[1][1] == "Documents (3)"
+    assert [p for p, _ in groups[2][2]] == ["data.json", "table.csv", "settings.yaml"] and groups[2][1] == "Data and settings (3)"
+    assert [p for p, _ in groups[3][2]] == ["picture.png", "tool.bin"] and groups[3][1] == "Other files (2)"
+    entry = page.js("document.querySelector('#catbody [data-shelfrole=\"entry\"]').innerText.replace(/\\s+/g, ' ').trim()")
+    assert entry.startswith("start_here.py entry script runs with python3 start_here.py \u00b7 last real run: partial, ") and "1999" in entry
+    test = page.js("document.querySelector('#catbody [data-shelfrole=\"test\"]').innerText.replace(/\\s+/g, ' ').trim()")
+    assert test.startswith("checks.py test script passed") and test.endswith("python3 checks.py exited 0 in the sandbox (OK)")
+    again = page.js("document.querySelector('#catbody [data-shelfrerun]').innerText.replace(/\\s+/g, ' ').trim()")
+    assert again.startswith("It ran in /made/up/folder. It was given: MADE_UP_KEY_FILE (names only).")
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "program-scripts-section-1280x700.png")
+    open_file(page, "start_here.py")          # a script opens in the viewer like any file (the made-up run has no text for it: the pane says so)
+    assert page.js("document.querySelector('#catbody [data-shelfviewer] .rvhead b').textContent") == "start_here.py"
+    back(page)
+    assert page.js("document.querySelectorAll('#catbody [data-shelfgroup]').length") == 4 and page.js("document.activeElement.dataset.shelffile") == "start_here.py"
+    assert page.b.console_errors == []
+
+
+@browser_only
+def test_an_artifact_that_is_not_a_program_keeps_its_flat_list_of_files(library):
+    page = library.open("artifacts", 1280, 700)
+    page.b.wait_for("window.LibraryExt !== undefined && LibraryExt.state().started === true")
+    pick(page, "Made-up folder of files")
+    page.b.click('#catbody [data-shelftab="human"]')
+    page.b.wait_for(f"document.querySelectorAll('#catbody [data-shelffile]').length === {FILES}")
+    assert page.js("document.querySelectorAll('#catbody [data-shelfgroup]').length") == 0

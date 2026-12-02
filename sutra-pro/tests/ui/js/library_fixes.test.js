@@ -145,3 +145,78 @@ test("a file name is escaped wherever it is drawn", () => {
 test("a program's row says Program and its number of files; any other row keeps its sections", () => {
   assert.ok(PAGE.includes('a.form === "agent" && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")'));
 });
+
+// ---- a program's scripts: grouped by what the run recorded, then by the kind of file (library_ext.js) --------------------
+const FILES = ["main.py", "test_main.py", "start_here.py", "checks.py", "lib/helper.js", "notes.md", "SAFETY.txt", "data.json", "settings.yaml", "table.csv", "picture.png", "Makefile"]
+  .map((path, n) => ({path, bytes: 100 + n}));
+const PROGRAM = {entry: ["start_here.py"], entry_from: "real run", command: ["python3", "start_here.py", "--out", "result.json"], folder: "/made/up/folder", given: ["MADE_UP_KEY_FILE", "MADE_UP_MODE"],
+  real_run: {id: "rr-W-5-1", workflow: "W-5", ran: true, exit: 0, status: "partial", time: "1999-01-01T05:00:00"}, real_runs: 2,
+  tests: [{file: "checks.py", pass: true, time: "1999-01-01T04:30:00", evidence: "python3 checks.py exited 0 in the sandbox (OK)"}], test_runner: null};
+const paths = rows => rows.map(r => r.path);
+
+test("the entry script and the test script are the ones the run recorded, whatever the files are called", () => {
+  const g = LibraryExt.groupFiles(FILES, PROGRAM);
+  assert.deepEqual(g.scripts.map(f => [f.path, f.role]), [["start_here.py", "entry"], ["checks.py", "test"], ["main.py", "code"], ["test_main.py", "code"], ["lib/helper.js", "code"]]);
+  assert.equal(g.scripts[1].test.pass, true);
+});
+test("a file called main or test_ is plain code when the run recorded nothing about it", () => {
+  const g = LibraryExt.groupFiles(FILES, {entry: [], tests: []});
+  assert.ok(g.scripts.every(f => f.role === "code"), "no entry and no test without a record");
+  assert.deepEqual(paths(g.scripts), ["main.py", "test_main.py", "start_here.py", "checks.py", "lib/helper.js"]);
+  assert.deepEqual(LibraryExt.groupFiles(FILES, null).scripts.map(f => f.role), ["code", "code", "code", "code", "code"]);
+});
+test("a recorded entry that is not code by its extension is still the entry; a recorded file that is not in the list is not drawn", () => {
+  const g = LibraryExt.groupFiles(FILES, {entry: ["Makefile", "gone.py"], tests: [{file: "data.json", pass: false}, {file: "also-gone.py", pass: true}]});
+  assert.deepEqual(g.scripts.slice(0, 2).map(f => [f.path, f.role]), [["Makefile", "entry"], ["data.json", "test"]]);
+  assert.ok(!JSON.stringify(g).includes("gone.py"));
+});
+test("the rest is grouped by the kind of file: documents, data and settings, other", () => {
+  const g = LibraryExt.groupFiles(FILES, PROGRAM);
+  assert.deepEqual(paths(g.documents), ["notes.md", "SAFETY.txt"]);
+  assert.deepEqual(paths(g.data), ["data.json", "settings.yaml", "table.csv"]);
+  assert.deepEqual(paths(g.other), ["picture.png", "Makefile"]);
+  const total = g.scripts.length + g.documents.length + g.data.length + g.other.length;
+  assert.equal(total, FILES.length, "every file is in exactly one group");
+});
+test("the same names with other extensions move groups: the extension decides, not the name", () => {
+  const g = LibraryExt.groupFiles([{path: "main.md"}, {path: "test_main.json"}, {path: "notes.py"}, {path: "README"}], null);
+  assert.deepEqual([paths(g.scripts), paths(g.documents), paths(g.data), paths(g.other)], [["notes.py"], ["main.md"], ["test_main.json"], ["README"]]);
+});
+test("a path that is not a plain one is left out", () => {
+  const g = LibraryExt.groupFiles([{path: "../x.py"}, {path: "/abs.py"}, {path: ""}, null, {path: "ok.py"}], null);
+  assert.deepEqual(paths(g.scripts), ["ok.py"]);
+});
+test("Scripts comes first: the entry with its command and its last real run, the test with its result, then other code", () => {
+  const html = LibraryExt.programHtml({form: "agent", listing: {files: FILES}, program: PROGRAM}, {when: iso => "on " + iso.slice(0, 10)});
+  assert.ok(html.startsWith('<div class="ablk" data-shelfgroup="scripts"><h5>Scripts (5)</h5>'));
+  assert.ok(html.includes('data-shelfrole="entry"><span><button type="button" class="linkbtn mono" data-shelffile="start_here.py">start_here.py</button> <span class="empty">entry script</span></span>' +
+    '<span class="empty">runs with <span class="code">python3 start_here.py --out result.json</span> \u00b7 last real run: partial, on 1999-01-01</span></li>'));
+  assert.ok(html.includes('data-shelfrole="test"><span><button type="button" class="linkbtn mono" data-shelffile="checks.py">checks.py</button> <span class="empty">test script</span></span>' +
+    '<span class="empty">passed \u00b7 on 1999-01-01 \u00b7 python3 checks.py exited 0 in the sandbox (OK)</span></li>'));
+  assert.ok(html.includes('data-shelfrole="code"><span><button type="button" class="linkbtn mono" data-shelffile="main.py">main.py</button></span><span class="empty">100 bytes</span></li>'));
+  const order = ["scripts", "documents", "data", "other"].map(k => html.indexOf('data-shelfgroup="' + k + '"'));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.ok(order.every(i => i >= 0));
+  assert.ok(html.includes("<h5>Documents (2)</h5>") && html.includes("<h5>Data and settings (3)</h5>") && html.includes("<h5>Other files (2)</h5>"));
+});
+test("how to run it again names the folder and what it was given, by name only", () => {
+  const html = LibraryExt.programHtml({form: "agent", listing: {files: FILES}, program: PROGRAM});
+  assert.ok(html.includes('<p class="empty" data-shelfrerun="1">It ran in <span class="code">/made/up/folder</span>. It was given: <span class="code">MADE_UP_KEY_FILE</span>, <span class="code">MADE_UP_MODE</span> (names only). ' +
+    "To run it again, run the same command there with the same settings, or ask the team for a new real run.</p>"));
+});
+test("a program that was never run for real says so, and a failed test says failed", () => {
+  const html = LibraryExt.programHtml({form: "agent", listing: {files: FILES}, program: {entry: [], tests: [{file: "checks.py", pass: false, time: null, evidence: "exited 1"}], real_run: null}});
+  assert.ok(html.includes('<p class="empty" data-shelfrerun="1">This program has not been run for real yet.</p>'));
+  assert.ok(html.includes('<span class="empty">failed \u00b7 exited 1</span>'));
+  assert.ok(!html.includes("entry script"));
+});
+test("every file of every group is a button the viewer opens, and its name is escaped", () => {
+  const html = LibraryExt.programHtml({form: "agent", listing: {files: FILES.concat([{path: 'x"<b>.py', bytes: 1}])}, program: PROGRAM});
+  assert.equal(html.split('data-shelffile="').length - 1, FILES.length + 1);
+  assert.equal(html.split("data-shelffilepath=").length - 1, FILES.length + 1);
+  assert.ok(html.includes('data-shelffile="x&quot;&lt;b&gt;.py">x&quot;&lt;b&gt;.py</button>') && !html.includes('x"<b>'));
+});
+test("no group with nothing in it is drawn", () => {
+  const html = LibraryExt.programHtml({form: "agent", listing: {files: [{path: "only.py", bytes: 1}]}, program: null});
+  assert.ok(!html.includes("Documents") && !html.includes("Data and settings") && !html.includes("Other files") && html.includes("<h5>Scripts (1)</h5>"));
+});

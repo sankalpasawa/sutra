@@ -505,12 +505,25 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
         view = j2_template_lib.catalog_view()
         if isinstance(view.get("runs"), list):      # D474: a run's library folder is shown only when it is this app's own
             view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
-        if isinstance(view.get("artifacts"), list):      # D474: the form of each artifact's type (a program's row says "Program, N files")
-            view = {**view, "artifacts": [{**a, "form": artifact_form(a, ctx.runs_dir)} if isinstance(a, dict) else a for a in view["artifacts"]]}
+        if isinstance(view.get("artifacts"), list):      # D474: the form of each artifact's type (a program's row says "Program, N files"), and a program's recorded facts
+            view = {**view, "artifacts": [artifact_extra(a, ctx.runs_dir) if isinstance(a, dict) else a for a in view["artifacts"]]}
         return _json({**view, "library_artifacts": library_artifacts(lib)})
 
 
 RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")      # a run's folder name (one path part: no dot, no slash)
+PROGRAM_FORM = "agent"      # the form of a type whose output is a program (types.json `forms`)
+
+
+def artifact_extra(a, runs_dir):
+    """D474: what views adds to an artifact row of the catalog: `form`, and for a program (the agent form) `program`, what its run recorded
+    about it (program_facts: the entry script and the command of its real run, its test scripts and their results). Nothing for any other form."""
+    form = artifact_form(a, runs_dir)
+    out = {**a, "form": form}
+    if form == PROGRAM_FORM:
+        from . import program_facts
+        folder = (a.get("listing") or {}).get("folder") if isinstance(a.get("listing"), dict) else None
+        out["program"] = program_facts.facts(os.path.join(runs_dir, a["run"]), folder or str(a.get("file") or "").strip("/"))
+    return out
 
 
 def artifact_form(a, runs_dir):

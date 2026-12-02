@@ -86,8 +86,12 @@ _SHELF_VIEW = ({"shelf", "shelf.schema", "shelf.agent", "shelf.agent[].name", "s
                | {f"shelf.summary.{k}" for k in ("adapted_from", "artifact", "extends", "fields", "generic_key", "key", "kind", "made_by", "made_by.run", "made_by.workflow", "mock",
                                                 "name", "outputs", "section", "version")}
                | {f"shelf.summary.outputs[].{k}" for k in ("id", "label", "run", "section", "type", "workflow")})
+# D474: the form of an artifact's type and, for a program, what its run recorded about it (views.artifact_extra, program_facts.facts)
+_ARTIFACT_EXTRA = ({"artifacts[].form", "artifacts[].program"} | {f"artifacts[].program.{k}" for k in ("entry", "entry_from", "command", "folder", "given", "real_run", "real_runs", "tests", "test_runner")}
+                   | {f"artifacts[].program.real_run.{k}" for k in ("id", "workflow", "ran", "exit", "status", "time")}
+                   | {f"artifacts[].program.tests[].{k}" for k in ("file", "pass", "time", "evidence")})
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "call": {"provider", "usd"},
-            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | {"artifacts[].form"}, "library_item": _SHELF_VIEW}      # D474: the form of an artifact's type
+            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW}
 
 
 def key_paths(value, maps=MAPS, opaque=OPAQUE):

@@ -1341,7 +1341,7 @@ def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
     assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf", "library_artifacts"}      # D472
     theirs = w.j2.j2_template_lib.catalog_view()
     assert {k: v for k, v in body.items() if k not in ("library_artifacts", "runs", "artifacts")} == {k: v for k, v in theirs.items() if k not in ("runs", "artifacts")}
-    assert [{k: v for k, v in a.items() if k != "form"} for a in body["artifacts"]] == theirs["artifacts"]      # D474: `form` is the one key views adds to a row
+    assert [{k: v for k, v in a.items() if k not in ("form", "program")} for a in body["artifacts"]] == theirs["artifacts"]      # D474: the two keys views adds to a row
     drop = lambda rows: [{k: v for k, v in r.items() if k != "library"} for r in rows]      # noqa: E731  (D474: the library folder is the one value views changes)
     assert drop(body["runs"]) == drop(theirs["runs"])
     assert body["groups"] and body["runs"], "the seed library names the runs that gave it templates"
