@@ -1,0 +1,356 @@
+"""D475 (P58): a cut of Audit's input is never silent. Over SITE_LIMIT a folder is sent as whole files, the item checks' files
+first, then the first part of one file; the prompt, the chat, an event and a row of input_cuts.json say what was cut and what
+was not received. A document, or a folder that changed since it was published, gets the plain cut (mode "fallback") and says so
+the same four ways. `-k audit_input_cut` selects all. Made-up data only, in pytest temp folders; no network, no model."""
+import json
+from pathlib import Path
+
+import pytest
+from test_engine_patches import FT, j2ft, mock_mode, sort_run  # noqa: F401
+
+from sutra_app.library import records as R
+
+LIMIT = 150_000
+FOLDER_LABEL = "(every file in its folder, each after a --- path --- line):\n"
+DOC_LABEL = "(markdown):\n"
+NOTE = "NOT ALL OF IT IS BELOW"
+RULES = ("Judge only what you received.", "BLOCKED_BY_EVIDENCE", "File no NEEDS_REVISION about text you did not receive.",
+         "Say in read what you did not receive.")
+ROW_KEYS = {"call", "function", "version", "mode", "input", "kept", "chars", "files", "cut", "not_received"}
+ITEMS = ["The folder holds the notes.", "The folder holds the script."]
+
+
+def blk(name, text):
+    """A file's block as _out_text writes it: its path line and its text."""
+    return f"--- {name} ---\n{text}"
+
+
+def big():
+    return {"a.md": "a" * 100_000, "b.py": "b" * 80_000, "c.py": "c" * 80_000, "d.py": "d" * 300}
+
+
+def small():
+    return {"f1.md": "m" * 300, "f2.md": "n" * 300}
+
+
+def chk(type, target, expect=None):
+    return {"type": type, "target": target, "expect": expect}
+
+
+def folder(run, files, monkeypatch, items=ITEMS, checks=None):
+    """The files written into the run's output folder and published as its newest version -> the stored text."""
+    for name, text in files.items():
+        (Path(run._out_dir()) / name).write_text(text, encoding="utf-8")
+    run.goal = {"statement": "x", "done_when": list(items), **({"item_checks": checks} if checks is not None else {})}
+    run.cycle = 1
+    run.workflows = [{"id": "W-1", "name": "Build the folder", "status": "done", "cycle": 1, "cost": 4, "charged": True, "section": "W-1",
+                      "covers_text": list(items), "covers": list(range(1, len(items) + 1)), "atoms": [], "outputs": [],
+                      "item_status": {t: {"status": "built", "reason": ""} for t in items}}]      # every item is paid for and built
+    monkeypatch.setattr(run, "_conditions", lambda built, mech=None: [])      # one of them reruns a test file
+    run.sites = [run._out_text()]
+    return run.sites[-1]
+
+
+def seen(run, monkeypatch):
+    """Every call of the run as (function, reply format, prompt), in order."""
+    calls, real = [], run.call
+    monkeypatch.setattr(run, "call", lambda fn, fmt, task, *a, **k: calls.append((fn, fmt, task)) or real(fn, fmt, task, *a, **k))
+    return calls
+
+
+def audit(run, monkeypatch, label=FOLDER_LABEL):
+    """One _audit_doc on the newest version -> (reply format, what follows the label line in the prompt)."""
+    calls = seen(run, monkeypatch) if not hasattr(run, "_seen") else run._seen
+    run._seen = calls
+    run._audit_doc(run.sites[-1], run.goal["done_when"])
+    fn, fmt, task = calls[-1]
+    assert fn == "audit" and task.count(label) == 1
+    return fmt, task.split(label)[1]
+
+
+def warnings(run):
+    return [m["text"] for m in run.chat if m.get("warning")]
+
+
+def cut_events(run):
+    return [e["detail"] for e in run.events if e["type"] == "input_cut"]
+
+
+def cut_rows(run):
+    p = Path(run.dir) / "input_cuts.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+def document(j2ft, tmp_path, monkeypatch):
+    """A run of an old document chain: one markdown text of 160,005 characters."""
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100001-0a0a")
+    run._apply_output("prd")
+    assert run.doc and not run.folder
+    run.goal = {"statement": "x", "done_when": list(ITEMS)}
+    monkeypatch.setattr(run, "_conditions", lambda built, mech=None: [])
+    run.sites = ["# T\n\n" + "x" * 160_000]
+    return run
+
+
+def changed_folder(sort_run, monkeypatch):
+    """F-big published, then one of its files changed on disk with no new version."""
+    run = sort_run[0]()
+    folder(run, big(), monkeypatch)
+    (Path(run._out_dir()) / "d.py").write_text("changed after the version was published", encoding="utf-8")
+    return run
+
+
+# ------------------------------------------------------------------------------------------------ AC-3: the failing-first test
+def test_audit_input_cut_the_prompt_names_what_was_cut_and_not_received(sort_run, monkeypatch):
+    run, plain = sort_run[0](), sort_run[0]()
+    stored = folder(run, big(), monkeypatch)
+    folder(plain, small(), monkeypatch)
+    fmt, tail = audit(run, monkeypatch)
+    text = "\n".join([blk("a.md", "a" * 100_000), blk("d.py", "d" * 300), blk("b.py", "b" * 80_000)])[:LIMIT]
+    assert tail.endswith(text)
+    note = tail[:-len(text)]
+    part = LIMIT - len(blk("a.md", "a" * 100_000)) - 1 - len(blk("d.py", "d" * 300)) - 1
+    assert note.startswith(NOTE) and note.endswith("\n\n")
+    assert f"v1 is {len(stored):,} characters and you get at most 150,000. 2 file(s) are below whole." in note
+    assert f"Cut, only its first part is below: b.py ({part:,} of {len(blk('b.py', 'b' * 80_000)):,} characters)" in note
+    assert f"Not received: c.py ({len(blk('c.py', 'c' * 80_000)):,} characters)" in note
+    assert all(r in note for r in RULES) and "a.md" not in note and "d.py" not in note
+    assert fmt == audit(plain, monkeypatch)[0]      # the reply format is the one of a call that cuts nothing
+
+
+# ------------------------------------------------------------------------------------------------ AC-1
+@pytest.mark.parametrize("checks", [None, {ITEMS[1]: chk("file-exists", "f2.md", True)}], ids=["no-item-checks", "a-file-check"])
+def test_audit_input_cut_under_the_limit_nothing_changes(sort_run, monkeypatch, checks):
+    run = sort_run[0]()
+    stored = folder(run, small(), monkeypatch, checks=checks)
+    assert stored == blk("f1.md", "m" * 300) + "\n" + blk("f2.md", "n" * 300)
+    fmt, tail = audit(run, monkeypatch)
+    assert tail == stored and NOTE not in run._seen[-1][2]
+    assert not warnings(run) and not cut_events(run) and cut_rows(run) is None
+
+
+# ------------------------------------------------------------------------------------------------ AC-2
+def test_audit_input_cut_whole_files_then_one_cut_file(sort_run, monkeypatch):
+    run = sort_run[0]()
+    folder(run, big(), monkeypatch)
+    _, tail = audit(run, monkeypatch)
+    whole = blk("a.md", "a" * 100_000) + "\n" + blk("d.py", "d" * 300) + "\n"
+    part = blk("b.py", "b" * 80_000)[:LIMIT - len(whole)]
+    assert tail.endswith(whole + part) and len(whole + part) == LIMIT
+    assert len(part) < len(blk("b.py", "b" * 80_000)) and "--- c.py ---" not in tail
+
+
+# ------------------------------------------------------------------------------------------------ AC-4
+def test_audit_input_cut_each_cut_call_leaves_one_row_and_keeps_earlier_rows(sort_run, monkeypatch):
+    run = sort_run[0]()
+    stored = folder(run, big(), monkeypatch)
+    builder = {"call": 3, "workflow": "W-2", "input": "the requirements document", "kept": 20000, "chars": 31000}
+    (Path(run.dir) / "input_cuts.json").write_text(json.dumps([builder]), encoding="utf-8")      # an earlier session's row
+    assert "input_cuts" not in run.__dict__
+    before = run.calls
+    audit(run, monkeypatch)
+    audit(run, monkeypatch)
+    rows = cut_rows(run)
+    assert len(rows) == 3 and rows[0] == builder and "mode" not in rows[0]
+    part = LIMIT - len(blk("a.md", "a" * 100_000)) - 1 - len(blk("d.py", "d" * 300)) - 1
+    for n, row in enumerate(rows[1:], 1):
+        assert set(row) == ROW_KEYS
+        assert row == {"call": before + n, "function": "audit", "version": 1, "mode": "packed", "input": run._out_rel(),
+                       "kept": LIMIT, "chars": len(stored), "files": 2,
+                       "cut": [{"file": "b.py", "kept": part, "chars": 80_013}], "not_received": [{"file": "c.py", "chars": 80_013}]}
+    assert [c.family for c in R.check_record("input_cuts.json", rows)] == ["run_file.list"]      # the record gate takes the file
+
+
+# ------------------------------------------------------------------------------------------------ AC-5
+def test_audit_input_cut_one_event_and_one_warning(sort_run, monkeypatch):
+    run = sort_run[0]()
+    stored = folder(run, big(), monkeypatch)
+    audit(run, monkeypatch)
+    (event,), (said,) = cut_events(run), warnings(run)
+    for text in (event, said):
+        assert "v1" in text and f"{len(stored):,}" in text and "150,000" in text and "1 file(s) cut, 1 not received" in text
+    assert "b.py" in said and "c.py" in said and "a.md" not in said and "d.py" not in said
+    assert [m["who"] for m in run.chat if m.get("warning")] == ["system"]
+
+
+# ------------------------------------------------------------------------------------------------ AC-6
+def test_audit_input_cut_the_warning_names_ten_files_and_counts_the_rest(sort_run, monkeypatch):
+    run = sort_run[0]()
+    names = [f"f{n:02d}.py" for n in range(1, 15)]
+    folder(run, {"a.md": "a" * 149_000, **{n: "f" * 2_000 for n in names}}, monkeypatch)
+    audit(run, monkeypatch)
+    row = cut_rows(run)[-1]
+    assert [c["file"] for c in row["cut"]] == ["f01.py"] and [m["file"] for m in row["not_received"]] == names[1:]
+    assert row["files"] == 1 and row["kept"] == LIMIT
+    (said,) = warnings(run)
+    assert [n for n in names if n in said] == names[:10] and "and 4 more" in said
+    assert "1 file(s) cut, 13 not received" in said
+
+
+# ------------------------------------------------------------------------------------------------ AC-8
+def test_audit_input_cut_changes_no_verdict_and_adds_no_key(j2ft, sort_run, monkeypatch):
+    assert j2ft.SITE_LIMIT == LIMIT      # NFR-2
+
+    def judged(limit):
+        monkeypatch.setattr(j2ft, "SITE_LIMIT", limit)
+        run = sort_run[0]()
+        folder(run, big(), monkeypatch)
+        reply = {"say": "@Identity Checked.", "read": "what was received", "next": "Identity", "findings": [
+            {"id": "F-1", "item": 1, "criterion": ITEMS[0], "verdict": "BLOCKED_BY_EVIDENCE", "severity": "high", "confidence": "high",
+             "evidence": "c.py was not received"},
+            {"id": "F-2", "item": 2, "criterion": ITEMS[1], "verdict": "PASS", "severity": "low", "confidence": "high",
+             "evidence": "a.md holds the notes"}],
+            "rubric": [{"id": rid, "verdict": "PASS", "evidence": "e"} for rid, _ in run.out["rubric"]]}
+        monkeypatch.setattr(run, "call", lambda fn, fmt, task, *a, **k: json.loads(json.dumps(reply)))
+        run._turn_audit({})
+        tally = [m["text"] for m in run.chat if "Findings (code tally)" in m["text"]]
+        return run, run.audits[-1], tally
+
+    cut_run, cut, cut_tally = judged(LIMIT)
+    plain_run, plain, plain_tally = judged(10 ** 6)
+    assert len(cut_run.sites[-1]) > LIMIT and cut_rows(plain_run) is None      # the first run is over the limit; the second was not cut
+    assert cut == plain and cut_tally == plain_tally and len(cut_tally) == 1
+    assert [x["verdict"] for x in cut["results"]] == ["BLOCKED_BY_EVIDENCE", "PASS"] and cut["all_pass"] is False
+    assert R.check_record("audits.json", json.loads((Path(cut_run.dir) / "audits.json").read_text(encoding="utf-8")))
+
+
+# ------------------------------------------------------------------------------------------------ AC-9
+def test_audit_input_cut_a_document_is_cut_at_the_limit_and_says_so(j2ft, tmp_path, monkeypatch):
+    run = document(j2ft, tmp_path, monkeypatch)
+    doc = run.sites[-1]
+    _, tail = audit(run, monkeypatch, DOC_LABEL)
+    assert tail.endswith(doc[:LIMIT]) and len(tail) > LIMIT
+    note = tail[:-LIMIT]
+    assert len(doc) == 160_005
+    assert note.startswith(NOTE) and "v1 is 160,005 characters and you get only the first 150,000." in note
+    assert all(r in note for r in RULES)
+    (row,) = cut_rows(run)
+    assert set(row) == ROW_KEYS and row["mode"] == "fallback" and row["function"] == "audit"
+    assert (row["kept"], row["chars"], row["files"], row["cut"], row["not_received"]) == (LIMIT, 160_005, 0, [], [])
+    assert len(cut_events(run)) == 1 and len(warnings(run)) == 1
+
+
+# ------------------------------------------------------------------------------------------------ AC-10
+def test_audit_input_cut_codes_own_check_reads_the_folder(sort_run, monkeypatch):
+    run = sort_run[0]()
+    items = ["a.md is in the folder.", "b.py is in the folder.", "c.py is in the folder."]
+    folder(run, big(), monkeypatch, items=items,
+           checks={items[0]: chk("file-exists", "a.md", True), items[1]: chk("file-exists", "b.py", True), items[2]: chk("file-exists", "c.py", True)})
+    reply = {"say": "@Identity Checked.", "read": "r", "next": "Identity", "findings": [
+        {"id": f"F-{i}", "item": i, "criterion": c, "verdict": "PASS", "severity": "low", "confidence": "high", "evidence": "e"}
+        for i, c in enumerate(items, 1)], "rubric": [{"id": rid, "verdict": "PASS", "evidence": "e"} for rid, _ in run.out["rubric"]]}
+    prompts = []
+    monkeypatch.setattr(run, "call", lambda fn, fmt, task, *a, **k: prompts.append(task) or reply)
+    run._turn_audit({})
+    last = next(x for x in run.audits[-1]["results"] if x["criterion"] == items[2])
+    assert last["pass"] is True and last["verdict"] == "PASS"
+    if cut_rows(run):      # after the patch: c.py is the file this call did not receive
+        assert [m["file"] for m in cut_rows(run)[-1]["not_received"]] == ["c.py"] and "--- c.py ---" not in prompts[-1]
+
+
+# ------------------------------------------------------------------------------------------------ AC-11
+def test_audit_input_cut_one_audit_call(sort_run, monkeypatch):
+    run = sort_run[0]()
+    folder(run, big(), monkeypatch)
+    run._turn_audit({})
+    rows = [json.loads(line) for line in (Path(run.dir) / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [r["fn"] for r in rows].count("audit") == 1
+
+
+# ------------------------------------------------------------------------------------------------ AC-12
+def test_audit_input_cut_a_page_audit_is_as_before(j2ft, tmp_path):
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100002-0b0b")
+    run._apply_output("website")
+    assert not run.doc and not run.folder
+    run.goal = {"statement": "x", "done_when": list(ITEMS)}
+    run.sites = ["<html><body>" + "<p>some words of a page</p>\n" * 6_000 + "</body></html>"]      # 168,000 characters and more
+    run._audit_site(run.sites[-1], run.goal["done_when"])
+    assert warnings(run) == [f"Warning: site v1 is {len(run.sites[-1]):,} characters. Audit sees only the first 150,000, so findings "
+                             "about the end of the file may be wrong."]
+    assert not cut_events(run) and cut_rows(run) is None
+
+
+# ------------------------------------------------------------------------------------------------ AC-15
+def test_audit_input_cut_item_check_files_go_first(sort_run, monkeypatch):
+    run = sort_run[0]()
+    items = ["c.py is there.", "The test b.py passes.", "c.py is there, said twice.", "zz.py is there.", "The text a.md is shown.",
+             "A file above the folder is there."]
+    folder(run, big(), monkeypatch, items=items, checks={
+        items[0]: chk("file-exists", "c.py", True), items[1]: chk("test-passed", ["b.py"]), items[2]: chk("file-exists", "./c.py", True),
+        items[3]: chk("file-exists", "zz.py", True), items[4]: chk("facts-present", "a.md"), items[5]: chk("file-exists", "../a.md", True)})
+    _, tail = audit(run, monkeypatch)
+    whole = blk("b.py", "b" * 80_000) + "\n" + blk("d.py", "d" * 300) + "\n"
+    part = blk("c.py", "c" * 80_000)[:LIMIT - len(whole)]
+    assert tail.endswith(whole + part) and "--- a.md ---" not in tail
+    row = cut_rows(run)[-1]
+    assert row["files"] == 2 and row["cut"] == [{"file": "c.py", "kept": len(part), "chars": 80_013}]
+    assert row["not_received"] == [{"file": "a.md", "chars": 100_013}]
+    assert not any("zz.py" in str(e) for e in run.events) and not any("zz.py" in w for w in warnings(run))
+
+
+# ------------------------------------------------------------------------------------------------ AC-16
+def test_audit_input_cut_a_changed_folder_gets_the_plain_cut(sort_run, monkeypatch):
+    run = changed_folder(sort_run, monkeypatch)
+    stored = run.sites[-1]
+    _, tail = audit(run, monkeypatch)
+    assert tail.endswith(stored[:LIMIT]) and len(tail) > LIMIT
+    note = tail[:-LIMIT]
+    assert f"v1 is {len(stored):,} characters and you get only the first 150,000." in note
+    assert not any(name in note for name in big()) and "Not received:" not in note and "Cut," not in note
+    (row,) = cut_rows(run)
+    assert (row["mode"], row["files"], row["cut"], row["not_received"], row["kept"]) == ("fallback", 0, [], [], LIMIT)
+    assert row["input"] == run._out_rel()
+
+
+# ------------------------------------------------------------------------------------------------ AC-17
+def test_audit_input_cut_pack_files_edges(j2ft):
+    pack = j2ft.J2Run.pack_files
+    a, b = ("a.txt", "x" * 60, True), ("b.txt", "y" * 39, True)
+    assert pack([a, b], 100) == ("x" * 60 + "\n" + "y" * 39, [], [])      # a block that fits exactly to the limit is whole
+    text, cut, missing = pack([a, b], 99)      # one less: b.txt is cut at the room left
+    assert text == "x" * 60 + "\n" + "y" * 38 and cut == [{"file": "b.txt", "kept": 38, "chars": 39}] and missing == []
+    # a file that is not text and does not fit is not received, never cut; the next text file is the cut one
+    img, c = ("img.bin", "--- img.bin --- (not text)", False), ("c.txt", blk("c.txt", "c" * 50), True)
+    text, cut, missing = pack([a, img, c], 80)
+    assert text == "x" * 60 + "\n" + c[1][:19] and len(text) == 80
+    assert cut == [{"file": "c.txt", "kept": 19, "chars": len(c[1])}] and missing == [{"file": "img.bin", "chars": len(img[1])}]
+    # the room left must hold the path line and one character of the text: "--- c.txt ---\n" is 14 characters
+    assert pack([a, c], 60 + 1 + 14) == ("x" * 60, [], [{"file": "c.txt", "chars": len(c[1])}])
+    text, cut, missing = pack([a, c], 60 + 1 + 15)
+    assert text == "x" * 60 + "\n--- c.txt ---\nc" and cut == [{"file": "c.txt", "kept": 15, "chars": len(c[1])}] and missing == []
+    # a file left out does not stop a later one that fits; the files named first go first, each group in the order given
+    d = ("d.txt", "z" * 10, True)
+    text, cut, missing = pack([a, c, d], 72)
+    assert text == "x" * 60 + "\n" + "z" * 10 and cut == [] and missing == [{"file": "c.txt", "chars": len(c[1])}]
+    text, cut, missing = pack([a, c, d], 95, {"c.txt", "d.txt", "no-such-file.txt"})
+    assert text == c[1] + "\n" + "z" * 10 + "\n" + "x" * 19 and cut == [{"file": "a.txt", "kept": 19, "chars": 60}] and missing == []
+    for files, limit in (([a, b], 1), ([a, img, c, d], 70), ([c, a, img], 64), ([img, img], 30)):
+        assert len(pack(files, limit)[0]) <= limit
+    assert pack([], 10) == ("", [], [])
+
+
+# ------------------------------------------------------------------------------------------------ AC-18
+@pytest.mark.parametrize("kind", ["a-changed-folder", "a-document"])
+def test_audit_input_cut_the_fallback_writes_all_four(j2ft, sort_run, tmp_path, monkeypatch, kind):
+    """On the plain cut the prompt note, the row, the event and the chat warning are all written."""
+    folder_run = kind == "a-changed-folder"
+    run = changed_folder(sort_run, monkeypatch) if folder_run else document(j2ft, tmp_path, monkeypatch)
+    stored = run.sites[-1]
+    total = f"{len(stored):,}"
+    _, tail = audit(run, monkeypatch, FOLDER_LABEL if folder_run else DOC_LABEL)
+    # 1. the prompt note, before the first 150,000 characters
+    assert tail.endswith(stored[:LIMIT]) and len(tail) > LIMIT
+    note = tail[:-LIMIT]
+    assert note.startswith(NOTE) and total in note and "150,000" in note and all(r in note for r in RULES)
+    # 2. the row
+    (row,) = cut_rows(run)
+    assert set(row) == ROW_KEYS and row["mode"] == "fallback" and row["function"] == "audit" and row["version"] == 1
+    assert (row["kept"], row["chars"], row["files"], row["cut"], row["not_received"]) == (LIMIT, len(stored), 0, [], [])
+    assert R.check_record("input_cuts.json", [row])[0].family == "run_file.list"
+    # 3. the event
+    (event,) = cut_events(run)
+    assert "v1" in event and total in event and "150,000" in event
+    # 4. the chat warning
+    (said,) = warnings(run)
+    assert said.startswith("Warning:") and "v1" in said and total in said and "150,000" in said
+    assert [m["who"] for m in run.chat if m.get("warning")] == ["system"]
