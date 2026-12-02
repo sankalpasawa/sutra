@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P57" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P58" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -5320,6 +5320,124 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
 
     def _real_run_pending(self):
 '''),
+    # P58 (D475): a cut of Audit's input is never silent. _out_text joins the new _out_files (one walk of the folder);
+    # _audit_doc ends its prompt with _audit_text(doc, crit), which packs whole files (pack_files) when the text is over SITE_LIMIT
+    Edit("P58", "j2.py", r'''        out = []
+        for root, dirs, files in os.walk(d):
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for name in sorted(files):
+                p = os.path.join(root, name)
+                try:
+                    with open(p, encoding="utf-8") as f:
+                        out.append(f"--- {os.path.relpath(p, d)} ---\n{f.read()}")
+                except (OSError, UnicodeDecodeError):
+                    out.append(f"--- {os.path.relpath(p, d)} --- (not text)")
+        return "\n".join(out)
+
+    def _publish_out(self, text):
+''',
+         r'''        return "\n".join(b for _, b, _ in self._out_files())      # P58 (D475)
+
+    def _out_files(self):
+        """P58 (D475): [(path, block, is_text)] for every file of the output folder, in the order and by the rules
+        _out_text had: folders that start with a dot are skipped, folders and files are walked in sorted order. A block
+        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8."""
+        d, out = self._out_dir(), []
+        for root, dirs, files in os.walk(d):
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            for name in sorted(files):
+                p = os.path.join(root, name)
+                try:
+                    with open(p, encoding="utf-8") as f:
+                        out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{f.read()}", True))
+                except (OSError, UnicodeDecodeError):
+                    out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} --- (not text)", False))
+        return out
+
+    @staticmethod
+    def pack_files(files, limit, first=()):
+        """P58 (D475): what Audit is sent of a folder that is over the limit -> (text, cut, missing). files is
+        _out_files' list. The files named in first go first, then the others, each group in the order given. A block
+        that still fits (with the newline that joins it) is sent whole; one that does not is left out and the next is
+        tried. The room then left goes to the first text file left out, when it holds that file's path line and one
+        character more: cut is [{file, kept, chars}] for it, else []. missing is [{file, chars}] for every other file
+        left out. A name has forward slashes; chars is the block's length. The text is never longer than limit."""
+        named = [(p.replace(os.sep, "/"), b, t) for p, b, t in files]
+        sent, size, left = [], 0, []
+        for x in [x for x in named if x[0] in first] + [x for x in named if x[0] not in first]:
+            need = len(x[1]) + bool(sent)
+            if size + need <= limit:
+                sent.append(x[1])
+                size += need
+            else:
+                left.append(x)
+        c, room, cut = next((x for x in left if x[2]), None), limit - size - bool(sent), []
+        if c and room > len(c[0]) + 9:      # "--- <path> ---" and its newline are len(path) + 9 characters
+            left.remove(c)
+            sent.append(c[1][:room])
+            cut = [{"file": c[0], "kept": len(sent[-1]), "chars": len(c[1])}]
+        return "\n".join(sent), cut, [{"file": n, "chars": len(b)} for n, b, _ in left]
+
+    def _audit_text(self, doc, crit):
+        """P58 (D475): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
+        happens. A longer one is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
+        packed (pack_files), first the files that the items' file-exists and test-passed checks name (the target as
+        target_ok accepts it; nothing else of a check, an item or the brief is read). A document, or a folder that
+        changed since this version was published, gets its first SITE_LIMIT characters. Either way code says so: a note
+        before the text, one row of input_cuts.json (mode "packed" or "fallback"; the rows already in the file stay),
+        one input_cut event and one chat warning. No verdict is changed here."""
+        if len(doc) <= SITE_LIMIT:
+            return doc
+        n, files = len(self.sites), self._out_files() if self.folder else []
+        packed = bool(files) and "\n".join(b for _, b, _ in files) == doc
+        if packed:
+            first = set()
+            for c in crit:
+                k = ((self.goal or {}).get("item_checks") or {}).get(c)
+                if isinstance(k, dict) and k.get("type") in ("file-exists", "test-passed") and target_ok(k):
+                    t = k["target"][0] if isinstance(k["target"], list) else k["target"]
+                    first.add(os.path.normpath(t).replace(os.sep, "/"))
+            text, cut, missing = self.pack_files(files, SITE_LIMIT, first)
+        else:
+            text, cut, missing = doc[:SITE_LIMIT], [], []
+        if "input_cuts" not in self.__dict__:      # _capped keeps its rows only in memory: the file's rows first
+            self.input_cuts = _read(self.dir, "input_cuts.json", []) or []
+        self.input_cuts.append({"call": self.calls + 1, "function": "audit", "version": n,
+                                "mode": "packed" if packed else "fallback",
+                                "input": self._out_rel() if self.folder else self._main_file() or self._out_rel(),
+                                "kept": len(text), "chars": len(doc),
+                                "files": len(files) - len(cut) - len(missing) if packed else 0,
+                                "cut": cut, "not_received": missing})
+        self.save("input_cuts.json", self.input_cuts)
+        self._event("code", "input_cut", f"audit of v{n}: {len(text):,} of {len(doc):,} characters sent (limit "
+                                         f"{SITE_LIMIT:,}); {len(cut)} file(s) cut, {len(missing)} not received")
+
+        def listed(names, most, sep):
+            return sep.join(names[:most] + ([f"and {len(names) - most} more"] if len(names) > most else []))
+        size = f"v{n} is {len(doc):,} characters"
+        rule = ("Judge only what you received. For an item you cannot judge without {}, file BLOCKED_BY_EVIDENCE. File "
+                "no NEEDS_REVISION about text you did not receive. Say in read what you did not receive.\n\n")
+        if not packed:
+            self.post("system", f"Warning: {self.out['label']} {size}. Audit gets only the first {SITE_LIMIT:,} and is "
+                                "told so; items that need the rest stay not judged.", warning=True)
+            return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get only the first {SITE_LIMIT:,}.\n"
+                    + rule.format("the rest") + text)
+        self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {SITE_LIMIT:,}. {len(cut)} file(s) "
+                            f"cut, {len(missing)} not received: {listed([x['file'] for x in cut + missing], 10, ', ')}. "
+                            "Audit is told so; items that need them stay not judged.", warning=True)
+        gone = [f"{m['file']} ({m['chars']:,} characters)" for m in missing]
+        return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get at most {SITE_LIMIT:,}. "
+                f"{len(files) - len(cut) - len(missing)} file(s) are below whole.\n"
+                + "".join(f"Cut, only its first part is below: {c['file']} ({c['kept']:,} of {c['chars']:,} characters)\n"
+                          for c in cut)
+                + (f"Not received: {listed(gone, 200 - len(cut), '; ')}\n" if gone else "")
+                + rule.format("a file listed here") + text)
+
+    def _publish_out(self, text):
+'''),
+    Edit("P58", "j2.py", '''                      + doc[:SITE_LIMIT], mock, max_tokens=1600)
+''', '''                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D475)
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS
@@ -5370,6 +5488,7 @@ PATCH_NOTES = {
     "P55": "(D471) a real run that did not pass, was not judged or has not run in a stage that is not the last is named in the run's outcome: `_next_stage` keeps `_real_run_open()` with the archived stage's `blocked` lines, before `_begin_stage` empties the workflows; `_chain_blocked` names a line once and the net for every \"Done:\" ending reads `_stage_blocked` too and ends in one full stop (one line each inside P30's and P46's text); the chat line at a stage's end says \"is workable: every check passes\" only when `_real_run_open()` is empty, else \"has open items: \" with its lines",
     "P56": "(D472) documents come from the judged plan: a type of a templated form is not offered to the planner, the start page (a host's own output stays) or a new type; the deliverables planner names one product plus documents [{file, why}] and sends; `_plan_stages` builds no document chain (the product is the run output, a second product is named and left out, a document-only brief without builder tools stops, a send follows the product), the charter's realization plan writes each named document once (`writes`, `document_faults`), Identity records an item per named document, a send reads the newest named document; the notes folder form and the stock `documents` type; every passed workflow output is a line of workflow_artifacts.jsonl and, with J2_LIBRARY_DIR, a version in the shared library (Sutra's artifact_store); artifacts.json rows name their workflow, stage, zone and writes; prompts no longer name PRD, HLD or LLD (adaptation.md, stages.json, judge T1 and D1)",
     "P57": "(D474; no model prompt changes) a `requirements.txt` that names no package (blank lines and comments only, or an empty file) starts no install: `_env_install` calls the new `_env_skip`, which writes one `env_install` row to receipts.jsonl (`type`, `workflow`, `requirements_sha256`, `packages` `[]`, `ok` true, `exit` null, `evidence`, `t`, `by`) and one `env_install` event, once per content of the file in a run (`env_why`), and posts nothing in the chat. Its `_env_install` lines amend P42's text in place (vendor_j2.py lets no edit split an earlier one); the guard itself, `plan()` giving None for such a file, is in Sutra's own `engine/runenv.py`",
+    "P58": "(D475, prompt-changing per D249, only when Audit's input is over the limit, which no golden scenario reaches) a cut of Audit's input is never silent. `_audit_doc` ends its prompt with `_audit_text(doc, crit)` in place of `doc[:SITE_LIMIT]`: a text within `SITE_LIMIT` is sent exactly as before, with nothing else done. Over it, a folder whose files still rebuild the stored text is packed by `pack_files`: whole files, first the ones the audited items' `file-exists` and `test-passed` checks name (the `target` as `target_ok` accepts it, nothing else is read), then the rest in path order, then the first part of the first text file left out; a document, or a folder that changed since the version was published, gets its first `SITE_LIMIT` characters. Either way code puts a note before the text (\"NOT ALL OF IT IS BELOW (said by code)\": the total, the limit, the file cut and each file not received with its size, at most 200 names, and the rule to judge only what was received, to file BLOCKED_BY_EVIDENCE for an item that needs a missing file, no NEEDS_REVISION about text not received, and to say it in `read`), appends one row to `input_cuts.json` (`call`, `function` \"audit\", `version`, `mode` \"packed\" or \"fallback\", `input`, `kept`, `chars`, `files`, `cut` `[{file, kept, chars}]`, `not_received` `[{file, chars}]`; the rows already in the file are read back first and kept), writes one `input_cut` event and posts one system warning in the chat (at most 10 names). `_out_text` now joins the new `_out_files` (the same walk, moved, so the stored text and the file list come from one place). The reply format, `SITE_LIMIT`, `_capped`, `_audit_site`, the builder prompts and every verdict are unchanged; no model call is added",
 }
 
 
