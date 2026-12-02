@@ -10,6 +10,7 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
   bug 3           the left rail fits a window 700px and 600px tall, on the library page and on a team page: every entry is on screen, the page does not
                   scroll, the rail does not scroll, and a label still opens to its right
   bug 4           with run templates off for the team the two Use buttons are disabled and the note names the switch in Settings; no developer wording
+  bug 5           the two tab lists answer the arrow keys, Home and End; the open tab is the one Tab reaches; each tab names its panel
   bug 6           an Artifacts shelf with no finished work says so and links to the team's page; a search that matches nothing says that instead
   bug 10          the library page asks for no run's timing when it loads; a team's page still does
   bug 12          a column header of the Used by table is on one line, never cut inside a word, and the table stays inside the pane
@@ -467,3 +468,69 @@ def test_a_column_header_of_the_used_by_table_is_never_cut_inside_a_word(library
     assert all(lines <= 2 and wrap == "normal" for lines, wrap in heads.values()), heads          # "Made-up documents" may take two lines: it breaks at its space
     assert got["cellWrap"] == "anywhere", "the cells keep J2's rule: a long run id still wraps instead of widening the page"
     assert got["inside"] is True and got["paneOverflow"] <= 1, got
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 5: the tabs answer the arrow keys and name their panels
+# ---------------------------------------------------------------------------------------------------------------------
+SHELF_TABS = """Array.from(document.querySelectorAll('.libviews [role="tab"]'), t => ({view: t.dataset.catview, on: t.getAttribute('aria-selected'), tabindex: t.getAttribute('tabindex'),
+    controls: t.getAttribute('aria-controls'), focus: t === document.activeElement}))"""
+
+
+def key(page: LibraryPage, name: str) -> None:
+    """A key press. The browser helper knows the arrows; Home and End are sent as Chrome's own key events."""
+    codes = {"Home": 36, "End": 35}
+    if name not in codes:
+        page.b.press(name)
+        return
+    for kind in ("keyDown", "keyUp"):
+        page.b._send("Input.dispatchKeyEvent", {"type": kind, "key": name, "code": name, "windowsVirtualKeyCode": codes[name], "nativeVirtualKeyCode": codes[name]})
+
+
+def ready(page: LibraryPage) -> None:
+    page.b.wait_for("window.LibraryExt !== undefined && LibraryExt.state().started === true")
+    page.b.wait_for("document.querySelector('.libviews [role=\"tab\"]').hasAttribute('tabindex')")
+
+
+@browser_only
+def test_the_shelf_tabs_answer_the_arrow_keys_and_name_their_panel(library):
+    page = library.open("templates", 1280, 700)
+    ready(page)
+    tabs = page.js(SHELF_TABS)
+    assert [(t["view"], t["on"], t["tabindex"], t["controls"]) for t in tabs] == [("artifacts", "false", "-1", "catbody"), ("templates", "true", "0", "catbody"), ("outputs", "false", "-1", "catbody")]
+    assert page.js("[document.getElementById('catbody').getAttribute('role'), document.getElementById('catbody').getAttribute('aria-label')]") == ["tabpanel", "Artifact templates"]
+    page.js("document.querySelector('.libviews [data-catview=\"templates\"]').focus()")
+    for name, view, label in (("ArrowRight", "outputs", "Workflow outputs"), ("ArrowRight", "artifacts", "Artifacts"), ("ArrowLeft", "outputs", "Workflow outputs"),
+                             ("Home", "artifacts", "Artifacts"), ("End", "outputs", "Workflow outputs"), ("ArrowLeft", "templates", "Artifact templates")):
+        if view == "artifacts":
+            page.b.expect_failed("/api/artifact", 404)          # the made-up run of the first artifact has no file to preview
+        key(page, name)
+        page.b.wait_for(f"CAT.view === {json.dumps(view)} && document.activeElement === document.querySelector('.libviews [data-catview=\"{view}\"]')")
+        now = {t["view"]: t for t in page.js(SHELF_TABS)}
+        assert [v for v, t in now.items() if t["on"] == "true"] == [view] and [v for v, t in now.items() if t["tabindex"] == "0"] == [view], (name, now)
+        assert page.js("document.getElementById('catbody').getAttribute('aria-label')") == label
+        assert page.js(f"document.querySelector('#catbody .agwrap').dataset.shelf") == view
+    page.b.press("ArrowDown")          # not one of the four keys: nothing moves
+    assert page.js("CAT.view") == "templates"
+
+
+@browser_only
+def test_an_items_three_views_answer_the_arrow_keys_and_the_focus_stays_on_the_tab(library):
+    page = library.open("artifacts", 1280, 700)
+    ready(page)
+    pick(page, "Made-up folder of files")
+    page.b.wait_for("document.querySelectorAll('#catbody .atabs [role=\"tab\"]').length === 3 && document.querySelector('#catbody .atabs [role=\"tab\"]').hasAttribute('aria-controls')")
+    state = """(() => { const tabs = Array.from(document.querySelectorAll('#catbody .atabs [role="tab"]')), panel = document.querySelector('#catbody .atabs').nextElementSibling;
+        return {tabs: tabs.map(t => [t.dataset.shelftab, t.getAttribute('aria-selected'), t.getAttribute('tabindex'), t.getAttribute('aria-controls')]),
+                focus: (document.activeElement.dataset || {}).shelftab || null, panel: [panel.id, panel.getAttribute('role'), panel.getAttribute('aria-label')]}; })()"""
+    first = page.js(state)
+    assert first["tabs"] == [["sum", "true", "0", first["panel"][0]], ["agent", "false", "-1", first["panel"][0]], ["human", "false", "-1", first["panel"][0]]]
+    assert first["panel"][1:] == ["tabpanel", "Summary"] and first["panel"][0]
+    page.js("document.querySelector('#catbody .atabs [data-shelftab=\"sum\"]').focus()")
+    for name, tab, label in (("ArrowRight", "agent", "Agent-readable"), ("ArrowRight", "human", "Human-readable"), ("ArrowRight", "sum", "Summary"), ("End", "human", "Human-readable"), ("Home", "sum", "Summary")):
+        key(page, name)
+        page.b.wait_for(f"CAT.tab === {json.dumps(tab)} && (document.activeElement.dataset || {{}}).shelftab === {json.dumps(tab)}")
+        now = page.js(state)
+        assert [t[0] for t in now["tabs"] if t[1] == "true"] == [tab] and [t[0] for t in now["tabs"] if t[2] == "0"] == [tab], (name, now)
+        assert now["panel"][1:] == ["tabpanel", label], (name, now)
+    assert page.js("document.querySelectorAll('#catbody [data-shelfsum]').length") == 1, "Home is back on the Summary"

@@ -58,3 +58,19 @@ test("with run templates off the page names the switch in Settings, never a deve
   assert.ok(PAGE.includes("(t.enabled !== false && want.length ? `<a class=\"ghost\" data-rtuse=\"sel\" href="), "Use selected workflows too");
   assert.ok(PAGE.includes('if (use.getAttribute("aria-disabled") !== "true") rtUse(use.getAttribute("href"))'), "and a disabled one does nothing when it is pressed");
 });
+
+// ---- bug 5: the arrow keys of the library page's tabs (library_ext.js) -------------------------------------------------
+const LibraryExt = require(path.join(ROOT, "static/js/library_ext.js"));
+test("Left and Right go round the ends, Home and End to the first and the last, and no other key moves", () => {
+  assert.deepEqual(["ArrowRight", "ArrowLeft", "Home", "End"].map(k => LibraryExt.step(k, 0, 3)), [1, 2, 0, 2]);
+  assert.deepEqual(["ArrowRight", "ArrowLeft", "Home", "End"].map(k => LibraryExt.step(k, 2, 3)), [0, 1, 0, 2]);
+  assert.equal(LibraryExt.step("ArrowRight", 0, 1), 0);
+  for (const k of ["Tab", "Enter", " ", "ArrowDown", "ArrowUp", "a", "Escape", ""]) assert.equal(LibraryExt.step(k, 1, 3), -1, k);
+  assert.equal(LibraryExt.step("ArrowRight", 0, 0), -1);
+});
+test("the script does nothing without a page (node), and the page's tabs are the two lists it looks for", () => {
+  assert.equal(LibraryExt.init(), false);
+  assert.equal(LibraryExt.onKey({target: null, key: "ArrowRight"}), false);
+  assert.ok(PAGE.includes('<div class="libviews" role="tablist" aria-label="Shelf">'), "the three shelves");
+  assert.ok(PAGE.includes('<div class="atabs" role="tablist">'), "an item's three views");
+});
