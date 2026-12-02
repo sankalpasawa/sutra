@@ -2298,5 +2298,10 @@
   "id": "D478",
   "label": "charter facts reach the planner (P60)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D479",
+  "label": "plan assumptions reach Audit (P61)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
