@@ -1,7 +1,7 @@
 # Plan: Audit is told what it did not receive
 Branch: fix/audit-input-cut (already cut from origin/main at 70908c5a; do not switch)
 
-Inputs: spec.md (Refined), architecture.md. Commands run from `sutra-pro/`. Line numbers are of 70908c5a. The decision and the patch are `D???` and `P???` in this folder and in every commit message; in the files of the change they are the working numbers D475 and P58 (architecture.md D-7, spec Q-8). The lead confirmed both free on every origin branch on 2026-12-02 (highest: D474, P57).
+Inputs: spec.md (Refined), architecture.md. Commands run from `sutra-pro/`. Line numbers are of 70908c5a. The decision and the patch are `D???` and `P???` in this folder and in every commit message; in the files of the change they are the working numbers D476 and P58 (architecture.md D-7, spec Q-8). The lead confirmed both free on every origin branch on 2026-12-02 (highest: D474, P57).
 
 The owner approved this plan on 2026-12-02 with five changes, all written in below: the numbers above; a `mode` key on every row of Audit's cut (spec FR-8); AC-18 and its test; T1's red output saved to `~/Downloads/sutra-run-blockers-logs/b1_red.log` and named in `implementation.md`; `_capped`'s overwrite is not fixed, it is the ticket `ticket-capped-overwrite.md`.
 
@@ -62,7 +62,7 @@ Expected colours (not run in the design stage; T1 sees them):
 | T2 | the decision is recorded | the record the code cites | about 12 lines, 20 min |
 | T3 | the patch: `j2.py` through `vendor_j2.py`, the record, the vendor test | high: the fix | about 75 code lines written twice, the derived record, 2 h |
 | T4 | the tests are committed | proof | 15 min |
-| T5 | renumber, only if D475 or P58 was taken | n/a | 20 min |
+| T5 | renumber, only if D476 or P58 was taken | n/a | 20 min |
 | T6 | the whole gate against main's baseline (the lead) | n/a | about 25 min of gate |
 
 - [x] T1: Prepare, and see the new tests fail (no commit)
@@ -81,7 +81,7 @@ Expected colours (not run in the design stage; T1 sees them):
        ```
        Expected: the first ends `exit 1` with `differs:` lines (it fails on main already; `j2.py` and `VENDORED.md` are named). The second writes the tree into the empty folder. Never `--dest` the checkout.
     4. Check the two anchors of T3 in J2's own file: `grep -c 'doc\[:SITE_LIMIT\], mock, max_tokens=1600)' "$J2SRC/j2.py"` gives 1, and `grep -n '    def _publish_out(self, text):' "$J2SRC/j2.py"` gives one line. `grep -n '_publish_out(self\|def _out_files\|def pack_files\|def _audit_text' scripts/vendor_j2.py` gives nothing. If not, stop and report.
-    5. Write the test file. Its docstring starts `D475 (P58):` and says: made-up data only, no network, no model. Imports: `from test_engine_patches import FT, j2ft, sort_run, mock_mode  # noqa: F401`, plus `json`, `Path`, `pytest`. Helpers in the file:
+    5. Write the test file. Its docstring starts `D476 (P58):` and says: made-up data only, no network, no model. Imports: `from test_engine_patches import FT, j2ft, sort_run, mock_mode  # noqa: F401`, plus `json`, `Path`, `pytest`. Helpers in the file:
        - `folder(run, files)`: writes `{name: text}` into `run._out_dir()`, sets `run.sites = [run._out_text()]`, replaces `run._conditions` with a function that returns `[]` (monkeypatch), returns the stored text.
        - `big()`: `{"a.md": "a" * 100_000, "b.py": "b" * 80_000, "c.py": "c" * 80_000, "d.py": "d" * 300}`; `small()`: two files of 300 characters.
        - `seen(run, monkeypatch)`: wraps `run.call` as `calls_of` does (tests/engine/test_engine_patches.py:3294-3297) but keeps `(fn, reply_format, task)`; the tests read the last `audit` entry.
@@ -102,8 +102,8 @@ Expected colours (not run in the design stage; T1 sees them):
 
 - [x] T2: The decision is recorded
   - Files and edit points:
-    - `docs/DECISIONS.md`: append after D474 (ends at :3406) `## D475 — Audit is told what it did not receive: whole files, the item checks' files first, a note, a warning and a row for every cut (P58; D249 applies)` with the six bullets D474 has: Sources (the three beta runs of spec.md "Problem", by run id only; spec.md; the owner's answers of 2026-12-02), Decided (architecture.md "Approach" and D-3 in three or four sentences; the row's keys), Why, Rejected (architecture.md "Alternatives considered", and the dropped finding field), Known limits (an item whose file was not received stays not judged; a changed folder gets the plain cut; `_audit_site` and the builder prompts are as before; `_capped` still writes over rows of a reopened run when no Audit cut came first (not fixed here by the owner's decision: `docs/ai/audit-input-cut/ticket-capped-overwrite.md`; `_capped` is not touched); `prototypes/j2` has the same cut), Diagram (label "audit input cut is said (P58)", pill on band:DEPARTMENT RUNTIME).
-    - `docs/diagram/decisions.json`: after the D474 entry (ends at :2281), `{"id": "D475", "label": "audit input cut is said (P58)", "anchor": "band:DEPARTMENT RUNTIME"}` in the file's own layout.
+    - `docs/DECISIONS.md`: append after D474 (ends at :3406) `## D476 — Audit is told what it did not receive: whole files, the item checks' files first, a note, a warning and a row for every cut (P58; D249 applies)` with the six bullets D474 has: Sources (the three beta runs of spec.md "Problem", by run id only; spec.md; the owner's answers of 2026-12-02), Decided (architecture.md "Approach" and D-3 in three or four sentences; the row's keys), Why, Rejected (architecture.md "Alternatives considered", and the dropped finding field), Known limits (an item whose file was not received stays not judged; a changed folder gets the plain cut; `_audit_site` and the builder prompts are as before; `_capped` still writes over rows of a reopened run when no Audit cut came first (not fixed here by the owner's decision: `docs/ai/audit-input-cut/ticket-capped-overwrite.md`; `_capped` is not touched); `prototypes/j2` has the same cut), Diagram (label "audit input cut is said (P58)", pill on band:DEPARTMENT RUNTIME).
+    - `docs/diagram/decisions.json`: after the D474 entry (ends at :2281), `{"id": "D476", "label": "audit input cut is said (P58)", "anchor": "band:DEPARTMENT RUNTIME"}` in the file's own layout.
   - Tests: `scripts/py -m pytest tests/test_diagram_decisions.py tests/test_ownership.py tests/test_docs.py`
   - Done when: the command passes
   - Commit: `git add docs/DECISIONS.md docs/diagram/decisions.json`
@@ -115,10 +115,10 @@ Expected colours (not run in the design stage; T1 sees them):
   - Files and edit points, in this order:
     1. `scripts/vendor_j2.py`:
        - :74, the comment on `Edit.patch`: "P1" .. "P58".
-       - at the end of `J2_EDITS`, after the P57 edit (ends at :5322, before the `)` at :5323), a comment line `# P58 (D475): ...` and two edits:
-         - `Edit("P58", "j2.py", old, new)` where `old` is J2's text from the line `        out = []` of `_out_text` through `        return "\n".join(out)`, the blank line, and `    def _publish_out(self, text):` with its newline (j2.py:12175-12187 here; the whole walk is in `old` because the `return` line alone occurs three times). `new` is: `        return "\n".join(b for _, b, _ in self._out_files())      # P58 (D475)`, a blank line, the three methods `_out_files`, `pack_files` (with `@staticmethod`) and `_audit_text` exactly as architecture.md "Interfaces" rules them, each docstring starting `P58 (D475):`, a blank line, then the `_publish_out` line. `_out_text`'s first four lines (the docstring and the main-file branch) are not in the edit.
-         - `Edit("P58", "j2.py", old, new)` where `old` is `                      + doc[:SITE_LIMIT], mock, max_tokens=1600)` with its newline and `new` is `                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D475)` with its newline.
-       - `PATCH_NOTES["P58"]`, after the P57 entry (:5372): `(D475, prompt-changing per D249, only when Audit's input is over the limit, which no golden scenario reaches)`, then in two or three sentences: what `_audit_doc` sends when the text is over `SITE_LIMIT`, the order, the note, the `input_cuts.json` row's keys (with `mode`: `packed` or `fallback`), the event and the warning, that `_out_text` now joins `_out_files`, and that the reply format, `SITE_LIMIT`, `_audit_site` and the builder prompts are unchanged.
+       - at the end of `J2_EDITS`, after the P57 edit (ends at :5322, before the `)` at :5323), a comment line `# P58 (D476): ...` and two edits:
+         - `Edit("P58", "j2.py", old, new)` where `old` is J2's text from the line `        out = []` of `_out_text` through `        return "\n".join(out)`, the blank line, and `    def _publish_out(self, text):` with its newline (j2.py:12175-12187 here; the whole walk is in `old` because the `return` line alone occurs three times). `new` is: `        return "\n".join(b for _, b, _ in self._out_files())      # P58 (D476)`, a blank line, the three methods `_out_files`, `pack_files` (with `@staticmethod`) and `_audit_text` exactly as architecture.md "Interfaces" rules them, each docstring starting `P58 (D476):`, a blank line, then the `_publish_out` line. `_out_text`'s first four lines (the docstring and the main-file branch) are not in the edit.
+         - `Edit("P58", "j2.py", old, new)` where `old` is `                      + doc[:SITE_LIMIT], mock, max_tokens=1600)` with its newline and `new` is `                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D476)` with its newline.
+       - `PATCH_NOTES["P58"]`, after the P57 entry (:5372): `(D476, prompt-changing per D249, only when Audit's input is over the limit, which no golden scenario reaches)`, then in two or three sentences: what `_audit_doc` sends when the text is over `SITE_LIMIT`, the order, the note, the `input_cuts.json` row's keys (with `mode`: `packed` or `fallback`), the event and the warning, that `_out_text` now joins `_out_files`, and that the reply format, `SITE_LIMIT`, `_audit_site` and the builder prompts are unchanged.
        - The texts of the note, the event and the two warnings are the ones in architecture.md "Interfaces", word for word.
     2. Derive into the empty folder and look at the difference:
        ```
@@ -138,7 +138,7 @@ Expected colours (not run in the design stage; T1 sees them):
        - Replace the lines from `## Patches` to `## Files` with the same lines of `$AFTER/sutra_app/engine/VENDORED.md` (the P58 row and the shifted ranges). The same `diff` with `$AFTER` prints nothing.
        - Replace the `j2.py` file row (:61) with the same row of `$AFTER/sutra_app/engine/VENDORED.md`: it ends `...,P57,P58` and holds the hash the script derived. This is what main does since D474 (`docs/ai/install-no-packages/implementation.md`, deviation 1, accepted by the owner): the column holds the derived hash, not the hash of the file on disk. Do not put `shasum` of the file there. No other file row changes.
     5. `tests/engine/test_engine_vendor.py`:
-       - :169, the test's name: `..._p1_to_p58_...`; its docstring (:191) gains `; P58 says every cut of Audit's input in the prompt, the chat and input_cuts.json, and sends whole files, the item checks' files first (D475)`.
+       - :169, the test's name: `..._p1_to_p58_...`; its docstring (:191) gains `; P58 says every cut of Audit's input in the prompt, the chat and input_cuts.json, and sends whole files, the item checks' files first (D476)`.
        - :195: `range(1, 59)`.
        - :203: add the mark `"P58": ("j2.py", "def _audit_text")`.
   - What `--check` must show now:
@@ -173,16 +173,16 @@ Expected colours (not run in the design stage; T1 sees them):
   - Size: one file, about 230 lines
   - Covers: AC-1 to AC-6, AC-8 to AC-12, AC-14 to AC-18
 
-- [ ] T5: Renumber, only when the lead says D475 or P58 was taken on `origin/main` (the lead fetches; the developer does not)
+- [ ] T5: Renumber, only when the lead says D476 or P58 was taken on `origin/main` (the lead fetches; the developer does not)
   - Files, every place the working numbers stand:
-    - `scripts/vendor_j2.py`: :74, the comment line, the two `Edit("P58", ...)`, the `# P58 (D475)` marks and docstrings inside their `new` texts, `PATCH_NOTES["P58"]`
-    - `sutra_app/engine/j2.py`: the same marks and docstrings (four `P58 (D475)` places)
+    - `scripts/vendor_j2.py`: :74, the comment line, the two `Edit("P58", ...)`, the `# P58 (D476)` marks and docstrings inside their `new` texts, `PATCH_NOTES["P58"]`
+    - `sutra_app/engine/j2.py`: the same marks and docstrings (four `P58 (D476)` places)
     - `sutra_app/engine/VENDORED.md`: derived again as in T3 steps 2 and 4
     - `tests/engine/test_engine_vendor.py`: the test's name, docstring, `range`, the mark
     - `tests/engine/test_audit_input_cut.py`: the docstring
     - `docs/DECISIONS.md` (heading, Decided, Diagram), `docs/diagram/decisions.json` (id, label)
   - Tests: T3's commands again, and `scripts/py -m pytest tests/test_diagram_decisions.py`
-  - Done when: `grep -rn "D475\|P58" scripts/vendor_j2.py sutra_app/engine/j2.py sutra_app/engine/VENDORED.md tests/engine docs/DECISIONS.md docs/diagram/decisions.json` shows no line of this change, and the tests are as after T3
+  - Done when: `grep -rn "D476\|P58" scripts/vendor_j2.py sutra_app/engine/j2.py sutra_app/engine/VENDORED.md tests/engine docs/DECISIONS.md docs/diagram/decisions.json` shows no line of this change, and the tests are as after T3
   - Commit: the files above by name; message: `D???: renumbered to the free decision and patch numbers`
   - Covers: spec Q-6, Q-8
 
@@ -208,7 +208,7 @@ Expected colours (not run in the design stage; T1 sees them):
 | A new test is green before the fix | T1 handles it; never ship a test that cannot fail |
 | The moved walk changes `_out_text` for some folder | the whole `test_engine_patches.py`, `test_run_blockers.py` and `test_plan_runs_documents.py` in T3; a failure there that the baseline does not name is a stop |
 | `_audit_doc` cannot run on a made-up `sort_run` (the rubric, the conditions) | T1 shows it on the unchanged code; build the run as `folder_run` does (tests/engine/test_run_blockers.py:855-880) |
-| D475 or P58 is taken before the push | T5 |
+| D476 or P58 is taken before the push | T5 |
 | A parallel pytest gives false failures | one pytest at a time |
 
 Rollback: `git revert` T4, T3 and T2 (and T5), newest first. Rows already written to a run's `input_cuts.json` stay valid.

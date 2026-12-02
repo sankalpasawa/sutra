@@ -12172,10 +12172,10 @@ class J2Run:
         if m and os.path.isfile(os.path.join(d, m)):
             with open(os.path.join(d, m), encoding="utf-8", errors="replace") as f:
                 return f.read()
-        return "\n".join(b for _, b, _ in self._out_files())      # P58 (D475)
+        return "\n".join(b for _, b, _ in self._out_files())      # P58 (D476)
 
     def _out_files(self):
-        """P58 (D475): [(path, block, is_text)] for every file of the output folder, in the order and by the rules
+        """P58 (D476): [(path, block, is_text)] for every file of the output folder, in the order and by the rules
         _out_text had: folders that start with a dot are skipped, folders and files are walked in sorted order. A block
         is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8."""
         d, out = self._out_dir(), []
@@ -12192,7 +12192,7 @@ class J2Run:
 
     @staticmethod
     def pack_files(files, limit, first=()):
-        """P58 (D475): what Audit is sent of a folder that is over the limit -> (text, cut, missing). files is
+        """P58 (D476): what Audit is sent of a folder that is over the limit -> (text, cut, missing). files is
         _out_files' list. The files named in first go first, then the others, each group in the order given. A block
         that still fits (with the newline that joins it) is sent whole; one that does not is left out and the next is
         tried. The room then left goes to the first text file left out, when it holds that file's path line and one
@@ -12215,7 +12215,7 @@ class J2Run:
         return "\n".join(sent), cut, [{"file": n, "chars": len(b)} for n, b, _ in left]
 
     def _audit_text(self, doc, crit):
-        """P58 (D475): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
+        """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
         happens. A longer one is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
         packed (pack_files), first the files that the items' file-exists and test-passed checks name (the target as
         target_ok accepts it; nothing else of a check, an item or the brief is read). A document, or a folder that
@@ -14852,7 +14852,7 @@ class J2Run:
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"
                       f"Say in read what you read. {self.out['label'].upper()} v{len(self.sites)} "
                       + ("(markdown):\n" if self.doc else "(every file in its folder, each after a --- path --- line):\n")
-                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D475)
+                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D476)
         if not str(r.get("read") or "").strip():
             self._event("audit", "invalid_move", "didn't say what it read")
         return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None}

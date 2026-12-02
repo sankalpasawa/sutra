@@ -1,4 +1,4 @@
-"""D475 (P58): a cut of Audit's input is never silent. Over SITE_LIMIT a folder is sent as whole files, the item checks' files
+"""D476 (P58): a cut of Audit's input is never silent. Over SITE_LIMIT a folder is sent as whole files, the item checks' files
 first, then the first part of one file; the prompt, the chat, an event and a row of input_cuts.json say what was cut and what
 was not received. A document, or a folder that changed since it was published, gets the plain cut (mode "fallback") and says so
 the same four ways. `-k audit_input_cut` selects all. Made-up data only, in pytest temp folders; no network, no model."""

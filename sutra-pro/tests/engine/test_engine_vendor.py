@@ -190,7 +190,7 @@ def test_the_patch_table_has_p1_to_p58_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     run that did not pass in the run's outcome (D471); P56 has the judged plan run every brief, a document being a file of the
     product, and keeps every passed workflow output as an artifact (D472); P57 leaves one env_install row for a requirements.txt
     that names no package, which starts no install (D474); P58 says every cut of Audit's input in the prompt, the chat and
-    input_cuts.json, and sends whole files, the item checks' files first (D475)."""
+    input_cuts.json, and sends whole files, the item checks' files first (D476)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
     assert ids == [f"P{n}" for n in range(1, 59) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)]      # P56: D472

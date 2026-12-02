@@ -1,7 +1,7 @@
 # Architecture: Audit is told what it did not receive
 Task: audit-input-cut | Spec: spec.md (Refined) | Base: origin/main 70908c5a | Decision: D??? | Patch: P???
 
-Line numbers are of 70908c5a. Paths are under `sutra-pro/`. `j2.py` is `sutra_app/engine/j2.py`. `D???` and `P???` are written D475 and P58 in the files that code reads (D-7).
+Line numbers are of 70908c5a. Paths are under `sutra-pro/`. `j2.py` is `sutra_app/engine/j2.py`. `D???` and `P???` are written D476 and P58 in the files that code reads (D-7).
 
 ## Context
 
@@ -60,7 +60,7 @@ A document, or a folder whose list does not rebuild the stored string, takes the
 | `sutra_app/engine/VENDORED.md` | the P58 row, the shifted line ranges, P58 in the `j2.py` file row with the script's hash |
 | `tests/engine/test_engine_vendor.py` | the id list and its test name (:169-195), the mark (:200) |
 | `tests/engine/test_audit_input_cut.py` | new: AC-1 to AC-6, AC-8 to AC-12, AC-15 to AC-18 |
-| `docs/DECISIONS.md`, `docs/diagram/decisions.json` | D475 |
+| `docs/DECISIONS.md`, `docs/diagram/decisions.json` | D476 |
 
 Not changed: `_capped`, `_audit_site`, `_page_context`, `_doc_prompt`, `_turn_audit`, `_item_check_gate`, `_conditions`, the mock inside `_audit_doc`, the reply format, `SITE_LIMIT`, `agents/j2/audit.md`, `sutra_app/library/`, the page, every golden file, `prototypes/j2`.
 
@@ -154,7 +154,7 @@ The call in `_audit_doc`, the only changed line of that method:
 
 ```
 before:  + doc[:SITE_LIMIT], mock, max_tokens=1600)
-after:   + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D475)
+after:   + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D476)
 ```
 
 It is an argument of `self.call`, so it runs once per Audit call, before the call counts itself (j2.py:14744; `self.calls += 1` is inside `call`, j2.py:4997), in mock mode too.
@@ -245,7 +245,7 @@ No end-to-end run with a real model: the brief forbids `scripts/live_smoke.py`, 
 | NFR-2 | no edit to either constant | AC-13 |
 | NFR-3 | D-4 | AC-1, AC-3, AC-13 |
 | NFR-4 | P58 in the script, the file, the record and the vendor test | AC-13 |
-| NFR-5 | D475 in both decision files | AC-13 |
+| NFR-5 | D476 in both decision files | AC-13 |
 | NFR-6 | nothing under `sutra_app/library/` changes | AC-8, AC-13 |
 | NFR-7 | no name or home path in any changed file | AC-13 |
 | NFR-8 | made-up runs, the mock model | AC-14 |
@@ -278,7 +278,7 @@ D-6. The new code reads `input_cuts.json` before its first append; `_capped` is 
 - Context: fact 2 of "Context". Audits happen late in a run, often after it was opened again.
 - Consequences: Audit's rows never write over builder rows. A builder cut in a reopened run that comes before any Audit cut still writes over the file; that is `_capped`'s fault, outside this patch, and a follow-up (`ticket-capped-overwrite.md`; the owner's decision of 2026-12-02).
 
-D-7. Working numbers D475 and P58 in the files code reads.
+D-7. Working numbers D476 and P58 in the files code reads.
 - Context: `_pnum` turns a patch id into a number (scripts/vendor_j2.py:5544-5545); the vendor test and the decision test read ids as a letter plus digits (tests/engine/test_engine_vendor.py:194-195, tests/test_diagram_decisions.py:16, :47). `P???` stops the script and fails the tests (spec Q-8).
 - Consequences: the documents of this task and the commit messages say `D???` and `P???`. If either number is taken at push time, one renumber commit replaces it in the places plan.md lists.
 
@@ -296,6 +296,6 @@ D-8. A file's size in every note and row is its block's length.
 | The item-check order pushes out a file Audit needs for another item | medium | it is named as not received; the owner chose the order |
 | An anchor is held by an earlier edit, or the pinned J2 text differs from the vendored lines | low | spec C-20; the script stops with exit 2 and names the edit |
 | The dollar gate stops the call after the row was written | low | one extra row and warning per stopped attempt; nothing is lost |
-| D475 or P58 is taken before the push | medium | the renumber commit (D-7) |
+| D476 or P58 is taken before the push | medium | the renumber commit (D-7) |
 
 Not verified in this stage (no test, gate or vendor script was run): that the two anchors occur once in J2's file at the pin; that `calls` is raised inside `call` after the arguments are built (read at j2.py:4997, not run); that the `agent` form's rubric lets `_audit_doc` build its format in a made-up run; that `_apply_output` still sets a document type on a `j2ft` run after D472; the colours of the new tests on 70908c5a.

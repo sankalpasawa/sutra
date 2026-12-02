@@ -1,7 +1,7 @@
 # Implementation: Audit is told what it did not receive
 Task: audit-input-cut | Branch: fix/audit-input-cut | Decision: D??? | Patch: P??? | Date: 2026-12-02
 
-Paths are under `sutra-pro/`. Base: origin/main 70908c5a. Nothing is pushed. No pull request. No fetch, no rebase, no beta install, no release. `D???` and `P???` are D475 and P58 in the files code reads (the lead confirmed both free on every origin branch).
+Paths are under `sutra-pro/`. Base: origin/main 70908c5a. Nothing is pushed. No pull request. No fetch, no rebase, no beta install, no release. `D???` and `P???` are D476 and P58 in the files code reads (the lead confirmed both free on every origin branch).
 
 ## State
 
@@ -30,7 +30,7 @@ Author and committer of each are the identity the lead named for this task, pass
 
 | # | change | where |
 |---|---|---|
-| 1 | D475 and P58 are confirmed free | plan.md (head) |
+| 1 | D476 and P58 are confirmed free | plan.md (head) |
 | 2 | every row Audit's cut writes has `mode`: `"packed"` or `"fallback"`; rows of `_capped` get none | spec.md FR-7, FR-8, FR-17, AC-4, AC-9, AC-16, change log; architecture.md "Data model", `_audit_text` step 2, D-1, Risks; plan.md T3 |
 | 3 | AC-18: on the fallback path the prompt note, the row (`mode` `"fallback"`), the event and the chat warning are all written, for a changed folder and for a document | spec.md (17 criteria now); architecture.md "Test strategy" and "Traceability"; plan.md's table; the test `test_audit_input_cut_the_fallback_writes_all_four` (2 cases) |
 | 4 | T1's red output is saved to `~/Downloads/sutra-run-blockers-logs/b1_red.log` | plan.md T1; "T1" below |
@@ -82,8 +82,8 @@ Two earlier tries of the same command, before the saved run, showed faults of th
 
 | file | change |
 |---|---|
-| `docs/DECISIONS.md` | `## D475 — Audit is told what it did not receive: ...` after D474: Sources, Decided, Why, Rejected, Known limits, Diagram |
-| `docs/diagram/decisions.json` | the D475 entry, label "audit input cut is said (P58)", `band:DEPARTMENT RUNTIME` |
+| `docs/DECISIONS.md` | `## D476 — Audit is told what it did not receive: ...` after D474: Sources, Decided, Why, Rejected, Known limits, Diagram |
+| `docs/diagram/decisions.json` | the D476 entry, label "audit input cut is said (P58)", `band:DEPARTMENT RUNTIME` |
 
 `scripts/py -m pytest tests/test_diagram_decisions.py tests/test_ownership.py tests/test_docs.py`: `76 passed in 5.72s`.
 
@@ -93,7 +93,7 @@ Two earlier tries of the same command, before the saved run, showed faults of th
 |---|---|
 | `scripts/vendor_j2.py` | the `Edit.patch` comment says "P58"; two `Edit("P58", "j2.py", ...)` at the end of `OTHER_EDITS`, after the P57 edit; `PATCH_NOTES["P58"]` |
 | `sutra_app/engine/j2.py` | the same text: `_out_text` ends `return "\n".join(b for _, b, _ in self._out_files())`; new `_out_files`, `pack_files` (static) and `_audit_text` between `_out_text` and `_publish_out` (12175-12270); the last prompt line of `_audit_doc` (14855) is `+ self._audit_text(doc, crit), mock, max_tokens=1600)` |
-| `sutra_app/engine/VENDORED.md` | the script's own file from the `after` tree: the P58 row (`j2.py:12028-12125`, `j2.py:14692` in the derived file), the shifted ranges of the later patches, `,P58` and the derived hash `93e2a62bd1ff...` in the `j2.py` row (the file's own hash is `ba3dc40181c7...`; the column holds the derived hash, as main does since D474) |
+| `sutra_app/engine/VENDORED.md` | the script's own file from the `after` tree: the P58 row (`j2.py:12028-12125`, `j2.py:14692` in the derived file), the shifted ranges of the later patches, `,P58` and the derived hash `60d7c46f6dad...` in the `j2.py` row's last column (the file's own hash was `ba3dc40181c7...`; an earlier text of this line gave `93e2a62bd1ff...`, which is the column before it, J2's own file; the column holds the derived hash, as main does since D474) |
 | `tests/engine/test_engine_vendor.py` | the id test's name (`..._p1_to_p58_...`) and docstring, `range(1, 59)`, the mark `"P58": ("j2.py", "def _audit_text")` |
 
 What the new code does, in the order of `_audit_text(doc, crit)`:
@@ -158,7 +158,7 @@ One slip to report: the first attempt to correct three lines of the new test fil
 ## Not verified
 
 - The whole gate (T6), the JavaScript and desktop steps: the lead's.
-- Whether D475 and P58 are still free at push time (T5): no fetch was made here.
+- Whether D476 and P58 are still free at push time (T5): no fetch was made here.
 - Whether the `audit` digests inside the `prd` and `design_docs` prompt goldens are unchanged: both tests are red on main for other reasons (the outcome differs), so their colour says nothing. FR-1 is shown by AC-1 instead.
 - The error text of the 13 baseline failures beyond the first 70 characters of each line.
 - A real model's reading of the note; the beta app; a live run. Nothing was installed.
@@ -174,3 +174,23 @@ One slip to report: the first attempt to correct three lines of the new test fil
 - Option B or C, from the `input_cuts.json` rows of real runs (`mode`, `chars`, `not_received`).
 - The prompt note, event and row for `_audit_site`.
 - `prototypes/j2` has the same silent cut; its owner's to fix.
+
+## T5: renumbered D475 to D476 (the owner's word; P58 kept)
+
+Why: another pull request takes D475. The patch number P58 stays. Everything above that says D476 said D475 when it was written; the first four commits' files said D475 until this commit. `D???` and `P???` in these documents and in the commit messages are as they were.
+
+| step | command or check | result |
+|---|---|---|
+| before | `grep -rn D476 .` | no hit: the number was free in the tree |
+| before | `grep -rc D475 .` | 11 files, every hit a line of this change (no D475 existed on 70908c5a) |
+| the two test files | the editor tool, one line each: the docstring of `tests/engine/test_audit_input_cut.py`, the id test's docstring in `tests/engine/test_engine_vendor.py` | done |
+| the other nine files | every `D475` replaced by `D476`: `j2.py` (5 lines), `scripts/vendor_j2.py` (7), `docs/DECISIONS.md` (1), `docs/diagram/decisions.json` (1), and the four documents of this folder | done |
+| `vendor_j2.py --source <pin> --commit <pin> --dest <a new empty folder>` | derived again | `527 files written`, exit 0 |
+| derived `j2.py` (before against the new one) against the repository's `j2.py` (70908c5a against now) | `diff` of the two lists of changed lines | nothing printed; 95 lines each: the patch text in `vendor_j2.py` and in `j2.py` is still the same |
+| `sutra_app/engine/VENDORED.md` | copied from the new derived tree; `cmp` | byte-equal. Two lines differ from the T3 file: P58's row (its note says D476) and the `j2.py` row, whose last column is now `5995c88df12b...` (the file's own hash is `f2582bb38591...`) |
+| `vendor_j2.py --check`, against `check_before.txt` | `diff` | nothing printed: `527 files, 30 problem(s)`, `exit 1` |
+| after | `grep -rn D475 .` | 0 lines |
+| `scripts/py -m pytest tests/engine/test_audit_input_cut.py tests/engine/test_engine_vendor.py tests/test_diagram_decisions.py tests/test_ownership.py` | one process | `3 failed, 67 passed, 1 skipped`; the three are the baseline's vendor failures (`test_the_data_files_are_all_there`, `test_every_recorded_vendored_hash_matches_the_file`, `test_every_vendored_file_is_listed_and_every_listed_file_exists`) |
+| `ls -A ~/.j2` | before and after | empty |
+
+No gate was run for this step by the developer, and `tests/engine/test_engine_patches.py` was not run.
