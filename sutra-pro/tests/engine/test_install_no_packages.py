@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -45,7 +46,16 @@ def test_d472_a_file_that_names_no_package_starts_no_install(j2env, env_run, mon
     run, w = made({}, status="running", attempts=0)
     prompts = p42_builder(run, {"s.py": P42_GOOD, "requirements.txt": text})
     before = log_counts(j2env)
+    started = []      # every process the turn starts, by any program: subprocess.run goes through Popen too
+
+    class Spy(subprocess.Popen):
+        def __init__(self, args, *a, **k):
+            started.append(" ".join(map(str, args)) if isinstance(args, (list, tuple)) else str(args))
+            super().__init__(args, *a, **k)
+
+    monkeypatch.setattr(subprocess, "Popen", Spy)
     run._turn_workflow_agent({"wid": "W-1"})
+    assert not [s for s in started if "-m venv" in s or "-m pip" in s], "no process is a venv or a pip, whatever program started it"
     assert Path(run._out_dir(), "requirements.txt").read_bytes() == text.encode("utf-8")
     assert log_counts(j2env) == before, "no venv, no pip install, no sandbox command"
     assert not os.path.exists(env_dir_of(text)), "no environment folder for the file's hash"

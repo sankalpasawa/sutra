@@ -87,7 +87,9 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
   - Tests red then green: AC-1, AC-2, AC-3, AC-5, AC-9 of the new file. Still green: the J2 comparison test, the P42, P47, P48 and D469 tests, the docstring test, the decision and ownership tests.
     ```
     scripts/py -m pytest tests/engine/test_install_no_packages.py > "$W/after_c1.txt" 2>&1
-    scripts/py -m pytest tests/engine/test_engine_patches.py -k "p42 or p47 or p48 or d469"
+    # Whole file only. Never select these tests with -k (p42, p47, p48, d469): that order sets up `j2ft` after `j2env`,
+    # loses the fake interpreter and starts the real pip against the package index (review.md R1-1, ticket-R1-1.md).
+    scripts/py -m pytest tests/engine/test_engine_patches.py
     scripts/py -m pytest tests/engine/test_engine_vendor.py -k test_d452_the_real_run_texts_promise_no_question_and_no_dry_run
     scripts/py -m pytest tests/engine/test_sandbox_runtime.py tests/test_diagram_decisions.py tests/test_ownership.py tests/test_docs.py
     ```
@@ -137,7 +139,9 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
     scripts/py -m pytest tests/engine/test_install_no_packages.py > "$W/after_c2.txt" 2>&1
     scripts/py -m pytest tests/engine/test_install_no_packages.py -k test_d472_the_skip_leaves_one_receipt_row_and_one_event
     scripts/py -m pytest tests/engine/test_engine_vendor.py
-    scripts/py -m pytest tests/engine/test_engine_patches.py -k "p42 or p47 or p48 or d469"
+    # Whole file only. Never select these tests with -k (p42, p47, p48, d469): that order sets up `j2ft` after `j2env`,
+    # loses the fake interpreter and starts the real pip against the package index (review.md R1-1, ticket-R1-1.md).
+    scripts/py -m pytest tests/engine/test_engine_patches.py
     scripts/py -m pytest tests/engine/test_engine_fn_golden.py tests/library/test_lib_records.py
     ```
   - Done when: `after_c2.txt` is all green, the four other commands pass, and the two `diff` proofs above print nothing

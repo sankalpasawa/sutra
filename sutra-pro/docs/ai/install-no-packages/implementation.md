@@ -23,10 +23,12 @@ Base now: origin/main 50f5e292 (#241, D470, D471, P54, P55). D472 and P56 were c
 | e4b96be3 | D472: a requirements.txt that names no package gets no environment and no install |
 | 5748bf55 | D472: a skipped install leaves one env_install receipt row and event (P56) |
 | 362f3ab3 | D472: tests for a requirements.txt that names no package (P56) |
+| 5375df96 | D472: the spec, design, plan and implementation notes for a requirements.txt that names no package |
+| the commit after 5375df96 | D472: the review's fix-up (R1-2 to R1-5), with review.md and ticket-R1-1.md |
 
-Author and committer of all three are the identity the launching agent named, passed with `git -c` (it is not written here: AGENTS.md "Names and paths"). No trailer. `git log --format='%h %an <%ae> | %cn <%ce> | %s' -3` was run and is in the hand-back.
+Author and committer of all five are the repository's configured identity (it is not written here: AGENTS.md "Names and paths"). No trailer.
 
-Left untracked, because plan.md names no commit for them: `docs/ai/install-no-packages/` (spec.md, architecture.md, plan.md, this file).
+The developer left `docs/ai/install-no-packages/` untracked, because plan.md names no commit for it. The owner then asked for the docs as one commit (5375df96).
 
 ## T0: the new tests, red first
 

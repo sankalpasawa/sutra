@@ -126,7 +126,8 @@ def plan(folder):
     {"hash" (sha256 of the file), "packages", "bad" (lines for the builder to fix), "requirements" (its path), "dir"
     (the environment's folder), "ready" (installed and recorded), "problem" (why it can't be made: no interpreter,
     bad lines; "" when it can), and, once ready, "python", "python_version", "installed" ({name: version}) and
-    "reads" (the folders a sandbox must let it read); before that, "base" (the interpreter it will be made with)}."""
+    "reads" (the folders a sandbox must let it read); before that, "base" (the interpreter it will be made with)}.
+    D472: also None when the file names no package and has no bad line."""
     path = os.path.join(folder, REQUIREMENTS)
     try:
         with open(path, "rb") as f:
