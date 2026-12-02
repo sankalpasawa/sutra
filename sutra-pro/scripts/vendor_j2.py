@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P58" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P59" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -2874,7 +2874,8 @@ def mock_item_check(out):
 
     def _run_item_check(self, text, chk, built, mech):
         """P30 (D433): {"pass": True|False|None (did not run), "evidence"} of one item's check on the latest build, with the
-        runners the work atoms' checks use."""
+        runners the work atoms' checks use. Amended in P59 (D477): a result that did not run names its cause, "not_run":
+        {"cause"[, "exit"]} (the codes of NOT_RUN)."""
         t, folder = chk.get("type"), self._out_dir() if self.folder else None
         try:
             if t == "real-run":      # decided by its real run's receipt (ran, exit 0, expect matched) and Audit's reading of
@@ -2883,16 +2884,22 @@ def mock_item_check(out):
                         "its real run did not pass"}
             if t == "render-check":
                 if not mech.get("available"):
-                    return {"pass": None, "evidence": f"the render check didn't run: {mech.get('note')}"}
+                    return {"pass": None, "evidence": f"the render check didn't run: {mech.get('note')}",
+                            "not_run": {"cause": "no_browser"}}      # P59 (D477)
                 probs = j2_check.problems(mech)
                 return {"pass": not probs, "evidence": "; ".join(probs) or "the render check found no problem"}
             if folder and t == "test-passed":
                 if not self.out.get("test_runner"):
-                    return {"pass": None, "evidence": "this output's form names no test runner"}
+                    return {"pass": None, "evidence": "this output's form names no test runner",
+                            "not_run": {"cause": "no_test_runner"}}      # P59 (D477)
                 tg = chk.get("target")
                 rr = sandbox_rerun(folder, self.out["test_runner"], tg[0] if isinstance(tg, list) else tg, builder_timeout())
-                return {"pass": rr["pass"], "evidence": rr["evidence"]}
-            return run_check(chk, folder or os.path.join(self.dir, "site"), built, self.doc)
+                return {"pass": rr["pass"], "evidence": rr["evidence"],
+                        **({"not_run": self._rerun_cause(rr, folder)} if rr["pass"] is None else {})}      # P59 (D477)
+            res = run_check(chk, folder or os.path.join(self.dir, "site"), built, self.doc)
+            if res.get("pass") is None and t in ("tap-targets", "behavior-steps"):      # P59 (D477): a browser check that did not run
+                return {**res, "not_run": {"cause": "no_browser"}}
+            return res
         except Exception as e:  # noqa: BLE001  P54 (D470): whatever a check's target makes the runner raise, the check did not run
             return {"pass": None, "evidence": f"the check could not run: {e}"}
 
@@ -2900,7 +2907,9 @@ def mock_item_check(out):
         """P30 (D433): an item Audit passed stays passed only when code ran its check and it passed; otherwise the row is
         BLOCKED_BY_EVIDENCE with code's evidence. Nothing for a charter without item_checks. Amended in P54 (D470): a check that
         did not pass is first read as its target was meant (repaired_checks), and then the repaired check decides; one whose
-        target no build could pass (target_ok) cannot block: Audit's pass stands as PASS_WITH_WARNING."""
+        target no build could pass (target_ok) cannot block: Audit's pass stands as PASS_WITH_WARNING. Amended in P59 (D477): a
+        check that did not run (pass None) is told apart from one that failed: its note says "Code could not run", and its
+        cause goes into mech["not_run"] under the row's id (mech is the object the audit keeps as "mechanical")."""
         checks = (self.goal or {}).get("item_checks")
         if checks is None:
             return
@@ -2934,8 +2943,11 @@ def mock_item_check(out):
                 continue
             if res.get("pass") is True:
                 continue
+            ran = res.get("pass") is not None      # P59 (D477): None is a check that did not run, with its cause (check_error without one)
+            if not ran:
+                mech.setdefault("not_run", {})[row["id"]] = res.get("not_run") or {"cause": "check_error"}
             results[i] = {**row, "verdict": "BLOCKED_BY_EVIDENCE", "pass": False,
-                          "note": f"Code ran this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
+                          "note": f"Code {'ran' if ran else 'could not run'} this item's check ({(chk or {}).get('type', 'none')}): {res['evidence']}. "
                                   f"(Audit's own note: {row.get('note') or 'none'})"}
             self._event("validator", "item_check", f"{row['id']} item {row['item']}: {res['evidence']}")
 
@@ -3443,7 +3455,8 @@ def env_missing(env):
 ''', r'''    argv = [str(x).replace("{target}", os.path.relpath(path, os.path.realpath(folder))) for x in runner]
     env = j2_runenv.plan(folder)      # P42 (D447): the folder's environment (its requirements.txt), when it has one
     if env_missing(env):      # never with another python
-        return {"pass": None, "exit": None, "sha256": sha, "evidence": "the test was not rerun: " + env_missing(env)}
+        return {"pass": None, "exit": None, "sha256": sha, "not_run": "env_not_installed",      # P59 (D477): a result that did not run names its cause
+                "evidence": "the test was not rerun: " + env_missing(env)}
     as_run = run_command(argv, env)
 '''),
     Edit("P42", "j2.py", r'''            json.dump(sandbox_settings(copy), f)
@@ -3503,9 +3516,12 @@ def env_missing(env):
             return ""
         res = j2_runenv.install(p, max(builder_timeout(), 600), llm.sandbox_cmd() if sandbox_on() else None,
                                 env=llm.run_env())      # D446: pip and a package's own build code get the clean base only
+        # P59 (D477): pip exits 1 for a pin that does not exist and for a network fault alike, so its output is read here, once,
+        # for two fixed markers (PIP_NO_SUCH_PIN), and the receipt keeps the answer as a field: every later reader uses the field
+        bad_pin = not res["ok"] and any(m in str(res.get("stdout")) + " " + str(res.get("stderr")) for m in PIP_NO_SUCH_PIN)
         with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps({"type": "env_install", "workflow": w["id"], "requirements_sha256": p["hash"],
-                                "packages": p["packages"], **res,
+                                "packages": p["packages"], **res, **({"bad_pin": True} if bad_pin else {}),
                                 "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
         self._event("code", "env_install", f"{w['id']}: {res['evidence']}")
         if res["ok"]:
@@ -5445,6 +5461,190 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
     Edit("P58", "j2.py", '''                      + doc[:SITE_LIMIT], mock, max_tokens=1600)
 ''', '''                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D476)
 '''),
+    # ---- P59 (D477): a check that did not run is not a failed build. Its cause is kept in the audit's mechanical["not_run"] (the
+    # row's or condition's id -> {"cause"[, "exit"]}) and read through not_run(); the lines it needs inside P28, P29, P30, P42, P46
+    # and P55 are amended in place in those patches' own texts above (no edit may split an earlier one)
+    Edit("P59", "j2.py", r'''def workable(audit):
+''', r'''# P59 (D477): a check that did not run is not a failed build. Code writes its cause where the result is made, into the audit's
+# mechanical["not_run"][<the row's or condition's id>] = {"cause": <a code of NOT_RUN>[, "exit": n]}; not_run() is the one reader.
+# NOT_RUN: cause code -> (class, the reason the Requester reads). "build": a file the build wrote stopped the check, so it stays a
+# finding for Adaptation ("check could not run because ..."). "machine": everything else; it is reported ("could not be checked:
+# ..."), never sent to Adaptation, never a repeat failure, never a lesson. A code this table does not hold reads as check_error.
+NOT_RUN = {"env_bad_lines": ("build", "its requirements.txt has lines that cannot be installed"),
+           "env_bad_pin": ("build", "its requirements.txt pins a package or version that does not exist or cannot be installed with the others"),
+           "env_no_python": ("machine", "no Python was found on this computer to install its packages"),
+           "env_install_failed": ("machine", "install failed (exit {exit})"),
+           "env_install_stopped": ("machine", "the install of its packages did not finish"),
+           "env_not_installed": ("machine", "its packages are not installed"),
+           "no_sandbox_command": ("machine", "no sandbox command is set on this computer"),
+           "could_not_start": ("machine", "the test could not be started on this computer"),
+           "no_test_runner": ("machine", "this kind of output has no test runner"),
+           "no_browser": ("machine", "the browser check did not run on this computer"),
+           "check_error": ("machine", "code could not run the check")}
+NOT_RUN_BUILD, NOT_RUN_MACHINE = "check could not run because ", "could not be checked: "      # how a status starts, by class
+# The one place code reads an installer's output (_env_install, once per install): pip exits 1 for a pin that does not exist and
+# for a network fault alike, and these two markers of its output mean the first. Never a word of the brief, a model or a built file.
+PIP_NO_SUCH_PIN = ("No matching distribution", "ResolutionImpossible")
+
+
+def not_run(audit, x):
+    """P59 (D477): for a row or condition x of audit whose check did not run: {"cause", "class" ("build" or "machine"), "status"
+    (what the Requester reads)}; None when the audit has no entry for it, or it passes or is met (an entry then counts for
+    nothing). An audit saved before P59 has no entries. Never raises on an odd mechanical."""
+    entries = ((audit or {}).get("mechanical") or {}).get("not_run")
+    e = entries.get(x.get("id")) if isinstance(entries, dict) else None
+    if not isinstance(e, dict) or x.get("pass") or x.get("met"):
+        return None
+    cause = e.get("cause") if isinstance(e.get("cause"), str) and e["cause"] in NOT_RUN else "check_error"
+    kind, reason = NOT_RUN[cause]
+    return {"cause": cause, "class": kind,
+            "status": (NOT_RUN_BUILD if kind == "build" else NOT_RUN_MACHINE) + reason.replace("{exit}", str(e.get("exit")))}
+
+
+def unchecked(audit, x):
+    """P59 (D477): the machine, not the build, stopped the check of this row or condition."""
+    return (not_run(audit, x) or {}).get("class") == "machine"
+
+
+def workable(audit, machine=True):      # P59 (D477): machine=False leaves out what only the machine stopped (unchecked, and no render check)
+'''),
+    Edit("P59", "j2.py", r'''    out = [f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
+           if not r["pass"] and r["criterion"] not in ok]
+''', r'''    keep = lambda x: machine or not unchecked(audit, x)      # P59 (D477)
+    cond = lambda c: (f"necessary condition {c['id']} not met: {c['text']} "      # a condition whose rerun did not run: its status in the bracket
+                      f"({(not_run(audit, c) or {}).get('status') or c['evidence']})")
+    out = [f"done-when item {num(r)}: {r['criterion']} ({n['status']})" if (n := not_run(audit, r)) else      # P59 (D477): the status, no verdict
+           f"done-when item {num(r)} ({r['id']} {r['verdict']}): {r['criterion']}" for r in audit["results"]
+           if not r["pass"] and r["criterion"] not in ok and keep(r)]
+'''),
+    Edit("P59", "j2.py", r'''                + [f"necessary condition {c['id']} not met: {c['text']} ({c['evidence']})"
+                   for c in audit.get("conditions") or [] if blocks(c)])
+''', r'''                + [cond(c) for c in audit.get("conditions") or [] if blocks(c) and keep(c)])      # P59 (D477)
+'''),
+    Edit("P59", "j2.py", r'''    out += [f"necessary condition {c['id']} not met: {c['text']} ({c['evidence']})"
+            for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok]
+    mech = audit.get("mechanical") or {}
+    if not mech.get("available"):
+        return out + [f"render check didn't run, so JS errors, overflow and forms are unverified: {mech.get('note')}"]
+''', r'''    out += [cond(c) for c in audit.get("conditions") or [] if blocks(c) and c["id"] not in ok and keep(c)]      # P59 (D477)
+    mech = audit.get("mechanical") or {}
+    if not mech.get("available"):      # P59 (D477): the machine's own line, left out with machine=False
+        return out + ([f"render check didn't run, so JS errors, overflow and forms are unverified: {mech.get('note')}"] if machine else [])
+'''),
+    Edit("P59", "j2.py", r'''    unmet = [r["criterion"] for r in res + rub if not r["pass"]]
+    if unmet:
+        txt += " Still failing: " + "; ".join(unmet) + "."
+''', r'''    unmet = [r["criterion"] for r in res + rub if not r["pass"] and not not_run(audit, r)]      # P59 (D477): a check that did not run is no failure
+    if unmet:
+        txt += " Still failing: " + "; ".join(unmet) + "."
+    if skipped := [r["criterion"] for r in res + rub if not r["pass"] and not_run(audit, r)]:      # P59 (D477)
+        txt += " Could not be checked: " + "; ".join(skipped) + "."
+'''),
+    Edit("P59", "j2.py", r'''    return STILL.get(status) or f"still {status}"
+''', r'''    for start, words in ((NOT_RUN_BUILD, "its check still could not run"), (NOT_RUN_MACHINE, "still not checked")):      # P59 (D477)
+        if str(status).startswith(start):
+            return words
+    return STILL.get(status) or f"still {status}"
+'''),
+    Edit("P59", "j2.py", r'''    if f"({REJECTED}: " in g:      # its reason is the validator's own words, which may hold brackets
+        return REJECTED
+''', r'''    if f"({REJECTED}: " in g:      # its reason is the validator's own words, which may hold brackets
+        return REJECTED
+    for start, kind in ((NOT_RUN_BUILD, "check could not run"), (NOT_RUN_MACHINE, "could not be checked")):      # P59 (D477): by its
+        if f"({start}" in g:                                                                                   # code-written start, as REJECTED
+            return kind
+'''),
+    Edit("P59", "j2.py", r'''    if "built but not checked yet" in kinds:
+        out += "\nSome parts were built after the last check, so they're not checked yet."
+''', r'''    if "built but not checked yet" in kinds:
+        out += "\nSome parts were built after the last check, so they're not checked yet."
+    if "could not be checked" in kinds:      # P59 (D477): it starts with "Some parts", which the page skips when it looks for the question
+        out += "\nSome parts could not be checked on this computer, so they are not confirmed."
+'''),
+    Edit("P59", "j2.py", r'''        waiting = bool(st & {"registered", "held", "running", "failed"})     # funded work not built (yet)
+''', r'''        waiting = bool(st & {"registered", "held", "running", "failed"})     # funded work not built (yet)
+        if not waiting and (n := self._not_run(text)):      # P59 (D477): its check did not run: said by its cause, never "built but failing"
+            return n["status"]
+'''),
+    Edit("P59", "j2.py", r'''                             "drop": st != "built, not checked yet" and not (left and must_keep(t, self.goal))})
+''', r'''                             "drop": st != "built, not checked yet" and not st.startswith(NOT_RUN_MACHINE)      # P59 (D477): nothing of
+                             and not (left and must_keep(t, self.goal))})                                       # the build's to leave out
+'''),
+    Edit("P59", "j2.py", r'''                rows.append({"name": short(t) if t in rubric else t, "text": t, "status": "failing",
+                             "drop": False})
+''', r'''                rows.append({"name": short(t) if t in rubric else t, "text": t,
+                             "status": (self._not_run(t) or {}).get("status") or "failing", "drop": False})      # P59 (D477): a condition whose rerun did not run
+'''),
+    Edit("P59", "j2.py", r'''        return {"pass": None, "exit": None, "evidence": "J2_SANDBOX_CMD is not set, so the test was not rerun"}
+''', r'''        return {"pass": None, "exit": None, "not_run": "no_sandbox_command",      # P59 (D477): a result that did not run names its cause
+                "evidence": "J2_SANDBOX_CMD is not set, so the test was not rerun"}
+'''),
+    Edit("P59", "j2.py", r'''        return {"pass": None, "exit": None, "sha256": sha,
+                "evidence": f"the sandbox could not start: {e}" if cmd else f"the test could not start: {e}"}
+''', r'''        return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start",      # P59 (D477)
+                "evidence": f"the sandbox could not start: {e}" if cmd else f"the test could not start: {e}"}
+'''),
+    Edit("P59", "j2.py", r'''    def _folder_condition(self, c):
+''', r'''    def _rerun_cause(self, rr, folder):
+        """P59 (D477): the audit's entry, {"cause"[, "exit"]}, for a test rerun that did not run (rr: sandbox_rerun's result with
+        pass None). Its own code, or check_error without one. "env_not_installed" is refined from fields only: the plan's bad
+        lines (env_bad_lines) or problem (env_no_python), else the latest env_install row of this run's receipts.jsonl for the
+        plan's hash: a failed one with bad_pin (env_bad_pin: _env_install set it), with an exit code (env_install_failed, the
+        code kept for the label) or without one (env_install_stopped). The file, not env_why: memory is gone after a restart."""
+        code = rr.get("not_run") or "check_error"
+        if code != "env_not_installed":
+            return {"cause": code}
+        p, row = j2_runenv.plan(folder) or {}, None
+        if p.get("bad") or p.get("problem"):
+            return {"cause": "env_bad_lines" if p.get("bad") else "env_no_python"}
+        try:
+            with open(os.path.join(self.dir, "receipts.jsonl"), encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        x = json.loads(line) if '"env_install"' in line else None
+                    except ValueError:
+                        continue
+                    if isinstance(x, dict) and x.get("type") == "env_install" and x.get("requirements_sha256") == p.get("hash"):
+                        row = x
+        except OSError:
+            pass
+        if row is None or row.get("ok") is not False:
+            return {"cause": "env_not_installed"}
+        if row.get("bad_pin") is True:
+            return {"cause": "env_bad_pin"}
+        return {"cause": "env_install_failed", "exit": row["exit"]} if isinstance(row.get("exit"), int) else {"cause": "env_install_stopped"}
+
+    def _not_run(self, text):
+        """P59 (D477): not_run() for the latest audit's row with this criterion, else its condition with this text; None
+        without one."""
+        last = self.audits[-1] if self.audits else {}
+        x = next((r for r in last.get("results") or [] if r.get("criterion") == text), None) \
+            or next((c for c in last.get("conditions") or [] if c.get("text") == text), None)
+        return not_run(last, x) if x else None
+
+    def _unchecked(self):
+        """P59 (D477): the lines of workable() on the latest audit that only the machine stopped: its unchecked rows and
+        conditions and, for a page, the render check that did not run. [] without an audit. While it is not empty no real run
+        starts, no outcome reads "Done:", no playbook is saved, and the milestone email says so."""
+        if not self.audits:
+            return []
+        real = workable(self.audits[-1], machine=False)
+        return [x for x in workable(self.audits[-1]) if x not in real]
+
+    def _folder_condition(self, c):
+'''),
+    Edit("P59", "j2.py", r'''            rr = sandbox_rerun(folder, self.out.get("test_runner") or (), t, builder_timeout())
+''', r'''            rr = sandbox_rerun(folder, self.out.get("test_runner") or (), t, builder_timeout())
+            waiting = self.__dict__.setdefault("cond_not_run", {})      # P59 (D477): a rerun that did not run leaves its cause here, by the
+            waiting.pop(c["id"], None)                                  # condition's id, until this Audit turn builds the audit (_turn_audit);
+            if rr["pass"] is None:                                      # nothing is added to the condition, conditions.json or a prompt
+                waiting[c["id"]] = self._rerun_cause(rr, folder)
+'''),
+    Edit("P59", "j2.py", r'''        self._flag_unpaid(results)
+''', r'''        if waiting := self.__dict__.pop("cond_not_run", None):      # P59 (D477): the folder conditions whose rerun did not run
+            mech.setdefault("not_run", {}).update(waiting)
+        self._flag_unpaid(results)
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS
@@ -5470,10 +5670,10 @@ PATCH_NOTES = {
     "P31": "(D434; amended by D448 and D452) a planned real run's item is no longer pending once any real run that checks it has a receipt (a replacement); a real-run folder written `~/x` is the folder it names (beta fix, run 8b10): `home_expanded` writes `~` out in its folder, reads and command arguments, `real_run_problems` judges that form and accepts the folder when the brief names it either way (`home_tilde`), and `_register` stores it written out; amended in D448: a path is named only whole (`named_whole`: no path character before it; after it the end, a space whose next word does not go on with a \"/\", a closing mark or a sentence's end, so `?`, `!` and a backtick end it), shared by the folder and the secret-file check, and read on each text of the source on its own (`_fact_source(pieces=True)`, review R1-1); amended in D452: no question (`REAL_RUN_DECLINE`, the exact `RUN <code>` reply, the snapshot's `paused.code` and the card are gone; P46 runs the real run unasked) and no dry run (`_dry_run_failed` and the `dry_run_failure` brief are gone; a real run that cannot start goes back through P46's `_real_run_back`)",
     "P33": "(D436, prompt-changing per D249: a new Audit prompt after a real run; no golden scenario reaches it) after a real run that ran, exited 0 and matched its `expect` (P35), one Audit call (`_judge_real_run`, a plain `self.call`, so calls.jsonl, budget and dollar accounting count it; its format has no `next`, and code reads no route from it) gets the Requester's brief, the items the run decides (its `real_run.checks`), the command, what the run did to its folder (`WHAT THE RUN DID TO THE FOLDER`: the created/changed/deleted paths code recorded before and after it, D452) and the run's output end; an item passes only when Audit filed PASS with evidence for it (no finding, or empty evidence, does not; no word of the output is read by code); the receipt's `audit` is `{item: {verdict, evidence}}`, the audit row's note gives the receipt evidence and Audit's, a judged failure is `NEEDS_REVISION`, and `real_runs_done` is true only when Audit passed every item the run decides (so P30's `real-run` item check requires it too); a run that did not start or did not exit 0 makes no Audit call and its items fail; without the real run the items stay pending (SUT-18: exit 0 alone passed the item). Called from P46's `_real_run_once`",
     "P35": "(D438; amended by D466: REAL_RUN_EXPECT_RULE asks for an output the command names by exact path, a glob only for names not known beforehand; prompt-changing per D249: the real-run rule asks for expect; it joins `ATOM_RULES` only with builder tools on and a form with a `test_runner`, which no golden scenario has) a planned real run carries `expect` `{\"created\": [glob], \"changed\": [glob], \"deleted\": [glob]}` relative to its folder, set by whoever proposes the real run (Adaptation, next to `command`; `REAL_RUN_EXPECT_RULE` follows `artifacts/real_run.md` in the proposal rules); `_register` refuses a missing or malformed one (`real_run_expect_problems`: exactly the three lists, non-empty relative paths or globs, not all empty) with the P22 key `(\"real_run_expect\",)` (no `key_rules` entry: that list follows the reason chain only) and stores it; `expect_mismatch(expect, diff)` compares a run's created/changed/deleted paths with it (`fnmatchcase`, sorted, a glob that matched nothing or a path no glob matched; no word read); amended in D452: the diff is the real run's own (P46 records the folder before and after it), and a mismatch fails the items the run checks (no Audit call) instead of sending a dry run back to the build; a real run registered before P35 (no `expect`) skips the comparison",
-    "P42": "(D447; amended by D452; no model prompt changes: the info lines are code's own words) a build with a `requirements.txt` gets an environment of its own, made by Sutra's `engine/runenv.py` (a copy of J2's `j2_runenv.py` from the branch `fix-real-run-approval`). `_run_tools` refuses lines that are not `name==version` back to the builder (`runenv.bad_lines`), then, before the checks (reused files too), `_env_install` installs it with no question (D452): `runenv.install`, a virtual environment kept by the hash of `requirements.txt` under `J2_DATA_DIR`/envs, `pip install --isolated --index-url https://pypi.org/simple`; with the sandbox on, the network is open to pypi.org and files.pythonhosted.org for that step alone; pip gets D446's clean environment. One info line names the packages and where they go; an `env_install` receipt is `type`, `workflow`, `requirements_sha256`, `packages`, the install's result (the interpreter, the installed versions, the exit code, the end of the output), `t`, `by`; a failed install goes back to the builder with pip's error, and the same requirements hash is not installed again in the run (`env_why`). `real_run` and `sandbox_rerun` look the environment up from the built folder (`runenv.plan`): its python runs the command (`run_command`), the sandbox may read it, and without an installed one nothing is run (`env_missing`: \"its packages are not installed yet\"), so the test rerun and the real run never use another python. Before the real run `_env_stops_real_run` sends a real run whose packages are not installed, or whose script has a top-level import that does not resolve (`runenv.missing_imports`), back to the build through P46's `_real_run_back`. A real-run receipt gains `stdout` and `stderr` (the last 2,000 characters of each) and, with an environment, `env`. A build without a `requirements.txt` runs as before; amended by D462: the install step's sandbox command is `llm.sandbox_cmd()`; amended in D463 (P48): a folder missing at run time, or one the command cannot start in (an `OSError`, such as no permission), is not run, and the env-swapped command's {target} argument is made absolute before it runs; amended in D474 (P57): a requirements.txt that names no package has no plan, and _env_install calls _env_skip",
+    "P42": "(D447; amended by D452; no model prompt changes: the info lines are code's own words) a build with a `requirements.txt` gets an environment of its own, made by Sutra's `engine/runenv.py` (a copy of J2's `j2_runenv.py` from the branch `fix-real-run-approval`). `_run_tools` refuses lines that are not `name==version` back to the builder (`runenv.bad_lines`), then, before the checks (reused files too), `_env_install` installs it with no question (D452): `runenv.install`, a virtual environment kept by the hash of `requirements.txt` under `J2_DATA_DIR`/envs, `pip install --isolated --index-url https://pypi.org/simple`; with the sandbox on, the network is open to pypi.org and files.pythonhosted.org for that step alone; pip gets D446's clean environment. One info line names the packages and where they go; an `env_install` receipt is `type`, `workflow`, `requirements_sha256`, `packages`, the install's result (the interpreter, the installed versions, the exit code, the end of the output), `t`, `by`; a failed install goes back to the builder with pip's error, and the same requirements hash is not installed again in the run (`env_why`). `real_run` and `sandbox_rerun` look the environment up from the built folder (`runenv.plan`): its python runs the command (`run_command`), the sandbox may read it, and without an installed one nothing is run (`env_missing`: \"its packages are not installed yet\"), so the test rerun and the real run never use another python. Before the real run `_env_stops_real_run` sends a real run whose packages are not installed, or whose script has a top-level import that does not resolve (`runenv.missing_imports`), back to the build through P46's `_real_run_back`. A real-run receipt gains `stdout` and `stderr` (the last 2,000 characters of each) and, with an environment, `env`. A build without a `requirements.txt` runs as before; amended by D462: the install step's sandbox command is `llm.sandbox_cmd()`; amended in D463 (P48): a folder missing at run time, or one the command cannot start in (an `OSError`, such as no permission), is not run, and the env-swapped command's {target} argument is made absolute before it runs; amended in D474 (P57): a requirements.txt that names no package has no plan, and _env_install calls _env_skip; amended in D477 (P59): a test rerun that did not run names its cause (`not_run`), and `_env_install` writes `bad_pin: true` into the receipt of a failed install whose output holds a marker of `PIP_NO_SUCH_PIN`",
     "P41": "(D446, prompt-changing per D249: `REAL_RUN_ENV_RULE` joins `ATOM_RULES` right after P35's rule, and `SCRIPT_ENV_RULE` follows the tools builder's `Run a test with` line, both only with builder tools on and a form with a `test_runner`, which no golden scenario has) a script the engine runs gets a clean environment from an allowlist, never the engine's own: `real_run` passes `env=llm.run_env(...)`, the `llm.RUN_PASS_NAMES` found (PATH, HOME, USER, LOGNAME, SHELL, TZ, TERM, LANG, LC_ALL, LC_CTYPE, TMPDIR and the Windows start-up names) plus what the stored real run states: `settings` (`{NAME: value}`) and `secret_files` (`{NAME: absolute path}`, the script reads the file itself; the app never opens it); with no such keys only the base; the builder's test rerun (`sandbox_rerun`) passes `env=llm.run_env()`, the base only, nothing from the plan; `_register` checks the two fields by structure after P35's checks (`real_run_env_problems`, refused with the key `(\"real_run_env\",)`: each an object of strings; names match `ENV_NAME`, are not a base name, not a `llm.RUN_LOADER_NAMES` guardrail name and not in both; no NUL; values are never scanned; a secret file, `~` written out, is absolute, named in the brief or the Requester's answers as `real_run_problems` names a folder, an existing file once resolved, and not in the repo, the run folder or a `llm.login_homes()` location) and stores them on the real run only when stated (`real_run_env_fields`), so the receipts keep settings values and secret files by name and path, and no chat message shows them (D452: no card, so `real_run_env_lines` is gone); Adaptation is told the rule (`REAL_RUN_ENV_RULE`) and the tools builder that a script gets only the base and any other variable is named in the real run's settings (`SCRIPT_ENV_RULE`); `allowRead` of the sandbox settings also lists every secret path the run gets, so `denyRead: [\"~\"]` does not hide it (amended in D452: no dry run, so no placeholder files); defense in depth, on top of the fixed loader guardrail list (`llm.RUN_LOADER_NAMES`, a fixed safety guardrail, not a secret detector): under the sandbox runtime on macOS and Linux srt itself is started with the base only and the plan's names reach the script inside its `-c` command as `env NAME=value ... <command>`, so a name the guardrail list does not know never acts on srt; without srt, and on Windows (no `env` program), they are passed with `env=` (SUT-22: `J2_SMTP_PASSWORD`, proxy URLs, CLI-login pointers, `SUTRA_*` and `PYTHONPATH` reached every real run and test rerun); amended in D448: a path is named only whole (`named_whole`: no path character before it; after it the end, a space whose next word does not go on with a \"/\", a closing mark or a sentence's end, so `?`, `!` and a backtick end it), shared by the folder and the secret-file check, and read on each text of the source on its own (`_fact_source(pieces=True)`, review R1-1); amended in D449: the guardrail list also holds HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY, and the refusal says '... or where it connects'; amended in D463 (P48): `real_run` takes the form's runner (default `(\"python3\", \"{target}\")`), runs in the plan's folder (`cwd=folder`) and executes the plan's command with only the runner's {target} argument made absolute (`argv0`); `run`, `argv` and evidence otherwise as here",
     "P34": "(D437) `_tool_record` first removes `<builder folder>/.claude` entirely (`shutil.rmtree`, errors ignored), whatever it holds: the Claude CLI makes it in its cwd (the output folder), with an empty `.cc-writes` staging folder inside; it runs after every tools call (a failed or stopped one too) and before `file_states`, so the files-written list, the P21/P28 outside-write check and the folder limits never see it; `_publish_out` copies the output folder into `site/` without `.claude` (`shutil.ignore_patterns`) (SUT-12: `.claude/.cc-writes` showed in output and `site/` folders)",
-    "P30": "(D433, prompt-changing per D249: Identity's intake format and rule, every builder's reply format and brief) every done-when item has a runnable check and a status its builder sets, both by item text: Identity returns `item_checks` (one per item, the type one of the form's `check_types` or `real-run`; `_item_checks_from` keeps `type`, `target`, `expect`), code stores them in `goal[\"item_checks\"]` (a change request keeps those of kept items; `GATE_TEXT` gets code's `render-check`; `stage_goal`'s items `section-not-empty` on their section) and `_stamp_check` refuses an item without one; the intake prompt adds `BEHAVIOUR_RULE` (every required behaviour is its own item); a builder's brief lists its items (`_owned_items`: covered, and the items of the findings it fixes) with check and status, every builder reply format asks for `item_status` (`ITEM_STATUS_FMT`; the closed artifact reply schema takes `ITEM_STATUS_SCHEMA`), and `_store_item_status` keeps it on the workflow (missing or unknown: `not_built`; `blocked` without a reason: `not_built`; no word of the reply is read; the mock builders, and a section the content door serves unchanged, set every owned item built, `_built_status`; in mock mode a reply without `item_checks` gets `mock_item_check` per item; the scripted Identity reply carries one per item only when a scripted port serves a run outside mock mode; code fills none in a live run); a charter refused a second time while an item has no check never starts work: the run stops and Identity asks the Requester, naming the items; at every audit `_item_check_gate` runs each passed item's check (`_run_item_check`: the real run's receipt, the render check, the folder test rerun, or `run_check`) and makes a PASS whose check did not pass, did not run or does not exist BLOCKED_BY_EVIDENCE with code's evidence; `_goal_done` and `_ship_outcome` end \"Done with open items\" while an item's latest done owner did not set it built (`_open_items`; the no-errors gate, code's own `render-check`, needs no builder); an item its latest done owner set `blocked` (always with a reason, `_blocked_items`; never an item a planned real run decides, which only its receipt and Audit decide, review R3-1) does not hold back the planned real run: J2.h asks for it once everything else is workable, and `_goal_done` ends \"Done with open items\" naming the item once, with its reason, not \"the real run did not pass\" (beta fix, run 8b10); an item the latest audit marks TO_BE_CONFIRMED because the charter's `to_be_confirmed` (Identity's field) names it is blocked too, its reason that entry's `fact` (`_tbc_blocked`, never a real-run item; beta fix b), and `_ship_outcome` lists a blocked item once; `ITEM_STATUS_FMT` tells every builder that an item whose action was prepared but not performed (a message written but never sent, for lack of access or credentials) is `blocked` with that reason, never `built`, and that a blocked reason is the fact or access it needs (beta fix c, prompt-changing per D249; code reads no word of the reason); `not_built` still holds it back. With no real run left to ask, J2.h ends the run at once when every other item is built and passes and only blocked items are left: `_goal_done` with no Identity, Adaptation or Audit call (beta fix d); the outcome names each blocked item as \"<item> blocked: needs <reason or fact>. Send it as a follow-up to finish.\" (the reason an agent's field, the hint code's text); a follow-up to a charter with a `to_be_confirmed` entry goes through Identity's change-request intake (the J2_FIXES path) with the current charter, whose prompt then says a fact the follow-up gives leaves its entry, so Identity can drop it and the item is built again (the trigger is the entry, never the message's words; without one a follow-up goes to Adaptation as before); a design-document stage left with blocked items keeps their lines in its `stage_archive` entry (`blocked`, only when there are some), and the run's outcome names them by stage (`_stage_blocked`, in `_goal_done` and `_ship_outcome`; review R4-1); a reason's trailing \".\" is dropped before the hint, so no \"..\" (R4-3); the endings that write their own outcome (`_deeds_finished`, `_stages_finished`, `_run_tpl_stage_end`) name every stage's blocked lines too (`_chain_done`: \"Done with open items\", never \"Done:\", while one is left; review R5-1); a change intake whose charter leaves out only brief items the charter before it already left out does not ask the drop question again (review R5-2), and one whose charter has no `to_be_confirmed` key keeps the old entries of items still in it (an explicit list, even empty, replaces them; review R5-5); an earlier stage's blocked line ends \"Start a new run with it to finish.\" (a follow-up continues the last stage only), while the last stage's and a single output's keep \"Send it as a follow-up to finish.\" (review R5-3, owner's option i); the stage gate's \"finish as it is\" answer names the earlier stages' blocked lines after its \"Not made\" (review R6-1). A charter without `item_checks` behaves as before (SUT-18, run 01a2: scheduling had no item, and an item described as not yet built passed Audit); amended in D449 and D452: `_item_states` also reads a workflow sent back only because its real run could not start (`failure[0] == \"real_run_setup\"`, P46), so its builder's built items are never reported \"not built\"; a later done revision still wins, and the real run's own item stays open until its receipt (SUT-28, run 458e); amended in D452: `_chain_blocked` lists each required real run that has not passed first (P46's `_real_run_open`)",
+    "P30": "(D433, prompt-changing per D249: Identity's intake format and rule, every builder's reply format and brief) every done-when item has a runnable check and a status its builder sets, both by item text: Identity returns `item_checks` (one per item, the type one of the form's `check_types` or `real-run`; `_item_checks_from` keeps `type`, `target`, `expect`), code stores them in `goal[\"item_checks\"]` (a change request keeps those of kept items; `GATE_TEXT` gets code's `render-check`; `stage_goal`'s items `section-not-empty` on their section) and `_stamp_check` refuses an item without one; the intake prompt adds `BEHAVIOUR_RULE` (every required behaviour is its own item); a builder's brief lists its items (`_owned_items`: covered, and the items of the findings it fixes) with check and status, every builder reply format asks for `item_status` (`ITEM_STATUS_FMT`; the closed artifact reply schema takes `ITEM_STATUS_SCHEMA`), and `_store_item_status` keeps it on the workflow (missing or unknown: `not_built`; `blocked` without a reason: `not_built`; no word of the reply is read; the mock builders, and a section the content door serves unchanged, set every owned item built, `_built_status`; in mock mode a reply without `item_checks` gets `mock_item_check` per item; the scripted Identity reply carries one per item only when a scripted port serves a run outside mock mode; code fills none in a live run); a charter refused a second time while an item has no check never starts work: the run stops and Identity asks the Requester, naming the items; at every audit `_item_check_gate` runs each passed item's check (`_run_item_check`: the real run's receipt, the render check, the folder test rerun, or `run_check`) and makes a PASS whose check did not pass, did not run or does not exist BLOCKED_BY_EVIDENCE with code's evidence; `_goal_done` and `_ship_outcome` end \"Done with open items\" while an item's latest done owner did not set it built (`_open_items`; the no-errors gate, code's own `render-check`, needs no builder); an item its latest done owner set `blocked` (always with a reason, `_blocked_items`; never an item a planned real run decides, which only its receipt and Audit decide, review R3-1) does not hold back the planned real run: J2.h asks for it once everything else is workable, and `_goal_done` ends \"Done with open items\" naming the item once, with its reason, not \"the real run did not pass\" (beta fix, run 8b10); an item the latest audit marks TO_BE_CONFIRMED because the charter's `to_be_confirmed` (Identity's field) names it is blocked too, its reason that entry's `fact` (`_tbc_blocked`, never a real-run item; beta fix b), and `_ship_outcome` lists a blocked item once; `ITEM_STATUS_FMT` tells every builder that an item whose action was prepared but not performed (a message written but never sent, for lack of access or credentials) is `blocked` with that reason, never `built`, and that a blocked reason is the fact or access it needs (beta fix c, prompt-changing per D249; code reads no word of the reason); `not_built` still holds it back. With no real run left to ask, J2.h ends the run at once when every other item is built and passes and only blocked items are left: `_goal_done` with no Identity, Adaptation or Audit call (beta fix d); the outcome names each blocked item as \"<item> blocked: needs <reason or fact>. Send it as a follow-up to finish.\" (the reason an agent's field, the hint code's text); a follow-up to a charter with a `to_be_confirmed` entry goes through Identity's change-request intake (the J2_FIXES path) with the current charter, whose prompt then says a fact the follow-up gives leaves its entry, so Identity can drop it and the item is built again (the trigger is the entry, never the message's words; without one a follow-up goes to Adaptation as before); a design-document stage left with blocked items keeps their lines in its `stage_archive` entry (`blocked`, only when there are some), and the run's outcome names them by stage (`_stage_blocked`, in `_goal_done` and `_ship_outcome`; review R4-1); a reason's trailing \".\" is dropped before the hint, so no \"..\" (R4-3); the endings that write their own outcome (`_deeds_finished`, `_stages_finished`, `_run_tpl_stage_end`) name every stage's blocked lines too (`_chain_done`: \"Done with open items\", never \"Done:\", while one is left; review R5-1); a change intake whose charter leaves out only brief items the charter before it already left out does not ask the drop question again (review R5-2), and one whose charter has no `to_be_confirmed` key keeps the old entries of items still in it (an explicit list, even empty, replaces them; review R5-5); an earlier stage's blocked line ends \"Start a new run with it to finish.\" (a follow-up continues the last stage only), while the last stage's and a single output's keep \"Send it as a follow-up to finish.\" (review R5-3, owner's option i); the stage gate's \"finish as it is\" answer names the earlier stages' blocked lines after its \"Not made\" (review R6-1). A charter without `item_checks` behaves as before (SUT-18, run 01a2: scheduling had no item, and an item described as not yet built passed Audit); amended in D449 and D452: `_item_states` also reads a workflow sent back only because its real run could not start (`failure[0] == \"real_run_setup\"`, P46), so its builder's built items are never reported \"not built\"; a later done revision still wins, and the real run's own item stays open until its receipt (SUT-28, run 458e); amended in D452: `_chain_blocked` lists each required real run that has not passed first (P46's `_real_run_open`); amended in D477 (P59): a result of `_run_item_check` that did not run names its cause (`not_run`), and the gate writes it into `mechanical.not_run` with the note \"Code could not run this item's check\"",
     "P26": "(D421, D422, prompt-changing in dollar mode per D249: the raise question's text) dollar mode is on only when `J2_USD_BUDGET` is set (`USD_BUDGET`, `USD_CAP`, `USD_PER_CREDIT`, `USD_PER_MTOK_FALLBACK`, `USD_RAISE_SHARE`, `BIG_RAISE`, `USD_RATE_MIN_CALLS`); off, nothing changes. `_log_call` adds each call's API price to `usd_used` (`_count_usd`, `call_usd`: the usd it reported, else its tokens, or characters / 4, at the run's own rate, else the fallback rate) and writes `usd_counted` and `usd_estimated` on its `calls.jsonl` row; the summary's `budget.usd` (`_usd_metrics`). The starting credits are `ceil(USD_BUDGET / USD_PER_CREDIT)` (`J2_BUDGET` ignored) and follow the dollars left at the run's one rate (`_usd_rate`: its dollars per credit from its 8th call, else `USD_PER_CREDIT`; `_usd_credits`) (`_top_up`, a `code: true` raise, no question, no cap) at the cycle start, the envelope check (before Priority can hold an uncharged workflow), an over-envelope approval, a ruling over budget and a change that costs more than is left; between turns, `usd_used >= usd_limit` hands Identity the dollar limit; the limit question is code's (\"This run has used $X of $Y (API price). Add $Z? So far: $Y approved.\", `_usd_raise`, P25's `_so_far` returns `_usd_so_far`), its continue option and `[adds $Z]` tail are in dollars, the answer's amount is read by code (`parse_usd`, never the model's credits), a typed raise over `BIG_RAISE` times the limit is asked back once (`_usd_confirm`; the same amount sent again, `confirm_usd`, confirms it; `Add $0` is asked again), the raise goes to `_usd_add` (capped by `USD_CAP`), which adds the credits the added dollars buy at the rate the question was priced at (`usd_rate` in its handoff, R2-1); where the dollars left cannot fund an over-envelope approval (the dollar limit, resuming at the envelope check), a ruling over budget (its own question, in dollars, keeping its `budget` so the option says `[adds $Z]`; a typed amount is the raise when the Requester chose to add (the model's choice 1, or the card's own `USD_RAISE_TEXT`), `Add $0` and an amount that funds less than the ruling are asked again and over `BIG_RAISE` times the limit is asked back once, `_usd_ruling_reask`) or a document chain (`_stage_gate`, after a top-up) the question is in dollars; a stated `budget_needed` the dollars left fund is topped up, not asked for; Identity is told an `Out of budget` limit in dollars; Decide for me (`_auto_pick`) never answers it (`auto_waits`)",
     "P19": "`_make_report` asks `self._hook(\"review_enabled\")` (sync 6, D179): only an explicit `False` switches the reviewer off (no thread, `ai_calls` without the reviewer's call) and the run report then says \"The reviewer is switched off in this team's settings.\"; under `NullHooks` `_hook` returns `None`, so a bare J2 and a host without the hook behave as before",
     "P11": "`J2Run.rehydrate(src_dir)` delegates to `rehydrate.py`",
@@ -5496,6 +5696,7 @@ PATCH_NOTES = {
     "P56": "(D472) documents come from the judged plan: a type of a templated form is not offered to the planner, the start page (a host's own output stays) or a new type; the deliverables planner names one product plus documents [{file, why}] and sends; `_plan_stages` builds no document chain (the product is the run output, a second product is named and left out, a document-only brief without builder tools stops, a send follows the product), the charter's realization plan writes each named document once (`writes`, `document_faults`), Identity records an item per named document, a send reads the newest named document; the notes folder form and the stock `documents` type; every passed workflow output is a line of workflow_artifacts.jsonl and, with J2_LIBRARY_DIR, a version in the shared library (Sutra's artifact_store); artifacts.json rows name their workflow, stage, zone and writes; prompts no longer name PRD, HLD or LLD (adaptation.md, stages.json, judge T1 and D1)",
     "P57": "(D474; no model prompt changes) a `requirements.txt` that names no package (blank lines and comments only, or an empty file) starts no install: `_env_install` calls the new `_env_skip`, which writes one `env_install` row to receipts.jsonl (`type`, `workflow`, `requirements_sha256`, `packages` `[]`, `ok` true, `exit` null, `evidence`, `t`, `by`) and one `env_install` event, once per content of the file in a run (`env_why`), and posts nothing in the chat. Its `_env_install` lines amend P42's text in place (vendor_j2.py lets no edit split an earlier one); the guard itself, `plan()` giving None for such a file, is in Sutra's own `engine/runenv.py`",
     "P58": "(D476, prompt-changing per D249, only when Audit's input is over the limit, which no golden scenario reaches) a cut of Audit's input is never silent. `_audit_doc` ends its prompt with `_audit_text(doc, crit)` in place of `doc[:SITE_LIMIT]`: a text within `SITE_LIMIT` is sent exactly as before, with nothing else done. Over it, a folder whose files still rebuild the stored text is packed by `pack_files`: whole files, first the ones the audited items' `file-exists` and `test-passed` checks name (the `target` as `target_ok` accepts it, nothing else is read), then the rest in path order, then the first part of the first text file left out; a document, or a folder that changed since the version was published, gets its first `SITE_LIMIT` characters. Either way code puts a note before the text (\"NOT ALL OF IT IS BELOW (said by code)\": the total, the limit, the file cut and each file not received with its size, at most 200 names and 8,000 characters of them, then \"+N more files\", and the rule to judge only what was received, to file BLOCKED_BY_EVIDENCE for an item that needs a missing file, no NEEDS_REVISION about text not received, and to say it in `read`), appends one row to `input_cuts.json` (`call`, `function` \"audit\", `version`, `mode` \"packed\" or \"fallback\", `input`, `kept`, `chars`, `files`, `cut` `[{file, kept, chars}]`, `not_received` `[{file, chars}]`; the rows already in the file are read back first and kept), writes one `input_cut` event and posts one system warning in the chat (at most 10 names, then \"+N more files\"). An `item_checks` that is not a dict names no file first, and an `input_cuts.json` that is not a list counts as no earlier rows; neither raises. `_out_text` now joins the new `_out_files` (the same walk, moved, so the stored text and the file list come from one place). The reply format, `SITE_LIMIT`, `_capped`, `_audit_site`, the builder prompts and every verdict are unchanged; no model call is added",
+    "P59": "(D477; amends D433; prompt-changing per D249 only in a run where a check did not run or a page's render check is not available, which no golden scenario reaches) a check that did not run is not a failed build. Code writes its cause where the result is made (`sandbox_rerun`, `_run_item_check`, refined for an environment by the new `_rerun_cause` from the plan's fields and the latest `env_install` receipt) into the audit's open `mechanical` object: `not_run`, a map from the row's id (`F-n`) or the condition's id to `{cause[, exit]}`; a folder condition's entry waits on the run object (`cond_not_run`) until `_turn_audit` builds the audit. One table (`NOT_RUN`: cause code to class and reason) and one reader (`not_run(audit, x)`; `unchecked` is its machine class) give the labels: `_item_status` and `_gap_rows` say `could not be checked: <reason>` (machine) or `check could not run because <reason>` (build), `gap_kind` and `still` know both by their start, `gap_list` adds one closing line for the machine class, `check_summary` lists such rows after `Could not be checked:`, and `workable()` writes the status into the line (`workable(audit, machine=False)` leaves the machine class out; `fnodes/registry.py` mirrors the lines). \"Leave out\" is not offered for a machine-class item. The lines inside P30 and P42 are amended in place",
 }
 
 
