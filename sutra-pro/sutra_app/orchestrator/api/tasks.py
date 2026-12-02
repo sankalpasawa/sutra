@@ -1,7 +1,8 @@
 """Task and run routes (orchestrator 6.2). Reads need no token; every POST depends on `require_token`.
 
     POST /api/tasks                  {dept_id, text, scope_id?, title?, settings?, follows?} -> 201 TaskOut  (no chat agent: the follow-up path;
-                                     `settings` holds only the seven allowed J2_* keys, `follows` names a task of the same department)
+                                     `settings` holds only the seven allowed J2_* keys, `follows` names a task of the same department;
+                                     409 `busy` when the followed task did not end done or done with open items: D475, "Start from this")
     GET  /api/tasks?dept_id=&status= -> TaskOut[]   (newest first; limit 1..500, default 50)
     GET  /api/tasks/{id}             -> TaskOut     (404)
     GET  /api/runs/{run_id}          -> RunRef      (404)
@@ -24,7 +25,7 @@ from sutra_app.orchestrator.agent_sessions import pick_dict
 from sutra_app.orchestrator.api.chat_v2 import ChoiceIn
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
-from sutra_app.orchestrator.errors import AppError, NotFound
+from sutra_app.orchestrator.errors import AppError, Busy, NotFound
 from sutra_app.orchestrator.models import TASK_STATUSES
 from sutra_app.orchestrator.tasks import TaskService
 
@@ -32,6 +33,11 @@ __all__ = ["router", "build_router", "TaskIn", "ID_PATTERN"]
 
 ID_PATTERN = r"^[A-Za-z0-9_.:\-]{1,120}$"       # every id in a URL (design 6.1)
 TASK_ID_PATTERN = r"^tsk_[0-9a-f]{12}$"
+# D475 ("Start from this"): this route continues only a run that finished. A run that stopped, crashed or was cancelled is not restored by the engine (it would
+# start fresh and say so only in the run's first line), so a `follows` that names one is refused here, in plain words. The team chat's follow-up (D454) goes
+# through the service, not this route, and keeps its behaviour.
+CONTINUABLE = ("done", "done_with_open_items")
+NOT_CONTINUABLE = {"stopped": "was stopped before it finished", "crashed": "crashed before it finished", "cancelled": "was cancelled before it started"}
 
 
 class FileRefIn(BaseModel):
@@ -81,6 +87,10 @@ def build_router() -> APIRouter:
 
         def create() -> str:
             with service.db.tx() as tx:
+                followed = service.store.row_in(tx.conn, body.follows) if body.follows is not None else None
+                if followed is not None and followed.dept_id == body.dept_id and followed.status not in CONTINUABLE:      # another team's task, or none: the service says so (422)
+                    raise Busy(f"That run {NOT_CONTINUABLE.get(followed.status, 'has not finished yet')}, so there is nothing to continue from. "
+                               "Only a run that ended done, or done with open items, can be continued.")
                 created = service.create(tx, dept_id=body.dept_id, text=text, title=body.title, scope_id=body.scope_id,
                                          follows=body.follows, settings=body.settings, input_files=[f.model_dump() for f in body.files])
                 return created.id

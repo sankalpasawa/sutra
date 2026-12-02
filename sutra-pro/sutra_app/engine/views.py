@@ -501,7 +501,64 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
     the Artifacts shelf: `artifacts` lists the finished runs of the asking team only (J2 sync 6, D184); the templates, the run templates
     and the `runs` rows of the index stay global (D26)."""
     with _library(ctx):
-        return _json({**j2_template_lib.catalog_view(), "library_artifacts": library_artifacts(j2_template_lib.lib_dir())})
+        lib = j2_template_lib.lib_dir()
+        view = j2_template_lib.catalog_view()
+        if isinstance(view.get("runs"), list):      # D475: a run's library folder is shown only when it is this app's own
+            view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
+        if isinstance(view.get("artifacts"), list):      # D475: the form of each artifact's type, and for a program what its run recorded (its row says "Program, N files")
+            view = {**view, "artifacts": [artifact_extra(a, ctx.runs_dir) if isinstance(a, dict) else a for a in view["artifacts"]]}
+        return _json({**view, "library_artifacts": library_artifacts(lib)})
+
+
+RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")      # a run's folder name (one path part: no dot, no slash)
+def is_program_form(form):
+    """D475: a form whose output is a program, told from the form's own data (types.json `forms`): its builder writes a folder and code runs a
+    test of what it wrote (`test_runner`). No form is named here: a folder of written notes has no test runner and is not a program."""
+    try:
+        info = (j2.j2_types.forms() or {}).get(form) if isinstance(form, str) else None
+    except Exception:  # noqa: BLE001  forms that cannot be read name no program
+        return False
+    return isinstance(info, dict) and info.get("output") == forms.FOLDER and bool(info.get("test_runner"))
+
+
+def artifact_extra(a, runs_dir):
+    """D475: what views adds to an artifact row of the catalog: `form`, and for a program (is_program_form) `program`, what its run recorded
+    about it (program_facts: the entry script and the command of its real run, its test scripts and their results). Nothing for any other form."""
+    form = artifact_form(a, runs_dir)
+    out = {**a, "form": form}
+    if is_program_form(form):
+        from . import program_facts
+        folder = (a.get("listing") or {}).get("folder") if isinstance(a.get("listing"), dict) else None
+        out["program"] = program_facts.facts(os.path.join(runs_dir, a["run"]), folder or str(a.get("file") or "").strip("/"))
+    return out
+
+
+def artifact_form(a, runs_dir):
+    """D475: the form of the type an artifact of the catalog is (a key of types.json `forms`), read from the run's own artifact rows, where the
+    engine recorded it with the type. None when the run's folder or the row is not there."""
+    run, kind = a.get("run"), a.get("type")
+    d = os.path.join(runs_dir, run) if runs_dir and isinstance(run, str) and RUN_NAME.fullmatch(run) else None
+    if not d or not os.path.isdir(d):
+        return None
+    try:
+        rows = j2_artifacts.listing(d)
+    except Exception:  # noqa: BLE001  a run folder that cannot be read has no form to show; the catalog still answers
+        return None
+    return next((r.get("form") for r in rows.get("deliverables") or [] if r.get("type") == kind and r.get("form")), None)
+
+
+def own_library(value, lib):
+    """D475 (library bug 13): the library folder a run of the catalog names, as the page may show it. A run made here names this app's
+    library; a row of the seed names the folder of the machine it was made on (five of them a developer's `/tmp/j2-...`), which says
+    nothing here and is not this machine's to show. Any folder that is not this app's library reads "not recorded". The seed file itself
+    is vendored data and is not changed (P15 keeps those five values, and the vendoring tests pin them)."""
+    if not isinstance(value, str) or value == j2_template_lib.NOT_RECORDED:
+        return j2_template_lib.NOT_RECORDED
+    try:
+        same = os.path.realpath(value) == os.path.realpath(lib)
+    except (OSError, ValueError):
+        same = False
+    return value if same else j2_template_lib.NOT_RECORDED
 
 
 LIBRARY_TEXT_MAX = 20_000      # D472: the latest version's text the catalog carries, per artifact
@@ -524,7 +581,9 @@ def library_artifacts(lib):
 
 def library_item(ctx: RunCtx, q: dict) -> Reply:
     """One template version: `artifact`, `section`, `slug` and `version` ("v3") of /api/library/<a>/<s>/<slug>/v<N>. A run that
-    used it serves its own copy first (J2 sync 2026-11-04): the view passes the run folder."""
+    used it serves its own copy first (J2 sync 2026-11-04): the view passes the run folder. `shelf` (the template as the library
+    page shows it: Summary, Agent-readable, Human-readable) is in every answer the library holds the template for: J2 adds it only
+    without a run folder, and a team that has any run always has one, so its library page said "Could not open this." (D475)."""
     artifact, section, slug, version = (str(q.get(k) or "") for k in ("artifact", "section", "slug", "version"))
     ok = (artifact in j2_template_lib.artifacts() and all(re.fullmatch(r"[a-z0-9-]+", x) for x in (section, slug))
           and re.fullmatch(r"v[0-9]+", version))
@@ -533,6 +592,8 @@ def library_item(ctx: RunCtx, q: dict) -> Reply:
         got = j2_template_lib.template_view(artifact, section, slug, int(version[1:]), run_dir=d) if ok else None
         if got and d:      # an example filled from this run's data, when the run used it
             got["example"] = j2_template_lib.run_example(d, got["template"], slug)
+        if got and "shelf" not in got:      # D475: with a run folder J2's template_view answers without the library page's view of the template
+            got["shelf"] = j2_template_lib.template_skeleton(f"{artifact}/{section}/{slug}/{version}")      # (None when the library does not hold it)
     return _json(got) if got else _json({"error": "no such template"}, 404)
 
 
@@ -603,9 +664,23 @@ def artifacts_groups(ctx: RunCtx, q: dict) -> Reply:
     return _json(body)
 
 
+def served_inside(d, name):
+    """J2's `served` (a file the run's own list names, at most 2 MB), and never one whose real place is outside the run folder (D475). J2's check
+    reads the name from the run's list and refuses `..` and an absolute path, but it follows a link: a link inside the run folder that points out of it
+    was served as the run's file. The library's Artifacts shelf opens files with this, so the file's real path must lie in the run's real folder."""
+    p = j2_artifacts.served(d, name)
+    if not p:
+        return None
+    try:
+        real, base = os.path.realpath(p), os.path.realpath(d)
+    except (OSError, ValueError):
+        return None
+    return p if real.startswith(base + os.sep) else None
+
+
 def artifact(ctx: RunCtx, q: dict) -> Reply:
     """One file the run's artifact list names, read-only; nothing else is served."""
-    p = j2_artifacts.served(_dir(ctx), q.get("name"))
+    p = served_inside(_dir(ctx), q.get("name"))
     if not p:
         return _not_found()
     ext = os.path.splitext(p)[1]
@@ -678,7 +753,7 @@ def doc_meta(d: Optional[str], name: str) -> dict:
     row = next((r for r in rows["deliverables"] + rows["records"] if r.get("file") == name), None) or {}
     out = {k: row[k] for k in ("version", "time", "label") if row.get(k)}
     word = os.path.splitext(name)[0] + ".docx"
-    if name.endswith(".md") and j2_artifacts.served(d, word):
+    if name.endswith(".md") and served_inside(d, word):
         out["word"] = word          # the Word file the run exported beside the document (j2.export_docx): the Download menu offers it
     return out
 
@@ -687,14 +762,14 @@ def doc(ctx: RunCtx, q: dict) -> Reply:
     """`GET /doc/<name>`: the run's `<name>.md` (prd, hld, lld, ...) as a readable page for the Simple view's output tabs. Only a file the
     run's artifact list names is read (`j2_artifacts.served`); anything else is the plain "not written yet" line (J2 sync 4)."""
     d, name = _dir(ctx), f"{q.get('name') or ''}.md"
-    p = j2_artifacts.served(d, name)
+    p = served_inside(d, name)
     return Reply(200, view_page(p, name, doc_meta(d, name) if p else None), "text/html")
 
 
 def view(ctx: RunCtx, q: dict) -> Reply:
     """`GET /view?name=<file>`: any file the run's artifact list names, as a readable page (`view_page`): the Simple view's output tabs."""
     d, name = _dir(ctx), str(q.get("name") or "")
-    p = j2_artifacts.served(d, name)
+    p = served_inside(d, name)
     return Reply(200, view_page(p, name, doc_meta(d, name) if p else None), "text/html")
 
 

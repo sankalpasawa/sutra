@@ -787,3 +787,70 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
 .pcv-pre{max-height:260px;overflow:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .pcv button:focus-visible,.pcv input:focus-visible,.pcv textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pp-files{border-top:1px solid var(--line)}
+/* The library page's shelves scroll (D475; bugs 1, 2 and 14 of the template library audit of 1 Dec 2026). J2 gives `#pane-catalog .agwrap` the pane's free height
+   (`flex:1;min-height:0`), but the list and the detail sit one box deeper, in `#catbody`, a plain block with no height: the two columns grew to their content (6,237px for 81 rows)
+   inside a pane that clips, so most rows could not be reached with a mouse, a long detail (a JSON view, a 27-file list) was cut off, and Tab scrolled the clipped pane until the
+   shelf tabs and the search box were gone. `#catbody` takes the free height and hands it on, so `.aglist` and `.agpane` (J2's own `overflow:auto`) scroll inside the pane. All three
+   shelves draw the same `.agwrap` in `#catbody` (Artifacts, Artifact templates, Workflow outputs), so one rule covers them. J2's j2.css is a copy and is not edited (D136). */
+#pane-catalog > #catbody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+/* "Start from this" on a finished artifact of the library's Artifacts shelf (D475, the page's E38; start_from.js draws the box). The page's own buttons
+   (`.ghost`, `.pri`) and its own text box: only the room around them is set here. */
+.sfrow{margin:10px 0 2px}
+.startfrom{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:8px 0 0}
+.startfrom label{flex:1 1 260px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.startfrom textarea:not(.canswerbox){width:100%;box-sizing:border-box;min-height:54px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;resize:vertical}
+.startfrom [data-sf="note"]{flex-basis:100%;margin:0;font-size:13px;color:var(--bad)}
+/* The rail fits a short window (D475; bug 3 of the template library audit). J2's rail is a fixed column of entries 58px tall: with the team's name and the Home and
+   back entries on top it needs 985px on the library page and 905px on a team page, so in a shorter window the whole page scrolled and Artifacts, Actions, Library,
+   Settings and the theme button started below the fold. Three steps by the window's height make the entries, their pictures and the room between them smaller, as J2's
+   own rule for a narrow window does (max-width:600px). The rail never scrolls: a scrolling rail would clip the labels that open to its right. Under about 510px of
+   height the page scrolls as before. */
+@media (max-height:990px){
+  #rail.rail.tabs{gap:2px;padding:8px 0}#rail .railhome{gap:2px}#rail .rsep{margin:4px 0}
+  #rail .ri{height:46px}#rail .ri svg{width:36px;height:38px}
+  #rail .ri.cur::before,#rail .ri[aria-expanded=true]::before,#rail #gochat[aria-current=page]::before{top:9px;bottom:9px}
+}
+@media (max-height:780px){
+  #rail.rail.tabs{gap:1px;padding:6px 0}#rail .railhome{gap:1px}#rail .rsep{margin:2px 0}
+  #rail .ri{height:38px}#rail .ri svg{width:30px;height:32px}#rail .railhome .ri svg{width:24px;height:24px}
+  #rail .rtheme{width:30px;height:30px;font-size:13px}
+  #rail .ri.cur::before,#rail .ri[aria-expanded=true]::before,#rail #gochat[aria-current=page]::before{top:7px;bottom:7px}
+}
+@media (max-height:630px){
+  #rail.rail.tabs{gap:0;padding:4px 0}#rail .railhome{gap:0}#rail .rsep{margin:1px 0}
+  #rail .ri{height:32px}#rail .ri svg{width:26px;height:27px}#rail .railhome .ri svg{width:20px;height:20px}
+  #rail .rtheme{width:26px;height:26px;font-size:12px}#rail .rdept{font-size:10px}
+  #rail .ri.cur::before,#rail .ri[aria-expanded=true]::before,#rail #gochat[aria-current=page]::before{top:6px;bottom:6px}
+}
+/* A table's column header in the library's detail pane is never cut inside a word (D475; bug 12 of the template library audit). J2 lets everything in the pane
+   wrap anywhere (`.agpane{overflow-wrap:anywhere}`: a long run id or a long JSON line must not widen the page), and a narrow column's header was split in the
+   middle: "Workflo / ws" in the Used by table of a run template. A header breaks between words only; the cells keep J2's rule, so nothing overflows the pane. */
+#pane-catalog .agpane th{overflow-wrap:normal;word-break:normal}
+/* A file of an artifact, opened in the detail pane of the library's Artifacts shelf (D475, bug 15; library_ext.js draws it with the classes of the run page's
+   Files tab). result_view.css styles those classes under `#sview`, the Simple view, which the library page does not have: the same rules are given here for the
+   catalog pane, value for value, so a file looks on the shelf as it does on the Files tab. One value differs: the font of code, text and JSON is the page's
+   `--mono` (a monospace font). The Files tab asks for `--s-mono`, which J2's sheet sets to the body font on this page, so code would not be in monospace here. */
+#pane-catalog .rvhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;min-width:0}
+#pane-catalog .rvhead b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+#pane-catalog .rvdl{margin-left:auto;color:var(--s-accent);font-weight:600;text-decoration:none;white-space:nowrap}
+#pane-catalog .rvdl:hover,#pane-catalog .rvdl:focus-visible{text-decoration:underline}
+#pane-catalog .rvback{border:1px solid var(--s-line);background:var(--s-surface);color:var(--s-ink);border-radius:8px;padding:4px 10px;font:inherit;cursor:pointer}
+#pane-catalog .rvnote{color:var(--s-muted);margin:8px 0}
+#pane-catalog .rvtext,#pane-catalog .rvcode{margin:0;font:12.5px/1.55 var(--mono);background:var(--s-surface);border:1px solid var(--s-line);border-radius:8px;padding:12px;overflow:auto;max-width:100%;max-height:72vh}
+#pane-catalog .rvtext{white-space:pre-wrap;overflow-wrap:anywhere}
+#pane-catalog .rvcode{counter-reset:rvln;white-space:pre;overflow-wrap:normal}
+#pane-catalog .rvcode code{display:block;font:inherit;counter-increment:rvln;min-height:1.55em}
+#pane-catalog .rvcode code::before{content:counter(rvln);display:inline-block;width:3.5em;margin-right:12px;text-align:right;color:var(--s-muted);user-select:none}
+#pane-catalog .rvtable{overflow:auto;max-width:100%;max-height:70vh;border:1px solid var(--s-line);border-radius:8px;background:var(--s-surface)}
+#pane-catalog .rvtable table{border-collapse:collapse;font-size:13px;width:max-content;min-width:100%}
+#pane-catalog .rvtable th,#pane-catalog .rvtable td{padding:6px 10px;border-bottom:1px solid var(--s-line);text-align:left;vertical-align:top;white-space:pre-wrap;max-width:32em}
+#pane-catalog .rvtable th{position:sticky;top:0;background:var(--s-surface2);font-weight:600}
+#pane-catalog .rvframe{display:block;width:100%;height:min(72vh,900px);border:1px solid var(--s-line);border-radius:8px;background:var(--s-surface)}
+#pane-catalog .rvjson{font:12.5px/1.6 var(--mono);background:var(--s-surface);border:1px solid var(--s-line);border-radius:8px;padding:12px;overflow:auto;max-height:72vh}
+#pane-catalog .rvj{margin-left:14px}
+#pane-catalog .rvjson>.rvj{margin-left:0}
+#pane-catalog .rvj>summary{cursor:pointer;color:var(--s-muted)}
+#pane-catalog .rvj-row{margin-left:28px;overflow-wrap:anywhere}
+#pane-catalog .rvj-key{color:var(--s-ink);font-weight:600}
+#pane-catalog .rvj-string{color:var(--s-accent)}
+#pane-catalog .rvj-null{color:var(--s-muted)}

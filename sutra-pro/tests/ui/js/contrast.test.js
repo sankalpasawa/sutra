@@ -20,7 +20,9 @@ const NEW_FILES = ["sutra-graph.css", "sutra-panel.css", "sutra-shell.css"];
 const SURFACES = ["--bg", "--panel", "--panel2"];
 const TEXT_MIN = 4.5;
 const LINE_MIN = 3;
-const DECORATIVE = new Set(["--line"]);
+// J2's two hairlines: --line (the detailed view) and --s-line (the studio and the library page: the frame of a card, a box or a table row). D475 draws
+// the Files tab's viewer on the library page with result_view.css's own rules, whose boxes are framed with --s-line as the page's cards are.
+const DECORATIVE = new Set(["--line", "--s-line"]);
 // A real finding, owned by UI-4 (graph_render.js LOOKS.filed + .tsub fill): dark --muted on the green box is 4.22:1. Listed so the suite stays
 // green and fails the day the number changes; the follow-up is in docs/notes/UI-9.md.
 const KNOWN_GAPS = ["dark: --muted on filed"];

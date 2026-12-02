@@ -2,7 +2,7 @@
 
 Three groups, none of them needs a browser or the J2 source:
   1. the committed files (sutra_app/ui/pages/j2_ui.html, static/css/j2.css, static/vendor/*, the two harness copies, and the frozen
-     static/css/j2-shell.css that Home and the console keep): edit by edit (the 74 page edits) against a table written out here, and
+     static/css/j2-shell.css that Home and the console keep): edit by edit (the 99 page edits) against a table written out here, and
      the invariants the design lists;
   2. scripts/port_j2_ui.py on a miniature J2 built below: the same table holds for what the script produces, J2 drift stops the
      port, `--check`, `--commit`, J2 is never written, two ports give the same bytes;
@@ -69,7 +69,14 @@ EDIT_IDS = ["E1", "E2a", "E2b", "E2c", "E3", "E4", "E5", "E6a", "E6b", "E7", "E8
             "E19", "E20a", "E20b", "E20c", "E20d", "E20e", "E20f1", "E20f2", "E20g", "E20h", "E20i", "E21", "E22", "E23",
             "E24a", "E24b", "E24c", "E24d", "E24e", "E24f", "E25a", "E25b", "E25c", "E25d", "E26a", "E26b", "E26c", "E27a", "E27b", "E27c", "E27d", "E27e",
             "E30a", "E30b", "E30c", "E30d", "E31", "E32a", "E32b", "E32c", "E32d", "E32e", "E32f", "E34a", "E34b",
-            "E35a", "E35b", "E35c", "E35d", "E35e", "E35f", "E35g", "E35h", "E35i"]
+            "E35a", "E35b", "E35c", "E35d", "E35e", "E35f", "E35g", "E35h", "E35i",
+            "E36a", "E36b", "E36c", "E36d", "E36e", "E36f", "E36g", "E36h", "E36i", "E36j",
+            "E37a", "E37b", "E37c", "E37d",
+            "E38a", "E38b",
+            "E39a", "E39b", "E39c", "E39d",
+            "E40a", "E40b",
+            "E41",
+            "E42a", "E42b"]
 COUNTS = {edit: 1 for edit in EDIT_IDS} | {"E13b": 3, "E20d": 2, "E20i": 2, "E27d": 2}
 E1_HEAD = ('<link rel="stylesheet" href="/ui/css/j2.css">\n'
            '<link rel="stylesheet" href="/ui/css/sutra-graph.css"><link rel="stylesheet" href="/ui/css/sutra-panel.css">\n'
@@ -214,6 +221,45 @@ CASES = {
     "E35g": ([('(live && s.paused && s.paused.usd ? "Or type an amount, like $5…" : "Or say it in your own words…")', 1)], []),
     "E35h": ([("artMark(r.ran && !r.not_judged ? r.exit === 0 : null)", 1)], ["artMark(r.ran ? r.exit === 0 : null)"]),
     "E35i": ([('${r.not_judged ? esc(` Not judged: ${r.not_judged}.`) : ""}</span></span></li>`)}</div>` : "")\n    + artFiles(x); }', 1)], []),
+    # E36 (D475): the workflow-outputs shelf of the library page (D472's, recorded as edits so a fresh port gives the committed page)
+    'E36a': ([('arts: [], outs: [], rts: [], types: [], sel: {art: "", sec: "", rt: "", out: ""}', 1)], ['arts: [], rts: [], types: [], sel: {art: "", sec: "", rt: ""}']),
+    'E36b': ([('// Shelf 3 (D472): every workflow output whose checks passed, from every team (library_artifacts of /api/catalog)\n', 1), ('function renderWfoRows(){', 1), ('function wfoPane(o){', 1), ('data-shelfempty="outputs">No workflow output is kept here yet. An output is added when its workflow\u2019s checks pass, in a run started with this version of the app or a later one. Work from earlier runs is on the Artifacts shelf.</p>', 1), ('\n}\nfunction renderCatBody(){      // the list and the details pane of the chosen shelf', 1)], []),
+    'E36c': ([('  if (CAT.view === "outputs"){ const cur = wfoCur();\n', 1), ('data-agroup="catalog" data-shelf="outputs"><div class="aglist" aria-label="Workflow outputs">', 1)], []),
+    'E36d': ([('<button type="button" role="tab" data-catview="outputs" aria-selected="${CAT.view === "outputs"}">', 1)], ['>Artifact templates</button></div>`']),
+    'E36e': ([('"Artifacts" : CAT.view === "outputs" ? "Workflow outputs" : "Artifact templates";', 1)], ['"Artifacts" : "Artifact templates";']),
+    'E36f': ([('CAT.view === "outputs" ? "Every workflow output that passed its checks, from every team" : "Starting points', 1)], []),
+    'E36g': ([('CAT.view === "outputs" ? plural((CAT.outs || []).length, "output") : ', 1)], []),
+    'E36h': ([('q.set("open", a.id); }\n    else if (CAT.view === "outputs"){ const o = wfoCur(); if (o && CAT.sel.out) q.set("open", o.slug); }', 1)], []),
+    'E36i': ([('CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || []; CAT.rts = sh.run_templates || [];', 1)], ['CAT.arts = d.artifacts || []; CAT.rts']),
+    'E36j': ([('artifact: "templates", outputs: "outputs"}[q.get("view")]', 1)], ['artifact: "templates"}[q.get("view")]']),
+    # E37 (D475, library bug 16): on the Artifacts shelf the badge says how the artifact's run ended (done, done with open items, stopped, crashed, not recorded), from the
+    # row's own `status`; it said "live" for every run that was not a practice run, a stopped or crashed one too. A practice run keeps "mock".
+    'E37a': ([('const artBadge = a => (a || {}).mock === true ? libBadge(true) : ', 1), ('\nconst libBadge = m => m === true ?', 1)], []),
+    'E37b': ([('artBadge(a), a === cur, a.highlight ? "run" : "")', 1)], ['libBadge(a.mock)']),
+    'E37c': ([('${esc(cur.date)} ${artBadge(cur)}</div>', 1)], ['libBadge(cur.mock)']),
+    'E37d': ([('shelfRow("Run ended", artBadge(s)) + shelfRow("File"', 1)], ['shelfRow("Live or mock", libBadge(s.mock)) + shelfRow("File"']),
+    # E38 (D475, library bug 17): "Start from this" in the header of an artifact on the Artifacts shelf, only when its run ended done or done with open items.
+    # The click is Sutra's (start_from.js, wired by library_ext.js): it asks "What should change?" and posts /api/tasks with `follows`.
+    'E38a': ([('const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && ', 1), ('data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";', 1), ('\nconst shelfCurArt = rows => {', 1)], []),
+    'E38b': ([('${startFromBtn(cur)}${shelfView("artifact", cur.id)}', 1)], []),
+    # E39 (D475, library bug 4): with run templates off for the team, "Use this template" and "Use selected workflows" are drawn disabled and the note under them
+    # says so in plain words with the name of the switch; the brief box's line named a developer's setting (J2_RUN_TEMPLATES=1) and now names the same switch.
+    'E39a': ([('`<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : ', 1)], []),
+    'E39b': ([('(t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href=', 1)], ['+ (want.length ? `<a class="ghost" data-rtuse="sel" href=']),
+    'E39c': ([('<small>Run templates are off for this team, so this brief would run without the template. Turn on “Start from a run template” in Settings.</small>', 1)], ['J2_RUN_TEMPLATES=1 turns them on']),
+    'E39d': ([('const note = t.enabled === false ? "Run templates are off for this team. Turn on “Start from a run template” in Settings to use one." : !want.length ? ', 1)], []),
+    # E40 (D475, library bug 6): an Artifacts shelf with nothing on it says why and what to do next (no finished work yet; start a project on the team's page);
+    # it said only "Nothing to show." A search or a filter that matches nothing says that instead.
+    'E40a': ([('data-shelfempty="1">No finished work yet. When a project finishes, what it made is kept on this shelf. <a href="${SutraCtx.pagePath}">Start one on the team’s page</a>.</p>', 1), ('(CAT.arts || []).length ? \'<p class="empty">Nothing matches your search or filter.</p>\' : `<p class="empty" data-shelfempty="1">', 1)], ['const pane = !cur ? \'<p class="empty">Nothing to show.</p>\' : `<h2 data-shelftitle']),
+    'E40b': ([('(CAT.arts || []).length ? \'<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>\' : \'<p class="empty">No finished work yet.</p>\';', 1)], []),
+    # E41 (D475, library bug 10): the library page shows no run and no Run settings, so it no longer asks /api/timing when it loads; the engine answered
+    # 404 (no timing without a run) and every load logged an error in the console. A team's page asks as before, and again each time Run settings opens.
+    'E41': ([('timingHtml(t); }\nif (!CAT.on) loadTiming();', 1)], ['timingHtml(t); }\nloadTiming();']),
+    # E42 (D475, library bug 15): each file of a folder artifact on the Artifacts shelf is a button; library_ext.js opens it in the detail pane with the viewer of the
+    # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `program` is on
+    # the row only for a program, added by views.catalog from the form's own data.
+    'E42a': ([('<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1)], ['<span class="code">${esc(f.path)}</span><span class="empty">${esc(f.bytes)} bytes</span>']),
+    'E42b': ([('a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")', 1)], []),
     "E21": ([(E21_HYDRATE, 1)], ["Object.assign(FEED, v); } } catch (e) {}\n  paintFeed();"]),
     "E22": ([('runsettings: "appearance and saved runs"};', 1)], ["appearance, what to build, saved runs"]),
     "E23": ([("/* no web fonts in the app (UI-D3): the studio's Google Fonts link is not added to a generated document */ }", 1)],
@@ -237,10 +283,10 @@ def test_edit_is_in_the_committed_page(case):
     check_case(PAGE, case)
 
 
-def test_there_are_seventy_four_edits_and_every_one_has_a_case_here():
-    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 74 and sorted(CASES) == sorted(EDIT_IDS)
+def test_every_edit_has_a_case_here_and_the_count_is_the_design_tables():
+    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 99 and sorted(CASES) == sorted(EDIT_IDS)
     assert [COUNTS[f"E13{letter}"] for letter in "abcd"] == [1, 3, 1, 1] and COUNTS["E20d"] == COUNTS["E20i"] == 2
-    assert sum(1 for count in COUNTS.values() if count == 1) == 70
+    assert sum(1 for count in COUNTS.values() if count == 1) == 95
 
 
 def test_the_retired_edits_left_nothing_behind():
@@ -617,6 +663,32 @@ function sChat(s){ const busy = s.status === "running" || !!s.saved;
 $("sform").addEventListener("submit", e => { e.preventDefault(); const t = $("sbox").value.trim(); if (!t || $("sbox").disabled) return; $("sbox").value = ""; sendText(t); });
 const TABSUB = {rundetails: "run id, model, budget", runsettings: "appearance, what to build, saved runs"};
 document.addEventListener("keydown", e => { if (e.key === "Escape" && CHAT.on && !document.body.classList.contains("simple") && !(RAIL && RAIL.open) && !$("detail").open && $("agentdrawer").hidden) chatSet(false); });
+arts: [], rts: [], types: [], sel: {art: "", sec: "", rt: ""}
+function renderCatBody(){      // the list and the details pane of the chosen shelf
+  if (CAT.view === "artifacts"){ const cur = shelfCurArt();
+aria-selected="${CAT.view === "templates"}">Artifact template
+"Artifacts" : "Artifact templates";
+"Finished work from the projects saved on this computer" : "Starting points
+plural((CAT.arts || []).length, "artifact") : `${plural((CAT.rts
+    if (CAT.view === "artifacts"){ const a = shelfCurArt(); if (a && CAT.sel.art) q.set("open", a.id); }
+CAT.arts = d.artifacts || []; CAT.rts = sh.run_templates || [];
+templates: "templates", artifact: "templates"}[q.get("view")]
+const libBadge = m => m === true ?
+libBadge(a.mock), a === cur, a.highlight ? "run" : "")
+${esc(cur.date)} ${libBadge(cur.mock)}</div>
+shelfRow("Live or mock", libBadge(s.mock)) + shelfRow("File"
+const shelfCurArt = rows => {
+${shelfView("artifact", cur.id)}
+`<div class="rtuse"><a class="ghost rtmain" data-rtuse="all" href="${esc(rtHref(t.id, "all"))}">Use this template</a>`
+(want.length ? `<a class="ghost" data-rtuse="sel" href=
+<small>Run templates are off on this server (J2_RUN_TEMPLATES=1 turns them on), so this brief would run without the template.</small>
+const note = !want.length ? "Use the whole template, or tick only
+const pane = !cur ? '<p class="empty">Nothing to show.</p>' : `<h2 data-shelftitle="1">${esc(cur.label)}
+if (!rows.length) return '<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>';
+  $("timing").innerHTML = timingHtml(t); }
+loadTiming();
+<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>
+${esc(a.run)} · ${plural((a.sections || []).length, "section")}`
 if (!CAT.on) poll();
 </script>
 </body>
@@ -732,7 +804,7 @@ def test_check_is_quiet_about_files_in_step_and_writes_nothing(ported, capsys):
     j2, root = ported
     before = tree(root)
     code, out, err = run(capsys, "--j2", j2, "--root", root, "--check")
-    assert (code, err) == (0, "") and out.startswith("ok: the 74 anchors of the page edits match their counts, ")
+    assert (code, err) == (0, "") and out.startswith("ok: the 99 anchors of the page edits match their counts, ")
     assert "and the 7 committed files equal a fresh port of J2 " in out
     assert tree(root) == before
 
@@ -959,7 +1031,7 @@ def test_e13_words_are_the_four_pairs_of_the_design_and_the_script_prints_them_a
 
 def test_the_edit_table_has_the_design_ids_and_counts():
     assert [(edit.id, edit.count) for edit in port.PAGE_EDITS] == [(edit, COUNTS[edit]) for edit in EDIT_IDS]
-    assert len(port.PAGE_EDITS) == 74
+    assert len(port.PAGE_EDITS) == 99
     assert [(e.id, e.count) for e in port.RENDER_EDITS] == [("H1", 1), ("H2", 1), ("H3", 1)]
     assert [(e.id, e.count) for e in port.LAYOUT_EDITS] == [("H1", 1)]
     for retired in ("RUN_SETTINGS_EDITS", "OUTPUT_EDITS", "RUN_SETTINGS_CSS"):
@@ -990,5 +1062,5 @@ def test_a_fresh_port_of_the_real_j2_equals_the_committed_files_and_leaves_j2_al
     before = [p.read_bytes() for p in watched]
     code, out, err = run(capsys, "--j2", j2, "--commit", PIN, "--check")
     assert (code, err) == (0, ""), out + err
-    assert out.startswith("ok: the 74 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
+    assert out.startswith("ok: the 99 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
     assert [p.read_bytes() for p in watched] == before

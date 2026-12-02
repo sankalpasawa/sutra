@@ -189,6 +189,23 @@
     return true;
   }
 
+  /* ---- the library page's own behaviour (D475): start_from.js ("Start from this" on a finished artifact), run_result.js (its JSON tree, for the file viewer of
+     the Artifacts shelf) and library_ext.js, which wires them. J2's page is not edited for the clicks, so the scripts are added from here, in this order
+     (`async = false` keeps it), on the library page only */
+  function libraryExt() {
+    const d = doc();
+    if (!d || !d.head) return false;
+    for (const name of ["start_from", "run_result", "library_ext"]) {          // run_result: its JSON tree, for a JSON file of an artifact
+      if (d.getElementById(name + "-js") || (name === "run_result" && d.querySelector('script[src$="/ui/js/run_result.js"]'))) continue;
+      const tag = d.createElement("script");
+      tag.id = name + "-js";
+      tag.src = "/ui/js/" + name + ".js";
+      tag.async = false;
+      d.head.appendChild(tag);
+    }
+    return true;
+  }
+
   /* ---- the model picker under the chat pill (model_pick.js, gap package welcome-settings): J2's page is not edited, so its script is added from here;
      chat_pill.js draws it when the script is there and the pill is as it was when it is not */
   function pickers() {
@@ -463,6 +480,7 @@
     const library = !!(ctx() && typeof ctx().onLibrary === "function" && ctx().onLibrary());
     if (!library) rail();
     if (!library) viewSwitch();
+    if (library) libraryExt();
     if (typeof root.MutationObserver === "function" && doc() && doc().body) {
       new root.MutationObserver(() => place()).observe(doc().body, {attributes: true, attributeFilter: ["class"]});
     }

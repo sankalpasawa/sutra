@@ -16,7 +16,7 @@
    a sentence that says what "checked" covers, and "Turn this into work", a button whose data-draft holds a request the page puts in the box for the owner to finish and send. An answer
    that named no source says so ("No sources given"); one whose sources are all wrong says none could be found. workDraft(card) is that request, a pure function.
 
-   Buttons carry data-act (open-team, open-team-chat, show-node, show-change, choose, option, answer-option, answer, retry, retry-task, retry-direct, ask-to-work) and the data they need; the page that
+   Buttons carry data-act (open-team, open-team-chat, show-node, show-change, choose, option, answer-option, answer, retry, retry-task, start-from, retry-direct, ask-to-work) and the data they need; the page that
    shows the transcript (the node panel, Home) listens for them. A link that opens a team page is a real <a href>, so it also works without a script.
    The finished report of a run (D135) is a `deliverable` card in the team's chat: the report as markdown (ChatMarkdown, folded by ChatFold.longText when long),
    the files git saw change in the owner's folder (nothing at all when git could not say) and "Open the full report", a real link to the team page's Preview tab
@@ -325,6 +325,12 @@
   const retryButton = (c, ctx) => (isObj(ctx) && ctx.retry === true && /^tsk_[0-9a-f]{12}$/.test(clean(c.task_id)) ?
     '<button type="button" class="lbtn" data-act="retry-task" data-task="' + esc(clean(c.task_id)) + '">Try again</button>' : "");
 
+  // Start from this on the done card of a run that finished (D475): done, or done with open items. The team keeps that run's plan and files and the owner's
+  // words become a change request (start_from.js asks for them and posts /api/tasks with `follows`). Never for a run that stopped or crashed: that one has
+  // Try again. The ids are checked here, so a card with an id the page does not know draws no button.
+  const startFromButton = c => (["done", "done_with_open_items"].indexOf(clean(c.status)) >= 0 && /^tsk_[0-9a-f]{12}$/.test(clean(c.task_id)) && DEPT_ID.test(clean(c.dept_id)) && clean(c.dept_id) !== "." && clean(c.dept_id) !== ".." ?
+    '<button type="button" class="lbtn" data-act="start-from" data-task="' + esc(clean(c.task_id)) + '" data-dept="' + esc(clean(c.dept_id)) + '">Start from this</button>' : "");
+
   function doneCard(c, ctx) {
     const status = clean(c.status);
     const tone = hasOwn(DONE_TONE, status) ? DONE_TONE[status] : "warn";
@@ -334,7 +340,7 @@
       "<h2>Your " + (dept ? esc(dept) + " " : "") + "team " + esc(hasOwn(DONE_HEAD, status) ? DONE_HEAD[status] : taskWord(status)) + "</h2>" +
       '<p class="ctitle">' + esc(clean(c.title)) + "</p>" + (clean(c.outcome) ? '<p class="coutcome">' + safeText(clean(c.outcome)) + "</p>" : "") +
       receiptLine(c.receipt) +
-      '<div class="acts">' + (projectLink(c.project_id) === "" ? retryButton(c, ctx) : "") + reportLink(c.report, "Open the report") +
+      '<div class="acts">' + (projectLink(c.project_id) === "" ? retryButton(c, ctx) + startFromButton(c) : "") + reportLink(c.report, "Open the report") +
       openTeam(deptId, ' data-task="' + esc(clean(c.task_id)) + '" data-dept-name="' + esc(dept) + '"') + "</div>" + projectLink(c.project_id) + "</div>";      // a step of a project is tried again by its project, never by this card (D394)
   }
 

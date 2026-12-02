@@ -77,6 +77,61 @@ def test_post_task_title_scope_and_follows(client, auth, tenv):
     assert tenv.row(second["id"]).seed_from == first["run_id"] and second["parent_task_id"] == first["id"]
 
 
+# ---- D475 ("Start from this"): the route continues only a run that finished -------------------------------------------------------------------
+@pytest.mark.parametrize("ended", ["done", "done_with_open_items"])
+def test_follows_continues_a_run_that_ended_done_or_done_with_open_items(client, auth, tenv, ended):
+    first = client.post("/api/tasks", json={"dept_id": "web", "text": "one"}, headers=auth).json()
+    tenv.projector.mark_ended(first["id"], ended, "ok")
+    response = client.post("/api/tasks", json={"dept_id": "web", "text": "Make the heading shorter", "follows": first["id"]}, headers=auth)
+    assert response.status_code == 201, response.text
+    second = TaskOut.model_validate(response.json())
+    assert (second.parent_task_id, second.status, second.dept_id) == (first["id"], "starting", "web")
+    row = tenv.row(second.id)
+    assert row.seed_from == first["run_id"] and row.user_text == "Make the heading shorter"          # the run to continue from, and the owner's words
+
+
+@pytest.mark.parametrize("ended, words", [("stopped", "was stopped before it finished"), ("crashed", "crashed before it finished"), ("cancelled", "was cancelled before it started")])
+def test_follows_is_refused_in_plain_words_for_a_run_that_did_not_finish(client, auth, tenv, ended, words):
+    first = client.post("/api/tasks", json={"dept_id": "web", "text": "one"}, headers=auth).json()
+    tenv.projector.mark_ended(first["id"], ended, "x")
+    before = len(client.get("/api/tasks").json())
+    error = error_of(client.post("/api/tasks", json={"dept_id": "web", "text": "two", "follows": first["id"]}, headers=auth), 409, "busy")
+    assert error["message"] == f"That run {words}, so there is nothing to continue from. Only a run that ended done, or done with open items, can be continued."
+    assert len(client.get("/api/tasks").json()) == before, "nothing was created"
+
+
+def test_follows_is_refused_while_the_followed_run_is_still_going(client, auth, tenv):
+    first = client.post("/api/tasks", json={"dept_id": "web", "text": "one"}, headers=auth).json()
+    assert first["status"] == "starting"
+    error = error_of(client.post("/api/tasks", json={"dept_id": "web", "text": "two", "follows": first["id"]}, headers=auth), 409, "busy")
+    assert error["message"].startswith("That run has not finished yet, so there is nothing to continue from.")
+    assert [t["id"] for t in client.get("/api/tasks", params={"dept_id": "web"}).json()] == [first["id"]]
+
+
+def test_start_from_a_finished_run_never_starts_a_second_run_beside_a_live_one(client, auth, tenv):
+    """The team already has a live run: the continued one is accepted and waits its turn (one live task per team). It starts only when the live one has ended."""
+    done = client.post("/api/tasks", json={"dept_id": "web", "text": "one"}, headers=auth).json()
+    tenv.projector.mark_ended(done["id"], "done", "ok")
+    live = client.post("/api/tasks", json={"dept_id": "web", "text": "another piece of work"}, headers=auth).json()
+    assert live["status"] == "starting"
+    response = client.post("/api/tasks", json={"dept_id": "web", "text": "Make the heading shorter", "follows": done["id"]}, headers=auth)
+    assert response.status_code == 201, response.text
+    queued = TaskOut.model_validate(response.json())
+    assert (queued.status, queued.run_id, queued.parent_task_id) == ("queued", None, done["id"])            # no run folder, no process
+    running = [t["id"] for t in client.get("/api/tasks", params={"dept_id": "web"}).json() if t["status"] in ("starting", "running", "waiting_user")]
+    assert running == [live["id"]], "the team still has exactly one live run"
+    assert tenv.run(tenv.service.start_ready()) == [] and tenv.status(queued.id) == "queued"                # asking again starts nothing
+    tenv.projector.mark_ended(live["id"], "done", "ok")
+    assert tenv.run(tenv.service.start_ready()) == [queued.id] and tenv.status(queued.id) == "starting"     # the live one ended: now it starts
+    assert tenv.row(queued.id).seed_from == done["run_id"]
+
+
+def test_follows_of_another_teams_task_is_still_the_services_validation_error(client, auth, tenv):
+    other = client.post("/api/tasks", json={"dept_id": "sales", "text": "one"}, headers=auth).json()
+    tenv.projector.mark_ended(other["id"], "stopped", "x")          # even a stopped one: the 409 is only for a task of the same team
+    error_of(client.post("/api/tasks", json={"dept_id": "web", "text": "two", "follows": other["id"]}, headers=auth), 422, "validation")
+
+
 @pytest.mark.parametrize("body,status,code", [
     ({"dept_id": "web", "text": "x", "settings": {"J2_SEND_MODE": "live"}}, 422, "validation"),
     ({"dept_id": "web", "text": "x", "settings": {"J2_BUDGET": "0"}}, 422, "validation"),
