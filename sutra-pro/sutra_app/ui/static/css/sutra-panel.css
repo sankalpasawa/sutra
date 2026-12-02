@@ -787,3 +787,9 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
 .pcv-pre{max-height:260px;overflow:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .pcv button:focus-visible,.pcv input:focus-visible,.pcv textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pp-files{border-top:1px solid var(--line)}
+/* The library page's shelves scroll (D474; bugs 1, 2 and 14 of the template library audit of 1 Dec 2026). J2 gives `#pane-catalog .agwrap` the pane's free height
+   (`flex:1;min-height:0`), but the list and the detail sit one box deeper, in `#catbody`, a plain block with no height: the two columns grew to their content (6,237px for 81 rows)
+   inside a pane that clips, so most rows could not be reached with a mouse, a long detail (a JSON view, a 27-file list) was cut off, and Tab scrolled the clipped pane until the
+   shelf tabs and the search box were gone. `#catbody` takes the free height and hands it on, so `.aglist` and `.agpane` (J2's own `overflow:auto`) scroll inside the pane. All three
+   shelves draw the same `.agwrap` in `#catbody` (Artifacts, Artifact templates, Workflow outputs), so one rule covers them. J2's j2.css is a copy and is not edited (D136). */
+#pane-catalog > #catbody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}

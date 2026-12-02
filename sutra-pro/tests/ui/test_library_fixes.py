@@ -1,0 +1,194 @@
+"""The library page after the template library audit of 1 Dec 2026 (D474): the real page in Chrome, against the fake backend.
+
+Runs only with SUTRA_BROWSER=1 (the gate skips the browser tests). The fake backend serves the real pages and the real style sheets; its captured catalog
+holds one artifact and 27 sections, too few to overflow a pane, so each test gets a made-up catalog instead: 84 sections under 12 types, 40 artifacts (one of
+them a folder of 27 files) and 40 workflow outputs. Every name, business and run id in it is invented.
+
+  bugs 1 and 14   the list and the detail of all three shelves (Artifacts, Artifact templates, Workflow outputs) scroll inside the pane, the last row can be
+                  reached with the mouse wheel, and a 27-file list scrolls: at 1280x700 and at 1920x1080
+  bug 2           after 60 presses of Tab the shelf tabs and the search box are still in view
+"""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+browser_only = pytest.mark.browser
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+DEPT = "web"
+SIZES = ((1280, 700), (1920, 1080))
+SHELVES = ("templates", "artifacts", "outputs")
+FILES = 27
+
+
+def made_up_catalog(captured: dict) -> dict:
+    """The captured catalog's shape with invented rows: enough of them to overflow every pane at 1080px of height."""
+    catalog = json.loads(json.dumps(captured))
+    types = []
+    for t in range(12):
+        kind = f"madeup{t:02d}"
+        sections = []
+        for s in range(7):
+            name = f"part-{s}"
+            sections.append({"section": name, "whole": False,
+                             "generic": {"key": f"{kind}/{name}/generic/v1", "name": f"Made-up/{t} · Part {s}", "version": 1, "fields": 2, "outputs": 0, "highlight": None},
+                             "variants": [{"key": f"{kind}/{name}/example-shop-{v}/v1", "name": f"Example shop {v} part {s}", "version": 1, "mock": True,
+                                           "made_by_run": f"j2-19990101-0000{v:02d}", "fields": 3, "outputs": 0, "highlight": None} for v in range(2)]})
+        types.append({"type": kind, "label": f"Made-up type {t}", "tag": "Doc", "is_type": True, "sections": sections})
+    catalog["shelf"]["types"] = types
+    row = catalog["artifacts"][0]
+    artifacts = []
+    for a in range(40):
+        item = json.loads(json.dumps(row))
+        run = f"j2-19990101-01{a:04d}"
+        item.update({"id": f"{run}/website", "run": run, "label": f"Made-up artifact {a}", "business": f"Example shop {a}", "business_type": "example", "date": "1999-01-01 00:00:00",
+                     "mock": True, "status": "not recorded", "highlight": False, "sections": [], "data_file": None, "listing": None, "files": []})
+        artifacts.append(item)
+    listing = [{"path": f"folder/made-up-file-{n:02d}.txt", "bytes": 100 + n} for n in range(FILES)]
+    artifacts[0].update({"label": "Made-up folder of files", "file": "folder", "preview": "files", "listing": {"folder": "folder", "files": listing}, "files": listing})
+    catalog["artifacts"] = artifacts
+    catalog["library_artifacts"] = [
+        {"slug": f"made-up-output-{o}", "name": f"Made-up output {o}", "product": "example", "file": f"out-{o}.md", "text": "\n".join(f"Line {n} of a made-up output." for n in range(120)),
+         "versions": [{"version": 1}], "latest": {"version": 1, "team": "Example team", "run": f"j2-19990101-02{o:04d}", "workflow": "W-1", "workflow_name": "Made-up workflow",
+                                                 "stage": "build", "zone": "example", "mock": True}}
+        for o in range(40)]
+    return catalog
+
+
+class LibraryPage:
+    def __init__(self, browser: Any, server: Any) -> None:
+        self.b, self.server = browser, server
+
+    def open(self, shelf: str, width: int, height: int, query: str = "") -> "LibraryPage":
+        self.b.set_size(width, height)
+        self.b.goto(f"{self.server.url}/d/{DEPT}/library?view={shelf}{query}")
+        self.b.wait_for("window.DeptExt !== undefined && DeptExt.state().started === true")
+        self.b.wait_for("CAT.loaded === true && !!document.querySelector('#catbody .agwrap')")
+        return self
+
+    def js(self, expression: str) -> Any:
+        return self.b.js(expression)
+
+    def box(self, selector: str) -> dict:
+        """What a scrolling box is on screen: its place, how much it holds, and whether its own style lets it scroll."""
+        return self.js(f"""(() => {{ const e = document.querySelector({json.dumps(selector)}), r = e.getBoundingClientRect(), s = getComputedStyle(e);
+            return {{top: r.top, bottom: r.bottom, height: r.height, client: e.clientHeight, scroll: e.scrollHeight, overflowY: s.overflowY}}; }})()""")
+
+    def wheel(self, selector: str, dy: int) -> None:
+        """The mouse wheel over the middle of a box, as Chrome delivers it (not a script's scrollTop)."""
+        x, y = self.js(f"(() => {{ const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        self.b._send("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": dy})
+
+    def wheel_to_end(self, selector: str) -> int:
+        for _ in range(60):
+            before = self.js(f"document.querySelector({json.dumps(selector)}).scrollTop")
+            self.wheel(selector, 1200)
+            self.b.wait_for(f"(() => {{ const e = document.querySelector({json.dumps(selector)}); return e.scrollTop !== {before} || e.scrollTop + e.clientHeight >= e.scrollHeight - 1; }})()", timeout=3.0)
+            if self.js(f"(() => {{ const e = document.querySelector({json.dumps(selector)}); return e.scrollTop + e.clientHeight >= e.scrollHeight - 1; }})()"):
+                break
+        return self.js(f"document.querySelector({json.dumps(selector)}).scrollTop")
+
+    def visible_in(self, child: str, box: str) -> bool:
+        """The LAST element matching `child` lies wholly inside `box` and inside the window."""
+        return bool(self.js(f"""(() => {{ const all = document.querySelectorAll({json.dumps(child)}), e = all[all.length - 1]; if (!e) return false;
+            const r = e.getBoundingClientRect(), b = document.querySelector({json.dumps(box)}).getBoundingClientRect();
+            return r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && r.bottom <= innerHeight + 1; }})()"""))
+
+
+@pytest.fixture()
+def library(make_fake_server, tmp_path, browser) -> LibraryPage:
+    root = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, root)
+    captured = root / "j2" / "catalog.json"
+    captured.write_text(json.dumps(made_up_catalog(json.loads(captured.read_text(encoding="utf-8")))), encoding="utf-8")
+    server = make_fake_server(fixtures_dir=root)
+    server.client.reset()
+    server.client.stage("2")          # the Web team exists
+    return LibraryPage(browser, server)
+
+
+def shots_dir() -> Path | None:
+    import os
+    where = os.environ.get("SUTRA_LIBRARY_SHOTS")
+    if not where:
+        return None
+    Path(where).mkdir(parents=True, exist_ok=True)
+    return Path(where)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bugs 1 and 14: the panes scroll
+# ---------------------------------------------------------------------------------------------------------------------
+CSS = Path(__file__).resolve().parents[2] / "sutra_app" / "ui" / "static" / "css"
+
+
+def test_the_scroll_rule_is_in_sutras_own_sheet_and_j2s_copy_is_not_edited():
+    """No browser needed: the rule that gives `#catbody` the pane's height is Sutra's (sutra-panel.css, loaded after j2.css); j2.css is a byte copy of J2's sheet (D136)."""
+    panel = (CSS / "sutra-panel.css").read_text(encoding="utf-8")
+    assert panel.count("#pane-catalog > #catbody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}") == 1
+    assert "#catbody" not in (CSS / "j2.css").read_text(encoding="utf-8")
+
+
+@browser_only
+@pytest.mark.parametrize("width, height", SIZES)
+@pytest.mark.parametrize("shelf", SHELVES)
+def test_the_list_and_the_detail_of_every_shelf_scroll_inside_the_pane(library, shelf, width, height):
+    page = library.open(shelf, width, height)
+    pane, lst = page.box("#pane-catalog"), page.box("#catbody .aglist")
+    assert page.js("document.querySelectorAll('#catbody .aglist .agrow').length") >= 40
+    assert pane["scroll"] <= pane["client"] + 1, f"the pane itself overflows by {pane['scroll'] - pane['client']}px: its columns are taller than it is"
+    assert lst["overflowY"] == "auto" and lst["scroll"] > lst["client"] > 100, lst
+    assert lst["bottom"] <= pane["bottom"] + 1 and lst["bottom"] <= height + 1, "the list ends inside the pane and inside the window"
+    assert page.visible_in("#catbody .aglist .agrow", "#catbody .aglist") is False, "the last row starts out of sight"
+    assert page.wheel_to_end("#catbody .aglist") > 0, "the mouse wheel moves the list"
+    assert page.visible_in("#catbody .aglist .agrow", "#catbody .aglist") is True, "and reaches its last row"
+    assert page.js("document.getElementById('pane-catalog').scrollTop") == 0, "the wheel moved the list, not the clipped pane"
+    where = shots_dir()
+    if where:
+        page.b.shot(where / f"library-{shelf}-list-at-its-end-{width}x{height}.png")
+    assert page.b.console_errors == []
+
+
+@browser_only
+@pytest.mark.parametrize("width, height", SIZES)
+def test_a_workflow_outputs_text_is_read_to_its_last_line_inside_the_detail(library, width, height):
+    """The Workflow outputs shelf (D472) shows a version's text in a box of its own (J2's 340px `pre`, which scrolls): the detail holds it inside the pane and the
+    window, and the wheel reads it to its last line without moving the clipped pane."""
+    page = library.open("outputs", width, height)
+    page.b.wait_for("!!document.querySelector('#catbody .agpane [data-outtext]')")
+    detail, pane, text = page.box("#catbody .agpane"), page.box("#pane-catalog"), page.box("#catbody [data-outtext]")
+    assert detail["overflowY"] == "auto" and detail["client"] > 100, detail
+    assert detail["bottom"] <= pane["bottom"] + 1 and detail["bottom"] <= height + 1, "the detail ends inside the pane and inside the window"
+    assert text["scroll"] > text["client"], text
+    assert page.wheel_to_end("#catbody [data-outtext]") > 0
+    assert page.js("(() => { const e = document.querySelector('#catbody [data-outtext]'); return e.scrollTop + e.clientHeight >= e.scrollHeight - 1; })()") is True
+    if detail["scroll"] > detail["client"]:          # a short window: the detail scrolls too, down to the end of the text box
+        page.js("document.querySelector('#catbody .agpane').scrollTop = 1e6")
+    assert page.visible_in("#catbody [data-outtext]", "#catbody .agpane") is True, "the end of the text box is in view"
+    assert page.js("document.getElementById('pane-catalog').scrollTop") == 0
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 2: Tab never scrolls the shelf tabs and the search box away
+# ---------------------------------------------------------------------------------------------------------------------
+@browser_only
+@pytest.mark.parametrize("width, height", SIZES)
+def test_after_sixty_tabs_the_shelf_tabs_and_the_search_box_are_still_in_view(library, width, height):
+    page = library.open("templates", width, height)
+    page.b.click("#catq")
+    for _ in range(60):
+        page.b.press("Tab")
+    assert page.js("document.getElementById('pane-catalog').scrollTop") == 0, "focus scrolled the clipped pane"
+    for selector in ('.libviews [data-catview="artifacts"]', '.libviews [data-catview="templates"]', '.libviews [data-catview="outputs"]', "#catq"):
+        on_screen = page.js(f"(() => {{ const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }})()")
+        assert on_screen is True, f"{selector} is no longer in view after 60 Tabs"
+    focused = page.js("(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return {tag: e.tagName, top: r.top, bottom: r.bottom}; })()")
+    assert 0 <= focused["top"] and focused["bottom"] <= height + 1, f"the focused control is on screen: {focused}"
+    where = shots_dir()
+    if where:
+        page.b.shot(where / f"library-after-60-tabs-{width}x{height}.png")
