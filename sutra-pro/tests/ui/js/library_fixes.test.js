@@ -143,7 +143,7 @@ test("a file name is escaped wherever it is drawn", () => {
   assert.ok(!html.includes("<b>\"x\"") && html.includes("&lt;b&gt;&quot;x&quot;.txt"));
 });
 test("a program's row says Program and its number of files; any other row keeps its sections", () => {
-  assert.ok(PAGE.includes('a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")'));
+  assert.ok(PAGE.includes('a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")'));
 });
 
 // ---- a program's scripts: grouped by what the run recorded, then by the kind of file (library_ext.js) --------------------
@@ -233,4 +233,20 @@ test("the folder a program ran in is shown as the server gives it: relative to t
   assert.ok(at("work/out").includes('It ran in <span class="code">work/out</span>. To run it again'));
   assert.ok(at("~/made-up-demo/out").includes('<span class="code">~/made-up-demo/out</span>'));
   assert.ok(at(".").includes("It ran in the project\u2019s own folder. To run it again"));
+});
+
+// ---- a program's recorded facts are asked for when its detail opens, not carried by the list (D477) -----------------------
+test("until the recorded facts are here a program's files are grouped by their kind alone, and nothing is said about a real run", () => {
+  const art = {is_program: true, listing: {files: FILES}};
+  const html = LibraryExt.programHtml(art, {program: null, pending: true});
+  assert.ok(html.includes("<h5>Scripts (5)</h5>") && !html.includes('data-shelfrole="entry"') && !html.includes('data-shelfrole="test"'));
+  assert.ok(!html.includes("data-shelfrerun"), "it does not say the program was never run before it knows");
+  const known = LibraryExt.programHtml(art, {program: PROGRAM, pending: false});
+  assert.ok(known.includes('data-shelfrole="entry"') && known.includes("It ran in"));
+  assert.ok(LibraryExt.programHtml(art, {program: null, pending: false}).includes("This program has not been run for real yet."));
+});
+test("the script asks for the facts by run and type, and the page's row reads the flag", () => {
+  const src = fs.readFileSync(path.join(ROOT, "static/js/library_ext.js"), "utf8");
+  assert.ok(src.includes('root.fetch("/api/artifact/program?run=" + enc(art.run) + "&type=" + enc(art.type), {cache: "no-store"})'));
+  assert.ok(PAGE.includes('a.is_program && a.listing ? "Program, "') && !PAGE.includes("a.program &&"));
 });

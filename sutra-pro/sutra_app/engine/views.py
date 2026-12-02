@@ -505,7 +505,7 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
         view = j2_template_lib.catalog_view()
         if isinstance(view.get("runs"), list):      # D475: a run's library folder is shown only when it is this app's own
             view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
-        if isinstance(view.get("artifacts"), list):      # D475: the form of each artifact's type, and for a program what its run recorded (its row says "Program, N files")
+        if isinstance(view.get("artifacts"), list):      # D475, D477: the form of each artifact's type and whether it is a program (its row says "Program, N files"); no receipts are read
             view = {**view, "artifacts": [artifact_extra(a, ctx.runs_dir) if isinstance(a, dict) else a for a in view["artifacts"]]}
         return _json({**view, "library_artifacts": library_artifacts(lib)})
 
@@ -522,16 +522,45 @@ def is_program_form(form):
 
 
 def artifact_extra(a, runs_dir):
-    """D475: what views adds to an artifact row of the catalog: `form`, and for a program (is_program_form) `program`, what its run recorded
-    about it (program_facts: the entry script and the command of its real run, its test scripts and their results). Nothing for any other form."""
+    """What views adds to an artifact row of the catalog (D475, D477): `form`, the form of its type, and `is_program`, whether that form makes
+    a program (is_program_form). Nothing else: what the run recorded about a program is its own request (program_view, when the artifact's
+    detail opens), so the list reads no receipts."""
     form = artifact_form(a, runs_dir)
-    out = {**a, "form": form}
-    if is_program_form(form):
-        from . import program_facts
-        folder = (a.get("listing") or {}).get("folder") if isinstance(a.get("listing"), dict) else None
-        out["program"] = program_facts.facts(os.path.join(runs_dir, a["run"]), folder or str(a.get("file") or "").strip("/"),
-                                             project=os.path.dirname(os.path.abspath(runs_dir)))      # the team's own folder: paths are shown relative to it (D477)
-    return out
+    return {**a, "form": form, "is_program": is_program_form(form)}
+
+
+FORM_FILES = ("artifacts.json", "deliverables.json", "summary.json", "templates.json")      # a change of any of these, or of the run folder, reads the forms again
+_FORMS: dict = {}          # run folder -> (stamp, {type: form}); what artifact_form read last (D477)
+_FORMS_MAX = 2000
+
+
+def _stamp(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def run_forms(d):
+    """{type: form} of a run folder's deliverables, read again only when the folder or one of FORM_FILES changed (mtime and size). The catalog
+    asks for it once for every artifact on every request; a finished run's folder does not change."""
+    stamp = (_stamp(d),) + tuple(_stamp(os.path.join(d, name)) for name in FORM_FILES)
+    kept = _FORMS.get(d)
+    if kept is not None and kept[0] == stamp:
+        return kept[1]
+    try:
+        rows = j2_artifacts.listing(d)
+    except Exception:  # noqa: BLE001  a run folder that cannot be read has no form to show; the catalog still answers
+        return {}
+    found: dict = {}
+    for r in rows.get("deliverables") or []:
+        if r.get("form") and r.get("type") not in found:
+            found[r.get("type")] = r.get("form")
+    if len(_FORMS) >= _FORMS_MAX:
+        _FORMS.clear()
+    _FORMS[d] = (stamp, found)
+    return found
 
 
 def artifact_form(a, runs_dir):
@@ -541,11 +570,27 @@ def artifact_form(a, runs_dir):
     d = os.path.join(runs_dir, run) if runs_dir and isinstance(run, str) and RUN_NAME.fullmatch(run) else None
     if not d or not os.path.isdir(d):
         return None
+    return run_forms(d).get(kind)
+
+
+def program_view(ctx: RunCtx, q: dict) -> Reply:
+    """GET /api/artifact/program?run=&type= (D477): what a run of the asking team recorded about the program it built (program_facts: names
+    only). Asked when the artifact's detail opens, never for the list. 404: no such run of this team, no such artifact in it, or its form
+    makes no program."""
+    run, kind = q.get("run"), q.get("type")
+    d = os.path.join(ctx.runs_dir, run) if ctx.runs_dir and isinstance(run, str) and RUN_NAME.fullmatch(run) else None
+    if not d or not os.path.isdir(d) or not isinstance(kind, str) or not is_program_form(run_forms(d).get(kind)):
+        return _not_found()
     try:
-        rows = j2_artifacts.listing(d)
-    except Exception:  # noqa: BLE001  a run folder that cannot be read has no form to show; the catalog still answers
-        return None
-    return next((r.get("form") for r in rows.get("deliverables") or [] if r.get("type") == kind and r.get("form")), None)
+        row = next((x for x in j2_template_lib.run_artifacts(d) if x.get("type") == kind), None)
+    except Exception:  # noqa: BLE001
+        row = None
+    if row is None:
+        return _not_found()
+    from . import program_facts
+    folder = (row.get("listing") or {}).get("folder") if isinstance(row.get("listing"), dict) else None
+    return _json({"run": run, "type": kind, "program": program_facts.facts(
+        d, folder or str(row.get("file") or "").strip("/"), project=os.path.dirname(os.path.abspath(ctx.runs_dir)))})      # the team's own folder: paths are shown relative to it
 
 
 def own_library(value, lib):
