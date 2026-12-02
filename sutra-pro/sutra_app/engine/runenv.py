@@ -2,9 +2,10 @@
 
 Sutra's own module, not a vendored file: J2's `j2_runenv.py` from the branch `fix-real-run-approval` (J2 main is ahead of the
 pinned commit, so the file can't come from the extraction; when a sync moves the pin past it, this copy goes and P42's import
-becomes P1's). Everything below the imports is J2's code unchanged but for one marked argument (D469: install() starts pip
+becomes P1's). Everything below the imports is J2's code unchanged but for two marked places (D469: install() starts pip
 in the environment's folder; in the sandbox pip may not read the engine's own current folder, the run folder, and stopped at
-os.getcwd()); `tests/engine/test_engine_patches.py` compares the two and allows that one difference.
+os.getcwd(). D474: plan() gives None for a requirements.txt that names no package, so nothing is made or installed for it);
+`tests/engine/test_engine_patches.py` compares the two and allows those two differences.
 
 A built folder that holds a requirements.txt gets a virtual environment of its own, and the test rerun and the real run
 both use that environment's python, never the system one. j2.py calls install() before the build's checks, with no
@@ -13,8 +14,9 @@ question to the Requester (D452).
   interpreter()        J2_RUN_PYTHON when it is set, else the first python3.13, 3.12, 3.11 or 3.10 found (on the
                        PATH, then the interpreter this engine itself runs on when it is one of those versions: in the
                        desktop app, the Python inside the app)
-  plan(folder)         None without a requirements.txt; else its hash, its packages, the interpreter, the cached
-                       environment (ready or not) and what stops it ("problem", or "bad" lines for the builder)
+  plan(folder)         None without a requirements.txt, or with one that names no package; else its hash, its
+                       packages, the interpreter, the cached environment (ready or not) and what stops it ("problem",
+                       or "bad" lines for the builder)
   install(plan, ...)   makes the environment and installs the packages, from PyPI only
   missing_imports(...) the top-level imports of a script that do not resolve with a given python
   tail(text)           the last TAIL characters, what every receipt keeps of stdout and of stderr
@@ -124,7 +126,8 @@ def plan(folder):
     {"hash" (sha256 of the file), "packages", "bad" (lines for the builder to fix), "requirements" (its path), "dir"
     (the environment's folder), "ready" (installed and recorded), "problem" (why it can't be made: no interpreter,
     bad lines; "" when it can), and, once ready, "python", "python_version", "installed" ({name: version}) and
-    "reads" (the folders a sandbox must let it read); before that, "base" (the interpreter it will be made with)}."""
+    "reads" (the folders a sandbox must let it read); before that, "base" (the interpreter it will be made with)}.
+    D474: also None when the file names no package and has no bad line."""
     path = os.path.join(folder, REQUIREMENTS)
     try:
         with open(path, "rb") as f:
@@ -133,6 +136,8 @@ def plan(folder):
         return None
     digest = hashlib.sha256(raw).hexdigest()
     good, bad = packages(raw.decode("utf-8", "replace"))
+    if not good and not bad:      # D474: a requirements.txt that names no package gets no environment and no install
+        return None
     env_dir = os.path.join(data_dir(), "envs", digest[:24])
     out = {"hash": digest, "packages": good, "bad": bad, "requirements": path, "dir": env_dir, "ready": False,
            "problem": ""}

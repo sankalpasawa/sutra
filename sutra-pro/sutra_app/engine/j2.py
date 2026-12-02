@@ -6656,6 +6656,26 @@ class J2Run:
         return {"item": n, "receipt": f"{rec.get('workflow')}: {'ran' if rec.get('ran') else 'did not start'}, "
                                       f"{rec.get('evidence')}" if rec else "none yet: code runs it once the rest is workable"}      # P46 (D452)
 
+    def _env_skip(self, w, cwd):
+        """P57 (D474): a requirements.txt that names no package (blank lines and comments only, or nothing) is not
+        installed and gets no environment: runenv.plan gives None for it. One env_install receipt and one event say so,
+        once per content of the file in this run (env_why); nothing is posted in the chat. Nothing is recorded for a
+        folder without a requirements.txt."""
+        try:
+            with open(os.path.join(cwd, j2_runenv.REQUIREMENTS), "rb") as f:
+                raw = f.read()
+        except OSError:
+            return
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest in self.env_why or any(j2_runenv.packages(raw.decode("utf-8", "replace"))):
+            return
+        self.env_why[digest] = evidence = "requirements.txt names no package: nothing was installed"
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "env_install", "workflow": w["id"], "requirements_sha256": digest,
+                                "packages": [], "ok": True, "exit": None, "evidence": evidence,
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
+        self._event("code", "env_install", f"{w['id']}: {evidence}")
+
     def _real_run_pending(self):
         """Step 7: what stops "Done:" while a planned real run has no receipt (workable() leaves those items out, so
         it runs once the rest is workable, P46; finishing without it is never workable)."""
@@ -6696,11 +6716,14 @@ class J2Run:
         before its checks: runenv.install, PyPI only (with the sandbox on, the network is open to PyPI for this step alone),
         with D446's clean environment. One info line names the packages and where they go; an env_install receipt (the
         interpreter, the requirements hash, the installed versions, the exit code and the end of the output) goes to
-        receipts.jsonl. "" when there is nothing to install (no requirements.txt, installed, failed before in this run, or
-        it can't be made) or it installed; else the evidence for the builder (pip's error), and that requirements hash is
-        not installed again in this run (env_why)."""
+        receipts.jsonl. "" when there is nothing to install (no requirements.txt, one that names no package (P57: one row
+        says so), installed, failed before in this run, or it can't be made) or it installed; else the evidence for the
+        builder (pip's error), and that requirements hash is not installed again in this run (env_why)."""
         p = j2_runenv.plan(cwd)
-        if not p or p["ready"] or p["problem"] or p["hash"] in self.env_why:
+        if not p:
+            self._env_skip(w, cwd)      # P57 (D474)
+            return ""
+        if p["ready"] or p["problem"] or p["hash"] in self.env_why:
             return ""
         res = j2_runenv.install(p, max(builder_timeout(), 600), llm.sandbox_cmd() if sandbox_on() else None,
                                 env=llm.run_env())      # D446: pip and a package's own build code get the clean base only
