@@ -22,7 +22,9 @@ from sutra_app import oslayer
 
 from . import j2_template_lib as L
 
-__all__ = ["MAX_BYTES", "SECRET_NAMES", "slug", "is_secret", "store", "listing", "item"]
+__all__ = ["MAX_BYTES", "SECRET_NAMES", "NAMED_DOC_KEY", "slug", "is_secret", "store", "listing", "item"]
+
+NAMED_DOC_KEY = "document"      # the key of a workflow_artifacts.jsonl line that marks a document the brief named (j2.py writes it)
 
 MAX_BYTES = 1024 * 1024
 SECRET_NAMES = (".env*", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "id_rsa*", "id_ed25519*", "id_ecdsa*",

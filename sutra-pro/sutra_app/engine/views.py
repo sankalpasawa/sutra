@@ -426,6 +426,9 @@ def docs(ctx: RunCtx, q: dict) -> Reply:
     return _json(out)
 
 
+from .artifact_store import NAMED_DOC_KEY      # noqa: E402  D472: the record's own key, spelled where the record is owned
+
+
 def _named_documents(d):
     """D472: `{file: {asked, text, workflows, label, tag, color}}` for every named document a run wrote (workflow_artifacts.jsonl,
     document true), by its run-relative file, the latest writer last."""
@@ -436,7 +439,7 @@ def _named_documents(d):
     except (OSError, ValueError):
         return out
     for x in lines:
-        if not (isinstance(x, dict) and x.get("document") and x.get("file")):
+        if not (isinstance(x, dict) and x.get(NAMED_DOC_KEY) and x.get("file")):
             continue
         p = os.path.join(d, str(x["file"]))
         if ".." in str(x["file"]).replace("\\", "/").split("/") or not os.path.isfile(p):

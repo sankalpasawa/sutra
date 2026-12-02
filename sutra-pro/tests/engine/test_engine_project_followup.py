@@ -76,7 +76,7 @@ def test_the_earlier_result_names_the_files_the_app_saw_change_and_says_it_is_da
 
 def test_a_run_that_does_not_continue_another_has_no_earlier_result_in_any_prompt(j2, make_run_dir, data_dir):
     earlier_run(data_dir)
-    run_dir = make_run_dir(run_id=LATER, settings=QUIET, user_text=QUESTION)             # same team, an earlier run exists, but this is not its follow-up
+    run_dir = make_run_dir(run_id=LATER, settings={**QUIET, "J2_OUTPUT": "project"}, user_text=QUESTION)   # not its follow-up; D473: project work is chosen
     _, port = go(run_dir)
     assert not [s for s in port.systems if "earlier result" in s or "earlier-report" in s]
 

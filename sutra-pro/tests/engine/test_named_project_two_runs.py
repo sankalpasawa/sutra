@@ -18,13 +18,13 @@ def sha(path):
 
 
 def test_the_second_prompt_starts_from_the_owners_edit_and_changes_only_what_it_changes(j2, make_run_dir, data_dir, tmp_path):
-    from test_engine_project import BRIEF, QUIET, go
+    from test_engine_project import BRIEF, PROJECT, QUIET, go      # PROJECT: D473, project work is chosen
     folder = tmp_path / "Pulse"
     folder.mkdir()
     (folder / "README.md").write_text("the owner's own readme\n", encoding="utf-8")      # never Sutra's: never read, never written
     WorkFolder(data_dir, dept_id="web").set(str(folder), access="edit")
 
-    first = make_run_dir(run_id=FIRST, user_text=BRIEF, settings=QUIET)
+    first = make_run_dir(run_id=FIRST, user_text=BRIEF, settings=PROJECT)
     go(first)
     assert (folder / "project.md").read_bytes() == (first / "project.md").read_bytes()
     first_tree = {p: sha(p) for p in first.rglob("*") if p.is_file()}

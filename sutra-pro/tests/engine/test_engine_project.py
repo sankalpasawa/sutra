@@ -57,6 +57,18 @@ def go(run_dir, port_cls=TaggingPort):
     return running, seen["port"]
 
 
+def answered(run_dir):
+    """A website run to its end, its intake questions answered as a person would (the florist test's way)."""
+    from test_engine_host import Answerer, VAGUE
+    running = Running(run_dir, "--mock")
+    answerer = Answerer(run_dir, VAGUE[1:])
+    try:
+        assert running.wait(120) == 0
+    finally:
+        answerer.stop()
+    return running
+
+
 def running_systems(run_dir):
     """The system text of every call the run made (calls.jsonl)."""
     return [json.loads(line)["system"] for line in (run_dir / "calls.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -128,14 +140,14 @@ def test_the_builder_text_is_the_designs(j2):
 # ---- patch P14 ---------------------------------------------------------------------------------------------------------------
 def test_p14_a_single_output_is_never_swapped_for_the_documents_the_brief_names(j2):
     register(j2)
-    for output, expect_docs in (("project", False), ("website", True)):
+    for output, files in (("project", []), ("website", ["prd.md", "hld.md"])):      # D472: no run starts a document chain
         run = j2.J2Run()
         run.set_output(output)
         run.request = "update the PRD in the repo and the HLD"
         run.intake = []
         run._plan_stages()
-        assert bool(run.docset) is expect_docs and bool(run.stages) is expect_docs, output
-        assert run.output == (output if not expect_docs else "prd")
+        assert not run.docset and not run.stages and run.output == output, output
+        assert [d["file"] for d in run.run_documents] == files, output      # named documents are files the plan writes
 
 
 # ---- the mock run to Done ----------------------------------------------------------------------------------------------------
@@ -296,11 +308,9 @@ def test_a_folder_that_is_set_leaves_an_unclear_request_to_the_planner(j2, make_
 def test_the_owners_choice_in_the_team_settings_beats_the_words(j2, make_run_dir, data_dir):
     (data_dir / "departments" / "web").mkdir(parents=True, exist_ok=True)
     (data_dir / "departments" / "web" / "engine.json").write_text(json.dumps({"output": "website"}))      # D472: a document type is no choice
-    brief = ("Write a PRD for QuickQueue, a mobile app that lets clinic patients join a waiting line remotely. Users: patients at small "
-             "clinics and the staff. Problem: patients wait 45 minutes. Must-have features: join the queue from a phone, live position "
-             "updates. Constraints: works on low-end Android phones. Success: average wait under 10 minutes within 3 months. Keep it in the repo.")
+    brief = "build a florist site, and keep it in the repo"      # D473: no word routes; the team's own choice is what decides
     run_dir = make_run_dir(user_text=brief, settings=QUIET)
-    go(run_dir)
+    answered(run_dir)
     record = json.loads((run_dir / "output.json").read_text())
     assert (record["choice"], record["output"], record["rule"]) == ("website", "website", "owner")
     assert not (run_dir / "project.md").exists()
@@ -308,8 +318,8 @@ def test_the_owners_choice_in_the_team_settings_beats_the_words(j2, make_run_dir
 
 
 def test_the_task_settings_choice_beats_the_words_too(j2, make_run_dir):
-    run_dir = make_run_dir(user_text=PRD_BRIEF + " Keep it in the repo.", settings={**QUIET, "J2_OUTPUT": "website"})
-    go(run_dir)
+    run_dir = make_run_dir(user_text="build a florist site, and keep it in the repo", settings={**QUIET, "J2_OUTPUT": "website"})
+    answered(run_dir)
     assert json.loads((run_dir / "output.json").read_text())["rule"] == "owner"
     assert not (run_dir / "project.md").exists()
 
@@ -335,7 +345,7 @@ def test_a_follow_up_keeps_the_output_of_the_run_it_continues(j2, make_run_dir, 
 
 def test_a_seed_that_is_not_a_run_of_this_team_is_not_a_follow_up(j2, make_run_dir, data_dir):
     run_dir = make_run_dir(run_id="j2-20261104-100000-cccc", seed_from="j2-20261104-090000-zzzz", settings=QUIET, user_text=BRIEF)
-    go(run_dir)
+    answered(run_dir)
     assert json.loads((run_dir / "output.json").read_text())["rule"] == "planner"      # D473: and no word of the brief chooses
 
 
@@ -624,11 +634,15 @@ def test_a_project_runs_report_is_a_row_of_the_documents_group_with_the_summary_
     assert api.get(f"/doc/project?dept=web&run={ref.run_id}").text == page.text, "/doc/<name> is the same file as a page"
 
 
-def test_a_website_run_and_a_prd_run_made_by_the_host_get_no_extra_row(j2, make_run_dir, api, fake_services):
+def test_a_website_run_and_a_prd_run_made_by_the_host_get_no_extra_row(j2, make_run_dir, api, fake_services, monkeypatch):
     site = make_run_dir(run_id="j2-20261104-100001-aaaa", user_text=BREW_LAB, settings=QUIET)
     go(site)
     prd = make_run_dir(run_id="j2-20261104-100002-bbbb", user_text=PRD_BRIEF, settings={**QUIET, "J2_OUTPUT": "prd"})
-    go(prd)
+    import sys
+    from legacy_chain import restore      # P56 (D472): a PRD run is an old run's shape: it plans as before D472
+    with monkeypatch.context() as m:
+        restore(m, sys.modules.get("sutra_app.engine.j2"), j2)
+        go(prd)
     for run_dir, expect in ((site, []), (prd, ["prd"])):
         ref = register_run(fake_services, run_dir)
         body, rows = documents_of(api, ref)

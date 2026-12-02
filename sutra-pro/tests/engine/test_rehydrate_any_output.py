@@ -16,7 +16,7 @@ SECOND = "j2-20261123-100000-bbbb"
 
 def first_project_run(make_run_dir):
     from test_engine_project import BRIEF, QUIET, go
-    run_dir = make_run_dir(run_id=FIRST, user_text=BRIEF, settings=QUIET)
+    run_dir = make_run_dir(run_id=FIRST, user_text=BRIEF, settings={**QUIET, "J2_OUTPUT": "project"})      # D473: project work is chosen
     go(run_dir)
     assert json.loads((run_dir / "summary.json").read_text())["status"] in ("done", "done_with_open_items")
     return run_dir
@@ -31,7 +31,7 @@ def test_a_finished_project_run_is_continued_not_started_fresh(j2, make_run_dir)
     assert [m for m in chat(second) if m["text"].startswith(f"Continuing from run {FIRST}")]
     assert (second / "project.md").is_file() and (second / "goal.json").is_file()
     record = json.loads((second / "output.json").read_text())
-    assert (record["output"], record["rule"]) == ("project", "project") or record["rule"] == "followup"
+    assert record["output"] == "project" and record["rule"] in ("owner", "followup")      # D473: no word chooses; the choice or the follow-up
     assert (first / "project.md").is_file()                              # the earlier run's folder is never written again
 
 

@@ -7,6 +7,8 @@ Where a literal has an owner, the owner is named here with the reason, and the t
 
     capabilities/project.py   `project`: the capability's own type, defined once as `TYPE` (D128); everything else reads `project.TYPE`
     forms.py                  `document`: J2's form word, defined once as `DOCUMENT`, with `is_document()` (D168)
+    artifact_store.py         `document`: the key of a workflow_artifacts.jsonl line that marks a named document, defined once as
+                              `NAMED_DOC_KEY` (D472); not a type
 """
 import re
 from pathlib import Path
@@ -25,6 +27,7 @@ TABLE = re.compile(r"\bj2\.OUTPUTS\b|\bOUTPUT_NAMES\b|\bSTAGE_WORDS\b")
 OWNERS = {                                               # file (relative to sutra_app/) -> {literal: how many times it may be spelled}
     "engine/capabilities/project.py": {"project": 1},     # TYPE = "project"
     "engine/forms.py": {"document": 1},                   # DOCUMENT = "document"
+    "engine/artifact_store.py": {"document": 1},          # NAMED_DOC_KEY = "document" (D472): a record key, not a type
 }
 
 

@@ -244,7 +244,7 @@ def test_output_types_are_the_data_in_file_order_with_the_datas_labels_and_a_pin
     from sutra_app.engine import j2
     rows = api.client.get(URL).json()["output_types"]
     assert [r["name"] for r in rows] == j2.j2_types.names()
-    assert all(set(r) == {"name", "label", "form", "pin"} and r["label"] and r["form"] in ("page", "document") for r in rows)
+    assert all(set(r) == {"name", "label", "form", "pin"} and r["label"] and r["form"] in ("page", "document", "notes", "agent") for r in rows)      # D472: the notes form
     by = {r["name"]: r for r in rows}
     assert by["project"] == {"name": "project", "label": "Project work", "form": "document", "pin": True}, "a host type may be pinned"
     entries = {e["name"]: e for e in j2.j2_types.entries() if e.get("kind") == "type"}

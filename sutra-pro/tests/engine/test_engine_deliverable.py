@@ -19,7 +19,7 @@ from sutra_app.engine import llm
 from sutra_app.engine.host import folder_watch as fw
 
 from test_engine_host import GatePort, QUIET, Running, append_inbox, chat, events, j2, trace, wait_until   # noqa: F401  (fixtures and helpers)
-from test_engine_project import BRIEF, TaggingPort
+from test_engine_project import BRIEF, PROJECT, TaggingPort      # PROJECT: D473, project work is chosen, no word chooses it
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None or fw.git_executable() is None, reason="git is not available here")
 UPDATE = ("Check the details of the app in the repo and update README.md so that its first section matches the app: add the line "
@@ -80,7 +80,7 @@ def test_a_project_run_records_the_files_it_changed_in_the_owners_git_folder(j2,
     WorkFolder(data_dir).set(str(repo), access="edit")
     edits = [append(repo / "README.md", "checked by the team\n"), lambda: (repo / "docs" / "NEW.md").write_text("new\n", encoding="utf-8"),
              lambda: (repo / "docs" / "NOTES.md").unlink()]
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir, edits)
     record = deliverable(run_dir)
     assert record["schema"] == "deliverable/1" and record["output"] == "project" and record["file"] == "project.md" and record["label"] == "Project work report"
@@ -95,7 +95,7 @@ def test_a_project_run_records_the_files_it_changed_in_the_owners_git_folder(j2,
 @needs_git
 def test_git_looked_and_nothing_changed_is_an_answer_too(j2, make_run_dir, data_dir, repo):
     WorkFolder(data_dir).set(str(repo), access="edit")
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir)
     assert deliverable(run_dir)["changes"] == {"files": [], "more": 0}
 
@@ -105,7 +105,7 @@ def test_a_file_that_was_already_changed_before_the_run_and_changed_again_is_lis
     (repo / "README.md").write_text("# The app\nowner's own edit\n", encoding="utf-8")                  # the owner's work in progress
     (repo / "scratch.txt").write_text("owner's scratch\n", encoding="utf-8")
     WorkFolder(data_dir).set(str(repo), access="edit")
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir, [append(repo / "README.md", "checked by the team\n")])
     assert deliverable(run_dir)["changes"]["files"] == [{"path": "README.md", "status": "modified"}]       # scratch.txt did not change: it is not listed
 
@@ -117,7 +117,7 @@ def test_the_paths_are_relative_to_the_working_folder_when_it_is_inside_a_bigger
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "app")
     WorkFolder(data_dir).set(str(repo / "app"), access="edit")
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir, [append(repo / "app" / "main.py", "print(2)\n"), append(repo / "README.md", "outside the working folder\n")])
     assert deliverable(run_dir)["changes"]["files"] == [{"path": "main.py", "status": "modified"}]        # a change outside the folder is not the team's
 
@@ -125,7 +125,7 @@ def test_the_paths_are_relative_to_the_working_folder_when_it_is_inside_a_bigger
 @needs_git
 def test_with_read_only_chosen_nothing_is_said_about_changes(j2, make_run_dir, data_dir, repo):
     WorkFolder(data_dir).set(str(repo), access="read")
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir)
     record = deliverable(run_dir)
     assert "changes" not in record and record["file"] == "project.md"
@@ -136,13 +136,13 @@ def test_a_folder_that_is_not_a_git_work_tree_is_left_out_silently(j2, make_run_
     plain = tmp_path / "plain"
     plain.mkdir()
     WorkFolder(data_dir).set(str(plain), access="edit")
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir, [lambda: (plain / "x.txt").write_text("x", encoding="utf-8")])
     assert "changes" not in deliverable(run_dir) and not trace(run_dir, "publish.error") and not trace(run_dir, "folder_watch.started")
 
 
 def test_with_no_folder_the_record_names_the_file_and_no_changes(j2, make_run_dir):
-    run_dir = make_run_dir(user_text=BRIEF, settings=QUIET)
+    run_dir = make_run_dir(user_text=BRIEF, settings=PROJECT)
     run_project(run_dir)
     record = deliverable(run_dir)
     assert record["file"] == "project.md" and "changes" not in record and not trace(run_dir, "publish.error")
@@ -152,7 +152,7 @@ def test_with_no_folder_the_record_names_the_file_and_no_changes(j2, make_run_di
 def test_git_that_is_missing_is_left_out_silently(j2, make_run_dir, data_dir, repo, monkeypatch):
     WorkFolder(data_dir).set(str(repo), access="edit")
     monkeypatch.setattr(fw.shutil, "which", lambda name: None)
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir, [append(repo / "README.md", "x\n")])
     assert "changes" not in deliverable(run_dir) and not trace(run_dir, "publish.error")
 
@@ -185,7 +185,7 @@ def test_the_watch_only_reads_the_owners_folder_and_writes_nothing_into_it(j2, m
                 out[str(path.relative_to(repo))] = (info.st_mtime_ns, info.st_size)
         return out
     before = tree()
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir)
     assert tree() == before                                     # not a file, not the index: git status took no lock and refreshed nothing
     assert (run_dir / "deliverable.json").is_file() and not (repo / "deliverable.json").exists()
@@ -194,7 +194,7 @@ def test_the_watch_only_reads_the_owners_folder_and_writes_nothing_into_it(j2, m
 @needs_git
 def test_a_stopped_run_records_what_it_changed_before_it_stopped(j2, make_run_dir, data_dir, repo):
     WorkFolder(data_dir).set(str(repo), access="edit")
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     port = {}
 
     def make(*, sink, mock, task, paths):
@@ -219,7 +219,7 @@ def test_the_run_is_not_held_up_by_a_git_that_hangs(j2, make_run_dir, data_dir, 
             raise subprocess.TimeoutExpired(argv, kw.get("timeout") or 1)
         return real(argv, *a, **kw)
     monkeypatch.setattr(fw.subprocess, "run", slow)
-    run_dir = make_run_dir(user_text=UPDATE, settings=QUIET)
+    run_dir = make_run_dir(user_text=UPDATE, settings=PROJECT)
     run_project(run_dir)
     assert events(run_dir)[-1]["status"] in ("done", "done_with_open_items") and "changes" not in deliverable(run_dir)
     assert not trace(run_dir, "publish.error")
