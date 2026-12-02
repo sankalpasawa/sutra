@@ -501,7 +501,25 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
     the Artifacts shelf: `artifacts` lists the finished runs of the asking team only (J2 sync 6, D184); the templates, the run templates
     and the `runs` rows of the index stay global (D26)."""
     with _library(ctx):
-        return _json({**j2_template_lib.catalog_view(), "library_artifacts": library_artifacts(j2_template_lib.lib_dir())})
+        lib = j2_template_lib.lib_dir()
+        view = j2_template_lib.catalog_view()
+        if isinstance(view.get("runs"), list):      # D474: a run's library folder is shown only when it is this app's own
+            view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
+        return _json({**view, "library_artifacts": library_artifacts(lib)})
+
+
+def own_library(value, lib):
+    """D474 (library bug 13): the library folder a run of the catalog names, as the page may show it. A run made here names this app's
+    library; a row of the seed names the folder of the machine it was made on (five of them a developer's `/tmp/j2-...`), which says
+    nothing here and is not this machine's to show. Any folder that is not this app's library reads "not recorded". The seed file itself
+    is vendored data and is not changed (P15 keeps those five values, and the vendoring tests pin them)."""
+    if not isinstance(value, str) or value == j2_template_lib.NOT_RECORDED:
+        return j2_template_lib.NOT_RECORDED
+    try:
+        same = os.path.realpath(value) == os.path.realpath(lib)
+    except (OSError, ValueError):
+        same = False
+    return value if same else j2_template_lib.NOT_RECORDED
 
 
 LIBRARY_TEXT_MAX = 20_000      # D472: the latest version's text the catalog carries, per artifact

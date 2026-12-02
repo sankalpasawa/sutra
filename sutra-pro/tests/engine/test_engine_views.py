@@ -1281,10 +1281,31 @@ def test_activity_is_one_functions_feed_from_the_run_folder(w):
     assert jbody(call(w, "activity", idle_ctx(w), who="adaptation")) == {"schema": "activity/1", "who": "adaptation", "found": False, "events": []}
 
 
+def test_catalog_shows_a_runs_library_folder_only_when_it_is_this_apps_own(w, tmp_path):
+    """D474 (library bug 13): the seed's rows name the folder of the machine they were made on (a developer's /tmp/j2-...). J2's catalog_view still
+    has them (the seed is vendored data and is not changed); the page's answer says "not recorded" for every folder that is not this app's library."""
+    lib = w.j2.j2_template_lib
+    theirs = [r["library"] for r in lib.catalog_view()["runs"]]
+    assert sum(1 for x in theirs if x.startswith("/tmp/j2-")) == 5, "the seed still carries the five temp paths"
+    mine = [r["library"] for r in jbody(call(w, "catalog", idle_ctx(w)))["runs"]]
+    assert len(mine) == len(theirs) and set(mine) == {"not recorded"}, mine
+    assert "/tmp/" not in json.dumps(jbody(call(w, "catalog", idle_ctx(w)))["runs"])
+    own = lib.lib_dir()
+    assert w.views.own_library(own, own) == own                                            # a run made with this app's library names it
+    link = tmp_path / "link-to-the-library"
+    link.symlink_to(own, target_is_directory=True)
+    assert w.views.own_library(str(link), own) == str(link)                                # the same folder by another path
+    for other in ("/tmp/j2-rt-lib", str(tmp_path), "", None, 7, "not recorded", "relative/library"):
+        assert w.views.own_library(other, own) == "not recorded", other
+
+
 def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
     body = jbody(call(w, "catalog", idle_ctx(w)))
     assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf", "library_artifacts"}      # D472
-    assert {k: v for k, v in body.items() if k != "library_artifacts"} == w.j2.j2_template_lib.catalog_view()
+    theirs = w.j2.j2_template_lib.catalog_view()
+    assert {k: v for k, v in body.items() if k not in ("library_artifacts", "runs")} == {k: v for k, v in theirs.items() if k != "runs"}
+    drop = lambda rows: [{k: v for k, v in r.items() if k != "library"} for r in rows]      # noqa: E731  (D474: the library folder is the one value views changes)
+    assert drop(body["runs"]) == drop(theirs["runs"])
     assert body["groups"] and body["runs"], "the seed library names the runs that gave it templates"
     assert len(body["run_templates"]) == 4 and {"run_templates", "types"} <= set(body["shelf"]), "sync 6: the run templates and the second shelf"
     for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID), saved_ctx(w, "j2-20200101-000000")):
