@@ -4567,7 +4567,7 @@ function timingHtml(t){
 async function loadTiming(){ let t = null;
   try { const r = await fetch("/api/timing" + (viewRun ? "?run=" + encodeURIComponent(viewRun) : ""), {cache: "no-store"}); t = r.ok ? await r.json() : null; } catch (e) {}
   $("timing").innerHTML = timingHtml(t); }
-loadTiming();
+if (!CAT.on) loadTiming();      // E41 (D474): the library page shows no run, so it asks for no run’s timing
 $("runlist").addEventListener("click", e => {
   if (e.target.closest("#runmore")){ RUNS.show += 20; return renderRuns(); }
   const b = e.target.closest("[data-openrun]"); if (!b) return;

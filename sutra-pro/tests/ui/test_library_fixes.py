@@ -11,6 +11,7 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
                   scroll, the rail does not scroll, and a label still opens to its right
   bug 4           with run templates off for the team the two Use buttons are disabled and the note names the switch in Settings; no developer wording
   bug 6           an Artifacts shelf with no finished work says so and links to the team's page; a search that matches nothing says that instead
+  bug 10          the library page asks for no run's timing when it loads; a team's page still does
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
   bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
                   box when the run cannot be continued
@@ -422,3 +423,20 @@ def test_a_search_that_matches_no_artifact_says_that_and_not_that_there_is_no_wo
     page.b.wait_for("document.querySelectorAll('#catbody .aglist .agrow').length === 0")
     assert page.js("document.querySelector('#catbody .agpane').innerText.trim()") == "Nothing matches your search or filter."
     assert page.js("document.querySelector('#catbody .aglist').innerText.trim()").startswith("Nothing matches.")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 10: no request for a run's timing on the library page
+# ---------------------------------------------------------------------------------------------------------------------
+@browser_only
+def test_the_library_page_asks_for_no_runs_timing_and_a_teams_page_still_does(library):
+    page = library.open("templates", 1280, 700)
+    page.b.wait_for("CAT.loaded === true")
+    assert [r["path"] for r in page.server.client.log("/api/timing")] == [], "the library page shows no run: it asks for no timing"
+    assert page.b.console_errors == [] and page.b.failed_requests == []
+    page.b.goto(f"{page.server.url}/d/{DEPT}/?view=detail")
+    page.b.wait_for("window.DeptExt !== undefined && DeptExt.state().started === true")
+    page.b.wait_for("typeof loadTiming === 'function'")
+    deadline_js = "new Promise(r => setTimeout(r, 400)).then(() => true)"
+    page.js(deadline_js)
+    assert len(page.server.client.log("/api/timing")) >= 1, "a team's page asks as before"

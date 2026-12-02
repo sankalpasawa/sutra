@@ -2,7 +2,7 @@
 
 Three groups, none of them needs a browser or the J2 source:
   1. the committed files (sutra_app/ui/pages/j2_ui.html, static/css/j2.css, static/vendor/*, the two harness copies, and the frozen
-     static/css/j2-shell.css that Home and the console keep): edit by edit (the 96 page edits) against a table written out here, and
+     static/css/j2-shell.css that Home and the console keep): edit by edit (the 97 page edits) against a table written out here, and
      the invariants the design lists;
   2. scripts/port_j2_ui.py on a miniature J2 built below: the same table holds for what the script produces, J2 drift stops the
      port, `--check`, `--commit`, J2 is never written, two ports give the same bytes;
@@ -74,7 +74,8 @@ EDIT_IDS = ["E1", "E2a", "E2b", "E2c", "E3", "E4", "E5", "E6a", "E6b", "E7", "E8
             "E37a", "E37b", "E37c", "E37d",
             "E38a", "E38b",
             "E39a", "E39b", "E39c", "E39d",
-            "E40a", "E40b"]
+            "E40a", "E40b",
+            "E41"]
 COUNTS = {edit: 1 for edit in EDIT_IDS} | {"E13b": 3, "E20d": 2, "E20i": 2, "E27d": 2}
 E1_HEAD = ('<link rel="stylesheet" href="/ui/css/j2.css">\n'
            '<link rel="stylesheet" href="/ui/css/sutra-graph.css"><link rel="stylesheet" href="/ui/css/sutra-panel.css">\n'
@@ -250,6 +251,9 @@ CASES = {
     # it said only "Nothing to show." A search or a filter that matches nothing says that instead.
     'E40a': ([('data-shelfempty="1">No finished work yet. When a project finishes, what it made is kept on this shelf. <a href="${SutraCtx.pagePath}">Start one on the team’s page</a>.</p>', 1), ('\'<p class="empty">Nothing matches your search or filter.</p>\'', 1)], ['const pane = !cur ? \'<p class="empty">Nothing to show.</p>\' : `<h2 data-shelftitle']),
     'E40b': ([('(CAT.arts || []).length ? \'<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>\' : \'<p class="empty">No finished work yet.</p>\';', 1)], []),
+    # E41 (D474, library bug 10): the library page shows no run and no Run settings, so it no longer asks /api/timing when it loads; the engine answered
+    # 404 (no timing without a run) and every load logged an error in the console. A team's page asks as before, and again each time Run settings opens.
+    'E41': ([('timingHtml(t); }\nif (!CAT.on) loadTiming();', 1)], ['timingHtml(t); }\nloadTiming();']),
     "E21": ([(E21_HYDRATE, 1)], ["Object.assign(FEED, v); } } catch (e) {}\n  paintFeed();"]),
     "E22": ([('runsettings: "appearance and saved runs"};', 1)], ["appearance, what to build, saved runs"]),
     "E23": ([("/* no web fonts in the app (UI-D3): the studio's Google Fonts link is not added to a generated document */ }", 1)],
@@ -274,9 +278,9 @@ def test_edit_is_in_the_committed_page(case):
 
 
 def test_every_edit_has_a_case_here_and_the_count_is_the_design_tables():
-    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 96 and sorted(CASES) == sorted(EDIT_IDS)
+    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 97 and sorted(CASES) == sorted(EDIT_IDS)
     assert [COUNTS[f"E13{letter}"] for letter in "abcd"] == [1, 3, 1, 1] and COUNTS["E20d"] == COUNTS["E20i"] == 2
-    assert sum(1 for count in COUNTS.values() if count == 1) == 92
+    assert sum(1 for count in COUNTS.values() if count == 1) == 93
 
 
 def test_the_retired_edits_left_nothing_behind():
@@ -675,6 +679,8 @@ ${shelfView("artifact", cur.id)}
 const note = !want.length ? "Use the whole template, or tick only
 const pane = !cur ? '<p class="empty">Nothing to show.</p>' : `<h2 data-shelftitle="1">${esc(cur.label)}
 if (!rows.length) return '<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>';
+  $("timing").innerHTML = timingHtml(t); }
+loadTiming();
 if (!CAT.on) poll();
 </script>
 </body>
@@ -790,7 +796,7 @@ def test_check_is_quiet_about_files_in_step_and_writes_nothing(ported, capsys):
     j2, root = ported
     before = tree(root)
     code, out, err = run(capsys, "--j2", j2, "--root", root, "--check")
-    assert (code, err) == (0, "") and out.startswith("ok: the 96 anchors of the page edits match their counts, ")
+    assert (code, err) == (0, "") and out.startswith("ok: the 97 anchors of the page edits match their counts, ")
     assert "and the 7 committed files equal a fresh port of J2 " in out
     assert tree(root) == before
 
@@ -1017,7 +1023,7 @@ def test_e13_words_are_the_four_pairs_of_the_design_and_the_script_prints_them_a
 
 def test_the_edit_table_has_the_design_ids_and_counts():
     assert [(edit.id, edit.count) for edit in port.PAGE_EDITS] == [(edit, COUNTS[edit]) for edit in EDIT_IDS]
-    assert len(port.PAGE_EDITS) == 96
+    assert len(port.PAGE_EDITS) == 97
     assert [(e.id, e.count) for e in port.RENDER_EDITS] == [("H1", 1), ("H2", 1), ("H3", 1)]
     assert [(e.id, e.count) for e in port.LAYOUT_EDITS] == [("H1", 1)]
     for retired in ("RUN_SETTINGS_EDITS", "OUTPUT_EDITS", "RUN_SETTINGS_CSS"):
@@ -1048,5 +1054,5 @@ def test_a_fresh_port_of_the_real_j2_equals_the_committed_files_and_leaves_j2_al
     before = [p.read_bytes() for p in watched]
     code, out, err = run(capsys, "--j2", j2, "--commit", PIN, "--check")
     assert (code, err) == (0, ""), out + err
-    assert out.startswith("ok: the 96 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
+    assert out.startswith("ok: the 97 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
     assert [p.read_bytes() for p in watched] == before
