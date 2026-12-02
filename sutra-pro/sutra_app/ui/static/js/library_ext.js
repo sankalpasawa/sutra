@@ -21,7 +21,7 @@
      A program's scripts     an artifact whose row carries `program` is a program (the server says so from the form's own data). Its files are drawn in groups in place of the flat list: "Scripts" (the entry
                          script with the command it ran with and how its last real run ended, the test scripts with their results, then the other code),
                          "Documents", "Data and settings", "Other files". The entry and the tests are what the RUN RECORDED (`program` of the catalog row, from
-                         its receipts: views.artifact_extra); everything else is grouped by the kind of file its extension says. No file is put anywhere
+                         its receipts: views.artifact_extra; its command and its folder arrive with names only, D477: no absolute path, no value); everything else is grouped by the kind of file its extension says. No file is put anywhere
                          because of its name. Every file is still a button that opens in the viewer above.
 
      LibraryExt.init()   once; returns false when it has run already or there is no document
@@ -240,7 +240,7 @@
     const plain = f => '<li data-shelffilepath="' + e(f.path) + '"><span>' + button(f) + '</span><span class="empty">' + size(f) + "</span></li>";
     const block = (key, rows, draw, extra) => (rows.length || extra ? '<div class="ablk" data-shelfgroup="' + key + '"><h5>' + PROGRAM_WORDS[key] + " (" + rows.length + ")</h5>" +
       (rows.length ? '<ul class="ackl">' + rows.map(draw).join("") + "</ul>" : "") + (extra || "") + "</div>" : "");
-    const again = run ? (p.folder ? '<p class="empty" data-shelfrerun="1">It ran in <span class="code">' + e(p.folder) + "</span>" +
+    const again = run ? (p.folder ? '<p class="empty" data-shelfrerun="1">It ran in ' + (p.folder === "." ? "the project\u2019s own folder" : '<span class="code">' + e(p.folder) + "</span>") +
         (Array.isArray(p.given) && p.given.length ? ". " + PROGRAM_WORDS.given + ": " + p.given.map(n => '<span class="code">' + e(n) + "</span>").join(", ") + " (names only)" : "") +
         ". To run it again, run the same command there with the same settings, or ask the team for a new real run.</p>" : "")
       : '<p class="empty" data-shelfrerun="1">' + PROGRAM_WORDS.noRun + "</p>";

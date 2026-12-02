@@ -529,7 +529,8 @@ def artifact_extra(a, runs_dir):
     if is_program_form(form):
         from . import program_facts
         folder = (a.get("listing") or {}).get("folder") if isinstance(a.get("listing"), dict) else None
-        out["program"] = program_facts.facts(os.path.join(runs_dir, a["run"]), folder or str(a.get("file") or "").strip("/"))
+        out["program"] = program_facts.facts(os.path.join(runs_dir, a["run"]), folder or str(a.get("file") or "").strip("/"),
+                                             project=os.path.dirname(os.path.abspath(runs_dir)))      # the team's own folder: paths are shown relative to it (D477)
     return out
 
 

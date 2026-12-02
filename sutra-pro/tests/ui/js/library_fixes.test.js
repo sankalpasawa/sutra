@@ -227,3 +227,10 @@ test("an empty Workflow outputs shelf says why nothing is shown; a search with n
   assert.equal(PAGE.split("(CAT.outs || []).length ? '<p class=\"empty\">Nothing matches your search or filter.</p>'").length - 1, 2, "the list and the pane");
   assert.ok(!PAGE.includes("Nothing yet. Each workflow output that passes its checks is kept here"));
 });
+
+test("the folder a program ran in is shown as the server gives it: relative to the project, and the project's own folder in words (D477)", () => {
+  const at = folder => LibraryExt.programHtml({form: "agent", listing: {files: FILES}, program: Object.assign({}, PROGRAM, {folder: folder, given: []})});
+  assert.ok(at("work/out").includes('It ran in <span class="code">work/out</span>. To run it again'));
+  assert.ok(at("~/made-up-demo/out").includes('<span class="code">~/made-up-demo/out</span>'));
+  assert.ok(at(".").includes("It ran in the project\u2019s own folder. To run it again"));
+});
