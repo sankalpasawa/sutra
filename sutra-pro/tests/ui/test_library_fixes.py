@@ -18,6 +18,7 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
                   shows its first part and Show all; All files goes back; a program's row says "Program, N files"
   scripts         a program's files are drawn in groups: Scripts first (the entry and the test the run recorded, then other code), Documents, Data and
                   settings, Other files; every one opens in the viewer
+  outputs shelf   the Workflow outputs shelf lists the kept outputs; with none it says why nothing is shown, and a search with no match says that instead
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
   bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
                   box when the run cannot be continued
@@ -146,8 +147,8 @@ def library(make_fake_server, tmp_path, browser) -> LibraryPage:
 
 @pytest.fixture()
 def empty_library(make_fake_server, tmp_path, browser) -> LibraryPage:
-    """A team with no finished run: the catalog lists no artifact."""
-    return library_with(make_fake_server, tmp_path, browser, lambda catalog: {**catalog, "artifacts": []})
+    """A team with no finished run, in an app that has kept no workflow output yet: the catalog lists no artifact and no output."""
+    return library_with(make_fake_server, tmp_path, browser, lambda catalog: {**catalog, "artifacts": [], "library_artifacts": []})
 
 
 def shots_dir() -> Path | None:
@@ -719,3 +720,43 @@ def test_an_artifact_that_is_not_a_program_keeps_its_flat_list_of_files(library)
     page.b.click('#catbody [data-shelftab="human"]')
     page.b.wait_for(f"document.querySelectorAll('#catbody [data-shelffile]').length === {FILES}")
     assert page.js("document.querySelectorAll('#catbody [data-shelfgroup]').length") == 0
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the Workflow outputs shelf: its items, and why it is empty when it is
+# ---------------------------------------------------------------------------------------------------------------------
+@browser_only
+def test_the_workflow_outputs_shelf_shows_the_outputs_the_catalog_lists(library):
+    page = library.open("outputs", 1280, 700)
+    assert page.js("document.getElementById('wtitle').textContent") == "Workflow outputs" and page.js("document.getElementById('wcnt').textContent") == "40 outputs"
+    rows = page.js("Array.from(document.querySelectorAll('#catbody .aglist .agrow .agt b'), b => b.textContent)")
+    assert len(rows) == 40 and rows[0] == "Made-up output 0" and rows[-1] == "Made-up output 39"
+    assert page.js("document.querySelector('#catbody .agpane h2').textContent").startswith("Made-up output 0")
+    assert page.js("document.querySelector('#catbody [data-outtext]').textContent").startswith("Line 0 of a made-up output.")
+    page.js("document.querySelectorAll('#catbody .aglist .agrow')[3].click()")
+    page.b.wait_for("document.querySelector('#catbody .agpane h2').textContent.startsWith('Made-up output 3')")
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "workflow-outputs-shelf-with-items-1280x700.png")
+
+
+@browser_only
+def test_an_empty_workflow_outputs_shelf_says_why_nothing_is_shown(empty_library):
+    page = empty_library.open("outputs", 1280, 700)
+    assert page.js("document.getElementById('wcnt').textContent") == "0 outputs"
+    assert page.js("document.querySelector('#catbody .aglist').innerText.trim()") == "Nothing is kept here yet."
+    said = page.js("document.querySelector('#catbody .agpane [data-shelfempty=\"outputs\"]').innerText.trim()")
+    assert said == ("No workflow output is kept here yet. An output is added when its workflow\u2019s checks pass, in a run started with this version of the app or a later one. "
+                    "Work from earlier runs is on the Artifacts shelf.")
+    assert "Nothing to show" not in page.js("document.getElementById('pane-catalog').innerText")
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "workflow-outputs-shelf-empty-1280x700.png")
+
+
+@browser_only
+def test_a_search_that_matches_no_workflow_output_says_that(library):
+    page = library.open("outputs", 1280, 700)
+    page.b.type("#catq", "zzzz no such thing")
+    page.b.wait_for("document.querySelectorAll('#catbody .aglist .agrow').length === 0")
+    assert page.js("[document.querySelector('#catbody .aglist').innerText.trim(), document.querySelector('#catbody .agpane').innerText.trim()]") == ["Nothing matches your search or filter."] * 2

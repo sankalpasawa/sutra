@@ -2799,12 +2799,12 @@ async function rtUse(go){      // both buttons open the brief box; a live run th
 const wfoRows = () => (CAT.outs || []).filter(o => !(CAT.hideMock && (o.latest || {}).mock === true)).filter(o => catMatch(o.name, o.product, o.file, (o.latest || {}).team, (o.latest || {}).workflow_name, (o.latest || {}).stage));
 const wfoCur = rows => { rows = rows || wfoRows(); return rows.find(o => o.slug === CAT.sel.out) || rows[0] || null; };
 function renderWfoRows(){
-  const rows = wfoRows(); if (!rows.length) return '<p class="empty">Nothing yet. Each workflow output that passes its checks is kept here, for every team.</p>';
+  const rows = wfoRows(); if (!rows.length) return (CAT.outs || []).length ? '<p class="empty">Nothing matches your search or filter.</p>' : '<p class="empty">Nothing is kept here yet.</p>';
   const cur = wfoCur(rows);
   return rows.map(o => { const l = o.latest || {}; return catRow("out|" + o.slug, esc(o.name), `${esc(o.product)} · ${esc(l.team || "")} · ${esc(l.workflow || "")} ${esc(l.workflow_name || "")}`, `<span class="mappill">v${esc(l.version || 1)}</span>`, o === cur, ""); }).join("");
 }
 function wfoPane(o){
-  if (!o) return '<p class="empty">Nothing to show.</p>';
+  if (!o) return (CAT.outs || []).length ? '<p class="empty">Nothing matches your search or filter.</p>' : '<p class="empty" data-shelfempty="outputs">No workflow output is kept here yet. An output is added when its workflow’s checks pass, in a run started with this version of the app or a later one. Work from earlier runs is on the Artifacts shelf.</p>';
   const l = o.latest || {};
   return `<h2 data-shelftitle="1">${esc(o.name)} <span class="empty">${esc(o.product)}</span></h2>`
     + `<div class="aby">${esc(l.team || "")} · ${esc(l.run || "")} · ${esc(l.workflow || "")} ${esc(l.workflow_name || "")} · stage ${esc(l.stage || "")} · zone ${esc(l.zone || "")} · ${plural((o.versions || []).length, "version")}</div>`

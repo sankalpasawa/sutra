@@ -220,3 +220,10 @@ test("no group with nothing in it is drawn", () => {
   const html = LibraryExt.programHtml({form: "agent", listing: {files: [{path: "only.py", bytes: 1}]}, program: null});
   assert.ok(!html.includes("Documents") && !html.includes("Data and settings") && !html.includes("Other files") && html.includes("<h5>Scripts (1)</h5>"));
 });
+
+// ---- the Workflow outputs shelf with nothing on it says why (E36b) ----------------------------------------------------
+test("an empty Workflow outputs shelf says why nothing is shown; a search with no match says that instead", () => {
+  assert.ok(PAGE.includes("No workflow output is kept here yet. An output is added when its workflow\u2019s checks pass, in a run started with this version of the app or a later one. Work from earlier runs is on the Artifacts shelf."));
+  assert.equal(PAGE.split("(CAT.outs || []).length ? '<p class=\"empty\">Nothing matches your search or filter.</p>'").length - 1, 2, "the list and the pane");
+  assert.ok(!PAGE.includes("Nothing yet. Each workflow output that passes its checks is kept here"));
+});
