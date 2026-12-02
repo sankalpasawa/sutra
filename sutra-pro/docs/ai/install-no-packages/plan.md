@@ -8,7 +8,7 @@ Inputs: spec.md (Refined), architecture.md. Commands run from `sutra-pro/`. Line
 | rule | detail |
 |---|---|
 | three commits | C1, C2, C3 below. T0 and T4 make no commit |
-| message | starts `D473:`, one plain sentence, as `rtk git log --oneline -15` shows for D466 to D469 |
+| message | starts `D474:`, one plain sentence, as `rtk git log --oneline -15` shows for D466 to D469 |
 | author | the identity the launching agent names for this task, passed on the command line (`git -c user.name=... -c user.email=... commit`). It is not written in this file (AGENTS.md "Names and paths") |
 | trailers | none: no Co-Authored-By, no other trailer |
 | staging | `git add <each file named in the step>`; never `git add -A` or `git add .` |
@@ -35,21 +35,21 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
 
 | test (in `tests/engine/test_install_no_packages.py`) | AC | b255deb1 | after C1 | after C2 |
 |---|---|---|---|---|
-| `test_d473_a_file_that_names_no_package_starts_no_install` (5 cases) | AC-1 | red | green | green |
-| `test_d473_the_test_rerun_uses_the_commands_own_python` | AC-2 | red | green | green |
-| `test_d473_the_real_run_is_not_held_back` | AC-3 | red | green | green |
-| `test_d473_the_skip_leaves_one_receipt_row_and_one_event` | AC-4 | red | red | green |
-| `test_d473_the_skip_posts_no_chat_message` | AC-5 | red | green | green |
-| `test_d473_a_file_of_only_bad_lines_is_still_refused` (3 cases) | AC-6 | green | green | green |
-| `test_d473_a_package_line_with_comments_around_it_installs_as_before` | AC-7 | green | green | green |
-| `test_d473_an_environment_cached_for_such_a_file_is_not_used` | AC-9 | red | green | green |
+| `test_d474_a_file_that_names_no_package_starts_no_install` (5 cases) | AC-1 | red | green | green |
+| `test_d474_the_test_rerun_uses_the_commands_own_python` | AC-2 | red | green | green |
+| `test_d474_the_real_run_is_not_held_back` | AC-3 | red | green | green |
+| `test_d474_the_skip_leaves_one_receipt_row_and_one_event` | AC-4 | red | red | green |
+| `test_d474_the_skip_posts_no_chat_message` | AC-5 | red | green | green |
+| `test_d474_a_file_of_only_bad_lines_is_still_refused` (3 cases) | AC-6 | green | green | green |
+| `test_d474_a_package_line_with_comments_around_it_installs_as_before` | AC-7 | green | green | green |
+| `test_d474_an_environment_cached_for_such_a_file_is_not_used` | AC-9 | red | green | green |
 
 ## Steps
 
 | step | goal | Impact | Effort |
 |---|---|---|---|
 | T0 | scratch folder, baseline of the vendor script, the new tests seen red | proof only | ~150 test lines, 45 min |
-| C1 | `runenv.py`: no package, no plan; D473 recorded | high: fixes the install, the test rerun and the real run | ~6 code lines, ~25 record lines, 30 min |
+| C1 | `runenv.py`: no package, no plan; D474 recorded | high: fixes the install, the test rerun and the real run | ~6 code lines, ~25 record lines, 30 min |
 | C2 | `j2.py`: the skip row and event (P57) | medium: the record | ~25 code lines, the records, 1.5 h |
 | C3 | the tests | proof | 10 min |
 | T4 | the whole gate against the baseline of main; `implementation.md` | n/a | 30 min + about 23 min of gate |
@@ -75,15 +75,15 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
   - Done when: `red_before.txt` shows the b255deb1 column of the table above. If a test expected red is green, the test does not show the bug: tighten it until it is red for the right reason, or, if the old code really behaves well there, say so in `implementation.md` and keep the test as a guard. If a test expected green is red, stop and report.
   - Covers: NFR-6 (AC-12); the proof for FR-1 to FR-9
 
-- [x] C1: `plan` gives no environment for a file that names no package; D473 is recorded
+- [x] C1: `plan` gives no environment for a file that names no package; D474 is recorded
   - Files and edit points:
-    - `sutra_app/engine/runenv.py:135-136`: between the `packages(...)` call and the `env_dir` line, one `if` that returns None when there is no package and no bad line. The `if` line ends with a comment that starts `# D473:`. These two lines are the whole code change; they come before the cache lookup at :139-146 (FR-9).
-    - `sutra_app/engine/runenv.py:5-7`: the docstring says two marked places (D469, and D473: `plan()` gives None for a `requirements.txt` that names no package) and that the test allows those two.
+    - `sutra_app/engine/runenv.py:135-136`: between the `packages(...)` call and the `env_dir` line, one `if` that returns None when there is no package and no bad line. The `if` line ends with a comment that starts `# D474:`. These two lines are the whole code change; they come before the cache lookup at :139-146 (FR-9).
+    - `sutra_app/engine/runenv.py:5-7`: the docstring says two marked places (D469, and D474: `plan()` gives None for a `requirements.txt` that names no package) and that the test allows those two.
     - `sutra_app/engine/runenv.py:16-17`: the `plan(folder)` line says "None without a requirements.txt, or with one that names no package".
-    - `tests/engine/test_engine_patches.py:4692-4704`: a second constant `P42_D473`, copied byte for byte from the two new source lines; the test asserts each of the two marked texts is there once and compares J2's code with ours after both are taken out. Its docstring and the comment at :4704 say "two".
-    - `docs/DECISIONS.md`: append after D469 (ends at :3355) `## D473 — A requirements.txt that names no package starts no install; the skip leaves one receipt row (P57)` with Sources (the beta run named in spec.md "Problem", spec.md, the owner's answers of 2026-12-01), Decided (architecture.md "Approach" and "Data model" in two or three sentences), Why, Rejected (architecture.md "Alternatives considered"), Known limits (J2's `j2_runenv.py` keeps the behaviour; the three lines of Q-2 stay refused; a follow-up run may write the row again), Diagram (label "no packages, no install (P57)", pill on band:DEPARTMENT RUNTIME).
-    - `docs/diagram/decisions.json`: after the D469 entry (ends at :2256), `{"id": "D473", "label": "no packages, no install (P57)", "anchor": "band:DEPARTMENT RUNTIME"}`.
-  - Why D473 is in this commit: `runenv.py` cites it from here on, as D469's commit (32ee28b6) carried its own decision. The entry names P57, which arrives one commit later on the same branch.
+    - `tests/engine/test_engine_patches.py:4692-4704`: a second constant `P42_D474`, copied byte for byte from the two new source lines; the test asserts each of the two marked texts is there once and compares J2's code with ours after both are taken out. Its docstring and the comment at :4704 say "two".
+    - `docs/DECISIONS.md`: append after D469 (ends at :3355) `## D474 — A requirements.txt that names no package starts no install; the skip leaves one receipt row (P57)` with Sources (the beta run named in spec.md "Problem", spec.md, the owner's answers of 2026-12-01), Decided (architecture.md "Approach" and "Data model" in two or three sentences), Why, Rejected (architecture.md "Alternatives considered"), Known limits (J2's `j2_runenv.py` keeps the behaviour; the three lines of Q-2 stay refused; a follow-up run may write the row again), Diagram (label "no packages, no install (P57)", pill on band:DEPARTMENT RUNTIME).
+    - `docs/diagram/decisions.json`: after the D469 entry (ends at :2256), `{"id": "D474", "label": "no packages, no install (P57)", "anchor": "band:DEPARTMENT RUNTIME"}`.
+  - Why D474 is in this commit: `runenv.py` cites it from here on, as D469's commit (32ee28b6) carried its own decision. The entry names P57, which arrives one commit later on the same branch.
   - Tests red then green: AC-1, AC-2, AC-3, AC-5, AC-9 of the new file. Still green: the J2 comparison test, the P42, P47, P48 and D469 tests, the docstring test, the decision and ownership tests.
     ```
     scripts/py -m pytest tests/engine/test_install_no_packages.py > "$W/after_c1.txt" 2>&1
@@ -93,9 +93,9 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
     scripts/py -m pytest tests/engine/test_engine_vendor.py -k test_d452_the_real_run_texts_promise_no_question_and_no_dry_run
     scripts/py -m pytest tests/engine/test_sandbox_runtime.py tests/test_diagram_decisions.py tests/test_ownership.py tests/test_docs.py
     ```
-  - Done when: `after_c1.txt` shows only `test_d473_the_skip_leaves_one_receipt_row_and_one_event` red, and the other three commands pass
+  - Done when: `after_c1.txt` shows only `test_d474_the_skip_leaves_one_receipt_row_and_one_event` red, and the other three commands pass
   - Commit: `git add sutra_app/engine/runenv.py tests/engine/test_engine_patches.py docs/DECISIONS.md docs/diagram/decisions.json`
-    message: `D473: a requirements.txt that names no package gets no environment and no install`
+    message: `D474: a requirements.txt that names no package gets no environment and no install`
   - Covers: FR-1, FR-2, FR-3, FR-4, FR-5, FR-8, FR-9, FR-10, FR-11, FR-12, FR-13, NFR-2, NFR-4, NFR-5
 
 - [x] C2: The skipped install leaves one `env_install` row and event (P57)
@@ -103,10 +103,10 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
     1. `scripts/vendor_j2.py`:
        - :74, the comment on `Edit.patch`: "P1" .. "P57".
        - :3374-3376, P42's `_env_install` docstring inside the P42 edit: "nothing to install" also lists a `requirements.txt` that names no package (P57: one row says so).
-       - :3377-3379, P42's text amended in place: after `p = j2_runenv.plan(cwd)`, a None plan calls `self._env_skip(w, cwd)` and returns `""`; the other three early returns stay. The added line carries the comment `# P57 (D473)`. This is an amendment in place because no edit may split P42's (spec C-11).
-       - after the last P52 edit (ends at :4503, before the `)` at :4504): one `Edit("P57", "j2.py", old, new)`. `old` is the line `    def _real_run_pending(self):` with its newline. `new` is the method `_env_skip(self, w, cwd)` (architecture.md "Interfaces"), a blank line, then that same line. The anchor occurs once in J2's file at the pin and nowhere in `vendor_j2.py`, so no other edit holds it. The method's docstring starts `P57 (D473):`.
-       - :4753, `PATCH_NOTES["P42"]`: append `; amended in D473 (P57): a requirements.txt that names no package has no plan, and _env_install calls _env_skip`.
-       - after :4773, `PATCH_NOTES["P57"]`: `(D473; no model prompt changes)`, then what it does in one or two sentences, the row's keys, that its `_env_install` lines amend P42 in place, and that the guard itself is in Sutra's `engine/runenv.py`.
+       - :3377-3379, P42's text amended in place: after `p = j2_runenv.plan(cwd)`, a None plan calls `self._env_skip(w, cwd)` and returns `""`; the other three early returns stay. The added line carries the comment `# P57 (D474)`. This is an amendment in place because no edit may split P42's (spec C-11).
+       - after the last P52 edit (ends at :4503, before the `)` at :4504): one `Edit("P57", "j2.py", old, new)`. `old` is the line `    def _real_run_pending(self):` with its newline. `new` is the method `_env_skip(self, w, cwd)` (architecture.md "Interfaces"), a blank line, then that same line. The anchor occurs once in J2's file at the pin and nowhere in `vendor_j2.py`, so no other edit holds it. The method's docstring starts `P57 (D474):`.
+       - :4753, `PATCH_NOTES["P42"]`: append `; amended in D474 (P57): a requirements.txt that names no package has no plan, and _env_install calls _env_skip`.
+       - after :4773, `PATCH_NOTES["P57"]`: `(D474; no model prompt changes)`, then what it does in one or two sentences, the row's keys, that its `_env_install` lines amend P42 in place, and that the guard itself is in Sutra's `engine/runenv.py`.
     2. Derive, into a temp folder:
        ```
        scripts/py scripts/vendor_j2.py --source "$J2SRC" --commit $PIN --dest "$AFTER"
@@ -137,7 +137,7 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
   - Tests red then green: AC-4 of the new file. Still green: everything C1 left green; the vendor tests.
     ```
     scripts/py -m pytest tests/engine/test_install_no_packages.py > "$W/after_c2.txt" 2>&1
-    scripts/py -m pytest tests/engine/test_install_no_packages.py -k test_d473_the_skip_leaves_one_receipt_row_and_one_event
+    scripts/py -m pytest tests/engine/test_install_no_packages.py -k test_d474_the_skip_leaves_one_receipt_row_and_one_event
     scripts/py -m pytest tests/engine/test_engine_vendor.py
     # Whole file only. Never select these tests with -k (p42, p47, p48, d469): that order sets up `j2ft` after `j2env`,
     # loses the fake interpreter and starts the real pip against the package index (review.md R1-1, ticket-R1-1.md).
@@ -146,7 +146,7 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
     ```
   - Done when: `after_c2.txt` is all green, the four other commands pass, and the two `diff` proofs above print nothing
   - Commit: `git add scripts/vendor_j2.py sutra_app/engine/j2.py sutra_app/engine/VENDORED.md tests/engine/test_engine_vendor.py`
-    message: `D473: a skipped install leaves one env_install receipt row and event (P57)`
+    message: `D474: a skipped install leaves one env_install receipt row and event (P57)`
   - Covers: FR-6, FR-7, FR-8, NFR-1, NFR-3
 
 - [x] C3: The tests
@@ -155,7 +155,7 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
   - Tests: `scripts/py -m pytest tests/engine/test_install_no_packages.py` and `scripts/py -m pytest tests/test_ownership.py`
   - Done when: both pass; `rtk git status` shows nothing left but this file before the commit, and a clean tree after it
   - Commit: `git add tests/engine/test_install_no_packages.py`
-    message: `D473: tests for a requirements.txt that names no package (P57)`
+    message: `D474: tests for a requirements.txt that names no package (P57)`
   - Covers: AC-1 to AC-7, AC-9, AC-12 (NFR-6)
 
 - [ ] T4: The whole gate, compared with main's baseline; hand-over (no commit)
@@ -171,7 +171,7 @@ Expected colours of the new tests (not run in the design stage; T0 sees them):
        ```
        Make the same list from the baseline file and `diff` the two. Pass: no name is in ours that is not in the baseline, and for each shared name the error text is the same kind. A name only in the baseline is fine if this change explains it; say which. The gate will end non-zero because main does; that alone is not a failure of this change.
     3. Goldens: no file under `tests/engine/golden/` changes (`rtk git status` shows none). No golden names `env_install` or `requirements.txt`, and no prompt changed, so nothing is re-recorded. If `tests/engine/test_engine_fn_golden.py` fails, that is a new problem to report, not a reason to re-record.
-    4. Q-4, before any merge (the owner's step, written here so it is not lost): after `git fetch origin`, `grep -n "^## D47" docs/DECISIONS.md` and `grep -n '"P5[3-9]"' scripts/vendor_j2.py` on `origin/main` must not show D473 or P57 from another change.
+    4. Q-4, before any merge (the owner's step, written here so it is not lost): after `git fetch origin`, `grep -n "^## D47" docs/DECISIONS.md` and `grep -n '"P5[3-9]"' scripts/vendor_j2.py` on `origin/main` must not show D474 or P57 from another change.
     5. Write `implementation.md`: the three red and green outputs of the new tests, the two `diff` proofs of C2, `check_before.txt` against `check_after.txt`, the gate comparison, every deviation from this plan, and what was not verified (no beta install, no live run, no browser tests, nothing pushed).
   - Done when: the comparison shows no new failing name, or each new one is named in `implementation.md` with its cause
   - Covers: AC-8, AC-10, AC-11; NFR-1, NFR-5

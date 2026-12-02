@@ -1,5 +1,5 @@
 # Spec: a requirements.txt that names no package starts no install
-Status: Refined   |   Task: install-no-packages   |   Date: 2026-12-01   |   Decision: D473   |   Patch: P57
+Status: Refined   |   Task: install-no-packages   |   Date: 2026-12-01   |   Decision: D474   |   Patch: P57
 
 Inputs: the owner's report of bug B4, stage 1's `impact.md` (section B4, written in the task `sutra-pro-pulse-run-bugs`), the code at b255deb1 on the branch `fix/install-no-packages`. Paths are under `sutra-pro/`. `j2.py` means `sutra_app/engine/j2.py` (every change to it is a numbered patch in `scripts/vendor_j2.py`; see C-12 for how the file itself is changed). `runenv.py` means `sutra_app/engine/runenv.py` (Sutra's own module).
 
@@ -91,9 +91,9 @@ Not settled: whether pip exits 0 when its requirements file names nothing. `inst
 ## Non-functional requirements
 
 - NFR-1. No model prompt changes; no golden is re-recorded (D249). Check: the existing prompt and golden tests pass unchanged.
-- NFR-2. One decision, D473, has a `## D473 — ...` section in `docs/DECISIONS.md` and an entry in `docs/diagram/decisions.json`. Check: `tests/test_diagram_decisions.py`. D470 and D471 are not used.
+- NFR-2. One decision, D474, has a `## D474 — ...` section in `docs/DECISIONS.md` and an entry in `docs/diagram/decisions.json`. Check: `tests/test_diagram_decisions.py`. D470 and D471 are not used.
 - NFR-3. `j2.py` changes only as patch P57 in `scripts/vendor_j2.py` (one edit of its own, and one amendment of P42's text in place, C-11), with a P57 row in `sutra_app/engine/VENDORED.md` (D13). The lines changed in `j2.py` are exactly the lines `vendor_j2.py` derives (C-12). `vendor_j2.py` still builds (no exit 2), and `--check` names the same files before and after (it fails on main already). The vendor tests' id list becomes P1 to P57 without P53, P54 and P55 as well, and P57 has its mark (C-13). P53, P54 and P55 are not used.
-- NFR-4. Every difference between `runenv.py` and `prototypes/j2/j2_runenv.py` is marked with its decision number, and `test_p42_runenv_is_j2s_module_below_its_docstring` allows exactly two: D469's marked argument and D473's one marked block in `plan`, each present once. The module docstring of `runenv.py` (lines 5-7 and 16-17) says what changed, and still passes `tests/engine/test_engine_vendor.py:377-387`.
+- NFR-4. Every difference between `runenv.py` and `prototypes/j2/j2_runenv.py` is marked with its decision number, and `test_p42_runenv_is_j2s_module_below_its_docstring` allows exactly two: D469's marked argument and D474's one marked block in `plan`, each present once. The module docstring of `runenv.py` (lines 5-7 and 16-17) says what changed, and still passes `tests/engine/test_engine_vendor.py:377-387`.
 - NFR-5. No owner name, login or absolute home path in any changed file. Check: `tests/test_ownership.py`.
 - NFR-6. The new tests use made-up runs in pytest temp folders, the fake interpreter and fake sandbox of the `j2env` fixture, no network, no real run folder, no real mail or chat service.
 
@@ -136,18 +136,18 @@ Chosen (architecture.md): `runenv.plan` returns None for a file that names no pa
 
 Open:
 
-- Q-4 (owner of the numbers; a check before the merge, not a blocker). Are D473 and P57 still free at merge time? Seen on 2026-12-01 in the local refs, without a fetch: `fix/run-blockers` holds D470, D471, P54 and P55; no branch holds D473 or P57. Recommended: keep D473 and P57, run `git fetch origin` just before the merge and look again; if either is taken, take the next free number everywhere and say so in the commit body. Never use D470, D471 or P53 to P55.
+- Q-4 (owner of the numbers; a check before the merge, not a blocker). Are D474 and P57 still free at merge time? Seen on 2026-12-01 in the local refs, without a fetch: `fix/run-blockers` holds D470, D471, P54 and P55; no branch holds D474 or P57. Recommended: keep D474 and P57, run `git fetch origin` just before the merge and look again; if either is taken, take the next free number everywhere and say so in the commit body. Never use D470, D471 or P53 to P55.
 
 Closed:
 
-- Q-1 (owner, 2026-12-01): yes. The skip writes a receipt row and an event (FR-6, FR-7). It costs patch P57 and decision D473.
+- Q-1 (owner, 2026-12-01): yes. The skip writes a receipt row and an event (FR-6, FR-7). It costs patch P57 and decision D474.
 - Q-2 (owner, 2026-12-01): no change. The three lines stay bad lines (FR-10).
 - Q-3 (owner, 2026-12-01): no chat line on a skip (FR-8).
 
 ## Change log
 
 - 2026-12-01: first draft.
-- 2026-12-01 solution-architect: Status set to Refined; D473 and P57 named in the header. The header no longer says `j2.py` is "never edited by hand": since P47 a patch is written in `vendor_j2.py` and the same lines are put into `j2.py` by hand (C-12).
+- 2026-12-01 solution-architect: Status set to Refined; D474 and P57 named in the header. The header no longer says `j2.py` is "never edited by hand": since P47 a patch is written in `vendor_j2.py` and the same lines are put into `j2.py` by hand (C-12).
 - 2026-12-01 solution-architect: Q-1, Q-2 and Q-3 closed with the owner's answers; Q-4 kept open as a check before the merge, with what the local refs show today.
 - 2026-12-01 solution-architect: C-10 says the J2 comparison test runs in this checkout. C-11 to C-14 added from the code: no edit may split an earlier one, how `j2.py` and `VENDORED.md` are changed, what the vendor tests fix, where `env_why` lives. All spec line numbers were read again against b255deb1 and none needed a correction.
 - 2026-12-01 solution-architect: FR-6 tightened to exact keys, order and sentence, and `ok` is `true` (was "not false"), so a test can compare the row key by key. No longer "depends on Q-1".

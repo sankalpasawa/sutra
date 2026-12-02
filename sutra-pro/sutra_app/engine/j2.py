@@ -6657,7 +6657,7 @@ class J2Run:
                                       f"{rec.get('evidence')}" if rec else "none yet: code runs it once the rest is workable"}      # P46 (D452)
 
     def _env_skip(self, w, cwd):
-        """P57 (D473): a requirements.txt that names no package (blank lines and comments only, or nothing) is not
+        """P57 (D474): a requirements.txt that names no package (blank lines and comments only, or nothing) is not
         installed and gets no environment: runenv.plan gives None for it. One env_install receipt and one event say so,
         once per content of the file in this run (env_why); nothing is posted in the chat. Nothing is recorded for a
         folder without a requirements.txt."""
@@ -6721,7 +6721,7 @@ class J2Run:
         builder (pip's error), and that requirements hash is not installed again in this run (env_why)."""
         p = j2_runenv.plan(cwd)
         if not p:
-            self._env_skip(w, cwd)      # P57 (D473)
+            self._env_skip(w, cwd)      # P57 (D474)
             return ""
         if p["ready"] or p["problem"] or p["hash"] in self.env_why:
             return ""

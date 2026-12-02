@@ -1,4 +1,4 @@
-Note: after this review the change was renumbered D472 → D473 and P56 → P57 (another change took those numbers on main).
+Note: after this review the change was renumbered D472 → D474 and P56 → P57 (other changes took D472, D473 and P56 on main).
 
 # Review: a requirements.txt that names no package starts no install
 Task: install-no-packages | Branch: fix/install-no-packages | Decision: D472 | Patch: P56

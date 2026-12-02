@@ -1,5 +1,5 @@
 # Implementation: a requirements.txt that names no package starts no install
-Task: install-no-packages | Branch: fix/install-no-packages | Decision: D473 | Patch: P57 | Date: 2026-12-01
+Task: install-no-packages | Branch: fix/install-no-packages | Decision: D474 | Patch: P57 | Date: 2026-12-01
 
 Paths are under `sutra-pro/`. Nothing is pushed. No pull request. No beta install, no release.
 
@@ -14,17 +14,17 @@ Paths are under `sutra-pro/`. Nothing is pushed. No pull request. No beta instal
 | C3 | done | 362f3ab3 |
 | T4 | done, by the lead | not run by the developer (the merged case); run after the baseline was rebuilt from the new main. See "T4" at the end |
 
-Base now: origin/main 50f5e292 (#241, D470, D471, P54, P55). D473 and P57 were checked free on it: no `## D473`, no `"P57"`, no `_env_skip` anywhere under `sutra-pro/` outside `docs/ai/`.
+Base now: origin/main 50f5e292 (#241, D470, D471, P54, P55). D474 and P57 were checked free on it: no `## D474`, no `"P57"`, no `_env_skip` anywhere under `sutra-pro/` outside `docs/ai/`.
 
 ## Commits
 
 | hash | subject |
 |---|---|
-| e4b96be3 | D473: a requirements.txt that names no package gets no environment and no install |
-| 5748bf55 | D473: a skipped install leaves one env_install receipt row and event (P57) |
-| 362f3ab3 | D473: tests for a requirements.txt that names no package (P57) |
-| 5375df96 | D473: the spec, design, plan and implementation notes for a requirements.txt that names no package |
-| the commit after 5375df96 | D473: the review's fix-up (R1-2 to R1-5), with review.md and ticket-R1-1.md |
+| e4b96be3 | D474: a requirements.txt that names no package gets no environment and no install |
+| 5748bf55 | D474: a skipped install leaves one env_install receipt row and event (P57) |
+| 362f3ab3 | D474: tests for a requirements.txt that names no package (P57) |
+| 5375df96 | D474: the spec, design, plan and implementation notes for a requirements.txt that names no package |
+| the commit after 5375df96 | D474: the review's fix-up (R1-2 to R1-5), with review.md and ticket-R1-1.md |
 
 Author and committer of all five are the repository's configured identity (it is not written here: AGENTS.md "Names and paths"). No trailer.
 
@@ -41,30 +41,30 @@ File: `tests/engine/test_install_no_packages.py` (14 tests). Command: `scripts/p
 | `..._starts_no_install[spaces-and-a-tab]` | AC-1 | red | `{'venv': 3} != {'venv': 2}` (and pip install, sandbox) |
 | `..._starts_no_install[one-comment]` | AC-1 | red | `{'venv': 4} != {'venv': 3}` (and pip install, sandbox) |
 | `..._starts_no_install[indented-comments-crlf]` | AC-1 | red | `{'venv': 5} != {'venv': 4}` (and pip install, sandbox) |
-| `test_d473_the_test_rerun_uses_the_commands_own_python` | AC-2 | red | `AssertionError: no environment's python ran the test`: a `run` entry for `test_s.py` from `.../data/envs/bd52bba4e76c89ea40b7a185/bin/python` |
-| `test_d473_the_real_run_is_not_held_back` | AC-3 | red | `AssertionError: ['real_run_setup', 'its packages are not installed yet']`, `'failed' == 'done'` |
-| `test_d473_the_skip_leaves_one_receipt_row_and_one_event` | AC-4 | red | `At index 6 diff: 'stdout' != 'evidence'`, `Left contains 8 more items` |
-| `test_d473_the_skip_posts_no_chat_message` | AC-5 | red | `assert not ['Installed  in .../data/envs/5474c197c3dbc8bf794a97c1 for W-1.']` |
-| `test_d473_an_environment_cached_for_such_a_file_is_not_used` | AC-9 | red | `AssertionError: the cached environment's python was not used`: a `run` entry from `.../data/envs/13fab2c3cab9624cd0ebf686/bin/python` |
-| `test_d473_a_file_of_only_bad_lines_is_still_refused` (3 cases) | AC-6 | green | as planned |
-| `test_d473_a_package_line_with_comments_around_it_installs_as_before` | AC-7 | green | as planned |
+| `test_d474_the_test_rerun_uses_the_commands_own_python` | AC-2 | red | `AssertionError: no environment's python ran the test`: a `run` entry for `test_s.py` from `.../data/envs/bd52bba4e76c89ea40b7a185/bin/python` |
+| `test_d474_the_real_run_is_not_held_back` | AC-3 | red | `AssertionError: ['real_run_setup', 'its packages are not installed yet']`, `'failed' == 'done'` |
+| `test_d474_the_skip_leaves_one_receipt_row_and_one_event` | AC-4 | red | `At index 6 diff: 'stdout' != 'evidence'`, `Left contains 8 more items` |
+| `test_d474_the_skip_posts_no_chat_message` | AC-5 | red | `assert not ['Installed  in .../data/envs/5474c197c3dbc8bf794a97c1 for W-1.']` |
+| `test_d474_an_environment_cached_for_such_a_file_is_not_used` | AC-9 | red | `AssertionError: the cached environment's python was not used`: a `run` entry from `.../data/envs/13fab2c3cab9624cd0ebf686/bin/python` |
+| `test_d474_a_file_of_only_bad_lines_is_still_refused` (3 cases) | AC-6 | green | as planned |
+| `test_d474_a_package_line_with_comments_around_it_installs_as_before` | AC-7 | green | as planned |
 
 AC-2, which the architect thought might be green with the fake pip, is red: its third assertion (no environment's python ran the test) is the one that fails. No test was "green at T0" against the plan.
 
 Each comments-only test uses its own comment text, so no test finds an environment another test's old-code run left in the module's shared data folder; each is red for its own reason.
 
-After C1 (on b255deb1, and again on the rebased tree): `1 failed, 13 passed`; the one red is `test_d473_the_skip_leaves_one_receipt_row_and_one_event` with `assert 0 == 1` (`len([])`: no row yet). After C2: `14 passed`.
+After C1 (on b255deb1, and again on the rebased tree): `1 failed, 13 passed`; the one red is `test_d474_the_skip_leaves_one_receipt_row_and_one_event` with `assert 0 == 1` (`len([])`: no row yet). After C2: `14 passed`.
 
 ## C1 (e4b96be3)
 
 | file | change |
 |---|---|
-| `sutra_app/engine/runenv.py` | `plan`: two lines after the `packages(...)` call, `if not good and not bad:      # D473: ...` and `return None`, before the cache lookup. Docstring: "two marked places", D473's sentence, and the `plan(folder)` line |
-| `tests/engine/test_engine_patches.py` | `P42_D473` (the two source lines, byte for byte); the J2 comparison test asserts each marked text once and compares after both are taken out |
-| `docs/DECISIONS.md` | `## D473 — ...` (Sources, Decided, Why, Rejected, Known limits, Diagram) |
-| `docs/diagram/decisions.json` | the D473 entry |
+| `sutra_app/engine/runenv.py` | `plan`: two lines after the `packages(...)` call, `if not good and not bad:      # D474: ...` and `return None`, before the cache lookup. Docstring: "two marked places", D474's sentence, and the `plan(folder)` line |
+| `tests/engine/test_engine_patches.py` | `P42_D474` (the two source lines, byte for byte); the J2 comparison test asserts each marked text once and compares after both are taken out |
+| `docs/DECISIONS.md` | `## D474 — ...` (Sources, Decided, Why, Rejected, Known limits, Diagram) |
+| `docs/diagram/decisions.json` | the D474 entry |
 
-Rebase onto 50f5e292: two conflicts, both in files of this task and both "two appends at the same place": `docs/DECISIONS.md` and `docs/diagram/decisions.json`. Resolved by keeping both, D470 and D471 first, D473 after them. No judgment call. `runenv.py` and `test_engine_patches.py` merged cleanly.
+Rebase onto 50f5e292: two conflicts, both in files of this task and both "two appends at the same place": `docs/DECISIONS.md` and `docs/diagram/decisions.json`. Resolved by keeping both, D470 and D471 first, D474 after them. No judgment call. `runenv.py` and `test_engine_patches.py` merged cleanly.
 
 Tests on the rebased tree, after C1:
 
@@ -78,7 +78,7 @@ Tests on the rebased tree, after C1:
 
 | file | change |
 |---|---|
-| `scripts/vendor_j2.py` | the `Edit.patch` comment says "P57"; P42's `_env_install` text amended in place (docstring, and a None plan calls `self._env_skip(w, cwd)      # P57 (D473)` and returns `""`); one new `Edit("P57", "j2.py", ...)` at the end of `J2_EDITS` that adds `_env_skip` before `def _real_run_pending`; `PATCH_NOTES["P42"]` amended, `PATCH_NOTES["P57"]` added |
+| `scripts/vendor_j2.py` | the `Edit.patch` comment says "P57"; P42's `_env_install` text amended in place (docstring, and a None plan calls `self._env_skip(w, cwd)      # P57 (D474)` and returns `""`); one new `Edit("P57", "j2.py", ...)` at the end of `J2_EDITS` that adds `_env_skip` before `def _real_run_pending`; `PATCH_NOTES["P42"]` amended, `PATCH_NOTES["P57"]` added |
 | `sutra_app/engine/j2.py` | the same lines: `_env_skip` before `_real_run_pending`, and the lines in `_env_install` |
 | `sutra_app/engine/VENDORED.md` | the P57 row, P42's note, the shifted line ranges, `,P57` and the hash in the `j2.py` file row |
 | `tests/engine/test_engine_vendor.py` | the id test's name and docstring, `range(1, 58)`, the mark `"P57": ("j2.py", "def _env_skip")` |
@@ -113,7 +113,7 @@ Tests after C2:
 | command | result |
 |---|---|
 | `scripts/py -m pytest tests/engine/test_install_no_packages.py` | 14 passed |
-| `... -k test_d473_the_skip_leaves_one_receipt_row_and_one_event` | 1 passed |
+| `... -k test_d474_the_skip_leaves_one_receipt_row_and_one_event` | 1 passed |
 | `scripts/py -m pytest tests/engine/test_engine_vendor.py` | 3 failed, 45 passed, 1 skipped. The three are in main's baseline list: `test_the_data_files_are_all_there`, `test_every_recorded_vendored_hash_matches_the_file`, `test_every_vendored_file_is_listed_and_every_listed_file_exists`. The id test and the mark test pass |
 | `scripts/py -m pytest tests/engine/test_engine_patches.py` | 594 passed |
 | `scripts/py -m pytest tests/engine/test_engine_fn_golden.py tests/library/test_lib_records.py` | 7 failed, 138 passed. All seven names are in main's baseline list (2 golden, 5 records); their errors are `StopIteration` and token counts in the golden event file, and none names `env_install`, `requirements` or `_env_skip`. No golden file was changed |
@@ -159,7 +159,7 @@ This is the order of the selection, not this change: neither test's file has a c
 - The lead: yes or no on deviation 1.
 - The owner: `~/.j2/envs` (empty) may be removed.
 - `tests/engine/test_engine_patches.py`: a selection that sets up `j2ft` after `j2env` loses the fake interpreter. Not fixed here (no drive-by fixes).
-- J2's own `j2_runenv.py` keeps the old behaviour (D473 "Known limits").
+- J2's own `j2_runenv.py` keeps the old behaviour (D474 "Known limits").
 
 ## T4: the full gate (run by the lead, after this report)
 
@@ -215,3 +215,33 @@ What differs from the sections above, besides the numbers:
 - The derived `j2.py` of this branch differs from the derived `j2.py` of main by the same 31 lines as the repository's `j2.py` differs from main's (`diff` of the two lists printed nothing).
 
 No test was run for the renumbering by the developer: another gate was running on the machine. The lead runs them.
+
+### Renumbered again after the rebase onto 1acf0e2b
+
+Why: main then gave D473 to another change as well (the project word picker is removed). This decision took the next free number; the patch keeps P57, which is still free.
+
+| | first | after dabed0ef | now |
+|---|---|---|---|
+| decision | D472 | D473 | D474 |
+| patch | P56 | P57 | P57 |
+
+Main's D472, D473 and P56 are untouched. Every file, and every section above this "Renumbered" part, now says D474 and P57; where the part above says "D473" for this change, read D474. Commit messages are as they were written (no history rewrite beyond the rebase), so they say D472/P56 or D473. The rebased commits:
+
+| before | now | subject as it is in git |
+|---|---|---|
+| 49e2985e | 9ebe69c6 | D472: a requirements.txt that names no package gets no environment and no install |
+| 85503b68 | 394bd855 | D472: a skipped install leaves one env_install receipt row and event (P56) |
+| 10df5a90 | 5402523f | D472: tests for a requirements.txt that names no package (P56) |
+| 072c12dc | d3334a2b | D472: the spec, design, plan and implementation notes for a requirements.txt that names no package |
+| 0f4c0d7c | a237c3dc | D472: review fix-up: plan() names its None, the no-process test spies on every process start, the plan warns off the -k selection (R1-2 to R1-5) |
+| 1261202e | 3b641012 | D473 (P57): renumbered from D472 (P56), which main gave to another change; rebased onto it |
+| de7e9cf3 | 5e2a1b4d | D473: review.md names no login (AGENTS.md, Names and paths) |
+| | the commit after 5e2a1b4d | D474 (P57): the second renumbering, this part |
+
+Conflicts in this rebase: `docs/DECISIONS.md` and `docs/diagram/decisions.json`, twice each (in 9ebe69c6 and in 3b641012), both times "two appends at the same place", resolved by keeping both, main's D473 first. Main's two commits touch no vendored file, so `vendor_j2.py`, `j2.py` and `VENDORED.md` merged cleanly.
+
+- `VENDORED.md` is byte-equal to what the script derives from the pin ee659fb5. The `j2.py` row holds the derived hash `6e0318b37f0b...` (the file's own is `e09435f84869...`); P57's row is still `j2.py:6513-6533`.
+- The derived `j2.py` of this branch differs from the derived `j2.py` of main by the same 31 lines as the repository's `j2.py` differs from main's.
+- `vendor_j2.py --check`: 30 problems on the branch and 30 on a copy of main 1acf0e2b, the same list.
+
+No test was run for this renumbering by the developer: another gate was running on the machine. The lead runs them.

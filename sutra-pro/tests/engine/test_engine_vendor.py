@@ -189,7 +189,7 @@ def test_the_patch_table_has_p1_to_p57_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     removed stage, a send the planner lists, a real run over a finished workflow's item (D470); P55 names an earlier stage's real
     run that did not pass in the run's outcome (D471); P56 has the judged plan run every brief, a document being a file of the
     product, and keeps every passed workflow output as an artifact (D472); P57 leaves one env_install row for a requirements.txt
-    that names no package, which starts no install (D473)."""
+    that names no package, which starts no install (D474)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
     assert ids == [f"P{n}" for n in range(1, 58) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)]      # P56: D472
