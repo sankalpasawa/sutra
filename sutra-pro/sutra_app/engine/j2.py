@@ -3730,9 +3730,13 @@ def check_summary(audit, what="the document"):
 
 
 def failure_signature(audit):
-    return sorted(f"{r['criterion']}|{r['verdict']}" for r in audit["results"] + audit.get("rubric", []) if not r["pass"]) \
+    """Amended in P59 (D477): a row or condition whose check the machine stopped (unchecked) is no failure and has no entry;
+    one the build stopped is named by its cause code, so the same cause twice is the same failure."""
+    cause = lambda x, was: (not_run(audit, x) or {}).get("cause") or was
+    return sorted(f"{r['criterion']}|{cause(r, r['verdict'])}" for r in audit["results"] + audit.get("rubric", [])
+                  if not r["pass"] and not unchecked(audit, r)) \
         + sorted(j2_check.problems(audit.get("mechanical") or {})) \
-        + sorted(f"{c['id']}|{c['evidence']}" for c in audit.get("conditions") or [] if blocks(c))
+        + sorted(f"{c['id']}|{cause(c, c['evidence'])}" for c in audit.get("conditions") or [] if blocks(c) and not unchecked(audit, c))
 
 
 def build_failure(w):
@@ -6107,7 +6111,7 @@ class J2Run:
         self.stage_archive.append({"stage": self.stage_kind, "goal": base, "audits": self.audits, "sections": self.sections,
                                    "workflows": [w["id"] for w in self.workflows],      # P54 (D470): a follow-up puts an earlier stage's aside
                                    **({"blocked": left} if left else {})})      # review R4-1 (D433)
-        if rr := self._real_run_open():      # P55 (D471): a required real run that has not passed leaves with the stage's blocked lines
+        if rr := self._real_run_open() + self._unchecked():      # P55 (D471): a required real run that has not passed leaves with the stage's blocked lines; P59 (D477): and what could not be checked
             self.stage_archive[-1]["blocked"] = rr + (self.stage_archive[-1].get("blocked") or [])
         self.save(f"stage-{self.stage_kind}.json", self.stage_archive[-1])
         return self._advance(self.stage_i + 1)
@@ -6851,7 +6855,10 @@ class J2Run:
     def _real_run_next(self, r):
         """Step 7 (P46, D452: J2's step 7 without its question): the next done workflow with a planned real run that
         has not run (_ran_real_run) runs it once, now: no card, no code, no pause (_real_run_once); then _goal_done goes on
-        (the next real run, or the run's end). True when it ran one or sent it back to the build."""
+        (the next real run, or the run's end). True when it ran one or sent it back to the build. Amended in P59 (D477): no
+        real run starts while a check could not be run on this computer (_unchecked): the run ends with it named as not run."""
+        if self._unchecked():
+            return False
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
                   and (x["id"] in self.real_run_unjudged or not self._ran_real_run(x["id"]))), None)
         if w is None:
@@ -7078,6 +7085,9 @@ class J2Run:
         else:
             summary = re.split(r"(?<=[.!?])\s", str(base.get("statement") or ""))[0]
         built = j2_send.milestone(project, tag, len(self.sites) or None, checks, summary)
+        if left := self._unchecked():      # P59 (D477): the email of a goal whose checks could not all be run says so (a count: no item text in an email)
+            built = {"subject": built["subject"] + " with open items",
+                     "body": built["body"] + f"\nDone with open items: {len(left)} could not be checked on this computer."}
         wid = f"W-{len(self.past_workflows) + len(self.workflows) + 1}"
         aid = f"{wid}.a1"
         atom = {"id": aid, "goal": f"Email: {tag} done", "how": {"agent": "code"}, "constraints": ["only to the target in J2_TEST_EMAIL", "built by code, no model"],
@@ -7939,7 +7949,7 @@ class J2Run:
         if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
             return
         if self.stages:                    # a design-document run: the next stage starts, or the last one is recorded
-            rr = "; ".join(self._real_run_open()).rstrip(".")      # P55 (D471): workable is said only when every required real run passed
+            rr = "; ".join(self._real_run_open() + self._unchecked()).rstrip(".")      # P55 (D471): workable is said only when every required real run passed; P59 (D477): and every check ran
             self.post("system", f"The {self.out['noun']} " + (f"has open items: {rr}." if rr else "is workable: every check passes."))
             if self._next_stage():
                 return
@@ -7960,12 +7970,12 @@ class J2Run:
             + self._real_run_pending() if self.audits else []      # beta fix: a blocked item is no real-run failure
         open_rr = self._real_run_open()      # P46 (D452, FR-40): never "Done:" while a required real run has not passed
         opened = self._stage_blocked() + (self._open_items() if self.audits else []) + self._parked_lines()      # P30 (D433), R4-1: earlier stages too; P52 (D468)
-        if open_rr or opened or (rest and self.real_runs_done):
+        if open_rr or opened or (rest and (self.real_runs_done or self._unchecked())):      # P59 (D477): never "Done:" while a check could not be run
             self.outcome = ("Done with open items: " + ("; ".join(open_rr) + "." if open_rr else "not every done-when item is built."
                                                         if opened else "not every done-when item passes.")
                             + (f" Still not workable: {'; '.join(rest + opened).rstrip('.')}." if rest + opened else ""))
         self.turn = None
-        if self.memory and not self.docset:
+        if self.memory and not self.docset and not self._unchecked():      # P59 (D477): no playbook from work nobody could check
             self._save_playbook()
 
     def _identity_limit(self, h):
@@ -8216,6 +8226,14 @@ class J2Run:
             self.post("system", "Everything else is built and passes. What is left is blocked, so no fix round is started.")
             return self._goal_done({"to_requester": "Everything else is built and passes. Still open: "
                                                     + "; ".join(self._open_items() or self._parked_lines())})
+        real = workable({**last, "accepted": list(last.get("accepted") or []) + self._blocked_items()}, machine=False) if last else fails
+        if held and not real and not self._open_items(skip=self._blocked_items()):
+            # P59 (D477): everything else is built and passes, and what is left could not be checked on this computer (no sandbox,
+            # interpreter, install or browser): the build has nothing to fix, so the run ends now, "Done with open items" naming
+            # each, with no Identity, Adaptation or Audit call, no question and no real run (_real_run_next, _goal_done)
+            self.post("system", "Everything else is built and passes. What is left could not be checked on this computer, so no fix round is started.")
+            return self._goal_done({"to_requester": "Everything else is built and passes. Not checked on this computer: "
+                                                    + "; ".join(self._unchecked())})
         rr = self._real_run_nums()
         facts = [x for x in findings if x.get("needs_requester_fact") and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")
                  and x.get("criterion") not in tbc and as_int(x.get("item")) not in rr]
@@ -8224,7 +8242,8 @@ class J2Run:
             self.post("system", "Real run, answered by code from receipts.jsonl: " + "; ".join(
                 f"item {a['item']}: {a['receipt']}" for a in (self._real_run_answer(as_int(x["item"])) for x in asked)) + ".")
         recent = self.audits[max(self.fail_floor, len(self.audits) - 2):]
-        same = len(recent) == 2 and failure_signature(recent[0]) == failure_signature(recent[1]) and fails
+        same = len(recent) == 2 and failure_signature(recent[0]) == failure_signature(recent[1]) and fails \
+            and failure_signature(recent[1])      # P59 (D477): nothing in the signature is no failure, so never the same one twice
         # P29 (D431): a necessary condition unmet for the same code-made reason (its id and evidence, never its wording) in two
         # audits in a row, whatever else moved, can't be met by building (runs/j2-20261123-103238-3429: C1 "the charter lists
         # no files" and C2 "the test '' is not a file in the folder" in every audit while the run kept building)
@@ -8320,7 +8339,7 @@ class J2Run:
         self._handoff("adaptation", kind="propose", new_cycle=True,
                       why=f"Identity at J2.h: {r.get('instruction_to_adaptation') or r.get('to_agents') or r.get('say')} "
                           "Not workable yet: "
-                          f"{json.dumps(fails, ensure_ascii=False)}")
+                          f"{json.dumps(workable(last, machine=False), ensure_ascii=False)}")      # P59 (D477): not what the machine stopped
 
     # ------------------------------------------------------------------ conflicts between any two agents
     def _open_conflict(self, topic, between, about, subject, detail=None):
@@ -8617,9 +8636,11 @@ class J2Run:
         fails = [{**{k: r.get(k) for k in ("id", "item", "criterion", "verdict", "note")},
                   **({"item": self._no(r["criterion"])} if last and r in last["results"] else {})}   # charter numbers
                  for r in (last["results"] + last.get("rubric", []) + last.get("extra_issues", []) if last else [])
-                 if not r.get("pass") and not self._is_accepted(r)]       # what the Requester accepted isn't reworked
+                 if not r.get("pass") and not self._is_accepted(r)       # what the Requester accepted isn't reworked
+                 and not unchecked(last, r)]      # P59 (D477): nor what the machine, not the build, stopped
         fails += [{"id": c["id"], "criterion": c["text"], "verdict": "NOT_MET", "note": c["evidence"]}
-                  for c in (last or {}).get("conditions") or [] if blocks(c) and c["id"] not in self.accepted]
+                  for c in (last or {}).get("conditions") or [] if blocks(c) and c["id"] not in self.accepted
+                  and not unchecked(last, c)]      # P59 (D477)
         held = [{"id": w["id"], "name": w["name"]} for w in self.workflows if w["status"] == "held"]
         lessons = relevant_lessons(load_lessons(), " ".join([str(h.get("why") or ""), json.dumps(fails),
                                                              json.dumps((self.goal or {}).get("done_when"))]),
@@ -15111,7 +15132,8 @@ class J2Run:
         between), so Adaptation writes a lesson (problem, cause, fix) and code saves it to memory/lessons.jsonl."""
         now_ok = {r["criterion"] for r in cur["results"] + cur.get("rubric", []) if r["verdict"] in ("PASS", "PASS_WITH_WARNING")}
         fixed = [{"id": r["id"], "criterion": r["criterion"], "verdict": r["verdict"], "note": r.get("note")}
-                 for r in prev["results"] + prev.get("rubric", []) if not r["pass"] and r["criterion"] in now_ok]
+                 for r in prev["results"] + prev.get("rubric", []) if not r["pass"] and r["criterion"] in now_ok
+                 and not not_run(prev, r)]      # P59 (D477): a check that did not run and runs now was never fixed
         test = any(r.get("forced_test") for r in prev["results"] if r["criterion"] in now_ok)   # kept out of the prompt
         gone = set(j2_check.problems(prev.get("mechanical") or {})) - set(j2_check.problems(cur.get("mechanical") or {}))
         fixed += [{"id": "mechanical", "criterion": p, "verdict": "render check", "note": p} for p in sorted(gone)
