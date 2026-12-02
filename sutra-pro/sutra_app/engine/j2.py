@@ -6657,7 +6657,7 @@ class J2Run:
                                       f"{rec.get('evidence')}" if rec else "none yet: code runs it once the rest is workable"}      # P46 (D452)
 
     def _env_skip(self, w, cwd):
-        """P56 (D472): a requirements.txt that names no package (blank lines and comments only, or nothing) is not
+        """P57 (D473): a requirements.txt that names no package (blank lines and comments only, or nothing) is not
         installed and gets no environment: runenv.plan gives None for it. One env_install receipt and one event say so,
         once per content of the file in this run (env_why); nothing is posted in the chat. Nothing is recorded for a
         folder without a requirements.txt."""
@@ -6716,12 +6716,12 @@ class J2Run:
         before its checks: runenv.install, PyPI only (with the sandbox on, the network is open to PyPI for this step alone),
         with D446's clean environment. One info line names the packages and where they go; an env_install receipt (the
         interpreter, the requirements hash, the installed versions, the exit code and the end of the output) goes to
-        receipts.jsonl. "" when there is nothing to install (no requirements.txt, one that names no package (P56: one row
+        receipts.jsonl. "" when there is nothing to install (no requirements.txt, one that names no package (P57: one row
         says so), installed, failed before in this run, or it can't be made) or it installed; else the evidence for the
         builder (pip's error), and that requirements hash is not installed again in this run (env_why)."""
         p = j2_runenv.plan(cwd)
         if not p:
-            self._env_skip(w, cwd)      # P56 (D472)
+            self._env_skip(w, cwd)      # P57 (D473)
             return ""
         if p["ready"] or p["problem"] or p["hash"] in self.env_why:
             return ""

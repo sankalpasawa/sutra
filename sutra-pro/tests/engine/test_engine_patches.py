@@ -4880,8 +4880,8 @@ def test_p42_a_real_run_receipt_keeps_the_end_of_stdout_and_of_stderr(j2env, env
 
 
 def test_p42_runenv_is_j2s_module_below_its_docstring():
-    """engine/runenv.py is Sutra's copy of J2's j2_runenv.py: the code is the same but for three marked places (D469, D472's block
-    and D472's line in plan()'s docstring), and the module docstring differs. Skipped where the J2 prototype is not checked out
+    """engine/runenv.py is Sutra's copy of J2's j2_runenv.py: the code is the same but for three marked places (D469, D473's block
+    and D473's line in plan()'s docstring), and the module docstring differs. Skipped where the J2 prototype is not checked out
     beside this project."""
     theirs = Path(__file__).resolve().parents[3] / "prototypes" / "j2" / "j2_runenv.py"
     if not theirs.is_file():
@@ -4889,17 +4889,17 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     code = lambda p: p.read_text(encoding="utf-8").split('"""\nimport ast', 1)[1]
     ours = code(Path(__file__).resolve().parents[2] / "sutra_app" / "engine" / "runenv.py")
     assert ours.count(P42_D469) == 1, "D469's one marked argument is in install(), once"
-    assert ours.count(P42_D472) == 1, "D472's one marked block is in plan(), once"
-    assert ours.count(P42_D472_DOC) == 1, "D472's one line in plan()'s docstring, once"
-    assert code(theirs) == ours.replace(P42_D469, "").replace(P42_D472, "").replace(P42_D472_DOC, ""), \
-        "but for D469's argument, D472's block and D472's docstring line, the code is J2's"
+    assert ours.count(P42_D473) == 1, "D473's one marked block is in plan(), once"
+    assert ours.count(P42_D473_DOC) == 1, "D473's one line in plan()'s docstring, once"
+    assert code(theirs) == ours.replace(P42_D469, "").replace(P42_D473, "").replace(P42_D473_DOC, ""), \
+        "but for D469's argument, D473's block and D473's docstring line, the code is J2's"
 
 
 # the three differences from J2's j2_runenv.py
 P42_D469 = " cwd=env_dir,      # D469: pip starts in the one folder it may read"
-P42_D472 = ("    if not good and not bad:      # D472: a requirements.txt that names no package gets no environment and no install\n"
+P42_D473 = ("    if not good and not bad:      # D473: a requirements.txt that names no package gets no environment and no install\n"
             "        return None\n")
-P42_D472_DOC = "\n    D472: also None when the file names no package and has no bad line."
+P42_D473_DOC = "\n    D473: also None when the file names no package and has no bad line."
 
 
 def test_d469_the_install_step_starts_pip_in_the_environments_folder(j2env, tmp_path, monkeypatch):

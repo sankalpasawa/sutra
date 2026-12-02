@@ -1,4 +1,4 @@
-"""D472 (P56): a requirements.txt that names no package starts no install.
+"""D473 (P57): a requirements.txt that names no package starts no install.
 
 A built folder whose requirements.txt holds only blank lines and comments gets no environment and no pip: its test rerun and
 its real run use the command's own python, as for a folder without the file, and one env_install receipt row and event say
@@ -38,7 +38,7 @@ def log_counts(j2env):
 @p42_posix
 @pytest.mark.parametrize("text", ["", "\n\n", "  \n\t\n   \t  \n", "# standard library only\n", "  # indented\r\n\r\n# two\r\n"],
                          ids=["zero-bytes", "blank-lines", "spaces-and-a-tab", "one-comment", "indented-comments-crlf"])
-def test_d472_a_file_that_names_no_package_starts_no_install(j2env, env_run, monkeypatch, text):
+def test_d473_a_file_that_names_no_package_starts_no_install(j2env, env_run, monkeypatch, text):
     """AC-1: no venv, no pip, no sandbox command, no environment folder; the build is done after one builder call."""
     made, real = env_run
     monkeypatch.setenv("J2_SANDBOX", "1")
@@ -63,7 +63,7 @@ def test_d472_a_file_that_names_no_package_starts_no_install(j2env, env_run, mon
 
 
 @p42_posix
-def test_d472_the_test_rerun_uses_the_commands_own_python(j2env, env_run):
+def test_d473_the_test_rerun_uses_the_commands_own_python(j2env, env_run):
     """AC-2: the test rerun ran and passed with the form's python, not an environment's."""
     made, real = env_run
     text = "# AC-2: standard library only\n"
@@ -79,7 +79,7 @@ def test_d472_the_test_rerun_uses_the_commands_own_python(j2env, env_run):
 
 
 @p42_posix
-def test_d472_the_real_run_is_not_held_back(j2env, env_run, monkeypatch):
+def test_d473_the_real_run_is_not_held_back(j2env, env_run, monkeypatch):
     """AC-3: the real run of a built, done workflow runs in the fake sandbox with the command's own python."""
     made, real = env_run
     monkeypatch.setenv("J2_SANDBOX", "1")
@@ -94,7 +94,7 @@ def test_d472_the_real_run_is_not_held_back(j2env, env_run, monkeypatch):
 
 
 @p42_posix
-def test_d472_the_skip_leaves_one_receipt_row_and_one_event(j2env, env_run):
+def test_d473_the_skip_leaves_one_receipt_row_and_one_event(j2env, env_run):
     """AC-4: one env_install row with FR-6's keys, one event, however often the same file is met in the run."""
     made, real = env_run
     text = "# AC-4: standard library only\n"
@@ -118,7 +118,7 @@ def test_d472_the_skip_leaves_one_receipt_row_and_one_event(j2env, env_run):
 
 
 @p42_posix
-def test_d472_the_skip_posts_no_chat_message(j2env, env_run):
+def test_d473_the_skip_posts_no_chat_message(j2env, env_run):
     """AC-5: no "Installed ..." line, no warning, no info line about the skip."""
     made, real = env_run
     run, w = made({}, status="running", attempts=0)
@@ -132,7 +132,7 @@ def test_d472_the_skip_posts_no_chat_message(j2env, env_run):
 
 @p42_posix
 @pytest.mark.parametrize("line", ["-r other.txt", "-e .", "--index-url https://example.invalid/simple"])
-def test_d472_a_file_of_only_bad_lines_is_still_refused(j2env, env_run, line):
+def test_d473_a_file_of_only_bad_lines_is_still_refused(j2env, env_run, line):
     """AC-6: a line code will not install goes back to the builder; nothing is installed and no skip row is written."""
     made, real = env_run
     run, w = made({}, status="running", attempts=0)
@@ -145,7 +145,7 @@ def test_d472_a_file_of_only_bad_lines_is_still_refused(j2env, env_run, line):
 
 
 @p42_posix
-def test_d472_a_package_line_with_comments_around_it_installs_as_before(j2env, env_run):
+def test_d473_a_package_line_with_comments_around_it_installs_as_before(j2env, env_run):
     """AC-7: comments around a package line change nothing: one environment, one pip, one row, one "Installed" line."""
     made, real = env_run
     run, w = made({}, status="running", attempts=0)
@@ -161,7 +161,7 @@ def test_d472_a_package_line_with_comments_around_it_installs_as_before(j2env, e
 
 
 @p42_posix
-def test_d472_an_environment_cached_for_such_a_file_is_not_used(j2env, tmp_path):
+def test_d473_an_environment_cached_for_such_a_file_is_not_used(j2env, tmp_path):
     """AC-9: an environment an earlier version made for a comments-only file is left on disk and not used."""
     text = "# AC-9: standard library only\n"
     folder = tmp_path / "built"

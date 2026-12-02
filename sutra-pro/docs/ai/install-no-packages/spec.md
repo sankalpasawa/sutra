@@ -1,5 +1,5 @@
 # Spec: a requirements.txt that names no package starts no install
-Status: Refined   |   Task: install-no-packages   |   Date: 2026-12-01   |   Decision: D472   |   Patch: P56
+Status: Refined   |   Task: install-no-packages   |   Date: 2026-12-01   |   Decision: D473   |   Patch: P57
 
 Inputs: the owner's report of bug B4, stage 1's `impact.md` (section B4, written in the task `sutra-pro-pulse-run-bugs`), the code at b255deb1 on the branch `fix/install-no-packages`. Paths are under `sutra-pro/`. `j2.py` means `sutra_app/engine/j2.py` (every change to it is a numbered patch in `scripts/vendor_j2.py`; see C-12 for how the file itself is changed). `runenv.py` means `sutra_app/engine/runenv.py` (Sutra's own module).
 
@@ -91,9 +91,9 @@ Not settled: whether pip exits 0 when its requirements file names nothing. `inst
 ## Non-functional requirements
 
 - NFR-1. No model prompt changes; no golden is re-recorded (D249). Check: the existing prompt and golden tests pass unchanged.
-- NFR-2. One decision, D472, has a `## D472 — ...` section in `docs/DECISIONS.md` and an entry in `docs/diagram/decisions.json`. Check: `tests/test_diagram_decisions.py`. D470 and D471 are not used.
-- NFR-3. `j2.py` changes only as patch P56 in `scripts/vendor_j2.py` (one edit of its own, and one amendment of P42's text in place, C-11), with a P56 row in `sutra_app/engine/VENDORED.md` (D13). The lines changed in `j2.py` are exactly the lines `vendor_j2.py` derives (C-12). `vendor_j2.py` still builds (no exit 2), and `--check` names the same files before and after (it fails on main already). The vendor tests' id list becomes P1 to P56 without P53, P54 and P55 as well, and P56 has its mark (C-13). P53, P54 and P55 are not used.
-- NFR-4. Every difference between `runenv.py` and `prototypes/j2/j2_runenv.py` is marked with its decision number, and `test_p42_runenv_is_j2s_module_below_its_docstring` allows exactly two: D469's marked argument and D472's one marked block in `plan`, each present once. The module docstring of `runenv.py` (lines 5-7 and 16-17) says what changed, and still passes `tests/engine/test_engine_vendor.py:377-387`.
+- NFR-2. One decision, D473, has a `## D473 — ...` section in `docs/DECISIONS.md` and an entry in `docs/diagram/decisions.json`. Check: `tests/test_diagram_decisions.py`. D470 and D471 are not used.
+- NFR-3. `j2.py` changes only as patch P57 in `scripts/vendor_j2.py` (one edit of its own, and one amendment of P42's text in place, C-11), with a P57 row in `sutra_app/engine/VENDORED.md` (D13). The lines changed in `j2.py` are exactly the lines `vendor_j2.py` derives (C-12). `vendor_j2.py` still builds (no exit 2), and `--check` names the same files before and after (it fails on main already). The vendor tests' id list becomes P1 to P57 without P53, P54 and P55 as well, and P57 has its mark (C-13). P53, P54 and P55 are not used.
+- NFR-4. Every difference between `runenv.py` and `prototypes/j2/j2_runenv.py` is marked with its decision number, and `test_p42_runenv_is_j2s_module_below_its_docstring` allows exactly two: D469's marked argument and D473's one marked block in `plan`, each present once. The module docstring of `runenv.py` (lines 5-7 and 16-17) says what changed, and still passes `tests/engine/test_engine_vendor.py:377-387`.
 - NFR-5. No owner name, login or absolute home path in any changed file. Check: `tests/test_ownership.py`.
 - NFR-6. The new tests use made-up runs in pytest temp folders, the fake interpreter and fake sandbox of the `j2env` fixture, no network, no real run folder, no real mail or chat service.
 
@@ -112,7 +112,7 @@ The new tests sit in a file of their own, `tests/engine/test_install_no_packages
 | AC-7 | a build whose file is `# why\npulsedep==1.2.0 # pinned\n\n` | the turn runs | one `venv` and one `pip install` entry, the row has `packages` `["pulsedep==1.2.0"]` and `exit` 0, and "Installed pulsedep==1.2.0 in ..." is posted | FR-11, FR-12 |
 | AC-8 | the existing P42, P47, P48 and D469 tests of the file, and `tests/engine/test_sandbox_runtime.py` | they run unchanged | all pass | FR-11, FR-13 |
 | AC-9 | a made-up ready environment record placed under `envs/` for the hash of a comments-only file | `sandbox_rerun` runs on that folder | the command ran with the python it names, and the environment folder still exists | FR-9 |
-| AC-10 | the changed tree | `tests/test_diagram_decisions.py`, `tests/test_ownership.py`, `test_p42_runenv_is_j2s_module_below_its_docstring` and `tests/engine/test_engine_vendor.py` run | all pass; the vendor tests list P56 and find its mark `def _env_skip` in `j2.py` | NFR-2, NFR-3, NFR-4, NFR-5 |
+| AC-10 | the changed tree | `tests/test_diagram_decisions.py`, `tests/test_ownership.py`, `test_p42_runenv_is_j2s_module_below_its_docstring` and `tests/engine/test_engine_vendor.py` run | all pass; the vendor tests list P57 and find its mark `def _env_skip` in `j2.py` | NFR-2, NFR-3, NFR-4, NFR-5 |
 | AC-11 | the prompt and golden tests (`tests/engine/test_engine_fn_golden.py` and the files of `tests/engine/golden/`) | they run with no golden file changed | all pass | NFR-1 |
 | AC-12 | the new test file | read | every run is made in a pytest temp folder with the `j2env` fixture; no network, no real run folder, no mail or chat service | NFR-6 |
 
@@ -122,7 +122,7 @@ Tests were not run while writing or refining this spec (a gate was running in an
 
 FR-1 to FR-5 and FR-8 to FR-13 can be met in `runenv.py` alone: every caller reaches the environment through `runenv.plan`, and a plan of None already means "no environment" at each of them (C-6).
 
-FR-6 and FR-7 cannot. The receipt and the event are written only in `j2.py`, after an early return that a None plan takes, and `runenv.py` is never given the run folder (C-7). A clean record of the skip therefore needs a change to `j2.py`: patch P56. The one way to get a row with `runenv.py` alone is to let `install` report success without pip; that still makes an environment and runs `pip list`, and `j2.py:6381` then posts "Installed  in <folder> for W-1." with no name in it. This spec rejects that route (it breaks FR-2 and FR-8).
+FR-6 and FR-7 cannot. The receipt and the event are written only in `j2.py`, after an early return that a None plan takes, and `runenv.py` is never given the run folder (C-7). A clean record of the skip therefore needs a change to `j2.py`: patch P57. The one way to get a row with `runenv.py` alone is to let `install` report success without pip; that still makes an environment and runs `pip list`, and `j2.py:6381` then posts "Installed  in <folder> for W-1." with no name in it. This spec rejects that route (it breaks FR-2 and FR-8).
 
 Chosen (architecture.md): `runenv.plan` returns None for a file that names no package, and `_env_install` in `j2.py` writes the row when the plan is None and the file is there.
 
@@ -136,23 +136,23 @@ Chosen (architecture.md): `runenv.plan` returns None for a file that names no pa
 
 Open:
 
-- Q-4 (owner of the numbers; a check before the merge, not a blocker). Are D472 and P56 still free at merge time? Seen on 2026-12-01 in the local refs, without a fetch: `fix/run-blockers` holds D470, D471, P54 and P55; no branch holds D472 or P56. Recommended: keep D472 and P56, run `git fetch origin` just before the merge and look again; if either is taken, take the next free number everywhere and say so in the commit body. Never use D470, D471 or P53 to P55.
+- Q-4 (owner of the numbers; a check before the merge, not a blocker). Are D473 and P57 still free at merge time? Seen on 2026-12-01 in the local refs, without a fetch: `fix/run-blockers` holds D470, D471, P54 and P55; no branch holds D473 or P57. Recommended: keep D473 and P57, run `git fetch origin` just before the merge and look again; if either is taken, take the next free number everywhere and say so in the commit body. Never use D470, D471 or P53 to P55.
 
 Closed:
 
-- Q-1 (owner, 2026-12-01): yes. The skip writes a receipt row and an event (FR-6, FR-7). It costs patch P56 and decision D472.
+- Q-1 (owner, 2026-12-01): yes. The skip writes a receipt row and an event (FR-6, FR-7). It costs patch P57 and decision D473.
 - Q-2 (owner, 2026-12-01): no change. The three lines stay bad lines (FR-10).
 - Q-3 (owner, 2026-12-01): no chat line on a skip (FR-8).
 
 ## Change log
 
 - 2026-12-01: first draft.
-- 2026-12-01 solution-architect: Status set to Refined; D472 and P56 named in the header. The header no longer says `j2.py` is "never edited by hand": since P47 a patch is written in `vendor_j2.py` and the same lines are put into `j2.py` by hand (C-12).
+- 2026-12-01 solution-architect: Status set to Refined; D473 and P57 named in the header. The header no longer says `j2.py` is "never edited by hand": since P47 a patch is written in `vendor_j2.py` and the same lines are put into `j2.py` by hand (C-12).
 - 2026-12-01 solution-architect: Q-1, Q-2 and Q-3 closed with the owner's answers; Q-4 kept open as a check before the merge, with what the local refs show today.
 - 2026-12-01 solution-architect: C-10 says the J2 comparison test runs in this checkout. C-11 to C-14 added from the code: no edit may split an earlier one, how `j2.py` and `VENDORED.md` are changed, what the vendor tests fix, where `env_why` lives. All spec line numbers were read again against b255deb1 and none needed a correction.
 - 2026-12-01 solution-architect: FR-6 tightened to exact keys, order and sentence, and `ok` is `true` (was "not false"), so a test can compare the row key by key. No longer "depends on Q-1".
 - 2026-12-01 solution-architect: FR-7 tightened: "once per run" means once per run object, kept in `env_why` like a failed install; a follow-up run may write its own row. Said plainly because no memory of this kind survives a follow-up today.
 - 2026-12-01 solution-architect: FR-8 tightened after Q-3: no chat message of any kind from the install step. AC-5 checks it. FR-10 names Q-2's three lines.
-- 2026-12-01 solution-architect: NFR-3 rewritten: one P56 edit of its own plus an amendment of P42's text in place (C-11), the vendor tests' id list and mark, and what `vendor_j2.py --check` must show. The "if Q-1 is no" sentence is gone. NFR-4 says two marked differences, each once.
+- 2026-12-01 solution-architect: NFR-3 rewritten: one P57 edit of its own plus an amendment of P42's text in place (C-11), the vendor tests' id list and mark, and what `vendor_j2.py --check` must show. The "if Q-1 is no" sentence is gone. NFR-4 says two marked differences, each once.
 - 2026-12-01 solution-architect: the new tests move to their own file, `tests/engine/test_install_no_packages.py`, so the test commit can be staged by file name and the tests can exist, red, before the fix. The fixtures are imported from `test_engine_patches`.
 - 2026-12-01 solution-architect: AC-1 names the one `envs/` folder to look for (the fixture's data folder is shared by the module, so "nothing under `envs/`" could not be tested). AC-2 also checks that no environment's python ran the test: with the fake pip the old code may install "nothing" cleanly and pass the old wording. AC-9 joins the list expected red before the fix. AC-10 covers NFR-3. AC-11 and AC-12 added so NFR-1 and NFR-6 each have a check.

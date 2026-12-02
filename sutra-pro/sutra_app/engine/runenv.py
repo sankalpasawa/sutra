@@ -4,7 +4,7 @@ Sutra's own module, not a vendored file: J2's `j2_runenv.py` from the branch `fi
 pinned commit, so the file can't come from the extraction; when a sync moves the pin past it, this copy goes and P42's import
 becomes P1's). Everything below the imports is J2's code unchanged but for two marked places (D469: install() starts pip
 in the environment's folder; in the sandbox pip may not read the engine's own current folder, the run folder, and stopped at
-os.getcwd(). D472: plan() gives None for a requirements.txt that names no package, so nothing is made or installed for it);
+os.getcwd(). D473: plan() gives None for a requirements.txt that names no package, so nothing is made or installed for it);
 `tests/engine/test_engine_patches.py` compares the two and allows those two differences.
 
 A built folder that holds a requirements.txt gets a virtual environment of its own, and the test rerun and the real run
@@ -127,7 +127,7 @@ def plan(folder):
     (the environment's folder), "ready" (installed and recorded), "problem" (why it can't be made: no interpreter,
     bad lines; "" when it can), and, once ready, "python", "python_version", "installed" ({name: version}) and
     "reads" (the folders a sandbox must let it read); before that, "base" (the interpreter it will be made with)}.
-    D472: also None when the file names no package and has no bad line."""
+    D473: also None when the file names no package and has no bad line."""
     path = os.path.join(folder, REQUIREMENTS)
     try:
         with open(path, "rb") as f:
@@ -136,7 +136,7 @@ def plan(folder):
         return None
     digest = hashlib.sha256(raw).hexdigest()
     good, bad = packages(raw.decode("utf-8", "replace"))
-    if not good and not bad:      # D472: a requirements.txt that names no package gets no environment and no install
+    if not good and not bad:      # D473: a requirements.txt that names no package gets no environment and no install
         return None
     env_dir = os.path.join(data_dir(), "envs", digest[:24])
     out = {"hash": digest, "packages": good, "bad": bad, "requirements": path, "dir": env_dir, "ready": False,
