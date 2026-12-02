@@ -255,6 +255,13 @@ def shape_problems(w, mode, run, run_q):
     return problems
 
 
+def test_the_shelf_view_a_run_answer_gains_is_exactly_the_one_j2_gives_without_a_run():
+    """D474: what `library_item` adds for a live or a saved run is J2's own view, path for path: the golden's idle answer has it, its live and saved answers do not."""
+    idle, live, saved = (GOLD["get"][mode]["library_item"]["keys"] for mode in ("idle", "live", "saved"))
+    assert rec.ADDITIVE["library_item"] == {k for k in idle if k == "shelf" or k.startswith("shelf.")}
+    assert not any(k.startswith("shelf") for k in live + saved)
+
+
 def test_every_get_route_of_a_live_run_has_the_shape_j2_gave(w):
     assert shape_problems(w, "live", w.site, "") == []
 
@@ -625,6 +632,39 @@ def test_library_item_serves_the_runs_own_copy_first_and_then_the_library(w):
     assert jbody(call(w, "library_item", saved_ctx(w, SITE_ID), **q))["source"] == "from this run"
     lib = jbody(call(w, "library_item", idle_ctx(w), **q))
     assert lib["source"] == "from library" and "example" not in lib and lib["template"] == mine["template"]
+
+
+def test_library_item_carries_the_shelf_view_for_a_team_with_a_run_too(w):
+    """D474 (library bug 7): the library page reads `shelf` from this answer. J2's template_view adds it only without a run folder, so a team with
+    any run got an answer without it and the page said "Could not open this." It is the same view with a live run, a saved run and no run."""
+    lib = w.j2.j2_template_lib
+    d = next(x for x in json.loads((w.runs_dir / SITE_ID / "templates.json").read_text())["decisions"] if x["kind"] != "generic")
+    q = item_q(w, d)
+    idle = jbody(call(w, "library_item", idle_ctx(w), **q))
+    assert idle["shelf"] == lib.template_skeleton("/".join(q[k] for k in ("artifact", "section", "slug", "version")))
+    assert set(idle["shelf"]) == {"schema", "summary", "agent", "human"} and idle["shelf"]["summary"]["kind"] == "specialised"
+    for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID)):
+        got = jbody(call(w, "library_item", ctx, **q))
+        assert got["source"] == "from this run" and got["shelf"] == idle["shelf"]          # the run's own copy, and the page's view beside it
+    section = lib.slug(next(iter(lib.library_view()["groups"]["website"])))
+    generic = {"artifact": "website", "section": section, "slug": "generic", "version": "v1"}
+    blank = jbody(call(w, "library_item", idle_ctx(w), **generic))["shelf"]
+    assert blank["summary"]["kind"] == "generic"
+    assert jbody(call(w, "library_item", live_ctx(w, w.site), **generic))["shelf"] == blank       # the blank template of a section, for a team with a run
+
+
+def test_library_item_of_a_template_only_a_run_recorded_has_no_shelf_view(w, tmp_path):
+    """A template the library does not hold (the run's decision names it, nothing saved it) still answers "not recorded"; its `shelf` is null, never a KeyError."""
+    copy = tmp_path / "copy"
+    shutil.copytree(w.runs_dir / SITE_ID, copy)
+    shutil.rmtree(copy / "templates")
+    data = json.loads((copy / "templates.json").read_text())
+    data["decisions"].append({"artifact": "prd", "section": "Goals", "template": "ghost", "version": 7, "kind": "specialised", "saved": None})
+    (copy / "templates.json").write_text(json.dumps(data))
+    ctx = saved_ctx(w, SITE_ID, folder="runs")
+    ctx.dir = str(copy)
+    got = jbody(call(w, "library_item", ctx, artifact="prd", section="goals", slug="ghost", version="v7"))
+    assert got["source"] == "not recorded" and got["shelf"] is None
 
 
 def test_library_item_refuses_what_is_not_a_template_path(w):

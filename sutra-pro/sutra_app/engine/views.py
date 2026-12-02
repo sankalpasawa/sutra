@@ -524,7 +524,9 @@ def library_artifacts(lib):
 
 def library_item(ctx: RunCtx, q: dict) -> Reply:
     """One template version: `artifact`, `section`, `slug` and `version` ("v3") of /api/library/<a>/<s>/<slug>/v<N>. A run that
-    used it serves its own copy first (J2 sync 2026-11-04): the view passes the run folder."""
+    used it serves its own copy first (J2 sync 2026-11-04): the view passes the run folder. `shelf` (the template as the library
+    page shows it: Summary, Agent-readable, Human-readable) is in every answer the library holds the template for: J2 adds it only
+    without a run folder, and a team that has any run always has one, so its library page said "Could not open this." (D474)."""
     artifact, section, slug, version = (str(q.get(k) or "") for k in ("artifact", "section", "slug", "version"))
     ok = (artifact in j2_template_lib.artifacts() and all(re.fullmatch(r"[a-z0-9-]+", x) for x in (section, slug))
           and re.fullmatch(r"v[0-9]+", version))
@@ -533,6 +535,8 @@ def library_item(ctx: RunCtx, q: dict) -> Reply:
         got = j2_template_lib.template_view(artifact, section, slug, int(version[1:]), run_dir=d) if ok else None
         if got and d:      # an example filled from this run's data, when the run used it
             got["example"] = j2_template_lib.run_example(d, got["template"], slug)
+        if got and "shelf" not in got:      # D474: with a run folder J2's template_view answers without the library page's view of the template
+            got["shelf"] = j2_template_lib.template_skeleton(f"{artifact}/{section}/{slug}/{version}")      # (None when the library does not hold it)
     return _json(got) if got else _json({"error": "no such template"}, 404)
 
 
