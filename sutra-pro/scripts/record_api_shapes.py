@@ -77,7 +77,7 @@ _WORKFLOW_ROW = {f"{g}[].{k}" for g in ("deliverables", "records") for k in (
 _VERSION_KEYS = ("version", "sha256", "time", "stored", "team", "run", "mock", "workflow", "workflow_name", "stage", "zone")
 _LIBRARY_ARTIFACTS = ({"library_artifacts"} | {f"library_artifacts[].{k}" for k in ("slug", "name", "product", "file", "versions", "latest", "text")}
                       | {f"library_artifacts[].versions[].{k}" for k in _VERSION_KEYS} | {f"library_artifacts[].latest.{k}" for k in _VERSION_KEYS})
-# D474: a template's answer carries the library page's view of it (`shelf`) with a run folder too. J2 gives it only without one (the idle shape of the
+# D475: a template's answer carries the library page's view of it (`shelf`) with a run folder too. J2 gives it only without one (the idle shape of the
 # golden has exactly these paths); views.library_item adds J2's own template_skeleton to the live and the saved answers, nothing of Sutra's.
 _SHELF_VIEW = ({"shelf", "shelf.schema", "shelf.agent", "shelf.agent[].name", "shelf.agent[].text", "shelf.human", "shelf.human.format", "shelf.human.skeleton", "shelf.summary"}
                | {f"shelf.human.skeleton.{k}" for k in ("artifact", "description", "extends", "facts", "fields", "kind", "name", "objects", "rules", "section", "version")}
@@ -86,7 +86,7 @@ _SHELF_VIEW = ({"shelf", "shelf.schema", "shelf.agent", "shelf.agent[].name", "s
                | {f"shelf.summary.{k}" for k in ("adapted_from", "artifact", "extends", "fields", "generic_key", "key", "kind", "made_by", "made_by.run", "made_by.workflow", "mock",
                                                 "name", "outputs", "section", "version")}
                | {f"shelf.summary.outputs[].{k}" for k in ("id", "label", "run", "section", "type", "workflow")})
-# D474: the form of an artifact's type and, for a program, what its run recorded about it (views.artifact_extra, program_facts.facts)
+# D475: the form of an artifact's type and, for a program, what its run recorded about it (views.artifact_extra, program_facts.facts)
 _ARTIFACT_EXTRA = ({"artifacts[].form", "artifacts[].program"} | {f"artifacts[].program.{k}" for k in ("entry", "entry_from", "command", "folder", "given", "real_run", "real_runs", "tests", "test_runner")}
                    | {f"artifacts[].program.real_run.{k}" for k in ("id", "workflow", "ran", "exit", "status", "time")}
                    | {f"artifacts[].program.tests[].{k}" for k in ("file", "pass", "time", "evidence")})

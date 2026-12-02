@@ -77,7 +77,7 @@ def test_post_task_title_scope_and_follows(client, auth, tenv):
     assert tenv.row(second["id"]).seed_from == first["run_id"] and second["parent_task_id"] == first["id"]
 
 
-# ---- D474 ("Start from this"): the route continues only a run that finished -------------------------------------------------------------------
+# ---- D475 ("Start from this"): the route continues only a run that finished -------------------------------------------------------------------
 @pytest.mark.parametrize("ended", ["done", "done_with_open_items"])
 def test_follows_continues_a_run_that_ended_done_or_done_with_open_items(client, auth, tenv, ended):
     first = client.post("/api/tasks", json={"dept_id": "web", "text": "one"}, headers=auth).json()

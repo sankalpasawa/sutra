@@ -1204,7 +1204,7 @@
     return true;
   }
 
-  // Start from this (D474), on the done card of a run that finished: start_from.js asks "What should change?" under the button and posts /api/tasks with
+  // Start from this (D475), on the done card of a run that finished: start_from.js asks "What should change?" under the button and posts /api/tasks with
   // `follows`. A refusal is said in the box (the server's sentence); a task that has to wait for the team's live run says so there too.
   const START_FROM_BOX = Object.freeze({box: "row cans startfrom", input: "canswerbox", start: "send", cancel: "lbtn"});
   function startFrom(button) {

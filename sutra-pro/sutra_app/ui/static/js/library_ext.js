@@ -1,4 +1,4 @@
-/* library_ext.js - Sutra's own behaviour on the library page (/d/<team>/library), added without editing J2's page script (D474).
+/* library_ext.js - Sutra's own behaviour on the library page (/d/<team>/library), added without editing J2's page script (D475).
 
    The page is J2's, ported; what Sutra adds to it lives here and is loaded by dept_ext.js on the library page only, after start_from.js.
 

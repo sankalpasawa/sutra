@@ -2492,7 +2492,7 @@ async function openTemplate(artifact, section, name, version){
 }
 const libHref = (art, sec, name, ver) => `${SutraCtx.libraryPath}?open=${encodeURIComponent(art)}/${encodeURIComponent(slugOf(sec))}/${encodeURIComponent(name === "generic" ? "generic" : slugOf(name))}/v${encodeURIComponent(ver)}`;
 const runHref = id => `${SutraCtx.pagePath}?run=${encodeURIComponent(id)}&view=detail&tab=library`;
-const artBadge = a => (a || {}).mock === true ? libBadge(true) : (st => st === "done" ? '<span class="libbadge live">done</span>' : `<span class="libbadge">${esc(st.replace(/_/g, " "))}</span>`)(String((a || {}).status || "not recorded"));      // E37 (D474): how the artifact's run ended; a practice run keeps "mock"
+const artBadge = a => (a || {}).mock === true ? libBadge(true) : (st => st === "done" ? '<span class="libbadge live">done</span>' : `<span class="libbadge">${esc(st.replace(/_/g, " "))}</span>`)(String((a || {}).status || "not recorded"));      // E37 (D475): how the artifact's run ended; a practice run keeps "mock"
 const libBadge = m => m === true ? '<span class="libbadge mock">mock</span>' : m === false ? '<span class="libbadge live">live</span>' : `<span class="libbadge">${esc(m || "not recorded")}</span>`;
 const libUses = u => (u || []).map(x => `${esc(x.run)} ${esc(x.workflow)}${x.action ? " (" + esc(x.action) + ")" : ""}`).join("<br>") || '<span class="empty">not used yet</span>';
 const libOpen = (art, sec, name, ver, text) => `<button type="button" class="linkbtn" data-tplopen="${esc(art)}|${esc(sec)}|${esc(name)}|${esc(ver)}">${text}</button>`;
@@ -2634,7 +2634,7 @@ const shelfTplLink = (t, text) => t && t.key ? `<a href="${esc(shelfHref("templa
 const shelfMade = t => t ? shelfTplLink(t, `${esc(t.name)}${t.version !== undefined && !String(t.key || "").startsWith("rt/") ? "@v" + esc(t.version) : ""}`) + (t.in_library === false ? ' <span class="empty">not in this library</span>' : "") : '<span class="empty">no template recorded</span>';
 // Shelf 1
 const shelfArts = () => (CAT.arts || []).filter(a => !(CAT.hideMock && a.mock === true)).filter(a => catMatch(a.label, a.business, a.run, a.type));
-const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && /^j2-[A-Za-z0-9_-]{1,120}$/.test(a.run || "") ? `<div class="sfrow"><button type="button" class="ghost" data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";      // E38 (D474): only a run that finished can be continued; start_from.js asks what should change
+const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && /^j2-[A-Za-z0-9_-]{1,120}$/.test(a.run || "") ? `<div class="sfrow"><button type="button" class="ghost" data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";      // E38 (D475): only a run that finished can be continued; start_from.js asks what should change
 const shelfCurArt = rows => { rows = rows || shelfArts(); return rows.find(a => a.id === CAT.sel.art) || rows.find(a => a.highlight) || rows[0] || null; };
 function renderShelfArts(){
   const rows = shelfArts(); if (!rows.length) return (CAT.arts || []).length ? '<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>' : '<p class="empty">No finished work yet.</p>';
@@ -4567,7 +4567,7 @@ function timingHtml(t){
 async function loadTiming(){ let t = null;
   try { const r = await fetch("/api/timing" + (viewRun ? "?run=" + encodeURIComponent(viewRun) : ""), {cache: "no-store"}); t = r.ok ? await r.json() : null; } catch (e) {}
   $("timing").innerHTML = timingHtml(t); }
-if (!CAT.on) loadTiming();      // E41 (D474): the library page shows no run, so it asks for no run’s timing
+if (!CAT.on) loadTiming();      // E41 (D475): the library page shows no run, so it asks for no run’s timing
 $("runlist").addEventListener("click", e => {
   if (e.target.closest("#runmore")){ RUNS.show += 20; return renderRuns(); }
   const b = e.target.closest("[data-openrun]"); if (!b) return;

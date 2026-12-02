@@ -256,7 +256,7 @@ def shape_problems(w, mode, run, run_q):
 
 
 def test_the_shelf_view_a_run_answer_gains_is_exactly_the_one_j2_gives_without_a_run():
-    """D474: what `library_item` adds for a live or a saved run is J2's own view, path for path: the golden's idle answer has it, its live and saved answers do not."""
+    """D475: what `library_item` adds for a live or a saved run is J2's own view, path for path: the golden's idle answer has it, its live and saved answers do not."""
     idle, live, saved = (GOLD["get"][mode]["library_item"]["keys"] for mode in ("idle", "live", "saved"))
     assert rec.ADDITIVE["library_item"] == {k for k in idle if k == "shelf" or k.startswith("shelf.")}
     assert not any(k.startswith("shelf") for k in live + saved)
@@ -635,7 +635,7 @@ def test_library_item_serves_the_runs_own_copy_first_and_then_the_library(w):
 
 
 def test_library_item_carries_the_shelf_view_for_a_team_with_a_run_too(w):
-    """D474 (library bug 7): the library page reads `shelf` from this answer. J2's template_view adds it only without a run folder, so a team with
+    """D475 (library bug 7): the library page reads `shelf` from this answer. J2's template_view adds it only without a run folder, so a team with
     any run got an answer without it and the page said "Could not open this." It is the same view with a live run, a saved run and no run."""
     lib = w.j2.j2_template_lib
     d = next(x for x in json.loads((w.runs_dir / SITE_ID / "templates.json").read_text())["decisions"] if x["kind"] != "generic")
@@ -703,7 +703,7 @@ def rec_walk(tree):
 
 
 def test_a_file_outside_the_run_folder_is_never_served_whatever_the_request_names(w, tmp_path):
-    """D474 (library bug 15): the Artifacts shelf opens a file with this route and `?run=`. The name is checked against the run's own list of files: a path
+    """D475 (library bug 15): the Artifacts shelf opens a file with this route and `?run=`. The name is checked against the run's own list of files: a path
     that leaves the run folder, an absolute path, a link that leaves it and a file the run does not list are all 404, for a saved run as for a live one."""
     runs = tmp_path / "runs"
     copy = runs / SITE_ID
@@ -727,7 +727,7 @@ def test_a_file_outside_the_run_folder_is_never_served_whatever_the_request_name
 
 
 def test_the_catalog_says_the_form_of_each_artifacts_type(w):
-    """D474: `form` is read from the run's own artifact rows (the engine recorded it with the type); the page says "Program, N files" for the agent form."""
+    """D475: `form` is read from the run's own artifact rows (the engine recorded it with the type); the page says "Program, N files" for the agent form."""
     body = jbody(call(w, "catalog", saved_ctx(w, SITE_ID)))
     assert body["artifacts"], "the team's finished run is on the shelf"
     rows = {r["type"]: r["form"] for d in (w.runs_dir / SITE_ID,) for r in w.j2.j2_artifacts.listing(str(d))["deliverables"] if r.get("form")}
@@ -740,7 +740,7 @@ def test_the_catalog_says_the_form_of_each_artifacts_type(w):
 
 
 def test_a_program_is_told_from_its_forms_own_data_and_only_a_program_gets_its_recorded_facts(w, monkeypatch):
-    """D474: no form is named. A form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document are not."""
+    """D475: no form is named. A form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document are not."""
     made_up = {"a-page": {"output": "file"}, "a-doc": {"output": "file", "test_runner": ["x"]}, "written-folder": {"output": "folder"},
                "built-folder": {"output": "folder", "test_runner": ["python3", "{target}"]}, "empty-runner": {"output": "folder", "test_runner": []}}
     monkeypatch.setattr(w.j2.j2_types, "forms", lambda: made_up)
@@ -1333,7 +1333,7 @@ def test_activity_is_one_functions_feed_from_the_run_folder(w):
 
 
 def test_catalog_shows_a_runs_library_folder_only_when_it_is_this_apps_own(w, tmp_path):
-    """D474 (library bug 13): the seed's rows name the folder of the machine they were made on (a developer's /tmp/j2-...). J2's catalog_view still
+    """D475 (library bug 13): the seed's rows name the folder of the machine they were made on (a developer's /tmp/j2-...). J2's catalog_view still
     has them (the seed is vendored data and is not changed); the page's answer says "not recorded" for every folder that is not this app's library."""
     lib = w.j2.j2_template_lib
     theirs = [r["library"] for r in lib.catalog_view()["runs"]]
@@ -1355,8 +1355,8 @@ def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
     assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf", "library_artifacts"}      # D472
     theirs = w.j2.j2_template_lib.catalog_view()
     assert {k: v for k, v in body.items() if k not in ("library_artifacts", "runs", "artifacts")} == {k: v for k, v in theirs.items() if k not in ("runs", "artifacts")}
-    assert [{k: v for k, v in a.items() if k not in ("form", "program")} for a in body["artifacts"]] == theirs["artifacts"]      # D474: the two keys views adds to a row
-    drop = lambda rows: [{k: v for k, v in r.items() if k != "library"} for r in rows]      # noqa: E731  (D474: the library folder is the one value views changes)
+    assert [{k: v for k, v in a.items() if k not in ("form", "program")} for a in body["artifacts"]] == theirs["artifacts"]      # D475: the two keys views adds to a row
+    drop = lambda rows: [{k: v for k, v in r.items() if k != "library"} for r in rows]      # noqa: E731  (D475: the library folder is the one value views changes)
     assert drop(body["runs"]) == drop(theirs["runs"])
     assert body["groups"] and body["runs"], "the seed library names the runs that gave it templates"
     assert len(body["run_templates"]) == 4 and {"run_templates", "types"} <= set(body["shelf"]), "sync 6: the run templates and the second shelf"

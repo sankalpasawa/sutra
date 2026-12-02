@@ -1,4 +1,4 @@
-"""The library page after the template library audit of 1 Dec 2026 (D474): the real page in Chrome, against the fake backend.
+"""The library page after the template library audit of 1 Dec 2026 (D475): the real page in Chrome, against the fake backend.
 
 Runs only with SUTRA_BROWSER=1 (the gate skips the browser tests). The fake backend serves the real pages and the real style sheets; its captured catalog
 holds one artifact and 27 sections, too few to overflow a pane, so each test gets a made-up catalog instead: 84 sections under 12 types, 40 artifacts (one of

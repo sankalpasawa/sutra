@@ -1,5 +1,5 @@
 "use strict";
-// "Start from this" (D474, library bug 17): which runs it is offered for, what it sends, and what it says when the server refuses.
+// "Start from this" (D475, library bug 17): which runs it is offered for, what it sends, and what it says when the server refuses.
 // Run with: node --test tests/ui/js/start_from.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");

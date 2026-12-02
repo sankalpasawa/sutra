@@ -1,5 +1,5 @@
 "use strict";
-// The library page after the template library audit (D474). Everything is taken from the ported page itself (sutra_app/ui/pages/j2_ui.html), as the
+// The library page after the template library audit (D475). Everything is taken from the ported page itself (sutra_app/ui/pages/j2_ui.html), as the
 // browser runs it. Run with: node --test tests/ui/js/library_fixes.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");

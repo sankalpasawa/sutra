@@ -2,7 +2,7 @@
 
     POST /api/tasks                  {dept_id, text, scope_id?, title?, settings?, follows?} -> 201 TaskOut  (no chat agent: the follow-up path;
                                      `settings` holds only the seven allowed J2_* keys, `follows` names a task of the same department;
-                                     409 `busy` when the followed task did not end done or done with open items: D474, "Start from this")
+                                     409 `busy` when the followed task did not end done or done with open items: D475, "Start from this")
     GET  /api/tasks?dept_id=&status= -> TaskOut[]   (newest first; limit 1..500, default 50)
     GET  /api/tasks/{id}             -> TaskOut     (404)
     GET  /api/runs/{run_id}          -> RunRef      (404)
@@ -33,7 +33,7 @@ __all__ = ["router", "build_router", "TaskIn", "ID_PATTERN"]
 
 ID_PATTERN = r"^[A-Za-z0-9_.:\-]{1,120}$"       # every id in a URL (design 6.1)
 TASK_ID_PATTERN = r"^tsk_[0-9a-f]{12}$"
-# D474 ("Start from this"): this route continues only a run that finished. A run that stopped, crashed or was cancelled is not restored by the engine (it would
+# D475 ("Start from this"): this route continues only a run that finished. A run that stopped, crashed or was cancelled is not restored by the engine (it would
 # start fresh and say so only in the run's first line), so a `follows` that names one is refused here, in plain words. The team chat's follow-up (D454) goes
 # through the service, not this route, and keeps its behaviour.
 CONTINUABLE = ("done", "done_with_open_items")

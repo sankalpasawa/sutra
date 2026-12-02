@@ -325,7 +325,7 @@
   const retryButton = (c, ctx) => (isObj(ctx) && ctx.retry === true && /^tsk_[0-9a-f]{12}$/.test(clean(c.task_id)) ?
     '<button type="button" class="lbtn" data-act="retry-task" data-task="' + esc(clean(c.task_id)) + '">Try again</button>' : "");
 
-  // Start from this on the done card of a run that finished (D474): done, or done with open items. The team keeps that run's plan and files and the owner's
+  // Start from this on the done card of a run that finished (D475): done, or done with open items. The team keeps that run's plan and files and the owner's
   // words become a change request (start_from.js asks for them and posts /api/tasks with `follows`). Never for a run that stopped or crashed: that one has
   // Try again. The ids are checked here, so a card with an id the page does not know draws no button.
   const startFromButton = c => (["done", "done_with_open_items"].indexOf(clean(c.status)) >= 0 && /^tsk_[0-9a-f]{12}$/.test(clean(c.task_id)) && DEPT_ID.test(clean(c.dept_id)) && clean(c.dept_id) !== "." && clean(c.dept_id) !== ".." ?

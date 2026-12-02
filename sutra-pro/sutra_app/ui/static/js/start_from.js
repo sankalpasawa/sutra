@@ -1,4 +1,4 @@
-/* start_from.js - "Start from this": continue a finished run with the owner's words (D474, library bug 17).
+/* start_from.js - "Start from this": continue a finished run with the owner's words (D475, library bug 17).
 
    A run that ended done, or done with open items, can be continued: the team keeps its plan and its files, and what the owner writes becomes a change request.
    Nothing offered that before. "Try again" starts the same brief fresh (only for a run that stopped or crashed) and "+ New run" starts blank. The button is on

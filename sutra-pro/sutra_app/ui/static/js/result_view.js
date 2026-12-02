@@ -260,7 +260,7 @@
   }
 
   // A file's text as its viewer draws it (text, code, table, json), pure: the page's `esc` and the text in, HTML out. The Files tab and the
-  // library's Artifacts shelf (D474: library_ext.js) both draw with it. `opts.tree` (RunResult.jsonTree) draws JSON that is not a table of
+  // library's Artifacts shelf (D475: library_ext.js) both draw with it. `opts.tree` (RunResult.jsonTree) draws JSON that is not a table of
   // rows as a folding tree; without it such JSON is pretty-printed with line numbers, as the Files tab always did.
   function fileBody(esc, row, kind, text, opts) {
     const G = {esc: esc}, tree = opts && typeof opts.tree === "function" ? opts.tree : null;

@@ -221,7 +221,7 @@ CASES = {
     "E35g": ([('(live && s.paused && s.paused.usd ? "Or type an amount, like $5…" : "Or say it in your own words…")', 1)], []),
     "E35h": ([("artMark(r.ran && !r.not_judged ? r.exit === 0 : null)", 1)], ["artMark(r.ran ? r.exit === 0 : null)"]),
     "E35i": ([('${r.not_judged ? esc(` Not judged: ${r.not_judged}.`) : ""}</span></span></li>`)}</div>` : "")\n    + artFiles(x); }', 1)], []),
-    # E36 (D474): the workflow-outputs shelf of the library page (D472's, recorded as edits so a fresh port gives the committed page)
+    # E36 (D475): the workflow-outputs shelf of the library page (D472's, recorded as edits so a fresh port gives the committed page)
     'E36a': ([('arts: [], outs: [], rts: [], types: [], sel: {art: "", sec: "", rt: "", out: ""}', 1)], ['arts: [], rts: [], types: [], sel: {art: "", sec: "", rt: ""}']),
     'E36b': ([('// Shelf 3 (D472): every workflow output whose checks passed, from every team (library_artifacts of /api/catalog)\n', 1), ('function renderWfoRows(){', 1), ('function wfoPane(o){', 1), ('data-shelfempty="outputs">No workflow output is kept here yet. An output is added when its workflow\u2019s checks pass, in a run started with this version of the app or a later one. Work from earlier runs is on the Artifacts shelf.</p>', 1), ('\n}\nfunction renderCatBody(){      // the list and the details pane of the chosen shelf', 1)], []),
     'E36c': ([('  if (CAT.view === "outputs"){ const cur = wfoCur();\n', 1), ('data-agroup="catalog" data-shelf="outputs"><div class="aglist" aria-label="Workflow outputs">', 1)], []),
@@ -232,30 +232,30 @@ CASES = {
     'E36h': ([('q.set("open", a.id); }\n    else if (CAT.view === "outputs"){ const o = wfoCur(); if (o && CAT.sel.out) q.set("open", o.slug); }', 1)], []),
     'E36i': ([('CAT.arts = d.artifacts || []; CAT.outs = d.library_artifacts || []; CAT.rts = sh.run_templates || [];', 1)], ['CAT.arts = d.artifacts || []; CAT.rts']),
     'E36j': ([('artifact: "templates", outputs: "outputs"}[q.get("view")]', 1)], ['artifact: "templates"}[q.get("view")]']),
-    # E37 (D474, library bug 16): on the Artifacts shelf the badge says how the artifact's run ended (done, done with open items, stopped, crashed, not recorded), from the
+    # E37 (D475, library bug 16): on the Artifacts shelf the badge says how the artifact's run ended (done, done with open items, stopped, crashed, not recorded), from the
     # row's own `status`; it said "live" for every run that was not a practice run, a stopped or crashed one too. A practice run keeps "mock".
     'E37a': ([('const artBadge = a => (a || {}).mock === true ? libBadge(true) : ', 1), ('\nconst libBadge = m => m === true ?', 1)], []),
     'E37b': ([('artBadge(a), a === cur, a.highlight ? "run" : "")', 1)], ['libBadge(a.mock)']),
     'E37c': ([('${esc(cur.date)} ${artBadge(cur)}</div>', 1)], ['libBadge(cur.mock)']),
     'E37d': ([('shelfRow("Run ended", artBadge(s)) + shelfRow("File"', 1)], ['shelfRow("Live or mock", libBadge(s.mock)) + shelfRow("File"']),
-    # E38 (D474, library bug 17): "Start from this" in the header of an artifact on the Artifacts shelf, only when its run ended done or done with open items.
+    # E38 (D475, library bug 17): "Start from this" in the header of an artifact on the Artifacts shelf, only when its run ended done or done with open items.
     # The click is Sutra's (start_from.js, wired by library_ext.js): it asks "What should change?" and posts /api/tasks with `follows`.
     'E38a': ([('const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && ', 1), ('data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";', 1), ('\nconst shelfCurArt = rows => {', 1)], []),
     'E38b': ([('${startFromBtn(cur)}${shelfView("artifact", cur.id)}', 1)], []),
-    # E39 (D474, library bug 4): with run templates off for the team, "Use this template" and "Use selected workflows" are drawn disabled and the note under them
+    # E39 (D475, library bug 4): with run templates off for the team, "Use this template" and "Use selected workflows" are drawn disabled and the note under them
     # says so in plain words with the name of the switch; the brief box's line named a developer's setting (J2_RUN_TEMPLATES=1) and now names the same switch.
     'E39a': ([('`<div class="rtuse">${t.enabled === false ? `<a class="ghost rtmain" data-rtuse="all" role="link" aria-disabled="true">Use this template</a>` : ', 1)], []),
     'E39b': ([('(t.enabled !== false && want.length ? `<a class="ghost" data-rtuse="sel" href=', 1)], ['+ (want.length ? `<a class="ghost" data-rtuse="sel" href=']),
     'E39c': ([('<small>Run templates are off for this team, so this brief would run without the template. Turn on “Start from a run template” in Settings.</small>', 1)], ['J2_RUN_TEMPLATES=1 turns them on']),
     'E39d': ([('const note = t.enabled === false ? "Run templates are off for this team. Turn on “Start from a run template” in Settings to use one." : !want.length ? ', 1)], []),
-    # E40 (D474, library bug 6): an Artifacts shelf with nothing on it says why and what to do next (no finished work yet; start a project on the team's page);
+    # E40 (D475, library bug 6): an Artifacts shelf with nothing on it says why and what to do next (no finished work yet; start a project on the team's page);
     # it said only "Nothing to show." A search or a filter that matches nothing says that instead.
     'E40a': ([('data-shelfempty="1">No finished work yet. When a project finishes, what it made is kept on this shelf. <a href="${SutraCtx.pagePath}">Start one on the team’s page</a>.</p>', 1), ('(CAT.arts || []).length ? \'<p class="empty">Nothing matches your search or filter.</p>\' : `<p class="empty" data-shelfempty="1">', 1)], ['const pane = !cur ? \'<p class="empty">Nothing to show.</p>\' : `<h2 data-shelftitle']),
     'E40b': ([('(CAT.arts || []).length ? \'<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>\' : \'<p class="empty">No finished work yet.</p>\';', 1)], []),
-    # E41 (D474, library bug 10): the library page shows no run and no Run settings, so it no longer asks /api/timing when it loads; the engine answered
+    # E41 (D475, library bug 10): the library page shows no run and no Run settings, so it no longer asks /api/timing when it loads; the engine answered
     # 404 (no timing without a run) and every load logged an error in the console. A team's page asks as before, and again each time Run settings opens.
     'E41': ([('timingHtml(t); }\nif (!CAT.on) loadTiming();', 1)], ['timingHtml(t); }\nloadTiming();']),
-    # E42 (D474, library bug 15): each file of a folder artifact on the Artifacts shelf is a button; library_ext.js opens it in the detail pane with the viewer of the
+    # E42 (D475, library bug 15): each file of a folder artifact on the Artifacts shelf is a button; library_ext.js opens it in the detail pane with the viewer of the
     # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `program` is on
     # the row only for a program, added by views.catalog from the form's own data.
     'E42a': ([('<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1)], ['<span class="code">${esc(f.path)}</span><span class="empty">${esc(f.bytes)} bytes</span>']),

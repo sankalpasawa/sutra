@@ -189,7 +189,7 @@
     return true;
   }
 
-  /* ---- the library page's own behaviour (D474): start_from.js ("Start from this" on a finished artifact), run_result.js (its JSON tree, for the file viewer of
+  /* ---- the library page's own behaviour (D475): start_from.js ("Start from this" on a finished artifact), run_result.js (its JSON tree, for the file viewer of
      the Artifacts shelf) and library_ext.js, which wires them. J2's page is not edited for the clicks, so the scripts are added from here, in this order
      (`async = false` keeps it), on the library page only */
   function libraryExt() {

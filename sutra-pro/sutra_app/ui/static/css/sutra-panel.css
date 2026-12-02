@@ -787,20 +787,20 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
 .pcv-pre{max-height:260px;overflow:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .pcv button:focus-visible,.pcv input:focus-visible,.pcv textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pp-files{border-top:1px solid var(--line)}
-/* The library page's shelves scroll (D474; bugs 1, 2 and 14 of the template library audit of 1 Dec 2026). J2 gives `#pane-catalog .agwrap` the pane's free height
+/* The library page's shelves scroll (D475; bugs 1, 2 and 14 of the template library audit of 1 Dec 2026). J2 gives `#pane-catalog .agwrap` the pane's free height
    (`flex:1;min-height:0`), but the list and the detail sit one box deeper, in `#catbody`, a plain block with no height: the two columns grew to their content (6,237px for 81 rows)
    inside a pane that clips, so most rows could not be reached with a mouse, a long detail (a JSON view, a 27-file list) was cut off, and Tab scrolled the clipped pane until the
    shelf tabs and the search box were gone. `#catbody` takes the free height and hands it on, so `.aglist` and `.agpane` (J2's own `overflow:auto`) scroll inside the pane. All three
    shelves draw the same `.agwrap` in `#catbody` (Artifacts, Artifact templates, Workflow outputs), so one rule covers them. J2's j2.css is a copy and is not edited (D136). */
 #pane-catalog > #catbody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-/* "Start from this" on a finished artifact of the library's Artifacts shelf (D474, the page's E38; start_from.js draws the box). The page's own buttons
+/* "Start from this" on a finished artifact of the library's Artifacts shelf (D475, the page's E38; start_from.js draws the box). The page's own buttons
    (`.ghost`, `.pri`) and its own text box: only the room around them is set here. */
 .sfrow{margin:10px 0 2px}
 .startfrom{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:8px 0 0}
 .startfrom label{flex:1 1 260px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .startfrom textarea:not(.canswerbox){width:100%;box-sizing:border-box;min-height:54px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;resize:vertical}
 .startfrom [data-sf="note"]{flex-basis:100%;margin:0;font-size:13px;color:var(--bad)}
-/* The rail fits a short window (D474; bug 3 of the template library audit). J2's rail is a fixed column of entries 58px tall: with the team's name and the Home and
+/* The rail fits a short window (D475; bug 3 of the template library audit). J2's rail is a fixed column of entries 58px tall: with the team's name and the Home and
    back entries on top it needs 985px on the library page and 905px on a team page, so in a shorter window the whole page scrolled and Artifacts, Actions, Library,
    Settings and the theme button started below the fold. Three steps by the window's height make the entries, their pictures and the room between them smaller, as J2's
    own rule for a narrow window does (max-width:600px). The rail never scrolls: a scrolling rail would clip the labels that open to its right. Under about 510px of
@@ -822,11 +822,11 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
   #rail .rtheme{width:26px;height:26px;font-size:12px}#rail .rdept{font-size:10px}
   #rail .ri.cur::before,#rail .ri[aria-expanded=true]::before,#rail #gochat[aria-current=page]::before{top:6px;bottom:6px}
 }
-/* A table's column header in the library's detail pane is never cut inside a word (D474; bug 12 of the template library audit). J2 lets everything in the pane
+/* A table's column header in the library's detail pane is never cut inside a word (D475; bug 12 of the template library audit). J2 lets everything in the pane
    wrap anywhere (`.agpane{overflow-wrap:anywhere}`: a long run id or a long JSON line must not widen the page), and a narrow column's header was split in the
    middle: "Workflo / ws" in the Used by table of a run template. A header breaks between words only; the cells keep J2's rule, so nothing overflows the pane. */
 #pane-catalog .agpane th{overflow-wrap:normal;word-break:normal}
-/* A file of an artifact, opened in the detail pane of the library's Artifacts shelf (D474, bug 15; library_ext.js draws it with the classes of the run page's
+/* A file of an artifact, opened in the detail pane of the library's Artifacts shelf (D475, bug 15; library_ext.js draws it with the classes of the run page's
    Files tab). result_view.css styles those classes under `#sview`, the Simple view, which the library page does not have: the same rules are given here for the
    catalog pane, value for value, so a file looks on the shelf as it does on the Files tab. One value differs: the font of code, text and JSON is the page's
    `--mono` (a monospace font). The Files tab asks for `--s-mono`, which J2's sheet sets to the body font on this page, so code would not be in monospace here. */
