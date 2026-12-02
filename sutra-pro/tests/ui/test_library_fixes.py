@@ -10,6 +10,7 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
   bug 3           the left rail fits a window 700px and 600px tall, on the library page and on a team page: every entry is on screen, the page does not
                   scroll, the rail does not scroll, and a label still opens to its right
   bug 4           with run templates off for the team the two Use buttons are disabled and the note names the switch in Settings; no developer wording
+  bug 6           an Artifacts shelf with no finished work says so and links to the team's page; a search that matches nothing says that instead
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
   bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
                   box when the run cannot be continued
@@ -109,16 +110,26 @@ class LibraryPage:
             return r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && r.bottom <= innerHeight + 1; }})()"""))
 
 
-@pytest.fixture()
-def library(make_fake_server, tmp_path, browser) -> LibraryPage:
+def library_with(make_fake_server, tmp_path, browser, change) -> LibraryPage:
     root = tmp_path / "fixtures"
     shutil.copytree(FIXTURES, root)
     captured = root / "j2" / "catalog.json"
-    captured.write_text(json.dumps(made_up_catalog(json.loads(captured.read_text(encoding="utf-8")))), encoding="utf-8")
+    captured.write_text(json.dumps(change(json.loads(captured.read_text(encoding="utf-8")))), encoding="utf-8")
     server = make_fake_server(fixtures_dir=root)
     server.client.reset()
     server.client.stage("2")          # the Web team exists
     return LibraryPage(browser, server)
+
+
+@pytest.fixture()
+def library(make_fake_server, tmp_path, browser) -> LibraryPage:
+    return library_with(make_fake_server, tmp_path, browser, made_up_catalog)
+
+
+@pytest.fixture()
+def empty_library(make_fake_server, tmp_path, browser) -> LibraryPage:
+    """A team with no finished run: the catalog lists no artifact."""
+    return library_with(make_fake_server, tmp_path, browser, lambda catalog: {**catalog, "artifacts": []})
 
 
 def shots_dir() -> Path | None:
@@ -386,3 +397,28 @@ def test_the_use_buttons_are_disabled_with_a_plain_reason_while_run_templates_ar
     assert got["unknown"] == got["on"], "an answer without `enabled` keeps the buttons: only a team that has them off loses them"
     shown = page.js("document.documentElement.innerHTML")
     assert "J2_RUN_TEMPLATES" not in shown, "no developer's setting name is on the page"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 6: the Artifacts shelf with nothing on it
+# ---------------------------------------------------------------------------------------------------------------------
+@browser_only
+def test_an_empty_artifacts_shelf_says_why_and_what_to_do_next(empty_library):
+    page = empty_library.open("artifacts", 1280, 700)
+    pane = page.js("document.querySelector('#catbody .agpane').innerText.trim()")
+    assert pane == "No finished work yet. When a project finishes, what it made is kept on this shelf. Start one on the team\u2019s page."
+    assert page.js("document.querySelector('#catbody .agpane [data-shelfempty] a').getAttribute('href')") == f"/d/{DEPT}/"
+    assert page.js("document.querySelector('#catbody .aglist').innerText.trim()") == "No finished work yet."
+    assert "Nothing to show" not in page.js("document.getElementById('pane-catalog').innerText")
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "artifacts-shelf-empty-1280x700.png")
+
+
+@browser_only
+def test_a_search_that_matches_no_artifact_says_that_and_not_that_there_is_no_work(library):
+    page = library.open("artifacts", 1280, 700)
+    page.b.type("#catq", "zzzz no such thing")
+    page.b.wait_for("document.querySelectorAll('#catbody .aglist .agrow').length === 0")
+    assert page.js("document.querySelector('#catbody .agpane').innerText.trim()") == "Nothing matches your search or filter."
+    assert page.js("document.querySelector('#catbody .aglist').innerText.trim()").startswith("Nothing matches.")
