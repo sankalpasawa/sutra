@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P60" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P61" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -5723,6 +5723,49 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
         lines += [f"  - {fact(x)}" for x in goal["to_be_confirmed"]]
     return "\n".join(lines)
 '''),
+    # ---- P61 (D479): the plan's assumptions reach Audit; what is built differently is kept in the audit and said
+    Edit("P61", "j2.py", r'''    def _audit_doc(self, doc, crit):
+''', r'''    def _plan_assumptions(self):
+        """P61 (D479): what the plan assumed for a fact it had not got, as (fact, handling) in the planner's words: the
+        open_facts of realization.json that have a handling. Audit reads them; nothing here reads their meaning."""
+        plan = (self.__dict__.get("real") or {}).get("plan")
+        return [(str(o["fact"]), str(o["handling"])) for o in (plan.get("open_facts") if isinstance(plan, dict) else None) or []
+                if isinstance(o, dict) and str(o.get("fact") or "").strip() and str(o.get("handling") or "").strip()]
+
+    def _assumption_differences(self, r, assumed):
+        """P61 (D479): Audit's assumption_differences, kept only for a fact the plan listed and with what was built said;
+        `assumed` is the plan's own text, never Audit's copy. Each one is said in the chat."""
+        by, out = dict(assumed), []
+        for d in r.get("assumption_differences") if isinstance(r.get("assumption_differences"), list) else []:
+            if isinstance(d, dict) and d.get("fact") in by and str(d.get("built") or "").strip():
+                out.append({"fact": d["fact"], "assumed": by[d["fact"]], "built": str(d["built"]).strip()})
+        for d in out:
+            self.post("system", f"Warning: the plan assumed one thing and Audit found another built. {d['fact']}: the plan "
+                                f"said \"{d['assumed']}\"; built: \"{d['built']}\".", warning=True)
+        return out
+
+    def _audit_doc(self, doc, crit):
+'''),
+    Edit("P61", "j2.py", r'''        extra fields)."""
+        conds = self._conditions(doc)
+        read = "; ".join(f"{h} ({md_words(b)} words)"''', r'''        extra fields)."""
+        conds = self._conditions(doc)
+        assumed = self._plan_assumptions()      # P61 (D479)
+        read = "; ".join(f"{h} ({md_words(b)} words)"'''),
+    Edit("P61", "j2.py", r'''"Identity: you file every finding to Identity") + "}",''', r'''"Identity: you file every finding to Identity")
+                      + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
+                         '(one line: what the text does instead)}] (one per plan assumption the text does not follow; [] when '
+                         'it follows them all or does not show)' if assumed else "") + "}",      # P61 (D479)'''),
+    Edit("P61", "j2.py", r'''                      + self._real_run_note()
+                      + f"NECESSARY CONDITIONS (checked by code on the text; evidence;''', r'''                      + self._real_run_note()
+                      + ("PLAN ASSUMPTIONS (the plan had not got these facts and built on what it says here; not confirmed "
+                         "by the Requester. Where the text does something else, say so in assumption_differences; that "
+                         "alone fails no item):\n" + "".join(f"  - {f}: {h}\n" for f, h in assumed) if assumed else "")      # P61 (D479)
+                      + f"NECESSARY CONDITIONS (checked by code on the text; evidence;'''),
+    Edit("P61", "j2.py", r'''        return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None}
+''', r'''        return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None,
+                   **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS
@@ -5776,6 +5819,7 @@ PATCH_NOTES = {
     "P58": "(D476, prompt-changing per D249, only when Audit's input is over the limit, which no golden scenario reaches) a cut of Audit's input is never silent. `_audit_doc` ends its prompt with `_audit_text(doc, crit)` in place of `doc[:SITE_LIMIT]`: a text within `SITE_LIMIT` is sent exactly as before, with nothing else done. Over it, a folder whose files still rebuild the stored text is packed by `pack_files`: whole files, first the ones the audited items' `file-exists` and `test-passed` checks name (the `target` as `target_ok` accepts it, nothing else is read), then the rest in path order, then the first part of the first text file left out; a document, or a folder that changed since the version was published, gets its first `SITE_LIMIT` characters. Either way code puts a note before the text (\"NOT ALL OF IT IS BELOW (said by code)\": the total, the limit, the file cut and each file not received with its size, at most 200 names and 8,000 characters of them, then \"+N more files\", and the rule to judge only what was received, to file BLOCKED_BY_EVIDENCE for an item that needs a missing file, no NEEDS_REVISION about text not received, and to say it in `read`), appends one row to `input_cuts.json` (`call`, `function` \"audit\", `version`, `mode` \"packed\" or \"fallback\", `input`, `kept`, `chars`, `files`, `cut` `[{file, kept, chars}]`, `not_received` `[{file, chars}]`; the rows already in the file are read back first and kept), writes one `input_cut` event and posts one system warning in the chat (at most 10 names, then \"+N more files\"). An `item_checks` that is not a dict names no file first, and an `input_cuts.json` that is not a list counts as no earlier rows; neither raises. `_out_text` now joins the new `_out_files` (the same walk, moved, so the stored text and the file list come from one place). The reply format, `SITE_LIMIT`, `_capped`, `_audit_site`, the builder prompts and every verdict are unchanged; no model call is added",
     "P59": "(D477; amends D433; prompt-changing per D249 only in a run where a check did not run or a page's render check is not available, which no golden scenario reaches) a check that did not run is not a failed build. Code writes its cause where the result is made (`sandbox_rerun`, `_run_item_check`, refined for an environment by the new `_rerun_cause` from the plan's fields and the latest `env_install` receipt) into the audit's open `mechanical` object: `not_run`, a map from the row's id (`F-n`) or the condition's id to `{cause[, exit]}`; a folder condition's entry waits on the run object (`cond_not_run`) until `_turn_audit` builds the audit. One table (`NOT_RUN`: cause code to class and reason) and one reader (`not_run(audit, x)`; `unchecked` is its machine class) give the labels: `_item_status` and `_gap_rows` say `could not be checked: <reason>` (machine) or `check could not run because <reason>` (build), `gap_kind` and `still` know both by their start, `gap_list` adds one closing line for the machine class, `check_summary` lists such rows after `Could not be checked:`, and `workable()` writes the status into the line (`workable(audit, machine=False)` leaves the machine class out; `fnodes/registry.py` mirrors the lines). \"Leave out\" is not offered for a machine-class item. The lines inside P30 and P42 are amended in place. The flow: a machine-class row or condition is left out of `failure_signature` (a build-class one is in it by its cause code), of Adaptation's OPEN AUDIT FINDINGS and of the hand-off's \"Not workable yet\" (with the line of a render check that did not run), and `_learn` takes no lesson from a row whose check did not run. When every open line is the machine's, `_identity_audit` ends the run at once through `_goal_done`: one system line, no Identity, Adaptation or Audit call, no real run (`_real_run_next`), the outcome \"Done with open items\" naming each item with its status, no playbook, and a milestone email whose subject and body say \"with open items\". The lines inside P28, P29, P46 and P55 are amended in place",
     "P60": "(D478, prompt-changing per D249 only for a charter that holds a fact field, which no golden scenario's charter does: the recorders give the same goldens) the charter's facts reach the planner and the judge word for word. `charter_text` lists `facts`, `exact_facts` (with the item number) and `confirmed_facts`, one fact per line under its own heading, and lists `to_be_confirmed` one per line under a heading that says the Requester has not confirmed them. `OPEN_INPUTS` is as before",
+    "P61": "(D479, prompt-changing per D249 only when the plan holds an open fact with a handling, which no golden scenario's plan does) the plan's assumptions reach Audit. `_plan_assumptions` gives the `open_facts` of the plan in realization.json that have a handling; `_audit_doc` lists them word for word under PLAN ASSUMPTIONS and its reply format gains `assumption_differences` ([{fact, built}]). `_assumption_differences` keeps a row only for a fact the plan listed and with `built` said, takes `assumed` from the plan, saves the list in the audit (`assumption_differences`) and says each one in the chat as a warning. A difference alone fails no item. A run with no such open fact has the same prompt, format and audit as before",
 }
 
 

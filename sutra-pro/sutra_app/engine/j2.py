@@ -14963,11 +14963,31 @@ class J2Run:
                 + f" ({self.out['noun']} v{len(self.sites)})", mechanical=True)
         return conds
 
+    def _plan_assumptions(self):
+        """P61 (D479): what the plan assumed for a fact it had not got, as (fact, handling) in the planner's words: the
+        open_facts of realization.json that have a handling. Audit reads them; nothing here reads their meaning."""
+        plan = (self.__dict__.get("real") or {}).get("plan")
+        return [(str(o["fact"]), str(o["handling"])) for o in (plan.get("open_facts") if isinstance(plan, dict) else None) or []
+                if isinstance(o, dict) and str(o.get("fact") or "").strip() and str(o.get("handling") or "").strip()]
+
+    def _assumption_differences(self, r, assumed):
+        """P61 (D479): Audit's assumption_differences, kept only for a fact the plan listed and with what was built said;
+        `assumed` is the plan's own text, never Audit's copy. Each one is said in the chat."""
+        by, out = dict(assumed), []
+        for d in r.get("assumption_differences") if isinstance(r.get("assumption_differences"), list) else []:
+            if isinstance(d, dict) and d.get("fact") in by and str(d.get("built") or "").strip():
+                out.append({"fact": d["fact"], "assumed": by[d["fact"]], "built": str(d["built"]).strip()})
+        for d in out:
+            self.post("system", f"Warning: the plan assumed one thing and Audit found another built. {d['fact']}: the plan "
+                                f"said \"{d['assumed']}\"; built: \"{d['built']}\".", warning=True)
+        return out
+
     def _audit_doc(self, doc, crit):
         """J2.g for a document: code checks the necessary conditions on the text (conditions.json), then Audit judges
         the done-when items and the document rubric from the text and says what it read. Returns (reply, the audit's
         extra fields)."""
         conds = self._conditions(doc)
+        assumed = self._plan_assumptions()      # P61 (D479)
         read = "; ".join(f"{h} ({md_words(b)} words)" for lv, h, b in md_sections(doc) if lv == 2) or "no sections"
 
         def mock():
@@ -14993,13 +15013,19 @@ class J2Run:
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{self.out["rubric"][0][0]}".."{self.out["rubric"][-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
                       '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for D-5, quote each '
-                      'claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity") + "}",
+                      'claim not in the brief that isn\'t labelled "Assumption:")}] (exactly one per rubric item), ' + next_field(("identity",), "Identity: you file every finding to Identity")
+                      + (', "assumption_differences": [{"fact": str (a fact of PLAN ASSUMPTIONS, copied exactly), "built": str '
+                         '(one line: what the text does instead)}] (one per plan assumption the text does not follow; [] when '
+                         'it follows them all or does not show)' if assumed else "") + "}",      # P61 (D479)
                       f"CRITERIA (file each finding under its item number; numbers never change): "
                       f"{json.dumps([{'item': self._no(c), 'criterion': c} for c in crit], ensure_ascii=False)}\n"
                       + (f"DROPPED BY THE REQUESTER (out of scope: file no finding for these): "
                          f"{json.dumps((self.goal or {}).get('dropped_by_requester'), ensure_ascii=False)}\n"
                          if (self.goal or {}).get("dropped_by_requester") else "")
                       + self._real_run_note()
+                      + ("PLAN ASSUMPTIONS (the plan had not got these facts and built on what it says here; not confirmed "
+                         "by the Requester. Where the text does something else, say so in assumption_differences; that "
+                         "alone fails no item):\n" + "".join(f"  - {f}: {h}\n" for f, h in assumed) if assumed else "")      # P61 (D479)
                       + f"NECESSARY CONDITIONS (checked by code on the text; evidence; {WARN_NOTE}): {json.dumps(conds, ensure_ascii=False)}\n"
                       + (f"ADDED BY CODE: the closing \"## {ASSUMPTIONS_HEADING}\" section lists every Assumption: line "
                          "the builders wrote, gathered by code after their sections. No builder wrote it and none can "
@@ -15014,7 +15040,8 @@ class J2Run:
                       + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D476)
         if not str(r.get("read") or "").strip():
             self._event("audit", "invalid_move", "didn't say what it read")
-        return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None}
+        return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None,
+                   **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
 
     def paid_items(self):
         """Done-when items some built workflow paid for: its covers, plus the items of the findings it fixed."""

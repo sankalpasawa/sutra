@@ -3448,3 +3448,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: joining the facts into one line with "; " (a fact that holds a semicolon would no longer read word for word); leaving out `exact_facts` because they repeat `facts` (the item number is what the planner needs).
 - Known limits: a fact appears twice when Identity lists it in `facts` and marks it exact. Audit's prompt is not changed here.
 - Diagram: label "charter facts reach the planner (P60)", pill on band:DEPARTMENT RUNTIME.
+
+## D479 — The plan's assumptions reach Audit; what is built differently is kept in the audit and said (P61; D249 applies)
+- Sources: bug B5 of the Pulse runs. A plan held the open fact "How far back Pulse looks for open threads" with the handling "Assumption: threads with activity in the last 30 days"; a design workflow of the same run wrote "the bounded look-back of at least 60 days"; none of the run's four audits named 30 or 60 days.
+- Decided: for a document or a folder, Audit's prompt lists the plan's open facts that have a handling (`open_facts` of the plan in realization.json), one per line, in the planner's words, under PLAN ASSUMPTIONS, and says the Requester has not confirmed them. Audit's reply format gains `assumption_differences`: one row `{fact, built}` per assumption the text does not follow. Code keeps a row only when its fact is one the plan listed and `built` is said, takes the assumed text from the plan and not from Audit, saves the list in the audit as `assumption_differences` (`{fact, assumed, built}`) and says each one in the chat as a warning.
+- Why: nothing of realization.json reached Audit, so no one compared what the plan assumed with what was built.
+- No keyword rule (D433): Audit sets the field; code checks only its shape and that the fact is the plan's.
+- A difference alone fails no item: the assumption is not a done-when item, and either side may be the right one. The Requester reads the warning.
+- Prompt change (D249): only in a run whose plan holds an open fact with a handling. No golden scenario's plan does (the offline plan's `open_facts` is empty), so the recorders give the same goldens.
+- Known limits: a page run (`_audit_site`) is not changed. The differences are in audits.json and the chat, not in the run's report or email. A difference does not start a fix or a question by itself.
+- Diagram: label "plan assumptions reach Audit (P61)", pill on band:DEPARTMENT RUNTIME.
