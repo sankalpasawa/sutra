@@ -2283,5 +2283,10 @@
   "id": "D475",
   "label": "the library page scrolls, says how a run ended, and continues a finished run",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D476",
+  "label": "audit input cut is said (P58)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
