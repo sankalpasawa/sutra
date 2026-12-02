@@ -13,7 +13,8 @@ Paths are under `sutra-pro/`. Base: `fix/audit-input-cut` at 8d470591 (pull requ
 | C2 | done | 7f4d3c79 |
 | C3 | done | 2728315f |
 | T3 | done | goldens after, the two tickets, this file |
-| T4 | not run | the whole gate is the lead's |
+| C4 | done | the commit after 38407efd; see "C4" |
+| T4 | done, by the lead | on 38407efd, before C4: the base's 57 names, 39 more passes |
 
 ## Commits
 
@@ -138,3 +139,38 @@ Now: 30 functional (FR-1 to FR-31; FR-24 merged into FR-22), 7 non-functional (N
 - A real restart of the app, a real email, a real browser-less computer: made-up runs only.
 - An older engine reading a new audit (it ignores `not_run`): by reading only.
 - `~/.j2`: empty before the first run and after the last one.
+
+## C4: a network problem is the machine's; real pip text in the tests
+
+Why: the owner checked pip 26.2.2. Without a network pip prints "Retrying ... connection broken by 'NewConnectionError(...)'" and then the same "No matching distribution found", so C1's rule labelled a network failure `env_bad_pin` (build).
+
+- Rule (`_env_install`, once, stored in the receipt field as before): `bad_pin` only when the failed install's output holds a marker of `PIP_NO_SUCH_PIN` and none of `PIP_NETWORK = ("connection broken by", "Could not fetch URL", "ProxyError", "SSLError")`. Everything else: `env_install_failed` (machine).
+- `env_bad_pin`'s reason: "its requirements.txt names a package or version that does not exist" (`NOT_RUN`, spec, architecture, plan, D477, the test's `BAD_PIN`).
+- Vendoring: the text changed inside P42's amended edit and P59's first edit in `scripts/vendor_j2.py`; derived difference applied to j2.py (12 changed lines, equal to the derived ones; the whole patch equal against 8d470591); `VENDORED.md` from the derived tree; `--check` output equal to `check_before.txt` (30 problems, exit 1).
+- The machine-only ending's condition in code (`_identity_audit`), unchanged: `held and not real and not self._open_items(skip=self._blocked_items())`. `held`: the lines of `workable()` with accepted and blocked items set aside (at least one is open). `real`: the same lines without the machine class (none: every open line is machine-class). The third part: no item is unbuilt apart from blocked ones. It is the lead's sentence with one addition the spec has (FR-21): accepted and blocked items are set aside first, as D433's ending does. Not changed, because without it a run with one blocked and one unchecked item would loop to Adaptation with nothing to fix. D477 says it in these words.
+- New test `test_an_open_build_class_item_never_reaches_the_machine_only_ending`: a build-class line, alone and beside a machine-class one, goes to Adaptation; no outcome, no ending line. It was green before the C4 code (a guard).
+
+### The pip texts
+
+`scripts/py -m pip --version`: "No module named pip" (the project venv is made by uv, without pip). So the texts are from the pip the engine itself runs: a venv made in the scratch folder with `scripts/py -m venv <scratch>/env` (as `runenv.install` makes one), `pip 24.0 (python 3.11)`. This is a deviation from the lead's command, which named the project venv's pip. Commands, run once from the scratch folder, nothing installed (`--dry-run`), only public package names sent to the index:
+
+| case | arguments after `<scratch>/env/bin/python -m pip install --dry-run --no-cache-dir --disable-pip-version-check --target <scratch>/t` | exit | captured |
+|---|---|---|---|
+| a version that does not exist | `requests==99.0` | 1 | yes; the one line listing every version is left out |
+| a package name that does not exist | `no-such-package-zz9-sutra-test==1.0` | 1 | yes, whole |
+| a version conflict | `requests==2.31.0 urllib3==1.21` | 1 | yes; stderr whole, of stdout the "The conflict is caused by:" block |
+| no network | `--index-url http://127.0.0.1:9/simple --retries 1 --timeout 2 requests==2.31.0` | 1 | yes, whole (a dead local address: nothing left the machine) |
+| unknown output | `/no-such-folder-sutra-test` | 1 | yes, whole ("Invalid requirement") |
+
+No text holds a local path or a name. The tests still replace `plan` and `install`: no pip and no network at test time.
+
+### Results
+
+| command (`scripts/py -m pytest ...`) | result |
+|---|---|
+| the new file, before the code (`~/Downloads/sutra-run-blockers-logs/b3_c4_red.log`) | 4 failed, 38 passed: three pin cases on the old sentence, the no-network case on the rule |
+| `tests/engine/test_untested_not_failing.py` | 42 passed |
+| `tests/engine/test_engine_prompts.py tests/engine/test_engine_fn_golden.py` (`b3_goldens_c4.log`) | 5 failed, 52 passed, 3 skipped: the 5 names and the `E` lines of `b3_goldens_before.log` |
+| `tests/engine/test_engine_vendor.py tests/test_diagram_decisions.py tests/test_ownership.py` | 3 failed, 50 passed, 1 skipped: the base's 3 vendor names |
+
+Not verified in C4: pip 26.2.2's text (the owner's check; the tests hold pip 24.0's); a network fault whose sign is cut from the 2,000 characters a receipt keeps (D477, known limits); `tests/engine/test_engine_patches.py` and the gate were not run again.

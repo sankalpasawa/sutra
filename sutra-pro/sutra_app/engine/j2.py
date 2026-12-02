@@ -3639,7 +3639,7 @@ FINDING_ID = re.compile(r"F-\d+")
 # finding for Adaptation ("check could not run because ..."). "machine": everything else; it is reported ("could not be checked:
 # ..."), never sent to Adaptation, never a repeat failure, never a lesson. A code this table does not hold reads as check_error.
 NOT_RUN = {"env_bad_lines": ("build", "its requirements.txt has lines that cannot be installed"),
-           "env_bad_pin": ("build", "its requirements.txt pins a package or version that does not exist or cannot be installed with the others"),
+           "env_bad_pin": ("build", "its requirements.txt names a package or version that does not exist"),
            "env_no_python": ("machine", "no Python was found on this computer to install its packages"),
            "env_install_failed": ("machine", "install failed (exit {exit})"),
            "env_install_stopped": ("machine", "the install of its packages did not finish"),
@@ -3651,8 +3651,10 @@ NOT_RUN = {"env_bad_lines": ("build", "its requirements.txt has lines that canno
            "check_error": ("machine", "code could not run the check")}
 NOT_RUN_BUILD, NOT_RUN_MACHINE = "check could not run because ", "could not be checked: "      # how a status starts, by class
 # The one place code reads an installer's output (_env_install, once per install): pip exits 1 for a pin that does not exist and
-# for a network fault alike, and these two markers of its output mean the first. Never a word of the brief, a model or a built file.
+# for a network fault alike. A marker of PIP_NO_SUCH_PIN means the first, but only when no sign of a network problem (PIP_NETWORK)
+# is there too: without a network pip prints "No matching distribution" as well. Never a word of the brief, a model or a built file.
 PIP_NO_SUCH_PIN = ("No matching distribution", "ResolutionImpossible")
+PIP_NETWORK = ("connection broken by", "Could not fetch URL", "ProxyError", "SSLError")
 
 
 def not_run(audit, x):
@@ -6787,8 +6789,10 @@ class J2Run:
         res = j2_runenv.install(p, max(builder_timeout(), 600), llm.sandbox_cmd() if sandbox_on() else None,
                                 env=llm.run_env())      # D446: pip and a package's own build code get the clean base only
         # P59 (D477): pip exits 1 for a pin that does not exist and for a network fault alike, so its output is read here, once,
-        # for two fixed markers (PIP_NO_SUCH_PIN), and the receipt keeps the answer as a field: every later reader uses the field
-        bad_pin = not res["ok"] and any(m in str(res.get("stdout")) + " " + str(res.get("stderr")) for m in PIP_NO_SUCH_PIN)
+        # for fixed markers, and the receipt keeps the answer as a field: every later reader uses the field. A bad pin only with
+        # a marker of PIP_NO_SUCH_PIN and no sign of a network problem (PIP_NETWORK): without a network pip prints both
+        said = str(res.get("stdout")) + " " + str(res.get("stderr"))
+        bad_pin = not res["ok"] and any(m in said for m in PIP_NO_SUCH_PIN) and not any(m in said for m in PIP_NETWORK)
         with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps({"type": "env_install", "workflow": w["id"], "requirements_sha256": p["hash"],
                                 "packages": p["packages"], **res, **({"bad_pin": True} if bad_pin else {}),

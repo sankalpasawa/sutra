@@ -25,7 +25,24 @@ from sutra_app.library.records import check_record
 NOT_RERUN = "J2_SANDBOX_CMD is not set, so the test was not rerun"
 MACHINE = "could not be checked: no sandbox command is set on this computer"
 BAD_LINES = "check could not run because its requirements.txt has lines that cannot be installed"
-BAD_PIN = "check could not run because its requirements.txt pins a package or version that does not exist or cannot be installed with the others"
+BAD_PIN = "check could not run because its requirements.txt names a package or version that does not exist"
+# What a real pip printed (pip 24.0, the pip of a venv made by Python 3.11, which is how the engine makes an environment), captured
+# once with `pip install --dry-run` outside the repo and outside any test, and cut to the lines that matter. No test runs pip.
+PIP_NO_VERSION = ("", "ERROR: Ignored the following yanked versions: 2.32.0, 2.32.1\n"      # requests==99.0 (the line listing every version is cut)
+                      "ERROR: No matching distribution found for requests==99.0\n")
+PIP_NO_NAME = ("", "ERROR: Could not find a version that satisfies the requirement no-such-package-zz9-sutra-test==1.0 (from versions: none)\n"
+                   "ERROR: No matching distribution found for no-such-package-zz9-sutra-test==1.0\n")
+PIP_CONFLICT = ("\nThe conflict is caused by:\n    The user requested urllib3==1.21\n    requests 2.31.0 depends on urllib3<3 and >=1.21.1\n",
+                "ERROR: Cannot install requests==2.31.0 and urllib3==1.21 because these package versions have conflicting dependencies.\n"
+                "ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/en/latest/topics/dependency-resolution/#dealing-with-dependency-conflicts\n")
+PIP_NO_NETWORK = ("Looking in indexes: http://127.0.0.1:9/simple\n",      # an index at a dead local address: nothing left the machine
+                  "WARNING: Retrying (Retry(total=0, connect=None, read=None, redirect=None, status=None)) after connection broken by "
+                  "'NewConnectionError('<pip._vendor.urllib3.connection.HTTPConnection object at 0x10bced8d0>: Failed to establish a new "
+                  "connection: [Errno 61] Connection refused')': /simple/requests/\n"
+                  "ERROR: Could not find a version that satisfies the requirement requests==2.31.0 (from versions: none)\n"
+                  "ERROR: No matching distribution found for requests==2.31.0\n")
+PIP_UNKNOWN = ("", "ERROR: Invalid requirement: '/no-such-folder-sutra-test'\n"
+                   "Hint: It looks like a path. File '/no-such-folder-sutra-test' does not exist.\n")
 ITEM_LINE = f"done-when item 2: {TEST} ({MACHINE})"
 FAILS = "import sys\nsys.exit(1)\n"
 HASH = "ab" * 32
@@ -210,20 +227,21 @@ def test_the_environment_causes(folder_run, j2ft, monkeypatch, tmp_path, case, e
     assert not (Path(run._out_dir()) / "requirements.txt").exists()
 
 
-@pytest.mark.parametrize("stderr,cause", [("ERROR: No matching distribution found for requests==99.0", "env_bad_pin"),
-                                          ("ERROR: ResolutionImpossible: for help visit the pip documentation", "env_bad_pin"),
-                                          ("ERROR: Could not install packages due to an OSError: [Errno 13] Permission denied", "env_install_failed")],
-                         ids=["no-matching-distribution", "resolution-impossible", "neither"])
-def test_a_pin_that_does_not_exist_is_a_build_fault(folder_run, j2ft, monkeypatch, tmp_path, stderr, cause):
-    """AC-27: a failed install is classed once, where pip's output is in hand, and the receipt keeps the answer as a field."""
+@pytest.mark.parametrize("printed,cause", [(PIP_NO_VERSION, "env_bad_pin"), (PIP_NO_NAME, "env_bad_pin"), (PIP_CONFLICT, "env_bad_pin"),
+                                           (PIP_NO_NETWORK, "env_install_failed"), (PIP_UNKNOWN, "env_install_failed")],
+                         ids=["no-such-version", "no-such-package", "version-conflict", "no-network", "unknown-output"])
+def test_a_pin_that_does_not_exist_is_a_build_fault(folder_run, j2ft, monkeypatch, tmp_path, printed, cause):
+    """AC-27: a failed install is classed once, where pip's output is in hand, and the receipt keeps the answer as a field. A sign
+    of a network problem makes it the machine's, whatever else pip printed."""
+    stdout, stderr = printed
     run = folder_run()
     fake_plan(monkeypatch, j2ft, tmp_path)
     started = []
 
     def install(p, timeout, sandbox=None, env=None):      # a made-up failed install: no pip, no network
         started.append(p["hash"])
-        return {"ok": False, "exit": 1, "stdout": "", "stderr": stderr, "command": ["python", "-m", "pip"], "sandbox": None, "seconds": 0.1,
-                "evidence": f"installing the packages exited 1 ({stderr})"}
+        return {"ok": False, "exit": 1, "stdout": stdout, "stderr": stderr, "command": ["python", "-m", "pip"], "sandbox": None, "seconds": 0.1,
+                "evidence": f"installing the packages exited 1 ({stderr.splitlines()[-1]})"}
     monkeypatch.setattr(j2ft.j2_runenv, "install", install)
     told = run._env_install(run.workflows[0], run._out_dir())
     rows = [json.loads(x) for x in (Path(run.dir) / "receipts.jsonl").read_text().splitlines()]
@@ -417,6 +435,24 @@ def test_no_lesson_from_a_check_that_did_not_run(folder_run, j2ft, monkeypatch):
     assert calls == []
     run._learn({**prev, "mechanical": {}}, cur)      # the same row without its cause is a fix that worked: the test can fail
     assert len(calls) == 1 and TEST in calls[0][2]
+
+
+def test_an_open_build_class_item_never_reaches_the_machine_only_ending(folder_run, j2ft, monkeypatch, tmp_path):
+    """The ending needs every open line to be the machine's: one build-class line, alone or beside a machine-class one, goes back
+    to Adaptation instead (the mock Identity sends it there)."""
+    for beside in (False, True):
+        run = folder_run()
+        fake_plan(monkeypatch, j2ft, tmp_path, bad=["requests>=2"])
+        a = audit(run, monkeypatch)
+        assert j2ft.not_run(a, row(a))["class"] == "build"
+        if beside:      # one more row, which the machine stopped
+            a["results"].append({**row(a), "id": "F-9", "criterion": "Another test passes when code runs it."})
+            a["mechanical"]["not_run"]["F-9"] = {"cause": "no_sandbox_command"}
+        assert len(run._unchecked()) == (1 if beside else 0)
+        run._identity_audit({})
+        assert run.handoff["kind"] == "propose" and TEST in run.handoff["why"].split("Not workable yet: ")[1], run.handoff
+        assert not getattr(run, "outcome", None), run.outcome
+        assert not any("could not be checked on this computer, so no fix round" in m["text"] for m in run.chat)
 
 
 def test_a_run_with_only_unchecked_items_ends_with_them_named(folder_run, j2ft, monkeypatch):

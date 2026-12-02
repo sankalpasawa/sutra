@@ -97,7 +97,7 @@ New and changed, by file. "Own" is a new P??? edit; "in place" is a change insid
 | 21 | `_real_run_next`, first lines | no real run while `_unchecked()` is not empty | in place, P46 | FR-6 |
 | 22 | `_goal_done`, the outcome's `if` | "Done with open items" also when `_unchecked()` is not empty | in place, P30 | FR-22 |
 | 23 | `_goal_done`, the stage line; `_next_stage`, the archived lines | both add `_unchecked()` to the open real runs | in place, P55 (2 places) | FR-22 |
-| 24 | `_env_install`, the receipt line | a failed install whose output holds a marker of `PIP_NO_SUCH_PIN` (defined with `NOT_RUN`, component 1) gets `bad_pin: true` in its receipt; `_rerun_cause` (12) reads the field | in place, P42 | FR-29 |
+| 24 | `_env_install`, the receipt line | a failed install whose output holds a marker of `PIP_NO_SUCH_PIN` and no sign of `PIP_NETWORK` (both defined with `NOT_RUN`, component 1) gets `bad_pin: true` in its receipt; `_rerun_cause` (12) reads the field | in place, P42 | FR-29 |
 | 25 | `_goal_done`, the playbook's `if` | no playbook while `_unchecked()` is not empty | own | FR-30 |
 | 26 | `_milestone`, after `built = j2_send.milestone(...)` | while `_unchecked()` is not empty the subject ends "with open items" and the body gains the line "Done with open items: <n> could not be checked on this computer." | own | FR-31 |
 
@@ -130,7 +130,7 @@ The cause table, in code as `NOT_RUN`:
 | code | class | reason |
 |---|---|---|
 | `env_bad_lines` | build | its requirements.txt has lines that cannot be installed |
-| `env_bad_pin` | build | its requirements.txt pins a package or version that does not exist or cannot be installed with the others |
+| `env_bad_pin` | build | its requirements.txt names a package or version that does not exist |
 | `env_no_python` | machine | no Python was found on this computer to install its packages |
 | `env_install_failed` | machine | install failed (exit N) |
 | `env_install_stopped` | machine | the install of its packages did not finish |
@@ -157,6 +157,7 @@ Module level (`j2.py`):
 
 - `NOT_RUN: dict[str, tuple[str, str]]`: cause code to (class, reason). The reason of `env_install_failed` has a place for the exit code.
 - `PIP_NO_SUCH_PIN = ("No matching distribution", "ResolutionImpossible")`: the two markers of pip's output that mean a pin does not exist or cannot be resolved. Read in one place, `_env_install`.
+- `PIP_NETWORK = ("connection broken by", "Could not fetch URL", "ProxyError", "SSLError")`: the signs of a network problem in pip's output. Read in the same place; when one is there the install is never a bad pin (C4).
 - `NOT_RUN_BUILD = "check could not run because "`, `NOT_RUN_MACHINE = "could not be checked: "`: the two status starts, used to make a status and to recognise one (`gap_kind`, `still`, `_gap_rows`).
 - `not_run(audit, x) -> dict | None`: for a row or condition `x` of `audit`, `{"cause", "class", "status"}` when `audit["mechanical"]["not_run"]` holds an entry (an object) under `x["id"]` and `x` neither passes (`pass`) nor is met (`met`); else None. A cause that is not in `NOT_RUN` is read as `check_error`. Never raises on an audit without `mechanical` or without the key.
 - `unchecked(audit, x) -> bool`: `not_run` says machine class.
@@ -348,3 +349,4 @@ No browser, live or end-to-end test: the change has no page and no real model ca
 ## Change log
 
 - 2026-12-02 developer, the owner's conditions on the approved plan: components 24 to 26, the cause code `env_bad_pin`, the receipt key `bad_pin`, `PIP_NO_SUCH_PIN`, the interfaces of `_env_install` and `_milestone`, FR-29 to FR-31 in the traceability table, D-8 and D-9, and the risk row on the email and the playbook rewritten (it was a known limit; it is now built).
+- 2026-12-02 developer, C4: `PIP_NETWORK` beside `PIP_NO_SUCH_PIN`; `_env_install` sets `bad_pin` only with a build marker and no network sign; `env_bad_pin`'s reason reworded.
