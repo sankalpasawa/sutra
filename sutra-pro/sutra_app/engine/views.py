@@ -445,7 +445,7 @@ def _named_documents(d):
             text = f.read()
         prev = out.get(x["file"], {})
         out[x["file"]] = {"asked": True, "text": text, "workflows": list(dict.fromkeys([*prev.get("workflows", []), x.get("workflow")])),
-                          "label": os.path.basename(x["file"]), "tag": "Document", "color": "--other"}
+                          "label": os.path.basename(x["file"]), "tag": os.path.splitext(x["file"])[1].lstrip(".").upper() or "File", "color": "--other"}
     return out
 
 

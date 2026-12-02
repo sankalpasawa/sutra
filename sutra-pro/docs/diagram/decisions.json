@@ -2268,5 +2268,10 @@
   "id": "D472",
   "label": "the judged plan runs every brief; documents are files (P56)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D473",
+  "label": "no rule reads the brief before the planner",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
