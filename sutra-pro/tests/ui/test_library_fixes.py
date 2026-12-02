@@ -173,6 +173,27 @@ def test_a_workflow_outputs_text_is_read_to_its_last_line_inside_the_detail(libr
     assert page.js("document.getElementById('pane-catalog').scrollTop") == 0
 
 
+@browser_only
+@pytest.mark.parametrize("width, height", SIZES)
+def test_an_artifacts_list_of_27_files_scrolls_to_its_last_file(library, width, height):
+    """Bug 14: a folder artifact lists its files in the Human-readable tab; the 27th can be reached."""
+    page = library.open("artifacts", width, height)
+    page.b.click('#catbody [data-shelftab="human"]')
+    page.b.wait_for("document.querySelectorAll('#catbody [data-shelffilepath]').length > 0")
+    assert page.js("document.querySelectorAll('#catbody [data-shelffilepath]').length") == FILES
+    detail = page.box("#catbody .agpane")
+    if detail["scroll"] > detail["client"]:          # a tall window may show all 27 at once; then there is nothing to scroll
+        assert page.visible_in("#catbody [data-shelffilepath]", "#catbody .agpane") is False
+        assert page.wheel_to_end("#catbody .agpane") > 0
+    else:
+        assert height > 700, "at 700px of height 27 files do not fit: the detail must scroll"
+    assert page.visible_in("#catbody [data-shelffilepath]", "#catbody .agpane") is True, "the last file is in view"
+    assert detail["bottom"] <= height + 1
+    where = shots_dir()
+    if where:
+        page.b.shot(where / f"artifact-27-files-last-file-{width}x{height}.png")
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # bug 2: Tab never scrolls the shelf tabs and the search box away
 # ---------------------------------------------------------------------------------------------------------------------
