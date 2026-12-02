@@ -14,6 +14,8 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
   bug 6           an Artifacts shelf with no finished work says so and links to the team's page; a search that matches nothing says that instead
   bug 10          the library page asks for no run's timing when it loads; a team's page still does
   bug 12          a column header of the Used by table is on one line, never cut inside a word, and the table stays inside the pane
+  bug 15          each file of a folder artifact opens in the detail pane by its kind (code, text, JSON tree, table, a frame with no script); a long text
+                  shows its first part and Show all; All files goes back; a program's row says "Program, N files"
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
   bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
                   box when the run cannot be continued
@@ -35,6 +37,9 @@ SIZES = ((1280, 700), (1920, 1080))
 SHELVES = ("templates", "artifacts", "outputs")
 FILES = 27
 OUTCOMES = ("done", "done_with_open_items", "stopped", "crashed", "not recorded")
+PROGRAM_RUN = "j2-19990101-040000"
+PROGRAM_FILES = (("main.py", 120), ("test_main.py", 90), ("notes.md", 400), ("data.json", 80), ("table.csv", 60), ("page.html", 200), ("picture.png", 900),
+                 ("big.txt", 430000), ("tool.bin", 64))
 
 
 def made_up_catalog(captured: dict) -> dict:
@@ -64,6 +69,10 @@ def made_up_catalog(captured: dict) -> dict:
         artifacts[n].update({"mock": False, "status": status, "label": f"Made-up artifact that ended {status}"})
     listing = [{"path": f"folder/made-up-file-{n:02d}.txt", "bytes": 100 + n} for n in range(FILES)]
     artifacts[0].update({"label": "Made-up folder of files", "file": "folder", "preview": "files", "listing": {"folder": "folder", "files": listing}, "files": listing})
+    program = [{"path": name, "bytes": size} for name, size in PROGRAM_FILES]
+    artifacts[6].update({"id": f"{PROGRAM_RUN}/made-up-program", "run": PROGRAM_RUN, "type": "made_up_program", "label": "Made-up program", "tag": "Program", "form": "agent",
+                         "file": "made-up-program/", "preview": "folder", "mock": False, "status": "done", "listing": {"folder": "made-up-program", "files": program},
+                         "files": [name for name, _ in PROGRAM_FILES]})
     catalog["artifacts"] = artifacts
     catalog["library_artifacts"] = [
         {"slug": f"made-up-output-{o}", "name": f"Made-up output {o}", "product": "example", "file": f"out-{o}.md", "text": "\n".join(f"Line {n} of a made-up output." for n in range(120)),
@@ -538,3 +547,128 @@ def test_an_items_three_views_answer_the_arrow_keys_and_the_focus_stays_on_the_t
         assert [t[0] for t in now["tabs"] if t[1] == "true"] == [tab] and [t[0] for t in now["tabs"] if t[2] == "0"] == [tab], (name, now)
         assert now["panel"][1:] == ["tabpanel", label], (name, now)
     assert page.js("document.querySelectorAll('#catbody [data-shelfsum]').length") == 1, "Home is back on the Summary"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 15: a file of an artifact opens in the detail pane
+# ---------------------------------------------------------------------------------------------------------------------
+# The fake backend has no file for a made-up run, so the page's fetch of /api/artifact is answered here, in the page: made-up texts by file name, 404 for any other.
+MADE_UP_FILES = """(() => { const big = Array.from({length: 40000}, (_, n) => "line " + n).join("\\n");
+    window.__asked = [];
+    const files = {"main.py": "import os\\nprint(os.name)\\n", "test_main.py": "assert True\\n", "data.json": '{"name": "made-up", "rows": [{"a": 1}, {"a": 2}]}',
+                   "table.csv": "name,count\\nfirst,1\\nsecond,2\\n", "big.txt": big};
+    const real = window.fetch;
+    window.fetch = (url, init) => { const m = /\\/api\\/artifact\\?name=([^&]+)/.exec(String(url)); if (!m) return real(url, init);
+        const name = decodeURIComponent(m[1]); window.__asked.push(String(url));
+        const text = name.startsWith("made-up-program/") ? files[name.slice("made-up-program/".length)] : undefined;
+        return Promise.resolve(new Response(text === undefined ? "" : text, {status: text === undefined ? 404 : 200})); };
+    return Object.keys(files).length; })()"""
+
+
+def open_program(library) -> LibraryPage:
+    page = library.open("artifacts", 1280, 700)
+    page.b.wait_for("window.LibraryExt !== undefined && LibraryExt.state().started === true && window.ResultView !== undefined && window.RunResult !== undefined")
+    assert page.js(MADE_UP_FILES) == 5
+    pick(page, "Made-up program")
+    page.b.click('#catbody [data-shelftab="human"]')
+    page.b.wait_for(f"document.querySelectorAll('#catbody [data-shelffile]').length === {len(PROGRAM_FILES)}")
+    return page
+
+
+def open_file(page: LibraryPage, name: str) -> None:
+    page.js(f"document.querySelector('#catbody [data-shelffile={json.dumps(name)}]').click()")
+    page.b.wait_for(f"!!document.querySelector('#catbody [data-shelfviewer={json.dumps(name)}]') && !document.querySelector('#catbody [data-shelfviewer] .rvnote')?.textContent.startsWith('Opening')")
+
+
+def back(page: LibraryPage) -> None:
+    page.b.click("#catbody [data-shelfback]")
+    page.b.wait_for("!document.querySelector('#catbody [data-shelfviewer]')")
+
+
+@browser_only
+def test_a_programs_row_says_program_and_its_number_of_files(library):
+    page = library.open("artifacts", 1280, 700)
+    rows = dict(page.js("Array.from(document.querySelectorAll('#catbody .aglist .agrow'), r => [r.querySelector('.agt b').textContent, r.querySelector('.agt span').textContent])"))
+    assert rows["Made-up program"].endswith(f"Program, {len(PROGRAM_FILES)} files") and "section" not in rows["Made-up program"]
+    assert rows["Made-up artifact 9"].endswith("0 sections"), "an artifact that is not a program keeps its sections"
+
+
+@browser_only
+def test_each_file_of_an_artifact_opens_in_the_detail_pane_by_its_kind(library):
+    page = open_program(library)
+    open_file(page, "main.py")
+    assert page.js("Array.from(document.querySelectorAll('#catbody [data-shelfviewer] .rvcode code'), c => c.textContent)") == ["import os", "print(os.name)"]
+    assert page.js("getComputedStyle(document.querySelector('#catbody .rvcode')).fontFamily").lower().count("mono") >= 1, "code is in monospace"
+    assert page.js("document.querySelector('#catbody [data-shelfhuman] ul').hidden") is True, "the list makes room for the file"
+    head = page.js("(() => { const h = document.querySelector('#catbody [data-shelfviewer] .rvhead'); return [h.querySelector('.rvback').textContent, h.querySelector('b').textContent, h.querySelector('.rvdl').textContent, h.querySelector('.rvdl').getAttribute('href'), h.querySelector('.rvdl').getAttribute('download')]; })()")
+    assert head[:3] == ["All files", "main.py", "Download"] and head[4] == "main.py"
+    assert head[3] == f"/api/artifact?name=made-up-program%2Fmain.py&run={PROGRAM_RUN}&dept={DEPT}"
+    assert page.js("window.__asked") == [f"/api/artifact?name=made-up-program%2Fmain.py&run={PROGRAM_RUN}"], "one request, for the file the server's list named"
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "artifact-file-code-in-the-detail-pane-1280x700.png")
+    back(page)
+    assert page.js("[document.querySelector('#catbody [data-shelfhuman] ul').hidden, document.activeElement.dataset.shelffile]") == [False, "main.py"], "Back shows the list, the focus on the file"
+
+    open_file(page, "data.json")
+    assert page.js("document.querySelectorAll('#catbody [data-shelfviewer] .rvjson details.rvj').length") >= 3
+    assert page.js("document.querySelector('#catbody .rvjson summary').textContent") == "{2 keys}"
+    page.b.click("#catbody .rvjson details details > summary")          # the tree folds and unfolds
+    assert page.js("document.querySelector('#catbody .rvjson details details').open") is True
+    if where:
+        page.b.shot(where / "artifact-file-json-tree-1280x700.png")
+    back(page)
+
+    open_file(page, "table.csv")
+    assert page.js("Array.from(document.querySelectorAll('#catbody [data-shelfviewer] .rvtable tr'), r => Array.from(r.children, c => c.textContent))") == [["name", "count"], ["first", "1"], ["second", "2"]]
+    back(page)
+
+    page.b.expect_failed("/view?name=made-up-program", 404)          # the fake backend has no made-up run: the frames ask the right address and get its 404
+    for name in ("notes.md", "page.html", "picture.png"):          # a document, a page, a picture: the Files tab's /view, in a frame that runs no script
+        page.js(f"document.querySelector('#catbody [data-shelffile={json.dumps(name)}]').click()")
+        page.b.wait_for("!!document.querySelector('#catbody [data-shelfviewer] iframe[data-shelfframe]')")
+        frame = page.js("(() => { const f = document.querySelector('#catbody [data-shelfviewer] iframe'); return [f.getAttribute('sandbox'), f.getAttribute('src'), f.getBoundingClientRect().height > 100]; })()")
+        assert frame == ["", f"/view?name=made-up-program%2F{name}&run={PROGRAM_RUN}&dept={DEPT}", True], name
+        back(page)
+    assert len(page.js("window.__asked")) == 3, "a framed file is not also fetched as text"
+
+    page.js("document.querySelector('#catbody [data-shelffile=\"tool.bin\"]').click()")
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfviewer=\"tool.bin\"]')")
+    assert page.js("document.querySelector('#catbody [data-shelfviewer] .rvnote').textContent") == "No preview for this kind of file."
+    back(page)
+
+    page.js("document.querySelector('#catbody [data-shelffile=\"test_main.py\"]').click()")          # a second file replaces the first: one viewer at a time
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfviewer=\"test_main.py\"] .rvcode')")
+    assert page.js("document.querySelectorAll('#catbody [data-shelfviewer]').length") == 1
+    assert page.b.console_errors == []
+
+
+@browser_only
+def test_a_long_file_shows_its_first_part_and_show_all_draws_the_rest(library):
+    page = open_program(library)
+    open_file(page, "big.txt")
+    first = page.js("(() => { const t = document.querySelector('#catbody [data-shelfviewer] .rvtext').textContent, n = document.querySelector('#catbody [data-shelfpart]'); return [t.length, t.startsWith('line 0'), t.includes('line 39999'), n.textContent]; })()")
+    assert 90000 < first[0] <= 100000 and first[1] is True and first[2] is False, first[:3]
+    assert first[3].startswith("Showing the first 100 KB of 4") and first[3].endswith("Show all")
+    box = page.box("#catbody [data-shelfviewer] .rvtext")
+    assert box["scroll"] > box["client"] and box["bottom"] <= 700 + 1 or page.box("#catbody .agpane")["scroll"] > page.box("#catbody .agpane")["client"], "the text scrolls in the pane"
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "artifact-file-long-text-first-part-1280x700.png")
+    page.js("document.querySelector('#catbody [data-shelfall]').click()")
+    page.b.wait_for("!document.querySelector('#catbody [data-shelfall]')")
+    rest = page.js("(() => { const t = document.querySelector('#catbody [data-shelfviewer] .rvtext').textContent; return [t.length > 400000, t.endsWith('line 39999')]; })()")
+    assert rest == [True, True]
+
+
+@browser_only
+def test_a_file_the_server_does_not_serve_says_so_and_nothing_else_is_asked(library):
+    """The page asks only for a name the server's own list gave it; when the server refuses (a file over 2 MB, or one not in the run's list), the pane says so."""
+    page = open_program(library)
+    page.js("document.querySelector('#catbody [data-shelffile=\"big.txt\"]').dataset.shelffile = '../outside.txt'")          # a name that is not a plain path: nothing opens, nothing is asked
+    page.js("document.querySelector('#catbody [data-shelffile=\"../outside.txt\"]').click()")
+    assert page.js("[document.querySelectorAll('#catbody [data-shelfviewer]').length, window.__asked.length]") == [0, 0]
+    page.js("document.querySelector('#catbody [data-shelffile=\"main.py\"]').dataset.shelffile = 'missing.py'")                # a plain name the server has no file for: 404
+    page.js("document.querySelector('#catbody [data-shelffile=\"missing.py\"]').click()")
+    page.b.wait_for("(document.querySelector('#catbody [data-shelfviewer] .rvnote') || {}).textContent === \"This file can't be shown here (it may be over 2 MB).\"")
+    assert page.js("window.__asked") == [f"/api/artifact?name=made-up-program%2Fmissing.py&run={PROGRAM_RUN}"]

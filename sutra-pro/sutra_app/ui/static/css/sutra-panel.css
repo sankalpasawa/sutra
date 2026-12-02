@@ -826,3 +826,31 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
    wrap anywhere (`.agpane{overflow-wrap:anywhere}`: a long run id or a long JSON line must not widen the page), and a narrow column's header was split in the
    middle: "Workflo / ws" in the Used by table of a run template. A header breaks between words only; the cells keep J2's rule, so nothing overflows the pane. */
 #pane-catalog .agpane th{overflow-wrap:normal;word-break:normal}
+/* A file of an artifact, opened in the detail pane of the library's Artifacts shelf (D474, bug 15; library_ext.js draws it with the classes of the run page's
+   Files tab). result_view.css styles those classes under `#sview`, the Simple view, which the library page does not have: the same rules are given here for the
+   catalog pane, value for value, so a file looks on the shelf as it does on the Files tab. One value differs: the font of code, text and JSON is the page's
+   `--mono` (a monospace font). The Files tab asks for `--s-mono`, which J2's sheet sets to the body font on this page, so code would not be in monospace here. */
+#pane-catalog .rvhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;min-width:0}
+#pane-catalog .rvhead b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+#pane-catalog .rvdl{margin-left:auto;color:var(--s-accent);font-weight:600;text-decoration:none;white-space:nowrap}
+#pane-catalog .rvdl:hover,#pane-catalog .rvdl:focus-visible{text-decoration:underline}
+#pane-catalog .rvback{border:1px solid var(--s-line);background:var(--s-surface);color:var(--s-ink);border-radius:8px;padding:4px 10px;font:inherit;cursor:pointer}
+#pane-catalog .rvnote{color:var(--s-muted);margin:8px 0}
+#pane-catalog .rvtext,#pane-catalog .rvcode{margin:0;font:12.5px/1.55 var(--mono);background:var(--s-surface);border:1px solid var(--s-line);border-radius:8px;padding:12px;overflow:auto;max-width:100%;max-height:72vh}
+#pane-catalog .rvtext{white-space:pre-wrap;overflow-wrap:anywhere}
+#pane-catalog .rvcode{counter-reset:rvln;white-space:pre;overflow-wrap:normal}
+#pane-catalog .rvcode code{display:block;font:inherit;counter-increment:rvln;min-height:1.55em}
+#pane-catalog .rvcode code::before{content:counter(rvln);display:inline-block;width:3.5em;margin-right:12px;text-align:right;color:var(--s-muted);user-select:none}
+#pane-catalog .rvtable{overflow:auto;max-width:100%;max-height:70vh;border:1px solid var(--s-line);border-radius:8px;background:var(--s-surface)}
+#pane-catalog .rvtable table{border-collapse:collapse;font-size:13px;width:max-content;min-width:100%}
+#pane-catalog .rvtable th,#pane-catalog .rvtable td{padding:6px 10px;border-bottom:1px solid var(--s-line);text-align:left;vertical-align:top;white-space:pre-wrap;max-width:32em}
+#pane-catalog .rvtable th{position:sticky;top:0;background:var(--s-surface2);font-weight:600}
+#pane-catalog .rvframe{display:block;width:100%;height:min(72vh,900px);border:1px solid var(--s-line);border-radius:8px;background:var(--s-surface)}
+#pane-catalog .rvjson{font:12.5px/1.6 var(--mono);background:var(--s-surface);border:1px solid var(--s-line);border-radius:8px;padding:12px;overflow:auto;max-height:72vh}
+#pane-catalog .rvj{margin-left:14px}
+#pane-catalog .rvjson>.rvj{margin-left:0}
+#pane-catalog .rvj>summary{cursor:pointer;color:var(--s-muted)}
+#pane-catalog .rvj-row{margin-left:28px;overflow-wrap:anywhere}
+#pane-catalog .rvj-key{color:var(--s-ink);font-weight:600}
+#pane-catalog .rvj-string{color:var(--s-accent)}
+#pane-catalog .rvj-null{color:var(--s-muted)}

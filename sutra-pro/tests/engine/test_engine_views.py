@@ -702,6 +702,43 @@ def rec_walk(tree):
     return list(rec._walk_code(tree))
 
 
+def test_a_file_outside_the_run_folder_is_never_served_whatever_the_request_names(w, tmp_path):
+    """D474 (library bug 15): the Artifacts shelf opens a file with this route and `?run=`. The name is checked against the run's own list of files: a path
+    that leaves the run folder, an absolute path, a link that leaves it and a file the run does not list are all 404, for a saved run as for a live one."""
+    runs = tmp_path / "runs"
+    copy = runs / SITE_ID
+    shutil.copytree(w.runs_dir / SITE_ID, copy)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("made-up text that is not the run's", encoding="utf-8")
+    (runs / "neighbour.txt").write_text("another made-up file, beside the run folder", encoding="utf-8")
+    (copy / "site" / "link-out.txt").symlink_to(outside)                       # a link inside the run folder that points out of it: the run never listed it
+    (copy / "unlisted.txt").write_text("in the folder, not in the run's list", encoding="utf-8")
+    ctx = saved_ctx(w, SITE_ID)
+    ctx.dir = str(copy)
+    assert call(w, "artifact", ctx, name="goal.json").code == 200, "a listed file of the run is served"
+    for bad in ("../outside.txt", "../../outside.txt", str(outside), "../neighbour.txt", "site/../../neighbour.txt", "site/link-out.txt", "task.json",
+                "..", ".", "site/", "goal.json/../../neighbour.txt", "%2e%2e/neighbour.txt", "..\\neighbour.txt"):
+        r = call(w, "artifact", ctx, name=bad)
+        assert (r.code, r.body) == (404, "not found"), bad
+        assert b"made-up" not in (r.body if isinstance(r.body, bytes) else r.body.encode()), bad
+    listed = copy / "goal.json"
+    listed.write_bytes(b"x" * (w.j2.j2_artifacts.MAX_BYTES + 1))                # a listed file over the limit is not served whole either
+    assert call(w, "artifact", ctx, name="goal.json").code == 404
+
+
+def test_the_catalog_says_the_form_of_each_artifacts_type(w):
+    """D474: `form` is read from the run's own artifact rows (the engine recorded it with the type); the page says "Program, N files" for the agent form."""
+    body = jbody(call(w, "catalog", saved_ctx(w, SITE_ID)))
+    assert body["artifacts"], "the team's finished run is on the shelf"
+    rows = {r["type"]: r["form"] for d in (w.runs_dir / SITE_ID,) for r in w.j2.j2_artifacts.listing(str(d))["deliverables"] if r.get("form")}
+    for a in body["artifacts"]:
+        assert "form" in a and (a["form"] == rows.get(a["type"]) if a["run"] == SITE_ID else True), a["id"]
+    assert w.views.artifact_form({"run": SITE_ID, "type": "website"}, str(w.runs_dir)) == rows.get("website")
+    for a, runs_dir in (({"run": "j2-20200101-000000", "type": "website"}, str(w.runs_dir)), ({"run": "../" + SITE_ID, "type": "website"}, str(w.runs_dir)),
+                        ({"run": SITE_ID, "type": "no-such-type"}, str(w.runs_dir)), ({"run": SITE_ID, "type": "website"}, ""), ({"run": None, "type": None}, str(w.runs_dir))):
+        assert w.views.artifact_form(a, runs_dir) is None, a
+
+
 def test_artifacts_tree_is_drawn_from_the_same_data_as_the_map(w, monkeypatch):
     ctx = live_ctx(w, w.site)
     tree = jbody(call(w, "artifacts_tree", ctx))
@@ -1303,7 +1340,8 @@ def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
     body = jbody(call(w, "catalog", idle_ctx(w)))
     assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf", "library_artifacts"}      # D472
     theirs = w.j2.j2_template_lib.catalog_view()
-    assert {k: v for k, v in body.items() if k not in ("library_artifacts", "runs")} == {k: v for k, v in theirs.items() if k != "runs"}
+    assert {k: v for k, v in body.items() if k not in ("library_artifacts", "runs", "artifacts")} == {k: v for k, v in theirs.items() if k not in ("runs", "artifacts")}
+    assert [{k: v for k, v in a.items() if k != "form"} for a in body["artifacts"]] == theirs["artifacts"]      # D474: `form` is the one key views adds to a row
     drop = lambda rows: [{k: v for k, v in r.items() if k != "library"} for r in rows]      # noqa: E731  (D474: the library folder is the one value views changes)
     assert drop(body["runs"]) == drop(theirs["runs"])
     assert body["groups"] and body["runs"], "the seed library names the runs that gave it templates"

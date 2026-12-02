@@ -16,6 +16,7 @@
                                          Real-run result, then the entry file among the rows, then the only row, then the Files list.
                                          Never a guess from a file name or extension.
      ResultView.viewerFor(row)           "site" | "frame" | "text" | "code" | "table" | "json" | "download", from the row's form and extension
+     ResultView.fileBody(esc, row, kind, text, opts)   the HTML of a file's text for a text, code, table or json viewer (opts.tree: JSON as a tree)
      ResultView.summaryOf(s, part)       the last chat message of the part's workflows: its human_output, a leading @name removed, first
                                          sentence; "Finished." when there is none
      ResultView.filesOfPart(part, rows)  the output rows that share a workflow with the part
@@ -258,19 +259,27 @@
       + (t.total > t.rows.length ? note(G, WORDS.showing(t.rows.length, t.total)) : "");
   }
 
+  // A file's text as its viewer draws it (text, code, table, json), pure: the page's `esc` and the text in, HTML out. The Files tab and the
+  // library's Artifacts shelf (D474: library_ext.js) both draw with it. `opts.tree` (RunResult.jsonTree) draws JSON that is not a table of
+  // rows as a folding tree; without it such JSON is pretty-printed with line numbers, as the Files tab always did.
+  function fileBody(esc, row, kind, text, opts) {
+    const G = {esc: esc}, tree = opts && typeof opts.tree === "function" ? opts.tree : null;
+    if (kind === "text") return `<pre class="rvtext">${esc(text)}</pre>`;
+    if (kind === "table") { const t = table(text, /\.tsv$/i.test(row.file) ? "\t" : ","); return t ? tableHTML(G, t) : numbered(G, text); }
+    if (kind === "json") {
+      const t = tree ? null : jsonTable(text); if (t) return tableHTML(G, t);
+      try { const v = JSON.parse(text); return tree ? tree(v, esc) : numbered(G, JSON.stringify(v, null, 2)); } catch (e) { return numbered(G, text); }
+    }
+    return numbered(G, text);
+  }
+
   // The body of one file in #rvbody (text, code, table, json, download); frame viewers go to the page's sandboxed frame instead.
   function bodyOf(root, G, row, kind) {
     if (kind === "download") return "";
     const f = fileText(root, G, row);
     if (f.loading) return note(G, "Opening…");
     if (f.failed) return note(G, WORDS.cantShow);
-    if (kind === "text") return `<pre class="rvtext">${G.esc(f.text)}</pre>`;
-    if (kind === "table") { const t = table(f.text, /\.tsv$/i.test(row.file) ? "\t" : ","); return t ? tableHTML(G, t) : numbered(G, f.text); }
-    if (kind === "json") {
-      const t = jsonTable(f.text); if (t) return tableHTML(G, t);
-      try { return numbered(G, JSON.stringify(JSON.parse(f.text), null, 2)); } catch (e) { return numbered(G, f.text); }
-    }
-    return numbered(G, f.text);
+    return fileBody(G.esc, row, kind, f.text);
   }
 
   // What the stage shows for a view: {site}, {frame: url, head}, or {pane: html}. Never a /site/ URL on a non-page run (FR-21).
@@ -437,7 +446,7 @@
     return true;
   }
 
-  const ResultView = {MAX_ROWS, WORDS, isPageRun, done, realRun, named, mainResult, viewerFor, summaryOf, filesOfPart, table, jsonTable, label,
+  const ResultView = {MAX_ROWS, WORDS, isPageRun, done, realRun, named, mainResult, viewerFor, fileBody, summaryOf, filesOfPart, table, jsonTable, label,
     team, artTitle, adopt};
   if (typeof module === "object" && module !== null && module.exports) module.exports = ResultView;
   else { root.ResultView = ResultView; adopt(root); }

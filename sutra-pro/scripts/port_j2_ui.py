@@ -15,13 +15,13 @@ file would be ported) into a new, empty folder:
 `--j2` is always such an extraction. `--commit` names the commit it was taken from: a `git archive` folder is not a repository, so
 the script cannot ask git; without the flag it asks git about the folder and says "unknown" when that fails.
 
-The page is J2's `j2_ui.html` with 97 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E39, E40, E41; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b, E39a to E39d, E40a, E40b and E41 count). Every edit is `Edit(id, old, new, count)`:
+The page is J2's `j2_ui.html` with 99 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E39, E40, E41, E42; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b, E39a to E39d, E40a, E40b, E41 and E42a, E42b count). Every edit is `Edit(id, old, new, count)`:
 `old` is a literal or a compiled regex and `count` is the number of places it must match in J2's file. Every count is checked against
 J2's own text first, so no edit anchors on another edit's output. A count that is not met means J2 changed under the port: the port
 stops, names every edit that no longer matches and writes nothing. Re-port; never hand-edit the copy.
 
 What it writes, under `sutra_app/ui/` of the repository the script lives in (or `--root`):
-    pages/j2_ui.html            the page after the 97 edits
+    pages/j2_ui.html            the page after the 99 edits
     pages/j2_ui_render.js       J2's render harness, three small changes (sutra_ctx.js runs first; d3 and its tag test move)
     pages/j2_graph_layout.js    J2's layout harness, one change (sutra_ctx.js runs first)
     static/css/j2.css           the page's `<style>` block, byte for byte (the leading newline included)
@@ -412,6 +412,11 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # E41 (D474, library bug 10): the library page shows no run and no Run settings, so it no longer asks /api/timing when it loads; the engine answered
     # 404 (no timing without a run) and every load logged an error in the console. A team's page asks as before, and again each time Run settings opens.
     Edit("E41", '  $("timing").innerHTML = timingHtml(t); }\nloadTiming();', '  $("timing").innerHTML = timingHtml(t); }\nif (!CAT.on) loadTiming();      // E41 (D474): the library page shows no run, so it asks for no run’s timing', 1),
+    # E42 (D474, library bug 15): each file of a folder artifact on the Artifacts shelf is a button; library_ext.js opens it in the detail pane with the viewer of the
+    # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `form` is the
+    # type's form, added to the row by views.catalog.
+    Edit("E42a", '<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>', '<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1),
+    Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.form === "agent" && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").

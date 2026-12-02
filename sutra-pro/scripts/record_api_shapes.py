@@ -87,7 +87,7 @@ _SHELF_VIEW = ({"shelf", "shelf.schema", "shelf.agent", "shelf.agent[].name", "s
                                                 "name", "outputs", "section", "version")}
                | {f"shelf.summary.outputs[].{k}" for k in ("id", "label", "run", "section", "type", "workflow")})
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "call": {"provider", "usd"},
-            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS, "library_item": _SHELF_VIEW}
+            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | {"artifacts[].form"}, "library_item": _SHELF_VIEW}      # D474: the form of an artifact's type
 
 
 def key_paths(value, maps=MAPS, opaque=OPAQUE):

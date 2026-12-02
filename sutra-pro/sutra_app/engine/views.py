@@ -505,7 +505,26 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
         view = j2_template_lib.catalog_view()
         if isinstance(view.get("runs"), list):      # D474: a run's library folder is shown only when it is this app's own
             view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
+        if isinstance(view.get("artifacts"), list):      # D474: the form of each artifact's type (a program's row says "Program, N files")
+            view = {**view, "artifacts": [{**a, "form": artifact_form(a, ctx.runs_dir)} if isinstance(a, dict) else a for a in view["artifacts"]]}
         return _json({**view, "library_artifacts": library_artifacts(lib)})
+
+
+RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")      # a run's folder name (one path part: no dot, no slash)
+
+
+def artifact_form(a, runs_dir):
+    """D474: the form of the type an artifact of the catalog is (types.json: "page", "document", "agent" for a program, ...), read from the
+    run's own artifact rows, where the engine recorded it with the type. None when the run's folder or the row is not there."""
+    run, kind = a.get("run"), a.get("type")
+    d = os.path.join(runs_dir, run) if runs_dir and isinstance(run, str) and RUN_NAME.fullmatch(run) else None
+    if not d or not os.path.isdir(d):
+        return None
+    try:
+        rows = j2_artifacts.listing(d)
+    except Exception:  # noqa: BLE001  a run folder that cannot be read has no form to show; the catalog still answers
+        return None
+    return next((r.get("form") for r in rows.get("deliverables") or [] if r.get("type") == kind and r.get("form")), None)
 
 
 def own_library(value, lib):
@@ -625,9 +644,23 @@ def artifacts_groups(ctx: RunCtx, q: dict) -> Reply:
     return _json(body)
 
 
+def served_inside(d, name):
+    """J2's `served` (a file the run's own list names, at most 2 MB), and never one whose real place is outside the run folder (D474). J2's check
+    reads the name from the run's list and refuses `..` and an absolute path, but it follows a link: a link inside the run folder that points out of it
+    was served as the run's file. The library's Artifacts shelf opens files with this, so the file's real path must lie in the run's real folder."""
+    p = j2_artifacts.served(d, name)
+    if not p:
+        return None
+    try:
+        real, base = os.path.realpath(p), os.path.realpath(d)
+    except (OSError, ValueError):
+        return None
+    return p if real.startswith(base + os.sep) else None
+
+
 def artifact(ctx: RunCtx, q: dict) -> Reply:
     """One file the run's artifact list names, read-only; nothing else is served."""
-    p = j2_artifacts.served(_dir(ctx), q.get("name"))
+    p = served_inside(_dir(ctx), q.get("name"))
     if not p:
         return _not_found()
     ext = os.path.splitext(p)[1]
@@ -700,7 +733,7 @@ def doc_meta(d: Optional[str], name: str) -> dict:
     row = next((r for r in rows["deliverables"] + rows["records"] if r.get("file") == name), None) or {}
     out = {k: row[k] for k in ("version", "time", "label") if row.get(k)}
     word = os.path.splitext(name)[0] + ".docx"
-    if name.endswith(".md") and j2_artifacts.served(d, word):
+    if name.endswith(".md") and served_inside(d, word):
         out["word"] = word          # the Word file the run exported beside the document (j2.export_docx): the Download menu offers it
     return out
 
@@ -709,14 +742,14 @@ def doc(ctx: RunCtx, q: dict) -> Reply:
     """`GET /doc/<name>`: the run's `<name>.md` (prd, hld, lld, ...) as a readable page for the Simple view's output tabs. Only a file the
     run's artifact list names is read (`j2_artifacts.served`); anything else is the plain "not written yet" line (J2 sync 4)."""
     d, name = _dir(ctx), f"{q.get('name') or ''}.md"
-    p = j2_artifacts.served(d, name)
+    p = served_inside(d, name)
     return Reply(200, view_page(p, name, doc_meta(d, name) if p else None), "text/html")
 
 
 def view(ctx: RunCtx, q: dict) -> Reply:
     """`GET /view?name=<file>`: any file the run's artifact list names, as a readable page (`view_page`): the Simple view's output tabs."""
     d, name = _dir(ctx), str(q.get("name") or "")
-    p = j2_artifacts.served(d, name)
+    p = served_inside(d, name)
     return Reply(200, view_page(p, name, doc_meta(d, name) if p else None), "text/html")
 
 
