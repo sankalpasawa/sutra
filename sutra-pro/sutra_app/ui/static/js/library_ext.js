@@ -22,7 +22,7 @@
   const S = {started: false};
   const doc = () => root.document || null;
   // the page's own buttons: no new look on the library page
-  const BOX = Object.freeze({box: "startfrom", input: "", start: "pri", cancel: "ghost"});
+  const BOX = Object.freeze({box: "startfrom", input: "", start: "ghost", cancel: "ghost"});
 
   function onClick(e) {
     const b = e && e.target && typeof e.target.closest === "function" ? e.target.closest('#pane-catalog [data-act="start-from"]') : null;

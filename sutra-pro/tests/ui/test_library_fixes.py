@@ -295,6 +295,10 @@ def test_start_from_this_asks_what_should_change_and_says_why_when_the_run_canno
     page.b.wait_for("!!document.querySelector('#catbody [data-startfrom-box] textarea')")
     assert page.js("document.querySelector('#catbody [data-startfrom-box] label span').textContent") == "What should change?"
     assert page.js("document.activeElement.tagName") == "TEXTAREA"
+    looks = page.js("""Array.from(document.querySelectorAll('#catbody [data-startfrom-box] button'), b => { const s = getComputedStyle(b);
+        return [b.textContent, b.className, s.borderTopLeftRadius, s.backgroundColor]; })""")
+    assert [(x[0], x[1]) for x in looks] == [("Start", "ghost"), ("Cancel", "ghost")], "both are the page's own buttons, not the browser's"
+    assert looks[0][2:] == looks[1][2:] and looks[0][2] != "0px", looks
     page.b.click('#catbody [data-startfrom-box] [data-sf="start"]')                     # no words yet: nothing is sent
     page.b.wait_for("!document.querySelector('#catbody [data-startfrom-box] [data-sf=\"note\"]').hidden")
     assert page.js("document.querySelector('#catbody [data-startfrom-box] [data-sf=\"note\"]').textContent") == "Say what should change first."
