@@ -219,6 +219,14 @@ def test_only_department_questions_count_and_they_are_listed_oldest_first(db, wo
     assert chats.needs_you()[0].dept_name == "Sales"
 
 
+def test_a_question_of_a_project_the_owner_deleted_is_not_needs_you(db, world, chats):
+    a = post(db, chats, world.session_of["sales"], QUESTION, kind="question")
+    post(db, chats, world.session_of["web"], "Second?", kind="question")
+    with db.tx() as tx:                                    # what TeamAdmin.hide marks (D426)
+        tx.conn.execute("UPDATE departments SET hidden_at = 1 WHERE id = 'web'")
+    assert [n.message_id for n in chats.needs_you()] == [a.id] and chats.needs_you_count() == 1
+
+
 def _approval(change_id: str) -> dict:
     return {"type": "approval", "change_id": change_id, "question": "Merge Leads into Quotes?",
             "options": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}
