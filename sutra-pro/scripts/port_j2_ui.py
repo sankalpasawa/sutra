@@ -15,13 +15,13 @@ file would be ported) into a new, empty folder:
 `--j2` is always such an extraction. `--commit` names the commit it was taken from: a `git archive` folder is not a repository, so
 the script cannot ask git; without the flag it asks git about the folder and says "unknown" when that fails.
 
-The page is J2's `j2_ui.html` with 88 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j and E37a to E37d count). Every edit is `Edit(id, old, new, count)`:
+The page is J2's `j2_ui.html` with 90 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d and E38a, E38b count). Every edit is `Edit(id, old, new, count)`:
 `old` is a literal or a compiled regex and `count` is the number of places it must match in J2's file. Every count is checked against
 J2's own text first, so no edit anchors on another edit's output. A count that is not met means J2 changed under the port: the port
 stops, names every edit that no longer matches and writes nothing. Re-port; never hand-edit the copy.
 
 What it writes, under `sutra_app/ui/` of the repository the script lives in (or `--root`):
-    pages/j2_ui.html            the page after the 88 edits
+    pages/j2_ui.html            the page after the 90 edits
     pages/j2_ui_render.js       J2's render harness, three small changes (sutra_ctx.js runs first; d3 and its tag test move)
     pages/j2_graph_layout.js    J2's layout harness, one change (sutra_ctx.js runs first)
     static/css/j2.css           the page's `<style>` block, byte for byte (the leading newline included)
@@ -395,6 +395,10 @@ PAGE_EDITS: tuple[Edit, ...] = (
     Edit("E37b", 'libBadge(a.mock), a === cur, a.highlight ? "run" : "")', 'artBadge(a), a === cur, a.highlight ? "run" : "")', 1),
     Edit("E37c", '${esc(cur.date)} ${libBadge(cur.mock)}</div>', '${esc(cur.date)} ${artBadge(cur)}</div>', 1),
     Edit("E37d", 'shelfRow("Live or mock", libBadge(s.mock)) + shelfRow("File"', 'shelfRow("Run ended", artBadge(s)) + shelfRow("File"', 1),
+    # E38 (D474, library bug 17): "Start from this" in the header of an artifact on the Artifacts shelf, only when its run ended done or done with open items.
+    # The click is Sutra's (start_from.js, wired by library_ext.js): it asks "What should change?" and posts /api/tasks with `follows`.
+    Edit("E38a", 'const shelfCurArt = rows => {', 'const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && /^j2-[A-Za-z0-9_-]{1,120}$/.test(a.run || "") ? `<div class="sfrow"><button type="button" class="ghost" data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";      // E38 (D474): only a run that finished can be continued; start_from.js asks what should change\nconst shelfCurArt = rows => {', 1),
+    Edit("E38b", '${shelfView("artifact", cur.id)}', '${startFromBtn(cur)}${shelfView("artifact", cur.id)}', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").

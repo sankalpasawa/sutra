@@ -8,6 +8,8 @@ them a folder of 27 files) and 40 workflow outputs. Every name, business and run
                   reached with the mouse wheel, and a 27-file list scrolls: at 1280x700 and at 1920x1080
   bug 2           after 60 presses of Tab the shelf tabs and the search box are still in view
   bug 16          an artifact's badge says how its run ended; only a practice run says "mock", and nothing that did not finish says "live"
+  bug 17          "Start from this" is in the header of an artifact whose run finished and of no other; it asks what should change, and says so in the
+                  box when the run cannot be continued
 """
 from __future__ import annotations
 
@@ -243,3 +245,52 @@ def test_an_artifacts_badge_says_how_its_run_ended(library):
     where = shots_dir()
     if where:
         page.b.shot(where / "artifact-badges-by-outcome-1280x700.png")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# bug 17: "Start from this" on a finished artifact
+# ---------------------------------------------------------------------------------------------------------------------
+def pick(page: LibraryPage, label: str) -> None:
+    page.b.expect_failed("/api/artifact", 404)          # the made-up runs have no file to preview
+    page.js(f"Array.from(document.querySelectorAll('#catbody .aglist .agrow')).find(r => r.querySelector('.agt b').textContent === {json.dumps(label)}).click()")
+    page.b.wait_for(f"document.querySelector('#catbody .agpane h2').textContent.includes({json.dumps(label)})")
+
+
+@browser_only
+def test_start_from_this_is_offered_only_for_an_artifact_whose_run_finished(library):
+    page = library.open("artifacts", 1280, 700)
+    page.b.wait_for("window.LibraryExt !== undefined && LibraryExt.state().started === true && window.StartFrom !== undefined")
+    offered = {}
+    for status in OUTCOMES:
+        pick(page, f"Made-up artifact that ended {status}")
+        offered[status] = page.js("document.querySelectorAll('#catbody .agpane [data-act=\"start-from\"]').length")
+    assert offered == {"done": 1, "done_with_open_items": 1, "stopped": 0, "crashed": 0, "not recorded": 0}
+    pick(page, "Made-up folder of files")                # a practice run that recorded no outcome
+    assert page.js("document.querySelectorAll('#catbody .agpane [data-act=\"start-from\"]').length") == 0
+
+
+@browser_only
+def test_start_from_this_asks_what_should_change_and_says_why_when_the_run_cannot_be_continued(library):
+    page = library.open("artifacts", 1280, 700)
+    page.b.wait_for("window.LibraryExt !== undefined && LibraryExt.state().started === true && window.StartFrom !== undefined")
+    pick(page, "Made-up artifact that ended done")
+    page.b.click('#catbody .agpane [data-act="start-from"]')
+    page.b.wait_for("!!document.querySelector('#catbody [data-startfrom-box] textarea')")
+    assert page.js("document.querySelector('#catbody [data-startfrom-box] label span').textContent") == "What should change?"
+    assert page.js("document.activeElement.tagName") == "TEXTAREA"
+    page.b.click('#catbody [data-startfrom-box] [data-sf="start"]')                     # no words yet: nothing is sent
+    page.b.wait_for("!document.querySelector('#catbody [data-startfrom-box] [data-sf=\"note\"]').hidden")
+    assert page.js("document.querySelector('#catbody [data-startfrom-box] [data-sf=\"note\"]').textContent") == "Say what should change first."
+    assert [r for r in page.server.client.log("/api/") if r["method"] == "POST"] == []
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "start-from-this-box-on-a-finished-artifact-1280x700.png")
+    page.b.expect_failed("/api/runs/", 404)                                              # the made-up run is not one the app started: it says so, and posts nothing
+    page.b.type("#catbody [data-startfrom-box] textarea", "Make the heading shorter")
+    page.b.click('#catbody [data-startfrom-box] [data-sf="start"]')
+    page.b.wait_for("document.querySelector('#catbody [data-startfrom-box] [data-sf=\"note\"]').textContent.startsWith('This run cannot be continued')")
+    assert page.js("document.querySelector('#catbody [data-startfrom-box] [data-sf=\"start\"]').disabled") is False
+    assert [r["path"] for r in page.server.client.log("/api/runs/")] == ["/api/runs/j2-19990101-010001"]
+    assert [r for r in page.server.client.log("/api/") if r["method"] == "POST"] == [], "nothing was posted"
+    page.b.click('#catbody [data-startfrom-box] [data-sf="cancel"]')
+    assert page.js("document.querySelectorAll('#catbody [data-startfrom-box]').length") == 0

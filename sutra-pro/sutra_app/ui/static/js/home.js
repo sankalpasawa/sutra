@@ -814,6 +814,8 @@
       retryTurn();
     } else if (act === "retry-task") {
       retryTask(b.dataset.task, b);
+    } else if (act === "start-from") {
+      startFrom(b);
     } else if (act === "retry-direct") {
       retryDirect(b.dataset.turn);
     } else if (act === "composer-stop") {
@@ -1199,6 +1201,20 @@
     if (decision !== "check_again" && typeof messageId === "number") { S.answers[messageId] = ""; renderChat(); }
     try { await fetchMessages(true); } catch (e) { handleFetchError(e); }              // the card is marked answered by the server: read the chat again
     refetchNeeds();
+    return true;
+  }
+
+  // Start from this (D474), on the done card of a run that finished: start_from.js asks "What should change?" under the button and posts /api/tasks with
+  // `follows`. A refusal is said in the box (the server's sentence); a task that has to wait for the team's live run says so there too.
+  const START_FROM_BOX = Object.freeze({box: "row cans startfrom", input: "canswerbox", start: "send", cancel: "lbtn"});
+  function startFrom(button) {
+    if (!root.StartFrom || !button) return false;
+    root.StartFrom.open(button, {api: api, classes: START_FROM_BOX, onStarted: (task, ui) => {
+      clearBanner();
+      if (task && task.status === "queued") { ui.say(root.StartFrom.WORDS.queued); return; }
+      ui.close();
+      Promise.resolve().then(() => fetchMessages(true)).catch(handleFetchError);          // the team's new run shows in the chat as any run does
+    }});
     return true;
   }
 

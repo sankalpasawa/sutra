@@ -2634,6 +2634,7 @@ const shelfTplLink = (t, text) => t && t.key ? `<a href="${esc(shelfHref("templa
 const shelfMade = t => t ? shelfTplLink(t, `${esc(t.name)}${t.version !== undefined && !String(t.key || "").startsWith("rt/") ? "@v" + esc(t.version) : ""}`) + (t.in_library === false ? ' <span class="empty">not in this library</span>' : "") : '<span class="empty">no template recorded</span>';
 // Shelf 1
 const shelfArts = () => (CAT.arts || []).filter(a => !(CAT.hideMock && a.mock === true)).filter(a => catMatch(a.label, a.business, a.run, a.type));
+const startFromBtn = a => a && ["done", "done_with_open_items"].includes(a.status) && /^j2-[A-Za-z0-9_-]{1,120}$/.test(a.run || "") ? `<div class="sfrow"><button type="button" class="ghost" data-act="start-from" data-sfrun="${esc(a.run)}">Start from this</button></div>` : "";      // E38 (D474): only a run that finished can be continued; start_from.js asks what should change
 const shelfCurArt = rows => { rows = rows || shelfArts(); return rows.find(a => a.id === CAT.sel.art) || rows.find(a => a.highlight) || rows[0] || null; };
 function renderShelfArts(){
   const rows = shelfArts(); if (!rows.length) return '<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>';
@@ -2813,7 +2814,7 @@ function renderCatBody(){      // the list and the details pane of the chosen sh
   if (CAT.view === "outputs"){ const cur = wfoCur();
     return `<div class="agwrap" data-agroup="catalog" data-shelf="outputs"><div class="aglist" aria-label="Workflow outputs">${renderWfoRows()}</div><div class="agpane" data-apane="${esc(cur ? cur.slug : "")}">${wfoPane(cur)}</div></div>`; }
   if (CAT.view === "artifacts"){ const cur = shelfCurArt();
-    const pane = !cur ? '<p class="empty">Nothing to show.</p>' : `<h2 data-shelftitle="1">${esc(cur.label)} <span class="empty">${esc(cur.business)}</span> ${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ${esc(cur.date)} ${artBadge(cur)}</div>${shelfView("artifact", cur.id)}`;
+    const pane = !cur ? '<p class="empty">Nothing to show.</p>' : `<h2 data-shelftitle="1">${esc(cur.label)} <span class="empty">${esc(cur.business)}</span> ${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ${esc(cur.date)} ${artBadge(cur)}</div>${startFromBtn(cur)}${shelfView("artifact", cur.id)}`;
     return `<div class="agwrap" data-agroup="catalog" data-shelf="artifacts"><div class="aglist" aria-label="Artifacts">${renderShelfArts()}</div><div class="agpane" data-apane="${esc(cur ? cur.id : "")}">${pane}</div></div>`; }
   const sec = shelfCurSec(), rt = sec ? null : rtCur();
   const pane = sec ? shelfSecPane(sec) : rt ? `<h2 data-rtname="1">${esc(rt.name)} ${shelfMark(rt.highlight)}</h2><div class="aby">A whole project you can start again for a new business. Its details are left blank.</div>${shelfView("template", rt.key)}` : '<p class="empty">Nothing to show.</p>';

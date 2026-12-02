@@ -793,3 +793,10 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
    shelf tabs and the search box were gone. `#catbody` takes the free height and hands it on, so `.aglist` and `.agpane` (J2's own `overflow:auto`) scroll inside the pane. All three
    shelves draw the same `.agwrap` in `#catbody` (Artifacts, Artifact templates, Workflow outputs), so one rule covers them. J2's j2.css is a copy and is not edited (D136). */
 #pane-catalog > #catbody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+/* "Start from this" on a finished artifact of the library's Artifacts shelf (D474, the page's E38; start_from.js draws the box). The page's own buttons
+   (`.ghost`, `.pri`) and its own text box: only the room around them is set here. */
+.sfrow{margin:10px 0 2px}
+.startfrom{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:8px 0 0}
+.startfrom label{flex:1 1 260px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.startfrom textarea:not(.canswerbox){width:100%;box-sizing:border-box;min-height:54px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;resize:vertical}
+.startfrom [data-sf="note"]{flex-basis:100%;margin:0;font-size:13px;color:var(--bad)}
