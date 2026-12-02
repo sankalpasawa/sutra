@@ -18,7 +18,7 @@
                          serves only a file the run's own list names, at most 2 MB, with the app's redaction. A long text shows its first part and "Show
                          all". "All files" goes back to the list; Download is the Files tab's link.
 
-     A program's scripts     an artifact whose type has the agent form is a program. Its files are drawn in groups in place of the flat list: "Scripts" (the entry
+     A program's scripts     an artifact whose row carries `program` is a program (the server says so from the form's own data). Its files are drawn in groups in place of the flat list: "Scripts" (the entry
                          script with the command it ran with and how its last real run ended, the test scripts with their results, then the other code),
                          "Documents", "Data and settings", "Other files". The entry and the tests are what the RUN RECORDED (`program` of the catalog row, from
                          its receipts: views.artifact_extra); everything else is grouped by the kind of file its extension says. No file is put anywhere
@@ -193,7 +193,6 @@
   }
 
   /* ---- a program's files, in groups ---- */
-  const PROGRAM_FORM = "agent";
   // by the kind of file an extension is; a name is never looked at
   const CODE_EXT = new Set(["py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "sh", "bash", "zsh", "rb", "go", "rs", "java", "kt", "swift", "c", "h", "cpp", "hpp", "cs", "php", "pl", "lua", "r", "sql", "css", "scss"]);
   const DOC_EXT = new Set(["md", "markdown", "txt", "rst", "html", "htm", "pdf", "docx", "doc"]);
@@ -255,7 +254,7 @@
     if (!host) return false;
     const art = artifactOf(host.closest(".agpane"));
     host.setAttribute("data-shelfgrouped", "1");          // looked at once, a program or not
-    if (!art || art.form !== PROGRAM_FORM || !art.listing) return false;
+    if (!art || !art.program || !art.listing) return false;          // `program` is on the row only for a program: the server tells one from its form's own data
     host.innerHTML = programHtml(art);
     return true;
   }

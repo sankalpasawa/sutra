@@ -143,7 +143,7 @@ test("a file name is escaped wherever it is drawn", () => {
   assert.ok(!html.includes("<b>\"x\"") && html.includes("&lt;b&gt;&quot;x&quot;.txt"));
 });
 test("a program's row says Program and its number of files; any other row keeps its sections", () => {
-  assert.ok(PAGE.includes('a.form === "agent" && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")'));
+  assert.ok(PAGE.includes('a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")'));
 });
 
 // ---- a program's scripts: grouped by what the run recorded, then by the kind of file (library_ext.js) --------------------

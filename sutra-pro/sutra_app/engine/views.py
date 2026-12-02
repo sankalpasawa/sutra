@@ -505,21 +505,28 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
         view = j2_template_lib.catalog_view()
         if isinstance(view.get("runs"), list):      # D474: a run's library folder is shown only when it is this app's own
             view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
-        if isinstance(view.get("artifacts"), list):      # D474: the form of each artifact's type (a program's row says "Program, N files"), and a program's recorded facts
+        if isinstance(view.get("artifacts"), list):      # D474: the form of each artifact's type, and for a program what its run recorded (its row says "Program, N files")
             view = {**view, "artifacts": [artifact_extra(a, ctx.runs_dir) if isinstance(a, dict) else a for a in view["artifacts"]]}
         return _json({**view, "library_artifacts": library_artifacts(lib)})
 
 
 RUN_NAME = re.compile(r"j2-[A-Za-z0-9_-]{1,120}")      # a run's folder name (one path part: no dot, no slash)
-PROGRAM_FORM = "agent"      # the form of a type whose output is a program (types.json `forms`)
+def is_program_form(form):
+    """D474: a form whose output is a program, told from the form's own data (types.json `forms`): its builder writes a folder and code runs a
+    test of what it wrote (`test_runner`). No form is named here: a folder of written notes has no test runner and is not a program."""
+    try:
+        info = (j2.j2_types.forms() or {}).get(form) if isinstance(form, str) else None
+    except Exception:  # noqa: BLE001  forms that cannot be read name no program
+        return False
+    return isinstance(info, dict) and info.get("output") == forms.FOLDER and bool(info.get("test_runner"))
 
 
 def artifact_extra(a, runs_dir):
-    """D474: what views adds to an artifact row of the catalog: `form`, and for a program (the agent form) `program`, what its run recorded
+    """D474: what views adds to an artifact row of the catalog: `form`, and for a program (is_program_form) `program`, what its run recorded
     about it (program_facts: the entry script and the command of its real run, its test scripts and their results). Nothing for any other form."""
     form = artifact_form(a, runs_dir)
     out = {**a, "form": form}
-    if form == PROGRAM_FORM:
+    if is_program_form(form):
         from . import program_facts
         folder = (a.get("listing") or {}).get("folder") if isinstance(a.get("listing"), dict) else None
         out["program"] = program_facts.facts(os.path.join(runs_dir, a["run"]), folder or str(a.get("file") or "").strip("/"))
@@ -527,8 +534,8 @@ def artifact_extra(a, runs_dir):
 
 
 def artifact_form(a, runs_dir):
-    """D474: the form of the type an artifact of the catalog is (types.json: "page", "document", "agent" for a program, ...), read from the
-    run's own artifact rows, where the engine recorded it with the type. None when the run's folder or the row is not there."""
+    """D474: the form of the type an artifact of the catalog is (a key of types.json `forms`), read from the run's own artifact rows, where the
+    engine recorded it with the type. None when the run's folder or the row is not there."""
     run, kind = a.get("run"), a.get("type")
     d = os.path.join(runs_dir, run) if runs_dir and isinstance(run, str) and RUN_NAME.fullmatch(run) else None
     if not d or not os.path.isdir(d):

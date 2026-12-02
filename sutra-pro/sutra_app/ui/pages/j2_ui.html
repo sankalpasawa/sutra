@@ -2639,7 +2639,7 @@ const shelfCurArt = rows => { rows = rows || shelfArts(); return rows.find(a => 
 function renderShelfArts(){
   const rows = shelfArts(); if (!rows.length) return (CAT.arts || []).length ? '<p class="empty">Nothing matches. This shelf shows the finished work saved on this computer.</p>' : '<p class="empty">No finished work yet.</p>';
   const cur = shelfCurArt(rows);
-  return rows.map(a => catRow("art|" + a.id, esc(a.label), `${esc(a.business)} · ${esc(a.run)} · ${a.form === "agent" && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`, artBadge(a), a === cur, a.highlight ? "run" : "")).join("");
+  return rows.map(a => catRow("art|" + a.id, esc(a.label), `${esc(a.business)} · ${esc(a.run)} · ${a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`, artBadge(a), a === cur, a.highlight ? "run" : "")).join("");
 }
 // Shelf 2: the run templates, then each type with its sections nested under it
 const shelfSecs = () => (CAT.types || []).flatMap(t => (t.sections || []).map(s => ({t, s, key: `${t.type}|${s.section}`}))).filter(x => catMatch(x.t.label, x.t.type, x.s.section, ...(x.s.variants || []).map(v => v.name)));

@@ -415,10 +415,10 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # 404 (no timing without a run) and every load logged an error in the console. A team's page asks as before, and again each time Run settings opens.
     Edit("E41", '  $("timing").innerHTML = timingHtml(t); }\nloadTiming();', '  $("timing").innerHTML = timingHtml(t); }\nif (!CAT.on) loadTiming();      // E41 (D474): the library page shows no run, so it asks for no run’s timing', 1),
     # E42 (D474, library bug 15): each file of a folder artifact on the Artifacts shelf is a button; library_ext.js opens it in the detail pane with the viewer of the
-    # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `form` is the
-    # type's form, added to the row by views.catalog.
+    # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `program` is on
+    # the row only for a program, added by views.catalog from the form's own data.
     Edit("E42a", '<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>', '<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1),
-    Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.form === "agent" && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
+    Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").

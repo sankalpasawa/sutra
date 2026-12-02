@@ -739,6 +739,20 @@ def test_the_catalog_says_the_form_of_each_artifacts_type(w):
         assert w.views.artifact_form(a, runs_dir) is None, a
 
 
+def test_a_program_is_told_from_its_forms_own_data_and_only_a_program_gets_its_recorded_facts(w, monkeypatch):
+    """D474: no form is named. A form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document are not."""
+    made_up = {"a-page": {"output": "file"}, "a-doc": {"output": "file", "test_runner": ["x"]}, "written-folder": {"output": "folder"},
+               "built-folder": {"output": "folder", "test_runner": ["python3", "{target}"]}, "empty-runner": {"output": "folder", "test_runner": []}}
+    monkeypatch.setattr(w.j2.j2_types, "forms", lambda: made_up)
+    assert [f for f in list(made_up) + ["no-such-form", None, 7] if w.views.is_program_form(f)] == ["built-folder"]
+    monkeypatch.setattr(w.views, "artifact_form", lambda a, runs_dir: a["made_up_form"])
+    row = {"run": SITE_ID, "type": "x", "file": "x/", "listing": {"folder": "x", "files": []}}
+    program = w.views.artifact_extra({**row, "made_up_form": "built-folder"}, str(w.runs_dir))
+    assert program["form"] == "built-folder" and set(program["program"]) == {"entry", "entry_from", "command", "folder", "given", "real_run", "real_runs", "tests", "test_runner"}
+    for form in ("written-folder", "a-page", "a-doc", None):
+        assert "program" not in w.views.artifact_extra({**row, "made_up_form": form}, str(w.runs_dir)), form
+
+
 def test_artifacts_tree_is_drawn_from_the_same_data_as_the_map(w, monkeypatch):
     ctx = live_ctx(w, w.site)
     tree = jbody(call(w, "artifacts_tree", ctx))
