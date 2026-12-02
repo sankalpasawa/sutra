@@ -12172,17 +12172,109 @@ class J2Run:
         if m and os.path.isfile(os.path.join(d, m)):
             with open(os.path.join(d, m), encoding="utf-8", errors="replace") as f:
                 return f.read()
-        out = []
+        return "\n".join(b for _, b, _ in self._out_files())      # P58 (D476)
+
+    def _out_files(self):
+        """P58 (D476): [(path, block, is_text)] for every file of the output folder, in the order and by the rules
+        _out_text had: folders that start with a dot are skipped, folders and files are walked in sorted order. A block
+        is the file's "--- path ---" line and its text, or one line ending "(not text)" for a file that is not UTF-8."""
+        d, out = self._out_dir(), []
         for root, dirs, files in os.walk(d):
             dirs[:] = sorted(x for x in dirs if not x.startswith("."))
             for name in sorted(files):
                 p = os.path.join(root, name)
                 try:
                     with open(p, encoding="utf-8") as f:
-                        out.append(f"--- {os.path.relpath(p, d)} ---\n{f.read()}")
+                        out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{f.read()}", True))
                 except (OSError, UnicodeDecodeError):
-                    out.append(f"--- {os.path.relpath(p, d)} --- (not text)")
-        return "\n".join(out)
+                    out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} --- (not text)", False))
+        return out
+
+    @staticmethod
+    def pack_files(files, limit, first=()):
+        """P58 (D476): what Audit is sent of a folder that is over the limit -> (text, cut, missing). files is
+        _out_files' list. The files named in first go first, then the others, each group in the order given. A block
+        that still fits (with the newline that joins it) is sent whole; one that does not is left out and the next is
+        tried. The room then left goes to the first text file left out, when it holds that file's path line and one
+        character more: cut is [{file, kept, chars}] for it, else []. missing is [{file, chars}] for every other file
+        left out. A name has forward slashes; chars is the block's length. The text is never longer than limit."""
+        named = [(p.replace(os.sep, "/"), b, t) for p, b, t in files]
+        sent, size, left = [], 0, []
+        for x in [x for x in named if x[0] in first] + [x for x in named if x[0] not in first]:
+            need = len(x[1]) + bool(sent)
+            if size + need <= limit:
+                sent.append(x[1])
+                size += need
+            else:
+                left.append(x)
+        c, room, cut = next((x for x in left if x[2]), None), limit - size - bool(sent), []
+        if c and room > len(c[0]) + 9:      # "--- <path> ---" and its newline are len(path) + 9 characters
+            left.remove(c)
+            sent.append(c[1][:room])
+            cut = [{"file": c[0], "kept": len(sent[-1]), "chars": len(c[1])}]
+        return "\n".join(sent), cut, [{"file": n, "chars": len(b)} for n, b, _ in left]
+
+    def _audit_text(self, doc, crit):
+        """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
+        happens. A longer one is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
+        packed (pack_files), first the files that the items' file-exists and test-passed checks name (the target as
+        target_ok accepts it; nothing else of a check, an item or the brief is read). A document, or a folder that
+        changed since this version was published, gets its first SITE_LIMIT characters. Either way code says so: a note
+        before the text, one row of input_cuts.json (mode "packed" or "fallback"; the rows already in the file stay),
+        one input_cut event and one chat warning. No verdict is changed here."""
+        if len(doc) <= SITE_LIMIT:
+            return doc
+        n, files = len(self.sites), self._out_files() if self.folder else []
+        packed = bool(files) and "\n".join(b for _, b, _ in files) == doc
+        if packed:
+            first, checks = set(), (self.goal or {}).get("item_checks")
+            for c in crit:
+                k = checks.get(c) if isinstance(checks, dict) else None      # item_checks of another shape names no file
+                if isinstance(k, dict) and k.get("type") in ("file-exists", "test-passed") and target_ok(k):
+                    t = k["target"][0] if isinstance(k["target"], list) else k["target"]
+                    first.add(os.path.normpath(t).replace(os.sep, "/"))
+            text, cut, missing = self.pack_files(files, SITE_LIMIT, first)
+        else:
+            text, cut, missing = doc[:SITE_LIMIT], [], []
+        if "input_cuts" not in self.__dict__:      # _capped keeps its rows only in memory: the file's rows first
+            rows = _read(self.dir, "input_cuts.json")
+            self.input_cuts = rows if isinstance(rows, list) else []      # a file that is not a list holds no earlier rows
+        self.input_cuts.append({"call": self.calls + 1, "function": "audit", "version": n,
+                                "mode": "packed" if packed else "fallback",
+                                "input": self._out_rel() if self.folder else self._main_file() or self._out_rel(),
+                                "kept": len(text), "chars": len(doc),
+                                "files": len(files) - len(cut) - len(missing) if packed else 0,
+                                "cut": cut, "not_received": missing})
+        self.save("input_cuts.json", self.input_cuts)
+        self._event("code", "input_cut", f"audit of v{n}: {len(text):,} of {len(doc):,} characters sent (limit "
+                                         f"{SITE_LIMIT:,}); {len(cut)} file(s) cut, {len(missing)} not received")
+
+        def listed(names, most, sep):      # at most `most` names and 8,000 characters of them, then how many are not named
+            keep, size = [], 0
+            for x in names[:most]:
+                size += len(x) + (len(sep) if keep else 0)
+                if size > 8000:
+                    break
+                keep.append(x)
+            return sep.join(keep + ([f"+{len(names) - len(keep)} more files"] if len(keep) < len(names) else []))
+        size = f"v{n} is {len(doc):,} characters"
+        rule = ("Judge only what you received. For an item you cannot judge without {}, file BLOCKED_BY_EVIDENCE. File "
+                "no NEEDS_REVISION about text you did not receive. Say in read what you did not receive.\n\n")
+        if not packed:
+            self.post("system", f"Warning: {self.out['label']} {size}. Audit gets only the first {SITE_LIMIT:,} and is "
+                                "told so; items that need the rest stay not judged.", warning=True)
+            return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get only the first {SITE_LIMIT:,}.\n"
+                    + rule.format("the rest") + text)
+        self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {SITE_LIMIT:,}. {len(cut)} file(s) "
+                            f"cut, {len(missing)} not received: {listed([x['file'] for x in cut + missing], 10, ', ')}. "
+                            "Audit is told so; items that need them stay not judged.", warning=True)
+        gone = [f"{m['file']} ({m['chars']:,} characters)" for m in missing]
+        return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get at most {SITE_LIMIT:,}. "
+                f"{len(files) - len(cut) - len(missing)} file(s) are below whole.\n"
+                + "".join(f"Cut, only its first part is below: {c['file']} ({c['kept']:,} of {c['chars']:,} characters)\n"
+                          for c in cut)
+                + (f"Not received: {listed(gone, 200 - len(cut), '; ')}\n" if gone else "")
+                + rule.format("a file listed here") + text)
 
     def _publish_out(self, text):
         """A new version of the output: in sites, and where the rest of J2 reads it (a document's main file at its
@@ -14767,7 +14859,7 @@ class J2Run:
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"
                       f"Say in read what you read. {self.out['label'].upper()} v{len(self.sites)} "
                       + ("(markdown):\n" if self.doc else "(every file in its folder, each after a --- path --- line):\n")
-                      + doc[:SITE_LIMIT], mock, max_tokens=1600)
+                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D476)
         if not str(r.get("read") or "").strip():
             self._event("audit", "invalid_move", "didn't say what it read")
         return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None}
