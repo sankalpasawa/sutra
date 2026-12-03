@@ -2413,5 +2413,10 @@
   "id": "D511",
   "label": "a stopped run's report says it stopped",
   "anchor": null
+ },
+ {
+  "id": "D513",
+  "label": "a tool-enabled claude worker can run in the OS sandbox (SUTRA_WORKER_SANDBOX)",
+  "anchor": null
  }
 ]

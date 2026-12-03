@@ -25,7 +25,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-from sutra_app.config import DB_FILENAME
+from sutra_app import oslayer
+from sutra_app.config import DB_FILENAME, default_env_file
 
 from . import model_catalog
 from .base import LineParser, ModelConnector, TurnPlan, write_private_file
@@ -462,6 +463,49 @@ def run_tools_settings(grant: Any) -> dict:
                         "filesystem": {"denyRead": ["~/"], "allowRead": folders, "allowWrite": folders}}, **perms}
 
 
+# Known credential/secret locations a tool-enabled worker must never read, split so the permission `Read()` rules match
+# correctly (a directory as `dir/**`, a file as the file itself). The OS sandbox `denyRead` handles both forms directly.
+# `~` is expanded by srt (the sandbox) and accepted by the permission matcher, so it is left literal here (no home path is
+# written into the file for these). The data dir and the `.env` are added per-spawn because they are absolute and dynamic.
+_SECRET_DIRS = ("~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gcloud", "~/.config/gh", "~/.kube", "~/.docker", "~/.azure")
+_SECRET_FILES = ("~/.netrc", "~/.npmrc", "~/.pypirc", "~/.git-credentials")
+
+
+def worker_sandbox_settings(work_folder: str, data_dir: Any, env_file: Any) -> dict:
+    """The locked `--settings` of a tool-enabled claude worker when `SUTRA_WORKER_SANDBOX` is on (D513): the OS sandbox
+    (Seatbelt on macOS, bubblewrap on Linux) confines the worker's commands and file tools so they cannot read the data
+    dir, the `.env` or known credential stores (`~/.ssh`, `~/.aws`, ...), and cannot reach the network, while the worker's
+    own model turn — the CLI process, not a sandboxed command — still runs.
+
+    `failIfUnavailable` fails the spawn closed rather than silently running unsandboxed; `allowUnsandboxedCommands` false
+    makes a `dangerouslyDisableSandbox` retry a no-op; `autoAllowBashIfSandboxed` lets sandboxed Bash run with no prompt UI
+    (as in `run_tools_settings`). Network is a strict empty allowlist: the worker's commands reach nothing (a `curl` is
+    stopped here, never by a `permissions.deny` rule, which cannot match a program by path). The caller must not emit this on
+    native Windows (no OS sandbox there): see `ClaudeConnector._worker_sandbox_on`."""
+    folder = os.path.realpath(str(work_folder))
+    data_dir = os.path.realpath(str(data_dir))
+    env_file = os.path.realpath(str(env_file))
+    deny_read = [data_dir, env_file, *_SECRET_DIRS, *_SECRET_FILES]
+    read_rules = ([f"Read(//{data_dir.lstrip('/')}/**)", f"Read(//{env_file.lstrip('/')})"]
+                  + [f"Read({d}/**)" for d in _SECRET_DIRS] + [f"Read({f})" for f in _SECRET_FILES])
+    return {
+        "sandbox": {
+            "enabled": True,
+            "failIfUnavailable": True,
+            "allowUnsandboxedCommands": False,
+            "excludedCommands": [],
+            "autoAllowBashIfSandboxed": True,
+            "filesystem": {"allowWrite": [folder], "denyRead": deny_read},
+            "network": {"strictAllowlist": True, "allowedDomains": []},
+        },
+        "permissions": {
+            "deny": ["WebFetch", "WebSearch", *read_rules],
+            "denyInsteadOfPrompting": True,
+            "blockReadsOutsideWorkingDirectories": True,
+        },
+    }
+
+
 def _exit_label(exit: ExitInfo) -> Any:
     return exit.signal_name or exit.returncode
 
@@ -496,6 +540,13 @@ class ClaudeConnector(ModelConnector):
                               "env": {"PYTHONPATH": root, "SUTRA_DB_RO": str(Path(self.cfg.data_dir) / DB_FILENAME)}}}
 
     # ---- the four hooks --------------------------------------------------------------------------------------------------------
+    def _worker_sandbox_on(self) -> bool:
+        """Whether a tool-enabled worker's spawn gets the OS-sandbox hardening layer (D513): the `SUTRA_WORKER_SANDBOX`
+        flag is on (carried on `ConnectorConfig.worker_sandbox`) AND the platform runs the sandbox. Native Windows has
+        no OS sandbox, so a tool-enabled worker there keeps the `--restricted`-only posture — read at call time so the
+        platform can be faked in a test."""
+        return bool(getattr(self.cfg, "worker_sandbox", False)) and not oslayer.IS_WINDOWS
+
     def build_command(self, plan: TurnPlan) -> Command:
         argv = [self.cfg.claude_exe, "-p", "--output-format", "stream-json", "--verbose", "--model", plan.model,
                 "--effort", plan.effort]
@@ -546,6 +597,15 @@ class ClaudeConnector(ModelConnector):
                 if plan.folder:
                     argv += ["--disallowedTools", ",".join(denied_here)]
                 argv += ["--permission-mode", "dontAsk", "--permission-prompts", "none"]
+                if self._worker_sandbox_on():        # D513: flag-gated OS-sandbox hardening, macOS/Linux only. Flag off ⇒ this is skipped and argv is byte-identical to before
+                    if not files:
+                        files = str(self._private_dir("files"))
+                        cleanup.append(files)
+                    settings_file = Path(files) / "sandbox-settings.json"
+                    write_private_file(settings_file, json.dumps(
+                        worker_sandbox_settings(plan.folder or plan.workdir, self.cfg.data_dir, default_env_file()),
+                        ensure_ascii=False))
+                    argv += ["--settings", str(settings_file)]
             if plan.max_budget_usd is not None and grant is None:
                 argv += ["--max-budget-usd", format(plan.max_budget_usd, ".6f").rstrip("0").rstrip(".") or "0"]
             return Command(argv=tuple(argv), cwd=(grant.cwd if grant is not None else "") or plan.folder or plan.workdir, env=self._env(), stdin_text=stdin, cleanup=tuple(cleanup),
