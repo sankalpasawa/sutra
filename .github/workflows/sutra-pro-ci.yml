@@ -61,6 +61,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the vendoring invariant test extracts prototypes/j2 at the pin with `git archive`, which needs full history
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
@@ -76,6 +78,21 @@ jobs:
 
       - name: Install the project and its dev tools
         run: uv pip install -e ".[dev]"
+
+      # Defence in depth behind the always-on .github/workflows/vendor-check.yml: provide the pinned prototypes/j2
+      # extraction so tests/engine/test_engine_vendor.py's invariant test (skipif SUTRA_J2_CHECKOUT) runs here too.
+      # Linux leg only — the check is an OS-independent byte comparison, and this avoids Windows path handling of the
+      # extraction. DORMANT while this workflow's push/PR triggers are paused; will fail until the pre-existing engine
+      # drift is reconciled into numbered patches (that is the point).
+      - name: Extract prototypes/j2 at the pin (for the vendoring invariant test)
+        if: runner.os == 'Linux'
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          PIN=$(sed -n 's/^BASELINE = "\([0-9a-f]\{40\}\)".*/\1/p' sutra-pro/scripts/vendor_j2.py)
+          mkdir -p "$RUNNER_TEMP/j2"
+          git archive "$PIN" prototypes/j2 | tar -x --strip-components=2 -C "$RUNNER_TEMP/j2"
+          echo "SUTRA_J2_CHECKOUT=$RUNNER_TEMP/j2" >> "$GITHUB_ENV"
 
       - name: The build plan is consistent
         run: scripts/py scripts/plan_tools.py check
