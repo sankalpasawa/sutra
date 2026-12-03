@@ -20,6 +20,129 @@ export interface Section {
 }
 
 export interface NavCounts {
-  /** Items waiting in "Needs you" (a.k.a. Attention). */
-  needsYou: number
+  /** Items waiting in Attention. */
+  attention: number
+}
+
+/* ---------------- project detail (General / Agent / Website) ---------------- */
+
+/** The five function agents (architecture doc). */
+export type AgentKey = 'identity' | 'adaptation' | 'priority' | 'coordination' | 'audit'
+export type AgentState = 'done' | 'working' | 'idle'
+export interface Agent {
+  key: AgentKey
+  name: string
+  worker: string
+  blurb: string
+  state: AgentState
+}
+
+export type FileGroup = 'documents' | 'code' | 'results'
+export interface ProjectFile {
+  id: string
+  name: string
+  group: FileGroup
+  meta: string
+}
+
+export interface DocSection {
+  heading: string
+  body: string[]
+}
+export interface ProjectDoc {
+  id: string
+  title: string
+  version: string
+  byline: string
+  check?: string
+  sections: DocSection[]
+}
+
+export type AtomState = 'done' | 'working' | 'todo'
+export interface WorkAtom {
+  n: string
+  title: string
+  worker: string
+  state: AtomState
+}
+export interface WorkPhase {
+  label: string
+  atoms: WorkAtom[]
+}
+
+export type ChatRole = 'user' | 'agent'
+export interface ChatMessage {
+  id: string
+  role: ChatRole
+  text: string
+}
+/** The short progress bullets under the chat. */
+export interface ChatLogLine {
+  id: string
+  text: string
+}
+export interface DecisionOption {
+  title: string
+  detail: string
+}
+export interface Decision {
+  title: string
+  options: DecisionOption[]
+}
+export interface ChatThread {
+  who: string
+  blurb: string
+  messages: ChatMessage[]
+  log: ChatLogLine[]
+  decision?: Decision
+}
+
+export type ProjectType = 'agent' | 'website'
+export type StatusTone = 'building' | 'waiting' | 'done'
+export interface ProjectDetail {
+  id: string
+  name: string
+  breadcrumb: string
+  type: ProjectType
+  status: string
+  statusTone: StatusTone
+  partsDone: number
+  partsTotal: number
+  spent: number
+  budget: number
+  agents: Agent[]
+  files: ProjectFile[]
+  doc: ProjectDoc
+  work: WorkPhase[]
+  /** The General tab's chat (Identity). */
+  chat: ChatThread
+  /** The Agent/Website tabs' chat (Asha, the Client Lead) — carries decisions. */
+  asha?: ChatThread
+}
+
+/* ---------------- library (templates + skills) ---------------- */
+
+export type LibraryAction = 'reused' | 'extended' | 'created'
+export interface Template {
+  id: string
+  type: string
+  name: string
+  meta: string
+  version: string
+  by: string
+  action: LibraryAction
+}
+export type SkillTag = 'always' | 'ask' | 'never'
+export interface SkillRule {
+  tag: SkillTag
+  text: string
+}
+export interface Skill {
+  id: string
+  fn: string
+  name: string
+  version: string
+  rules: SkillRule[]
+  by: string
+  action: LibraryAction
 }

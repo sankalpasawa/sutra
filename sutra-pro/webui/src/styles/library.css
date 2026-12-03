@@ -1,0 +1,241 @@
+/* Library (deck screen 10): templates + skills cards. */
+
+.lib {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lib-top {
+  align-items: flex-end;
+}
+.lib-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px;
+  width: 260px;
+  max-width: 40vw;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  color: var(--muted-2);
+  font-size: 14px;
+}
+.lib-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 32px 40px;
+}
+
+/* how the library fills */
+.how {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 4px;
+  margin-bottom: 26px;
+}
+.how-step {
+  flex: 1;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  position: relative;
+}
+.how-step + .how-step::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--line);
+}
+.how-step .k {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.how-step .num {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+.how-step p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.grouphd {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 6px 2px 13px;
+  flex-wrap: wrap;
+}
+.grouphd h2 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 17px;
+}
+.grouphd .desc {
+  font-size: 13px;
+  color: var(--muted);
+}
+.grouphd .n {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--muted-2);
+}
+
+.grid {
+  display: grid;
+  gap: 14px;
+}
+.grid-tpl {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.grid-skl {
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  margin-bottom: 8px;
+}
+
+.lib-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 16px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.lib-card:hover {
+  box-shadow: var(--shadow);
+  border-color: var(--line-2);
+}
+.crow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ver {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+.cname {
+  font-weight: 600;
+  font-size: 16px;
+}
+.cmeta {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.cmeta code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface-2);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.rule-tag {
+  flex: none;
+  margin-top: 1px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.rule-tag.always {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.rule-tag.ask {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.rule-tag.never {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+.foot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.by {
+  font-size: 12px;
+  color: var(--muted-2);
+}
+.act {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.act .d {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.act.reused {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.act.extended {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.act.created {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.lib-divider {
+  height: 28px;
+}

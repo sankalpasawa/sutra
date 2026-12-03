@@ -1,0 +1,51 @@
+import type { ReactElement } from 'react'
+import type { ProjectDetail } from '../../api/types'
+import { Icon } from '../../components/ui/Icon'
+import { Pill } from '../../components/ui/Pill'
+import { ProgressBar } from '../../components/ui/ProgressBar'
+import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
+import { mockAttention } from '../../data/mock'
+
+export function ProjectHeader({ detail }: { detail: ProjectDetail }): ReactElement {
+  const lead = detail.type === 'website' ? 'Asha' : 'Identity'
+  return (
+    <header className="proj-head">
+      <div className="ph-left">
+        <div className="ph-crumb">{detail.breadcrumb}</div>
+        <h1 className="ph-title bric">{detail.name}</h1>
+      </div>
+
+      <div className="ph-mid">
+        <Pill tone={detail.statusTone} dot>
+          {detail.status}
+        </Pill>
+        <ProgressBar
+          done={detail.partsDone}
+          total={detail.partsTotal}
+          label={`${detail.partsDone} of ${detail.partsTotal} parts`}
+        />
+        <span className="ph-budget">
+          ${detail.spent.toFixed(2)} of ${detail.budget}
+        </span>
+      </div>
+
+      <div className="ph-right">
+        <button type="button" className="iconbtn" aria-label="More">
+          <Icon name="more" />
+        </button>
+        <button type="button" className="iconbtn ph-bell" aria-label={`Attention, ${mockAttention} waiting`}>
+          <Icon name="bell" />
+          <span className="ph-badge">{mockAttention}</span>
+        </button>
+        <button type="button" className="btn ghost ph-chat">
+          <Avatar
+            initials={lead === 'Asha' ? 'A' : 'I'}
+            color={lead === 'Asha' ? 'var(--accent)' : AGENT_COLOR.identity}
+            size={20}
+          />
+          Chat with {lead}
+        </button>
+      </div>
+    </header>
+  )
+}

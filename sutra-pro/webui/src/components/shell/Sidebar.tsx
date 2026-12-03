@@ -4,10 +4,10 @@ import { NavLink } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { StatusDot } from './StatusDot'
 import { primaryNav } from './nav'
-import { mockNeedsYou, mockProjects, mockSections } from '../../data/mock'
+import { mockAttention, mockProjects, mockSections } from '../../data/mock'
 import { effectiveTheme, toggleTheme } from '../../lib/theme'
 
-const counts = { needsYou: mockNeedsYou }
+const counts = { attention: mockAttention }
 
 /** The full 264px sidebar (deck screen 10): brand, New project, primary nav,
  *  sections + all projects with status dots, and the footer. */

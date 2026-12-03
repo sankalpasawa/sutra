@@ -2,9 +2,9 @@ import type { ReactElement } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { primaryNav } from './nav'
-import { mockNeedsYou } from '../../data/mock'
+import { mockAttention } from '../../data/mock'
 
-const counts = { needsYou: mockNeedsYou }
+const counts = { attention: mockAttention }
 
 /** The 56px Obsidian-style ribbon (deck screen 11), used by the Vault. */
 export function Ribbon(): ReactElement {

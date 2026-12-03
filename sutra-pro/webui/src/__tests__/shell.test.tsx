@@ -4,7 +4,7 @@ import { Sidebar } from '../components/shell/Sidebar'
 import { StartScreen } from '../screens/StartScreen'
 
 describe('Sidebar', () => {
-  it('renders brand, nav, projects, and the live needs-you badge', () => {
+  it('renders brand, nav, projects, and the live attention badge', () => {
     render(
       <MemoryRouter>
         <Sidebar />

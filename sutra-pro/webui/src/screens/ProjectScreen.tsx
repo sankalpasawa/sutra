@@ -1,31 +1,32 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { useParams } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
-import { mockProjects } from '../data/mock'
-import { Placeholder } from '../components/common/Placeholder'
+import { motion } from 'framer-motion'
+import { projectDetail } from '../data/mock'
 import { DUR, EASE_OUT, pageTransition } from '../motion/transitions'
+import { ProjectHeader } from './project/ProjectHeader'
+import { GeneralView } from './project/GeneralView'
+import { AgentView } from './project/AgentView'
+import { WebsiteView } from './project/WebsiteView'
+import { ChatPanel } from './project/ChatPanel'
 
-const TABS = ['General', 'Agent', 'Website'] as const
-type Tab = (typeof TABS)[number]
+type Tab = 'General' | 'Agent' | 'Website'
 
-/** Project — General / Agent / Website views (deck screens 00/01/03/04).
- *  Shell + tabs now; the views themselves are built in chunk 2. */
+/** Project — the work view. Deck screens 00 (General), 03 (Agent), 04 (Website).
+ *  Header + tabs + a main pane that changes by tab + a persistent chat column. */
 export function ProjectScreen(): ReactElement {
   const { id } = useParams()
-  const project = mockProjects.find((p) => p.id === id)
-  const [tab, setTab] = useState<Tab>('General')
+  const detail = projectDetail(id)
+  const tabs: Tab[] = detail.type === 'website' ? ['Website', 'Agent'] : ['General', 'Agent']
+  const [tab, setTab] = useState<Tab>(tabs[0])
+  const thread = tab === 'General' ? detail.chat : detail.asha ?? detail.chat
 
   return (
-    <>
-      <div className="topbar">
-        <div>
-          <h1 className="bric">{project?.name ?? 'Project'}</h1>
-          <div className="sub">Chat with the five agents, watch the work, and open what they ship.</div>
-        </div>
-      </div>
+    <div className="proj">
+      <ProjectHeader detail={detail} />
+
       <div className="tabs" role="tablist" aria-label="Project views">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             type="button"
@@ -34,27 +35,27 @@ export function ProjectScreen(): ReactElement {
             className={`tab${tab === t ? ' active' : ''}`}
             onClick={() => setTab(t)}
           >
-            {t}
-            {tab === t && (
-              <motion.span layoutId="tab-underline" className="tab-underline" transition={pageTransition} />
-            )}
+            {t === 'Agent' ? 'The work' : t}
+            {tab === t && <motion.span layoutId="tab-underline" className="tab-underline" transition={pageTransition} />}
           </button>
         ))}
       </div>
-      <AnimatePresence mode="wait">
+
+      <div className="proj-body">
         <motion.div
           key={tab}
-          className="tab-body"
+          className="proj-main"
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
           transition={{ duration: DUR.fast, ease: EASE_OUT }}
         >
-          <Placeholder kicker="Chunk 2" title={`${tab} view`}>
-            Built from the deck in chunk 2 — chat with an agent, "the five agents", Outputs and the Viewer.
-          </Placeholder>
+          {tab === 'General' && <GeneralView detail={detail} />}
+          {tab === 'Agent' && <AgentView detail={detail} />}
+          {tab === 'Website' && <WebsiteView detail={detail} />}
         </motion.div>
-      </AnimatePresence>
-    </>
+
+        <ChatPanel thread={thread} />
+      </div>
+    </div>
   )
 }

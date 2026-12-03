@@ -3,14 +3,8 @@ import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 
-const SUGGESTIONS = [
-  'A Slack bot that summarizes my inbox',
-  'A pricing page for a new product',
-  'An onboarding checklist for new hires',
-]
-
-/** Start — the chat-first landing ("Asha greets" + "What should we make next?").
- *  First pass; refined against the deck in chunk 2. */
+/** Start — the chat-first landing (deck screen 02, "Combined"): one big question
+ *  and a rich composer. Three.js-free, fully animated via the route layer. */
 export function StartScreen(): ReactElement {
   const [text, setText] = useState('')
   const navigate = useNavigate()
@@ -25,12 +19,6 @@ export function StartScreen(): ReactElement {
 
   return (
     <div className="start">
-      <div className="start-greet">
-        <span className="avatar bric" aria-hidden="true">
-          A
-        </span>
-        Asha, your Client Lead
-      </div>
       <h1 className="bric">What should we make next?</h1>
 
       <form
@@ -43,7 +31,7 @@ export function StartScreen(): ReactElement {
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Describe it in a line, or drop a folder to start from what you have…"
+          placeholder="Describe what you want: a café website, an inbox agent, a hiring report…"
           aria-label="Describe what to make"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -53,26 +41,26 @@ export function StartScreen(): ReactElement {
           }}
         />
         <div className="composer-tools">
-          <button type="button" className="btn ghost">
+          <button type="button" className="btn ghost" title="Add files">
             <Icon name="attach" size={16} />
-            Add files
+            <span className="only-wide">Add files</span>
           </button>
-          <span className="hint">or drop a folder anywhere</span>
+          <button type="button" className="ctx-chip" title="Choose where this lives">
+            <Icon name="folder" size={14} />
+            All projects
+            <Icon name="chevron" size={14} />
+          </button>
           <span className="spacer" />
-          <button type="submit" className="btn primary" disabled={!canSend}>
+          <button type="button" className="btn ghost icon-only" aria-label="Options">
+            <Icon name="tune" size={16} />
+          </button>
+          <button type="submit" className="btn primary icon-only" aria-label="Start" disabled={!canSend}>
             <Icon name="send" size={16} />
-            Start
           </button>
         </div>
       </form>
 
-      <div className="suggestions">
-        {SUGGESTIONS.map((s) => (
-          <button key={s} type="button" className="chip" onClick={() => setText(s)}>
-            {s}
-          </button>
-        ))}
-      </div>
+      <p className="start-hint">Drop a folder anywhere to start from what you have.</p>
     </div>
   )
 }
