@@ -1170,6 +1170,20 @@
         "on_error": "warn"
       },
       {
+        "id": "stop.input-file-verification-lint",
+        "matcher": "*",
+        "class": "C",
+        "impl": "shim:hooks/input-file-verification-lint.sh",
+        "timeout_ms": 3000,
+        "killswitch_aliases": [
+          ".input-file-verification-lint-disabled"
+        ],
+        "replaces": [
+          "hooks/input-file-verification-lint.sh"
+        ],
+        "on_error": "warn"
+      },
+      {
         "id": "stop.flow-stop-check",
         "matcher": "*",
         "class": "B",
