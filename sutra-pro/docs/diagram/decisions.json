@@ -2283,5 +2283,25 @@
   "id": "D475",
   "label": "the library page scrolls, says how a run ended, and continues a finished run",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D476",
+  "label": "audit input cut is said (P58)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D477",
+  "label": "a check that did not run is not a failure (P59)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D478",
+  "label": "charter facts reach the planner (P60)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D479",
+  "label": "plan assumptions reach Audit (P61)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

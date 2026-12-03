@@ -78,7 +78,7 @@ SCENARIOS = {
     "brewlab_fixes0": {"env": {"J2_FIXES": "0"}, "brief": BREW_LAB, "budget": None},
     "brewlab_fixes1": {"env": {"J2_FIXES": "1"}, "brief": BREW_LAB, "budget": None},
     "realization": {"env": {"J2_FIXES": "0", "J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None},
-    "prd": {"env": {"J2_FIXES": "0", "J2_OUTPUT": "prd"}, "brief": PRD_BRIEF, "budget": None},
+    "prd": {"env": {"J2_FIXES": "0", "J2_OUTPUT": "prd"}, "brief": PRD_BRIEF, "budget": 200},      # D457: an eleven-section PRD costs 148; the default 100 funds none of it
     "design_docs": {"env": {"J2_FIXES": "0"}, "brief": BREW_LAB + " Write the design docs first." + BREW_FACTS, "budget": 900},
     "template_library": {"env": {"J2_FIXES": "0", "J2_TEMPLATE_LIBRARY": "1"}, "brief": BOUTIQUE_BRIEF, "budget": 1400},
     "agent_answer": {"env": {"J2_FIXES": "0", "J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None,
