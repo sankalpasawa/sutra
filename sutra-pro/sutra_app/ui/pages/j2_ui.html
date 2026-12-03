@@ -2823,7 +2823,7 @@ function renderCatBody(){      // the list and the details pane of the chosen sh
 function renderCatHead(){      // the tools above the list: the shelf, the search and the mock filter
   return `<div class="libhead cattools"><div class="libviews" role="tablist" aria-label="Shelf"><button type="button" role="tab" data-catview="artifacts" aria-selected="${CAT.view === "artifacts"}">Artifacts</button> <button type="button" role="tab" data-catview="templates" aria-selected="${CAT.view === "templates"}">Artifact templates</button> <button type="button" role="tab" data-catview="outputs" aria-selected="${CAT.view === "outputs"}">Workflow outputs</button></div>`
     + `<input type="search" id="catq" placeholder="Search by business, project or type" aria-label="Search by business, project or type" value="${esc(CAT.q)}">`
-    + `<label><input type="checkbox" id="cathide"${CAT.hideMock ? " checked" : ""}> Hide practice runs</label>${CAT.run ? `<span class="empty" data-shelfrun="1">Marked: what ${esc(CAT.run)} produced or used</span>` : ""}</div><div id="catbody"></div>`;
+    + `<label><input type="checkbox" id="cathide"${CAT.hideMock ? " checked" : ""}> Hide practice runs</label>${CAT.run ? `<span class="empty" data-shelfrun="1">Marked: what ${esc(CAT.run)} produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;
 }
 function catHead(){      // the Artifacts header: a breadcrumb, the title, a line and a count chip
   const nv = (CAT.types || []).reduce((n, t) => n + (t.sections || []).reduce((k, s) => k + (s.variants || []).length, 0), 0), ns = (CAT.types || []).reduce((n, t) => n + (t.sections || []).length, 0);

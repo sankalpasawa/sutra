@@ -854,3 +854,9 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
 #pane-catalog .rvj-key{color:var(--s-ink);font-weight:600}
 #pane-catalog .rvj-string{color:var(--s-accent)}
 #pane-catalog .rvj-null{color:var(--s-muted)}
+
+/* The central library's line in the library page's tools row (D481, the page's E43; shared_library.js writes it): the page's own muted text and its own
+   ghost button, at the end of the row. It wraps under the search box in a narrow window, so the row never scrolls sideways. */
+#pane-catalog .sharedlib{margin-left:auto;display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px 10px;color:var(--s-muted);font-size:14px;min-width:0}
+#pane-catalog .sharedlib[hidden]{display:none}
+#pane-catalog .sharedlib .ghost{cursor:pointer;font:inherit}

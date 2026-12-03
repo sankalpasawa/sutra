@@ -15,13 +15,13 @@ file would be ported) into a new, empty folder:
 `--j2` is always such an extraction. `--commit` names the commit it was taken from: a `git archive` folder is not a repository, so
 the script cannot ask git; without the flag it asks git about the folder and says "unknown" when that fails.
 
-The page is J2's `j2_ui.html` with 99 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E39, E40, E41, E42; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b, E39a to E39d, E40a, E40b, E41 and E42a, E42b count). Every edit is `Edit(id, old, new, count)`:
+The page is J2's `j2_ui.html` with 100 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E39, E40, E41, E42, E43; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b, E39a to E39d, E40a, E40b, E41 and E42a, E42b count). Every edit is `Edit(id, old, new, count)`:
 `old` is a literal or a compiled regex and `count` is the number of places it must match in J2's file. Every count is checked against
 J2's own text first, so no edit anchors on another edit's output. A count that is not met means J2 changed under the port: the port
 stops, names every edit that no longer matches and writes nothing. Re-port; never hand-edit the copy.
 
 What it writes, under `sutra_app/ui/` of the repository the script lives in (or `--root`):
-    pages/j2_ui.html            the page after the 99 edits
+    pages/j2_ui.html            the page after the 100 edits
     pages/j2_ui_render.js       J2's render harness, three small changes (sutra_ctx.js runs first; d3 and its tag test move)
     pages/j2_graph_layout.js    J2's layout harness, one change (sutra_ctx.js runs first)
     static/css/j2.css           the page's `<style>` block, byte for byte (the leading newline included)
@@ -419,6 +419,9 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # the row only for a program, added by views.catalog from the form's own data.
     Edit("E42a", '<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>', '<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1),
     Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
+    # E43 (D481, the central library): a place in the tools row above the shelves for the Shared layer's line (when it last synced, how many items it took, a
+    # Sync button). The page only makes the place; shared_library.js fills it from /api/shared-library and leaves it hidden when no shared library is set.
+    Edit("E43", ' produced or used</span>` : ""}</div><div id="catbody"></div>`;', ' produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").
