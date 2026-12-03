@@ -1,17 +1,35 @@
+import { useState } from 'react'
 import type { ReactElement } from 'react'
-import { Placeholder } from '../components/common/Placeholder'
+import { defaultVaultNoteId, vaultNote, vaultTree } from '../data/mock'
+import { VaultTree } from './vault/VaultTree'
+import { NoteReader } from './vault/NoteReader'
+import { LinksPane } from './vault/LinksPane'
+import { GlobalGraphOverlay } from './vault/GlobalGraphOverlay'
 
-/** Vault — the Obsidian view (deck screen 11): note reader + frontmatter chips,
- *  [[wikilinks]], a department→agent tree, and a right pane with the local graph,
- *  outgoing links and backlinks. The graph is a Three.js view (chunk 3); it reads
- *  the read-only /api/vault/* projection (mocked until those endpoints land). */
+/** Vault (deck screen 11): a read-only Obsidian-style view over agent artifacts
+ *  — a department→agent tree, a note reader with frontmatter chips + [[wikilinks]],
+ *  and a right pane with the local graph (Three.js), outgoing links and backlinks.
+ *  "Open graph" shows the whole corpus. User-facing name is "Vault", never "Obsidian". */
 export function VaultScreen(): ReactElement {
+  const [selectedId, setSelectedId] = useState(defaultVaultNoteId)
+  const [globalOpen, setGlobalOpen] = useState(false)
+  const note = vaultNote(selectedId)
+
   return (
-    <div className="main">
-      <Placeholder kicker="Chunk 3" title="Vault">
-        The note reader, the department→agent tree and the local graph + backlinks are built in chunk 3,
-        over the read-only /api/vault/* projection.
-      </Placeholder>
+    <div className="vault">
+      <VaultTree tree={vaultTree} selectedId={selectedId} onSelect={setSelectedId} />
+      <NoteReader note={note} onOpenGraph={() => setGlobalOpen(true)} onNavigate={setSelectedId} />
+      <LinksPane note={note} onSelect={setSelectedId} />
+      {globalOpen && (
+        <GlobalGraphOverlay
+          selectedId={selectedId}
+          onClose={() => setGlobalOpen(false)}
+          onSelect={(id) => {
+            setSelectedId(id)
+            setGlobalOpen(false)
+          }}
+        />
+      )}
     </div>
   )
 }
