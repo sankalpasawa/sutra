@@ -803,6 +803,7 @@ class Host:
             return self._stop_run(STOP_OUTCOME, EXIT_OK)
         self._watch_thread()
         self.inbox.deliver(run)
+        self._wake(run)
         if self._finished():
             stop = self.inbox.poll()                  # one more look before the run is declared over
             self.inbox.deliver(run)
@@ -811,6 +812,17 @@ class Host:
             if self._finished():
                 return self._end_normally()
         return None
+
+    def _wake(self, run) -> None:
+        """D507, D508 (P83, P84): a pause with a time (a wait, or a question to remind) goes on when its time is up; the run decides."""
+        wake = getattr(run, "wake", None)
+        if wake is None:
+            return
+        try:
+            if wake():
+                self.trace("run.woke", {"kind": "pause timer"})
+        except Exception as err:  # noqa: BLE001
+            self.trace("publish.error", {"where": "wake", "error": clip(f"{type(err).__name__}: {err}", 300)})
 
     def _finished(self) -> bool:
         run = self.run
@@ -895,6 +907,7 @@ class Host:
         run.turn, run.paused, run.status, run.done = None, None, "waiting", True
         self._abandon_open_atoms()
         self._write_stopped_summary(outcome)
+        self._write_stopped_report()
         self._conclude("stopped", outcome, None)
         return exit_code
 
@@ -908,6 +921,14 @@ class Host:
             abandon("stopped")
         except Exception as err:  # noqa: BLE001
             self.trace("publish.error", {"where": "abandon_open", "error": clip(f"{type(err).__name__}: {err}", 300)})
+
+    def _write_stopped_report(self) -> None:
+        """D511: report.json and report.md (the run's Report) say the run stopped. They were written only at a pause or the end,
+        so after a stop they kept the last pause's outcome and counts while summary.json said stopped."""
+        try:
+            self.run._save_report(self.run._metrics(), {"verdict": "Stopped before the end, so the reviewer did not run."})
+        except Exception as err:  # noqa: BLE001
+            self.trace("publish.error", {"where": "stop report", "error": clip(f"{type(err).__name__}: {err}", 300)})
 
     def _write_stopped_summary(self, outcome: str) -> None:
         try:

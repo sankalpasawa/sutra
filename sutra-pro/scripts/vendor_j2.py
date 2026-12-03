@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P82" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P86" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -6360,6 +6360,120 @@ def plan_faults('''),
     Edit("P82", "j2_realization.py", r'''    out = []
     for k in ("factors", "unplaced", "stages", "workflows", "open_facts"):''', r'''    out = host_faults(p, goal)      # P82 (D504): a scheduler or tool the computer does not have
     for k in ("factors", "unplaced", "stages", "workflows", "open_facts"):'''),
+    Edit("P83", "j2.py", r'''        last_user = next(m["text"] for m in reversed(self.chat) if m["who"] == "user")''',
+         r'''        last_user = self.__dict__.pop("woke", None) or next(m["text"] for m in reversed(self.chat) if m["who"] == "user")      # P83, P84: a timer's words'''),
+    Edit("P83", "j2.py", r'''DECISION_PAUSES = ("limit", "conflict", "ruling_budget", "send_confirm")    # the Requester decides; info/fact/question only inform
+''', r'''DECISION_PAUSES = ("limit", "conflict", "ruling_budget", "send_confirm")    # the Requester decides; info/fact/question only inform
+PAUSES["wait"] = "they said something they are doing is still going"      # P83 (D507)
+AUTO_ASK.add("wait")      # P83 (D507): a wait asks nothing, so Decide for me never answers it
+WAIT_MINUTES = float(os.getenv("J2_WAIT_MINUTES") or (0 if llm.MOCK else 60))      # P83 (D507): a wait's length; 0: until they write
+REMIND_MINUTES = float(os.getenv("J2_REMIND_MINUTES") or (0 if llm.MOCK else 60))      # P84 (D508): an open question's reminder; 0: none
+WAIT_FMT = ('"wait": bool (true only when the Requester says something they are doing themselves is still going, such as a run '
+            'still running, and there is nothing new to check until they report: code then waits for their next message and '
+            'nobody checks meanwhile; false otherwise), ')      # P83 (D507)
+'''),
+    Edit("P83", "j2.py", r'''                      + next_field(("audit", "adaptation"), "Audit to re-check the current site when the site needs no "''',
+         r'''                      + WAIT_FMT + next_field(("audit", "adaptation"), "Audit to re-check the current site when the site needs no "'''),
+    Edit("P83", "j2.py", r'''            nxt, note = self._pick("identity", r.get("next"), ("audit", "adaptation"), "adaptation")
+        self._reply(r, nxt, note)
+''', r'''            nxt, note = self._pick("identity", r.get("next"), ("audit", "adaptation"), "adaptation")
+            if r.get("wait") is True:      # P83 (D507): what the Requester does is still going: wait for them, nobody checks
+                return self._wait_for_requester(r, confirmed)
+        self._reply(r, nxt, note)
+'''),
+    Edit("P83", "j2.py", r'''                  + ("Answer Identity's question above to continue." if self.paused else''',
+         r'''                  + (("Write to us when it is done." if self.paused["kind"] == "wait" else      # P83 (D507)
+                      "Answer Identity's question above to continue.") if self.paused else'''),
+    Edit("P83", "j2.py", r'''    def set_auto(self, on):
+''', r'''    # ---- P83 (D507), P84 (D508): a pause with a time ("until"), which the host's tick hands to wake
+    def wake(self, now=None):
+        """P83 (D507), P84 (D508): called by the host on each tick while the run waits; does nothing until the pause's time
+        ("until") is up. A wait (P83) then goes back to Identity as if the Requester had written that nothing came. A question
+        (P84) is reminded once; a fact question (J2.g) also lets the run go on with what does not need the answer, once per
+        question (Identity hears "not yet": the facts stay to be confirmed and their items open); any other question keeps
+        waiting. True when it did something."""
+        p, now = self.paused, time.time() if now is None else now
+        if not p or not p.get("until") or now < p["until"] or self.status == "running":
+            return False
+        if not self.lock.acquire(blocking=False):
+            return False
+        try:
+            if self.paused is not p or self.status == "running":
+                return False
+            p["until"] = None
+            if p["kind"] == "wait":
+                self.post("system", f"No message from you in {WAIT_MINUTES:g} minutes, so the team looks again now.")
+                self.woke = (f"(Code: no message from the Requester in {WAIT_MINUTES:g} minutes since they said it was "
+                             "still going.)")
+            else:
+                key = json.dumps(p["questions"], sort_keys=True, ensure_ascii=False)
+                went = self.__dict__.setdefault("went_on", set())
+                go = p["kind"] == "fact" and key not in went
+                self.post("identity", f"@Requester A reminder: the question above is still open after {REMIND_MINUTES:g} "
+                          "minutes. " + ("Meanwhile the team goes on with the work that doesn't need your answer; what "
+                                         "needs it stays open until you answer." if go else "The run waits for your answer."),
+                          to_user=True, next="user")
+                self._event("identity", "reminder", f"{p['kind']}: " + ("the run goes on" if go else "the run waits"))
+                if not go:
+                    return True
+                went.add(key)
+                self.woke = (f"Not yet (code: no answer after {REMIND_MINUTES:g} minutes). Go on with the work that does "
+                             "not need it; what was asked stays to be confirmed.")
+            self.status = "running"
+            self._run_status()
+            threading.Thread(target=self._run_safe, daemon=True).start()
+            return True
+        finally:
+            self.lock.release()
+
+    def _wait_for_requester(self, r, confirmed):
+        """P83 (D507): the Requester said something they do is still going (a run still running): Identity's words go to them,
+        and no agent takes a turn, so nobody checks meanwhile. The run waits for their next message, or WAIT_MINUTES (wake),
+        and Identity then hears them again."""
+        if r.get("to_requester"):
+            self.post("identity", r["to_requester"], to_user=True, requester_only=True, audience="user")
+        if confirmed:
+            self.post("system", "Confirmed by the Requester: " + "; ".join(f"{t['criterion']} = {t['fact']}" for t in confirmed))
+        self.paused = {"kind": "wait", "questions": [], "to": "identity", "handoff": {"kind": "requester_answered"},
+                       "msg": self.chat[-1]["id"] if self.chat else None, "about": [],
+                       **({"until": time.time() + WAIT_MINUTES * 60} if WAIT_MINUTES else {})}
+        self._event("identity", "pause", "wait: until the Requester's next message", pause="wait")
+        self.outcome = f"Paused: Identity is waiting on the Requester ({PAUSES['wait']})."
+        self.turn = None
+
+    def set_auto(self, on):
+'''),
+    Edit("P84", "j2.py", r'''        self._hook("message_posted", m, questions=self.paused["questions"])      # P8: post() left this message to us
+''', r'''        self._hook("message_posted", m, questions=self.paused["questions"])      # P8: post() left this message to us
+        if REMIND_MINUTES:      # P84 (D508): still open after REMIND_MINUTES, it is reminded (wake)
+            self.paused["until"] = time.time() + REMIND_MINUTES * 60
+'''),
+    Edit("P85", "j2.py", r'''        elif dec == "grant" and granted_total(wfs) > remaining:
+            dec, wfs, note = ("refuse", [], f"GRANT of {granted_total(wfs)} exceeds the remaining budget ({remaining}). "
+                                            "Treated as REFUSE.")
+''', r'''        elif dec == "grant" and granted_total(wfs) > remaining and not self._top_up(granted_total(wfs)):
+            return self._over_budget(h, granted_total(wfs), remaining)      # P85 (D509): the Requester's call, not a refusal
+'''),
+    Edit("P85", "j2.py", r'''    def _per_item(self, table):
+''', r'''    def _over_budget(self, h, need, have):
+        """P85 (D509): Priority granted work that costs more than the budget left (and, in dollar mode, the dollars left do not
+        fund it). Code says so with the numbers and Identity asks the Requester at once whether to raise the budget or stop
+        (a limit that names the credits it needs); after a raise Priority is asked again with the same proposal. It was
+        refused before (Treated as REFUSE), and Adaptation's cut-down retries came back as "the same problem came back twice"."""
+        self._event("priority", "over_budget", f"needs {need} work credits, {have} left")
+        self.post("system", f"Over budget: the granted work needs {need} work credits and the budget has {have} left. "
+                            "You decide: raise the budget or stop.")
+        return self._handoff("identity", kind="limit", out_of_budget=True, budget_needed=need - have,
+                             reason=f"Out of budget: the granted work needs {need} work credits and the budget has {have} left.",
+                             resume={"to": "priority", "handoff": {k: v for k, v in h.items() if k not in ("why", "answer", "asked")}})
+
+    def _per_item(self, table):
+'''),
+    Edit("P86", "j2.py", r'''            items = [re.sub(r"[?.]$", "", q["question"].strip()) for q in questions]
+            questions = [{"question": "Please send these: " + "; ".join(items) + "."}]
+''', r'''            # P86 (D510): each question whole, on its own numbered line, keeping its question mark (each was cut and joined with ";")
+            questions = [{"question": "Please send these:\n" + "\n".join(f"{i}. {q['question'].strip()}" for i, q in enumerate(questions, 1))}]
+'''),
     Edit("P70", "j2.py", r'''BARGAIN_MINUTES = ''', r'''STEP_USD = float(os.environ["J2_STEP_USD"]) if os.getenv("J2_STEP_USD") else None      # P70 (D489): a project step's dollars (D381), held by P51's gate before every call; its credits stay its slice (D320), not dollar mode
 BARGAIN_MINUTES = '''),
 )
@@ -6427,6 +6541,10 @@ PATCH_NOTES = {
     "P70": "(D489, amends D424; no model prompt changes) a project step's own dollars are checked before every call: `STEP_USD` (J2_STEP_USD, which the host sets from the step's dollar cap, D381) is the limit of the run's `RunBudget`, so P51's gate holds every call of the step and pauses the run at it with the raise-or-stop question, while dollar mode (P26) stays off: the step's credits stay its slice (D320, J2_BUDGET and J2_BUDGET_CAP) and run out on their own question, whichever comes first; `_usd_metrics` reports the step's dollars",
     "P81": "(D503, prompt-changing per D249: the deliverables plan's format) the deliverables planner says `named` (false when the brief does not say clearly what is delivered) and `alternatives`; `_deliverable_ask` then has Identity ask the Requester once (pause `deliverable`, the likely choice first, Decide for me may pick it) before the charter, the answer reuses the plan (`_deliverable_kept`, deliverables.json) and the pick becomes the one deliverable and a charter fact (`_code_facts`, kind `deliverable`, which `_fact_problems` does not source). A start-page choice asks nothing.",
     "P82": "(D504; no model prompt changes offline) code records this computer at intake as charter facts of kind `host` (`host_facts`: the system, the Python built programs run with from `runenv.interpreter`, the schedulers from `host_schedulers`; live runs only), and a workflow that uses a scheduler or tool it does not have is a plan fault (`j2_realization.host_faults` in `plan_faults`) and is held back as the judge holds one (`_host_judge` after `_late_judge`, weakest `host`).",
+    "P83": "(D507, prompt-changing per D249: Identity's reply to a Requester's answer) Identity's reply says `wait` when the Requester says something they do is still going (a run still running): code posts Identity's words to them, nobody takes a turn, and the run pauses (`wait`, no question) until their next message or `WAIT_MINUTES` (J2_WAIT_MINUTES, 60; off offline): the host's tick calls `wake`, which hands Identity a code line that nothing came (`woke`, read by `_run`).",
+    "P84": "(D508; no model prompt changes) a question still open after `REMIND_MINUTES` (J2_REMIND_MINUTES, 60; off offline) is reminded once (`wake`); a fact question (J2.g) also lets the run go on with the work that does not need the answer, once per question (Identity hears \"not yet\", so the facts stay to be confirmed and their items open); any other question keeps waiting.",
+    "P85": "(D509; no model prompt changes) Priority's GRANT over the budget left (that the dollars left do not fund) is no longer treated as REFUSE: code says what it needs and what is left and Identity asks the Requester at once to raise the budget or stop (`_over_budget`: a limit with `budget_needed`, resumed at Priority with the same proposal).",
+    "P86": "(D510; no model prompt changes) several questions in one message keep each question whole, on its own numbered line, with its question mark; they were cut at the end and joined with \";\".",
 }
 
 

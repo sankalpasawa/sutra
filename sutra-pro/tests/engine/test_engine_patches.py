@@ -2764,7 +2764,7 @@ def test_p46_a_failed_real_run_never_runs_again(p31, j2ft, monkeypatch):
 def test_p46_no_real_run_or_hosts_pause_exists(j2ft):
     """AC-3: nothing asks for a real run, or its hosts. D488 (P69): a real run that sends asks, its own pause. D502 (P80): reading the
     real data asks once a run, before the dry run, its own pause (read_approval); never for the real run itself."""
-    assert j2ft.AUTO_ASK == {"send_confirm", "limit", "send_approval", "read_approval"} and "real_run" not in j2ft.PAUSES and "hosts" not in j2ft.PAUSES
+    assert j2ft.AUTO_ASK == {"send_confirm", "limit", "send_approval", "read_approval", "wait"} and "real_run" not in j2ft.PAUSES and "hosts" not in j2ft.PAUSES      # D507 (P83): a wait asks nothing
     assert "real_run" not in j2ft.DECISION_PAUSES
     src = Path(j2ft.__file__).read_text(encoding="utf-8")
     for gone in ("REAL_RUN_DECLINE", "HOSTS_DENY", "real_runs_asked", "_ask_real_run", "_identity_real_run", "_env_ask",

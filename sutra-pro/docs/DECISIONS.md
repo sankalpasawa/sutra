@@ -3612,3 +3612,34 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Note: since D502 every real run, a read-only one included, is asked the read question when the sandbox is on (`_real_data_held`), so the text does not say a read-only run is never asked.
 - Prompt change (D249): Identity's system prompt; every prompt golden's Identity system digest changes, nothing else (re-recorded in their own commit).
 - Diagram: key label "Identity's prompt says what code asks about a real run" (key only).
+
+## D507 — "Still going" is a wait: no check until the Requester writes or a set time passes (P83)
+- Sources: Rubak's item #21. In Pulse_slack_2 (messages 189-195) the Requester said their test run was still going. Identity answered "we won't check again until you write back", but also handed the turn to Audit, which checked the folder; then Identity asked the same questions again. That added two check rounds, and Identity was the costliest agent ($19.05).
+- Decided: Identity's reply to a Requester's answer says `wait` (true only when something the Requester does themselves is still going and there is nothing new to check until they report). Code then posts Identity's words to the Requester, gives no agent a turn and pauses (`wait`, no question; Decide for me never answers it). The Requester's next message resumes Identity as any answer does. After `WAIT_MINUTES` (J2_WAIT_MINUTES, 60; 0 = until they write; off offline) the host's tick calls `wake`, which says so in the chat and hands Identity a code line that no message came. Identity then decides again (another wait, a check, or a question).
+- Prompt change (D249): `wait` in Identity's reply format at J2.g/J2.h; prompt goldens re-recorded in their own commit.
+- Known limits: whether something is still going is Identity's reading of the answer. A timer that ends a wait costs one Identity call each time.
+- Diagram: label "a wait the Requester's message or a timer ends (P83)", pill on band:DEPARTMENT RUNTIME.
+
+## D508 — An open question is reminded after a set time; a fact question lets the run go on (P84)
+- Sources: Rubak's item #32. A run waited 8 hours on a question Decide for me could not answer: a question that needs the Requester's own facts had no reminder and no time limit.
+- Decided: a question still open after `REMIND_MINUTES` (J2_REMIND_MINUTES, 60; 0 = never; off offline) is reminded once in the chat (`wake`, called by the host's tick). A fact question (J2.g, pause `fact`) also lets the run go on: Identity hears "not yet", so the facts asked stay to be confirmed and their items open, and the team works on the rest. This happens once per question: asked again, it is only reminded. Any other question (a decision, a budget, a send, a read, a deliverable) only gets the reminder, since the run cannot go on without its answer. A fact answered later is a message like any other, checked at J2.a while the charter waits on it (D433).
+- Known limits: "work that doesn't depend on the answer" is the rest of the charter, not the parts of one item. The reminder is in the chat only; no email or notification.
+- Diagram: label "an open question is reminded; a fact question lets the run go on (P84)", pill on band:DEPARTMENT RUNTIME.
+
+## D509 — Work granted over the budget is said with its numbers and asked at once (P85)
+- Sources: Rubak's #28 follow-up. In the offline PRD on the engine's default 100 credits, Priority granted 148, code treated it as REFUSE ("GRANT of 148 exceeds the remaining budget (100)"), Adaptation's cut-down retries were rejected, and Identity asked "The same problem came back twice. Keep going or stop here?" with no word of the budget.
+- Decided: a GRANT over the budget left (that the dollars left do not fund, P26) is no longer refused. Code posts "Over budget: the granted work needs 148 work credits and the budget has 100 left. You decide: raise the budget or stop." and Identity asks the decision question at once (a limit with `budget_needed`, as for a change plan that does not fit): raising funds it, and Priority is asked again with the same proposal. The repeat stop is never reached for it.
+- The fn check within-budget (fnodes/registry.py) reads the new line: a GRANT over the budget that code held for the Requester passes, as one it turned into REFUSE did (runs before D509 keep the old line, still read).
+- Diagram: label "a grant over the budget is asked at once (P85)", pill on band:DEPARTMENT RUNTIME.
+
+## D510 — Several questions in one message keep their own words (P86)
+- Sources: Rubak's item #23. Pulse_slack_2's cards read "Is that Terminal window still busy, or is it back at the prompt;" and ran several asks into one line.
+- Cause: `_ask_user` merges several questions into one ("Please send these: ..."): it cut each question's last "?" or "." and joined them with "; ". The second cause is not fixed here: a fact question is Audit's `needs_requester_fact` text, which its format describes as a noun ("the business phone number"), and Audit sometimes writes a sentence about the Requester instead ("The Requester copies the 7 W-28 files", "Whether the Requester will run ..."), which `_fact_question` passes on as it is.
+- Decided: the merged message keeps each question whole, on its own numbered line, with its question mark.
+- Diagram: key label "several questions are kept whole (P86)" (key only).
+
+## D511 — A stopped run's report says it stopped
+- Sources: Rubak's item #24. Pulse_slack_2 was stopped at 21:19; its report (report.json, report.md: the run's Report, "a summary of the run") still said "Paused: Identity is waiting on the Requester", with the counts of the last pause at 20:41.
+- Cause: the report is written at each pause and at the end. A stop goes through the host (`_stop_run`), which wrote summary.json only. The chat summary (summary.txt) is a different file, the agents' context, refreshed every 20 messages by design.
+- Decided: the host's stop also rewrites the report (`_write_stopped_report`: the run's own metrics, verdict "Stopped before the end, so the reviewer did not run."). The host is Sutra's file, not vendored.
+- Diagram: key label "a stopped run's report says it stopped" (key only).
