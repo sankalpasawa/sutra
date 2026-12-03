@@ -980,13 +980,14 @@ def real_run_env_problems(rr, source, run_dir):
     return out
 
 
-def real_run(out_dir, rr, timeout, capture=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr)
+def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr); P80 (D502): guard, a dry run's
     """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
     that names a built file, but for the outputs its expect names, is that file's absolute path), within the builder's time limit. With J2_SANDBOX=1 inside the
     sandbox runtime (J2_SANDBOX_CMD): only the plan's hosts (P46); reads the built folder, the stated folder and its
     read-only folders; writes only the stated folder. Without it (the default) as a plain process; the receipt is the same
     either way (P46, D452: no approval, no dry run). {"ran", "exit", "output" (its end), "seconds", "sha256" of the built files it names,
-    "evidence"}."""
+    "evidence"}. P80 (D502): guard {"dir", "writes", "log"} runs it as a real-data dry run: the in-process guard (dry_run_guard/) is
+    first on its PYTHONPATH with the list of write calls, the sandbox may read both and write the guard's log beside the folder."""
     cmd = llm.sandbox_cmd() if sandbox_on() else None
     if sandbox_on() and not cmd:
         return {"ran": False, "exit": None, "evidence": "J2_SANDBOX_CMD is not set, so nothing was run"}
@@ -1030,10 +1031,13 @@ def real_run(out_dir, rr, timeout, capture=None):      # P49 (D464): capture, a 
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts
                        "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
-                                      + list((rr.get("secret_files") or {}).values()),      # P41 (D446): the secret files' paths
-                                      "allowWrite": [folder],
+                                      + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
+                                      + ([guard["dir"], guard["writes"]] if guard else []),      # P80 (D502): the guard and its list
+                                      "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []),
                                       "denyWrite": list(SANDBOX_DENY_WRITE)}}, f)
         extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
+            extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
         wrap = bool(cmd and extra) and os.name != "nt"      # defense in depth: under srt the names reach the script, never srt
         # ponytail: on Windows under srt the plan's names reach srt itself (no env program); only the loader guardrail list
         # guards srt there. srt 0.0.81 has a Windows path; it is off by default only because sandbox_on is. Upgrade: a
@@ -3561,6 +3565,79 @@ def send_preview(folder):
     return out
 
 
+# P80 (D502): the real-data dry run. Every Pulse run stalled at its real run: building and testing on made-up data worked, and the
+# only way to the real data was the real run itself, so a test could pass while the real data path was missing (#26). Before a
+# real run, its program now runs once more with --dry-run on the real data: the same keys and settings, its folder copied into the
+# run folder, the sandbox's host list less the hosts that only send, and an in-process guard that refuses every write call of
+# dry_run_writes.json. The Requester approves it once a run; Audit reads what it did; its record is the P49 record, marked.
+# It is also the dry run P69's send question reads its preview from (P69 ran one of its own before).
+DRY_RUN_TYPE, READ_APPROVAL = "real_data_dry_run", "read_approval"
+DRY_RUN_WRITES = os.path.join(HERE, "dry_run_writes.json")
+DRY_RUN_GUARD = os.path.join(HERE, "dry_run_guard")
+DRY_RUN_COPY_MAX = 50 * 1024 * 1024      # the most of a real run's folder a dry run copies; a larger folder is not dry-run
+DRY_RUN_SKIP = (".git", "__pycache__", "node_modules", "venv", ".venv", "env")
+PAUSES[READ_APPROVAL] = "the Requester's yes before a run reads real data in its dry run"
+DECISION_PAUSES += (READ_APPROVAL,)      # P80 (D502): the Requester decides; Decide for me never does (AUTO_ASK)
+AUTO_ASK.add(READ_APPROVAL)
+
+
+def dry_run_writes():
+    """P80 (D502): the list of write calls (dry_run_writes.json), or {} when it cannot be read (a dry run then does not run)."""
+    try:
+        with open(DRY_RUN_WRITES, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) and data.get("schema") == "dry-run-writes/1" else {}
+
+
+def dry_run_hosts(rr, writes):
+    """P80 (D502): the hosts a dry run may reach: the plan's, less every host of the list that only sends (and its subdomains)."""
+    only = [str(h).lower() for h in writes.get("hosts") or []]
+    bare = lambda h: h.split(":")[0].lstrip("*.")
+    return [h for h in real_hosts(rr) if not any(bare(h) == o or bare(h).endswith("." + o) for o in only)]
+
+
+def is_python(cmd):
+    """P80 (D502): the command runs Python (its first word is a python), the only kind of program the in-process guard covers."""
+    return bool(cmd) and re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", os.path.basename(str(cmd[0])), re.I) is not None
+
+
+def shown_args(cmd):
+    """P80 (D502): a command as the Requester's question shows it: an absolute path by its last part, never a value of the home folder."""
+    return shlex.join(os.path.basename(str(x)) if os.path.isabs(str(x)) else str(x) for x in cmd or [])
+
+
+def build_digest(out):
+    """P80 (D502): one sha256 over every built file (path and content): a dry run belongs to the build it ran on."""
+    return hashlib.sha256(json.dumps(sorted(_tree(out).items())).encode()).hexdigest() if out and os.path.isdir(out) else ""
+
+
+def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
+    """P80 (D502): the real run's folder copied for its dry run (a link is copied as a link, never followed; hidden files kept; virtual
+    environments, caches and .git left out). Raises ValueError when it holds more than cap bytes; dst is then left empty."""
+    total = 0
+    for d, sub, fs in os.walk(src):
+        sub[:] = [x for x in sub if x not in DRY_RUN_SKIP]
+        for f in fs:
+            p = os.path.join(d, f)
+            if not os.path.islink(p):
+                total += os.path.getsize(p)
+            if total > cap:
+                raise ValueError(f"its folder holds more than {cap // (1024 * 1024)} MB")
+    shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns(*DRY_RUN_SKIP))
+
+
+def blocked_calls(log):
+    """P80 (D502): the write calls the guard refused in a dry run ({host, method, path}), from its log."""
+    try:
+        with open(log, encoding="utf-8") as f:
+            rows = [json.loads(x) for x in f if x.strip()]
+    except (OSError, ValueError):
+        return []
+    return [{k: str(r.get(k) or "")[:300] for k in ("host", "method", "path")} for r in rows if isinstance(r, dict)]
+
+
 def is_page(kind):
     """kind names an output type of the page form (a website); False for a document or anything else."""
     return kind in j2_types.names() and j2_types.info(kind)["form"] == "page"
@@ -5938,6 +6015,8 @@ class J2Run:
             self._budget_answer(p["handoff"], p["questions"][0], last_user)
         elif p and p["handoff"].get("send_approval"):      # P69 (D488)
             self._send_answer(p["handoff"], p["questions"][0], last_user)
+        elif p and p["handoff"].get(READ_APPROVAL) is not None:      # P80 (D502)
+            self._read_answer(p["handoff"], p["questions"][0], last_user)
         elif p:
             h = dict(p["handoff"])
             if h.get("why"):
@@ -7022,6 +7101,8 @@ class J2Run:
             return False
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
             return True
+        if w["id"] not in self.real_run_unjudged and self._real_data_held(w, r):      # P80 (D502): its dry run on the real data first
+            return True
         if self._send_held(w, r):      # P69 (D488): a real run that sends runs only after the Requester's yes
             return True
         self._real_run_once(w)
@@ -7148,7 +7229,195 @@ class J2Run:
                               "and keeps its real_run.")
         return True
 
-    def _judge_real_run(self, w, res, diff, items, extra=None):
+    def _send_unchecked(self, w, r, why):
+        """P80 (D502): a real run that sends, with no dry run that passed on this build to say what it would send (the sandbox is off,
+        its folder is too large to copy, or the dry run did not pass): it is not run, its items stay open, the run goes on."""
+        why = f"it sends, and {why}, so nothing was sent"
+        self.real_run_why[w["id"]] = why
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "real_run", "workflow": w["id"], **w["real_run"], "ran": False, "exit": None,
+                                "evidence": f"not run: {why}", "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"},
+                               ensure_ascii=False) + "\n")
+        self._event("code", "real_run", f"{w['id']}: not run: {why}")
+        self._goal_done(r)
+        return True
+
+    # ---- P80 (D502): the real-data dry run --------------------------------------------------------------------------------------
+    def _build(self):
+        return build_digest(self._out_dir())
+
+    def _receipt_rows(self, kind):
+        try:
+            with open(os.path.join(self.dir, "receipts.jsonl"), encoding="utf-8") as f:
+                return [x for x in (json.loads(line) for line in f if f'"{kind}"' in line) if isinstance(x, dict) and x.get("type") == kind]
+        except (OSError, ValueError):
+            return []
+
+    def _dry_run_row(self, wid, build):
+        """The last dry-run row of wid on this build, or None."""
+        return next((x for x in reversed(self._receipt_rows(DRY_RUN_TYPE)) if x.get("workflow") == wid and x.get("build") == build), None)
+
+    def _read_said(self, need):
+        """The Requester's answer to the read question that covers need ({hosts, secret_files}): "yes", "no", or None when it was not
+        asked, or a yes did not name a host or a key file this dry run needs. From receipts.jsonl: a resumed run reads the same answer."""
+        rows = self._receipt_rows(READ_APPROVAL)
+        if not rows:
+            return None
+        last = rows[-1]
+        if last.get("answer") != "yes":
+            return "no"
+        yes = [x for x in rows if x.get("answer") == "yes"]
+        hosts = {h for x in yes for h in x.get("hosts") or []}
+        keys = {k for x in yes for k in x.get("secret_files") or []}
+        return "yes" if set(need["hosts"]) <= hosts and set(need["secret_files"]) <= keys else None
+
+    def _read_need(self, rr):
+        return {"hosts": dry_run_hosts(rr, dry_run_writes()), "secret_files": sorted((rr.get("secret_files") or {}).keys())}
+
+    def _real_data_held(self, w, r):
+        """P80 (D502): before w's real run, its program runs once with --dry-run on the real data (_dry_run_once), after the
+        Requester's one yes for the run (the read question, never Decide for me's; a yes to it is never a yes to send). True when it
+        paused, went back to the build or will not run; False when the real run may go on (its dry run passed on this build, or no dry
+        run can run here: the sandbox is off or its folder is too large, and the real run is then as before P80; one that sends is not
+        run, _send_held). A non-Python program that can send is never dry-run in phase 1: it is not run at all."""
+        rr, wid, out = w["real_run"], w["id"], self._out_dir()
+        build = self._build()
+        row = self._dry_run_row(wid, build)
+        if row is not None and row.get("passed"):
+            return False
+        skipped = self.__dict__.setdefault("dry_run_skipped", {})
+        sends = rr.get("sends") is True or (not dry_flag(rr["command"]) and bool(send_marks(rr, [out])))
+        if not sandbox_on():
+            skipped[wid] = "no dry run can run here: the sandbox is off"
+            self._event("code", "dry_run", f"{wid}: {skipped[wid]}")
+            return False
+        if not dry_run_writes():
+            skipped[wid] = "no dry run can run here: its list of write calls could not be read"
+            self._event("code", "dry_run", f"{wid}: {skipped[wid]}")
+            return False
+        if sends and not is_python(rr["command"]):
+            return self._dry_run_refused(w, r, "its program can send and is not Python; a dry run guards only a Python program, so it is not run")
+        if not any(DRY_RUN_FLAG in t for _, t in _texts_under([out], CODE_SUFFIXES)):
+            return self._real_run_back(w, f"{wid}'s real run reads real data, so its program must take {DRY_RUN_FLAG}: it then reads the "
+                                          "real data as usual, sends and posts nothing, and writes only in the folder it runs in")
+        need = self._read_need(rr)
+        said = self._read_said(need)
+        if said == "no":
+            return self._dry_run_refused(w, r, "the Requester did not approve reading real data")
+        if said is None:
+            return self._ask_read(r)
+        return self._dry_run_once(w, r, build, sends)
+
+    def _ask_read(self, r):
+        """P80 (D502): one question for the run: every planned real run still to come, with its command (names only), the hosts its
+        dry run reaches and the names of the key files it reads. Never a value, never a path of the home folder."""
+        todo = [x for x in self.workflows if x.get("real_run") and x["status"] == "done" and not self._ran_real_run(x["id"])]
+        needs = [(x["id"], self._read_need(x["real_run"]), x["real_run"]) for x in todo]
+        hosts = sorted({h for _, n, _ in needs for h in n["hosts"]})
+        keys = sorted({k for _, n, _ in needs for k in n["secret_files"]})
+        lines = "; ".join(f"{wid}: {shown_args(rr['command'] + [DRY_RUN_FLAG])}" for wid, _, rr in needs)
+        self._ask_user(f"Before the program runs for real, it does a dry run on your real data: it reads "
+                       f"{', '.join(hosts) or 'no internet host'} with {', '.join(keys) or 'no key file'}, and it sends, posts and changes "
+                       f"nothing outside its own copy of the folder. {lines}. Sending, if the program sends, is asked separately.",
+                       [{"question": "Run it on your real data now, with nothing sent?", "options": ["Yes, read the real data", "No, not now"]}],
+                       READ_APPROVAL, handoff={READ_APPROVAL: [wid for wid, _, _ in needs], "hosts": hosts, "secret_files": keys, "r": r})
+        return True
+
+    def _read_answer(self, h, q, answer):
+        """P80 (D502): the Requester's answer to the read question, kept as a receipt row (the one record: a resumed run reads it). The
+        first option, or an answer that starts with yes, is a yes; anything else is a no. A yes here is never a yes to send (P69)."""
+        i = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+        yes = i == 0 if i is not None else bool(re.match(r"\s*yes\b", answer, re.I))
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": READ_APPROVAL, "answer": "yes" if yes else "no", "workflows": h.get(READ_APPROVAL) or [],
+                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [],
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "requester"}, ensure_ascii=False) + "\n")
+        self._event("requester", READ_APPROVAL, "yes" if yes else "no")
+        self._goal_done(h.get("r") or {})
+
+    def _dry_run_refused(self, w, r, why):
+        """P80 (D502): no dry run, and so no real run either (the real run reads the same data): a real_run row that says it did not
+        run, so it never runs; its items stay open, named in the outcome; the run goes on."""
+        self.real_run_why[w["id"]] = why
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "real_run", "workflow": w["id"], **w["real_run"], "ran": False, "exit": None,
+                                "evidence": f"not run: {why}", "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"},
+                               ensure_ascii=False) + "\n")
+        self._event("code", "dry_run", f"{w['id']}: not run: {why}")
+        self._goal_done(r)
+        return True
+
+    def _dry_run_once(self, w, r, build, sends):
+        """P80 (D502): w's dry run, once on this build: the folder copied into dry_run/<wid>/work, the command with --dry-run, the hosts
+        less those that only send, the guard on (real_run's guard). Code records it (the P49 record, marked dry_run) and a receipt row
+        (real_data_dry_run). A write call the guard refused, a run that did not pass, Audit's NEEDS_REVISION on an item it decides, or a
+        program that sends and wrote no send_preview.json: back to the build. Else it passed: False, and the real run may go on."""
+        rr, wid, out = w["real_run"], w["id"], self._out_dir()
+        base = os.path.join(self.dir, "dry_run", wid)
+        work, guard_dir = os.path.join(base, "work"), os.path.join(base, "guard")
+        shutil.rmtree(base, ignore_errors=True)
+        os.makedirs(guard_dir)
+        try:
+            copy_for_dry_run(os.path.realpath(rr["folder"]), work)
+        except (OSError, ValueError) as e:
+            shutil.rmtree(base, ignore_errors=True)
+            self.__dict__.setdefault("dry_run_skipped", {})[wid] = f"no dry run can run here: {e}"
+            self._event("code", "dry_run", f"{wid}: no dry run: {e}")
+            return False
+        try:
+            os.remove(os.path.join(work, SEND_PREVIEW))      # what this dry run says, not what a run before it wrote
+        except OSError:
+            pass
+        cmd = list(rr["command"]) + ([] if dry_flag(rr["command"]) else [DRY_RUN_FLAG])
+        dry = {**rr, "command": cmd, "folder": work, "hosts": dry_run_hosts(rr, dry_run_writes())}
+        guard = {"dir": DRY_RUN_GUARD, "writes": DRY_RUN_WRITES, "log": os.path.join(guard_dir, "blocked.jsonl")}
+        snap, capture, started = j2_runout.snapshot(work), {}, time.strftime("%Y-%m-%dT%H:%M:%S")
+        res = real_run(out, dry, builder_timeout(), capture, guard=guard)
+        after = j2_runout.snapshot(work)
+        diff = _tree_diff(j2_runout.tree(snap), j2_runout.tree(after))
+        blocked = blocked_calls(guard["log"])
+        extra = {"result": ""}
+        if res.get("ran"):
+            try:
+                extra = j2_runout.record(self.dir, wid, dry, res, capture, snap, after, started, time.strftime("%Y-%m-%dT%H:%M:%S"), dry_run=True)
+            except Exception as e:
+                self._event("code", "run_output", f"{wid}: its dry run's record was not written ({type(e).__name__}: {str(e)[:200]})")
+        nums = {as_int(c) for c in rr.get("checks") or []}
+        mine = [t for t in (self.goal or {}).get("done_when") or [] if self._no(t) in nums]
+        ok = bool(res.get("ran") and res.get("exit") == 0) and not blocked
+        preview = send_preview(work) if ok and sends else None
+        judged, back = {}, ""
+        if blocked:
+            b = blocked[0]
+            back = (f"its dry run tried to send or change something outside Sutra: {b['method']} {b['host']}{b['path']} (refused; with "
+                    f"{DRY_RUN_FLAG} a program sends and posts nothing)")
+        elif not res.get("ran"):
+            back = f"its dry run on the real data did not run: {res.get('evidence')}"
+        elif res.get("exit") != 0:
+            back = f"its dry run on the real data did not pass: {res.get('evidence')}"
+        elif sends and preview is None:
+            back = f"its dry run ({shown_args(cmd)}) wrote no {SEND_PREVIEW} in the shape asked"
+        elif mine:
+            judged = self._judge_real_run(w, res, diff, mine, extra, dry=True)
+            failed = [v[1] for v in judged.values() if not v[0]]
+            if failed:
+                back = f"its dry run on the real data did not do what the items ask: {failed[0]}"
+        self._run_output_summary(extra, "", judged)
+        passed = not back
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": DRY_RUN_TYPE, "workflow": wid, **dry, **res, "build": build, "passed": passed, "blocked": blocked,
+                                **({"preview": [{"via": v, "to": t, "count": n} for (v, t), n in preview.items()]} if preview is not None else {}),
+                                **({"audit": {self._no(t): {"verdict": "PASS" if v[0] else "NEEDS_REVISION", "evidence": v[1]}
+                                              for t, v in judged.items()}} if judged else {}),
+                                **extra, "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
+        self._event("code", "dry_run", f"{wid}: {res.get('evidence')}" + (f"; {back}" if back else ""))
+        self.post("system", "Dry run on the real data, nothing sent: " + str(res.get("evidence")) + "." + (f" {back[0].upper()}{back[1:]}." if back else ""),
+                  warning=not passed)
+        if back:
+            return self._real_run_back(w, back)
+        return False
+
+    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
         """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
         the Requester's brief, for the items the run decides. {item text: (passed, evidence)}: PASS with evidence passes;
         anything else, or no finding, does not. Code reads only the verdict field, never the words. A plain call: budget
@@ -8104,7 +8373,8 @@ class J2Run:
     def _send_held(self, w, r):
         """P69 (D488; reverses D452 only for a real run that sends): a real run with sends: true, or one whose program can post
         (send_marks) and whose command has no --dry-run, never sends without the Requester's yes at run time. Its first
-        execution is the dry run (the command with --dry-run); Identity then shows what would go out and to whom (counts and
+        execution is the dry run (the command with --dry-run; P80, D502: the real-data dry run, _real_data_held, which ran just
+        before on the same build: P69 runs none of its own); Identity then shows what would go out and to whom (counts and
         recipients from send_preview.json, never a message's text) and asks. After a yes the command runs as planned, once
         (_real_run_once); after a no it never runs and its items stay open. A built config that turns sending on, a program
         with no --dry-run, or a dry run that fails or says nothing goes back to the build. True when it paused, went back or
@@ -8122,26 +8392,12 @@ class J2Run:
         if bad := sends_on_in_configs([out]):
             return self._real_run_back(w, f"{bad[0][0]} turns sending on ({bad[0][1]}): a built config keeps sending off by "
                                           "default, and the real run turns it on through its command or settings")
-        if not any(DRY_RUN_FLAG in t for _, t in _texts_under([out], CODE_SUFFIXES)):
-            return self._real_run_back(w, f"{wid}'s real run sends, so its program must take {DRY_RUN_FLAG}: it then sends "
-                                          f"nothing and writes {SEND_PREVIEW} (who would get what, never the text)")
-        folder = os.path.realpath(rr["folder"])
-        try:
-            os.remove(os.path.join(folder, SEND_PREVIEW))      # what this dry run says, not an older one
-        except OSError:
-            pass
-        dry = list(rr["command"]) + [DRY_RUN_FLAG]
-        res = real_run(out, {**rr, "command": dry}, builder_timeout())
-        preview = send_preview(folder) if res.get("exit") == 0 else None
-        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
-            f.write(json.dumps({"type": "send_dry_run", "workflow": wid, "command": dry, "ran": res.get("ran"),
-                                "exit": res.get("exit"), "evidence": res.get("evidence"),
-                                "preview": [{"via": v, "to": t, "count": n} for (v, t), n in (preview or {}).items()],
-                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
-        self._event("code", "send_dry_run", f"{wid}: {res.get('evidence')}")
-        if preview is None:
-            return self._real_run_back(w, f"its dry run ({shlex.join(dry)}) " + (
-                f"wrote no {SEND_PREVIEW} in the shape asked" if res.get("exit") == 0 else f"did not pass: {res.get('evidence')}"))
+        # P80 (D502): the one dry run is the real-data dry run (_real_data_held), which ran before this on the same build and kept
+        # what it says would go out; P69 no longer runs one of its own, so the real data is read once before the question
+        row = self._dry_run_row(wid, self._build())
+        if row is None or not row.get("passed") or not isinstance(row.get("preview"), list):
+            return self._send_unchecked(w, r, (self.__dict__.get("dry_run_skipped") or {}).get(wid) or "no dry run passed on this build")
+        preview = {(x["via"], x["to"]): x["count"] for x in row["preview"]}
         total = sum(preview.values())
         lines = "; ".join(f"{n} to {t} ({v})" for (v, t), n in preview.items()) or "nothing"
         self._ask_user(f"{wid}'s real run sends outside Sutra. Its dry run sent nothing and says it would send {total} "

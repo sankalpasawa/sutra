@@ -112,6 +112,16 @@ def say(run, text, timeout=60.0):
         time.sleep(0.003)
 
 
+@pytest.fixture(autouse=True)
+def no_dry_run(request, monkeypatch):
+    """D502 (P80): every test of this file predates the real-data dry run and is about what comes after it (the real run, its record,
+    its receipt), so the dry run is switched off here; it has its own tests (test_real_data_dry_run.py). A test that never loads J2
+    is left alone."""
+    if "j2ft" in request.fixturenames or "j2env" in request.fixturenames:
+        mod = request.getfixturevalue("j2env" if "j2env" in request.fixturenames else "j2ft")
+        monkeypatch.setattr(mod.J2Run, "_real_data_held", lambda self, w, r: False)
+
+
 def hooks_module():
     from sutra_app.engine import hooks
     return hooks
@@ -2752,8 +2762,9 @@ def test_p46_a_failed_real_run_never_runs_again(p31, j2ft, monkeypatch):
 
 
 def test_p46_no_real_run_or_hosts_pause_exists(j2ft):
-    """AC-3: nothing asks for a real run that only reads, or its hosts. D488 (P69): a real run that sends asks, its own pause."""
-    assert j2ft.AUTO_ASK == {"send_confirm", "limit", "send_approval"} and "real_run" not in j2ft.PAUSES and "hosts" not in j2ft.PAUSES
+    """AC-3: nothing asks for a real run, or its hosts. D488 (P69): a real run that sends asks, its own pause. D502 (P80): reading the
+    real data asks once a run, before the dry run, its own pause (read_approval); never for the real run itself."""
+    assert j2ft.AUTO_ASK == {"send_confirm", "limit", "send_approval", "read_approval"} and "real_run" not in j2ft.PAUSES and "hosts" not in j2ft.PAUSES
     assert "real_run" not in j2ft.DECISION_PAUSES
     src = Path(j2ft.__file__).read_text(encoding="utf-8")
     for gone in ("REAL_RUN_DECLINE", "HOSTS_DENY", "real_runs_asked", "_ask_real_run", "_identity_real_run", "_env_ask",

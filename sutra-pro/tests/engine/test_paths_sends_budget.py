@@ -95,35 +95,47 @@ def test_p69_a_real_run_that_sends_runs_dry_then_only_after_a_yes(j2ft, inbox_ru
     assert j2ft.real_run_send_problems({**rr, "command": ["python3", "pulse.py", "--dry-run"]}, out) == []
     assert j2ft.real_run_send_problems({**rr, "sends": "yes"}, out) == ["real_run sends must be true or false"]
     assert "slack.com" in j2ft.real_run_send_problems({**rr, "hosts": ["slack.com"]}, [str(tmp_path / "none")])[0]
-    # at run time: the dry run first, then the question with counts and recipients, never a message's text
+    # at run time (amended in D502, P80): P69 runs no dry run of its own. Its question reads what the one real-data dry run of this build
+    # said would go out (_real_data_held runs it just before, test_real_data_dry_run.py); with none, nothing is sent
     done, back = [], []
     monkeypatch.setattr(run, "_goal_done", lambda r: done.append(r))
     monkeypatch.setattr(run, "_real_run_back", lambda w, d: back.append(d) or True)
-    w = {"id": "W-5", "status": "done", "real_run": {**rr, "sends": True}}
+    preview = [{"via": "slack", "to": "#people-ops", "count": 2}, {"via": "email", "to": "kaivan@example.com", "count": 1}]
+
+    def dry_row(wid, passed=True, build=None):
+        with open(os.path.join(run.dir, "receipts.jsonl"), "a") as f:
+            f.write(json.dumps({"type": "real_data_dry_run", "workflow": wid, "build": build or run._build(), "passed": passed,
+                                "preview": preview}) + "\n")
+    w0, w3 = ({"id": x, "status": "done", "real_run": {**rr, "sends": True}} for x in ("W-4", "W-3"))
+    w, w2 = ({"id": x, "status": "done", "real_run": {**rr, "sends": True}} for x in ("W-5", "W-6"))
+    run.workflows = [w0, w3, w, w2]      # a row counts for the workflows of this stage (_real_rows)
+    assert run._send_held(w0, {}) is True and run._ran_real_run("W-4") and not (folder / "sent.txt").exists()
+    assert run.real_run_why["W-4"] == "it sends, and no dry run passed on this build, so nothing was sent"
+    dry_row("W-3", build="an older build")
+    assert run._send_held(w3, {}) is True and run._ran_real_run("W-3"), "a dry run of another build says nothing of this one"
+    dry_row("W-5")
     assert run._send_held(w, {"say": "ok"}) is True
-    assert (folder / "send_preview.json").exists() and not (folder / "sent.txt").exists()
+    assert not (folder / "send_preview.json").exists() and not (folder / "sent.txt").exists(), "P69 ran nothing itself"
     asked = run.chat[-1]["text"]
     assert run.paused["kind"] == "send_approval" and "3 messages: 2 to #people-ops (slack); 1 to kaivan@example.com (email)" in asked
     assert "SECRET BODY" not in asked and "send_approval" in j2ft.AUTO_ASK
-    row = [json.loads(x) for x in open(os.path.join(run.dir, "receipts.jsonl"))][-1]
-    assert row["type"] == "send_dry_run" and row["command"][-1] == "--dry-run" and "SECRET BODY" not in json.dumps(row)
+    rows = [json.loads(x) for x in open(os.path.join(run.dir, "receipts.jsonl"))]
+    assert not [r for r in rows if r["type"] == "send_dry_run"], "no second dry run: the real data is read once before the question"
     h, q = run.paused["handoff"], run.paused["questions"][0]
     run._send_answer(h, q, "Option 1")
-    assert done == [{"say": "ok"}] and run._send_held(w, {}) is False      # yes: the command runs as planned, once (_real_run_once)
+    assert done[-1] == {"say": "ok"} and run._send_held(w, {}) is False      # yes: the command runs as planned, once (_real_run_once)
     # a no: it never runs and its items stay open
-    w2 = {"id": "W-6", "status": "done", "real_run": {**rr, "sends": True}}
-    run.workflows = [w, w2]
+    dry_row("W-6")
     run._send_held(w2, {})
     run._send_answer(run.paused["handoff"], run.paused["questions"][0], "Not now")
     assert run._send_held(w2, {}) is True and run._ran_real_run("W-6") and not (folder / "sent.txt").exists()
-    # a built config that turns sending on goes back to the build; a read-only real run keeps D452: no dry run, no question
+    # a built config that turns sending on goes back to the build; a read-only real run asks nothing here
     with open(os.path.join(run._out_dir(), "config.json"), "w") as f:
         f.write('{"send_digest": true}')
     assert run._send_held({"id": "W-7", "status": "done", "real_run": {**rr, "sends": True}}, {}) is True and "send_digest" in back[-1]
     os.remove(os.path.join(run._out_dir(), "config.json"))
     os.remove(os.path.join(run._out_dir(), "pulse.py"))
     assert run._send_held({"id": "W-8", "status": "done", "real_run": rr}, {}) is False
-    assert not any(r["type"] == "send_dry_run" and r["workflow"] == "W-8" for r in map(json.loads, open(os.path.join(run.dir, "receipts.jsonl"))))
 
 
 # ---- D489 (P70, amends D424): a project step's dollars are checked before every call, its credits stay its slice
