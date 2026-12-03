@@ -220,12 +220,17 @@ def _pack_run_template(ref, copy, **_):
     return [out.id], out.name, max(there, default=0) + 1, already, {"template.json": out.model_dump(by_alias=True)}, []
 
 
+NOT_A_PROGRAM = "This is not a program a run built, so it has no code to share."
+
+
 def _pack_program(ref, copy, runs_dir=None, **_):
     from . import views
     run, kind = ref.get("run"), ref.get("type")
     d = os.path.join(runs_dir, run) if runs_dir and isinstance(run, str) and RUN_NAME.fullmatch(run) else None
     if not d or not os.path.isdir(d) or not isinstance(kind, str):
         raise Refused(NOT_THERE)
+    if not views.is_program_form(views.run_forms(d).get(kind)):      # a program only (D475, D500): a website or a folder of notes is no program
+        raise Refused(NOT_A_PROGRAM)
     try:
         row = next((x for x in L.run_artifacts(d) if x.get("type") == kind), None)
     except Exception:  # noqa: BLE001
@@ -233,7 +238,7 @@ def _pack_program(ref, copy, runs_dir=None, **_):
     listing = row.get("listing") if isinstance(row, dict) else None
     folder = str(listing.get("folder") or "").strip("/") if isinstance(listing, dict) else ""
     if not folder or not PART.fullmatch(folder):
-        raise Refused("This is not a program a run built, so it has no code to share.")
+        raise Refused(NOT_A_PROGRAM)
     files, left = {}, []
     for f in listing.get("files") or []:
         rel = f.get("path") if isinstance(f, dict) else None

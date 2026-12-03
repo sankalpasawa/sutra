@@ -217,6 +217,15 @@ def test_an_address_is_https_ssh_or_a_folder_and_never_holds_a_password():
     assert "password" in shared_repo.address_problem("https://someone:made-up-password@github.com/x")
 
 
+def test_an_https_address_with_a_token_and_no_password_is_refused_and_never_shown():
+    """A token alone in an https address (https://<token>@host/...) is a secret too: refused, and shown as nothing."""
+    for bad in ("https://ghp_madeUpToken0123456789@github.com/made-up/library", "https://made-up-user@github.com/made-up/library",
+                "HTTPS://ghp_madeUpToken0123456789@github.com/made-up/library"):
+        problem = shared_repo.address_problem(bad)
+        assert "token" in problem and "ghp_" not in problem and shared_repo.shown(bad) == "", bad
+    assert shared_repo.address_problem("ssh://git@github.com/made-up/library") == ""      # an ssh login name is no secret
+
+
 def test_the_copy_is_cloned_then_moved_forward_and_a_failed_pull_keeps_the_last_copy(tmp_path):
     shared, dest = Shared(tmp_path), tmp_path / "copy"
     first = shared.push()

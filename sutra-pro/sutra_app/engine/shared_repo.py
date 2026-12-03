@@ -29,7 +29,7 @@ TIMEOUT_S = 60
 # never asks, never runs a hook, never follows a link or a submodule
 CONFIG = ("-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false", "-c", "submodule.recurse=false", "-c", "credential.interactive=false",
           "-c", "protocol.ext.allow=never", "-c", "advice.detachedHead=false")
-WITH_LOGIN = re.compile(r"^[a-z][a-z0-9+.-]*://[^/@\s]*:[^/@\s]*@", re.IGNORECASE)      # scheme://user:password@host
+WITH_LOGIN = re.compile(r"^(?:[a-z][a-z0-9+.-]*://[^/@\s]*:[^/@\s]*@|https://[^/@\s]*@)", re.IGNORECASE)      # scheme://user:password@host, and any login in an https address: https://<token>@host
 ALLOWED = re.compile(r"^(?:https://|ssh://|git@[A-Za-z0-9.-]+:|file://|/|[A-Za-z]:[\\/])")      # https, ssh, and a folder on this computer
 
 
@@ -44,7 +44,7 @@ def address_problem(address):
     if len(a) > 500 or any(c in a for c in "\n\r\t\x00") or a.startswith("-"):
         return "The shared library's address is not one this app can use."
     if WITH_LOGIN.match(a):
-        return "The shared library's address holds a password. Use the address without it; git uses your own login."
+        return "The shared library's address holds a password or a token. Use the address without it; git uses your own login."
     if not ALLOWED.match(a):
         return "The shared library's address must be an https or ssh address, or a folder on this computer."
     return ""

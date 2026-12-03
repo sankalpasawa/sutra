@@ -214,6 +214,9 @@ def program(desk, tmp_path, monkeypatch):
     monkeypatch.setattr(L, "run_artifacts", lambda d: [{"type": "made-up-kind", "listing": listing}] if os.path.abspath(d) == str(run) else [])
     from sutra_app.engine import views
     monkeypatch.setattr(views.j2_artifacts, "served", lambda d, name: os.path.join(d, name) if os.path.isfile(os.path.join(d, name)) else None)
+    forms = {"made-up-kind": "made-up-program-form", "made-up-page": "made-up-website-form"}      # the run's own forms (views.run_forms)
+    monkeypatch.setattr(views, "run_forms", lambda d: forms if os.path.abspath(d) == str(run) else {})
+    monkeypatch.setattr(views, "is_program_form", lambda form: form == "made-up-program-form")
     return desk, run, {"run": run.name, "type": "made-up-kind"}, {**kw, "runs_dir": str(runs)}
 
 
@@ -231,6 +234,19 @@ def test_a_program_shares_its_code_and_tests_only_and_lists_what_it_leaves_out(p
     assert check(kw, "program", ref)["already"] == 1
     (run / "made_up_digest" / "tool.py").write_text("print('changed')\n", encoding="utf-8")
     assert check(kw, "program", ref)["version"] == 2, "a change is a new version"
+
+
+def test_only_a_program_is_shared_as_a_program_never_a_website_or_notes_with_a_file_list(program, monkeypatch):
+    """D500's is_program: an artifact with a file list whose form makes no program (a website, a folder of notes) is refused, and nothing is sent."""
+    (L, shared, data, library, opened, _), run, ref, kw = program
+    listing = {"folder": "made_up_digest", "files": [{"path": "tool.py"}, {"path": "test_tool.py"}]}
+    monkeypatch.setattr(L, "run_artifacts", lambda d: [{"type": t, "listing": listing} for t in ("made-up-kind", "made-up-page", "made-up-unknown")])
+    for bad in ({**ref, "type": "made-up-page"}, {**ref, "type": "made-up-unknown"}):
+        seen = check(kw, "program", bad)
+        assert seen["refusal"] == shared_share.NOT_A_PROGRAM and not seen.get("files"), bad
+        assert shared_share.send("program", bad, seen.get("digest") or "x", **kw)["branch"] is None
+    assert branches(shared) == ["main"]
+    assert check(kw, "program", ref)["ok"] is True      # the program's own row is shared as before
 
 
 def test_a_program_with_a_secret_or_a_file_that_points_outside_the_run_is_not_shared(program, tmp_path):
