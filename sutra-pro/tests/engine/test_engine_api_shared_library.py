@@ -94,3 +94,52 @@ def test_the_app_pulls_once_at_start_in_the_background_only_when_a_shared_librar
     assert isinstance(worker, threading.Thread) and worker.daemon
     worker.join(timeout=60)
     assert shared_library.status(str(svc.data_dir))["last_ok"] is not None
+
+
+# ---- sharing -------------------------------------------------------------------------------------------------------------------
+@pytest.fixture
+def sharing(api, monkeypatch):
+    """The routes with a made-up login and a stand-in for the pull request: `gh` is never run."""
+    from sutra_app.engine import shared_share
+    svc, client, shared = api
+    shared.push()
+    connect(svc, shared)
+    opened = []
+    monkeypatch.setattr(shared_share, "login", lambda: "made-up-sharer")
+    monkeypatch.setattr(shared_share, "known_names", lambda: [])
+    monkeypatch.setattr(shared_share, "open_pr", lambda address, branch, title, body: opened.append(branch) or "https://github.com/made-up/library/pull/7")
+    monkeypatch.setenv("J2_LIBRARY_DIR", str(svc.data_dir / "library"))
+    from sutra_app.engine import j2_template_lib as L
+    return svc, client, shared, opened, L
+
+
+def test_share_check_shows_what_would_be_sent_and_share_opens_the_pull_request(sharing):
+    svc, client, shared, opened, L = sharing
+    t, _, _ = L.store(a_template(L))
+    ref = {"kind": "template", "artifact": "website", "section": "section", "slug": "made-up-cafe-menu", "version": 1}
+    head = {"X-Sutra-Token": svc.token}
+    for path in ("/api/shared-library/share/check", "/api/shared-library/share"):
+        assert client.post(path + "?dept=web", json=ref).status_code == 401, "both need the token"
+        assert client.post(path, json=ref, headers=head).status_code == 400 and client.post(path + "?dept=web", content=b"[1]", headers=head).status_code == 400
+    seen = client.post("/api/shared-library/share/check?dept=web", json={**ref, "path": "/etc/hosts", "folder": "/"}, headers=head).json()
+    assert seen["ok"] is True and seen["name"] == "Made-up cafe menu" and seen["version"] == 1 and [f["path"] for f in seen["files"]] == ["spec.json"]
+    assert opened == [] and "folder" not in seen and "path" not in seen
+    stale = client.post("/api/shared-library/share?dept=web", json={**ref, "digest": "0" * 64}, headers=head).json()
+    assert stale["ok"] is False and stale["branch"] is None and "changed since you looked" in stale["refusal"]
+    done = client.post("/api/shared-library/share?dept=web", json={**ref, "digest": seen["digest"]}, headers=head).json()
+    assert done["ok"] is True and done["branch"] == "share/template-made-up-cafe-menu-v1" and done["pr"] == "https://github.com/made-up/library/pull/7"
+    assert opened == ["share/template-made-up-cafe-menu-v1"]
+
+
+def test_a_share_the_cleaning_check_refuses_is_an_answer_with_findings_and_the_apps_own_secret_values_count(sharing):
+    svc, client, shared, opened, L = sharing
+    svc.secrets = ["made-up-app-value-9"]
+    L.store(a_template(L, fact="made-up-app-value-9 is the key"))
+    ref = {"kind": "template", "artifact": "website", "section": "section", "slug": "made-up-cafe-menu", "version": 1}
+    got = client.post("/api/shared-library/share/check?dept=web", json=ref, headers={"X-Sutra-Token": svc.token})
+    assert got.status_code == 200 and got.json()["ok"] is False and {f["rule"] for f in got.json()["findings"]} == {"secret"}
+    assert "made-up-app-value-9" not in got.text
+    sent = client.post("/api/shared-library/share?dept=web", json={**ref, "digest": got.json()["digest"]}, headers={"X-Sutra-Token": svc.token}).json()
+    assert sent["ok"] is False and sent["branch"] is None and opened == []
+    missing = client.post("/api/shared-library/share/check?dept=web", json={"kind": "run-template", "id": "no-such"}, headers={"X-Sutra-Token": svc.token}).json()
+    assert missing == {"ok": False, "refusal": "This item is not in this library.", "findings": []}
