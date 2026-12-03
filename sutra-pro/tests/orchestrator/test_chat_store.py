@@ -307,6 +307,27 @@ def test_set_provider_is_the_routers_hook_called_positionally_with_its_own_trans
     assert events.events == []
 
 
+def test_set_provider_records_claude_session_parity_only_for_a_claude_turn_with_a_folder(world, chats):
+    sid = world.session_of["web"]
+    folder = "/tmp/My Proj.v2"
+    chats.set_provider(sid, "claude", "sonnet", "11111111-2222-3333-4444-555555555555", work_folder=folder)
+    row = world.sql("SELECT claude_uuid, cwd_path, claude_project_slug FROM chat_sessions WHERE id = ?", sid).fetchone()
+    # claude_uuid is the --resume key; cwd_path is the cwd; the slug turns every non-alphanumeric char into '-' (Claude's own rule)
+    assert tuple(row) == ("11111111-2222-3333-4444-555555555555", folder, "-tmp-My-Proj-v2")
+
+
+def test_session_parity_is_a_no_op_without_a_folder_a_uuid_or_a_claude_turn(world, chats):
+    sid = world.session_of["web"]
+    def parity():
+        return tuple(world.sql("SELECT claude_uuid, cwd_path, claude_project_slug FROM chat_sessions WHERE id = ?", sid).fetchone())
+    chats.set_provider(sid, "claude", "sonnet", "the-uuid")                         # no work_folder (four-arg back-compat path)
+    assert parity() == (None, "", "")
+    chats.set_provider(sid, "claude", "sonnet", None, work_folder="/some/where")    # a claude turn but no uuid
+    assert parity() == (None, "", "")
+    chats.set_provider(sid, "codex", "gpt", "the-uuid", work_folder="/some/where")  # a folder + uuid but not claude
+    assert parity() == (None, "", "")
+
+
 def test_set_provider_ignores_a_session_it_does_not_know_and_refuses_a_bad_provider(world, chats):
     chats.set_provider("cs_000000000fff", "claude", "m", None)
     with pytest.raises(ValueError):
