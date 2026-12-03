@@ -86,7 +86,7 @@ _SHELF_VIEW = ({"shelf", "shelf.schema", "shelf.agent", "shelf.agent[].name", "s
                | {f"shelf.summary.{k}" for k in ("adapted_from", "artifact", "extends", "fields", "generic_key", "key", "kind", "made_by", "made_by.run", "made_by.workflow", "mock",
                                                 "name", "outputs", "section", "version")}
                | {f"shelf.summary.outputs[].{k}" for k in ("id", "label", "run", "section", "type", "workflow")})
-# D475, D483: the form of an artifact's type and whether it makes a program (views.artifact_extra); a program's recorded facts are their own request
+# D475, D500: the form of an artifact's type and whether it makes a program (views.artifact_extra); a program's recorded facts are their own request
 _ARTIFACT_EXTRA = {"artifacts[].form", "artifacts[].is_program"}
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT, "call": {"provider", "usd"},
             "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW}

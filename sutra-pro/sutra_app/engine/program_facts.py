@@ -18,7 +18,7 @@ worked; nothing is guessed from a file's name:
                                  "tests": [{"file", "pass", "time", "evidence"}], "test_runner": [...] | None}
                                 or None when the run folder cannot be read. Paths are relative to the program's folder.
 
-NAMES ONLY (D483). This is a view: the record on disk keeps what ran, and what is given out says no more than a person needs to read it.
+NAMES ONLY (D500). This is a view: the record on disk keeps what ran, and what is given out says no more than a person needs to read it.
     `given`     the names of the settings and secret files, never a value (D475).
     `command`   shown_command: an argument that is the value of a setting or the path of a secret file is `<ITS_NAME>`; any other
                 absolute or home path is the file's name alone; a path inside the folder it ran in is relative to it. `--flag=value` is

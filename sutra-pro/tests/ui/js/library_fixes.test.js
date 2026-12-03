@@ -96,7 +96,7 @@ test("every viewer has All files, the file's name and the Files tab's Download l
   assert.match(html, /^<div class="rvhead"><button type="button" class="rvback" data-shelfback="1">All files<\/button><b>main\.py<\/b>/);
   assert.ok(html.includes(`<a class="rvdl" href="/api/artifact?name=made-up-program%2Fmain.py&amp;run=${RUN}" download="main.py">Download</a>`));
 });
-test("every viewer has Open file and Show in folder, and shows what the server said when it would not open the file (D483)", () => {
+test("every viewer has Open file and Show in folder, and shows what the server said when it would not open the file (D500)", () => {
   for (const [file, over] of [["main.py", {text: "print(1)\n"}], ["notes.md", {kind: "frame"}], ["pack.zip", {kind: "download"}], ["big.txt", {loading: true}], ["gone.txt", {failed: true}]]) {
     const html = view(file, over);
     assert.ok(html.includes('<button type="button" class="rvback" data-shelfact="open">Open file</button><button type="button" class="rvback" data-shelfact="folder">Show in folder</button></div>'), file);
@@ -105,7 +105,7 @@ test("every viewer has Open file and Show in folder, and shows what the server s
   const said = view("main.py", {text: "print(1)\n", msg: 'This kind of file is <not> opened from here. Use "Show in folder".'});
   assert.ok(said.includes('</div><p class="rvnote" data-shelfmsg="1" role="status">This kind of file is &lt;not&gt; opened from here. Use &quot;Show in folder&quot;.</p>'));
 });
-test("the two buttons post the file's name and its run, never a path, to Sutra's own routes with the team (D483)", () => {
+test("the two buttons post the file's name and its run, never a path, to Sutra's own routes with the team (D500)", () => {
   const src = fs.readFileSync(path.join(ROOT, "static/js/library_ext.js"), "utf8");
   assert.ok(src.includes('url = action === "open" ? "/api/artifact/open" : "/api/artifact/folder";'));
   assert.ok(src.includes('root.fetch(url + "?x=1" + deptQ(), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: o.name, run: o.run})})'));
@@ -243,14 +243,14 @@ test("an empty Workflow outputs shelf says why nothing is shown; a search with n
   assert.ok(!PAGE.includes("Nothing yet. Each workflow output that passes its checks is kept here"));
 });
 
-test("the folder a program ran in is shown as the server gives it: relative to the project, and the project's own folder in words (D483)", () => {
+test("the folder a program ran in is shown as the server gives it: relative to the project, and the project's own folder in words (D500)", () => {
   const at = folder => LibraryExt.programHtml({form: "agent", listing: {files: FILES}, program: Object.assign({}, PROGRAM, {folder: folder, given: []})});
   assert.ok(at("work/out").includes('It ran in <span class="code">work/out</span>. To run it again'));
   assert.ok(at("~/made-up-demo/out").includes('<span class="code">~/made-up-demo/out</span>'));
   assert.ok(at(".").includes("It ran in the project\u2019s own folder. To run it again"));
 });
 
-// ---- a program's recorded facts are asked for when its detail opens, not carried by the list (D483) -----------------------
+// ---- a program's recorded facts are asked for when its detail opens, not carried by the list (D500) -----------------------
 test("until the recorded facts are here a program's files are grouped by their kind alone, and nothing is said about a real run", () => {
   const art = {is_program: true, listing: {files: FILES}};
   const html = LibraryExt.programHtml(art, {program: null, pending: true});

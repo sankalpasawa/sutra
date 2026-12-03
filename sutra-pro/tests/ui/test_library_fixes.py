@@ -598,7 +598,7 @@ def back(page: LibraryPage) -> None:
 
 @browser_only
 def test_open_file_and_show_in_folder_post_the_files_name_and_run_and_show_a_refusal(library):
-    """D483: the two buttons in the viewer's header. The server is the one that finds the file and decides; here its answers are made up in the page."""
+    """D500: the two buttons in the viewer's header. The server is the one that finds the file and decides; here its answers are made up in the page."""
     page = open_program(library)
     page.js("""(() => { const real = window.fetch; window.__acts = [];
         window.fetch = (url, init) => { const m = /^\\/api\\/artifact\\/(open|folder)\\?/.exec(String(url));
@@ -721,7 +721,7 @@ def test_a_file_the_server_does_not_serve_says_so_and_nothing_else_is_asked(libr
 @browser_only
 def test_a_programs_files_are_grouped_with_its_scripts_first(library):
     page = open_program(library)
-    page.b.wait_for("!!document.querySelector('#catbody [data-shelfrole=\"entry\"]')")          # the recorded facts came (their own request, D483)
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfrole=\"entry\"]')")          # the recorded facts came (their own request, D500)
     asked = page.js("window.__program")
     assert len(asked) == 1 and asked[0].startswith("/api/artifact/program?run=j2-") and "&type=" in asked[0] and "&dept=" in asked[0], "asked once, when the detail opened, for this team"
     groups = page.js("""Array.from(document.querySelectorAll('#catbody [data-shelfhuman="files"] [data-shelfgroup]'), g => [g.dataset.shelfgroup, g.querySelector('h5').textContent,
@@ -755,7 +755,7 @@ def test_a_programs_files_are_grouped_with_its_scripts_first(library):
 
 @browser_only
 def test_the_list_of_artifacts_asks_for_no_programs_facts(library):
-    """D483: the catalog list carries only `is_program`; nothing is asked for until a program's files are shown."""
+    """D500: the catalog list carries only `is_program`; nothing is asked for until a program's files are shown."""
     page = library.open("artifacts", 1280, 700)
     page.b.wait_for("window.LibraryExt !== undefined && LibraryExt.state().started === true && window.ResultView !== undefined && window.RunResult !== undefined")
     page.js(MADE_UP_FILES)
