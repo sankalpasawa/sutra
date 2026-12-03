@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P64" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P67" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -791,6 +791,9 @@ def saved_snapshot_dir(d, name, since=0):
         self.repeat_rejected = [x for x in now if x[2] in {k for *_, k in getattr(self, "last_rejected", None) or []}]
         self.last_rejected = now
         twice = self.__dict__.pop("gate_twice", [])      # P64 (D482): the judge's second identical rejection, in a row or not
+        twice = list({n: (n, r, k) for n, r, k in reversed(twice)}.values())[::-1]      # P64 amended (D483): one per workflow, the first said
+        self.repeat_apart = self.__dict__.pop("gate_apart", set())      # P64 amended (D483): not in a row, so not said so
+        self.register_no = getattr(self, "register_no", 0) + 1
         self.repeat_rejected = [x for x in self.repeat_rejected if x[0] not in {n for n, *_ in twice}] + twice
         return registered, refused, defaults
 
@@ -869,7 +872,8 @@ def saved_snapshot_dir(d, name, since=0):
         self.rejects_asked |= {k for *_, k in rep}
         said = "; ".join(f"{n} ({r})" for n, r, *_ in rep)
         self._event("validator", "repeat", said)
-        self._handoff("identity", kind="limit", repeat=True, reason=f"The same failure came back twice in a row: the validator rejected "
+        apart = any(x[2] in getattr(self, "repeat_apart", set()) for x in rep)      # P64 amended (D483): the judge's repeat may come back later
+        self._handoff("identity", kind="limit", repeat=True, reason=f"The same failure came back twice{'' if apart else ' in a row'}: the validator rejected "
                                                        f"{said} again, so another cycle would likely repeat it.",
                       **({"resume": resume} if resume else {}))
         return True
@@ -2320,7 +2324,7 @@ def stated_usd(text):
                     (("over_budget",), reason == f"it costs {c}, over the {remaining} left in the budget"),
                     (("underpriced",), RATES))
                 key = next((k for k, on in key_rules if on), ("unkeyed",))
-                if key[0] == "judge":      # P63 (D481), P64 (D482)
+                if key[0] in ("judge", "inputs_first"):      # P63 (D481), P64 (D482); P64 amended (D483): a resend with no new dependency counts too
                     self._gate_rejected(w, name, key)
                 refused.append(self._reject(name, reason, key))
                 self._refused_for(w, reason)
@@ -3162,7 +3166,7 @@ def _repo_root():
     out, cmd, folder, reads = [], rr.get("command"), rr.get("folder"), rr.get("reads") or []
 '''),
     Edit("P31", "j2.py", r'''        if not re.search(re.escape(squash(f).rstrip("/")) + r"/?(?=$|[\s,;:)'\"]|\.(?:\s|$))", source):
-''', r'''        if not any(named_whole(g, source) for g in {f, home_tilde(f)}):      # P31 (D434, beta fix; D448: named whole): ~/x too
+''', r'''        if not real_run_named(f, source):      # P31 (D434, beta fix; D448: named whole): ~/x too; P65 (D484): or the folder holding a named path
 '''),
     Edit("P31", "j2.py", r'''            if w.get("real_run") is not None:      # step 7: checked here, asked for when the deliverable is workable
 ''', r'''            if w.get("real_run") is not None:      # step 7: checked here, asked for when the deliverable is workable
@@ -4429,7 +4433,7 @@ def granted_total(wfs):
         roots.append(p)
 ''', r'''            out.append(f"real_run {what} {f} may not be /, the home folder, the repo, the run folder or a folder holding one")
         if len(out) > n0:      # the last part: the only thing wrong is that nobody named it (the Requester's call)
-            at_fields.append((what, f, len(out) == n0 + 1 and os.path.isdir(p) and not any(named_whole(g, source) for g in {f, home_tilde(f)})))
+            at_fields.append((what, f, len(out) == n0 + 1 and os.path.isdir(p) and not real_run_named(f, source)))      # P65 (D484)
         roots.append(p)
 '''),
     Edit("P52", "j2.py", r'''        self.last_limit = None       # the last limit question: state then and the Requester's decision
@@ -5881,17 +5885,113 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
         is kept with the dependencies it had, so it comes back only with a new one (_inputs_first). P64 (D482): the second with
         the same key, in a row or not, is the same failure twice: no third proposal, the Requester is asked through Identity
         with the judge's own words (gate_twice, added to repeat_rejected by _register)."""
-        j = w.get("judge") or {}
+        if key[0] == "inputs_first":      # P64 amended (D483): sent back with no new dependency, it is the judge's inputs rejection again
+            j, key = {"weakest": "inputs", "missing": [self._inputs_first(w)]}, ("judge", "inputs", self._plan_name(name))
+        else:
+            j = w.get("judge") or {}
         said = str((j.get("missing") or [f"its {j.get('weakest')} check falls short"])[0])
-        if j.get("weakest") == "inputs":
+        if j.get("weakest") == "inputs" and w.get("judge"):
             self.__dict__.setdefault("lacks_inputs", {})[key[2]] = {"deps": [str(d) for d in w.get("dependencies") or []], "missing": said}
         counts, sig = self.__dict__.setdefault("gate_count", {}), json.dumps([list(key), "gate"])
         counts[sig] = counts.get(sig, 0) + 1
+        now, last = getattr(self, "register_no", 0), self.__dict__.setdefault("gate_last", {})      # P64 amended (D483): the validator call
         if counts[sig] >= 2:
             self.__dict__.setdefault("gate_twice", []).append(
                 (name, f"the judge held it back twice for the same reason, its {j.get('weakest')}: {said}", sig))
+            if last.get(sig) != now - 1:
+                self.__dict__.setdefault("gate_apart", set()).add(sig)
+        last[sig] = now
+        # P64 amended (D483): a backstop for renames: the third rejection in the stage with the same weakest check, whatever the names
+        any_sig = json.dumps([["judge", j.get("weakest")], "gate_any"])
+        counts[any_sig] = counts.get(any_sig, 0) + 1
+        if counts[any_sig] >= 3:
+            self.__dict__.setdefault("gate_twice", []).append(
+                (name, f"the judge held back {counts[any_sig]} proposals of this stage for the same reason, their "
+                       f"{j.get('weakest')}; the latest: {said}", any_sig))
+            self.__dict__.setdefault("gate_apart", set()).add(any_sig)      # three of them: never all in a row
 
     def _late_context(self, w):
+'''),
+    # ---- P65 (D484): a real run's folder may be the folder that directly holds a path the brief or the charter names
+    Edit("P65", "j2.py", r'''
+def strings(x):
+''', r'''
+PATH_IN_TEXT = re.compile(r"(?<![\w.~/\\:-])~?/[^\s,;:)'\"`<>]+")      # P65 (D484): an absolute or ~ path, as a text writes it
+
+
+def named_paths(text):
+    """P65 (D484): every absolute or ~ path text names whole (named_whole), word for word, in order, once each. A path with a
+    space in it is not found (its first part is not named whole). Syntax only: no word is read."""
+    found, flat = [m.group(0).rstrip(".!?") for m in PATH_IN_TEXT.finditer(str(text or ""))], squash(text or "")
+    return list(dict.fromkeys(p for p in found if p not in ("/", "~") and named_whole(p, flat)))
+
+
+def real_run_named(f, source):
+    """P65 (D484): a real run's folder (or a folder it reads) is named when source names it whole (D448), or names a path whose
+    folder it is: the folder directly holding it, never one further up (run j2-20261202-155710-7341: /Users/disha/pulse-inputs
+    was refused, though the brief named /Users/disha/pulse-inputs/all_departments_members.csv). The home folder, / and the
+    rest stay refused by real_run_problems' next rule."""
+    if any(named_whole(g, source) for g in {f, home_tilde(f)}):
+        return True
+    me = squash(os.path.expanduser(f).rstrip("/") or "/")
+    return any(squash(os.path.dirname(os.path.expanduser(p).rstrip("/"))) == me
+               for s in ([source] if isinstance(source, str) else source) for p in named_paths(s))
+
+
+def strings(x):
+'''),
+    # ---- P66 (D485): every absolute or ~ path of the brief is a charter fact, word for word
+    Edit("P66", "j2.py", r'''        goal.pop("open_inputs", None)
+''', r'''        self._path_facts(goal)      # P66 (D485)
+        goal.pop("open_inputs", None)
+'''),
+    Edit("P66", "j2.py", r'''    def _item_rules(self, w):
+''', r'''    def _path_facts(self, goal):
+        """P66 (D485): every absolute or ~ path the brief names (named_paths), copied word for word into the charter's facts as
+        {"fact": path, "kind": "path"}, once each, after Identity's own facts. Run j2-20261202-155710-7341: goal.json's facts
+        held only the six email addresses, so the planner put the keys in credentials/ and .env."""
+        have = {squash(f.get("fact") if isinstance(f, dict) else f) for f in goal.get("facts") or []}
+        goal["facts"] = list(goal.get("facts") or []) + [{"fact": p, "kind": "path"} for p in named_paths(self.request)
+                                                          if squash(p) not in have]
+
+    def _item_rules(self, w):
+'''),
+    Edit("P66", "j2.py", r'''        return [f for f in goal.get("facts") or [] if not str(f or "").strip() or squash(f) not in src]
+''', r'''        return [f for f in goal.get("facts") or [] if not str((f.get("fact") if isinstance(f, dict) else f) or "").strip()
+                or squash(f.get("fact") if isinstance(f, dict) else f) not in src]      # P66 (D485): a path fact is {"fact", "kind"}
+'''),
+    Edit("P66", "j2.py", r'''        charter = [str(f) for f in g.get("facts") or [] if str(f or "").strip()]
+''', r'''        charter = [str(f.get("fact") if isinstance(f, dict) else f) for f in g.get("facts") or []
+                   if str((f.get("fact") if isinstance(f, dict) else f) or "").strip()]      # P66 (D485)
+'''),
+    # ---- P67 (D486): a facts-present name the build itself has (a test, a file) is no invented fact
+    Edit("P67", "j2.py", r'''                "date": bool(mine & set(g.get("date_rules") or []))}
+''', r'''                "date": bool(mine & set(g.get("date_rules") or [])), "built": self._built_names()}      # P67 (D486)
+
+    def _built_names(self):
+        """P67 (D486): what is built, squashed: every file under the output folder by its path and its text (a test's name is
+        in its file), and every done workflow's outputs. Run j2-20261202-155710-7341: W-20's corrected check named three tests
+        of the build and was refused as "not found in the charter". Hidden folders, __pycache__ and node_modules are skipped."""
+        root, out = self._out_dir(), []
+        for d, dirs, fs in os.walk(root):
+            dirs[:] = [x for x in dirs if not x.startswith(".") and x not in ("__pycache__", "node_modules")]
+            for f in fs:
+                p = os.path.join(d, f)
+                out.append(os.path.relpath(p, root))
+                try:
+                    if os.path.getsize(p) <= 262144:      # ponytail: one read per check; cache by mtime if a big folder makes it slow
+                        with open(p, encoding="utf-8", errors="ignore") as fh:
+                            out.append(fh.read())
+                except OSError:
+                    pass
+        out += [str(o) for x in self.workflows if x["status"] == "done" for o in x.get("outputs") or []]
+        return squash(" ".join(out))
+'''),
+    Edit("P67", "j2.py", r'''            bad = [f for f in facts if not str(f or "").strip() or (squash(f) not in source and not own(f))]
+''', r'''            # P67 (D486): a test or file name the build has (rules["built"], _built_names) is the build's, not a fact
+            made = lambda f: bool(CODE_NAME.fullmatch(str(f).strip()) or re.fullmatch(r"[\w.-]+(?:/[\w.-]+)+", str(f).strip())) \
+                and bool(re.search(r"(?<![\w.])" + re.escape(squash(f)) + r"(?!\w)", (rules or {}).get("built") or ""))
+            bad = [f for f in facts if not str(f or "").strip() or (squash(f) not in source and not own(f) and not made(f))]
 '''),
 )
 
@@ -5949,7 +6049,10 @@ PATCH_NOTES = {
     "P61": "(D479, prompt-changing per D249 only when the plan holds an open fact with a handling, which no golden scenario's plan does) the plan's assumptions reach Audit. `_plan_assumptions` gives the `open_facts` of the plan in realization.json that have a handling; `_audit_doc` lists them word for word under PLAN ASSUMPTIONS and its reply format gains `assumption_differences` ([{fact, built}]). `_assumption_differences` keeps a row only for a fact the plan listed and with `built` said, takes `assumed` from the plan, saves the list in the audit (`assumption_differences`) and says each one in the chat as a warning. A difference alone fails no item. A run with no such open fact has the same prompt, format and audit as before",
     "P62": "(D480, prompt-changing per D249 only when the plan's judge passed a workflow with a gap named, or a proposal judged late has a done workflow in its stage) a gap the judge named in a passed workflow is said, and a late proposal reads its stage's done work (bugs B6 and B7). `_known_gaps` gives every workflow of realization.json's scores at or above the gate with `missing` rows, in the judge's words; `_realization_plan` says each one in the chat as a warning, `_place_wf` keeps them on the workflow (`known_gaps`) and `_audit_doc` lists them under KNOWN GAPS. `_late_judge` sets the spec's `inputs_from` by `_stage_inputs`: what the proposal lists plus every done workflow of its stage (by the plan's name), but for one that reads it in the plan. Nothing is guessed from a test file's imports",
     "P63": "(D481, prompt-changing per D249 only after the judge holds a proposal back on inputs, which no golden scenario reaches) producing workflows first. The judge's rejection on inputs adds `INPUTS_FIRST` to the validator's reason (propose a workflow that makes each missing input, then this one again with dependencies naming them); `_late_judge` does not improve such a proposal in place; `_gate_rejected` keeps its dependencies in `lacks_inputs`, and until it registers, the same line of work sent back with no new dependency is refused unjudged (`_inputs_first`, key `inputs_first`). `_made_rows` gives the judge a row for each workflow the proposal depends on that the plan never had (in the batch or registered), and adds it to the spec's `inputs_from`: before it the judge saw only the plan's names, so a producing workflow could never count. A new stage starts with none",
-    "P64": "(D482; amends D431 and D468 for the judge's rejection only) the judge's rejections count toward the same failure twice. The key of a judge rejection is (`judge`, the weakest check, the plan's name of the workflow); `_gate_rejected` counts each key over the stage, in a row or not, and the second puts the rejection in `repeat_rejected` with the judge's own words, so `_repeat_stop` hands it to Identity as a limit and no third proposal is made; `_fix_rejected` never edits a judge rejection in place. Asked once, the same rejection again is left unbuilt (D468). A new stage starts with no count",
+    "P64": "(D482; amends D431 and D468 for the judge's rejection only) the judge's rejections count toward the same failure twice. The key of a judge rejection is (`judge`, the weakest check, the plan's name of the workflow); `_gate_rejected` counts each key over the stage, in a row or not, and the second puts the rejection in `repeat_rejected` with the judge's own words, so `_repeat_stop` hands it to Identity as a limit and no third proposal is made; `_fix_rejected` never edits a judge rejection in place. Asked once, the same rejection again is left unbuilt (D468). A new stage starts with no count. Amended by D483: a resend refused as `inputs_first` counts toward the same key; a backstop for renames: the third judge rejection of the stage with the same weakest check, whatever the names (key `judge`, weakest, `gate_any`), is asked too; one question per workflow; Identity's reason drops \"in a row\" when the rejections were not consecutive (`repeat_apart`)",
+    "P65": "(D484; no model prompt changes) a real run's folder (or a folder it reads) is named when the brief, the charter or the Requester's answers name it whole, or name a path whose folder it directly is (`real_run_named`, from `named_paths`: the absolute or ~ paths a text names whole). Never a folder further up; /, the home folder, the repo and the run folder stay refused by the next rule",
+    "P66": "(D485, prompt-changing per D249 only for a brief that names an absolute or ~ path, which no golden scenario's brief does) every absolute or ~ path of the brief becomes a charter fact word for word, `{\"fact\": path, \"kind\": \"path\"}`, after Identity's own (`_path_facts`, at intake); `_fact_problems` and the doc builder's charter facts read a fact object by its `fact`",
+    "P67": "(D486; no model prompt changes) a facts-present name the build has is no invented fact: `_item_rules` carries `built` (`_built_names`: every file under the output folder by its path and its text, and every done workflow's outputs, squashed), and `check_problems` accepts a code name or a relative path found there as a whole word",
 }
 
 
