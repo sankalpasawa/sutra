@@ -153,6 +153,15 @@ Gate: `hooks/writing-style-gate.sh` (Stop, HARD after `/core:start`; ledger `.en
 
 ---
 
+## Truthfulness & input-verification invariants
+
+Machine-readable invariants are top-level keys in `sutra-defaults.json`; the dispatch and per-turn hooks surface them and the `core:sutra-capability` digest lists them, so every derived / dispatched agent inherits them. The family:
+
+- **cap-112** customer_focus_first · **cap-114** no_fabrication · **cap-116** process_discipline_proto006 · **cap-118** no_invented_human_ops_mechanisms.
+- **cap-119 input_file_verification** (2026-12-03): when told to use an input file referenced by path, verify it on disk at run time (exists + non-empty) before using or reporting it. Never reuse a prior "missing" / "not there yet" verdict — re-check the exact path after anyone says they added it. Report an input missing only after checking its exact path in that same step; for a credential, check size > 0 and never read or echo its contents. Enforced by a soft Stop lint (`hooks/input-file-verification-lint.sh`, ledger `.enforcement/cap119-lint.jsonl`). Kill: `CAP119_LINT_DISABLED=1`, `~/.input-file-verification-lint-disabled`.
+
+---
+
 ## Override Path
 
 **Per-installation override**: edit `~/.sutra/overrides.json` (created on first override) to disable specific defaults.
