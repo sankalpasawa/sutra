@@ -19,11 +19,12 @@ export function ProjectScreen(): ReactElement {
   const detail = projectDetail(id)
   const tabs: Tab[] = detail.type === 'website' ? ['Website', 'Agent'] : ['General', 'Agent']
   const [tab, setTab] = useState<Tab>(tabs[0])
+  const [chatOpen, setChatOpen] = useState(true)
   const thread = tab === 'General' ? detail.chat : detail.asha ?? detail.chat
 
   return (
     <div className="proj">
-      <ProjectHeader detail={detail} />
+      <ProjectHeader detail={detail} onToggleChat={() => setChatOpen((o) => !o)} chatOpen={chatOpen} />
 
       <div className="tabs" role="tablist" aria-label="Project views">
         {tabs.map((t) => (
@@ -41,7 +42,7 @@ export function ProjectScreen(): ReactElement {
         ))}
       </div>
 
-      <div className="proj-body">
+      <div className={`proj-body${chatOpen ? '' : ' chat-closed'}`}>
         <motion.div
           key={tab}
           className="proj-main"
@@ -54,7 +55,7 @@ export function ProjectScreen(): ReactElement {
           {tab === 'Website' && <WebsiteView detail={detail} />}
         </motion.div>
 
-        <ChatPanel thread={thread} />
+        {chatOpen && <ChatPanel key={tab} thread={thread} onClose={() => setChatOpen(false)} />}
       </div>
     </div>
   )

@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { ProjectDetail } from '../../api/types'
 import { Icon } from '../../components/ui/Icon'
 import { Pill } from '../../components/ui/Pill'
@@ -6,8 +7,17 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
 import { mockAttention } from '../../data/mock'
 
-export function ProjectHeader({ detail }: { detail: ProjectDetail }): ReactElement {
+export function ProjectHeader({
+  detail,
+  onToggleChat,
+  chatOpen,
+}: {
+  detail: ProjectDetail
+  onToggleChat?: () => void
+  chatOpen?: boolean
+}): ReactElement {
   const lead = detail.type === 'website' ? 'Asha' : 'Identity'
+  const navigate = useNavigate()
   return (
     <header className="proj-head">
       <div className="ph-left">
@@ -33,11 +43,21 @@ export function ProjectHeader({ detail }: { detail: ProjectDetail }): ReactEleme
         <button type="button" className="iconbtn" aria-label="More">
           <Icon name="more" />
         </button>
-        <button type="button" className="iconbtn ph-bell" aria-label={`Attention, ${mockAttention} waiting`}>
+        <button
+          type="button"
+          className="iconbtn ph-bell"
+          aria-label={`Attention, ${mockAttention} waiting`}
+          onClick={() => navigate('/attention')}
+        >
           <Icon name="bell" />
           <span className="ph-badge">{mockAttention}</span>
         </button>
-        <button type="button" className="btn ghost ph-chat">
+        <button
+          type="button"
+          className={`btn ghost ph-chat${chatOpen ? ' active' : ''}`}
+          aria-pressed={chatOpen}
+          onClick={onToggleChat}
+        >
           <Avatar
             initials={lead === 'Asha' ? 'A' : 'I'}
             color={lead === 'Asha' ? 'var(--accent)' : AGENT_COLOR.identity}
