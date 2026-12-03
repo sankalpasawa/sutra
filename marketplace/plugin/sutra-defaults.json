@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sutra-os.dev/schemas/sutra-defaults.json",
   "$comment": "Canonical machine-readable policy surface. See SUTRA-DEFAULTS.md for human-readable equivalent. Per founder direction D40. v1.0.1: codex CHANGES-REQUIRED fold — kill_switches comprehensive, hooks now consume this file at runtime via jq, harness rewired.",
-  "version": "2.32.0",
+  "version": "2.33.0",
   "issued": "2026-05-04",
   "source_direction": "D40",
   "feature_flags": {
@@ -752,5 +752,38 @@
     "enforcement": "convention_only",
     "enforcement_planned": "soft post-response lint (Stop event hook) — DEFERRED to follow-up commit",
     "cap_id": "cap-118"
+  },
+  "input_file_verification": {
+    "$comment": "cap-119. Added 2026-12-03 (founder direction: an agent inside Sutra must auto-verify path-referenced inputs from the filesystem and never anchor on a stale 'missing' verdict). Refines cap-114's factual grounding to the re-verification / anti-stale case cap-114 does not state. Ships schema + soft Stop lint, mirroring how cap-118 landed.",
+    "rule": "When told to use an input file referenced by path, verify it on the filesystem at run time (exists and non-empty) before using it or reporting it. Never reuse a prior 'missing/absent' result, or a brief's 'not there yet' wording, as a conclusion; re-check the exact path after anyone says they added it. Report an input missing only after checking its exact path in that same step. For a credential, check size > 0 and never read or echo its contents.",
+    "applies_to": "agent_use_of_path_referenced_input_files",
+    "not_applies_to": "an_input_confirmed_absent_by_a_fresh_check_in_the_same_turn (reporting that is correct, not a violation)",
+    "examples_good": [
+      "the brief said the token was not in the folder yet — re-checking the exact path now: present and non-empty, using it",
+      "user says 'I added it' → re-running test -s on the exact path before replying, not reusing the earlier 'missing' result",
+      "the key is absent right now (checked this turn); naming the exact path and asking for it"
+    ],
+    "examples_bad": [
+      "still missing (repeated from an earlier turn without re-checking the path on disk)",
+      "the brief says 'not in the folder yet', so the file is missing",
+      "reporting an input absent without stat-ing its exact path in the same step"
+    ],
+    "lint_patterns_to_flag": [
+      "not in the folder yet",
+      "not there yet",
+      "still missing",
+      "has not been added yet",
+      "file is still not"
+    ],
+    "lint_allowlist_contexts": [
+      "a fresh filesystem check in the same turn (test -s, stat, ls, re-check, 'checked the path', 'on disk', 'present and non-empty', 'exists at')",
+      "quoting the founder or a brief verbatim",
+      "describing a past bug or existing reality, not concluding the current state"
+    ],
+    "evidence_for_full_shipping": "100-turn audit + soft Stop-lint pass with low false-positive rate (<5%), same bar as cap-118.",
+    "coverage_note": "policy-visible + soft-lint behavior-verified (full shipping unblocks after a clean 100-turn audit)",
+    "enforcement": "convention_only",
+    "enforcement_active": "soft Stop-event lint — hooks/input-file-verification-lint.sh (shipped 2026-12-03)",
+    "cap_id": "cap-119"
   }
 }

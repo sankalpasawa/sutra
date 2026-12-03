@@ -2,6 +2,1531 @@
 
 **status**: active · **updated**: 2026-09-28
 
+## 2.308.0 (2026-12-03)
+
+- Released from v2.307.1-desktop..HEAD: 1519 commit(s). Each line below is a commit subject from that range, quoted, not a summary of the code.
+  - feat(defaults): cap-119 input_file_verification — agents re-check path-referenced inputs, never anchor on a stale "missing"
+  - D500: library follow-ups: lean catalog, names only, not_continuable, Open file and Show in folder (#251)
+  - D487-D489 (P68-P70): paths with spaces and the working folder; a real run that sends runs dry and asks first; a project step's dollars are checked before every call (#253)
+  - D483-D486 (P64 amended, P65-P67): judge repeats count resends and renames; a real run may use a named file's folder; the brief's paths are charter facts; built names pass facts-present (#252)
+  - D480-D482 (P62-P64): the judge's known gaps are said and reach Audit; a late proposal reads its stage's done work; producing workflows come first after an inputs rejection; the judge's rejections count toward the same failure twice (#250)
+  - D479 (P61): the plan's assumptions reach Audit; what is built differently is kept in the audit and said in the chat (#249)
+  - The prd golden scenario gets a budget of 200: an eleven-section PRD costs 148 (D457); prompts_prd.json re-recorded (#248)
+  - D478 (P60): the charter's facts reach the planner and the judge word for word; a fact to be confirmed is named as not confirmed
+  - Goldens stale since D457 are re-recorded: prompts_design_docs.json and run_events.jsonl; prompts_prd.json is left red
+  - B10: an app that sends when it runs gets no send warning (test only); B9 closed by D470 (#246)
+  - D477 (P59): a check that did not run is not a failed build; its cause decides who hears of it (#245)
+  - D476 (P58): Audit is told what it did not receive; a cut of its input is never silent (#244)
+  - renumber D474 -> D475
+  - Library (D474): a program is told from its form's own data, not from a form's name
+  - D474: the decision also records the file viewer, a program's scripts and the Workflow outputs shelf (E42)
+  - Library (D474): an empty Workflow outputs shelf says why nothing is shown
+  - Library (D474): a program artifact shows its scripts first, grouped by what the run recorded
+  - Library bug 15, E42 (D474): a file of an artifact opens in the detail pane, shown by its kind
+  - D474 (P57): a requirements.txt that names no package gets no environment and no install (#242)
+  - Library bug 17 (D474): the Start button of the library's box is the page's own button
+  - D474: the library page works at any window size, says how a run ended, and "Start from this" continues a finished run
+  - Library bug 5 (D474): the library page's tabs answer the arrow keys and name their panels
+  - Library bug 13 (D474): the catalog shows a run's library folder only when it is this app's own
+  - Library bug 12 (D474): a table header in the library's detail pane is never cut inside a word
+  - Library bug 10, E41 (D474): the library page no longer asks for a run's timing
+  - Library bug 6, E40 (D474): an empty Artifacts shelf says why and what to do next
+  - Library bug 4, E39 (D474): the Use buttons are disabled, with a plain reason, while run templates are off
+  - Library bug 3 (D474): the left rail fits a short window
+  - Library bug 17, E38 (D474): "Start from this" continues a finished run with the owner's words
+  - Library bug 16, E37 (D474): an artifact's badge says how its run ended, not "live" for everything
+  - Library bug 7 (D474): a template opens for a team that has a run
+  - Library bug 14 (D474): an artifact's list of 27 files scrolls to its last file
+  - Library bugs 1 and 2 (D474): the list and the detail of all three shelves scroll inside the pane; Tab no longer scrolls the tabs and the search away
+  - E36 (D474): the workflow-outputs shelf is recorded as port edits, so a fresh port gives the committed page again
+  - D473: tests choose project work explicitly; the named-document key has one owner
+  - D473: no rule reads the brief before the planner; the project word picker is removed
+  - D472 (P56): vendoring record follows the review fixes
+  - D472 review fixes: no unfixable website fault, page-run documents, paths inside the run, one artifact per run
+  - D472 (P56): vendoring record, re-recorded goldens and the decision
+  - D472: a new run's named documents show in the Documents tab, each with its .docx
+  - D472: the library page lists every team's workflow outputs (a third shelf)
+  - D472: artifact_store keeps every passed workflow output in the shared library
+  - P56 (D472): every passed workflow output is an artifact of the run, with its workflow, stage and zone
+  - P56 (D472): a send reads the newest named document
+  - P56 (D472): named documents are planned, proposed and written in the product (offline mocks too)
+  - P56 (D472): the charter plan must write every named document once; Identity records an item for each
+  - fix(needs-you): a question of a project the owner deleted is not Needs you (D426)
+  - P56 (D472): the plan's product is the run output; documents are its files, never stages
+  - P56 (D472): the planner names documents as files; no prompt steers to PRD, HLD or LLD
+  - P56 (D472): a notes folder form for briefs that ask only for writing
+  - P56 (D472): a document form is not offered to the planner, the start page or a new type
+  - docs: design, plan and baseline for plan-runs-documents (D472)
+  - Run blockers: check targets, removed stages, planner sends, the real run's receipt decides (D470, D471) (#241)
+  - D468: a repeated hold or rejection changes something instead of looping (P52, SUT-21) (#239)
+  - D467: a run's dollar budget is a hard limit, checked by code before every process (P51, E35, SUT-20)
+  - D469: the install step starts pip in the environment's own folder
+  - D466: real runs make every built-file argument absolute, except the run's expected outputs (fixes python3 -B agent.py; amends D463)
+  - P50 (D465): the builder is told a script reaches the internet through its environment's proxy settings
+  - P49 (D464): the room for an open teammate panel is the pane's alone, not the frame's too
+  - P49 (D464): the Result tab wraps beside an open teammate panel; the summary shows the home folder as ~
+  - P49 (D464): the time-limit test names its capture argument
+  - P49 (D464): the route-table contract counts the five real-run result routes as Sutra's own; the page names the two POST paths in full
+  - P49 (D464): three fixes to the Result tab and the summary
+  - P49 (D464): the Result tab shows what a real run left: Your result, the summary, the file by its own kind, the folds
+  - P49 (D464): the copied result as a page for a frame; the record says the folder with ~ and counts a text result's lines
+  - P49 (D464): Audit is shown the real run's result file in the call it already makes, and writes the summary
+  - P49 (D464): Open file no longer takes HTML or SVG; D464 says so, and its known limits name the secrets a script fetches at run time
+  - P49 (D464): a file expect.created names that was already there and is written again is the result, and expect is satisfied
+  - D464 recorded: every real run that started leaves a record and a whole copy of its main result (P49)
+  - P49 (D464): routes for what a real run left: its record, its copied result in parts, Open file and Show in folder
+  - P49 (D464): every real run that started leaves its record, and its receipt row says where
+  - P49 (D464): runout.py, the record code keeps of a real run: files it created, changed and deleted, the tails, the main result from expect.created and its whole copy up to 5 MB
+  - E34: an email address keeps its domain in the question cards and on the Map
+  - D463: known limits name a {target} that is a folder or zip; a folder the run cannot start in is not run (review R1-1, R1-3)
+  - D463: a real run under the real bundled srt writes ./out.txt into the plan folder, not the build folder (P48, review R1-2)
+  - D463: the two P48 tests that unpack a folder they do not use name it _real (ruff RUF059)
+  - D463: a real run whose plan folder it cannot enter is not run, never a crash (P48, review R1-1)
+  - D463: real_run.md tells the planner the command runs with "folder" as its working directory; P48's row in VENDORED.md (P48, T3)
+  - D463: a real run starts in its plan's folder; only the argument at the runner's {target} is made absolute, and a missing folder is not run (P48, T2)
+  - D463: record the decision: a real run runs in its plan's folder; only the runner's {target} argument is made absolute (P48) (T1)
+  - D462: the j2.py row of engine/VENDORED.md carries the hash vendor_j2.py writes, so vendor_j2 --check is back to main's 25 problems (review R1-2)
+  - D462: on Windows the bundled srt is refused with a clear message, never the app run as node; a failed node probe is tried again (review R1-1, R1-4)
+  - D462: prove S1 and S2 by upstream PR #377's method: a slow Unix-socket reader of a 1 MiB close-after-write stream through the bundled CONNECT proxy and SOCKS5 relay
+  - D462: the sutra-pro-ci test job sets up Node 22, which the bundled srt needs (T8)
+  - D462: record the decision: Sutra ships its own srt 0.0.83 with S1, S2, launched through llm.sandbox_cmd (P47) (T7)
+  - D462: regression tests through the real bundled srt (CONNECT 9 cases, SOCKS 500 KB), fail-closed and override tests; real-srt tests run the bundle (T6)
+  - D462: the desktop app hands its own executable to the server as SUTRA_ELECTRON_NODE, so srt runs on Electron's node (T5)
+  - D462: P47, J2's real run, test rerun and install step (P42 amended) launch llm.sandbox_cmd() (T4)
+  - D462: llm.sandbox_cmd() runs the bundled srt and fails closed when it can't start; J2_SANDBOX_CMD overrides with a warning (T3)
+  - D462: vendor srt 0.0.83 and its four dependencies with S1, S2 under sutra_app/vendor/srt, shipped as package data (T2)
+  - D462: scripts/vendor_srt.py vendors srt 0.0.83 with patches S1, S2 and checks the tree offline (T1)
+  - D461: a resumed run's Files list adds the deliverables built after artifacts.json
+  - D460: the reader shows a list as the table, flow or coverage matrix it already is
+  - D459: the architecture is drawn from a data flow written as steps too; an outside source sits next to what it feeds
+  - D457: an offline PRD run writes all eleven sections; the views tests fund an eleven-section PRD
+  - D459: the reader draws Key flows, the context and a design's architecture from the document's own words
+  - D457, D458: the PRD template and the agent document types recorded, with their diagram labels
+  - D456: a teammate's line in Your team is their own; the step shows only on the person whose step it is
+  - D458: agent PRD, agent HLD and agent LLD document types; the website documents are named as such
+  - D457: the PRD template is for any product, with eleven sections: Problem to Out of scope
+  - Engine fixes from the Pulse run audit: summaries keep what was not done, the report says who raised the budget, charter folders count
+  - D455: Files shows a Markdown file in a document reader
+  - SUT-26: D454 review.md round 2: approved, no new findings
+  - SUT-26: D454 implementation.md and review.md: fix-up round 1 (R1-1, R1-3 fixed; R1-2 checked in the beta; gate)
+  - SUT-26: D454 a deleted project or inactive team is refused before the follows call, so no model call is spent (review R1-3)
+  - SUT-26: D454 the unused TaskStore.latest_in is gone and the follow-up code is shorter: briefer docstrings, inline status list and brief text, run_lines ends with or (none) (review R1-1)
+  - SUT-26: D454 implementation.md: rebased onto origin/main b5a9bdf9 (D453 and D454 kept), gate after the rebase
+  - SUT-26: D454 implementation.md: gate, line count, beta 3a3ed22 and the live test (T8)
+  - SUT-26: D454 the live smoke's dry run starts its follow-up with an explicit follows, since a fake model cannot judge a team-chat line (T6)
+  - SUT-26: D454 recorded (amends D21); the orchestrator design, spec and plan follow it and the owner's rulings (T7)
+  - SUT-26: D454 the app asks the chat agent for team-chat follow-ups; end to end, a stopped or closed run's brief reaches the new run and its folder is untouched (T5)
+  - SUT-26: D454 tests: an unrelated brief, a failed or foreign pick, the picked run's own question, the newest five runs, a chain of stopped runs, no call without a run, Busy during the call (T4)
+  - SUT-26: D454 a team-chat line continues an earlier run only when the chat agent picked it; framing is that run's own question and a stopped run's brief comes along; '+ New run' still closes the question it left open (T3)
+  - SUT-26: D454 the chat agent answers in one call whether a team-chat line continues one of the team's earlier runs (T2)
+  - SUT-26: D454 the chat agent's prompts say to set follows only for a real continuation, and a new follows prompt lists a team's earlier runs (T1)
+  - docs(live-view): implementation.md records the rebase onto ef69d36b, its conflicts and the gate (D453)
+  - fix(live-view): a live tool line is an action and a file only: Reading/Writing/Editing a relative path, Running a program, Using a tool (D453)
+  - fix(live-view): sCrew reads the live rows first, so a new run's crew shows nothing of the last run (D453 R2-1)
+  - docs(live-view): implementation.md records review round 1, the gate rerun and the size (D453)
+  - refactor(live-view): mapLive returns a copy, the crew shows tool lines as they are, LIVE.p goes, and the review's comment and line cuts (D453 R1-5, R1-6, R1-7)
+  - fix(live-view): the page loads raw_chat.js before its script, so the names are right on the first poll (E32f; D453 R1-4)
+  - fix(live-view): the state's live key leaves out the agents' text (D453 R1-3)
+  - docs(live-view): the host's Redactor knows .env values only; a split environment secret is a known limit (D453 R1-2)
+  - fix(live-view): the crew's live memory is for the running run only, and a new run clears it (D453 R1-1)
+  - docs(live-view): implementation.md follows the fix-ups: names, chip chain, gate rerun, size (D453)
+  - docs(live-view): spec, architecture, plan and impact (D453)
+  - fix(live-view): live names come from raw_chat.js PEOPLE and the Your team names, so Asha and Nora show busy; the Map chip falls back through the crew's chain (D453 E32)
+  - docs(live-view): implementation.md with commits, deviations, results and the live test (D453)
+  - refactor(live-view): E32a takes its anchor inline and drops the repeated comment block (D453 T8)
+  - feat(live-view): the crew says what the live agents do; its fixed sentences go (E32b; D453 FR-10, T6)
+  - feat(live-view): chat and the Map say who works now and what, from agent_live.json (E32a, E32c to E32e; D453 FR-3, FR-4, FR-6, FR-8, FR-9, T5)
+  - feat(live-view): the state of a live run carries the agents at work now, redacted (D453 FR-2, FR-7, T4)
+  - feat(live-view): agent_live.json is redacted before it is cut and records the call's step (D453 FR-5, T3)
+  - test(live-view): the live fixture, and a planner or judge call is keyed by its function (D453 FR-1, FR-11, T2)
+  - docs(live-view): record D453, the team page shows who works now and what (D453 T1)
+  - D452: the "Done:" net runs straight after the loop, so the run summary panel never shows "Done:" while a required real run is open; architecture.md says where the check runs and that only old rows keep `approved` (review R2-1, R2-2)
+  - D452: implementation.md: review round 1 fixes
+  - D452: no chat line or ending says "Done:" while a required real run is open; its row is written even when a file is unreadable or Audit fails; old approved rows keep their words (review R1-2, R1-3, R1-5, R1-6)
+  - D452: tests: real srt refuses a write outside the plan's folder, the checks refusals kept, AC-29 through rehydrate, dead helpers gone (review R1-4, R1-7, R1-8, R1-9)
+  - D452: the tools builder's prompt and the atom rules no longer promise approval, copies or a refusal (P46 data edits; AC-25 scans both; review R1-1)
+  - D452: implementation.md with results, deviations and line counts (T12)
+  - D452: records: D434, D435, D449 superseded, D447 and D448 in part, D436, D438, D446 amended; VENDORED intro and stale comments (T11)
+  - D452: prompt text and the two data files say what code now does (P46 data edits; Identity's system digests re-recorded) (T10)
+  - D452: an answer can confirm a real-run item (P43 trimmed to the Requester's own pick) (T9)
+  - D452: a run never ends "Done:" while a required real run has not passed (FR-40: _real_run_open in _goal_done, _ship_outcome and _write_summary) (T8)
+  - D452: the real run runs unasked, once per workflow id; the rows lose the gate keys; E28 deleted, E31 says it ran automatically (T7)
+  - D452: a build's packages install without a question (P42 amended: _env_install) (T6)
+  - D452: no dry run; the real run's own before/after diff is checked against expect (P32 retired; P31, P33, P35, P41 amended) (T5)
+  - D452: the two rules that existed only for the dry run go: no folder-argument rule, no real-path refusal (P46, P28 and P42 re-anchored) (T4)
+  - D452: hosts are listed by the planner and checked for their syntax only; no host question, no offline (P44 retired, P46, E29 deleted) (T3)
+  - D452: vendor_j2.py applies a patch's edits to a vendored data file (T2)
+  - D452: record the decision that a planned real run runs without approval, a dry run or internet rules (T1)
+  - Sutra Pro 0.9.0: project files, instructions and memory (D451)
+  - docs(project-files): implementation.md with results, deviations and the mutation proof (D451 T17)
+  - test(project-files): two older tests follow v10 and the project block in node_context.json (D451)
+  - feat(project-files): the owner's line to a team says what the team was given (D451 FR-5)
+  - test(project-files): the browser test of the composer follows D451 (a paste in Plan with Sutra stays there; not run: opt-in)
+  - test(project-files): the duplicate rule and the planner digest are pinned by mutation (D451 T17)
+  - test(project-files): the carry-over still drops the owner's own line when excerpts were added to the message (D451)
+  - docs(project-files): D451 (DECISIONS.md and decisions.json), the 0.9.0 release note, the SUTRA_PROJECT_CONTEXT row and troubleshooting lines (D451 T16)
+  - feat(project-files): files with a request to the org chat: the planner reads their digest, every task it makes is given them (D451 T15)
+  - feat(project-files): files on every start box (E30 on the team page: start and follow-up, Attention, Create project), the Project files and memory panel, the project menu entry (D451 T9, T11, T12, T13, T14)
+  - feat(project-files): attach_bar.js, the shared chip controller; the composer and the team send carry files, D440's TEAM_FILES refusal is gone (D451 T8, T10)
+  - feat(project-files): chat delivery of a project (stable block in the system text, excerpts in the message, Codex thread rule) and the project routes with the preview (D451 T6, T7)
+  - feat(project-files): files on /api/say and /api/tasks, the run's inputs/ folder, the project block through the system addendum (D451 T5)
+  - feat(project-files): instructions and earlier-context memory per project, written by code when a run ends or a chat is archived (D451 T13, T14)
+  - feat(project-files): project_context, the pure composition of what a project hands to a model (D451 T4)
+  - feat(project-files): schema v10 and the ProjectFiles store with limits, duplicate rule, soft remove and byte release (D451 T3)
+  - docs(project-files-context): T2 spike: the framing line never reaches a real builder; the system addendum does (D451)
+  - test(project-files-context): failing tests for the run path, project files, composition, memory and chat delivery (D451 T1)
+  - docs(project-files-context): PRD and architecture for project files, instructions and earlier-chat memory, files on every start box (proposed D451)
+  - SUT-28: D449 keep the deliverables planner's unreadable replies in deliverables.json (P44)
+  - SUT-28: D449 known limits from review round 1 (R1-2, R1-3, R1-5)
+  - SUT-28: D449 review fix, a document run asks about the hosts as written (R1-1, P44 amended)
+  - SUT-28: D449 review guard, asking the host question loses no other workflow of its batch (R1-4)
+  - SUT-28: D449 planner and builder are told how hosts, the offline command and the read-only first call work (P44)
+  - SUT-28: D449 proxy variables join the fixed guardrail list (D446 amended, P41 amended)
+  - SUT-28: D449 pin that a real run is never run again without its own Run press
+  - SUT-28: D449 the host question has Allow and Don't allow buttons; any other answer keeps it open (P44, E29)
+  - SUT-28: D449 a failed dry run never makes built work "not built" (P30 amended)
+  - SUT-28: D449 P35 compares the offline dry run's files unless the plan says it can't (P35 amended)
+  - SUT-28: D449 the Run card names the internet hosts and what the dry run could not check (P44)
+  - SUT-28: D449 the dry run runs the offline command; only the approved real run reaches the named hosts (P44)
+  - SUT-28: D449 hosts the Requester has not named are asked once, as a pickable option; a decline leaves the real run out (P44)
+  - SUT-28: D449 a real run names its internet hosts and an offline dry-run command, checked at registration (P44)
+  - SUT-27: D450 review fix, a part click on a website with no version yet opens its record instead of looping (R1-2, R1-4)
+  - SUT-27: D450 a file made by three or more parts keeps the page's title
+  - SUT-27: D450 readable Download links, and each made file is titled by its part
+  - SUT-27: D450 record the decision
+  - SUT-27: D450 a document set's toasts and plan cards, checked in the browser
+  - SUT-27: D450 the finish bar downloads the main result on non-page runs, and a copied link says it opens on this computer only
+  - SUT-27: D450 finished plan cards show the builder's line and their files; wording follows the output
+  - SUT-27: D450 the page loads result_view.js; every run gets Result, Files, How it was made, and each file opens in its viewer
+  - SUT-27: D450 Copy share link is hidden with no main file or a real-run result (Q-4, docs)
+  - SUT-27: D450 the real-run result is read from the receipt row's own result and run_output keys
+  - SUT-27: D450 the pure core of result_view.js and a script-run fixture, not loaded by the page yet
+  - SUT-25: D448 review fix, known limits for R1-3, R1-4 and R1-6; part 3 names R1-1's per-text check (P43 amended)
+  - SUT-25: D448 review fix, a typed bare option number is the Requester's pick (R1-5, P43 amended)
+  - SUT-25: D448 review fix, a held answer still clears the item's to_be_confirmed entry (R1-2, P43 amended)
+  - SUT-25: D448 review fix, a folder the Requester names is read in its own text (R1-1, P43 amended; P22, P31, P41 call sites)
+  - SUT-25: D448 a folder or secret file is named only whole (P31, P41 amended)
+  - SUT-25: D448 a picked option counts as the Requester's answer with its full text (P43)
+  - SUT-25: D448 an answer never confirms a real-run item, planned or not yet (P43)
+  - SUT-22: D446 the card's basics line names the new base names (P41 amended)
+  - SUT-22: D446 the base environment adds USER, LOGNAME, SHELL, TZ, TERM; scripts are told to name any other variable (P41 amended)
+  - SUT-22: D446 srt's own local-proxy variables are named; a real-srt test pins them (P41 tests)
+  - SUT-22: D446 review fix, D446 drops the repeated guardrail sentence, records the review fixes and the known limits (a script can print a secret it reads; the file can be swapped after the check), and the Windows note says srt 0.0.81 has a Windows path (R1-7, P41 amended)
+  - SUT-22: D446 review fix, both app channels' data folders are locked whichever channel runs, so the beta never hands a script the stable app's .env (R1-5, P41 amended)
+  - SUT-22: D446 review fix, a setting or secret file value with a CR or LF is refused, so it cannot add lines to the approval card (R1-4, P41 amended)
+  - SUT-22: D446 review fix, the dry run's sandbox denies each real secret file, so model code cannot read one outside the home folder before approval (R1-3, P41 amended)
+  - SUT-22: D446 review fix, a secret file named through a link is stored as the real file, so the card, the env and srt's allowRead name what the script opens (R1-2, P41 amended)
+  - SUT-22: D446 review fix, a secret file is checked against the sign-in folders, the repo and the run folder by file identity, so a case variant of the path is refused too (R1-1, P41 amended)
+  - SUT-22: D446 the real-run card lists every setting and secret file before approval (P41)
+  - SUT-22: D446 a real run states settings and secret files; _register checks them and refuses loader names (P41)
+  - SUT-22: D446 the test rerun gets the clean base environment (P41)
+  - SUT-22: D446 the real run and the dry run get a clean environment; the dry run gets empty placeholders for secret files (P41)
+  - SUT-22: the run environment allowlist, the loader guardrail list and the login homes in the llm shim (D446)
+  - Sutra Pro: P36 (D441), a built script's packages get their own environment, installed only after RUN <code>
+  - Sutra Pro 0.8.3: chat attachments reach the model (D440)
+  - docs: node test file count
+  - docs: implementation notes for chat attachment context (D440)
+  - test: the orchestrator attachment sentence names Word (D440)
+  - docs: D440 and the 0.8.3 release note (T10)
+  - feat: the owner's line records its files and a new model session is given their text again (T8+T9, FR-9 FR-12 FR-13, NFR-2)
+  - feat: Word files, more source types, UTF-16 and Windows-1252 text, secret-bearing names refused; the page reads the server's list (T7, FR-6..8)
+  - feat: the page says what the model received of each file under the owner's line (T6, FR-5)
+  - fix: a PDF is judged by the provider that will run, so a router fallback never meets one it cannot read (T5, FR-11)
+  - feat: /direct refuses an undeliverable file before it stores anything and answers with a receipt per file (T4, FR-4 FR-10)
+  - fix: a team send with a file in the box is refused with a sentence; the page and the home box (T3, L3)
+  - fix: a refused or failed file is a chip that stays and blocks Send; the file bar shows in Tell the team (T2, L1 L2)
+  - test: chat attachment context -- failing tests for the failed chip, team files and the /direct receipt (T1, red by design: FR-1..4, FR-10)
+  - docs: chat attachment context -- PRD, root cause and implementation plan (files lost silently at five points)
+  - Sutra Pro 0.8.2: release; sutra-pro-ci tests paused (manual dispatch only)
+  - Sutra Pro: the working arc is calm: one turn in 2.4 s, a soft tail and no hard ends (D439)
+  - Sutra Pro: while a run is going and the team page marks nobody busy, the working arc is around Asha (D439)
+  - Sutra Pro: a rail avatar fills its 40 px slot, so the ring and badge sit around it (D439)
+  - Sutra Pro: D439, team avatars: the decision and its diagram label (task 5)
+  - Sutra Pro: Team avatars in Settings & logs > Appearance, and one ring and badge for what a teammate is doing (tasks 3-4)
+  - Sutra Pro: avatars.js draws the team in the chosen style (task 2): the portrait artwork from 32 px, a compact mark below, classic unchanged and the default
+  - Sutra Pro: the team avatar style is kept for the app profile (task 1): ui/appearance.json, GET/PUT /api/appearance, and Home and the team page are told it in their boot block
+  - SUT-18: D433 beta fix, finishing as it is at a stage gate names the earlier stages' blocked items (review R6-1, P30 amended)
+  - SUT-18: D433 beta fix, a blocked item from an earlier design-document stage says start a new run with it to finish (review R5-3, P30 amended)
+  - SUT-18: D433 beta fix, a follow-up keeps a to-be-confirmed entry unless Identity's charter lists to_be_confirmed (review R5-5, P30 amended)
+  - SUT-18: D433 beta fix, a test for the 8b10 shape: a folder run ended by fix d takes the missing fact from a follow-up through Identity's intake (review R5-4, P30 amended)
+  - SUT-18: D433 beta fix, a follow-up does not ask again about brief items the Requester already agreed to drop (review R5-2, P30 amended)
+  - SUT-18: D433 beta fix, every chain ending names a stage's blocked items, so a chain ending in a send, a stage-gate "leave out" or a run template's stage end never ends Done with them (review R5-1, P30 amended)
+  - SUT-18: D433 beta fix, a blocked reason ending in a period no longer reads "needs X.. Send it" (review R4-3, P30 amended)
+  - SUT-18: D433 beta fix, api_shapes.json re-recorded for the item_checks and item_status maps (review R4-2)
+  - SUT-18: D433 beta fix, a stage left with blocked items is named in the run's outcome, so a design-document chain never ends Done with them (review R4-1, P30 amended)
+  - SUT-18: D433 beta fix, a follow-up to a run with to-be-confirmed items goes through Identity's intake, so the missing fact can finish it (P30 amended)
+  - SUT-18: D433 beta fix, a blocked item with no real run ends the run at once, Done with open items naming each missing fact (P30 amended)
+  - SUT-18: D433 beta fix, written but never sent comes back as blocked, not built (P30 amended)
+  - SUT-18: D433 beta fix, a to-be-confirmed charter item is blocked with its missing fact as the reason (P30 amended)
+  - SUT-18: D433 beta fix, a real-run item is never decided by a builder's blocked status; the blocked item is listed once (P30 amended)
+  - SUT-18: D434 beta fix, a real-run folder written ~/x is the folder it names: absolute, named in the brief either way, stored written out (P31 amended)
+  - SUT-18: D433 beta fix, a blocked item does not hold back the real run; the run ends Done with open items naming it and its reason (P30 amended)
+  - SUT-18: D433 T5 gate fix, a charter refused twice for items with no runnable check stops and asks the Requester, never starts work (P30 amended)
+  - Sutra Pro: P30 (D433) gains a real run's hosts
+  - Checkpoint: before Sutra Pro P30 gains a real run's hosts
+  - Test: real_run_fix_test.py, a real run's hosts (29 more checks, 110 in all)
+  - Checkpoint: before the tests for a real run's hosts
+  - j2.py (needs owner review): a real run's hosts are approved before anything is allowed, and the approval card lists them
+  - Checkpoint: before j2.py asks for a real run's hosts and lists them on the approval card
+  - j2.py (needs owner review): a real-run plan names the hosts it must reach, and the sandbox allows only those
+  - Checkpoint: before j2.py lets a real-run plan name the hosts it needs
+  - SUT-18: D433 T5 gate fix, the goal schema export gains item_checks and ItemCheck (regenerated, nothing else moved)
+  - SUT-18: D433 review round 1, the legacy DOC_RUN_GOLDEN is re-recorded for P30's prompts and fields only, compared field by field with origin/main (re-pinned)
+  - SUT-18: D436 review round 1, the legacy real_run_checks audit carries cycle, version and all_pass, as every audit does (fixture only, re-pinned)
+  - SUT-18: D434 review round 1, a failed dry run shows one plain info line, "Dry run failed, sent back to the builder", never a question or card (P31 amended)
+  - SUT-12: D438 review round 1, expect names files: a leading ./ or a trailing / is refused, and the rule says file paths (P35 amended)
+  - SUT-18: D434 review round 1, a failed dry run is never shown to the user: no chat line, the receipt and event keep it (P31 amended)
+  - SUT-18: D433 review round 1, an item a real run decides is not a builder's; the real-run check reads Audit's verdict per item; inside-folder is no item check; a served section carries the earlier run's status (P30 amended, P33)
+  - SUT-12: D438, a real run states what it creates, changes and deletes; the dry run must match it and leave read-only folders alone (P35)
+  - Sutra Pro: the three P30 tests that install with the fake interpreter are skipped on Windows
+  - Checkpoint: before the P30 tests that need the fake interpreter are skipped on Windows
+  - SUT-12: D437, build outputs hold only built files: the CLI's .claude folder is removed, and no copy carries .claude (P34)
+  - SUT-18: D436, Audit judges a real run's result: exit 0 alone never passes an item (P33)
+  - SUT-18: D435, the dry run never has network: it always runs inside the sandbox runtime, or it is not run (P32)
+  - SUT-18: D434, the real run really happens: a failed dry run goes back to the build, and only Run or Don't run answers the real-run question (P31, E28)
+  - SUT-18: D433, done means built: every done-when item has a runnable check and a builder-set status; Done only when all are built and pass (P30)
+  - Sutra Pro: P30 (D433), the real-run fixes in the vendored engine
+  - SETUP.md and .env.example: J2_RUN_PYTHON and J2_DATA_DIR, the two settings of a built script's environment
+  - Checkpoint: before SETUP.md and .env.example name J2_RUN_PYTHON and J2_DATA_DIR
+  - Checkpoint: before Sutra Pro P30 (the real-run fixes in the vendored engine)
+  - j2_runenv.py: the interpreter lookup also takes the one the engine runs on, when it is Python 3.10 to 3.13
+  - Checkpoint: before j2_runenv.py also takes the interpreter the engine runs on
+  - Test: real_run_fix_test.py (81 checks: failing dry run, the approval, the outcome, receipts, environments, imports, the sandbox); j2_flow_test.py follows the open question and the new outcome wording
+  - Checkpoint: before the tests for the real-run fixes
+  - j2.py (needs owner review): a build with a requirements.txt gets its own environment, installed only after RUN <code>
+  - Checkpoint: before j2.py installs a built script's packages in its own environment, only after approval
+  - j2.py (needs owner review): a dry run that does not exit 0 is never offered; it goes back to the builder with its stderr
+  - Checkpoint: before j2.py never offers a failing dry run
+  - j2.py (needs owner review): a run never ends ready while a planned real run is pending, unapproved, declined or failed
+  - Checkpoint: before j2.py never ends ready with a planned real run that did not run
+  - j2.py (needs owner review): a real-run reply that is not RUN <code> or a decline keeps the question open
+  - Checkpoint: before j2.py never loses an approval (RUN <code>)
+  - j2.py (needs owner review): real_run, real_run_dry and sandbox_rerun keep the exit code and the last 2,000 characters of stdout and of stderr, and take an environment's python
+  - Checkpoint: before j2.py keeps exit codes and output tails and takes an environment's python
+  - j2_runenv.py: the environment a built script runs in (interpreter, requirements hash, cached venv, PyPI-only install, import check, output tails)
+  - Checkpoint: before j2_runenv.py (the environment a built script runs in)
+  - Sutra Pro: D432, the beta on Windows: AGENTS.md, RELEASE.md, the decision and its diagram label (task 4)
+  - Sutra Pro: install_app.py beta runs on Windows (D432, tasks 2-3): folder app, PowerShell process list, closed by its window (never forced), copied whole, started by its exe, a Start-menu shortcut; --pull follows origin/main
+  - Sutra Pro: the beta builds for Windows too (D432, task 1): builder and packager allow it, the proof starts the exe build-info names, its own icon with the BETA band
+  - Release: version 0.8.1 (pyproject, package, desktop package and lock)
+  - Sutra Pro: the packaged-app proof looks for the Web team's engine run, not two processes (since D427 the org chat adds no team for "hello there"); notes 0.8.1
+  - Release: version 0.8.0 (pyproject, package, desktop package and lock)
+  - Release notes 0.8.0: what ships (no Let Sutra choose; dollar budget, Stop, the same-failure guard)
+  - Sutra Pro: SutraCtx.api lists patch (named projects' rename uses it); the pinned surface test and ui.md follow
+  - D431: the summary record accepts each validator rejection's code-set key
+  - P22 amended (D431): every validator rule has its own rejection key, checked from the code
+  - D431: record the review round: charter-only condition repeat, asked lone "Stop here", rejection keys, queue resume
+  - P28 (D431): "keep going" after a repeat stop builds the waiting queue, as P22's repeat does (R1-5)
+  - P22 amended (D431): every rejection carries a code-set key, and the repeat compares keys (R1-2)
+  - P29 (D431): with nothing built, a lone "Stop here" is asked, never applied without the Requester (R1-3)
+  - P29 (D431): only a condition the charter decides stops on a repeat; it says the charter needs fixing (R1-1)
+  - D431: renumber this branch's decision from D425 (main took D425 to D429; D430 is reserved)
+  - P29 (D425): the same necessary condition unmet for the same reason in two audits in a row asks the Requester
+  - P28 (D425): cause_change only for a proposal that replaces the failed workflow or covers its items
+  - D425: record P28, the P22 amendment and P29 (T6)
+  - P29 (D425): Decide for me never answers a limit question, the same-failure question among them (T5b)
+  - P29 (D425): with nothing built, no "Leave out" that leaves nothing to build, and never Done (T5)
+  - P22 amended (D425): the validator's repeat stop compares rejection reasons, not workflow names (T4)
+  - P28 (D425): a redo of a step that failed the same way twice must state its cause_change (T3)
+  - P28 (D425): the same build failure twice in a row, across workflows, stops the cycle (T2)
+  - P28 (D425): every build failure records a code-made signature, read by build_failure (T1)
+  - Sutra Pro: the version stays 0.7.0 until 0.8.0 is released (the release was stopped); its notes stay for that release
+  - Sutra Pro: no Let Sutra choose; the project name in the heading is underlined text, not a box; the Create project box opens only on a click
+  - Release: version 0.8.0 (pyproject, package, desktop package and lock)
+  - D430: the record models take what J2 really writes (SUT-11, records part)
+  - Sutra Pro: a team's chat runs in its project folder (e2e test follows D425); the node gate names the failing node tests
+  - Sutra Pro: CI fixes for named projects: the Documents override and name_taken are documented, export names no form, the offline demo and e2e tests say yes to a new team
+  - Sutra Pro: decision D429, a follow-up continues any finished run and edits the project folder in place
+  - Sutra Pro: a follow-up starts from the project folder's files and writes back only what it changed (named projects 13 and 14)
+  - Sutra Pro: a follow-up continues a finished run of any output kind: project work and a built app, not only a page or a document chain (named projects 12)
+  - Sutra Pro: review fixes for named projects: a deleted project takes no work, an app is exported whole and before the catalog, a vanished project folder is not replaced by the app-wide one, delete is all or nothing
+  - Sutra Pro: decisions D425 to D428 and the UI notes for named projects
+  - Sutra Pro: a finished run saves its results into its project's folder, guarded by a manifest (named projects 9, D428)
+  - Sutra Pro: Create project box, Rename and Delete in the menu, the project picker in the start heading (named projects 5 to 8)
+  - Sutra Pro: the owner makes, renames and deletes projects; the org chat asks for a name first (named projects 3 to 5, D426, D427)
+  - Sutra Pro: a working folder no longer turns a run into project work (named projects 2)
+  - Sutra Pro: a working folder per team, the app-wide folder as fallback (named projects 1)
+  - Sutra Pro: the named projects plan (Phase 1 and 2), checked against main 06ea534c
+  - P27: main's j2_artifacts fix (c9d4e662) recorded as a vendor patch, so the vendored hashes match again
+  - D424: the project page names the project's own dollars beside its spend
+  - Sutra Pro: a run's file list skips folders that a type's file pattern matches
+  - D424: the fake's project stop route is in the write-route list
+  - D255: the usd_basis refusal test sets USERPROFILE too (Path.home() on Windows)
+  - D255: the dollar constants are calibration values, measured 2026-11-20 on beta runs
+  - fix: the citation check gives the same answers on Windows (a folder is not a file, a trailing dot is not a name, a spent budget is spent on a coarse clock)
+  - fix: a stop switch folder that is a file stops everything on Windows too
+  - test: the ask setup test compares threads, not thread numbers (a number is reused once a thread ends: red on one CI run in two)
+  - test: a Windows runner is an administrator, so tests see an ordinary process; a stop test no longer ends the run on Windows
+  - D256 R2-2 review fixes: a typed ruling amount raises only on a yes, and never short of the ruling
+  - D257: the Custom pill is the budget box; its own focus ring; a bad amount says why under the row
+  - release: version 0.7.0 and its release notes
+  - D256 review round 2 (R2-1, R2-2): one dollar rate both ways; the envelope check tops up; the ruling card takes a typed amount
+  - docs: D415 to D419 for the review of D398 to D409; D405, D409 and D402 annotated; OPERATIONS says honestly what the per-call cap bounds; known limits r-8 to r-10
+  - fix: a project title is never empty, never dangles on any run of connectors, is not split at an abbreviation and is not cut inside a glyph; the runner's use of it is pinned by a test (r-7)
+  - fix: a file called constructor or __proto__ is shown by its name, and the tool rows say 'a project file' instead of claiming 'its report' for a name that may be the owner's own (r-6)
+  - test: a step that finished with open items in a project that still runs has no Try again (r-5)
+  - test: Decide for me is shown never to answer a step's engine question through the real path (a real open question, the owner's switch and the rule table's pass), and the rule table has no kind such a question could have (r-4)
+  - fix: a hand-made KILL file is enforced first and the resume audit second; a failing audit write is logged, keeps the marker and never stops enforcement or the app's start (D416, r-3)
+  - fix: the buttons of a step's question are the host's (only the closing numbered run; the real text is always shown), and the page answers through a project route that refuses an answer when the question is no longer open, so a stale card never becomes a new ordinary task (D415, r-2 and r-11)
+  - fix: the engine's real open-items shapes (done-when item, design and document rubric, rubrics, necessary condition, the render check, 'finished as it is') lose their ids and code words, 'the Requester's decision' is 'your decision' (D402 completed, r-1)
+  - fix: what one builder call may spend is read on every call, not frozen at the step's start: min(the month's remainder, the project's remainder divided by the steps that run now), read-only from the database in the step's own process; arithmetic tests for siblings, staggered starts, a held step and two projects (D409 reworked, R-2)
+  - fix: the tool audit records every call, including one whose path has a .git in it: no server-side filter; only the page rewords a read of the repository's own files for the owner (R-1, corrects D405)
+  - docs: D410 to D414 for the fourth real run, dev-notes N87 to N90 (the results, what it did not see, what ships), OPERATIONS says plainly what is off, read-only and unproven
+  - fix: each step of a project is told to do only its own job and not the next step's: in the step-request prompt and in the step's framing; a single request keeps its framing (D414, run 4 item 5)
+  - fix: the 'Live' badge on the project page shows only while the project runs (D413, run 4 item 4)
+  - fix: Home's row of a step of a project opens the project's page (and keeps the team's beside it); an ordinary row has no project key (D412, run 4 item 3)
+  - fix: a read of the step's own output or an engine file reads 'its own notes', not 'project.md' (D411, run 4 item 2)
+  - fix: every outcome sentence the engine can end a step with is said in plain words on the card ('Done. Every check passed.'), and a test scans the engine's own sentences for its jargon (D410, run 4 item 1)
+  - docs: D398 to D409 (the code review of D386 to D397 and the third real run), dev-notes N82 to N86, what a project costs, a step waiting for an answer
+  - fix: steps that start together share the dollar remainder, so together they cannot pass the limit by steps times the remainder before the tick sees it (D409, m-13)
+  - fix: the resume hint a step stores holds no path (no home folder name); the terminal still prints the exact command, which was tried read-only against the installed app's own Python and runs (D408, m-12)
+  - fix: the page links the app's own project address in the org chat only, on every kind of line, and both guards of the reply's address (the project exists, a look-alike is made plain) each fail a test when removed (D408, m-9 m-10)
+  - fix: a router is made for a node by its node block, not by the tiers in it (D407, m-8)
+  - fix: the reviewer's fence carries a word the step cannot know, the text is scrubbed before it is cut, and the reviewer is told what was cut and what was not shown (D407, m-7)
+  - fix: a step whose calls carry no price shows 'no price yet', not 'about $0.00' (D406, m-6)
+  - fix: a close of the app while the reviewer runs gives the review a fresh attempt instead of ending it as failed (D406, m-2)
+  - fix: the resume audit row is written before the marker is removed, once however often it is read, and a resume written meanwhile is kept (D406, m-3)
+  - fix: the owner's stop always wins over the app's mark, and the marker half of the close rule is pinned: owner and kill stops cancel even when the engine answers its stock sentence (D406, m-1 m-4)
+  - fix: the page says a step's work in the owner's words (its report, the folder's history) and a read inside .git is no tool row (D405, run 3 item 6)
+  - fix: the project's title is a real short phrase (first sentence or a clean cut with an ellipsis), and the page shows the whole request (D404, run 3 item 5)
+  - fix: a step that finished in a project that was stopped or could not finish is not 'just finished' on Home (D403, run 3 item 4)
+  - fix: the engine's 'done with open items' sentence on a step's done card is said in plain words, no rubric id, code word or 'Requester' (D402, run 3 item 3)
+  - fix: a step that waits for an answer to its engine's own question makes the project page say 'Waiting for your answer', with the question and its buttons answered through the team's chat route; Decide for me still never answers it (D401, run 3 item 2)
+  - fix: the card of an attempt the project replaced: the project is found through the task's own chain, so no 'stopped' card is posted for a step that starts again (one plain line with the link instead), and the next card links (D400, M-C, run 3 item 1)
+  - fix: one list of the engine's own files for the page, the hand-off line and the reviewer (report.md and summary.txt included); a test keeps the two languages equal and plumbing never uses the reviewer's budget (D399, M-B)
+  - fix: a step is never tried again by hand: Heads up offers no Try again for any task that is or was a node's, and TaskService.retry refuses it with a plain 409 (D398, M-A)
+  - docs: D390 to D397 for the second real run, dev-notes N78 to N81 (the planner does not split reliably; cost of a step; what run 2 did not see), operations and checklist
+  - fix: a graceful shutdown leaves the project resumable: a step the app's own stop ladder ended gets a fresh attempt that spends no retry, like a crash found at the next start; the owner's stop and the kill switch still cancel (D397, run 2 item 8)
+  - fix: the project page follows the computer's light or dark live while open, and another tab's choice; the owner's explicit choice from Home or a team page still wins (D396, run 2 item 6)
+  - feat: the project page shows what each step used: calls, minutes from its first start, about how many dollars (D395, run 2 item 5)
+  - fix: the words of a step's cards and page: plain stop on the done card, every card of a step links to its project, no plumbing file or file count, no PROPOSE, 'the step before it did not finish', the request's own title, no 'tools none' in the grant line (D394, run 2 item 4)
+  - fix: the reviewer's question says 'Send them back' / 'Leave as it is', and the reviewer reads what the steps wrote (bounded, wrapped as data, scrubbed), not only their file list (D393, run 2 item 3)
+  - fix: the kill hint names the resume command of this install: the app's own Python for an app, sutra-pro otherwise (D392, run 2 item 7)
+  - fix: 'nodes status' only looks: only the running app takes the resume marker and writes the audit row; two resumes are two rows (D391, run 2 item 2)
+  - fix: no step of an ended project (failed, done, stopped) is a 'Try again' on Home (D390, run 2 item 1)
+  - docs: the web and shell words of the guardrails, architecture and checklist follow D386 and D387
+  - docs: D386 to D389 for the review of the tool-narrowing round; D298, D299, D325, D327, D339, D380 annotated; Codex has no dollar figure; a step cannot run its tests
+  - fix: the reply links only a project that exists, only in the org chat, and a look-alike address in a model's word is made plain (D389, m11)
+  - fix: a Codex call of a step with no folder is read-only whatever the policy's sandbox says (D387, m9)
+  - fix: the grant line is shorter, so no case is cut mid-word, the longest included (D387, m7)
+  - fix: the confining rule is spelled for the system and escapes glob and rule-syntax characters in the folder's name; Edit(./**) is the rule that confines (D387, m2)
+  - fix: a router made for a step's process narrows every builder call whatever its tag says; one test follows the rights from the port spec to the command line (D387, m1)
+  - fix: no shell level and no unused owner_words in the builder-rights rule: nothing in code or in a stored grant can open a shell (D387, m8)
+  - fix: the project's dollar limit counts only what the project spent, ignores a removed limit or a new month, says so when its starting figure runs out, and holds a step at zero (D388, m3 m4 m5)
+  - fix: one builder call is started with the dollars the step has left, not the engine's $2: the router lowers --max-budget-usd to the meter's allowance, and starts nothing at zero (D387, M2)
+  - fix: no web tool for a step's builder call, whatever the grant holds: tier 4 is 'Read GitHub, read only' and travels its own tool path (D386, M1)
+  - fix: the builder-tools rule is pure in orchestrator/builder_rights.py so the Gatekeeper's grant line imports no connector code; pin PortSpec fields in the engine contract test (D380)
+  - docs: the first real run: D380 to D385, the checklist corrected (token, command line, one-step case, P4 sample, monthly limit), what run 1 did not see, how the two tool counts differ, what a step may do (items 6 to 8)
+  - fix: 'nodes status' labels this shell's settings and asks the running app for its own; 'nodes resume' leaves an audit row (D384)
+  - fix: the project page speaks plainly: step titles, plain hand-off lines, stop reasons, tool words, the whole cost, a phone-sized picture, the computer's light or dark; a stopped project's steps are not 'try again' on Home (D383)
+  - fix: the org chat's reply to a project ends with the project's address and a step's card links to it, for a typed line and for POST /api/projects alike (D382); pin the two new PortSpec fields of D380
+  - fix: the monthly dollar limit stops a running project: its limit is what is left of the month, each step's cap too (D381)
+  - fix: a step's builder tools are taken down to its grant: reads always, writes only in its own folder, no shell, no web unless tier 4 (D380)
+  - D257: Home's browser tests know the Budget chip's settings read
+  - docs: operations says where Work and Recipes are on Home
+  - docs: the DV-2 and DV-3 review round: D365 to D367, the dev-notes with the migration check on a copy of real data
+  - fix: the search box keeps its caret when the list is drawn again (DV-2 review 12)
+  - test: the newer-database pin follows this build's schema version; operations says the version is 8 for every install and how to go back (DV-2 review 15, architect)
+  - feat: Home gets a row for Work and for Recipes at serve time only while that page is mounted; with both off the page is the file as it was, byte for byte (DV-2b, DV-3b)
+  - fix: recipes refuse hidden text and a recipe that could never start, write a dollar as $$, list with one query and save as a file in any language; the page says a recipe is words, not a lock; the starter label says cannot be changed (DV-3 review 2, 4, 8, 9, 10 and the architect's rulings)
+  - fix: /work shows dollars and the owner's word for every step's state, says it shows the newest 200 and offers Show more, and holds a search of at most 200 characters (DV-2 review 6, 11)
+  - fix: the Work list hides every attempt of a retried step, filters and pages in the database, the summary counts minutes from the first attempt, names steps by their title and says real retries; a tag is checked as typed and never echoed (DV-2 review 1, 3, 5, 7, 10)
+  - docs: the architect's final check for DV-2 and DV-3: D363, D364, the merge plan, the file renamed devin-parity-dev-notes-dv2-dv3.md
+  - D254, D257: Settings tests in dollars, the budget cap hint, decisions recorded
+  - D257 review fixes: the budget popover opens below the pill; Home holds a typed raise
+  - D256 review fixes (P26): every shortfall asks in dollars; a big raise confirms from the card
+  - fix: a tool list is only owed when a log exists, so a step that used no tool leaves no pending row (N-7)
+  - docs: D348 and D349, dev-notes N72 and N73, operations words for the fix round
+  - feat: the server empties the tool inputs in the record of a step that was force-stopped or crashed, once its task is over (F-1, R11)
+  - test: the retention test of the tool log reads the list the command prints as data (N-15)
+  - feat: prune removes the tool log of an old finished project step with its run (N-15, F-3)
+  - fix: a whole list past the cap is not given and so never reads as complete; a failed blanking is named in the trace and leaves no temp file; the accent test covers the path side; the tool log docstring says only what is true (N-9, N-10, N-11, N-12)
+  - fix: plain words in the audit for a step that went quiet and a permission that was asked (N-8)
+  - fix: the tool rows owed after a restart are a durable row written with the transaction and paid once after it (N-7)
+  - fix: a place with a bracket or ! in its name is refused in plain words, not as a wild-card (N-5)
+  - fix: a link to another drive or to the folder itself makes a scope the whole folder; links are followed before the start transaction (N-6)
+  - DV-1 review: decisions D354 to D358, truthful owner words, the review table and m5 in the developer notes
+  - test: the slot refund is proved through a real router and the node's meter (N-4)
+  - fix: no Continue button while a question about files holds the project; the page says why (N-3)
+  - fix: a pause and a sleep that overlap are left out of the wall time once; a closed app is left out too, found at restart (N-1, N-2, D348)
+  - DV-1 review m4: an Ask turn that made an edit or web tool call says so on its card (tool_kinds)
+  - docs: the architect's final check for the nodes: D346, D347, the beta run checklist, build-plan, guardrails, operations; registers rebuilt
+  - DV-1 review m7: plain words for the limit message and for the reasons on the card
+  - DV-1 review m8 (page): Turn this into work tells the owner when the box is closed
+  - DV-1 review m9 and m8 (server): Ask follows Do on the monthly limit, begin runs off the event loop, a lost session is gated
+  - DV-1 review m3: an Ask with no working folder is still read only on Codex
+  - DV-1 review M4: the dollars of an Ask turn reach the Claude process as --max-budget-usd; Codex is said to have no such cap
+  - DV-1 review M3: a Codex thread is one mode, so the Ask words never reach a Do turn and always reach an Ask turn
+  - DV-1 review M2: the mode is stored with the owner's line, and a retry can only narrow it
+  - DV-1 review m2: /direct and /direct/retry are registered where they were, so the flag-off OpenAPI document is byte-identical
+  - DV-1 review m1: a lone surrogate or an unparsable body is a clean refusal, and the token still comes first
+  - DV-1 review m6: only text that looks like a path is a citation
+  - DV-1 review M1: a path is refused by its spelling before any file-system call
+  - D257 (2/3): the budget chip as a pill and popover
+  - test: the contract world holds the Work and Recipes routers, and the nodes migration is the sixth, not the last (DV-2, DV-3)
+  - DV-1: the decisions are D350 to D353 (D253 to D345 are used on the nodes branch)
+  - DV-1: decisions D340 to D343, the flag and the user note in the docs, the developer notes, traceability
+  - DV-1: draw the Ask switch once the pill says Ask exists, and let Turn this into work leave Ask before it fills the box
+  - docs: Devin parity DV-2 and DV-3: developer notes, decisions D360 to D362, the two switches, operations
+  - DV-1: the Ask | Do switch, the sources card and a draft-only "Turn this into work"
+  - feat: the Recipes page /recipes: list, one recipe, start with blanks, change, versions, copy a starter, read a file (DV-3, SUTRA_RECIPES_V1)
+  - feat: Recipes behind SUTRA_RECIPES_V1: the service, versions that only grow, four starters, Markdown by the owner's action, start as a plain request, a draft from a project (DV-3)
+  - DV-1: Ask mode of the direct chat: read-only turn, limits of a function's question, one card of checked sources
+  - feat: the Work page /work: one list, tags, find, How did it go? (DV-2, SUTRA_WORK_V1)
+  - feat: the Work list, tags and How did it go? behind SUTRA_WORK_V1: migration v7, the service, the routes (DV-2)
+  - docs: Devin parity: what we take, what we leave, and the packages DV-1 to DV-13 (the architect's analysis)
+  - docs: what was run in the beta for the phase 4 review round, and what was not seen
+  - DV-1: the flag SUTRA_ASK_V1 (default 0), listed in ENVIRONMENT.md; an off flag is not in the public settings
+  - DV-1: citations checker, a pure module that checks every [path:line-line] mark by code
+  - docs: the phase 4 review round: dev-notes N67 to N69, build-plan ticks, operations and environment words, a release note draft, D342 to D345 registered
+  - feat: the Mac probe also looks at iCloud Drive and at a folder on another disk; Windows with Controlled folder access on says once that the claude and codex programs are judged apart (R1, R10)
+  - feat: a way back into a project: notes end with its address (shown as a link), a finished project leaves a note, GET /api/projects takes client_id (R6)
+  - fix: a verdict that names no step asks nothing; the reviewer's approve is an opinion in the chat and on the page (R5)
+  - fix: owner words: no 'node', 'lease', 'ceiling', 'hand-off' or machine rule names in what the owner reads; 'other writers' is 'other steps of projects' (m13, R3, R10)
+  - fix: the project page says every audit action in plain words and leaves out reasons that are not (PB-18)
+  - fix: scopes compare accents written either way as one place, follow links inside the folder, treat a link that leaves it as the whole folder, and refuse ! ( ) in a scope (PB-17)
+  - fix: no file is read inside a write transaction: the folder setting is read once in a moment, and tool rows that were not read ahead are written by the next tick (PB-16)
+  - fix: slot waiters are served in order within a process and look again at random times; a wait that gave up is not a call for the node's meter (PB-14)
+  - fix: a reviewer that could not run no longer makes a finished project read as 'some steps did not finish'; the page says the review could not run (PB-13)
+  - test: the sleep test of the wall time keeps to what it proves (PB-12)
+  - fix: the time the computer slept is written down and left out of a project's wall time (PB-12)
+  - fix: a stop, a kill or a closed-laptop refusal ends a step held for a scope question instead of leaving it waiting in a stopped project (PB-10)
+  - chore: align decision numbers in comments
+  - feat: the inputs of a node's tool calls are emptied in calls.jsonl and snapshot.json when its run ends; names and results stay (R11, D345)
+  - fix: the tool log lives outside the step's own folder and is made safe again when it is read (PB-6)
+  - fix: a step keeps its lane across a retry, a restart and a send-back, and the reviewer is in the lane of the first step it checks (PB-5)
+  - fix: drop the dead ceiling scaling in reserve; the ceiling is the number the owner agreed to, and the test says so (PA-2)
+  - fix: turning Decide for me on from the settings route releases waiting steps through the thread-safe kick (PA-1)
+  - fix: the 'Your computer did not allow it' prefix is written only by the run of a project step; an ordinary run's crash text is what it was (G24)
+  - feat: the scope check reads every changed path up to 5000, checks a step that ran alone against its own scope, and says scope.unchecked when it cannot check; the host's files are not handed on (PB-4, G26, R2, G23)
+  - fix: a reviewer's question that ran out, met a sleep or a restart counts as a no: the project ends as it is, never stopped; allow for the project is refused for it (PB-3, PB-11)
+  - fix: the reviewer's host finds its data folder from its run folder, records its call as usage and takes slots; its independence is the Conductor's fact (PB-2, G25)
+  - fix: Continue cannot lift the hold of a scope question, and a step that follows a held step never starts (PB-1)
+  - docs: architect's phase 4 review: D332 to D341, the beta and publish lists, architecture and guardrails updates
+  - Docs: the dollar budget's environment variables (D256, D257)
+  - D257: the fake's chat body message names usd_budget (fix for T6)
+  - chore: drop an unused import in the tool log
+  - D257 (3/3): both raise cards take a typed amount in dollars; every amount says API price
+  - docs: phase 4 as built: D326 to D331, dev-notes N59 to N64, build-plan status, environment and operations
+  - feat: the tool-call audit: each node's tool calls as names and kinds in the audit, never inputs (MAN-14, D325, D327)
+  - D257 (2/3): the Budget chip on the home box and the team page (API price; half, default, double, custom)
+  - feat: the project page at /p/<id>: questions with buttons, the steps and their order, spend, what Sutra decided for you, why it stopped and the audit (MAN-13, D326)
+  - feat: POST /api/projects with failure_policy and the app-location note (MAN-13, D310 c, D322 d)
+  - fix: the server router gets its slot pool in the wiring, not in the connector factory (MAN-12)
+  - feat: machine-wide provider slots, heartbeat coalescing for nodes and a load test (MAN-12, SUTRA_NODES_SLOTS)
+  - feat: the reviewer node in a project: made after the workers, read-only, independent of the builders when it can be, its verdict informs and the owner decides (MAN-11, D256, D315)
+  - feat: the light node host: a reviewer process that reads what the steps handed on and writes a typed verdict (MAN-11, D256)
+  - feat: scope enforcement: the hand-off names the paths the host saw change; a path nobody owns holds the step, pauses the project and asks; no sets it aside; edit tools are narrowed to the scope (MAN-10, D303)
+  - feat: same-team lanes: two steps of one team may run together with SUTRA_NODES_LANES; ordinary tasks keep the one-live-task rule (MAN-10, D258)
+  - feat: write-scope leases are enforced for every project: overlapping writers never run together (MAN-10, D260, D323)
+  - D257 (1/3): the team default and each request's budget are in dollars (API price); Settings hides the credit fields
+  - D256: patch P26, the dollar budget: credits follow the dollars left, only the dollar limit asks the Requester
+  - docs: D324 and D325, developer notes N52 to N58, ENVIRONMENT.md, the before-phase-4 list ticked (G22)
+  - fix: plain words in what the owner reads: permissions, results not accepted, the project's spending, the steps a card holds (m13)
+  - D254: the route contract knows the Stop button's two orchestrator calls
+  - fix: permission steps say Sutra Pro and name the claude and codex programs; the card promises no button that is not there (m4)
+  - fix: nodes resume lets a running app drop a switch it holds in memory; a nodes path that is a file gives a plain error (m11)
+  - fix: superscript device names are refused and write scopes compare without case (m7); the egress file is read before the write transaction and its row is written once (m8)
+  - fix: only the word the engine host writes counts as a permission need, never the words of a node (m5, D322)
+  - fix: the app's own data (the sutra tool profile) is only a question to the owner, never a planner's say and never answered by Decide for me (D325)
+  - feat: the ceiling is real: make_slices runs with it, a retry or restart gets its slice minus earlier spend, spend counts the whole task chain; move_unspent is removed (M5, D324)
+  - fix: a node ended by the contained-error path has its task stopped: a start is refused, a queued task is cancelled, a live one goes through the stop ladder (M3)
+  - fix: a skipped permission cancels every step it names and an answer never releases a step a permission question still names (M1)
+  - feat: after a late permission card clears the failed step starts again without spending its retry; a late card does not stop healthy steps; answers are audited as refusals when late; the generic route refuses permission questions (P3, m1, m2, m3, D322)
+  - feat: turning Decide for me on answers the open questions at once; turning it off applies to the next project (P2, D319)
+  - feat: a no to one step's question cancels only that step; the card says so (P1, G21, D315)
+  - fix: a grant rewritten by an answer keeps the words output auto (G20, D307)
+  - fix: Check again on the late permission card probes again and clears only when nothing is found (G17, D322)
+  - fix: the permission probe has a 45 s limit and any failure of it leaves the tasks; link_task refuses for an ended project (G16, D322)
+  - fix: a project's wall time counts from its first node start and leaves out paused time (G15, M2, D321)
+  - fix: a node that hit its cap ends crashed, the meter takes a call under a lock, caps say plain words (G14, D321)
+  - fix: Decide for me for a project also reads the owner's own switch; the request field is not stored with the flag off (G13, D319)
+  - fix: the plan gate asks above 400 work credits, so five default steps ask (G18, D318)
+  - P26 part 1 (D256): the engine sums each run's cost from its AI calls, estimating calls without a price
+  - feat: the question of a project is a card in the org chat and counts in needs_you (G12, D317)
+  - D255: a run's cost is each AI call's API price; unpriced calls are estimated; the measured dollars per credit
+  - docs: architect rulings D315 to D323 after phase 3 (design docs, before phase 4 and before publish lists)
+  - D254: a Stop button on the team page and the home box (the existing stop ladder, after a confirm)
+  - test: the host meter tests use the j2 fixture so the engine's environment is put back; the make_port contract lists PortSpec.tools
+  - docs: developer notes N44 to N51 and the built lines of MAN-8, MAN-9 and MAN-15
+  - feat: the system permission gate: probe after reserve, awaiting_system, the card, check again and skip, a late refusal, an elevated process (MAN-15, D295, D296)
+  - feat: syspermissions: what the computer has allowed, explained in plain steps for macOS and Windows (MAN-15, D295)
+  - feat: project ceilings and the automatic triggers: wall time, dollars, a cap reached, prompts scrubbed three times (MAN-9, D303)
+  - feat: the node meter: a node's calls, dollars and wall time are cumulative and checked before every call (MAN-9, D272)
+  - feat: slices and the project ceiling: budgets.py, a slice per node, the run starts with it and cannot go past it (MAN-9, D271, D300)
+  - feat: tier 4 reaches an engine worker: the node block carries tool_profile, PortSpec has tools, the RouterPort puts them on agent-turn calls only (MAN-8, D298)
+  - feat: approvals, the plan gate's answer path, plan_estimate and Decide for me as a rule table (MAN-8, D294, D306, D308)
+  - feat: the node plan stage, a separate small planner call for a project's step requests (MAN-8, D306)
+  - docs: developer notes N32 to N43 and the before-phase-3 list ticked
+  - fix: an app that was closed is not a node that failed: a fresh attempt that spends no retry, at most two (D314)
+  - fix: with the flag off, the waiting steps of a project stay on hold and are never started as ordinary tasks (Minor 7, D313)
+  - fix: an expired node whose stop failed is stopped again by the next tick and holds its slot (Minor 6)
+  - fix: the files of a hand-off follow the Windows name rules of a write scope (Minor 5)
+  - fix: hand-off temp files have a unique name made with O_EXCL and are renamed through oslayer (Minor 4)
+  - fix: a KILL file that cannot be written is held in memory, and a path that is not a folder fails closed (Minor 3)
+  - fix: a stop the app decided (lease, kill, system project stop) is not recorded as the owner's stop (Minor 2)
+  - fix: a cancel announces task.updated once, as before nodes existed (Minor 1)
+  - fix: a stopped project denies its open questions; the D296 refusal is one transaction; a project waiting for nothing is ended (MJ7)
+  - test: the node state machine cases that had none (MJ6)
+  - fix: a node's hand-off is read, hashed and written before the projector's transaction opens (MJ5)
+  - fix: contain exceptions in the node state machine; read_handoff is total; a retry for an archived team ends the node cleanly (B1)
+  - docs: register D306 to D312 in the decision log, the diagram key and the traceability file (G11)
+  - fix: grant.issued says output auto (decided in the run) for a team whose output is auto (G10, D307)
+  - fix: the files of one hand-off share a 64 MB hashing budget (G9, D309)
+  - fix: reserve and link_task fail closed so a retried request makes no ungated task (G8, B2, D310)
+  - feat: the Sutra lines stopped and project_waits, said only for projects (G7, D308)
+  - fix: a planner node's chat agent call is tagged to read the owner's folder (G6, D307)
+  - fix: a resumed request is a planner too, and the owner's Stop ends a planner call as a stop (G5, D301)
+  - fix: a node's retry keeps what the node waited for (G4, D310)
+  - fix: the tick fails a node held for no valid grant so a project never hangs (G3, D310)
+  - fix: the tick gap is measured from the end of one tick to the start of the next (G2, D311)
+  - fix: a node's hand-off step runs first in finish.run_steps (G1, D311)
+  - refactor: move the Conductor out of projects.py into conductor.py (C0, D312; no change of behaviour)
+  - docs: architect rulings D306 to D312 after phase 2 (design docs corrected, before phase 3 list)
+  - MAN-7: lease expiry, retries, recovery and failure policy, with D296 (a closed laptop is a refusal) and reconcile_projects
+  - MAN-6: hand-off and messages: handoff.json from a node's run, the Conductor's intake, node_messages with a gap-free seq per project
+  - MAN-5: projects, the task gate and leases: ProjectService, the node state machine, the planner's identity and stop registry
+  - MAN-5 (D301) part 1: the planner's stop token reaches the spawned process (call_json_result, the one-shot plan, the stub)
+  - m1, m4, m5, m7, m11: no replace on append-only tables, rule answers checked in decide(), expired stays expired, lazy imports in the nodes command, injection fixtures marked
+  - M4: normalize_scope rejects names another file system reads as something else (trailing dot or space, colon, ~1 short names, Windows device names)
+  - M1, M2, m6: a kill never leaves a node running and never fails open
+  - F7: register D297 to D305 in the decision log, the diagram key and the traceability file; fix the amended lines of D264, D267, D269, D273, D279, D291, D294
+  - F6 (D303): kill-all runs the stop ladders together (asyncio.gather); CLI and OPERATIONS wording (m2, m8)
+  - F5 (D305): Plan.max_nodes counts workers only; reviewers come on top
+  - F4 (D300): the plan gate's confirm threshold is 500 work credits (NODE_DEFAULT_CAPS), None means never ask
+  - F3 (D298): tier 4 does not depend on the owner's folder access; the tool profile is split into sutra and github
+  - F2 (D299): J2's builder tools are not a tier: grants get run_tools, commands is none or git_reads
+  - F1 (D302): a node with no usable grant is held by the gate and never starts, not even as an ordinary task
+  - docs: architect rulings D297 to D305 after phase 1 (design docs corrected, before phase 2 list)
+  - MAN-4: kill switch and pause for multi-agent nodes (KILL and PAUSE files, node routes, nodes command)
+  - MAN-3: node identity plumbing: CallTag node fields, task.json node block, SUTRA_NODE_ID, egress and usage names
+  - MAN-2: grants, tiers, the Gatekeeper's rules and the audit and approvals store (pure code, not wired)
+  - MAN-1: foundations for multi-agent nodes (inert): flags, migration v6, shapes, D253 to D296
+  - docs: multi-agent nodes design for Sutra Pro (analysis, architecture, guardrails, decisions, build plan)
+  - Release notes 0.6.3: the budget field and Priority's checked moves (D250 to D252)
+  - Release: version 0.6.3 (pyproject, package, desktop package and lock)
+  - D252: Budget (work credits) on the home screen too; on both pages it starts empty ("team default")
+  - Sutra Pro: D248 touches the update check only; the STARTTLS context is vendored J2 code
+  - D251: budget cap only when J2_BUDGET_CAP is set; every raise is the Requester's own; Budget field on the start page (P25, E25)
+  - Sutra Pro: a trusted certificate may end a TLS chain (D248)
+  - D249, D250: Priority's move is a workflow's id and its envelope (P24); engine prompts may differ from J2 via recorded patches
+  - sutra-pro release-macos: step timeouts, notarytool timeout, verify tells 'no runner' from a build failure, optional arm64_runner dispatch input
+  - Release: version 0.6.2 (pyproject, package, desktop package and lock)
+  - D247: a run counts as ended workable only when it ended clean; open-items runs are never saved or reused (P23)
+  - Patch P23: ended_workable is true only for a clean "Done:" end (D247)
+  - Test: j2_flow_test.py follows audit row 9 (three assertions that pinned the old counts)
+  - Artifact search says when work is from a run that did not finish; the Score cell's markup is unchanged where nothing is labelled
+  - Test: library_audit_test.py, a regression block per audit row (59 checks); auto-pick also refuses a run that is here with no summary
+  - Artifacts shelf: work from a run that did not end workable is marked, and feeds no new run (audit row 5)
+  - Checkpoint: before audit row 5 (artifacts of runs that did not end workable)
+  - Artifacts shelf: a business type that is only an output type's name is shown as "not recorded" (audit row 6)
+  - Checkpoint: before audit row 6 (business type that is only an output type name)
+  - Router and Library tab: an adapted template's score is its own coverage; a source's score is called "source match" (audit row 7)
+  - Checkpoint: before audit row 7 (score of an adapted template)
+  - Library tab: chips and header counts come from one count, and every decision has a group (audit row 9)
+  - Checkpoint: before audit row 9 (Library counts from one source)
+  - Patch P22 (D246): a real run's item covered by another workflow; the same rejection twice in a row stops the cycle
+  - Test P21: compare the temp file's target as a path, so Windows' separator passes
+  - P21: a host file's atomic-write temp file counts as the host file
+  - Patch P21: the host's own run files written during a builder tools call are not the builder's writes
+  - PR 2 renumbered: main took D243 and sync 8 is D244, so lifting D240 is D245
+  - Builder tools on in live runs with the Claude CLI; sandbox where srt is (D244, supersedes D240)
+  - Sutra Pro: the bundle test and the installer shortcuts name the Windows icon (D243)
+  - Test: template_id_field_test.py, a template with an id inside a generic object validates a reply that uses it (128 checks)
+  - Template library: the generic check is given only the generic's part of a section, inside its objects too
+  - J2 sync 8: the engine runs J2 main ee659fb5 (#205 reuse fixes, #206 dry-run fix)
+  - Sutra Pro: the refined blue woven-lotus Windows icon
+  - Sutra Pro: the Windows icon is the woven lotus, Twitter blue with an ivory center
+  - Sutra Pro: the Windows app carries its own icon; the Mac keeps the old Sutra's
+  - Library: the four stored run templates' schema.json carry the version field; a run template asked for by name is its newest version
+  - Test: auto_save_test.py for versions and the mock rule (41 checks); auto_reuse as it was before #207
+  - j2.py (needs owner review): the chat line of a saved run template names its version
+  - Template library: run template versions, no auto-save of a mock run, and the newest workable version is the one picked
+  - Test: auto_reuse follows the run template a workable run now saves when it ends
+  - SETUP: J2_RUN_TEMPLATES also saves a workable run as a run template when it ends
+  - Test: auto_save_test.py, mock checks of the run template a run saves when it ends (24 checks)
+  - j2.py (needs owner review): a run that ended workable is saved as a run template when it ends
+  - Template library: auto_save_run_template, a run's run template saved once under its own name
+  - The charter lists only built files; a charter file no workflow writes is a plan gap
+  - Dry run record keeps its command and the real-folder check; charter follow-ups
+  - Dry run never reaches the Requester's real folders (runs/j2-20261117-114654)
+  - core-algorithm 0.21.0-doors: doors: in journals that opt in, the event door refuses a row on a fact the plan gives to someone else and a check with no try out, in words that say why; a look stopped for want of a place names the short doer (needs N1, N2, N3, stated by 0.20.0's own learn feature)
+  - README: the reuse rules after the review of 17 Nov
+  - Test: reuse_fixes_test.py, mock checks of the five review points of #205 (97 checks)
+  - j2.py (needs owner review): a rework with no section yet gets no draft, never the source run's section
+  - j2.py (needs owner review): the content door is told whether the source run ended workable
+  - Template library: same_job only with J2_AUTO_REUSE, and the email, time and number shapes are in library-settings.json
+  - Content door: a source run that did not end workable is build (source-not-workable), and the same job is held to the foreign-values rule
+  - A template of another business with too few facts to compare is not adapted for a need that has facts
+  - Test: auto_reuse (g) reads the law firm's Library tab as 6 created, 0 adapted
+  - README: the four reuse rules of 16 Nov beside the content door
+  - Business similarity counts both ways, a need with nothing to compare is adapted as before; auto_reuse test (d) follows fix 3
+  - Settings: same_job_min is 0.6
+  - Test: reuse_fixes_test.py, mock checks of the four reuse fixes (54 checks)
+  - j2.py (needs owner review): the router is given the run's record of how similar each other business is
+  - j2.py (needs owner review): the content door hook passes rework and the earlier documents, and a rework prompt carries the findings
+  - Reuse fixes in the library: no reuse on rework, adapt on renumbering, fresh start for unrelated businesses, same-job match
+  - Beta app beside the stable app, install and release scripts, and the AGENTS.md protocol (D242)
+  - Release: version 0.6.1 (pyproject, package, desktop package and lock)
+  - Team page from J2 133942b: Devansh's studio design on J2 main dee83d5c
+  - J2 sync 7: the engine runs J2 main dee83d5c (Disha's #202 and #203)
+  - Raw AI chat in the studio's type: Figtree words, Bricolage title, one button style
+  - Settings & logs is a page of its own, with quiet status chips and no serif
+  - Team page: one way to each thing beside the sidebar, navy instead of purple, no serif
+  - Agent Org: the top of the chart reads Your org, no stray added tag, one link per team card
+  - core-algorithm 0.20.0-learn: the learn feature reads what the algorithm did not learn: every check row with the checker's own words (a check failed, failed again, work handed out again, a judge's verdict), many kept records at once (the same block or thing in several records is one thing), and the plan beside the rows (a fact settled by another source than the one the plan names, or by a checker with no work out)
+  - No sandbox by default: J2 runs the same on Windows, Mac and Linux
+  - Team page from J2 9d0d424: Devansh's studio design with Kaivan's library shelves
+  - Library shelves and a run's Templates tab in the studio's look
+  - Tests: the data folder is absolute, so on Windows it carries the drive letter
+  - Tests follow the sidebar's sections read and the agent view links; Agent Org CSS keeps the frozen sheet's classes
+  - Agent Org: a team with an open question reads Needs your answer; the team page pill is navy
+  - Tests, docs and fixes for the milestone layout
+  - Agent Org page and Raw AI chat under Settings & logs
+  - Inside a project: one Agent view / Simple view button; the level system is gone
+  - Attention: Home shows what needs you, answered in place, and what just finished
+  - Sidebar: Attention, Agent Org, My sections; finished projects show Done
+  - Add sidebar sections store and GET/PUT /api/sections
+  - Release: version 0.6.0 (pyproject, package, desktop package and lock)
+  - Real-provider live chat test compares the reader's text (innerText), not textContent, which drops the page's line breaks
+  - core-algorithm 0.19.0-reader: learning from past runs: a reader of the kept journal proposes what repeated and a repeated chain as one cheaper way; a yes and a hand-over file apply it
+  - core-algorithm 0.18.0-handoff: work handed to a hand and confirmed by a separate checker, with tries: a step that is real work makes nothing true by itself, the row of the checker it names does
+  - Batch 6: four word rules become fields the agents set
+  - Streaming chat: final report (analysis, architecture, implementation, UX, test results, remaining work, handoff)
+  - Batch 5: planner thresholds proposal for Rubak (no code)
+  - Group C batch 4: Audit's findings by id; supersede, TBC and board by fields
+  - Browser test of Stop watches the status node instead of polling for a state that can last one frame (the ticker no longer slows the stop down)
+  - Plan: batch 3 live check, 4/4 pass
+  - D238 names where the height rule lives
+  - The chat-column height rule moves from the frozen j2-shell.css to sutra-panel.css (#sview>main, from 901 px), so the pinned sheet is untouched
+  - Group C batch 3: Identity tags item kinds; Adaptation says what it asks about
+  - Docs: D236 to D238 (what a reply says after reload, the lock and the ticker, the page's terminal frame, Stop, mode and width), diagram key, architecture note for ChatMessageOut.via
+  - test_env_process: the SIGINT-obeyed test installs its handler before READY and allows a generous grace, so a loaded machine cannot turn it into a SIGTERM
+  - The composer button is repainted in the same step as the reply settles (the stored reply's release repaints the bar and box at once), so it never says Stop beside a settled reply
+  - A snapshot of a turn that still runs no longer undoes a Stop that was pressed: the page stays Stopping until turn.stopping
+  - A terminal frame held while a snapshot was read is no longer dropped when the snapshot says nothing runs: a failed or stopped turn ends as that, with its error and settle map
+  - Phone width: the mode and provider toggles and the attach link are 40 px tall, and the limits note is one line with the whole note as the link's title
+  - The Ask directly / Plan with Sutra choice is remembered per chat across a reload (beside the draft, storage guarded)
+  - The chat column stretches to the window at 901 to 1150 px: .smain gets a definite row, so the transcript is no longer a few lines tall
+  - The header says which provider and model wrote a reply live, at settle and after a reload: the reply stores {provider, model} as a sibling key of its meta and ChatMessageOut.via carries it
+  - A streaming code fence no longer ends with the newline of its last line, so it keeps its height when the closing fence arrives
+  - A turn that failed before it wrote anything has no empty card of its own: the stored error line is its ending, and the earlier tries that failed are stored as a note so a reload says what the live page did
+  - A tool still running when Stop was pressed reads Interrupted, live and after a reload: the stored ending (a Stopped note or an error beside the reply) decides, not only an error row
+  - Copy and the stored text keep the text blocks of a multi-stage reply apart: a blank line where a tool or thinking block divided them (page and server)
+  - A Stop cannot land between the accumulator feed and the publish: the port holds the live turn's lock from the feed until the events are handed on
+  - core-algorithm 0.17.0-queue: choosing and telling: a queue ranked by impact, decision rows, problem styles
+  - LiveTurn ticker: a checkpoint deadline counts only when a checkpoint is due (enough chars, a database), so a quiet stretch inside a text block no longer spins the loop
+  - Group C 3c: a dependency must name a workflow of the run or a finished stage
+  - STR-14: the live chat is on by default (SUTRA_LIVE_V1=0 goes back), a registry for block kinds, documentation (D234 to D235, architecture client notes, ui.md, ENVIRONMENT.md); older orchestrator tests run the legacy path explicitly
+  - Group C batch 2: Coordination schedules from dependencies and writes
+  - core-algorithm 0.16.0-ordered: order and evidence before an act: ordered side effects, data before cuts, rules per tier
+  - STR-13: browser checks of the eight scenarios and the rest of the design's promises (lost terminal event, flag off, node panel, width, retry), screenshots, an opt-in real-provider check; a switch note is not a stop, a same-provider retry counts its wait
+  - Plan: live release check cap raised to $100 (--cap 100)
+  - STR-12: motion and scroll: motion tokens for the presence loops, a pill for the reply in progress, keep the reader's place, auto scroll while streaming, tests and a browser check of following, parking and returning
+  - STR-11: Stop and Retry in the reply (named, disabled while stopping, one Retry per ending, a warning first when files may have changed), stalled copy with the real idle limit, a replaced try collapses at once
+  - STR-10: one reply node painted from a model, live or stored: Fluid.paintText (append-only text, one node per code fence, highlight on settle), honest activity timeline, in-place settle, historical messages through the same model, browser tests of the eight scenarios
+  - Group C batch 1b: Identity reads the stage answer; parse_decision is the mock's
+  - Event data keeps its white space: a streamed piece ("the ", " price") was stripped on the bus, the page read "aprice" and re-read the snapshot at every boundary (D232); decisions D226 key entry and D227 to D231 for the client packages
+  - Group C batch 1: Identity's forced decisions go to Identity
+  - core-algorithm 0.15.0-refusals: what a department refuses and what it always asks: classes of action; always, ask, never; a child narrows
+  - STR-9: composer integration: ChatLiveClient (snapshot, reconnect, polling, held reply, timer, cleanup), live-mode composer (client_id, one bubble, Stop in every window, Retry route), page wiring for Home and the node panel
+  - STR-8: client core: chat.live intake (validate, dedupe, gaps, snapshot catch-up, chat.partial adapter) and the pure turn store with its state machine
+  - D226: stop wins over a late result, ticker retry floor, chat freed before close
+  - Free the chat before the live turn's close joins its threads
+  - A Stop that loses the race with the provider result ends stopped with the text every tab saw, not done with the full text
+  - Test: the real ticker stays quiet while a checkpoint write is slow
+  - LiveTurn ticker no longer busy-spins while a checkpoint write is still running
+  - core-algorithm 0.14.0-pagebuilder: the page builder: a goal in words returns a small department folder with its own page
+  - Streaming chat: decisions D223 to D225 and backend implementation notes (what the real capture and the code changed)
+  - STR-7: live direct chat routes behind SUTRA_LIVE_V1: idempotent send, interruptible Stop, snapshot, retry, ordered store, checkpoint recovery
+  - STR-6: LiveTurn (seq under one lock, coalescer, heartbeat, snapshot), checkpoint store and migration v5, chat.live control event, live settings
+  - STR-5: provider block events, BlockAccumulator, router route events, tool_kinds.describe, live ChatPort stream
+  - core-algorithm 0.13.0-time: time as evidence: a clock adapter, windows, deadlines, a permission that runs out
+  - core-algorithm 0.12.0-numbers: numbers and comparisons as evidence: bands, the cost of a step, a ceiling over runs
+  - STR-1: capture real streamed turns through the connectors (--stream), scrubbed and audited; notes and fixtures
+  - STR-4: secret-prefix hold-back redactor for live text
+  - STR-3: attempt-scoped refs, client_id, superseded replies, ordered marker, recover_interrupted for any attempt
+  - STR-2: one stop owner for a chat turn: CancelToken through ChatPort, Router and the connector, interruptible back-off, truthful chat_stop
+  - Streaming chat design revision 2: resolve the design critique (stop token, attempt refs, secret-prefix hold-back, route events, settle deferral, idempotency order, partial adapter), D201-D222
+  - core-algorithm 0.11.0-journal: memory across runs: a journal that replays, so a restart goes on where the last run stopped
+  - Streaming chat: analysis and architecture, decisions D201 to D214
+  - core-algorithm 0.10.0-addons: the add-on base (a version that only adds is new files; an edit version for the rest)
+  - Real run items: own charter item, non-empty checks, approval is code's
+  - Grant keeps Adaptation's plan; Decide for me answers only decisions
+  - Real run: asked once the rest is workable; never Done: while pending
+  - core-algorithm: 0.9.0-stop: a step that cannot run is a recorded outcome
+  - Tests: the records harness waits for J2's reviewer thread before it copies a run (a half-written report.json made 20 tests read an empty file on Linux)
+  - Tests: the new library lock test holds the lock with fcntl in a child, so it is skipped on Windows like its siblings
+  - Docs: the as-built note of sync 6 records the verification run and the red tests fixed
+  - Tests: fixture counts and the scrubbed environment follow the sync 6 capture; the wire test waits for J2's reviewer thread like the host (a race)
+  - Folder reuse only from a source run that ended workable
+  - Cleanup: views.py reads the form word from forms.py; the guard's PENDING entry is gone (D188 table 8 row 6)
+  - Release: version 0.5.0 (pyproject, package, desktop package and lock)
+  - Docs: D176-D200 in DECISIONS, the diagram key and README row v17, traceability, the as-built note of sync 6, doc updates
+  - Tests: the Decide for me key is the eighth of ten task keys
+  - Lane E note: what was built, the deviations, what the other lanes and the integrator must know, the decision texts as built
+  - Tests: the type-name guard covers every engine and library file and seven names; J2's defaults are compared in a clean process (D188, table 8 rows 8 and 9)
+  - Cleanup: one AGENT_PURPOSES, finished statuses read from the event vocabulary (D188, R-3, table 8 rows 10 and 11)
+  - Cleanup: the project word table and limits are data, the type name and J2's form words have one owner each (D188, R-2 and R-3, table 8 rows 5 to 7)
+  - J2 sync 6 (U4): the team's library page test reads the two shelves
+  - J2 sync 6 (U5): the J2 fixtures captured at 1adb8ecd (6 of 81 change: the catalog, the library, the artifact lists, the render docs and the manifest)
+  - Registry: read J2's gate, regexes and routes from J2 at first use instead of copying them (D188, R-1, table 8 rows 1 to 3)
+  - Features: the chips "Run templates and auto-reuse" and "Content door", the reviewer flags on the extras row (E6)
+  - Rehydrate: a follow-up counts as having decided about auto-reuse and takes no run template (D187)
+  - Host: start the run from the run template the request names, say so when it was not used (D182)
+  - J2 sync 6 (V): lane note with the decision texts D176, D180, D181, D190, D192 and the list for J2's maintainers
+  - J2 sync 6 (V-tail): legacy flow test by three-way merge, EXPECTED.json for the new pin
+  - J2 sync 6 (V-tail): diff of record decides the new files; the two content-door tests are carried
+  - J2 sync 6 (V-tail): re-recorded goldens through the recorders, J2_RUN_BY and J2_PUSH_RUNS pinned
+  - Lane L note: D185 and D186 as built, measurements, deviations
+  - Seed sync proved on a sync 5 library; strict mode proved on mock runs of the vendored J2 with the reuse flags (J2 sync 6, D185, D186)
+  - J2 sync 6 (U5): the lane note, decision texts as built
+  - J2 sync 6 (U2, U3): run_templates_on from the team's effective settings, the say route reads the task setting's limits, the page reads effective_flags for implied rows
+  - Reviewer: hooks.review_enabled, the host joins J2's reviewer thread with a cap and discards a late one (D179)
+  - RunTemplate rows carry group and kind_shown (reuse_rows); the seed's run templates validate against RunTemplateBundle
+  - J2 sync 6 (U4): views tests on the vendored tree: the team's shelf, the run template view, the catalog's new keys
+  - Real-run checks: refuse an item any workflow in the plan covers
+  - J2 sync 6 (U3, U4): the settings page rows and groups (37 rows), the fake backend answers run-template, say and the implied flags; route pins at 43 handlers
+  - Seed sync: run templates, their folders and the renamed_from/adapted_from keys, still additive (J2 sync 6, D185)
+  - Engine settings: the reuse flags, the reviewer pair, effective(), fixed J2_PUSH_RUNS and J2_RUN_BY, the two task-only run template keys (D177, D178, D182)
+  - J2 sync 6 (V-core): vendor J2 main 1adb8ecd with patches P1-P19 (P19 new, P10 four writers)
+  - Library records: reuse.json, the run template keys, provenance keys, RunHeader and RunTemplateBundle (J2 sync 6, D186)
+  - J2 sync 6 (U2): run_template view, run_templates with run_template and reuse_rows, say with template and workflows, the team's runs folder per call, 43 handlers
+  - J2 sync 6 (U3): J2_EXACT gains /api/run-template (35 exact paths)
+  - J2 sync 6 (U1): the page is regenerated for J2 1adb8ecd; E20f is two edits, six root-absolute URL edits (E24a-f), 40 edits
+  - Step 7 gap: an item only the real run meets is decided by its receipt
+  - J2 sync 6: the design (D176 to D193, the lane plan) and the shared library design (D194 to D200)
+  - core-algorithm 0.8.0-ask: a step may ask a person and wait
+  - Docs: the open-source memory evaluation and the external software plan (Notion tasks)
+  - Docs: step 9 results: fresh clone passes; browser suite fails at map_tab's home probe (open); live check 2/4
+  - SETUP.md: the fresh-clone check also skips map_tab, left_bar and map_shapes (they read saved runs)
+  - Step 9: SETUP.md for teammates: tested versions, installs, every .env line, builder tools and running for real
+  - Step 8: delete the Documents viewer, unreachable since step 5, and the checks that only covered it
+  - Step 7: a dry run on copies before the RUN code, with what it would create, change or delete
+  - Builder guidance: never run a build on the Requester's own folders; code does that after approval
+  - Step 6: folder runs save as run templates and are reused, not rebuilt
+  - Docs for the content door and runs on Git; runs/ no longer ignored
+  - Content door (J2_ARTIFACT_LIBRARY=1): a document section served from its source run, checked, refunded
+  - Artifact library: spec and plan (content door, artifact search)
+  - Docs: step 6 still blocked after Kaivan's merge; what his change fixed and the one ask left
+  - Step 7: run for real, only on the Requester's exact approval, in the sandbox, writing one folder
+  - Step 6a: no built-in folder type; a folder output gets a type the planner names for what it makes
+  - The planner names a new type's form; code never picks one. Note for Kaivan in the plan
+  - Hard-coding audit of remove-restrictions (since e8561663); C2's title; step 6a planned
+  - Step 5 follow-up: group by what the run made, Preview its main output, final-attempt failures, C2 says code reran the test
+  - One artifact view: every output file, its template, conditions and warnings; no Documents tab
+  - Library page: the built page's frame takes its background from the theme tokens
+  - docs: the fact-shapes row says why the patterns stay as data
+  - Tests: sutra_library (the link, both shelves, no business value on the templates shelf, links both ways, the page)
+  - Library page: the Artifacts and Artifact templates shelves, one three-tab view per item
+  - Library: two shelves (Artifacts, Artifact templates), skeletons with charter slots, find_artifact and find_template
+  - Library: a top-level library link to prototypes/j2/library
+  - Tests, docs: the auto-reuse message and the inventory say what the tie-break and the slots are now
+  - Docs: remove-restrictions plan, steps 6-9 and the standing rules from the founder
+  - Docs: remove-restrictions plan and status, steps 0-5; steps 6-9 to be confirmed
+  - Release check: the coffee shop brief gives its facts; only a workable "Done:" passes
+  - docs: hardcoding inventory, library rows: fixed or kept, and why
+  - Tests: library_cleanup and folder_reuse; fixture run whose output is a folder of files
+  - Library tab: scope buttons and count lines come from the server's type data
+  - Library: types, words and routing numbers are read from data; the generator decides, code checks
+  - A missing capability becomes a planned script with its own test
+  - docs: hardcoding inventory, copied unchanged from agent-tools
+  - A guess warns, never blocks; "Assumptions to confirm" only when the template asks
+  - First request on a new org builds: a work request is new_task, one thing is one assignment, no invented divisions; absolute data dir
+  - One general path: every builder writes files with its tools; Adaptation, Priority, Coordination and Audit unchanged
+  - Builders get Claude's built-in tools and the network by default; reads fenced to their folder
+  - Release check: run the three release briefs live, each in its own process
+  - J2 sync 5 (integration): decisions D160-D175, diagram key, traceability, shared docs, and the as-built note of record
+  - J2 sync 5 (integration): the stdlib adapter's /library test follows whether J2's page files are found
+  - J2 sync 5 (integration): the legacy flow test lists host types apart and ends the page blocks cleanly without J2's page
+  - J2 sync 5 (integration): tests follow the re-recorded golden and the planner call before the first turn
+  - J2 sync 5 (integration): route-table pin counts 34 names, bad output values in the orchestrator tests are shape-invalid, the traceability test counts 42 endpoints
+  - Version 0.4.0
+  - J2 sync 5 (integration): function-node goldens re-recorded by scripts/record_fn_golden.py
+  - UI browser tests: the start page's choices and the Engine group's fields follow the engine's answer (D166, D169); note the measurements
+  - J2 sync 5: a timed-out model call ends the run with code timeout (P8 reports CallTimeout's code), the crash test names CallTimeout
+  - J2 sync 5 (E4): the lane note with measurements and what the integrator must know
+  - Lane U: a grep test that the code reads types from data, and the lane note (D166 to D173)
+  - Rehydrate and the function-node checks read output types from data, and a run with no type is refused cleanly (D167)
+  - J2 sync 5 (E tests 7): the golden's run list has label and form
+  - J2 sync 5 (E tests 6): host tests for an unknown pinned type and a run with no type
+  - J2 sync 5 (E tests 5): contract pin for the builder time limit
+  - J2 sync 5 (E tests 5): contract pin for the builder time limit
+  - J2 sync 5 (E tests 4): project tests on the registered type; the entry's empty mock keeps the capability's own mocks
+  - UI tests: the stand-in J2 and the pins follow J2's page and routes (timing, 38 fetch sites, titles, run-row label and form)
+  - J2 sync 5 (V-tail): the diff of record names the new pin and its counts
+  - J2 sync 5 (V-tail): exclusions of the diff of record (D161) and the lane note
+  - J2 sync 5 (E tests 3): views tests for the 42 handlers, timing, docs by type and no-type runs
+  - J2 sync 5 (V-tail): legacy flow test by three-way merge, EXPECTED.json for the new pin
+  - J2 sync 5 (E tests 2): settings API tests (output_types, unknown output, builder_timeout, the type store), route pins 32, J2 artifacts() in library_item
+  - J2 sync 5 (E tests 1): runlist rows, no-type runs, deliverable and workspace tests on the new registry; an unknown output pins nothing
+  - UI: output choices and the builder time limit from the engine's answer, /api/timing, the 81 fixtures re-captured, the fake backend answers like the real routes (D166, D169, D173)
+  - UI: regenerate the J2 page for cut-off/2026-11-12 with port_j2_ui.py (two files change, all 33 anchors match)
+  - Tests: the document-generic entries and the reply-repair outputs read from J2's data
+  - J2 sync 5 (V-tail): re-record the seven prompt goldens and the API shape golden from 1d537295
+  - Library: retire the J2 section-model mirrors, name output types by shape, catalogue the new run files (D171, D172)
+  - J2 sync 5 (E1 tests): registry tests on the P18 hook, a grep test for type names, the lane note (draft)
+  - J2 sync 5 (V-core): llm shim timeout and CallTimeout, DataPaths.types_dir, features
+  - J2 sync 5 (V-core): vendor cut-off/2026-11-12 (1d537295) with patches P1 to P18
+  - J2 sync 5 (E3): views read the types; /api/timing; run rows with label and form; a run with no type
+  - J2 sync 5 (E2): output names by shape, builder_timeout setting, output_types in the settings answer, no type at start
+  - J2 sync 5 (E1): the project output is a host-registered type with its text as data; no default output type
+  - J2 sync 5: the design (decisions D160 to D175, the patch verdicts, the lane plan)
+  - Sutra Pro 0.3.3: version in pyproject.toml, sutra_app/__init__.py and desktop/
+  - Docs: decisions and diagram rows of the three 0.3.3 lanes in order (D157, D158, D159; v13 to v15)
+  - docs: D158 and the P033 reply-failure note
+  - fix: function replies are read, not refused, for a PJ-n rubric id, a text over its cap (cut, RECOVERED) and J2's check shape in an atom verdict
+  - test: the real engine process and the real app show what each atom produced (D157)
+  - run blockers batch 3: A8, A9, A10, A12, A14 from the hardcoding inventory
+  - run blockers batch 2: A4, A5 from the hardcoding inventory
+  - run blockers batch 1: A1, A2, A3, A6, A13 from the hardcoding inventory
+  - docs: inventory of places where code decides instead of an agent
+  - Library: the 65 versions adapted for a different business are in families named for their own business
+  - move_versions: stored versions move into the family named for their business; an old name and number still opens the moved version, and a number is never used twice
+  - Route contract: allow the Raw AI chat routes and page, and the two studio calls the engine predates
+  - Library: the two Thread Filter versions made by run j2-20261112-150036 are Flow Pilates Studio Filter v1 and v2
+  - A template adapted for a different business is a new family named for the run's business (J2_AUTO_REUSE=1)
+  - App layout: a project sidebar on every page; the Simple/Manager/Debug switch moves into each project
+  - j2.py (needs owner review): with J2_AUTO_REUSE=1 the router is told which run template the run follows
+  - Nearest template, on equal similarity: the same business type as the run, then the run template's own section, then the newest version
+  - Library: templates of the live auto-reuse run (Flow Pilates Studio, j2-20261112-150036), and its use of the Iron Grove Fitness run template
+  - agent-tools step 3: the folder build path, its checks, the sandboxed test rerun
+  - Team page: re-port J2's studio from b2d70b58 (the owner's restored design)
+  - Brief: Flow Pilates Studio (PRD, HLD, LLD and website, no run template chosen, J2_AUTO_REUSE=1)
+  - Test auto_reuse: the match formula, a pilates brief picks the yoga run template, a law-firm PRD is adapted from the nearest templates, an empty library creates, flag off unchanged, the Library tab
+  - Library tab: an auto-picked run says "Auto-picked run template <name> (match 0.xx)", a run with no similar one says "Built from scratch", and each adapted row names its source
+  - j2.py (needs owner review): with J2_AUTO_REUSE=1 the name of an adapted template stays out of agents' prompts
+  - j2.py (needs owner review): J2_AUTO_REUSE=1 picks a similar run template once the first charter is written
+  - Auto-reuse in the library (J2_AUTO_REUSE=1): run templates scored against a charter, and the nearest section template adapted before one is created
+  - agent-tools steps 1 and 2: tools through J2Run.call, the agent form as data
+  - Test: Debug's Raw AI chat button opens the viewer (or says no team has run yet)
+  - Front door in the studio look: plain words at Simple, progress and questions in place, straight to the team studio
+  - J2 studio: restore Devansh's own design (demo-a and fork-studio)
+  - Library tab: filter chips (All, Created, Adapted, Reused, Generic, each with its count) and a scope toggle (All, Documents, Website) for a run started from a run template; the choice is kept in the URL
+  - agent-tools step 0: builder tools in llm.ask, behind data and settings
+  - Front door: Raw AI chat opens the viewer for the working team; a team at work shows once (In progress, not also Done)
+  - sutra-pro: one front door for Home, and a Simple / Manager / Debug level
+  - Add the Raw AI chat debugger view for a team's run
+  - Design: multiple orgs as one data folder per org (phase 2 plan)
+  - Document builds keep every section they own; ids-unique reads only owned sections
+  - Reviewer report after the result is shown; J2_DELAY defaults to 0
+  - Reuse counts: the page group is keyed "pages", so the library module names no type
+  - Tests: reuse_display (counts by code; the Library tab of a run from a run template, of the saved live run, and of a run without one)
+  - Library tab: a run started from a run template shows the template, its counts and the generator calls; the run template page lists the runs that used it
+  - Checkpoint: before the reuse display on the run's Library tab
+  - Tests: the flag-off comparison is against main after PRs #189 to #191 (1d537295)
+  - j2.py (needs owner review): a partly selected run-template stage is not re-asked for the sections left out, behind J2_RUN_TEMPLATES=1
+  - Library: templates of the two live runs from a run template (Iron Grove Fitness, Rhythm Room Dance Studio), and a run template from the first
+  - Checkpoint: before collecting the two live runs into library/
+  - N6 sources numbers from stated ranges and the run's approved documents
+  - Test builder_inputs: depended-on sections in full, other sections by manifest, cuts noticed and logged
+  - Builder inputs: files at 20,000 characters, cut with a notice, an event and input_cuts.json; depended-on sections in full
+  - llm.can_read_files: no provider can open files (claude-cli --tools "", the APIs send no tools)
+  - Run templates: test for a stage added beyond the template; both briefs use the live-made template
+  - j2.py (needs owner review): the whole run template plus the stages the brief asks for beyond it, behind J2_RUN_TEMPLATES=1
+  - Checkpoint: before go-live changes (stages the brief asks for beyond the run template)
+  - Test deliverables_generic: the new-type spec still names its sections; only the workflow field is gone
+  - Planner's type list shows no sections: the type is chosen first, its sections come after
+  - Registered workflows keep their kind; the charter refusal names the chosen type, not "the site"
+  - adaptation.md: a proposal states its kind (build | audit) and, for a document, its sections
+  - Briefs: Iron Grove Fitness (whole yoga run template) and Rhythm Room Dance Studio (PRD and HLD workflows only)
+  - Checkpoint: before part 5 (new briefs)
+  - Tests: run_templates (build, a mock run from a template, selected workflows, flag off, the page)
+  - j2.py (needs owner review): names of run templates and their section templates stay out of agents' prompts
+  - Run templates: an adapted version made before is reused; neutral label for agents; Use buttons are links
+  - Checkpoint: before part 4 (tests)
+  - j2.py (needs owner review): a run started from a run template, behind J2_RUN_TEMPLATES=1
+  - Router: a run template's section template is the first candidate; fix workflows marked in run templates
+  - Checkpoint: before part 3 (run templates used in a run, behind J2_RUN_TEMPLATES=1)
+  - Library: run templates listed first, opened by stage, and used to start a new run
+  - Checkpoint: before part 2 (library UI for run templates)
+  - Run templates: RunTemplate model, run_template_from_run and the three templates built from saved runs
+  - Checkpoint: before part 1 (run template model and build)
+  - docs: word-based decisions left in j2.py, with the field that would replace each
+  - Validator reads sections and kind as fields, never words
+  - A run saved before its type was chosen opens: saved_def(None) is empty, not a lookup
+  - Test chat_panel: pin its long-message run; the newest one moved with every saved real run
+  - Validator keeps or matches a document workflow's sections, asks once for unwritten ones, and lets a review section through
+  - Deliverables plan: document types list their sections; a workflow serving one names the sections it writes
+  - Test doc_unchanged: its runs use the fast check fakes, so the golden holds with --browser
+  - Tests: output_tags and missing_run_endpoints read /api/docs's new shape
+  - Test: the library page's groups are every artifact with a template (the report type too)
+  - /api/docs lists the documents a saved run asked for, written or not, as a live run's docset
+  - find_chrome reads CHROME_PATH after J2_CHROME
+  - Registered workflow's ownership line names its sections in words, not another workflow's id
+  - Validator splits a heading check whose target is a list into one per heading; a list is never a heading
+  - Documents tab lists every document-form type; a run whose local type was deleted still opens
+  - Tests: generic_source replaces generic_drift; new_type_models; doc_type_names reads the templates
+  - A new type gets a complete, checked generic.json; data-only document types build from data
+  - j2_agent_views: document types, their files, the page type and the style guide come from types.json and the templates
+  - generic.json is the source: models, rules and rendering are built from it
+  - j2_types: one loader for a type's generic.json (document template, style guide, every templated name)
+  - Tests: local type store, recommended practice, fix sections, run list labels; four tests robust to local types
+  - Run list: each run's type label and form icon, local types too; a new type's Map link lands on its Artifacts row
+  - Document fix workflows name their sections
+  - Recommended practice per type: labelled good-practice lines, allowed only by a type's data
+  - j2_types: types a run makes go to a local, git-ignored store; --promote moves one into types.json
+  - Server and tests with no type before the first message
+  - realization_test: runs checked without a message choose the website first (no type is chosen before one)
+  - team.md and builder.md: the job is the deliverable asked for, not the website
+  - UI names the run's page by its type; test a second page type made of data only
+  - Artifacts and Map find the page by its type's form, not the name work:website
+  - No hidden website default: a run has no type until the planner (or J2_OUTPUT) chooses one
+  - No minimum price for a multi-section workflow without a rate card
+  - Plan-field auto-fix names the page file from data (PAGE_FILE), not "index.html"
+  - Tests: SAVED_RUNS_GOLDEN checks re-recorded for 8 saved runs (the state's website rubric carries the new R-6 text; same hashes with the old text)
+  - Tests: tap_dense, planner_conditions, types_constants; DOC_RUN_GOLDEN docs-then-site re-recorded (R-6 and tap-targets text)
+  - Rules told up front: dense tap targets at 24px; the realization planner gets the necessary conditions
+  - Tests: builder_time_limit, builder_context_trim, timing_records
+  - Builder speed: time limit, trimmed builder context, timing.json in Run settings
+  - llm: a call time limit (CallTimeout) for claude-cli, the Anthropic stream and Gemini
+  - realization_test: an unknown #hint-section is now a create constraint, not a rejection
+  - Tests: validator auto-fixes (target, step, plan fields, human_output) and the two check methods
+  - Validator fixes small things itself instead of rejecting, logged in autofix.json
+  - Checks: element-count counts a script-built page once rendered; grep-count counts the markup only
+  - Validator constants from artifacts/types.json: check types, expect kinds, item parts, page file; page-form checks replace "website" branches
+  - Tests: goldens of the one path; report type made of data
+  - UI: no screen text assumes a website
+  - One path: J2_GENERIC removed with the old code
+  - Types are data only: template pointers, no plan.md, a report type
+  - Tests: forms_and_new_types; check_deliverables marks new types
+  - J2 builds any type by its form; new types on the fly (J2_GENERIC=1)
+  - Planner: propose a new type when none fits (J2_GENERIC=1)
+  - Forms in data: page and document (J2_GENERIC=1)
+  - Per-section atom check: a target that names the section counts
+  - Tests: realistic document planner answers; tools/check_doc_plan.py
+  - Document planning for a real model (J2_GENERIC=1)
+  - Document pricing parts and id prefixes as data (J2_GENERIC=1)
+  - Tests: doc_plans_generic, Deliverables row, doc_unchanged plan mask
+  - Artifacts > Run plan: Deliverables row
+  - Document plans from the template, not the fixed plan (J2_GENERIC=1)
+  - Section names from the template library (J2_GENERIC=1): j2_types, types.json
+  - tools/check_deliverables.py: Adaptation's deliverable choice on 10 briefs
+  - docs: D157, a work atom records what its turn produced and the card shows it
+  - ui: the Result block of an atom's card shows what the atom produced and the reply the model gave (D157)
+  - docs: D159 (usage by purpose, which builds what D145 planned), its pill and key label, the two rows of the sync 4 note, the design and operator documents
+  - server: the atom store scrubs the words and the reply of a turn before it stores them (D157)
+  - test: the Agents tab in a browser says "judging N calls, $x" and "questions N calls, $x" under an agent's usage
+  - test: the fake backend serves usage.by_purpose and the summary's window as the real routes do
+  - engine: the function-node layer records what each turn produced and the reply it got (D157)
+  - 0.3.3 usage: the console draws "Usage by purpose" under the table by team, in the owner's words
+  - library: an atom can carry the last reply of its turn (D157); Seen hands over what a turn produced
+  - 0.3.3 usage: the Agents tab says "judging N calls, $x" and "questions N calls, $x" under an agent's usage
+  - 0.3.3 usage: GET /api/ops/usage carries the usage by purpose of its period (purposes), the dearest first
+  - 0.3.3 usage: every row of GET /api/teams/{dept}/agents names the agent's calls by purpose (usage.by_purpose)
+  - 0.3.3 usage: UsageStore.summary and GET /api/usage/summary group by purpose, and every grouping takes a window (since)
+  - Test: deliverables_generic (step 3)
+  - Stages from the planner's deliverables (J2_GENERIC=1): j2.py, adaptation.md
+  - Planner chooses deliverables (J2_GENERIC=1): j2_realization
+  - Sutra Pro 0.3.2: version in pyproject.toml, sutra_app/__init__.py and desktop/ (package.json and its lock)
+  - 0.3.2 fix: the attention pill no longer covers the catalog of the library page from 901px (the page keeps room for it under the card)
+  - test: a test server no longer rewires the logging of the whole pytest process, and test_logsetup starts from the app's own
+  - test: the driver names what covers a click with the card it is in
+  - test: the browser tests of the real app follow it: the welcome card of a new folder, the healed token, the studio team page
+  - test: test_agent_ask.py uses the fake's own POST /api/ask instead of a stand-in route it no longer reaches
+  - test: test_home.py follows the Home page of 0.3.1 (what it reads on load, the rail, the 31 engine settings)
+  - test: a browser click waits for its target to hold still and be on top, and says what covers it
+  - test: the fake backend serves the notes and the pill of every chat as the real routes do, so no test announces their 404
+  - 0.3.2 fix: the library page of a team no longer draws an empty "Needs you" box (J2's `.needs{display:flex}` beat the `hidden` attribute)
+  - 0.3.2 fix: the links of the console's header sit inside the header at 480px and under (the nav no longer shares a class with the chat's pill of new messages)
+  - docs: the attention note says where the pill rides at 900px and under
+  - 0.3.2 fix: the attention pill has a row above the header of the console at 600px and under
+  - 0.3.2 fix: the attention pill has a row of its own above the Needs you box of the Detailed view at 900px and under
+  - Docs: G20 says every decision D1 to D156 is in the diagram, and the new test is in the traceability row of the diagram rule
+  - Test: every decision of DECISIONS.md is in decisions.json, and every id there is a decision (tests/test_diagram_decisions.py)
+  - Diagram: D105 to D115 in the key and on their boxes (the key jumped from D104 to D116), the v12 row of the README
+  - LLD on data (J2_GENERIC=1)
+  - HLD on data (J2_GENERIC=1)
+  - PRD on data (J2_GENERIC=1)
+  - Website on data: rubric and essentials from the loaded type (J2_GENERIC=1)
+  - Sutra Pro 0.3.1: version in pyproject.toml, sutra_app/__init__.py and desktop/ (package.json and its lock)
+  - 0.3.1 fix: the Settings text of the template_library flag says what the catalog's "By run" list shows while it is off
+  - 0.3.1 fix: the attention pill and the status pill of an atom card no longer share one set of rules
+  - 0.3.1 fix: the stop ladder signals a process only after it has read its command line (D156)
+  - Step 1: the website defined by data, behind J2_GENERIC=1
+  - J2 sync 4 fix: the live state of a run the engine before sync 4 made gets its studio block, so the Simple view shows its parts
+  - J2 sync 4 fix: the attention pill rides in the team strip of the Simple view, clear of every control of J2's studio
+  - Tests: artifacts_groups, artifacts_tree and agent_views pass again
+  - J2 sync 4 (G2): engine.md 7.1, a blank line between the route table and the sentence that follows it
+  - J2 sync 4 (G2): the sync note records what lane G ran and what no lane ran
+  - J2 sync 4 (G4): version 0.3.0 in pyproject.toml, sutra_app/__init__.py and desktop/ (package.json and its lock)
+  - J2 sync 4 (G2): docs/design/j2-sync-4.md is the as-built note of record; the analysis document goes
+  - J2 sync 4 (G2): the design documents and the operator documents say what was built
+  - J2 sync 4, V: live verification note (pin checks, real-data copy with the real claude ask, offline run, pages in the pane)
+  - J2 sync 4 (G3): the traceability matrix at 41 endpoints and 155 decisions
+  - J2 sync 4 (G): ENVIRONMENT.md gets the J2_DECIDE_FOR_ME row and says eight task keys (D18 amended, label 8)
+  - J2 sync 4 (G1): the pills of D136 to D155 in decisions.json, the diagram README row, gen.py sizes its key
+  - J2 sync 4 (G1): DECISIONS.md D136 to D155, as built, and the D91 amendment
+  - J2 sync 4 (integration): the attention pill rides above J2's Chat button; the studio's team-rail link is darkened so its known contrast gap goes
+  - Tests: step 0 safety net for removing hard-coded output types
+  - J2 sync 4 (L): the as-built note of lane L (docs/notes/J2S4-l.md)
+  - J2 sync 4 (V0): docs/notes/J2-DIFF-OF-RECORD.md (the report before and after the sync, the exclusion table) and J2S4-v0.md
+  - J2 sync 4 (L2): EXPECTED.json and the legacy tests follow prototypes/j2 at 025e265c
+  - J2 sync 4 (L1): studio_views calls views.view_page; realization_test takes J2's new check
+  - J2 sync 4 (V0): a long check output keeps its last line, the summary of vendor_j2.py --check
+  - J2 sync 4 (V0): the mock and build-on-run exclusions cite VENDORED.md's updated 'Not vendored' text
+  - J2 sync 4 (V0): the default label is the commit VENDORED.md names while the folder is the one HEAD has (pin-agnostic)
+  - J2 sync 4 (V0): the doc-image exclusion names J2's studio screenshots too
+  - Tests: test_engine_finish.py drops its fixture that added j2_agent_models and j2_agent_views to the host test's module list (the list holds them, and j2_studio, since lane A)
+  - J2 sync 4 (V0): tests/engine/test_j2_scope.py, the classifier on a synthetic tree and the real prototypes/j2 (work in progress)
+  - J2 sync 4 (B): the as-built note of lane B (built, the Decide for me design for lane G, measured, left)
+  - J2 sync 4 (E3): the as-built note of lane e3b (docs/notes/J2S4-e3b.md); the run list test says what it checks; a neutral id in a capture test
+  - J2 sync 4 (B4): the route-table contract lists the team's library page among the UI's pages
+  - J2 sync 4 (B1, studio): test_engine_spec pins decide_for_me (the 32nd setting, the 22nd editable one, J2_DECIDE_FOR_ME) and the eight task keys
+  - J2 sync 4 (B2): the project report is a row of Artifacts' Documents group with its three tabs, proved on runs made by the host; a website run and a PRD run get no extra row; a test capability's report is listed with no code
+  - J2 sync 4 (E3.2): the panel mount page's stand-in static tree has the two scripts it loads (chat_scroll.js, chat_draft.js)
+  - J2 sync 4 (B1): route-level tests that a data folder holding a library shows its templates through /api/library and /api/catalog, with the environment put back
+  - J2 sync 4 (E3.3): the smoke walk and the visual matrix on the studio page (Detailed view button, announced pill 404, one named contrast gap)
+  - J2 sync 4 (E1): the as-built note of lane e1 (docs/notes/J2S4-e1.md)
+  - J2 sync 4 (E3.3): the dept page tests on the merged studio page, rail strip, library route and panel css (one known red: the attention pill covers the Chat button)
+  - Tests: the lists of vendored modules that a test or the fn recorder re-imports hold j2_agent_models, j2_agent_views and j2_studio
+  - J2 sync 4 (B4): the shape golden recorded from J2's own server with the studio routes; the views test covers the 41 handlers, the ask and settings views, the library read per call and the stdlib adapter
+  - J2 sync 4, E2: browser tests of one transcript and the output choice on the real page; the as-built note J2S4-e2
+  - J2 sync 4 (E1.2): motion_css.test.js records what J2's generated sheet does instead of forbidding it
+  - J2 sync 4 (B1, studio): the route-table and settings contracts name the 41 handlers, the page's 33 exact names and 5 prefixes, and the eighth task key; the task service's send_setting is tested
+  - J2 sync 4 (E3.3): the dept page tests follow the studio page (views, both strips) and cover the new parts; the fake can refuse one question
+  - J2 sync 4 (E1.2): test_shared_css.py guards which sheet styles which page (D138)
+  - J2 sync 4 (B1, studio): tests of the Decide for me switch (command, state, inbox kind, host) and of the new routes in the route table
+  - J2 sync 4, E2.3: sutra-panel.css for the studio page: strip, output choice, archived controls, bubbles, motion (D137, D138, D139, D122)
+  - Notes: J2 sync 4 lane A as built (what was built, measured and left)
+  - J2 sync 4 (E1.3): test_dept_page.py runs the ported page under its team in node (the library page, E20)
+  - J2 sync 4 (B1, studio): the adapters for /api/record, /doc/<name>, /view and POST /api/settings; DeptCommands.settings and the inbox line; send_setting in the task service
+  - J2 sync 4 (E1.3): /d/{dept}/library serves the shared template library under the team (D141)
+  - Vendored J2: patch P16, Decide for me adds its key to settings.json and no longer replaces the file the host wrote there
+  - J2 sync 4 (E1.1): E23 drops the studio's Google Fonts injection; 33 page edits
+  - J2 sync 4 (B1, studio, WIP): the views record, doc, view and settings; the library read per call from the data folder; decide_for_me setting, task key and inbox kind
+  - Notes: J2-SYNC-4 (the capture, the fixtures, the goldens and the page render tests as built) and J2S4-e3a (built, measured, left)
+  - J2 sync 4 (A3): as-built note of the recorders and goldens (what moved, what the studio delta moved, which tests stay red)
+  - J2 sync 4, lane C: the as-built note (built, measured, deviations, what is left for others)
+  - J2 sync 4 (E1.1): test_port_edits.py states the 32 edits of the studio page
+  - Tests: a host run in strict records mode accepts the late judge and Decide for me; the Document generics load through the library models
+  - page_render.test.js: the page ported from prototypes/j2 @025e265 matches J2's 25 goldens; tests for E2, E5, E7, E20, E21, E22 and the finish card
+  - J2 sync 4 (E3.2): the fake backend and its tests follow the capture names of the studio (record, view, doc) and pass
+  - J2S4-d2 as-built note: the finish steps built, measured, shared edits, and D3 and D4 left
+  - J2 sync 4, E2.2: the Ask box is for a live function's chat; browser tests of the Ask mode (D148)
+  - J2 sync 4 (A3): function-node goldens re-recorded with the engine vendored from prototypes/j2 at 025e265c
+  - Tests: strict records mode over a late-judge run and a Decide for me run; settings.json is catalogued; a workflow's version may be 0
+  - J2 sync 4 D1: as-built note of the seed sync (built, measured, left)
+  - J2 sync 4 (A3): prompt goldens: the agent_answer scenario (j2_agent.answer), re-recorded from prototypes/j2 at 025e265c
+  - J2 sync 4 (A3): shape golden: enums collapse to enums.*; recorded from prototypes/j2 at 025e265c
+  - C4: the ask port end to end on a real mock run, over the real router and the fake claude and codex (D147 to D149)
+  - Tests that the finish steps made out of date: project.json is now the agent-views form, site/sections/ holds agent JSON (D143)
+  - Tests: late judgements in realization.json (a real forced-failure run and hand-built entries) are accepted, closed and bounded
+  - WIP C4: the end-to-end story of asks on a real mock run (draft, not yet run in this form)
+  - J2 sync 4 (E3.2): the fake serves the studio routes (record, doc, view, settings) and its tests are written (WIP, not yet run)
+  - Fixtures: re-captured from prototypes/j2 @025e265 (80 files): the Studio view's records and pages, the new goldens
+  - J2 sync 4 D1: tests follow the start-up sync that seeds a data folder with no library
+  - WIP J2 sync 4 D1: the start-up sync seeds a data folder that has no library, as the design says
+  - Tests: the deliverable card test writes its report as bytes (a Windows text-mode write turned CRLF into CR CR LF)
+  - feat(core-algorithm): 0.7.0-handlers -- action-handler registry; constructor and artifact effects out of the kernel (M2, M3)
+  - J2 sync 4 (L1, step 2): the flow test follows prototypes/j2 to 025e265c (the studio redesign)
+  - J2 sync 4 (e3a): the capture script follows the new pin (Studio view records and pages), and its tests and stand-in J2 move with it
+  - J2 sync 4 (A2): records accept the late judge and Decide for me (judge, auto_label, LateEntry, settings.json); a workflow's version may be 0
+  - J2 sync 4 (E1.1, re-pin): the page is ported from prototypes/j2 @025e265 (the studio): 32 edits, regenerated; SutraCtx knows the studio's routes
+  - J2 sync 4 (V0): build_workflow.js takes the J2 folder from the plan or SUTRA_J2_CHECKOUT, with no default under a home folder
+  - J2 sync 4 (V0): scripts/j2_diff_of_record.py, the standing difference of record between prototypes/j2 and sutra-pro
+  - J2 sync 4, E2.2: the Ask mode of an agent's chat box, the ask lines, both team chips, no unread dot for a question (D147, D148)
+  - Finish steps tested on this tree's own mock runs: agent files before run.ended, catalog under the library lock (D142, D143)
+  - AgentAsk: a function's answer is a turn of its own agent session, through one port (C2, D147 to D149)
+  - J2 sync 4 (B4, part 1): the shape recorder takes an extraction of prototypes/j2, records J2's routes (runlist and changes included) and the POST ask; no patched section
+  - J2 sync 4 (L1, step 1): the pinned J2 flow test merged into the legacy port
+  - J2 sync 4 (A1b): re-pin prototypes/j2 to 025e265c (tree 21c67045); j2_studio.py joins the code modules (208 files)
+  - Release 0.2.1: the project run says what the team may do, shows its report in the chat, and continues from the earlier report
+  - J2 sync 4 D1: tests of the seed sync (D144) on the shipped seed and on seeds made by hand
+  - J2 sync 4 (E1.1): test_port_edits.py states the 28 page edits, the seven outputs, --commit and the frozen sheet
+  - Fixtures: re-captured from prototypes/j2 @00efb17 (61 files): the new routes, six feeds and six answers, the new goldens
+  - J2 sync 4 (E3.2): the fake backend takes the new routes (WIP, its tests follow)
+  - J2 sync 4, E2.1: output_pick.js and function_chat.js with their node tests (D139, D148)
+  - Tests: no blank line at the end of test_engine_deliverable.py
+  - J2 sync 4 (e3a): the capture script takes an extraction of prototypes/j2, captures the new routes, feeds and answers
+  - Docs: decision D135 (honest capability text, the report in the team's chat, follow-up continuity), the project-work note and the live check
+  - J2 sync 4 (B3): POST /api/ask through DeptCommands, the AgentChatTurn port, and next_run in the engine settings (D139, D147)
+  - J2 sync 4 (B2): Capability.documents and capabilities.documents, the report row of an output (D146)
+  - J2 sync 4 (B1): the five new views, their adapter rows and the stdlib rows; HANDLER_COUNT 37, PATCH_VIEWS gone
+  - Library fixture builders: an extraction of prototypes/j2 is required, there is no default path
+  - J2 sync 4 D1: config sync-library prints templates, versions, provenance, runs and what it left alone
+  - J2 sync 4 (E1.1): port_j2_ui.py applies the 28 page edits to prototypes/j2 @00efb17 (D137); the page is regenerated
+  - J2 sync 4 D1: the seed sync adds new versions, provenance and runs to an existing library, never overwriting (D144)
+  - J2 sync 4 (E1.3): SutraCtx knows J2's 30 routes, the team's page path and its library path (D140, D141)
+  - J2 sync 4 (E1.2): Home and the console keep a frozen copy of the previous J2 style sheet (D138)
+  - Run end: the guarded finish steps (agent_views, catalog) and the one call in Host._conclude (D142, D143)
+  - J2 sync 4 (A1): vendor prototypes/j2 at 00efb179 (207 files); P13 retired into engine/runlist.py; P15 on the seed index
+  - ChatMessageOut.ask: which part a line plays in a question to a function, read from its src_ref (C3, D148)
+  - Router: a pick the caller resolved (RouteContext.pick) decides for a call of a session, and agent_chat is a governed purpose (C1, D149)
+  - Project work: Audit can run the git reads that "check every claimed change with git diff" needs, and builders do not fence their whole reply (D135, part 4)
+  - J2 sync 4: the analysis of prototypes/j2 against the vendored J2, and the design (D136-D151, lanes, verification matrix)
+  - feat(core-algorithm): 0.6.0-order -- generator emits step prerequisites and plan edges; website domain (case 28); kernel unchanged
+  - feat(core-algorithm): 0.5.0-standards -- a standard as a rule over adapter evidence (cases 25-27), kernel unchanged
+  - feat(core-algorithm): 0.4.0-shrink -- learning block out of the kernel into reflection.Learner (move-out M1)
+  - Project work: the team chat shows the finished report, folded when long, with the changed files and Open the full report; the done card gets Open the report (D135, part 3c)
+  - Project work: the finished report is posted once to the team's chat, with the changed files and the way to the whole report (D135, part 3b)
+  - Project work: the engine host records what the run delivered and which files changed in the owner's folder (D135, part 3a)
+  - Start page: examples the backend really makes (website, PRD, design docs); 'product spec' and 'launch plan' became websites
+  - Test: the team card shows the five teammates and no backstage roles
+  - Top bar: a labelled New project button; the team card drops the backstage roles
+  - Handoff baton: no timers where the page is rendered without a browser (fixes the atom cards render test)
+  - Studio: ghost slots for parts still to come, and a pencil sketch that draws itself while a part is made
+  - Studio: handoff baton and Parked / Resumed teammate states
+  - Activity log and cards: only the five teammates' lines, no backstage roles
+  - Map: a finished run's unmade parts say 'Not made in this run'; test reads the new waiting line
+  - Studio centre: YC polish for the frame, the map, question cards and the finish
+  - Theme: button highlights as a token (--s-hi); the last two raw colours use theme tokens
+  - Studio top bar and rail: YC polish (status pill, segmented meter, toggle pill, live step list)
+  - Start page: YC-style polish (live team pill, typing composer, kind icons, how-it-works strip, recent rows)
+  - Asha's card: only what Asha did; no backstage roles in her lines; saved runs don't say 'waiting'
+  - Studio: the output is the map (Devansh's look), one question place, YC accent
+  - Project work: a follow-up is given the earlier report, so "where are the changes" is answered from it (D135, part 2)
+  - Project work: the folder text says what the team may do, not only what an agent's own tools do (D135, part 1)
+  - Phone: a person's card opens the Detailed view (mid-run on a phone it had no way in)
+  - Tests: three assertions that only hold on POSIX (file modes, path separators) are portable
+  - A deliverable's record: "Open it here" closes the drawer (it stayed open over the output it opened)
+  - Top bar meter: the bar fills by parts done, as its label says ("8 of 8 parts" showed a bar 60% full)
+  - Team talk: a line follows its name in lower case ("Mira finished the menu", not "Mira Finished the menu")
+  - docs(core-algorithm): 0.3.0-implementation -- proposal-only implementation generator (plan to workflow shape, atoms, scaffold, page)
+  - Asha's messages: the render check's findings in plain words (no "JS error: Uncaught SyntaxError ..." in the Simple view)
+  - /view: an image is inlined with its own media type (a saved run's image never showed; a JPEG or SVG came as text)
+  - Decide for me: the switch follows the server after your click settles (another tab turning it off was never shown)
+  - Output selection: repository words beat a follow-up; decisions D126-D134 and the project-work note
+  - Studio look, refined from the YC inspiration board: warm neutrals, Fraunces and DM Sans, hairline cards, motion that says who is working
+  - Integrate the three lanes: the watcher's live view is wired to the agents' sessions; contract, docs and workspace-default tests follow the merged routes and the none default
+  - Decide for me: a second limit question finishes as it is, not the leave-out option that also says "as it is"
+  - Team lines start with a capital ("One part coming up")
+  - simple_redesign: the probe waits for a part's record (the drawer now reads /api/record)
+  - Status line markup keeps id last (fresh_page_run reads an empty id="sstatus" on a fresh page)
+  - studio_views writes its docs run to a temp folder, never runs/ (tests that walk every saved run would meet it)
+  - Rehydrate: choices.json and node_context.json are run plumbing, never a follow-up's seed files
+  - Phone dock fits 360px: smaller overlapping faces, a dot on Chat for a waiting question (map_tab caught the overflow)
+  - Agent chats page: the pill with Default and its source chip, the note box, the Agents tab, the live row (D130-D134)
+  - Team at work: a finished run's parts are one wide grid, not three columns with two empty
+  - Studio screenshots in docs/ (start, building, a question on the work, team at work, an artifact's record, a PRD, Decide for me, phone, dark); a part at the very top keeps its person tag inside
+  - Studio: a finished part is never a placeholder; extra output tabs only for deliverables beyond the site and the design documents (those have live tabs)
+  - README: where the studio's data comes from (j2_studio.py, /api/record, /view, /doc, /api/settings); the drawer has no focus outline
+  - j2_studio.py (studio/1): the studio's parts, people, team stream and records are built by the backend; the page only draws them
+  - Fix: the realization planner crashed on a charter with facts to be confirmed
+  - Tests and docs follow the studio: simple_redesign rewritten, decide_for_me and studio_views added
+  - docs: add Core Algorithm department charter and extension lab
+  - Start page and Settings: Let the team decide and Project work in the output select (port edit E19)
+  - Project work output and the engine's own choice of output (D128, D129)
+  - Vendored J2: patch P14, a single output is never swapped for the documents a brief names (D128)
+  - Agent picks: the pill's one-select-at-a-time change keeps the other value while the provider stays (D131)
+  - Steer: a note to an agent from its chat, read at its next call (D132)
+  - Live view of an agent's work: AgentLiveCapability publishes agent_live.json, the watcher turns it into chat.partial (D133, WP9)
+  - Agent sessions: a chat per agent per run, rolled at the agent's first event (D130)
+  - Router honours an agent's pick: provider first, its model and effort, a visible fallback; AgentPicksCapability (D131, WP6)
+  - Agent picks: schema v4, the pick cascade, check_choice, choices.json at start and on change (D131)
+  - Engine capabilities: the registry, the workspace capability and GET /api/engine/capabilities (D126, D127)
+  - Router folder policy: a call's tag says what it may do in the owner's folder, the owner's access caps it (D127, WP2)
+  - Agent choices: an agents value that is not an object is refused
+  - Agent choices: the shared Pick type and the choices file both sides read (D131 shape)
+  - Docs: D125 states only what is kept, no routing; the engine inherits the folder later (D126+)
+  - Working folder in the page: Choose folder, the access choice, the folder chip (D125)
+  - Working folder: the owner chooses read or read and change, the project's instructions go with it (D125)
+  - Studio: any deliverable the run lists gets an output tab (page, document, image, or readable text through /view); Team at work shows what the team made, each with goal, method, output and check; the studio's colours are theme tokens in the two token sets
+  - Studio: parts map to documents through /api/docs; /view renders any listed artifact file (markdown, page, image, or text) for the output tabs; stopped vs crashed wording; phone top bar
+  - Simple view becomes the studio: the work is the screen, the team is visible, Asha is the one voice
+  - Decide for me: code answers the Requester's open question the way a click would, so the run keeps going
+  - Document rows: a Map link to the PRD keeps landing on the Documents view
+  - Document rows: a real ok mark, no Map node; the rail tests expect the Documents group
+  - agent_views test: read the committed library for the templates, build with the CLI before planting the invalid JSON
+  - Agent-readable views: the agent_views test, and the j2.py proposal for live runs
+  - Agent-readable views, step 4: a document-level generic template per PRD, HLD and LLD
+  - checkpoint before agent-readable views, step 4 (document-level generic templates)
+  - UI (needs Disha's review): Documents group + audit rows
+  - checkpoint before the UI commit (Documents group + audit rows)
+  - Agent-readable views, step 3: audits as workflows, and the run's records in the agent's shape
+  - checkpoint before agent-readable views, step 3 (audits as workflows, run records)
+  - Agent-readable views, step 2: documents, the style guide and website sections; a Documents group in Artifacts
+  - Agent-readable views, step 1: guides as Pydantic JSON (agent-views/1)
+  - checkpoint before agent-readable views, step 1 (guides)
+  - Design: build on a run (fork a finished run with a new brief through J2_CHANGE)
+  - Tests follow the port: the template_line block order, the viewer's tab markup, and poll() stays the page's last line
+  - Rail Library flyout: the Shared library row is a button like the other rows
+  - Tests: the atom card's template_line block and the catalog pane are expected
+  - Template viewer: the three Artifacts tabs; the shared catalog keeps its view and hides the Needs bar
+  - One-on-one chat with every function, and a cleaner chat panel
+  - Library catalog, part 5: "Template library" is a top-level item of the left rail (after Chat, always shown; the link keeps ?run=); /library shows the same rail with that item selected and Map / Chat going back to the run it was opened from; the per-run tab is now "Templates (this run)"
+  - Library catalog, part 4: every deliverable section shows its template (Artifacts tree rows, the Specs style guide, every level-2 heading of the Documents view) with links to the run's Library tab and /library, or why it has none
+  - Library catalog, part 3: every workflow row and work-atom card shows its Template line (name, version, action, links to this run's Library tab and to /library), or why it has none; the Library tab's rows link to /library
+  - Library catalog, part 2 fix: the viewer's catalog link is built before the tab row uses it
+  - Library catalog, part 2: /library page outside any run (by run, by artifact, search, hide mock), /api/catalog from library/ only, the viewer shows provenance, the generic it extends, generic vs added fields, inherited vs own rules; links between a run's Library tab and /library
+  - Library catalog, part 1: versions stored before the catalog get the same provenance (made_by date, business, mock)
+  - Library catalog, part 1: collect every run's templates into library/ (dedupe by spec sha, renumber on a clash, provenance: made_by with date, business, mock, used_by; a runs section in index.json); python3 j2_template_lib.py --collect
+  - Review tests: the generator's call log and a crashing router
+  - parse_decision reads negation: a negated option never selects it, the affirmed one wins, all negated asks again
+  - Router: an extend of a candidate covering under 0.5 is overruled to a create, with that coverage as its score, reason and chat line
+  - First page builder: the design schema's definitions written in place, so claude -p accepts the reply schema; a refused --json-schema reports its exit code and stderr
+  - Chat with Adaptation in the right-hand panel on Adaptation > Map
+  - Adaptation > Map in the current UI: Artifacts-style header, pills, drawn badges
+  - Adaptation > Map, its feed and question box; late workflows inherit stage and zone and pass the judge
+  - Artifacts: Summary, Agent-readable and Human-readable tabs on every row
+  - Update Artifacts mock: header without Back to map or theme toggle
+  - J2 Artifacts header: drop the theme button; the rail has one
+  - backup test: a SQLite build that fails the integrity pragma itself on the damage still counts as damaged
+  - Merge fix-ups: one demo-notes cut, the vowel-team test follows the pointer cards
+  - docs: decisions D121-D124 (working folder, fluid motion, a team's chat is its own, desktop auto-update)
+  - docs: QA note for firstrun-settings (thirteen bugs: fixed, skipped and why, merge notes, commands)
+  - test: the fake backend's 401 is pinned to the real server's words, which the page now rewords
+  - docs: the QA note for the org chat and teams flow, and the two Home behaviours the ui design now states
+  - fix: a skin-tone modifier stays in a file name with its emoji instead of becoming an underscore
+  - docs: QA security-privacy note lists the commands run and their results
+  - fix: the org chat's 'I set up ...' line uses the right article, says division for a division and does not repeat Team
+  - refactor: the Windows flag of the CLI file box is handed to the Connectors paint, not set in the page's state literal
+  - refactor: the Enter-saves handler is its own function, registered after the Settings pane's other handlers, and leaves a key they took alone
+  - revert: leave the offline demo's notes block to the org-chat-teams and security-privacy fixes
+  - refactor: the terminal-command helper of bins.py sits above is_executable_file, away from the helpers of the other branches
+  - fix: a team named like a Windows device (con, nul, aux, prn, com1-9, lpt1-9) gets a safe id and folder
+  - revert: leave the provider-session work root to the direct-chat fix
+  - docs: QA direct-chat note covers the P3 fixes, what was skipped and why, and the test results
+  - docs: QA-recurring-limits note (eight bugs: seven fixed, one skipped as an omission); GAP2 lists that editing a standing task is API-only
+  - fix: a purpose written in another script is not flagged as only repeating the team's name
+  - fix: the offline demo names a task from the owner's request only, not from the owner notes block that follows it
+  - fix: a page reloaded during a turn brings the progress strip and the status sentence back
+  - fix: a refusal that carries a reason shows the reason, so a message over 8000 characters names its limit
+  - fix: an approval row in the Needs-you strip reads Approval needed instead of starting with a colon
+  - fix: the rail and the Needs-you lines read the chart again after a chart change, so a renamed team shows its new name
+  - fix: under --offline the Default model group no longer reports a fault when the demo is answering by design
+  - fix: the API-key refusal is worded in plain words, without the internal decision ids (D7) and (D34)
+  - fix: 'Quiet right now.' follows the page's clock; the Settings groups keep keyboard focus and Enter saves
+  - docs: QA security-privacy note, the limits of the scrub, the 413 row
+  - fix: the locked Engine fields name the real engine.json, not a data/ folder the installed apps do not have
+  - fix: Enter in a Settings text, number, time or date field presses the Save of its own place
+  - fix: the offline demo says it has no model to ask directly instead of asking for a sign-in that cannot work there
+  - fix: a CLI whose --help could not run is no longer reported as one that does not accept a needed flag
+  - fix: the offline demo reads the owner's message up to the owner-notes block, so a saved note no longer lands in task titles
+  - fix: a team called Con, Aux, Nul, Prn, Com1 or Lpt1 gets an id Windows can make a folder of (con-2, aux-2 ...)
+  - fix: the .env reader drops an inline comment and unescapes a quoted value, so the redactor holds the real secret
+  - fix: "The app is not responding." leaves the box when the app answers again
+  - fix: the provider pill is read again when a direct turn ends, so it shows the model the chat now runs on
+  - fix: the model is told the owner's file names, names keep their letters, a PDF refusal says what to do, file text cannot close its own data fence
+  - fix: an absence past the count cap says 'many earlier due times', not an exact-looking 1999
+  - fix: a body over 2 MiB is 413 before it is read, a JSON body nested thousands deep is a clean 4xx, an integer too large for SQLite is 422
+  - fix: "Saved." goes as soon as a field of its group is edited again
+  - fix: a run held back by the spending limit or the plan-window guard is not called working
+  - fix: an empty note is not sent, and the owner is told to write it first instead of reading pydantic's sentence
+  - fix: the switch note counts the messages that were carried, not the new one that caused the switch
+  - fix: a notifications cap above 10 is refused with the 0-to-10 sentence instead of being saved as 10
+  - fix: a plan window with a reset time no clock can show no longer makes GET /api/limits a 500
+  - fix: on Windows the CLI file chosen in Settings is read again at start, and its box and refusals are worded for Windows
+  - fix: one unreadable stored schedule no longer makes the whole recurring list a 500
+  - fix: a message to an archived chat is refused saying it was archived
+  - fix: Earlier chats lists the archived chats that have something in them, not the empty ones archive and unarchive leave behind
+  - fix: the db-uri, bare token or secret and JWT shapes scan in linear time (60 000 colons after postgres:// took 21 s)
+  - fix: a write refused with the dead launch token says to reload the page, in every Settings group, not the name of a header
+  - fix: a reply cut by the length limit says why in a sentence the owner can act on
+  - fix: a schedule keeps firing after a clock that ran ahead is corrected (the cursor moves back to now)
+  - test: the working-folder rule refuses this data folder and its per-folder work root
+  - docs: operations guide says restore refuses files a backup never writes and lists the credential shapes the scrub covers
+  - docs: the design says one work root per data folder and names the direct turn the session reports
+  - test: a staged download swapped for a link is refused and replaced, not followed
+  - fix: the offline demo reads the owner's request without the notes block that follows it
+  - docs: the QA note's test counts after the review round
+  - fix: restore accepts only the files a backup writes, and the CLI path file is re-checked when it is read
+  - fix: a page that did not start a direct turn shows it with its Stop, and a turn the server lost ends
+  - fix: a standing rules save from a stale list is refused instead of dropping the other window's rule
+  - fix: the timer stops re-downloading a version that keeps failing its checks
+  - fix: a credential typed into the org chat, a team chat or answer, a task or recurring work is stored and passed on replaced, as /direct already did
+  - docs: D118 says what the window now does (clipboard write granted, folder check on attach, unusable data folder), and the QA note records the review round
+  - fix: Try Again after "cannot use its data folder" looks at the folder again instead of showing "spawn ENOTDIR"
+  - fix: a window that reports an unusable data folder keeps its state beside the system's, not in the lock of the everyday app
+  - docs: note for the QA dept-run fixes (egress row on the engine path, fresh run after a reset)
+  - fix: an earlier .old copy that cannot be removed no longer makes a rollback put the wrong folder back
+  - fix: Enter that accepts an input-method candidate no longer sends the org chat line
+  - fix: the change log and the org chart read the newest 50 changes, not the first 50
+  - fix: the org chat's pill is read again when its session moves, so the pickers appear after a switch without a reload
+  - test: a note or a standing rule that holds a gho_, ghs_, AWS temporary, Google, GitLab, npm, Hugging Face, SendGrid or named secret is refused
+  - docs: note on the four QA ops-cli bugs (causes, fixes, tests, what was left)
+  - fix: a signing identifier cannot forge the Team Identifier line the updater reads
+  - fix: egress shapes cover every GitHub token, AWS temporary keys, Google, GitLab, npm, Hugging Face, SendGrid, PGP, Basic auth and named secrets
+  - fix(ops): import-old-chats skips a chat the store cannot hold instead of dying on it
+  - fix: an owner line the app accepted and never answered becomes an error with Retry at the next start
+  - docs: the QA note for the desktop shell (three bugs, causes, fixes, tests) and permissions.js in the desktop README
+  - fix(orchestrator): a brief written after "+ New run" starts a fresh run instead of continuing the one the owner left
+  - fix: the next start marks a direct turn the last process did not finish
+  - fix: a data folder gets its own connector work root, so a second app no longer inherits the first one's chat session
+  - fix: the window attaches only to a server that serves its own data folder
+  - fix: the server says which direct turn is answering, and refuses a team-route message while one runs
+  - fix: an answered approval or choice card stays closed after a reload
+  - fix: a direct message over 8000 characters is refused in words that name the limit; a long draft is kept whole
+  - docs: GAP3 autoupdate note (what, where, riders, the real swap proof, the proposed decision, what was not done) and the Updates section of RELEASE
+  - fix: a retried attempt starts the reply again instead of gluing its text to the failed attempts'
+  - fix(connectors): the engine's model port writes the D109 egress observe row; Welcome no longer promises a scrub for team prompts
+  - fix: Enter that confirms an IME candidate sends nothing; the second click of a double-click on Send is no Stop
+  - feat: Settings, About says whether this copy installs updates itself or only tells; the desktop says so once at start
+  - fix: a data folder owns its provider sessions; the default work root carries the folder's identity
+  - feat: a re-runnable proof of the macOS swap helper with throwaway apps; the helper finds the new app's processes by the path the system resolved too
+  - fix(ops): import-old-chats --apply makes a missing data folder private and holds the lock
+  - fix: an unusable SUTRA_DATA_DIR opens the window with the reason instead of ending the app silently
+  - fix(ops): restore lets go of the instance lock before renaming the folder on Windows
+  - fix(ops): backup and doctor check the database with integrity_check
+  - feat: the desktop app checks for updates by itself, asks before it installs, and has a Check for Updates menu item; the installer starts the app again after a silent update
+  - fix: the window lets the server's own page write text to the clipboard, so the Copy buttons work
+  - feat: the desktop updater: versions, the server's answer judged, a download checked and verified before anything is installed, and the macOS swap helper and Windows installer commands
+  - docs: the automatic check in OPERATIONS and SUTRA_PRO_DESKTOP in ENVIRONMENT
+  - fix: the last check line of About is plain text, so the owner's own answer stays the only status line; a browser test for the switch
+  - Working folder: a folder that holds Sutra's own data folder (the home folder) is refused
+  - feat: Settings, About has the Check for updates automatically switch, what it sends and the last check
+  - feat: the welcome card says what the automatic update check asks, how often and where to turn it off
+  - fluid: a streamed list that begins inside a paragraph's group, or goes on with a one-space or tab indent, is no longer drawn in two pieces
+  - feat: update-plan, update-setting and update-status routes; the welcome card reads the automatic check setting
+  - feat: the update check reads the assets of the matching release and plans one platform's download; the setting and last check are two meta rows
+  - dept chats: the switcher lists a division under its team by the graph's real field, dept_id
+  - fluid: only an arrival enters (a loaded history does not), the tests that its mount pages and the 404 of the fake touch, the note
+  - Working folder: the data folder typed in another case is still refused on macOS
+  - fix: a Default model save reads the stored policy again before it writes
+  - docs: GAP3 dept-chats note records the walk, the closed pane and the library test's order dependence
+  - dept chats: the new-team scenario and the real-app browser walk follow the pointer; a closed inline pane leaves no markup
+  - GAP3-workdir note: what was built, the real call, what was not done, and the proposed decision
+  - fluid: one easing curve and duration scale; the drawer, panes and new lines move on the compositor; J2's idle drift is off
+  - fix: the update check pages through the shared release list and refuses hostile numbers and links
+  - fluid: a graph or org chart update that brings the same data is not laid out or drawn again
+  - docs: GAP3 dept-chats as built (findings, what changed, riders, not done, proposed decision)
+  - fluid: a streamed reply is appended to, not written again per chunk; one repaint per animation frame
+  - dept chats: the chat column switches between the org chat and each team's own chat
+  - fluid: a chat transcript is edited in place, not rebuilt per message (Home and the node panel)
+  - fluid: one script for the parts that keep the page fluid (frame batching, signatures, keyed list edit, append-only stream split)
+  - Settings shows the Working folder: a field, Save, Clear and what the model can see
+  - dept chats: end-to-end over the real app, and the provider sessions of the org chat and two teams
+  - Chats run in the working folder with read-only file tools; a changed folder starts a new provider session
+  - Working folder: the store, its checks, the preview and the /api/connectors/workdir routes
+  - dept chats: the org chat points at each new team's own chat (team_chat card, passed_on mark)
+  - docs: GAP2-welcome-settings notes; the new ops routers join the contract world; a heal test with the real scripts
+  - pathwords tests: the two POSIX-root cases skip on Windows, whose paths the drive rule shortens
+  - test: Home in a real browser for the welcome card, Default model, About and the model picker
+  - feat: Settings -> About (Check for updates) and Default model controls under Connectors
+  - Restore two old-product files that the renumbering pass touched by mistake (read only)
+  - feat: a tab that outlives a server restart heals its dead token (tab_heal.js)
+  - feat: a model and effort picker under the chat pill (model_pick.js)
+  - feat: a model catalog with names and notes, a refused typo, and an effort per chat (backend)
+  - Electron line: decisions become D116-D120 (contiguous after the absorb line's D115)
+  - Electron line: decisions D105-D109 become D120-D124 so they do not collide with the absorb line's D105-D115
+  - feat: the first-run welcome card on Home (welcome.js, hook in home.js)
+  - post_note checks its message itself; the write-path allowlist names it
+  - feat: owner-click update check, POST /api/ops/update-check and sutra-pro update-check
+  - feat: first-run welcome facts and a server-side Got it (meta table, no migration)
+  - Schema tests: read SCHEMA_VERSION instead of pinning 3
+  - Limits and quiet hours: two saves at once no longer lose one
+  - GAP2 routines-limits: the notes, a test that the tick releases held work, and the start docstring
+  - chart-insight review: a search hit the chart no longer holds lights nothing instead of fading every box
+  - Home: the limit line in the Needs strip and the Limits, Notifications and Recurring work groups of Settings
+  - fix: a saved rule empties the add box, and a team's rules are read again each time its panel opens
+  - chart-insight: the as-built note says which browser tests were red before this package and what was run
+  - docs: GAP2 rules-notes as built; the orchestrator route rows; tidy test imports
+  - Settings: the Recurring work group as a pure view module
+  - chart-insight: the as-built note (docs/notes/GAP2-chart-insight.md); unused imports out of the new tests
+  - Settings: the Limits and Notifications groups and the strip line, as a pure view module
+  - Quiet hours and an hourly cap for what the app pushes at the owner
+  - chart-insight: the rail's search finds a team or its work across the org
+  - chart-insight: Chart notes under the Org chart's log, and the card of a division says where it sits
+  - feat: the owner's notes in Settings and a team's standing rules and practice pick on its Details tab
+  - Limits: a monthly spending limit and a plan-window guard, as one start gate on the task queue
+  - feat: independent audit, off by default: Audit's calls try the other closed model first and the note says when that was not possible
+  - chart-insight: the approval card draws what a yes would do under its question
+  - chart-insight: find a team across the org, and the insight routes (impact, chart notes, find)
+  - chart-insight: the approval card says what a merge or a split will do (impact lines from a dry run)
+  - chart-insight: chart notes (ChartHealth): look-alike nodes, nodes with no purpose, teams nobody uses
+  - Recurring work: a team's standing task on a schedule, one catch-up when the app was away
+  - feat: the org chat suggests a practice pick when it adds a team whose words fit one (code only; Yes applies it, No is remembered)
+  - test: owner notes (credential refused, full group refuses, expiry, append-only history, prompts byte-identical with no notes, grounding in every chat); the route table sees the new router
+  - feat: standing rules per team with the old use-case floors as practice packs; owner notes store, routes and prompt hooks
+  - chart-insight: crash and start-failure lines name files, not this machine's folders
+  - Recurring work: the pure schedule math (presets, next due, what an absence owes, words)
+  - Fix CI: the discovery test clears the runner's installer variables; Windows skips POSIX file modes in two tests
+  - Connectors: a department run finds the CLIs as the app does (make_port uses discover.connector_config)
+  - Fix: a direct reply longer than a message holds is stored cut, not lost
+  - Fix: a chat opened again after its direct answer was stored while closed ends the turn
+  - GAP-chat-comfort: drafts and a growing box, a reader never pulled down, a calm Stop with Retry, paste and drop with a record
+  - Docs: GAP-providers as built; the plan line sits under the bars
+  - attention: the status answer times a team's wait from its open question, not the heartbeat
+  - Test: the chat route rig uses a private work root, so the grounding tests fail when the route stops grounding
+  - UI: the provider pill shows each ready provider's fullest usage window
+  - Settings: choose the file of a CLI the app could not find (PUT /api/connectors/{provider}/path)
+  - attention: the as-built note (docs/notes/GAP-attention.md)
+  - attention: the status answer says how long a team has waited for the owner
+  - attention: an org-wide 'N need you' pill on the team pages and the console
+  - attention: Home shows the Heads up lane, Try again, the age of each ask and the title count
+  - GAP-markdown: as-built note; ui.md 4.3 names the direct-reply exception
+  - GAP-markdown: Home and the team page load the renderer; the reply's style
+  - GAP-markdown: a model's direct reply is drawn as safe markdown
+  - Connectors: find the CLIs where installers put them, keep the owner's chosen file, and say Claude Desktop is not Claude Code
+  - docs: the absorb design's goal-outlives-attempts row and risk name the retry brief
+  - Fix: a summary.json whose done_when is not a list is skipped, never a failed retry
+  - Fix: a long first framing is cut to make room for the retry brief, never the brief itself
+  - docs: GAP-model-quality as built (grounded direct chat, retry brief, done card receipt; what was left and why)
+  - UI: plan meters in Settings > Connectors and /console
+  - The done card carries a receipt: the attempt, how long it took, about what it cost (or its tokens) and how many items passed their checks
+  - attention: pure modules for the Heads up lane and the tab title and desktop notice
+  - Connectors: keep the last quota snapshot of each provider across a restart
+  - A retry is told how the earlier attempts ended: what their audit met, what they left, a crash's error log; it carries its attempt number
+  - attention: how long each ask waited, why a queued task waits, and GET /api/heads-up
+  - Connectors: keep every usage window of the plan and name the plan in words
+  - The direct chat is grounded in its node's own record: the team, its purpose, its latest tasks, its open question and what it may not do
+  - Connectors: AsyncConnector.status() sends health as {state, until, reason} and the quota snapshot
+  - Test: the end-to-end chat checks the credential is scrubbed before it is stored
+  - Fix CI: the golden scenario's owner thread skips a half-written last line of events.jsonl
+  - A credential typed in a direct chat is scrubbed before it is stored or sent
+  - Fix CI: attachments and the egress log are written in binary (Windows), the port script names files with /, the events contract says how a short run ended
+  - Fix: archive and bring-back refresh the panel's chat; owner-archived chats are listed as earlier chats; migration doc current
+  - docs: D114 names sync 3 (P13, E14 to E18) as an extension of the ABS-0 allowance
+  - fix: PUT /choice applies a model to an existing session or refuses it, never drops it
+  - fix: the composer ends a turn only on the reply that answers it; stop and late partials no longer desync it
+  - fix: a Stop that arrives before the provider process is registered ends the turn
+  - fix: archiving a node's active chat starts its replacement so the node keeps one active chat
+  - fix: db-uri-credentials shape covers passwords with @, : or /
+  - fix: wire the app's Redactor into the connector egress so secret values are scrubbed
+  - ABS-15: composer for the direct chat (attach, send, stop, streaming row, pill respected) on the node panel and Home
+  - test: the route-table contract and the traceability count know P13's two routes are not J2's endpoints
+  - J2 Artifacts header; document sections reachable from Map links
+  - docs: J2 sync 3, the audit of the J2 diffs that had not landed (P13, E14-E18, what is pending and why)
+  - E14-E18: the Run settings tab (appearance cards, searchable run list over /api/runlist) as page edits of the port script
+  - P13: GET /api/runlist and GET /api/changes as a recorded vendoring patch (views, routes, golden shapes, tests)
+  - ABS-0: re-vendor J2 from 9200cf6 (PR #31); patch P12 now in vendor_j2.py; legacy flow test and refused-schema test
+  - Test: the CLI boot test expects schema version 2
+  - ABS-14: document for an owner coming from the old Sutra app
+  - ABS-13: end-to-end scenario for the absorbed chat over the fake CLIs
+  - ABS-12: sutra-pro import-old-chats (read only on the old folder, idempotent, scrubbed)
+  - ABS-11: library seed audit against the old templates
+  - ABS-10: chat fold, search, archive and attachment limits (chat_fold.js, chat_search.js) with panel glue
+  - ABS-9: provider pill, streaming indicator and switch notice (chat_pill.js) with node panel, Home and J2-page glue
+  - ABS-8: one provider choice for every surface (org chat agent and each team's run)
+  - ABS-7: chat routes v2 (search, archive, providers and choice, upload, direct streamed chat)
+  - ABS-6: chat storage v2 (migration, segments, blocks, FTS5 search, owner archive, persisted choice)
+  - ABS-5: tool-kind classification and typed block events
+  - ABS-4: attachments store, kinds, Claude and Codex delivery
+  - J2 Artifacts: four groups with a list and a details pane
+  - ABS-2: egress scrub and audit row in the Router
+  - ABS-3: per-model window budget for the carry-over (lower-only)
+  - ABS-1: ChatPort protocol, models and RouterChatPort over the Router's chat methods
+  - ABS-0: record why the J2 sync is held (the prototype's two lines diverged)
+  - docs(sutra-pro): design for absorbing the old Sutra app (D105-D114, ABS-0..14)
+  - J2 Run settings: appearance cards and a searchable run list
+  - Add J2 prototype under prototypes/j2
+  - sutra-pro: the Windows verify job upgrades a real 0.1.0 install in place
+  - sutra-pro: the window is titled Sutra Pro, and a server it only attached to is watched
+  - sutra-pro: the desktop builder's npm ci runs no install script
+  - sutra-pro: release workflows build, sign, notarize and prove the Electron app; docs, decisions D105-D109, diagram v8
+  - sutra-pro: the Electron desktop app (window, supervisor, packaging, signing, proof), version 0.2.0
+  - sutra-pro: the server can end with the program that started it (--exit-when-stdin-closes)
+  - sutra-pro: the logo is the old Sutra's, derived from its icon and never redrawn
+  - sutra-pro CI: retry a failed test twice, visibly; record the ubuntu findings in D104
+  - sutra-pro: the child-environment test asserts against the real allowlist
+  - sutra-pro: the test that blocks a port must listen on it (it hung the ubuntu CI leg)
+  - sutra-pro: the Mac launcher makes the data folder private (0700)
+  - sutra-pro: skip a test that patches os.kill on Windows; diagram README v7
+  - sutra-pro: count store calls on the worker thread; a CI that says which test hung
+  - sutra-pro: decisions D103 (signing, beta-first releases) and D104 (what runs on Windows)
+  - sutra-pro: a hung test fails after ten minutes with its stack (pytest-timeout); the last Windows skips
+  - sutra-pro release notes: lead with the downloads for each system
+  - sutra-pro: the database refuses new statements once it is closing; the rest of Windows' failures, labelled
+  - sutra-pro: close the database only when no store call is running; retry Apple's ticket calls
+  - sutra-pro release workflows: what the first beta run on real runners found
+  - sutra-pro: what the first full run on Windows and macOS found
+  - sutra-pro: test the Windows launcher's tray flow with a fake pystray (11 tests, every system)
+  - sutra-pro: first fixes from running it on GitHub's runners, and a local macOS build
+  - sutra-pro: a Windows port and the Windows app (D101, D102)
+  - Add sutra-pro: the new Sutra app, imported as one commit (D98)
+- Changed: 4312 file(s), +873432/-3
+- New test suites: test_abs_chat.py test_add_needs_name.py test_added.py test_agent_ask.py test_agent_ask.py test_agent_ask_e2e.py test_agent_chats.py test_agent_choices.py test_agent_demo.py test_agent_docs.py test_agent_node_identity.py test_agent_picks.py test_agent_protocol.py test_agent_sessions.py test_answer_card.py test_api.py test_api_agent.py test_api_approvals.py test_api_ask.py test_api_chart.py test_api_chat_read.py test_api_chat_v2.py test_api_graph.py test_api_insight.py test_api_limits.py test_api_live_chat.py test_api_nodes_security.py test_api_ops.py test_api_project_context.py test_api_recurring.py test_api_security.py test_api_start_project.py test_api_steer.py test_api_tasks.py test_app_send_no_warning.py test_appearance.py test_approval_cards.py test_approvals.py test_artifact_store.py test_artifacts_resumed_run.py test_atoms_output.py test_atoms_usage.py test_attachments.py test_attachments.py test_attempts.py test_attention_prefs.py test_audit_input_cut.py test_audit_old_templates.py test_backup.py test_beta_channel.py test_bins.py test_browser.py test_browser_chat_composer.py test_browser_live_chat.py test_browser_real_app.py test_browser_resync.py test_browser_smoke.py test_budget.py test_budget_slices.py test_build_plan.py test_cancel_token.py test_capabilities_registry.py test_capture_stream.py test_chart_health.py test_chart_insight.py test_chart_rules.py test_chart_store.py test_charter_facts.py test_chat_agent.py test_chat_ask_cap.py test_chat_blocks.py test_chat_carry_files.py test_chat_choice.py test_chat_context_sig.py test_chat_golden_no_file.py test_chat_ground.py test_chat_live_port.py test_chat_markdown.py test_chat_port.py test_chat_project_files.py test_chat_restart.py test_chat_store.py test_chat_v2.py test_chats.py test_check_wheel.py test_citations.py test_claude_connector.py test_claude_errors.py test_claude_parse.py test_claude_scope.py test_cli.py test_cli_boot.py test_clock.py test_codex_connector.py test_codex_errors.py test_codex_parse.py test_conductor_expiry.py test_conductor_gate.py test_config.py test_console.py test_contract_atom_output.py test_contract_diagram_strings.py test_contract_env_and_spec.py test_contract_fnodes.py test_contract_json_extract_parity.py test_contract_make_port.py test_contract_route_table.py test_contract_run_events.py test_contract_settings.py test_contract_usage.py test_contract_world.py test_copy_files.py test_db_close.py test_decide_for_me.py test_deliverable_card.py test_deliverable_contract.py test_departments.py test_dept_attention.py test_dept_chats.py test_dept_chats.py test_dept_page.py test_desktop.py test_desktop_bundle.py test_diagram_decisions.py test_direct_attempts.py test_direct_recovery.py test_direct_running.py test_direct_turn_endings.py test_discover.py test_discover_windows.py test_doc_reader.py test_docs.py test_doctor.py test_done_receipt.py test_doors.py test_egress.py test_elevated_refused.py test_engine_agent_live.py test_engine_api_artifact_files.py test_engine_api_commands.py test_engine_api_headers.py test_engine_api_redact.py test_engine_api_run_output.py test_engine_api_scope.py test_engine_api_settings.py test_engine_crash.py test_engine_deliverable.py test_engine_events.py test_engine_events_contract.py test_engine_features.py test_engine_finish.py test_engine_fn_checks.py test_engine_fn_declare.py test_engine_fn_golden.py test_engine_fn_layer.py test_engine_fn_mutations.py test_engine_fn_output.py test_engine_fn_registry.py test_engine_fn_tuning.py test_engine_handoff.py test_engine_host.py test_engine_host_output.py test_engine_host_process.py test_engine_host_reviewer.py test_engine_host_run_template.py test_engine_inbox_setting.py test_engine_legacy.py test_engine_library_lock.py test_engine_live.py test_engine_llm_shim.py test_engine_no_type_names.py test_engine_node_identity.py test_engine_patches.py test_engine_paths.py test_engine_picks.py test_engine_port.py test_engine_port_contract.py test_engine_project.py test_engine_project_data.py test_engine_project_followup.py test_engine_prompts.py test_engine_publisher.py test_engine_rawchat.py test_engine_rehydrate.py test_engine_rehydrate_chain.py test_engine_runlist.py test_engine_spec.py test_engine_usd_flow.py test_engine_vendor.py test_engine_views.py test_engine_workspace.py test_env_process.py test_envfile.py test_errors.py test_event_whitespace.py test_events_bus.py test_events_sse.py test_export_to_folder.py test_exporter.py test_factory.py test_fake_atom_output.py test_fake_backend.py test_fakes.py test_fluid.py test_gate_followups_paths.py test_gate_sleep_refusal.py test_gatekeeper.py test_grants.py test_graph_store.py test_handoff.py test_handoff_injection.py test_handoff_schema.py test_headsup.py test_health.py test_hidden_teams.py test_home.py test_home_attention.py test_home_front.py test_home_limits.py test_home_team_chat.py test_home_welcome_settings.py test_host_changes_file.py test_host_tool_log.py test_icons.py test_import_old.py test_independence.py test_install_app.py test_install_app_windows.py test_install_no_packages.py test_installed_app.py test_j2_scope.py test_journal.py test_jsonio.py test_judge_gaps_inputs.py test_kernel.py test_killswitch.py test_lanes.py test_late_permission_error.py test_layout.py test_learn.py test_lib_api.py test_lib_atom.py test_lib_atom_display.py test_lib_atom_ids.py test_lib_atom_lifecycle.py test_lib_atom_view.py test_lib_base.py test_lib_chart_change.py test_lib_chart_transport.py test_lib_chat.py test_lib_department.py test_lib_engine_parity.py test_lib_evaluation.py test_lib_function_specs.py test_lib_functions.py test_lib_gate.py test_lib_goal.py test_lib_live_transport.py test_lib_node.py test_lib_org_chart.py test_lib_records.py test_lib_registry.py test_lib_replies.py test_lib_reply_repairs.py test_lib_reuse.py test_lib_reuse_runs.py test_lib_rules.py test_lib_schema_drift.py test_lib_templates.py test_lib_transport.py test_lib_wire.py test_lib_workflow.py test_lib_write_paths.py test_library_fixes.py test_light_host.py test_limits.py test_live.py test_live_app_smoke.py test_live_chat_agent.py test_live_chat_real_router.py test_live_redact.py test_live_turn.py test_lock.py test_logsetup.py test_macos_bundle.py test_markers.py test_mediated.py test_model_catalog.py test_models.py test_must_cohere.py test_named_project_two_runs.py test_no_type_names.py test_node_budget_clamp.py test_node_builder_tools.py test_node_contained.py test_node_identity.py test_node_messages.py test_node_meter.py test_node_plan.py test_node_state_machine.py test_node_suite.py test_node_tools.py test_nodes_approvals.py test_nodes_audit.py test_nodes_cli.py test_nodes_injection.py test_nodes_load.py test_nodes_models.py test_nodes_wiring.py test_numbers.py test_offline_demo.py test_orchestrator_port.py test_ordered.py test_oslayer.py test_owner_notes.py test_ownership.py test_pack_suggestion.py test_packaging.py test_paths_sends_budget.py test_pathwords.py test_plan_assumptions_audit.py test_plan_runs_documents.py test_policy.py test_port_edits.py test_practice_packs.py test_process_portable.py test_program_facts.py test_project_ceiling.py test_project_context_channel.py test_project_context_compose.py test_project_context_golden.py test_project_cost_and_titles.py test_project_files.py test_project_memory.py test_project_page_route.py test_projector.py test_projector_fnodes.py test_projects_adopt.py test_projects_off.py test_queue.py test_quota_store.py test_quota_windows.py test_reader.py test_real_provider_live_chat.py test_recipes.py test_reconcile_projects.py test_records.py test_recurring.py test_refusals.py test_rehydrate_any_output.py test_release_script.py test_release_tag.py test_reorg_preview.py test_resume_by_hand.py test_resumed_planner.py test_retention.py test_review_loops.py test_reviewer_text.py test_router_attempts.py test_router_chat.py test_router_folder.py test_router_gate.py test_router_json.py test_router_pick.py test_router_plan.py test_router_progress.py test_router_run_tools.py test_rules_notes_page.py test_run_blockers.py test_run_budget.py test_run_budget_router.py test_run_export_inputs.py test_run_output.py test_run_spec_golden.py test_runner_files.py test_runs_watcher_partials.py test_sandbox_runtime.py test_say_files.py test_scenario_fake_cli.py test_scenario_followup.py test_scenario_new_team.py test_scenario_parallel.py test_scenario_restart_stop.py test_schedule.py test_schema.py test_schema.py test_schema_v6.py test_scope_leases.py test_scope_violation.py test_scripted_conversation.py test_sections.py test_seed_sync.py test_seed_sync_run_templates.py test_seed_sync_shipped.py test_select_output.py test_serve.py test_shared_css.py test_slots.py test_smoke.py test_standing_rules.py test_start_budget.py test_startup.py test_step_words.py test_stop_button.py test_stop_identity.py test_stop_request.py test_stream_fixtures.py test_stub.py test_syspermissions.py test_system.py test_system_card.py test_tab_heal_contract.py test_task_inputs.py test_task_setting.py test_tasks.py test_team_admin.py test_team_find.py test_textutil.py test_tool_audit.py test_tool_kinds.py test_tool_scrub.py test_tools_github.py test_tools_mcp.py test_traceability.py test_transcript.py test_turn_runner.py test_untested_not_failing.py test_update_check.py test_update_plan.py test_usage.py test_usd_basis.py test_vendor_srt.py test_view_graph.py test_view_panel.py test_visual.py test_waiting.py test_welcome.py test_windows_bundle.py test_wiring_defects.py test_work.py test_work_root_isolation.py test_workdir.py test_workdir_chat.py test_workdir_per_team.py test_workflows_yaml.py
+
 ## 2.307.1 (2026-10-30)
 
 - Released from v2.307.0-desktop..HEAD: 48 commit(s). Each line below is a commit subject from that range, quoted, not a summary of the code.

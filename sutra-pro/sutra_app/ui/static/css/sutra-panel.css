@@ -854,3 +854,21 @@ body { --accent: var(--s-accent); --vio: var(--s-accent); }
 #pane-catalog .rvj-key{color:var(--s-ink);font-weight:600}
 #pane-catalog .rvj-string{color:var(--s-accent)}
 #pane-catalog .rvj-null{color:var(--s-muted)}
+
+/* The central library's line in the library page's tools row (D501, the page's E43; shared_library.js writes it): the page's own muted text and its own
+   ghost button, at the end of the row. It wraps under the search box in a narrow window, so the row never scrolls sideways. */
+#pane-catalog .sharedlib{margin-left:auto;display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px 10px;color:var(--s-muted);font-size:14px;min-width:0}
+#pane-catalog .sharedlib[hidden]{display:none}
+#pane-catalog .sharedlib .ghost{cursor:pointer;font:inherit}
+
+/* Sharing a library item (D501, the page's E44; shared_library.js draws the box with the classes of "Start from this"): the page's own ghost button beside
+   the item's name, and under it what would be shared. The lists take the box's full width and a long file name wraps. */
+#pane-catalog [data-share]{margin:0 0 0 8px;cursor:pointer;font:inherit}
+#pane-catalog [data-share][hidden]{display:none}
+#pane-catalog h2+[data-share]{margin:0 0 8px}
+#pane-catalog .sharebox{align-items:flex-start}
+#pane-catalog .sharebox .sharewhat{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+#pane-catalog .sharebox .sharewhat p{margin:0 0 6px}
+#pane-catalog .sharebox .sharewhat h5{margin:8px 0 2px}
+#pane-catalog .sharebox .sharewhat ul{margin:0 0 6px;padding-left:18px}
+#pane-catalog .sharebox>p{flex-basis:100%;margin:0}

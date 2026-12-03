@@ -13,7 +13,7 @@
       "PreToolUse": 170000,
       "PostToolUse": 120000,
       "PermissionRequest": 8000,
-      "Stop": 320000
+      "Stop": 325000
     },
     "legacy_wall_ms": {
       "SessionStart": 78000,
@@ -21,7 +21,7 @@
       "PreToolUse": 153000,
       "PostToolUse": 105000,
       "PermissionRequest": 3000,
-      "Stop": 309000
+      "Stop": 312000
     },
     "step_default_ms": 5000,
     "context": {
@@ -1211,6 +1211,20 @@
         ],
         "replaces": [
           "hooks/csm-cap118-lint.sh"
+        ],
+        "on_error": "warn"
+      },
+      {
+        "id": "stop.input-file-verification-lint",
+        "matcher": "*",
+        "class": "C",
+        "impl": "shim:hooks/input-file-verification-lint.sh",
+        "timeout_ms": 3000,
+        "killswitch_aliases": [
+          ".input-file-verification-lint-disabled"
+        ],
+        "replaces": [
+          "hooks/input-file-verification-lint.sh"
         ],
         "on_error": "warn"
       },
