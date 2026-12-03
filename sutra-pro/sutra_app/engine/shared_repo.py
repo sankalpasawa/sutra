@@ -1,0 +1,150 @@
+"""The shared repository of the central library, as a read-only copy on this computer (D481). Sutra's own module.
+
+The central library is a git repository that every computer pulls. This module keeps one clone of it and only ever moves
+that clone forward; it never commits, never pushes and never changes a file in it.
+
+    sync(address, dest)  -> {"ok", "changed", "commit", "error"}
+        no clone yet            `git clone` into a new folder beside `dest`, then put in place
+        a clone of `address`    `git fetch`, then a fast-forward only; a history that was rewritten is refused and the last
+                                copy stays
+        a clone of another      a fresh clone of the new address replaces it
+    head(dest)           -> the commit the copy is at, or None
+    address_problem(a)   -> plain words when `a` is not an address this module will pull, else ""
+    shown(address)       -> the address as a page may show it (never a password: an address that holds one is refused anyway)
+
+Every failure is an answer, never an exception: git is not installed, the computer is offline, the address is wrong, access
+is refused, it took too long. The copy a failed sync leaves is the last good one. git is run with prompts off (a missing
+login fails at once instead of waiting for a person), without hooks, without submodules, and with links checked out as plain
+text files, so nothing in a pulled repository runs or points anywhere.
+"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+
+__all__ = ["TIMEOUT_S", "Result", "sync", "head", "address_problem", "shown", "git"]
+
+TIMEOUT_S = 60
+# never asks, never runs a hook, never follows a link or a submodule
+CONFIG = ("-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false", "-c", "submodule.recurse=false", "-c", "credential.interactive=false",
+          "-c", "protocol.ext.allow=never", "-c", "advice.detachedHead=false")
+WITH_LOGIN = re.compile(r"^[a-z][a-z0-9+.-]*://[^/@\s]*:[^/@\s]*@", re.IGNORECASE)      # scheme://user:password@host
+ALLOWED = re.compile(r"^(?:https://|ssh://|git@[A-Za-z0-9.-]+:|file://|/|[A-Za-z]:[\\/])")      # https, ssh, and a folder on this computer
+
+
+def Result(ok, changed=False, commit=None, error=""):
+    return {"ok": bool(ok), "changed": bool(changed), "commit": commit, "error": error}
+
+
+def address_problem(address):
+    a = str(address or "").strip()
+    if not a:
+        return "No shared library is set."
+    if len(a) > 500 or any(c in a for c in "\n\r\t\x00") or a.startswith("-"):
+        return "The shared library's address is not one this app can use."
+    if WITH_LOGIN.match(a):
+        return "The shared library's address holds a password. Use the address without it; git uses your own login."
+    if not ALLOWED.match(a):
+        return "The shared library's address must be an https or ssh address, or a folder on this computer."
+    return ""
+
+
+def shown(address):
+    a = str(address or "").strip()
+    return "" if address_problem(a) else a
+
+
+def _env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update({"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS": "", "GCM_INTERACTIVE": "never", "LC_ALL": "C",
+                "GIT_CONFIG_NOSYSTEM": "1", "GIT_SSH_COMMAND": "ssh -oBatchMode=yes -oConnectTimeout=15"})
+    return env
+
+
+def git(args, cwd=None, timeout=TIMEOUT_S):
+    """(exit code, stdout, stderr) of one git command; (None, "", why) when git is missing or the command took too long."""
+    exe = shutil.which("git")
+    if exe is None:
+        return None, "", "missing"
+    try:
+        done = subprocess.run([exe, *CONFIG, *args], cwd=cwd, env=_env(), capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None, "", "timeout"
+    except OSError:
+        return None, "", "missing"
+    return done.returncode, done.stdout.decode("utf-8", "replace").strip(), done.stderr.decode("utf-8", "replace").strip()
+
+
+def _why(code, err):
+    """Plain words for a git failure. git's own text is not passed on: it can hold an address or a login name."""
+    low = (err or "").lower()
+    if code is None:
+        return "Git is not installed on this computer." if err == "missing" else "The shared library did not answer in time."
+    if any(w in low for w in ("could not resolve host", "unable to access", "network is unreachable", "connection timed out", "could not connect",
+                              "connection refused", "operation timed out")):
+        return "The shared library could not be reached. This computer may be offline."
+    if any(w in low for w in ("authentication failed", "permission denied", "could not read username", "terminal prompts disabled", "403", "401",
+                              "repository not found", "access denied")):
+        return "This computer has no access to the shared library. Sign in to GitHub (gh auth login) with an account that can read it."
+    if any(w in low for w in ("does not appear to be a git repository", "not a git repository", "does not exist", "no such file or directory")):
+        return "There is no shared library at that address."
+    if "not possible to fast-forward" in low or "diverging" in low or "refusing to merge" in low:
+        return "The shared library's history was rewritten, so it was not taken. The last copy is kept."
+    return "The shared library could not be pulled."
+
+
+def head(dest):
+    if not os.path.isdir(os.path.join(dest, ".git")):
+        return None
+    code, out, _ = git(["rev-parse", "HEAD"], cwd=dest)
+    return out if code == 0 and re.fullmatch(r"[0-9a-f]{40,64}", out) else None
+
+
+def _origin(dest):
+    code, out, _ = git(["config", "--get", "remote.origin.url"], cwd=dest)
+    return out if code == 0 else None
+
+
+def _clone(address, dest):
+    parent = os.path.dirname(os.path.abspath(dest))
+    os.makedirs(parent, exist_ok=True)
+    fresh = tempfile.mkdtemp(dir=parent, prefix=".clone-")
+    try:
+        code, _, err = git(["clone", "--quiet", "--no-tags", "--single-branch", "--no-recurse-submodules", "--", address, fresh])
+        if code != 0:
+            return Result(False, error=_why(code, err))
+        commit = head(fresh)
+        if commit is None:
+            return Result(False, error="The shared library is empty.")
+        old = None
+        if os.path.exists(dest):
+            old = tempfile.mkdtemp(dir=parent, prefix=".old-")
+            os.rmdir(old)
+            os.replace(dest, old)
+        os.replace(fresh, dest)
+        if old:
+            shutil.rmtree(old, ignore_errors=True)
+        return Result(True, changed=True, commit=commit)
+    finally:
+        shutil.rmtree(fresh, ignore_errors=True)
+
+
+def sync(address, dest):
+    """Bring the copy at `dest` up to the shared repository at `address`. See the module's words."""
+    problem = address_problem(address)
+    if problem:
+        return Result(False, commit=head(dest), error=problem)
+    address = str(address).strip()
+    before = head(dest)
+    if before is None or _origin(dest) != address:
+        got = _clone(address, dest)
+        return got if got["ok"] else Result(False, commit=before, error=got["error"])
+    code, _, err = git(["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "origin"], cwd=dest)
+    if code != 0:
+        return Result(False, commit=before, error=_why(code, err))
+    code, _, err = git(["merge", "--quiet", "--ff-only", "FETCH_HEAD"], cwd=dest)
+    if code != 0:
+        return Result(False, commit=before, error=_why(code, err or "not possible to fast-forward"))
+    after = head(dest)
+    return Result(True, changed=after != before, commit=after)
