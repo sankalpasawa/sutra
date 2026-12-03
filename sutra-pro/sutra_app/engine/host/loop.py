@@ -104,6 +104,14 @@ def outcome_status(outcome: Optional[str]) -> str:
     return "stopped"
 
 
+def extra_env(node, work: Optional[str]) -> dict:
+    """What the host adds to J2's environment (None: unset). J2_STEP_USD (D489, amends D424): a project step's dollars (D381), which P51's gate
+    checks before every call (P70) while its credits stay its slice (D320). J2_WORK_FOLDER (D487): the team's working folder, which a real run may
+    use without the brief naming it (P68)."""
+    usd = getattr(getattr(node, "caps", None), "usd", None)
+    return {"J2_STEP_USD": repr(float(usd)) if usd is not None else None, "J2_WORK_FOLDER": work or None}
+
+
 def _parse(argv) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m sutra_app.engine", description="Run one department task (one process).")
     parser.add_argument("--run-dir", required=True, help="<data>/departments/<dept>/runs/<run id>, made by the orchestrator")
@@ -313,6 +321,11 @@ class Host:
         os.environ.update(self.settings.to_env())
         if task.node is not None:
             os.environ.pop("J2_USD_BUDGET", None)      # D424: a project's step is held by the project's dollars (D381, D418) and its slice (D320), not by P26
+        for name, value in extra_env(task.node, self._work_folder()).items():
+            if value:
+                os.environ[name] = value
+            else:
+                os.environ.pop(name, None)
         if self.settings.output == "auto":
             os.environ.pop("J2_OUTPUT", None)          # no type chosen: J2 leaves it to its planner (D165)
         os.environ.update(paths.j2_env())
@@ -326,11 +339,16 @@ class Host:
     # ---- the output: `auto` is decided here, once, before J2 is imported (D129) ------------------------------------------------
     def _has_folder(self) -> bool:
         """True when the team (else the app) has a working folder that is still usable (the same store the router reads per call)."""
+        return self._work_folder() is not None
+
+    def _work_folder(self) -> Optional[str]:
+        """The team's (else the app's) working folder that is still usable, as a path; None when there is none (D487)."""
         try:
             from sutra_app.connectors.workdir import WorkFolder      # read only: nothing is created in the data folder (the work root is not asked)
-            return WorkFolder(self.paths.data_dir).team_grant(self.task.dept_id) is not None
+            grant = WorkFolder(self.paths.data_dir).team_grant(self.task.dept_id)
         except Exception:  # noqa: BLE001 - no connector layer or an unreadable file is "no folder", never a failed start
-            return False
+            return None
+        return str(grant) if grant is not None else None
 
     def _seed_output(self) -> Optional[str]:
         """The output of the finished run this task continues (`seed_from`), or None: not a follow-up, or its run cannot be read.
@@ -433,7 +451,7 @@ class Host:
         node = getattr(self.task, "node", None)
         if node is None:
             return None
-        return llm.NodeMeter(max_calls=node.caps.calls, max_usd=node.caps.usd, wall_s=node.caps.wall_s)
+        return llm.NodeMeter(max_calls=node.caps.calls, max_usd=None, wall_s=node.caps.wall_s)      # D489: its dollars are J2_STEP_USD, checked before every call (P70)
 
     def _base_tag(self) -> CallTag:
         """The tag every call of this process starts from. A run that is a node of a multi-agent project (the optional `node` block of `task.json`, D283) also says which node and

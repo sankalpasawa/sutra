@@ -16,6 +16,7 @@ from sutra_app.engine.events import EventUsageSink, EventWriter, run_ended_event
 from sutra_app.engine.host import handoff as handoff_file
 from sutra_app.engine.host.heartbeat import Heartbeat
 from sutra_app.engine.llm import NodeCapReached, NodeMeter
+from sutra_app.engine.run_budget import BudgetReached, CallGate, RunBudget
 from sutra_app.engine.paths import DataPaths, RunDirError
 from sutra_app.engine.spec import TaskSpec
 
@@ -64,7 +65,7 @@ def run(run_dir: Path, *, mock: bool = False, make_port: Optional[Callable[..., 
     writer.emit(run_started_event(pid=os.getpid(), mock=mock, seed="none"))
     beat = Heartbeat(writer, heartbeat_s)
     beat.start()
-    meter = NodeMeter(max_calls=min(node.caps.calls, 5), max_usd=node.caps.usd, wall_s=node.caps.wall_s)
+    meter = NodeMeter(max_calls=min(node.caps.calls, 5), max_usd=None, wall_s=node.caps.wall_s)      # D489: its dollars pass the run budget's gate in _ask
     status, outcome = "done", ""
     try:
         reports = reviewer.read_reports(run_dir, task.upstream)
@@ -80,6 +81,8 @@ def run(run_dir: Path, *, mock: bool = False, make_port: Optional[Callable[..., 
             outcome = f"Done: the reviewer says {verdict['verdict']}"
     except NodeCapReached as cap:
         status, outcome = "crashed", f"stopped: this step {cap}"
+    except BudgetReached as e:                       # D489: a BaseException on purpose (run_budget.py); the reviewer has no chat to ask in
+        status, outcome = "crashed", f"stopped: this step's {e}"
     except (reviewer.VerdictInvalid, ValueError, KeyError) as exc:
         status, outcome = "crashed", f"Crashed: the reviewer's verdict could not be used ({type(exc).__name__})"
     except Exception as exc:                          # noqa: BLE001
@@ -107,7 +110,18 @@ def _ask(task: TaskSpec, prompt: str, make_port: Optional[Callable[..., Any]], m
     try:
         meter.begin()
         tag = CallTag(run_id=task.run_id, dept_id=task.dept_id, task_id=task.task_id, function="audit", purpose="review", node_id=task.node.id, node_role="reviewer")
-        result = port.complete(CompletionRequest(system="", user=prompt, tag=tag, json_schema=reviewer.VERDICT_SCHEMA, json_mode=True, max_tokens=1200, effort="low"))
+        # D489: the step's dollars (D381) pass the same pre-call gate as an engine run's (P51): what is left must cover the call, a failed one is counted
+        gate = CallGate(RunBudget(task.node.caps.usd), "review", len(prompt)) if task.node.caps.usd is not None else None
+        hold = gate.begin() if gate is not None and not getattr(port, "gates_budget", False) else None      # a port that gates each process (the router's) is left to it
+        try:
+            result = port.complete(CompletionRequest(system="", user=prompt, tag=tag, json_schema=reviewer.VERDICT_SCHEMA, json_mode=True, max_tokens=1200, effort="low",
+                                                     budget=gate if hold is None else None))
+        except BaseException as exc:
+            if hold is not None:
+                gate.finish(hold, usd=getattr(exc, "usd", None), code=getattr(exc, "code", "crashed"))
+            raise
+        if hold is not None:
+            gate.finish(hold, usd=result.usd, provider=result.provider)
         meter.charge(result.usd)
     finally:
         close = getattr(port, "close", None)
