@@ -253,3 +253,53 @@ def test_a_folder_too_large_to_copy_is_not_dry_run(world, j2ft, monkeypatch):
     assert run._real_data_held(w, {}) is False and not srt.exists()
     assert run.dry_run_skipped["W-5"] == "no dry run can run here: its folder holds more than 0 MB"
     assert not (Path(run.dir) / "dry_run" / "W-5").exists()
+
+
+# ---- #26: an item shown only on made-up data, and Audit's reading of a dry run ------------------------------------------------
+def test_an_item_shown_only_on_made_up_data_stays_open_unless_a_planned_run_reads_the_real_data(world):
+    run, w, folder, srt = world
+    rows_ = [{"item": i, "pass": True, "verdict": "PASS", "note": f"note {i}"} for i in (1, 2, 3)]
+    findings = [{"item": 1, "needs_real_data": True}, {"item": 2, "needs_real_data": False}, {"item": 3, "needs_real_data": True}, "not a row"]
+    run._real_data_gate(rows_, findings)
+    assert [(r["item"], r["pass"], r["verdict"]) for r in rows_] == [(1, False, "NEEDS_REVISION"), (2, True, "PASS"), (3, True, "PASS")], \
+        "item 3 is checked by W-5's real run, so its dry run and its real run decide it"
+    assert rows_[0]["note"].startswith("Shown only by a test on made-up data") and "(Audit's own note: note 1)" in rows_[0]["note"]
+    again = [{"item": 1, "pass": True, "verdict": "PASS", "note": ""}]
+    run._real_data_gate(again, [{"item": 1, "needs_real_data": "true"}])
+    assert again[0]["pass"] is True, "code reads the field's own true, never a word"
+
+
+def test_audit_is_asked_for_needs_real_data_only_for_a_program(world, j2ft, monkeypatch):
+    from test_audit_input_cut import folder as put_folder, seen, small
+    run = world[0]
+    put_folder(run, small(), monkeypatch)
+    calls = seen(run, monkeypatch)
+    assert run.out.get("test_runner")
+    run._audit_doc(run.sites[-1], run.goal["done_when"])
+    fmt, task = calls[-1][1], calls[-1][2]
+    assert '"needs_real_data": bool' in fmt and j2ft.REAL_DATA_RULE in task
+    monkeypatch.setitem(run.out, "test_runner", None)
+    run._audit_doc(run.sites[-1], run.goal["done_when"])
+    assert "needs_real_data" not in calls[-1][1] and j2ft.REAL_DATA_RULE not in calls[-1][2], "a document's audit is as it was"
+
+
+def test_audit_reading_a_dry_run_is_told_nothing_was_sent(world, j2ft, monkeypatch):
+    run, w, folder, srt = world
+    asked = []
+    real = run.call
+    monkeypatch.setattr(run, "call", lambda fn, fmt, task, *a, **k: asked.append(task) or real(fn, fmt, task, *a, **k))
+    res, diff, items = {"output": "read 2 made-up rows"}, {"created": ["digest.json"]}, [run.goal["done_when"][2]]
+    run._judge_real_run(w, res, diff, items, {"result": ""}, dry=True)
+    run._judge_real_run(w, res, diff, items, {"result": ""})
+    assert j2ft.DRY_RUN_JUDGE_LINE in asked[0] and j2ft.DRY_RUN_JUDGE_LINE not in asked[1]
+    assert asked[0].index("ITS OUTPUT") < asked[0].index("THIS WAS A REAL-DATA DRY RUN") < asked[0].index("Judge each item")
+
+
+def test_the_builder_is_told_every_script_with_a_real_run_takes_dry_run(j2ft):
+    import inspect
+    rule = j2ft.SCRIPT_DRY_RUN_RULE
+    assert rule == (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
+                    "posts and changes nothing in any service, and writes only in the folder it runs in.")
+    assert j2ft.REAL_DATA_RULE.endswith("Never set it for an item that the output, the folder or a check already shows done with real data.\n")
+    src = inspect.getsource(j2ft.J2Run)
+    assert src.index("(SCRIPT_SEND_RULE if runner") < src.index("(SCRIPT_DRY_RUN_RULE if runner"), "after P69's line, only for a script"

@@ -3628,6 +3628,20 @@ def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
     shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns(*DRY_RUN_SKIP))
 
 
+# P80 (D502): the prompt text. REAL_DATA_RULE: Audit's findings of a program (a form with a test runner) say which items depend on data a
+# service gives and were shown only by a test on made-up data (#26); code keeps such an item open unless a planned run on the real data
+# decides it. DRY_RUN_JUDGE_LINE: Audit's reading of a dry run. SCRIPT_DRY_RUN_RULE: the tools builder, after P69's line.
+REAL_DATA_RULE = ("REAL DATA: in each finding, also give \"needs_real_data\": true when the item depends on data read from a service the "
+                  "brief names (messages, mail, files, an API) and the only evidence for it is a test that ran on made-up data; else false. "
+                  "Code then keeps the item open until the program has read the real data in a dry run that sends nothing. Never set it "
+                  "for an item that the output, the folder or a check already shows done with real data.\n")
+DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real data and sent nothing (its sending was switched off and "
+                      "blocked). Judge whether it read and processed the real data as the brief asks. Do not count anything as missing "
+                      "because it was not sent.\n")
+SCRIPT_DRY_RUN_RULE = (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
+                       "posts and changes nothing in any service, and writes only in the folder it runs in.")
+
+
 def blocked_calls(log):
     """P80 (D502): the write calls the guard refused in a dry run ({host, method, path}), from its log."""
     try:
@@ -7432,6 +7446,7 @@ class J2Run:
                       f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
                       f"ITS RESULT FILE (by code): {j2_runout.audit_result_line(self.dir, extra)}\n"      # P49 (D464)
                       f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
+                      + (DRY_RUN_JUDGE_LINE if dry else "") +      # P80 (D502)
                       "Judge each item only from this output, what the run did to the folder and the result file, against the "
                       "brief: PASS only when they show the item done; say what shows it.\n"
                       + (f"Item(s) {', '.join(str(self._no(t)) for t in items if self._own_check(t))} also have a check of their own, and code "
@@ -13034,6 +13049,7 @@ class J2Run:
                  + (f" Run a test with: {runner} ({{target}} = the test file)." + SCRIPT_ENV_RULE if runner else "")      # P41 (D446)
                  + (SCRIPT_NET_RULE if runner else "")      # P46 (D452)
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
+                 + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
@@ -15308,6 +15324,7 @@ class J2Run:
             r, mech, shot, measured, conds = self._audit_site(site, crit)
             extra = {"conditions": conds}
         results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
+        self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502)
         self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
         forced = self._force_fail(results)
         if waiting := self.__dict__.pop("cond_not_run", None):      # P59 (D477): the folder conditions whose rerun did not run
@@ -15603,6 +15620,7 @@ class J2Run:
         extra fields)."""
         conds = self._conditions(doc)
         assumed = self._plan_assumptions()      # P61 (D479)
+        real_data = bool(self.out.get("test_runner"))      # P80 (D502): a program: its items may depend on a service's real data (#26)
         read = "; ".join(f"{h} ({md_words(b)} words)" for lv, h, b in md_sections(doc) if lv == 2) or "no sections"
 
         def mock():
@@ -15624,7 +15642,8 @@ class J2Run:
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
-                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null}] (exactly one '
+                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null'
+                      + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
                       'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
                       f'"{self.out["rubric"][0][0]}".."{self.out["rubric"][-1][0]}", "verdict": "PASS"|"PASS_WITH_WARNING"|'
                       '"NEEDS_REVISION", "evidence": str (one line: what in the text shows it; for D-5, quote each '
@@ -15641,6 +15660,7 @@ class J2Run:
                          "text still lacks it, file an extra issue):\n" + "".join(f"  - {n}: {g}\n" for n, gs in self._known_gaps()
                                                                                     for g in gs) if self._known_gaps() else "")      # P62 (D480)
                       + self._real_run_note()
+                      + (REAL_DATA_RULE if real_data else "")      # P80 (D502)
                       + ("PLAN ASSUMPTIONS (the plan had not got these facts and built on what it says here; not confirmed "
                          "by the Requester. Where the text does something else, say so in assumption_differences; that "
                          "alone fails no item):\n" + "".join(f"  - {f}: {h}\n" for f, h in assumed) if assumed else "")      # P61 (D479)
@@ -15660,6 +15680,21 @@ class J2Run:
             self._event("audit", "invalid_move", "didn't say what it read")
         return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None,
                    **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
+
+    def _real_data_gate(self, results, findings):
+        """P80 (D502, #26): an item Audit passed only on a test with made-up data while it depends on a service's real data
+        (its finding says needs_real_data) is not done unless a planned real run decides it (its checks): then its dry run on the real
+        data and its real run decide it, as any item a real run checks. One no planned run decides is NEEDS_REVISION, a normal finding:
+        the plan adds a real run that checks it. Code reads only the field, never the words."""
+        said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
+        decided = self._real_run_nums()
+        for row in results:
+            if row.get("pass") and row.get("item") in said and row["item"] not in decided:
+                row.update(verdict="NEEDS_REVISION", **{"pass": False},
+                           note=f"Shown only by a test on made-up data, and it depends on real data no planned run reads: add a real run "
+                                f"that checks item {row['item']}, so its dry run on the real data decides it. (Audit's own note: "
+                                f"{row.get('note') or 'none'})")
+                self._event("validator", "needs_real_data", f"item {row['item']} passed on made-up data only")
 
     def paid_items(self):
         """Done-when items some built workflow paid for: its covers, plus the items of the findings it fixed."""
