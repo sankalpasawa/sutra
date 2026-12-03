@@ -37,7 +37,7 @@ TASK_ID_PATTERN = r"^tsk_[0-9a-f]{12}$"
 # start fresh and say so only in the run's first line), so a `follows` that names one is refused here, in plain words. The team chat's follow-up (D454) goes
 # through the service, not this route, and keeps its behaviour.
 CONTINUABLE = ("done", "done_with_open_items")
-NOT_CONTINUABLE = ("stopped", "crashed", "cancelled")      # ended without finishing: 409 `not_continuable` (D477). Any other status is a run still going: 409 `busy`
+NOT_CONTINUABLE = ("stopped", "crashed", "cancelled")      # ended without finishing: 409 `not_continuable` (D480). Any other status is a run still going: 409 `busy`
 
 
 class FileRefIn(BaseModel):

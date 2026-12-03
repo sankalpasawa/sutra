@@ -100,7 +100,7 @@ def test_damaged_or_missing_records_leave_their_part_empty_and_never_raise(tmp_p
     assert program_facts.facts(str(tmp_path / "no-such-run"), "made-up-program") is None and program_facts.facts("", "x") is None
 
 
-# ---- names only in the view (D477): the shown command and the shown folder ------------------------------------------------
+# ---- names only in the view (D480): the shown command and the shown folder ------------------------------------------------
 def test_the_shown_command_names_a_secret_file_and_a_setting_and_never_shows_an_absolute_path(tmp_path):
     row = real_run(folder="/made/up/work/out",
                    command=["/made/up/tools/bin/python3", "-B", "start_here.py", "--key", "/made/up/keys/made_up_key.json", "--mode=made-up-mode", "--log=/made/up/logs/run.log",

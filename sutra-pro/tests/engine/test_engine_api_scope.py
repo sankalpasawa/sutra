@@ -82,7 +82,7 @@ def test_the_route_table_is_the_40_j2_rows_the_two_settings_routes_the_capabilit
                                                                                   ("GET", "/api/calls"), ("GET", "/api/agent-live"),
                                                                                   ("GET", "/api/run-output"), ("GET", "/api/run-output/result"), ("GET", "/api/run-output/view"),      # P49 (D464)
                                                                                   ("POST", "/api/run-output/open"), ("POST", "/api/run-output/folder"),
-                                                                                  ("GET", "/api/artifact/program"), ("POST", "/api/artifact/open"), ("POST", "/api/artifact/folder")}      # D477
+                                                                                  ("GET", "/api/artifact/program"), ("POST", "/api/artifact/open"), ("POST", "/api/artifact/folder")}      # D480
     assert not [path for _, path in table if path.startswith("/d/")]
 
 
@@ -242,7 +242,7 @@ def test_every_write_route_depends_on_the_token_guard(api):
     writes = [r for r in router.routes if r.methods - {"GET", "HEAD", "OPTIONS"}]
     assert {(next(iter(r.methods)), r.path) for r in writes} == {("POST", p) for p in POSTS} | {("PUT", "/api/engine/settings")} \
         | {("POST", "/api/run-output/open"), ("POST", "/api/run-output/folder")} \
-        | {("POST", "/api/artifact/open"), ("POST", "/api/artifact/folder")}      # P49 (D464); D477
+        | {("POST", "/api/artifact/open"), ("POST", "/api/artifact/folder")}      # P49 (D464); D480
     for route in writes:
         assert api.svc.require_token in [d.dependency for d in route.dependencies], route.path
 

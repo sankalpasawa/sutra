@@ -48,7 +48,7 @@ class Busy(AppError):
 
 
 class NotContinuable(AppError):
-    """A task that follows a run which ended without finishing (stopped, crashed, cancelled): there is nothing to continue from (D477)."""
+    """A task that follows a run which ended without finishing (stopped, crashed, cancelled): there is nothing to continue from (D480)."""
 
     def __init__(self, message: str = "This run didn't finish, so it can't be continued. Start a new run instead.") -> None:
         super().__init__("not_continuable", message)

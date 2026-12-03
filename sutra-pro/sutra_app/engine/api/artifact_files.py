@@ -1,4 +1,4 @@
-"""An artifact's own routes on the library page (D477). Sutra's own, not J2's.
+"""An artifact's own routes on the library page (D480). Sutra's own, not J2's.
 
     GET  /api/artifact/program?dept=&run=&type=   what the run recorded about the program it built (views.program_view,
                                                   engine/program_facts.py: names only). Asked when a program's detail opens,

@@ -505,7 +505,7 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
         view = j2_template_lib.catalog_view()
         if isinstance(view.get("runs"), list):      # D475: a run's library folder is shown only when it is this app's own
             view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
-        if isinstance(view.get("artifacts"), list):      # D475, D477: the form of each artifact's type and whether it is a program (its row says "Program, N files"); no receipts are read
+        if isinstance(view.get("artifacts"), list):      # D475, D480: the form of each artifact's type and whether it is a program (its row says "Program, N files"); no receipts are read
             view = {**view, "artifacts": [artifact_extra(a, ctx.runs_dir) if isinstance(a, dict) else a for a in view["artifacts"]]}
         return _json({**view, "library_artifacts": library_artifacts(lib)})
 
@@ -522,7 +522,7 @@ def is_program_form(form):
 
 
 def artifact_extra(a, runs_dir):
-    """What views adds to an artifact row of the catalog (D475, D477): `form`, the form of its type, and `is_program`, whether that form makes
+    """What views adds to an artifact row of the catalog (D475, D480): `form`, the form of its type, and `is_program`, whether that form makes
     a program (is_program_form). Nothing else: what the run recorded about a program is its own request (program_view, when the artifact's
     detail opens), so the list reads no receipts."""
     form = artifact_form(a, runs_dir)
@@ -530,7 +530,7 @@ def artifact_extra(a, runs_dir):
 
 
 FORM_FILES = ("artifacts.json", "deliverables.json", "summary.json", "templates.json")      # a change of any of these, or of the run folder, reads the forms again
-_FORMS: dict = {}          # run folder -> (stamp, {type: form}); what artifact_form read last (D477)
+_FORMS: dict = {}          # run folder -> (stamp, {type: form}); what artifact_form read last (D480)
 _FORMS_MAX = 2000
 
 
@@ -574,7 +574,7 @@ def artifact_form(a, runs_dir):
 
 
 def program_view(ctx: RunCtx, q: dict) -> Reply:
-    """GET /api/artifact/program?run=&type= (D477): what a run of the asking team recorded about the program it built (program_facts: names
+    """GET /api/artifact/program?run=&type= (D480): what a run of the asking team recorded about the program it built (program_facts: names
     only). Asked when the artifact's detail opens, never for the list. 404: no such run of this team, no such artifact in it, or its form
     makes no program."""
     run, kind = q.get("run"), q.get("type")

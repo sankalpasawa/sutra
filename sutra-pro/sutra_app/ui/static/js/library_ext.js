@@ -16,13 +16,13 @@
                          document, a page and a picture in a frame that runs no script (the same /view the Files tab frames), code and other text in
                          monospace, CSV as a table, JSON as RunResult's folding tree. The text comes from /api/artifact, the route the Files tab reads: it
                          serves only a file the run's own list names, at most 2 MB, with the app's redaction. A long text shows its first part and "Show
-                         all". "All files" goes back to the list; Download is the Files tab's link. "Open file" and "Show in folder" (D477) post to /api/artifact/open and
+                         all". "All files" goes back to the list; Download is the Files tab's link. "Open file" and "Show in folder" (D480) post to /api/artifact/open and
                          /api/artifact/folder with the file's name and its run; the server finds the file in the run's own list and says, in plain words, when it will not open it.
 
      A program's scripts     an artifact whose row says `is_program` is a program (the server says so from the form's own data). Its files are drawn in groups in place of the flat list: "Scripts" (the entry
                          script with the command it ran with and how its last real run ended, the test scripts with their results, then the other code),
                          "Documents", "Data and settings", "Other files". The entry and the tests are what the RUN RECORDED (GET /api/artifact/program, asked when the detail opens, from
-                         its receipts: views.artifact_extra; its command and its folder arrive with names only, D477: no absolute path, no value); everything else is grouped by the kind of file its extension says. No file is put anywhere
+                         its receipts: views.artifact_extra; its command and its folder arrive with names only, D480: no absolute path, no value); everything else is grouped by the kind of file its extension says. No file is put anywhere
                          because of its name. Every file is still a button that opens in the viewer above.
 
      LibraryExt.init()   once; returns false when it has run already or there is no document
@@ -119,7 +119,7 @@
 
   const withDept = url => (root.SutraCtx && typeof root.SutraCtx.withDept === "function" ? root.SutraCtx.withDept(url) : url);
   const fileUrl = (route, name, run) => withDept(route + "?name=" + enc(name) + "&run=" + enc(run));
-  // The team, for a route of Sutra's own: SutraCtx adds `dept` to J2's paths only, and /api/artifact/... (D477) is not one of them.
+  // The team, for a route of Sutra's own: SutraCtx adds `dept` to J2's paths only, and /api/artifact/... (D480) is not one of them.
   const deptQ = () => { const c = root.SutraCtx; return c && typeof c.dept === "string" && c.dept !== "" ? "&dept=" + enc(c.dept) : ""; };
 
   function viewerHtml(o) {
@@ -192,7 +192,7 @@
     return true;
   }
 
-  // Open file / Show in folder (D477): the server takes the file from the run's own list and decides what may be opened; its refusal is shown as it wrote it.
+  // Open file / Show in folder (D480): the server takes the file from the run's own list and decides what may be opened; its refusal is shown as it wrote it.
   // Only the line under the header changes: the file shown stays as it is (a frame is not loaded again, a long text keeps its place).
   function fileAct(action) {
     const v = V.view;
@@ -288,7 +288,7 @@
   }
 
   // The page drew a program's flat list of files: draw the groups in its place. What the run recorded (the entry, the tests, the command) is
-  // asked for here, when the detail is open, once for a run and type (GET /api/artifact/program, D477): the catalog's list carries only `is_program`.
+  // asked for here, when the detail is open, once for a run and type (GET /api/artifact/program, D480): the catalog's list carries only `is_program`.
   // Until the answer is here the files are grouped by their kind alone; a failed request leaves them so.
   const P = {facts: new Map(), asked: new Set()};
   const programKey = art => String(art.run) + "\n" + String(art.type);

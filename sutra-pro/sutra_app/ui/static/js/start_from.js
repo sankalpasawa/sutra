@@ -64,7 +64,7 @@
       '" data-sf="cancel">' + WORDS.cancel + '</button></span><p data-sf="note" role="alert" hidden></p></div>';
   }
 
-  // `not_continuable` (409, D477): the followed run was stopped, crashed or was cancelled. It has its own sentence here, whatever the server's wording
+  // `not_continuable` (409, D480): the followed run was stopped, crashed or was cancelled. It has its own sentence here, whatever the server's wording
   const messageOf = e => (e && e.code === "not_continuable" ? WORDS.notContinuable : e && typeof e.message === "string" && e.message !== "" ? e.message : WORDS.failed);
 
   async function send(api, o, words) {

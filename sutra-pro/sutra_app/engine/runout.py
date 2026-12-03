@@ -482,7 +482,7 @@ def target(run_dir, rid, action, platform=None):
 def file_command(path, action, platform=None):
     """The command that opens the file at `path` with the computer's own program ("open") or shows it in its folder
     ("folder"). `path` is a real path the CALLER already found to be inside the folder it may show (a real run's result:
-    `target`; a file of a run's artifact: views.served_inside, D477); this is the one place that decides what may be
+    `target`; a file of a run's artifact: views.served_inside, D480); this is the one place that decides what may be
     opened. Refused, with plain words: not a Mac, the file is gone, and for "open" a folder, a file that may be executed
     or a kind of file not in open_extensions."""
     if (platform or sys.platform) != "darwin":
