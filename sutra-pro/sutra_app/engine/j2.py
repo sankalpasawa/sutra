@@ -6439,6 +6439,7 @@ class J2Run:
         self.last_failure, self.repeat_steps = None, []      # P28 (D431): a new stage's builds start fresh
         self.hold_log, self.rejects_asked, self.repeat_rows, self.plain = {}, set(), {}, {}      # P52 (D468): and so does what repeated
         self.prop_sig, self.wf_sig, self.refused_sig, self.unnamed, self.last_rejected = {}, {}, {}, {}, []
+        self.lacks_inputs, self.gate_count = {}, {}      # P63 (D481), P64 (D482): and so do the judge's rejections
         self.site_tag = kind + "-"
         self.stage_calls0 = self.calls
         self._apply_output(kind)
@@ -9078,6 +9079,9 @@ class J2Run:
                                     f"{len(rows)} workflows; the judge's plan confidence is {r['plan_confidence']:.2f}"
                                     + (f"; not ready: {', '.join(low)}" if low else "") + ". Details in realization.md.",
                       realization=True)
+            for n, gaps in self._known_gaps():      # P62 (D480): passed, and still lacking what the judge named
+                self.post("system", f"Warning: the judge passed {n} but named what it still lacks: {'; '.join(gaps)}.",
+                          warning=True, judge=n)
         r = self.real
         if r["waiting_on_identity"] and not self.real_asked:
             self.real_asked = True
@@ -10414,6 +10418,30 @@ class J2Run:
         return any(w["status"] in ("registered", "held") for w in self.workflows)
 
     REQUIRED = ("name", "goal_gap", "outputs", "completion_check")
+    INPUTS_FIRST = ("; propose first a workflow that makes each input it lacks (a file, a key, a flag or a config entry), then "
+                    "propose this one again with dependencies naming them; do not send it back with only its own fields changed")      # P63 (D481)
+
+    def _inputs_first(self, w):
+        """P63 (D481): what the judge found missing when it held this line of work back for its inputs, while it comes back with
+        no dependency it lacked then; else "". Its makers go first (run j2-20261202-155710-7341: real-run 0.70, then
+        real-run-prep and real-run 0.62, every time weakest on inputs). A dependency's existence is _unknown_deps' to check."""
+        got = (self.__dict__.get("lacks_inputs") or {}).get(self._plan_name(w.get("name")))
+        return got["missing"] if got and not {str(d) for d in w.get("dependencies") or []} - set(got["deps"]) else ""
+
+    def _made_rows(self, w, batch, names, spec):
+        """P63 (D481): the workflows w depends on that the plan never had (a producing workflow proposed after an inputs rejection,
+        in this batch or registered), as plan rows in w's stage, so the judge sees what makes w's inputs. Before it a late
+        proposal's inputs_from kept the plan's names only, and the judge never saw its maker."""
+        rows = []
+        for d in w.get("dependencies") or []:
+            x = next((b for b in batch if b is not w and d in (b.get("id"), b.get("name"))), None) \
+                or next((b for b in self._all_wfs() if d in (b.get("id"), b.get("name"))), None)
+            n = self._plan_name((x or {}).get("name"))
+            if n and n not in names and n not in {r["name"] for r in rows}:
+                rows.append({"name": n, "stage": spec.get("stage"), "certainty": spec.get("certainty"), "approach": "",
+                             "goal": str(x.get("goal_gap") or x.get("purpose") or ""), "done_test": str(x.get("completion_check") or ""),
+                             "delivers": [], "informs": [], "inputs_from": []})
+        return rows
 
     def _reject(self, name, reason, key):
         """A validator rejection: counted, saved for summary.json, and posted as a system note with the exact reason.
@@ -10472,6 +10500,8 @@ class J2Run:
                 wf[key + "_from"] = got[0]
         if row.get("judge"):
             wf["judge"] = row["judge"]
+        if gaps := dict(self._known_gaps()).get(self._plan_name(wf["name"])):      # P62 (D480)
+            wf["known_gaps"] = gaps
 
     def _late_judge(self, batch):
         """J2.b for a workflow proposed after the first plan (a fix, a replacement, a change's relay round or a reader's revision):
@@ -10495,6 +10525,8 @@ class J2Run:
             rv = str(w.get("revises") or "").upper()
             if name in names and not rv:
                 continue
+            if self._inputs_first(w):      # P63 (D481): the validator refuses it unjudged; its makers come first
+                continue
             seen_with = self._late_context(w)      # P52 (D468): what a rewritten done_test must agree with
             row_key = lambda: json.dumps([name, rv, w.get("goal_gap") or w.get("purpose"), w.get("completion_check"), w.get("dependencies"), w.get("covers"), seen_with], sort_keys=True, default=str)
             key = row_key()
@@ -10514,14 +10546,18 @@ class J2Run:
                     "delivers": list(self._covers(w)) or j2_realization.lst(base.get("delivers")),
                     "inputs_from": [d for d in deps if d in names] or j2_realization.lst(base.get("inputs_from"))}
             spec = {**spec, **seen_with}      # P52 (D468)
-            jplan = self._plan_now(plan, spec, {as_int(i) for i in w.get("covers") or []}, {x.get("name") for x in batch})
+            spec["inputs_from"] = self._stage_inputs(spec, names)      # P62 (D480)
+            made = self._made_rows(w, batch, names, spec)      # P63 (D481): what it depends on that the plan never had
+            spec["inputs_from"] += [x["name"] for x in made if x["name"] not in spec["inputs_from"]]
+            jplan = self._plan_now({**plan, "workflows": j2_change._wfs(plan) + made}, spec, {as_int(i) for i in w.get("covers") or []},
+                                   {x.get("name") for x in batch})
             s = j2_realization.Session(log=lambda m: None)
             rounds, note = [], None
             try:
                 sc = j2_change.judged(s, self.goal, jplan, checklist, mock, [name]).get(name)
                 if sc:
                     rounds.append(sc["score"])
-                if sc and sc["score"] < gate:
+                if sc and sc["score"] < gate and sc.get("weakest") != "inputs":      # P63 (D481): another workflow makes a missing input
                     better, lacked = j2_change.improve(s, self.goal, jplan, {name: sc},
                                                        lambda ns: json.dumps({"workflows": [spec], "changes": []}))
                     if not lacked:
@@ -10553,6 +10589,21 @@ class J2Run:
             else:
                 self.post("system", f"Judge: {name} was not scored ({note or 'the reply lacked it'}); registered as proposed.", judge=name)
         return batch
+
+    def _gate_rejected(self, w, name, key):
+        """A rejection by the judge (key: "judge", the weakest check, the plan's name of the workflow). P63 (D481): one on inputs
+        is kept with the dependencies it had, so it comes back only with a new one (_inputs_first). P64 (D482): the second with
+        the same key, in a row or not, is the same failure twice: no third proposal, the Requester is asked through Identity
+        with the judge's own words (gate_twice, added to repeat_rejected by _register)."""
+        j = w.get("judge") or {}
+        said = str((j.get("missing") or [f"its {j.get('weakest')} check falls short"])[0])
+        if j.get("weakest") == "inputs":
+            self.__dict__.setdefault("lacks_inputs", {})[key[2]] = {"deps": [str(d) for d in w.get("dependencies") or []], "missing": said}
+        counts, sig = self.__dict__.setdefault("gate_count", {}), json.dumps([list(key), "gate"])
+        counts[sig] = counts.get(sig, 0) + 1
+        if counts[sig] >= 2:
+            self.__dict__.setdefault("gate_twice", []).append(
+                (name, f"the judge held it back twice for the same reason, its {j.get('weakest')}: {said}", sig))
 
     def _late_context(self, w):
         """P52 (D468): the fixed parts of a proposal the improvement cannot change, so its done_test agrees with them, and why the
@@ -10703,8 +10754,11 @@ class J2Run:
                       else (f"its money limit {c} is below its rate-card price {rc} ({' + '.join(map(str, w['parts']))}), "
                             "the floor") if rc is not None and c < rc      # P24 (D250)
                       else (f"the judge scored it {w['judge']['score']:.2f}, below the {j2_realization.THRESHOLD:.2f} gate"
-                            f" (weakest: {w['judge'].get('weakest')}" + (f": {w['judge']['missing'][0]}" if w['judge'].get('missing') else "") + ")")
+                            f" (weakest: {w['judge'].get('weakest')}" + (f": {w['judge']['missing'][0]}" if w['judge'].get('missing') else "") + ")"
+                            + (self.INPUTS_FIRST if w['judge'].get('weakest') == "inputs" else ""))      # P63 (D481)
                       if (w.get("judge") or {}).get("ready") is False
+                      else (f"the judge held it back for its inputs ({self._inputs_first(w)}) and it came back with no new "
+                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w)      # P63 (D481)
                       else (f"it writes {len(writes)} sections ({', '.join(writes)}), so it costs at least {sec_min} "
                             f"({' + '.join(parts_of[x] for x in writes)}), not {c}") if c < sec_min
                       else "its cost is 0" if c <= 0
@@ -10732,12 +10786,16 @@ class J2Run:
                     (("no_price",), RATES and rc is None),
                     (("parts",), unknown),
                     (("floor",), rc is not None and c < rc),
-                    (("judge",), (w.get("judge") or {}).get("ready") is False),
+                    (("judge", (w.get("judge") or {}).get("weakest"), self._plan_name(name)),      # P64 (D482): by workflow and weakest check
+                     (w.get("judge") or {}).get("ready") is False),
+                    (("inputs_first",), self._inputs_first(w)),      # P63 (D481)
                     (("sections_cost",), c < sec_min),
                     (("cost_zero",), c <= 0),
                     (("over_budget",), reason == f"it costs {c}, over the {remaining} left in the budget"),
                     (("underpriced",), RATES))
                 key = next((k for k, on in key_rules if on), ("unkeyed",))
+                if key[0] == "judge":      # P63 (D481), P64 (D482)
+                    self._gate_rejected(w, name, key)
                 refused.append(self._reject(name, reason, key))
                 self._refused_for(w, reason)
                 if self.change and name in self.change["allowed"] and name not in self.p_refused \
@@ -10751,6 +10809,7 @@ class J2Run:
                 self._refused_for(w, "its cause_change is empty")
                 continue
             remaining -= c
+            self.__dict__.setdefault("lacks_inputs", {}).pop(self._plan_name(name), None)      # P63 (D481): registered, so its inputs are settled
             env = {k: (w.get("envelope") or {}).get(k) for k in ("money_limit", "model_call_limit", "time_limit_minutes",
                                                                "retry_limit", "stop_loss")}
             env["money_limit"] = c
@@ -10887,6 +10946,8 @@ class J2Run:
                for x in self.rejections[n0:] if (x.get("key") or [None])[0] != "parked"]
         self.repeat_rejected = [x for x in now if x[2] in {k for *_, k in getattr(self, "last_rejected", None) or []}]
         self.last_rejected = now
+        twice = self.__dict__.pop("gate_twice", [])      # P64 (D482): the judge's second identical rejection, in a row or not
+        self.repeat_rejected = [x for x in self.repeat_rejected if x[0] not in {n for n, *_ in twice}] + twice
         return registered, refused, defaults
 
     def _cover_conflict(self, n, pos, batch, w, skip=()):
@@ -11064,6 +11125,8 @@ class J2Run:
         for name, reason, k in getattr(self, "repeat_rejected", None) or []:
             row, rule = self.repeat_rows.get(name), json.loads(k)[0][0]
             if row is None or rule in NOT_EDITABLE or self._was_asked(k, row) or any(x.get("name") == name for x in fixed):
+                continue
+            if rule == "judge":      # P64 (D482): the judge's repeat is asked, never edited in place (_repeat_stop)
                 continue
             edits, why, q = self._decide_edit(name, row, REJECT_FIELDS, f"the validator rejected it: {reason}")
             if new := self._edit_rejected(name, row, edits, why):
@@ -14963,6 +15026,25 @@ class J2Run:
                 + f" ({self.out['noun']} v{len(self.sites)})", mechanical=True)
         return conds
 
+    def _known_gaps(self):
+        """P62 (D480): what the plan's judge found missing in a workflow it still passed (at or above the gate), in the judge's
+        own words: [(workflow, [missing])]. Before it nothing read them again (bug B6: "Build slack_sender.py" scored 0.85 with
+        K30 failed, and K30 was in no event, audit or workflow of the run)."""
+        scores = (self.__dict__.get("real") or {}).get("scores")
+        return [(str(n), [str(m) for m in sc["missing"]]) for n, sc in (scores.items() if isinstance(scores, dict) else ())
+                if isinstance(sc, dict) and isinstance(sc.get("score"), (int, float)) and sc["score"] >= j2_realization.THRESHOLD
+                and isinstance(sc.get("missing"), list) and sc["missing"]]
+
+    def _stage_inputs(self, spec, names):
+        """P62 (D480): what a proposal judged late reads: what it lists, and every done workflow of its stage by the plan's name,
+        so a done-test that runs their files is judged with their makers among its inputs (bug B7: "The done-test needs python3
+        test_pulse.py to exit 0. That test runs config.json, safe_http.py, ..."). Nothing is guessed from a file's imports. A
+        done workflow that reads the proposal in the plan is left out, so the plan gets no cycle."""
+        mine, own, lst = j2_realization.lst(spec.get("inputs_from")), self._plan_name(spec.get("name")), j2_realization.lst
+        done = [self._plan_name(x["name"]) for x in self.workflows
+                if x["status"] == "done" and spec.get("stage") and x.get("stage") == spec["stage"]]
+        return list(dict.fromkeys(mine + [n for n in done if n in names and n != own and own not in lst(names[n].get("inputs_from"))]))
+
     def _plan_assumptions(self):
         """P61 (D479): what the plan assumed for a fact it had not got, as (fact, handling) in the planner's words: the
         open_facts of realization.json that have a handling. Audit reads them; nothing here reads their meaning."""
@@ -15022,6 +15104,9 @@ class J2Run:
                       + (f"DROPPED BY THE REQUESTER (out of scope: file no finding for these): "
                          f"{json.dumps((self.goal or {}).get('dropped_by_requester'), ensure_ascii=False)}\n"
                          if (self.goal or {}).get("dropped_by_requester") else "")
+                      + ("KNOWN GAPS (the plan's judge passed these workflows but named what each still lacked; where the "
+                         "text still lacks it, file an extra issue):\n" + "".join(f"  - {n}: {g}\n" for n, gs in self._known_gaps()
+                                                                                    for g in gs) if self._known_gaps() else "")      # P62 (D480)
                       + self._real_run_note()
                       + ("PLAN ASSUMPTIONS (the plan had not got these facts and built on what it says here; not confirmed "
                          "by the Requester. Where the text does something else, say so in assumption_differences; that "
