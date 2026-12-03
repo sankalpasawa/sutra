@@ -157,6 +157,8 @@ These are optional, mostly for the Mac launcher, for development and for tests.
 | `SUTRA_PRO_DEVTOOLS` | `unset` | desktop app: `1` adds View, Toggle Developer Tools to an installed app (a checkout has it) |
 | `SUTRA_PRO_SELFTEST` | `unset` | desktop app: `1` runs the self-test and quits with its verdict as the exit status (`scripts/prove_desktop_app.py` does this on the packaged app) |
 | `SUTRA_PRO_SELFTEST_DIR` | `<data>/selftest` | desktop app: where the self-test writes `selftest.json` and `selftest.png` |
+| `SUTRA_DRY_RUN_WRITES` | `unset` | set by the engine only, in the environment of a program it runs as a real-data dry run (D502): the list of write calls (`engine/dry_run_writes.json`) the guard (`engine/dry_run_guard/sitecustomize.py`) refuses. Unset, the guard does nothing; never set it yourself |
+| `SUTRA_DRY_RUN_BLOCKED` | `unset` | set by the engine only, beside `SUTRA_DRY_RUN_WRITES`: the file the guard writes one line to for each call it refused (host, method, path; never a body) |
 | `SUTRA_PRO_EXPECT_VERSION` | `unset` | desktop app: the version the self-test requires the server to report |
 | `SUTRA_SLOW` | `unset` | `1`: the test suite also runs the tests marked `slow` |
 | `SUTRA_BROWSER` | `unset` | `1`: the test suite also runs the tests marked `browser` (they need Chrome) |
