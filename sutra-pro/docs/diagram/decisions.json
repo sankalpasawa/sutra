@@ -2303,5 +2303,10 @@
   "id": "D479",
   "label": "plan assumptions reach Audit (P61)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D480",
+  "label": "library follow-ups: lean catalog, names only, open an artifact's file",
+  "anchor": "band:EXPERIENCE"
  }
 ]
