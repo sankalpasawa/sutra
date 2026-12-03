@@ -112,6 +112,16 @@ def say(run, text, timeout=60.0):
         time.sleep(0.003)
 
 
+@pytest.fixture(autouse=True)
+def no_dry_run(request, monkeypatch):
+    """D502 (P80): every test of this file predates the real-data dry run and is about what comes after it (the real run, its record,
+    its receipt), so the dry run is switched off here; it has its own tests (test_real_data_dry_run.py). A test that never loads J2
+    is left alone."""
+    if "j2ft" in request.fixturenames or "j2env" in request.fixturenames:
+        mod = request.getfixturevalue("j2env" if "j2env" in request.fixturenames else "j2ft")
+        monkeypatch.setattr(mod.J2Run, "_real_data_held", lambda self, w, r: False)
+
+
 def hooks_module():
     from sutra_app.engine import hooks
     return hooks
@@ -2752,8 +2762,9 @@ def test_p46_a_failed_real_run_never_runs_again(p31, j2ft, monkeypatch):
 
 
 def test_p46_no_real_run_or_hosts_pause_exists(j2ft):
-    """AC-3: nothing asks for a real run that only reads, or its hosts. D488 (P69): a real run that sends asks, its own pause."""
-    assert j2ft.AUTO_ASK == {"send_confirm", "limit", "send_approval"} and "real_run" not in j2ft.PAUSES and "hosts" not in j2ft.PAUSES
+    """AC-3: nothing asks for a real run, or its hosts. D488 (P69): a real run that sends asks, its own pause. D502 (P80): reading the
+    real data asks once a run, before the dry run, its own pause (read_approval); never for the real run itself."""
+    assert j2ft.AUTO_ASK == {"send_confirm", "limit", "send_approval", "read_approval"} and "real_run" not in j2ft.PAUSES and "hosts" not in j2ft.PAUSES
     assert "real_run" not in j2ft.DECISION_PAUSES
     src = Path(j2ft.__file__).read_text(encoding="utf-8")
     for gone in ("REAL_RUN_DECLINE", "HOSTS_DENY", "real_runs_asked", "_ask_real_run", "_identity_real_run", "_env_ask",
@@ -2861,6 +2872,16 @@ def test_p51_a_real_run_never_reads_passed_while_audit_has_not_read_it(p31, j2ft
 def test_p51_two_runs_with_no_record_id_are_both_shown(j2ft, tmp_path):
     (tmp_path / "receipts.jsonl").write_text("".join(json.dumps({"type": "real_run", "workflow": w, "ran": True, "exit": 0}) + "\n" for w in ("W-1", "W-2")))
     assert [r["workflow"] for r in j2ft.j2_artifacts._deliverable_extras(str(tmp_path))["real_runs"]] == ["W-1", "W-2"]
+
+
+def test_p80_a_dry_run_is_shown_with_the_real_runs_and_marked(j2ft, tmp_path):
+    """D502: the Result tab lists a real-data dry run beside the real runs, from its own row; the page reads "dry_run" to label it."""
+    rows = [{"type": "real_data_dry_run", "workflow": "W-1", "ran": True, "exit": 0, "id": "rr-W-1-1", "run_output": "run_output/rr-W-1-1.json", "t": "1"},
+            {"type": "real_run", "workflow": "W-1", "ran": True, "exit": 0, "id": "rr-W-1-2", "run_output": "run_output/rr-W-1-2.json", "t": "2"},
+            {"type": "read_approval", "answer": "yes"}]
+    (tmp_path / "receipts.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    got = j2ft.j2_artifacts._deliverable_extras(str(tmp_path))["real_runs"]
+    assert [(r["id"], r.get("dry_run")) for r in got] == [("rr-W-1-1", True), ("rr-W-1-2", None)]
 
 
 def test_p51_a_real_run_whose_audit_call_the_budget_refused_is_judged_after_the_raise_and_never_run_again(p31, j2ft, monkeypatch):

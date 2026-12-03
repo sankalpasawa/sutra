@@ -360,3 +360,24 @@ def test_one_created_and_one_rewritten_planned_file_are_both_listed_and_none_is_
         (f / "b.md").write_text("b", encoding="utf-8")
     _, _, keys, rec = _run(tmp_path, write, pre={"a.md": b"old a"}, expect={"created": ["*.md"], "changed": [], "deleted": []})
     assert keys["result"] == "" and rec["results"] == ["a.md", "b.md"]
+
+
+def test_d502_a_dry_runs_record_says_so_and_a_real_runs_record_does_not(tmp_path):
+    _, _, keys, rec = _run(tmp_path, lambda f: (f / "notes.md").write_text("made up", encoding="utf-8"), expect={"created": ["notes.md"], "changed": [], "deleted": []})
+    assert "dry_run" not in rec
+    run_dir, folder = tmp_path / "run", tmp_path / "work"
+    snap = runout.snapshot(str(folder))
+    rr = {"command": ["python3", "tool.py", "--dry-run"], "folder": str(folder), "expect": {"created": [], "changed": [], "deleted": []}}
+    dry = runout.record(str(run_dir), "W-1", rr, {"ran": True, "exit": 0}, {}, snap, snap, "2026-01-01T10:00:00", "2026-01-01T10:00:01", redact=_redact, dry_run=True)
+    assert dry["id"] == "rr-W-1-2", "the same numbering as the real run's records"
+    assert json.loads((run_dir / dry["run_output"]).read_text(encoding="utf-8"))["dry_run"] is True
+
+
+def test_d502_open_file_and_show_in_folder_find_a_dry_runs_row_too(tmp_path):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    rows = [{"type": "real_run", "workflow": "W-1", "id": "rr-W-1-1"}, {"type": "real_data_dry_run", "workflow": "W-1", "id": "rr-W-1-2"},
+            {"type": "send_dry_run", "workflow": "W-1", "id": "rr-W-1-3"}]
+    (run_dir / "receipts.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert runout.row_of(str(run_dir), "rr-W-1-1")["type"] == "real_run" and runout.row_of(str(run_dir), "rr-W-1-2")["type"] == "real_data_dry_run"
+    assert runout.row_of(str(run_dir), "rr-W-1-3") is None, "no other kind of row"

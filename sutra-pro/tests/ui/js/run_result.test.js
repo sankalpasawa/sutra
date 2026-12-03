@@ -72,6 +72,11 @@ test("the viewer follows the file's own kind, never an output type or a name", (
   assert.equal(v("huge.html", {size: RR.RENDER_CAP + 1}), "text");
 });
 
+test("a real-data dry run is labelled: it read the real data and sent nothing (D502)", () => {
+  assert.match(pane(rec({dry_run: true})), /^<section class="rvcard"><p class="rvkick">Dry run, nothing sent: Your result<\/p><h2>notes\.md<\/h2>/);
+  assert.match(pane(rec({dry_run: true, status: "failed", exit: 1})), /<p class="rvkick">Dry run, nothing sent: Ran, but it failed<\/p>/);
+  assert.match(pane(rec({dry_run: "yes"})), /<p class="rvkick">Your result<\/p>/, "only the record's own true");
+});
 test("a passed run with a Markdown result: the card, the summary, the document reader in a frame, the folds", () => {
   const html = pane(rec());
   assert.match(html, /^<section class="rvcard"><p class="rvkick">Your result<\/p><h2>notes\.md<\/h2>/);

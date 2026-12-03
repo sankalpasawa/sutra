@@ -1,0 +1,17 @@
+{
+  "_note": "What a real-data dry run may never do (D502, patch P80): the one list of write calls, read by the in-process guard (dry_run_guard/sitecustomize.py) and by the dry run's network settings (j2.py). A dry run reads the real data a program needs and sends nothing. hosts: hosts that only send; the dry run's sandbox never lets the program reach them, and the guard refuses any request to them. calls: for a host that both reads and writes (the same host serves a read and a post, often both by POST), the path prefixes that write; a request whose path starts with one of them is refused, whatever its method ('*' in a path stands for one path part). modules: Python modules that only send (SMTP); importing one is allowed, using it to connect is refused. A write call this list does not name is stopped only by the program's own --dry-run and the host list: keep this list in step with the services the programs use.",
+  "schema": "dry-run-writes/1",
+  "hosts": ["hooks.slack.com", "discord.com", "discordapp.com", "smtp.gmail.com", "smtp.office365.com", "smtp-mail.outlook.com"],
+  "calls": [
+    {"host": "slack.com", "paths": ["/api/chat.", "/api/reactions.", "/api/pins.", "/api/stars.", "/api/files.upload", "/api/files.uploadV2", "/api/files.getUploadURLExternal",
+                                    "/api/files.completeUploadExternal", "/api/files.delete", "/api/conversations.join", "/api/conversations.invite",
+                                    "/api/conversations.kick", "/api/conversations.leave", "/api/conversations.create", "/api/conversations.archive",
+                                    "/api/conversations.rename", "/api/conversations.setTopic", "/api/conversations.setPurpose", "/api/conversations.mark",
+                                    "/api/users.profile.set", "/api/reminders.add", "/api/dnd."]},
+    {"host": "gmail.googleapis.com", "paths": ["/gmail/v1/users/*/messages/send", "/gmail/v1/users/*/drafts", "/gmail/v1/users/*/messages/import",
+                                               "/gmail/v1/users/*/messages/insert", "/gmail/v1/users/*/messages/*/modify", "/gmail/v1/users/*/messages/*/trash",
+                                               "/gmail/v1/users/*/messages/batchModify", "/gmail/v1/users/*/messages/batchDelete", "/upload/gmail/"]},
+    {"host": "www.googleapis.com", "paths": ["/upload/", "/gmail/v1/users/*/messages/send", "/gmail/v1/users/*/drafts"]}
+  ],
+  "modules": ["smtplib"]
+}
