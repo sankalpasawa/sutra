@@ -22,6 +22,26 @@
   color: var(--muted-2);
   font-size: 14px;
 }
+.lib-search:focus-within {
+  border-color: var(--accent);
+}
+.lib-search input {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  width: 100%;
+  outline: none;
+}
+.lib-search input::placeholder {
+  color: var(--muted-2);
+}
+.lib-noresults {
+  font-size: 14px;
+  color: var(--muted);
+  padding: 20px 2px;
+  line-height: 1.5;
+}
 .lib-scroll {
   flex: 1;
   min-height: 0;
