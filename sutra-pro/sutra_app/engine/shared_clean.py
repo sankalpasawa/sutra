@@ -1,4 +1,4 @@
-"""The cleaning check of the central library (D484): what may leave this computer, and what may come in. Sutra's own module.
+"""The cleaning check of the central library (D501): what may leave this computer, and what may come in. Sutra's own module.
 
 One item (a section template, a run template or a program artifact) is one folder. `check(folder, kind)` reads every file
 of it and answers a list of findings; an empty list is the only pass. A share is refused on any finding, and a pulled item

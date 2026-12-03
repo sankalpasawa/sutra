@@ -1,4 +1,4 @@
-"""The central library's routes (D484). Sutra's own, not J2 rows: what `engine/shared_library.py` knows and does.
+"""The central library's routes (D501). Sutra's own, not J2 rows: what `engine/shared_library.py` knows and does.
 
     GET  /api/shared-library?dept=          the Shared layer's status: {schema, connected, repo, last_synced, last_ok, commit, error, counts,
                                             items: [{kind, key, name, version, author, state: "taken" | "shared" | "refused", why, local}]}.

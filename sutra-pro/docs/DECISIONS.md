@@ -3486,7 +3486,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Known limits: Identity's limit message keeps P22's words "twice in a row" for this case too.
 - Diagram: label "judge rejections count toward same failure twice (P64)", pill on band:DEPARTMENT RUNTIME.
 
-## D484 — The central library: templates and program artifacts are shared through one git repository; slice 1 pulls it into a read-only Shared layer (E43)
+## D501 — The central library: templates and program artifacts are shared through one git repository; slice 1 pulls it into a read-only Shared layer (E43)
 - Sources: the PRD section "Central library" (share and pull templates and program artifacts across machines) and the owner's decisions of 3 Dec 2026: shared items are copied into the local library and the vendored router is not changed; the shared repository is private and is created by its owner, never by the app; in phase 1 a shared program artifact is to view and to copy only, and runs use shared templates.
 - Decided, the shape: the central library is a separate git repository that every computer pulls and nobody's app writes to directly. A share is a branch and a pull request on it with the person's own GitHub login, merged only after review (a later slice). This slice is the PULL half.
 - Decided, the address: `<data>/shared-library.json` holds `{"repo": "<address>"}`; `SUTRA_SHARED_LIBRARY` in the environment wins. With no address nothing of this exists on the page and nothing is pulled. An https or ssh address, or a folder on this computer, is accepted; an address that holds a password is refused and never shown.

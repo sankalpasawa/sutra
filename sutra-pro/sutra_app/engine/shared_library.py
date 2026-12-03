@@ -1,4 +1,4 @@
-"""The central library on this computer: the Shared layer (D484). Sutra's own module, not a vendored file.
+"""The central library on this computer: the Shared layer (D501). Sutra's own module, not a vendored file.
 
 Templates and program artifacts made on one computer reach the others through one shared git repository. This module is the
 PULL half: it brings that repository in as a read-only copy, checks every item of it, and takes the templates that pass into

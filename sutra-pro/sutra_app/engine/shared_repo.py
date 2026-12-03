@@ -1,4 +1,4 @@
-"""The shared repository of the central library, as a read-only copy on this computer (D484). Sutra's own module.
+"""The shared repository of the central library, as a read-only copy on this computer (D501). Sutra's own module.
 
 The central library is a git repository that every computer pulls. This module keeps one clone of it and only ever moves
 that clone forward; it never commits, never pushes and never changes a file in it.

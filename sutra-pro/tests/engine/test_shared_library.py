@@ -1,4 +1,4 @@
-"""The central library's pull half (D484): `engine/shared_clean.py`, `shared_repo.py`, `shared_library.py`.
+"""The central library's pull half (D501): `engine/shared_clean.py`, `shared_repo.py`, `shared_library.py`.
 
 Every item, name, address and secret here is made up. The "shared repository" is a bare git repository in a temp folder: no network is used."""
 import hashlib

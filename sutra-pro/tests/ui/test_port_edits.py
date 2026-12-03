@@ -261,7 +261,7 @@ CASES = {
     # the row only for a program, added by views.catalog from the form's own data.
     'E42a': ([('<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1)], ['<span class="code">${esc(f.path)}</span><span class="empty">${esc(f.bytes)} bytes</span>']),
     'E42b': ([('a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")', 1)], []),
-    # E43 (D484, the central library): the tools row above the shelves has a place for the Shared layer's line; shared_library.js fills it, and it is hidden until then
+    # E43 (D501, the central library): the tools row above the shelves has a place for the Shared layer's line; shared_library.js fills it, and it is hidden until then
     'E43': ([('produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;', 1)], ['produced or used</span>` : ""}</div><div id="catbody"></div>`;']),
     "E21": ([(E21_HYDRATE, 1)], ["Object.assign(FEED, v); } } catch (e) {}\n  paintFeed();"]),
     "E22": ([('runsettings: "appearance and saved runs"};', 1)], ["appearance, what to build, saved runs"]),

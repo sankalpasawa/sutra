@@ -1,4 +1,4 @@
-// The central library's line on the library page (D484): static/js/shared_library.js. Every name, address and time here is made up.
+// The central library's line on the library page (D501): static/js/shared_library.js. Every name, address and time here is made up.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
