@@ -1,0 +1,7 @@
+# webui-local ignores (sutra-pro/.gitignore already covers node_modules/ dist/ build/)
+node_modules/
+dist/
+coverage/
+*.local
+.vite/
+vite.config.ts.timestamp-*
