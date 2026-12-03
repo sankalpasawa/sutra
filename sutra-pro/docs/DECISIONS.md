@@ -3459,6 +3459,33 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Known limits: a page run (`_audit_site`) is not changed. The differences are in audits.json and the chat, not in the run's report or email. A difference does not start a fix or a question by itself.
 - Diagram: label "plan assumptions reach Audit (P61)", pill on band:DEPARTMENT RUNTIME.
 
+## D480 — A gap the judge named in a workflow it passed is said and reaches Audit; a proposal judged late reads its stage's done work (P62; D249 applies)
+- Sources: bugs B6 and B7 of the Pulse runs. B6: the plan judge scored "Build slack_sender.py" 0.85 with K30 failed ("nothing checks that the link carries that row's own mailbox and thread id"); K30 appears in no event, audit or workflow of the run. B7: "Keep holding and hand-off replies open" scored 0.55 after one improvement (weakest: inputs): its done-test runs config.json, safe_http.py, gmail_reader.py, slack_sender.py and pulse.py, and the proposal listed none of their makers.
+- Decided (B6): `_known_gaps` gives every workflow of the plan's scores at or above the gate that still has `missing` rows, in the judge's own words. `_realization_plan` says each one in the chat as a warning; `_place_wf` keeps them on the registered workflow as `known_gaps`; `_audit_doc` lists them under KNOWN GAPS and asks Audit to file a gap the text still has as an extra issue.
+- Decided (B7): `_late_judge` sets a late proposal's `inputs_from` to what it lists plus every done workflow of its stage, by the plan's name (`_stage_inputs`). A done workflow that reads the proposal in the plan is left out, so the judged plan gets no cycle.
+- Why: at or above the gate nothing read the judge's failed questions again. A late proposal's inputs were only what the model listed.
+- Rejected: deciding what a test file needs from its imports (approved condition: no guessing from test-file imports).
+- Prompt change (D249): Audit's prompt changes only when the plan's judge passed a workflow with a gap; the late judge's plan changes only when the proposal's stage has a done workflow. The recorders were run before and after: the same goldens.
+- Known limits: a page run (`_audit_site`) does not list the gaps. Gaps the late judge names on a passed proposal are kept on the workflow (`judge.missing`) as before, not said.
+- Diagram: label "judge's known gaps said; late proposals read their stage (P62)", pill on band:DEPARTMENT RUNTIME.
+
+## D481 — After a rejection on inputs, the workflows that make them come first (P63; D249 applies)
+- Sources: Rubak's item #18. Run j2-20261202-155710-7341 (pulse-slack-3), realization.json late judge: 22:35 real-run 0.70; 22:46-22:48 real-run-prep 0.62 and real-run 0.62, every time weakest on inputs.
+- Decided: a judge rejection whose weakest check is inputs adds to the validator's reason: propose first a workflow that makes each input it lacks (a file, a key, a flag or a config entry), then this one again with dependencies naming them. `_late_judge` does not improve such a proposal in place. Until it registers, the same line of work (the plan's name) sent back with no dependency it lacked then is refused unjudged (`inputs_first`). A late proposal's dependency on a workflow the plan never had (in the batch or registered) reaches the judge as a plan row and in `inputs_from` (`_made_rows`).
+- Why: the in-place improvement cannot make a file, so the same proposal came back short of the same inputs. The judge also never saw a producing workflow the plan did not have.
+- No keyword rule (D433): the judge sets `weakest`; code reads only that field and the dependency lists.
+- Prompt change (D249): only after a judge rejection on inputs, or for a late proposal that depends on a workflow the plan never had. No golden scenario reaches either: the recorders give the same goldens.
+- Known limits: a new dependency is any name the earlier proposal did not list; whether it makes the missing input is the judge's to say.
+- Diagram: label "producing workflows first (P63)", pill on band:DEPARTMENT RUNTIME.
+
+## D482 — The judge's rejections count toward the same failure twice (P64; amends D431 and D468 for the judge's rejection)
+- Sources: Rubak's item #19 and the run of D481: three rejections on inputs, two of them for real-run, not in a row, and nothing stopped it.
+- Decided: a judge rejection's key is (`judge`, the weakest check, the plan's name of the workflow). Each key is counted over the stage, in a row or not; the second puts it in `repeat_rejected` with the judge's own words, so `_repeat_stop` hands it to Identity as a limit question and no third proposal is made. `_fix_rejected` never edits a judge rejection in place. Asked once, the same rejection again is left unbuilt (D468). A new stage starts with no count.
+- Amends D431: this key holds a workflow's (plan) name, as the owner asked; every other key still holds code-made ids only. Amends D468: a judge rejection is no longer settled by Identity's edit.
+- Why: P22 compared only the validator's last call, so a repeat with other work between went unseen, and P52's edit patched the proposal in place.
+- Known limits: Identity's limit message keeps P22's words "twice in a row" for this case too.
+- Diagram: label "judge rejections count toward same failure twice (P64)", pill on band:DEPARTMENT RUNTIME.
+
 ## D484 — The central library: templates and program artifacts are shared through one git repository; slice 1 pulls it into a read-only Shared layer (E43)
 - Sources: the PRD section "Central library" (share and pull templates and program artifacts across machines) and the owner's decisions of 3 Dec 2026: shared items are copied into the local library and the vendored router is not changed; the shared repository is private and is created by its owner, never by the app; in phase 1 a shared program artifact is to view and to copy only, and runs use shared templates.
 - Decided, the shape: the central library is a separate git repository that every computer pulls and nobody's app writes to directly. A share is a branch and a pull request on it with the person's own GitHub login, merged only after review (a later slice). This slice is the PULL half.

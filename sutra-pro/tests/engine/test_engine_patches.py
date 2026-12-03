@@ -6881,15 +6881,16 @@ def test_p52_the_late_judge_sees_no_other_answer_and_no_settled_hold(inbox_run):
 
 
 def test_p52_a_refusal_by_the_judge_does_not_survive_an_edit_of_the_atoms(j2ft, inbox_run, monkeypatch):
-    """R1-10."""
+    """R1-10. Since P64 (D482) a repeated judge rejection is asked, not edited by Identity, so the edit is made to the row here."""
     run, judged = inbox_run, []
     run.real = {"plan": {"workflows": []}, "checklist": []}
     monkeypatch.setattr(j2ft.j2_change, "judged", lambda s, g, plan, c, m, names, change=None, previous=None: judged.append(1) or {
         n: {"score": 0.9 if "unittest -v" in json.dumps(plan) else 0.1, "weakest": "done_test", "missing": ["x"]} for n in names})
     monkeypatch.setattr(j2ft.j2_change, "improve", lambda s, g, plan, low, mock: (plan, list(low)))
-    Agents(run, monkeypatch, identity=identity({"field": "atoms.0.how.steps", "value": "python -m unittest -v"}))
     run._agree([digest_row()])
-    run._agree([digest_row()])
+    edited = digest_row()
+    edited["atoms"][0]["how"] = {**edited["atoms"][0]["how"], "steps": "python -m unittest -v"}
+    run._agree([edited])
     assert len(judged) == 2 and [w["judge"]["score"] for w in run.workflows] == [0.9]
 
 
