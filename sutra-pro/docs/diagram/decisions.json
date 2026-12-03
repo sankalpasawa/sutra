@@ -2368,5 +2368,25 @@
   "id": "D502",
   "label": "real-data dry run before a real run (P80)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D503",
+  "label": "an unclear deliverable is asked (P81)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D504",
+  "label": "host facts; a scheduler the host lacks is refused (P82)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D505",
+  "label": "repo hooks run from the project folder",
+  "anchor": null
+ },
+ {
+  "id": "D506",
+  "label": "Identity's prompt says what code asks about a real run",
+  "anchor": null
  }
 ]
