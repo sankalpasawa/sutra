@@ -2358,5 +2358,10 @@
   "id": "D500",
   "label": "library follow-ups: lean catalog, names only, open an artifact's file",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D501",
+  "label": "central library: pull into the Shared layer",
+  "anchor": "band:EXPERIENCE"
  }
 ]

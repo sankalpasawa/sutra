@@ -1793,6 +1793,14 @@ def register_j2(app: FastAPI, state: FakeState) -> None:
         scope(dept, None)
         return raw_json("catalog.json")
 
+    @app.get("/api/shared-library")
+    def shared_library_status(dept: str | None = None):
+        """The central library's status (D501; Sutra's own route, asked by shared_library.js on every load of the library page). The fake has no
+        shared library set, so it answers what the real route answers then: not connected, nothing to show."""
+        scope(dept, None)
+        return {"schema": "shared-library-status/1", "connected": False, "repo": "", "last_synced": None, "last_ok": None, "commit": None, "error": "",
+                "items": [], "counts": {"taken": 0, "shared": 0, "refused": 0}}
+
     @app.get("/api/refs")
     def j2_refs(dept: str | None = None):
         scope(dept, None)

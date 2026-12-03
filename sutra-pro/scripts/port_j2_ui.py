@@ -15,13 +15,13 @@ file would be ported) into a new, empty folder:
 `--j2` is always such an extraction. `--commit` names the commit it was taken from: a `git archive` folder is not a repository, so
 the script cannot ask git; without the flag it asks git about the folder and says "unknown" when that fails.
 
-The page is J2's `j2_ui.html` with 99 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E39, E40, E41, E42; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b, E39a to E39d, E40a, E40b, E41 and E42a, E42b count). Every edit is `Edit(id, old, new, count)`:
+The page is J2's `j2_ui.html` with 105 edits (E1 to E13, E19 to E27, E30, E31, E32, E34, E35, E36, E37, E38, E39, E40, E41, E42, E43, E44, E45; no E28 or E29, deleted in D452; the letters E2a to E2c, E9b, E20a to E20i with E20f1 and E20f2, E24a to E24f, E25a to E25d, E26a to E26c, E27a to E27e, E30a to E30d, E32a to E32f, E34a, E34b, E35a to E35i, E36a to E36j, E37a to E37d, E38a, E38b, E39a to E39d, E40a, E40b, E41, E42a, E42b, E43, E44a to E44c and E45a, E45b count). Every edit is `Edit(id, old, new, count)`:
 `old` is a literal or a compiled regex and `count` is the number of places it must match in J2's file. Every count is checked against
 J2's own text first, so no edit anchors on another edit's output. A count that is not met means J2 changed under the port: the port
 stops, names every edit that no longer matches and writes nothing. Re-port; never hand-edit the copy.
 
 What it writes, under `sutra_app/ui/` of the repository the script lives in (or `--root`):
-    pages/j2_ui.html            the page after the 99 edits
+    pages/j2_ui.html            the page after the 105 edits
     pages/j2_ui_render.js       J2's render harness, three small changes (sutra_ctx.js runs first; d3 and its tag test move)
     pages/j2_graph_layout.js    J2's layout harness, one change (sutra_ctx.js runs first)
     static/css/j2.css           the page's `<style>` block, byte for byte (the leading newline included)
@@ -419,6 +419,19 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # the row, set by views.catalog from the form's own data (D500: the program's recorded facts are asked for when its detail opens).
     Edit("E42a", '<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>', '<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1),
     Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
+    # E43 (D501, the central library): a place in the tools row above the shelves for the Shared layer's line (when it last synced, how many items it took, a
+    # Sync button). The page only makes the place; shared_library.js fills it from /api/shared-library and leaves it hidden when no shared library is set.
+    Edit("E43", ' produced or used</span>` : ""}</div><div id="catbody"></div>`;', ' produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;', 1),
+    # E44 (D501, the central library): a Share button on a library item: a business's section template (its row), a run template and a folder a run built (the
+    # Artifacts shelf, a program only: is_program, D500). The page only draws the buttons, hidden; shared_library.js shows them once a shared library is set, asks the app what a share would send
+    # (the cleaning check runs first) and, on the owner's yes, has the app open the pull request.
+    Edit("E44a", ' ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}`', ' ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}${v.generic ? "" : ` <button type="button" class="ghost" data-share="template" data-sharekey="${esc(v.key)}" hidden>Share</button>`}`', 1),
+    Edit("E44b", '</h2><div class="aby">A whole project you can start again for a new business.', '</h2><button type="button" class="ghost" data-share="run-template" data-sharekey="${esc(rt.id)}" hidden>Share</button><div class="aby">A whole project you can start again for a new business.', 1),
+    Edit("E44c", '${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ', '${shelfMark(cur.highlight ? "run" : "")}</h2>${cur.is_program && cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ', 1),
+    # E45 (D501, the central library): a section template or a run template that came from the shared library says so and who made it (`shared` on its row,
+    # added by views.catalog from this computer's record of what it took). The page's own badge; a row of this computer's own is drawn as before.
+    Edit("E45a", '<b>${esc(v.name)}</b>${v.generic ? "" : " v" + esc(v.version)}</button> `', '<b>${esc(v.name)}</b>${v.generic ? "" : " v" + esc(v.version)}</button> ${v.shared ? `<span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(v.shared.author)}</span> ` : ""}`', 1),
+    Edit("E45b", '<h2 data-rtname="1">${esc(rt.name)} ${shelfMark(rt.highlight)}', '<h2 data-rtname="1">${esc(rt.name)} ${shelfMark(rt.highlight)}${rt.shared ? ` <span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(rt.shared.author)}</span>` : ""}', 1),
 )
 
 # The harnesses. Their command lines and JSON output do not change (docs/design/ui.md section 5, "The two harnesses").
