@@ -11,16 +11,9 @@
          src/boot.ts falls back to a dev token. Keep this marker exactly once. -->
     <!--SUTRA-BOOT-->
 
-    <!-- NOTE: Google Fonts is loaded here for dev/review fidelity only. The app's production
-         CSP is `default-src 'self'`, which blocks external font hosts, and Electron may be
-         offline — so the fonts MUST be self-hosted under /ui before the serving wire-up
-         (see webui/README.md "Serving"). The CSS stacks fall back to system-ui regardless. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Fonts are self-hosted (src/styles/fonts.css, vendored under src/fonts/) — no runtime
+         CDN, so it works under the app's `default-src 'self'` CSP and offline in Electron.
+         The CSS stacks fall back to system-ui regardless. -->
   </head>
   <body>
     <div id="root"></div>

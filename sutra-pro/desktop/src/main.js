@@ -26,6 +26,7 @@ const RELEASES_URL = 'https://github.com/sankalpasawa/sutra/releases?q=sutra-pro
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');         // sutra-pro/ when the app runs from a checkout
 const ICON_NAME = process.platform === 'win32' ? channel.windowsIconName : channel.iconName;   // the Windows app has its own icon (D243)
 const SELFTEST = process.env.SUTRA_PRO_SELFTEST === '1';
+const WEBUI = process.env.SUTRA_WEBUI === '1';          // serve/show the React app (webui/dist) instead of today's UI; default off
 
 const folder = runtime.dataDir(process.env, os.homedir(), channel.dataDirName);
 // a test's or a developer's own data folder carries its own Chromium state too, and its own single-instance lock. Chromium reports a lock it could not
@@ -154,7 +155,7 @@ async function startServer() {
     }
     const { url } = await supervisor.start();
     if (!win || quitting) return;
-    await win.loadURL(url);
+    await win.loadURL(WEBUI ? new URL('webui/', url).href : url);   // SUTRA_WEBUI: the React deck at /webui, else today's UI at /
     if (!SELFTEST) {
       updates.start();
       updates.announce();

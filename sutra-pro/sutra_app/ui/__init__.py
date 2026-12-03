@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from .boot import BootContext, BootMarkerError, DeptLike, csp_header, inline_script_hashes, render_page
 from .routes import PAGES_DIR, STATIC_DIR, build_project_router, build_router, build_simple_page_router, mount_static
+from .webui import mount_webui
 
 __all__ = [
     "PAGES_DIR",
@@ -25,6 +26,7 @@ __all__ = [
     "mount_project_page",
     "mount_work_page",
     "mount_recipes_page",
+    "mount_webui",
     "mount_static",
     "render_page",
 ]
