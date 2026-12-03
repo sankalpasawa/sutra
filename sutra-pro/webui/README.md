@@ -5,6 +5,15 @@ React single-page app. **Three.js is reserved for the graph/spatial views only**
 (Vault local/global graph + backlinks, the Agent Org node graph, the Map view);
 every flat screen is plain React.
 
+Two standing rules from the founder, baked in at the scaffold so every screen
+inherits them:
+1. **Pure React** — every screen is a component (JSX); no static HTML content
+   pages and no DOM-string injection. The deck's screens 00–09 are reference
+   styling, re-implemented as components.
+2. **Fluid animation on every navigation** — route, tab, panel and drawer
+   transitions glide via **Framer Motion**, never instant-swap, and respect
+   `prefers-reduced-motion`.
+
 This replaces the old FastAPI-served static HTML UI (`sutra_app/ui/pages/*.html` +
 `static/js/*`). It talks to the **existing** backend — the `/api/*` routes and the
 SSE stream — and never rewrites the Python.
@@ -13,7 +22,7 @@ SSE stream — and never rewrites the Python.
 
 | Chunk | Scope | State |
 |-------|-------|-------|
-| **1** | Scaffold + app shell: sidebar + Obsidian ribbon, routing, boot/token API client, mock data, Start first pass, design tokens | **this PR** |
+| **1** | Scaffold + app shell: sidebar + Obsidian ribbon, routing, **Framer Motion layer** (route/tab transitions), boot/token API client, mock data, Start first pass, design tokens | **this PR** |
 | 2 | Flat screens: Start (full), New-project flow, Project (General/Agent/Website), Library | later |
 | 3 | Three.js views: Vault (reader + graph + backlinks), Agent Org / Map | later |
 | 4 | Backend wiring: real `/api/*` + SSE; FastAPI + Electron serving; self-hosted fonts | later |
@@ -76,6 +85,28 @@ ink `#1F2421`, accent families blue/green/amber/red, terracotta accent `#9A4A2F`
 values are CSS custom properties in `src/styles/tokens.css` with a light default, a
 `prefers-color-scheme: dark` block, and a `data-theme` manual override. The deck is
 drawn at 1440×900; this implementation is fluid, not pixel-frozen.
+
+## Routing & motion (architectural — every screen inherits these)
+
+- **Router** — `react-router-dom` v6 with **HashRouter** (routes live in the URL
+  fragment, so the server serves one page and needs no catch-all). Nested layout
+  routes (`StandardLayout`, `VaultLayout`) keep the shell mounted while only the
+  main pane changes.
+- **Animation** — **Framer Motion**. `<MotionConfig reducedMotion="user">` wraps
+  the app, so every animation respects `prefers-reduced-motion` (transforms
+  dropped, opacity kept) with no per-component branching. `src/motion/transitions.ts`
+  holds the shared tokens (durations, ease-out).
+  - **Route transitions** — `src/motion/AnimatedOutlet.tsx` wraps the routed
+    screen in `AnimatePresence` (`mode="wait"`, keyed on pathname): the old screen
+    leaves, the new one enters, while the sidebar/ribbon stay put.
+  - **Tabs** — the active indicator is a `motion.span` with a shared `layoutId`
+    (slides between tabs); tab bodies cross-fade.
+  - **Later chunks inherit this layer** — modals/drawers (`AnimatePresence`
+    open/close), list reorders (`layout` prop), and the Three.js views compose on
+    top of it.
+- **Pure React** — components/JSX only; no `dangerouslySetInnerHTML` / DOM-string
+  injection. The only `.html` is the Vite entry (`index.html`), the mount point
+  every React app needs.
 
 ## Serving (chunk 4 notes — read before wiring into the app)
 

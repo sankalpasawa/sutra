@@ -29,6 +29,16 @@
   overflow: auto;
 }
 
+/* The animated route wrapper (motion/AnimatedOutlet) fills the main pane so
+   screens lay out exactly as they would under a plain Outlet. */
+.route-motion {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* ---------------- Start: chat-first ---------------- */
 .start {
   flex: 1;
@@ -225,6 +235,7 @@
   border-bottom: 1px solid var(--line);
 }
 .tab {
+  position: relative;
   padding: 12px 14px;
   border: 0;
   background: transparent;
@@ -239,5 +250,20 @@
 }
 .tab.active {
   color: var(--ink);
-  border-bottom-color: var(--accent);
+}
+/* animated active indicator (Framer layoutId slides it between tabs) */
+.tab-underline {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.tab-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }

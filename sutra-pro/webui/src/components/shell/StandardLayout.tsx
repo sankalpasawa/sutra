@@ -1,14 +1,14 @@
 import type { ReactElement } from 'react'
-import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
+import { AnimatedOutlet } from '../../motion/AnimatedOutlet'
 
-/** The default app frame: full sidebar + main pane. */
+/** The default app frame: full sidebar + animated main pane. */
 export function StandardLayout(): ReactElement {
   return (
     <div className="app">
       <Sidebar />
       <main className="main">
-        <Outlet />
+        <AnimatedOutlet />
       </main>
     </div>
   )
