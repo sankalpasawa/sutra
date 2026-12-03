@@ -1,4 +1,4 @@
-"""The central library's line on the library page (D481, the page's E43): the real page in Chrome, against the fake backend.
+"""The central library's line on the library page (D484, the page's E43): the real page in Chrome, against the fake backend.
 
 Runs only with SUTRA_BROWSER=1. The fake backend has no shared library, so the app's answers are made up in the page. Every name and time is invented."""
 from __future__ import annotations

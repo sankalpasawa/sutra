@@ -191,7 +191,7 @@
 
   /* ---- the library page's own behaviour (D475): start_from.js ("Start from this" on a finished artifact), run_result.js (its JSON tree, for the file viewer of
      the Artifacts shelf) and library_ext.js, which wires them. J2's page is not edited for the clicks, so the scripts are added from here, in this order
-     (`async = false` keeps it), on the library page only. shared_library.js (D481) writes the central library's line in the tools row (the page's E43). */
+     (`async = false` keeps it), on the library page only. shared_library.js (D484) writes the central library's line in the tools row (the page's E43). */
   function libraryExt() {
     const d = doc();
     if (!d || !d.head) return false;

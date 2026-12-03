@@ -1,4 +1,4 @@
-/* shared_library.js - the central library's line on the library page (D481).
+/* shared_library.js - the central library's line on the library page (D484).
 
    The library page's tools row has a place for it (the page's E43: #sharedlib, hidden). This script asks the app what the Shared layer knows
    (GET /api/shared-library: this computer's own record, never the network) and writes one line there:

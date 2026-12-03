@@ -419,7 +419,7 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # the row only for a program, added by views.catalog from the form's own data.
     Edit("E42a", '<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>', '<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1),
     Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
-    # E43 (D481, the central library): a place in the tools row above the shelves for the Shared layer's line (when it last synced, how many items it took, a
+    # E43 (D484, the central library): a place in the tools row above the shelves for the Shared layer's line (when it last synced, how many items it took, a
     # Sync button). The page only makes the place; shared_library.js fills it from /api/shared-library and leaves it hidden when no shared library is set.
     Edit("E43", ' produced or used</span>` : ""}</div><div id="catbody"></div>`;', ' produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;', 1),
 )
