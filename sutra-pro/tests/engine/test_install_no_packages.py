@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from test_engine_patches import j2env, env_run  # noqa: F401  (fixtures)
+from test_engine_patches import j2env, env_run, no_dry_run  # noqa: F401  (fixtures; D502: no_dry_run switches the real-data dry run off, as there)
 from test_engine_patches import P42_GOOD, p42_builder, p42_posix, p42_receipts, p42_system
 
 SKIPPED = "requirements.txt names no package: nothing was installed"

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from test_engine_patches import no_dry_run  # noqa: F401  (D502: the real-data dry run is switched off here, as in test_engine_patches.py: these tests are about the real run after it)
 from test_engine_patches import (CAMPUS_DOCS, FT, MORNING, P31_FAIL, P31_OK, SORT_DONE_WHEN, intake, j2, j2ft, make_run, mock_mode,  # noqa: F401
                                  p31, p31_audit, passing_rows, say, site_run, sort_proposals, sort_run)
 
