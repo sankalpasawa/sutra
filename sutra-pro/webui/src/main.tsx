@@ -14,6 +14,7 @@ import './styles/library.css'
 import './styles/project.css'
 import './styles/graph.css'
 import './styles/vault.css'
+import './styles/attention.css'
 
 initTheme()
 

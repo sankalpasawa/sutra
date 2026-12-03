@@ -6,6 +6,7 @@
  *  single switch screens read. */
 import type {
   Agent,
+  AttentionItem,
   GraphData,
   ProjectDetail,
   Project,
@@ -27,6 +28,53 @@ export const mockProjects: Project[] = [
 ]
 
 export const mockAttention = 17
+
+/** The owner's cross-project inbox (deck intent: "Everything waiting on you").
+ *  Mirrors the three mock projects + their agents so the screen reads true. */
+export const mockAttentionItems: AttentionItem[] = [
+  {
+    id: 'att-approval-q3',
+    kind: 'approval',
+    projectId: 'q3-pricing',
+    projectName: 'Q3 pricing website',
+    from: 'Priority',
+    worker: 'W-5',
+    title: 'Approve $20 budget to fund all 11 workflows',
+    detail: 'The plan is estimated at $18.40. Approving starts the build; nothing is spent until you do.',
+    waited: '4m',
+  },
+  {
+    id: 'att-decision-q3',
+    kind: 'decision',
+    projectId: 'q3-pricing',
+    projectName: 'Q3 pricing website',
+    from: 'Asha',
+    title: 'Pick the pricing layout',
+    detail: 'Three-tier cards, or a single comparison table? It changes the hero and the CTA.',
+    waited: '22m',
+  },
+  {
+    id: 'att-question-gmail',
+    kind: 'question',
+    projectId: 'gmail-slack',
+    projectName: 'Gmail to Slack digest agent',
+    from: 'Identity',
+    worker: 'W-6',
+    title: 'Which Slack channel should the digest post to?',
+    waited: '1h',
+  },
+  {
+    id: 'att-blocked-onboarding',
+    kind: 'blocked',
+    projectId: 'onboarding',
+    projectName: 'Onboarding flow spec',
+    from: 'Coordination',
+    worker: 'W-8',
+    title: 'Waiting on your access to read the current onboarding flow',
+    detail: 'Grant read access, or paste the steps here and the team continues.',
+    waited: '3h',
+  },
+]
 
 /** The five function agents (architecture doc), with the General-tab states. */
 const AGENTS: Agent[] = [

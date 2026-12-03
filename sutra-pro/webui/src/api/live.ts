@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { GraphData, Project, ProjectStatus, VaultNote, VaultTreeDept } from './types'
+import type { AttentionItem, AttentionKind, GraphData, Project, ProjectStatus, VaultNote, VaultTreeDept } from './types'
 
 /** `ProjectOut` from GET /api/projects (sutra_app/orchestrator/models.py). */
 interface ProjectOut {
@@ -43,3 +43,51 @@ export const fetchVaultTree = (): Promise<VaultTreeDept[]> => api.get('/api/vaul
 export const fetchVaultNote = (id: string): Promise<VaultNote> =>
   api.get(`/api/vault/doc?path=${encodeURIComponent(id)}`)
 export const fetchVaultGlobalGraph = (): Promise<GraphData> => api.get('/api/vault/graph?scope=global')
+
+/** `NeedsYouOut` from GET /api/needs-you (sutra_app/orchestrator/api/chat.py):
+ *  open department questions + pending approvals. Fields are mapped defensively —
+ *  the backend returns [] until a project runs, so the live path shows the empty
+ *  state until then. TODO(wiring): tighten the field map + merge /api/heads-up
+ *  once a populated NeedsYouOut exists to read. */
+interface NeedsYouOut {
+  id?: string
+  kind?: string
+  type?: string
+  session?: string
+  dept?: string
+  project_id?: string
+  project?: string
+  dept_name?: string
+  from?: string
+  agent?: string
+  worker?: string
+  title?: string
+  question?: string
+  text?: string
+  detail?: string
+  waited?: string
+  waited_human?: string
+}
+
+const ATTENTION_KINDS: AttentionKind[] = ['question', 'approval', 'decision', 'blocked']
+
+/** GET /api/needs-you (read → no token). Maps the owner's open questions and
+ *  pending approvals into the Attention inbox. */
+export async function fetchAttention(): Promise<AttentionItem[]> {
+  const rows = await api.get<NeedsYouOut[]>('/api/needs-you')
+  return rows.map((r, i) => {
+    const raw = String(r.kind ?? r.type ?? 'question')
+    const kind: AttentionKind = (ATTENTION_KINDS as string[]).includes(raw) ? (raw as AttentionKind) : 'question'
+    return {
+      id: r.id ?? `needs-${i}`,
+      kind,
+      projectId: r.project_id ?? r.dept ?? r.session ?? '',
+      projectName: r.project ?? r.dept_name ?? r.dept ?? 'A project',
+      from: r.from ?? r.agent ?? 'Asha',
+      worker: r.worker,
+      title: r.title ?? r.question ?? r.text ?? 'Needs your input',
+      detail: r.detail,
+      waited: r.waited ?? r.waited_human,
+    }
+  })
+}

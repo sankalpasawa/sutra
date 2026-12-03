@@ -24,6 +24,28 @@ export interface NavCounts {
   attention: number
 }
 
+/* ---------------- attention (owner inbox across projects) ---------------- */
+
+/** What is waiting: a plain question, an approval gate, a decision between
+ *  options, or work blocked on the owner. Drives the chip colour + verb. */
+export type AttentionKind = 'question' | 'approval' | 'decision' | 'blocked'
+
+export interface AttentionItem {
+  id: string
+  kind: AttentionKind
+  /** The project it came from — used to group and to open the project. */
+  projectId: string
+  projectName: string
+  /** Who is asking: an agent name (Asha, Identity, Priority…). */
+  from: string
+  worker?: string
+  /** The ask, one line. */
+  title: string
+  detail?: string
+  /** How long it has waited, e.g. "4m", "2h". */
+  waited?: string
+}
+
 /* ---------------- project detail (General / Agent / Website) ---------------- */
 
 /** The five function agents (architecture doc). */
