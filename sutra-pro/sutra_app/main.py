@@ -237,6 +237,8 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
         app.include_router(importlib.import_module("sutra_app.orchestrator.api.work").build_router())
     if services.settings.recipes_v1:                                                           # the Recipes routes exist only with their switch on (DV-3): off, 404 before any token check
         app.include_router(importlib.import_module("sutra_app.orchestrator.api.recipes").build_router())
+    if services.settings.vault_v1:                                                             # the Vault routes exist only with their switch on (D512): off, 404 before anything else, and the module is not imported
+        app.include_router(importlib.import_module("sutra_app.orchestrator.api.vault").build_router())
     app.state.ops_api = _mount_ops_api(app)
     app.state.plugins = {name: _mount_plugin(app, services, name) for name in PLUGINS}
     if services.settings.nodes_v1 and getattr(services, "projects", None) is not None and app.state.plugins.get("sutra_app.ui"):
