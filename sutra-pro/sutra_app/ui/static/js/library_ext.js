@@ -16,7 +16,8 @@
                          document, a page and a picture in a frame that runs no script (the same /view the Files tab frames), code and other text in
                          monospace, CSV as a table, JSON as RunResult's folding tree. The text comes from /api/artifact, the route the Files tab reads: it
                          serves only a file the run's own list names, at most 2 MB, with the app's redaction. A long text shows its first part and "Show
-                         all". "All files" goes back to the list; Download is the Files tab's link.
+                         all". "All files" goes back to the list; Download is the Files tab's link. "Open file" and "Show in folder" (D477) post to /api/artifact/open and
+                         /api/artifact/folder with the file's name and its run; the server finds the file in the run's own list and says, in plain words, when it will not open it.
 
      A program's scripts     an artifact whose row says `is_program` is a program (the server says so from the form's own data). Its files are drawn in groups in place of the flat list: "Scripts" (the entry
                          script with the command it ran with and how its last real run ended, the test scripts with their results, then the other code),
@@ -97,6 +98,7 @@
   /* ---- a file of an artifact, in the detail pane ---- */
   const PART = 100000;          // characters of a text shown at first; "Show all" draws the rest (the route serves 2 MB at most)
   const FILE_WORDS = Object.freeze({back: "All files", download: "Download", opening: "Opening\u2026", cantShow: "This file can't be shown here (it may be over 2 MB).",
+    open: "Open file", folder: "Show in folder", cantOpen: "The computer could not open it.", noAnswer: "The app is not responding.",
     noPreview: "No preview for this kind of file.", all: "Show all",
     showing: (n, total) => "Showing the first " + Math.round(n / 1000).toLocaleString("en-US") + " KB of " + Math.round(total / 1000).toLocaleString("en-US") + " KB."});
   const enc = encodeURIComponent;
@@ -123,7 +125,9 @@
   function viewerHtml(o) {
     const RV = o.RV || root.ResultView, tree = o.tree === undefined ? (root.RunResult && root.RunResult.jsonTree) : o.tree;
     const head = '<div class="rvhead"><button type="button" class="rvback" data-shelfback="1">' + FILE_WORDS.back + "</button><b>" + escHtml(o.path) + "</b>" +
-      '<a class="rvdl" href="' + escHtml(fileUrl("/api/artifact", o.name, o.run)) + '" download="' + escHtml(o.path.split("/").pop()) + '">' + FILE_WORDS.download + "</a></div>";
+      '<a class="rvdl" href="' + escHtml(fileUrl("/api/artifact", o.name, o.run)) + '" download="' + escHtml(o.path.split("/").pop()) + '">' + FILE_WORDS.download + "</a>" +
+      '<button type="button" class="rvback" data-shelfact="open">' + FILE_WORDS.open + '</button><button type="button" class="rvback" data-shelfact="folder">' + FILE_WORDS.folder + "</button></div>" +
+      (o.msg ? '<p class="rvnote" data-shelfmsg="1" role="status">' + escHtml(o.msg) + "</p>" : "");          // what the server said when it would not open the file
     const note = t => '<p class="rvnote">' + escHtml(t) + "</p>";
     if (o.kind === "frame") {          // Markdown in the document reader, a page, a picture: /view in a frame that runs no script (sandbox="")
       return head + '<iframe class="rvframe" data-shelfframe="1" sandbox="" title="' + escHtml(o.path) + '" src="' + escHtml(fileUrl("/view", o.name, o.run)) + '"></iframe>';
@@ -188,12 +192,41 @@
     return true;
   }
 
+  // Open file / Show in folder (D477): the server takes the file from the run's own list and decides what may be opened; its refusal is shown as it wrote it.
+  // Only the line under the header changes: the file shown stays as it is (a frame is not loaded again, a long text keeps its place).
+  function fileAct(action) {
+    const v = V.view;
+    if (!v || typeof root.fetch !== "function") return false;
+    const o = v.o, url = action === "open" ? "/api/artifact/open" : "/api/artifact/folder";          // both named in full: the route-table contract test reads them here
+    const say = words => {
+      o.msg = words;
+      if (!(V.view && V.view.o === o)) return;
+      let line = v.box.querySelector("[data-shelfmsg]");
+      const head = v.box.querySelector(".rvhead");
+      if (words === "") { if (line) line.remove(); return; }
+      if (!line && head) {
+        line = doc().createElement("p");
+        line.className = "rvnote";
+        line.setAttribute("data-shelfmsg", "1");
+        line.setAttribute("role", "status");
+        head.insertAdjacentElement("afterend", line);
+      }
+      if (line) line.textContent = words;
+    };
+    root.fetch(url + "?x=1" + deptQ(), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: o.name, run: o.run})})
+      .then(r => r.json().catch(() => ({})))
+      .then(a => say(a && a.ok === true ? "" : (a && typeof a.error === "string" && a.error !== "" && a.error !== "dept_required" ? a.error : FILE_WORDS.cantOpen)), () => say(FILE_WORDS.noAnswer));
+    return true;
+  }
+
   function onFileClick(e) {
     const t = e && e.target && typeof e.target.closest === "function" ? e.target : null;
     if (!t) return false;
     const file = t.closest("#pane-catalog [data-shelffile]");
     if (file) { e.preventDefault(); return openFile(file); }
     if (t.closest("#pane-catalog [data-shelfback]")) { e.preventDefault(); closeFile(); return true; }
+    const act = t.closest("#pane-catalog [data-shelfact]");
+    if (act) { e.preventDefault(); return fileAct(act.dataset.shelfact === "open" ? "open" : "folder"); }
     if (t.closest("#pane-catalog [data-shelfall]") && V.view) { e.preventDefault(); V.view.o.all = true; drawFile(); return true; }
     return false;
   }

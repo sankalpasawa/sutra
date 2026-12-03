@@ -50,7 +50,7 @@ import sys
 import time
 
 __all__ = ["SCHEMA", "Refused", "config", "limits", "snapshot", "tree", "output_tail", "rewritten", "as_planned", "main_result", "receipt_id", "redactor",
-           "record", "finish", "code_summary", "summary_of", "audit_result_line", "preview", "load", "row_of", "chunk", "whole", "page", "target", "text_of"]
+           "record", "finish", "code_summary", "summary_of", "audit_result_line", "preview", "load", "row_of", "chunk", "whole", "page", "target", "file_command", "text_of"]
 
 SCHEMA = "run-output/1"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -476,6 +476,23 @@ def target(run_dir, rid, action, platform=None):
         raise Refused("Not a known action.")
     if path is None:
         raise Refused("This run has no result file to open.")
+    return file_command(path, "open", platform)
+
+
+def file_command(path, action, platform=None):
+    """The command that opens the file at `path` with the computer's own program ("open") or shows it in its folder
+    ("folder"). `path` is a real path the CALLER already found to be inside the folder it may show (a real run's result:
+    `target`; a file of a run's artifact: views.served_inside, D477); this is the one place that decides what may be
+    opened. Refused, with plain words: not a Mac, the file is gone, and for "open" a folder, a file that may be executed
+    or a kind of file not in open_extensions."""
+    if (platform or sys.platform) != "darwin":
+        raise Refused("This button works on a Mac only, for now.")
+    if action not in ("open", "folder"):
+        raise Refused("Not a known action.")
+    if not (isinstance(path, str) and os.path.isabs(path) and os.path.exists(path)):
+        raise Refused("The file is not there any more.")
+    if action == "folder":
+        return ["open", "-R", path]
     mode = os.stat(path).st_mode
     if not stat.S_ISREG(mode):
         raise Refused("Only a file can be opened, not a folder.")

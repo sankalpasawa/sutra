@@ -96,6 +96,21 @@ test("every viewer has All files, the file's name and the Files tab's Download l
   assert.match(html, /^<div class="rvhead"><button type="button" class="rvback" data-shelfback="1">All files<\/button><b>main\.py<\/b>/);
   assert.ok(html.includes(`<a class="rvdl" href="/api/artifact?name=made-up-program%2Fmain.py&amp;run=${RUN}" download="main.py">Download</a>`));
 });
+test("every viewer has Open file and Show in folder, and shows what the server said when it would not open the file (D477)", () => {
+  for (const [file, over] of [["main.py", {text: "print(1)\n"}], ["notes.md", {kind: "frame"}], ["pack.zip", {kind: "download"}], ["big.txt", {loading: true}], ["gone.txt", {failed: true}]]) {
+    const html = view(file, over);
+    assert.ok(html.includes('<button type="button" class="rvback" data-shelfact="open">Open file</button><button type="button" class="rvback" data-shelfact="folder">Show in folder</button></div>'), file);
+    assert.ok(!html.includes("data-shelfmsg"), "no line until the server has said something: " + file);
+  }
+  const said = view("main.py", {text: "print(1)\n", msg: 'This kind of file is <not> opened from here. Use "Show in folder".'});
+  assert.ok(said.includes('</div><p class="rvnote" data-shelfmsg="1" role="status">This kind of file is &lt;not&gt; opened from here. Use &quot;Show in folder&quot;.</p>'));
+});
+test("the two buttons post the file's name and its run, never a path, to Sutra's own routes with the team (D477)", () => {
+  const src = fs.readFileSync(path.join(ROOT, "static/js/library_ext.js"), "utf8");
+  assert.ok(src.includes('url = action === "open" ? "/api/artifact/open" : "/api/artifact/folder";'));
+  assert.ok(src.includes('root.fetch(url + "?x=1" + deptQ(), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: o.name, run: o.run})})'));
+  assert.ok(!/JSON\.stringify\(\{[^}]*path/.test(src), "no path is sent");
+});
 test("code is shown in monospace with line numbers, other text as it is", () => {
   assert.ok(view("main.py", {text: "import os\nprint(os.name)\n"}).includes('<div class="rvcode"><code>import os</code><code>print(os.name)</code></div>'));
   assert.ok(view("notes.txt", {text: "a < b\n"}).includes('<pre class="rvtext">a &lt; b\n</pre>'));

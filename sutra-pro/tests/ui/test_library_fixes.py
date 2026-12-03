@@ -597,6 +597,36 @@ def back(page: LibraryPage) -> None:
 
 
 @browser_only
+def test_open_file_and_show_in_folder_post_the_files_name_and_run_and_show_a_refusal(library):
+    """D477: the two buttons in the viewer's header. The server is the one that finds the file and decides; here its answers are made up in the page."""
+    page = open_program(library)
+    page.js("""(() => { const real = window.fetch; window.__acts = [];
+        window.fetch = (url, init) => { const m = /^\\/api\\/artifact\\/(open|folder)\\?/.exec(String(url));
+            if (!m) return real(url, init);
+            window.__acts.push([String(url), (init || {}).method, JSON.parse((init || {}).body)]);
+            const ok = m[1] === "folder";
+            return Promise.resolve(new Response(JSON.stringify(ok ? {ok: true} : {ok: false, error: "This kind of file is not opened from here. Use Show in folder."}),
+                {status: ok ? 200 : 409, headers: {"Content-Type": "application/json"}})); }; })()""")
+    open_file(page, "main.py")
+    buttons = page.js("Array.from(document.querySelectorAll('#catbody [data-shelfviewer] .rvhead [data-shelfact]'), b => [b.dataset.shelfact, b.textContent, b.className])")
+    assert buttons == [["open", "Open file", "rvback"], ["folder", "Show in folder", "rvback"]], "the page's own button, no new look"
+    assert page.js("document.querySelector('#catbody [data-shelfviewer] [data-shelfmsg]')") is None
+    page.b.click('#catbody [data-shelfviewer] [data-shelfact="open"]')
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfviewer] [data-shelfmsg]')")
+    assert page.js("document.querySelector('#catbody [data-shelfviewer] [data-shelfmsg]').textContent") == "This kind of file is not opened from here. Use Show in folder."
+    assert page.js("document.querySelectorAll('#catbody [data-shelfviewer] .rvcode code').length") == 2, "the file shown stays as it was"
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "artifact-file-open-refused-1280x700.png")
+    page.b.click('#catbody [data-shelfviewer] [data-shelfact="folder"]')
+    page.b.wait_for("!document.querySelector('#catbody [data-shelfviewer] [data-shelfmsg]')")
+    acts = page.js("window.__acts")
+    body = {"name": "made-up-program/main.py", "run": PROGRAM_RUN}
+    assert acts == [[f"/api/artifact/open?x=1&dept={DEPT}", "POST", body], [f"/api/artifact/folder?x=1&dept={DEPT}", "POST", body]], "the name and the run, never a path"
+    assert page.js("document.documentElement.scrollWidth <= window.innerWidth"), "the header wraps: no sideways scroll at 1280x700"
+
+
+@browser_only
 def test_a_programs_row_says_program_and_its_number_of_files(library):
     page = library.open("artifacts", 1280, 700)
     rows = dict(page.js("Array.from(document.querySelectorAll('#catbody .aglist .agrow'), r => [r.querySelector('.agt b').textContent, r.querySelector('.agt span').textContent])"))
