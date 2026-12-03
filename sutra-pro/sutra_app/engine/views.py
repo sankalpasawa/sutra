@@ -573,10 +573,13 @@ def artifact_form(a, runs_dir):
     return run_forms(d).get(kind)
 
 
-def program_view(ctx: RunCtx, q: dict) -> Reply:
+def program_view(ctx: RunCtx, q: dict, project: Optional[str] = None) -> Reply:
     """GET /api/artifact/program?run=&type= (D500): what a run of the asking team recorded about the program it built (program_facts: names
     only). Asked when the artifact's detail opens, never for the list. 404: no such run of this team, no such artifact in it, or its form
-    makes no program."""
+    makes no program.
+    `project` is the team's working folder (the route reads it the way the engine host does for a run: the team's own folder, else the
+    app-wide one). A real run works there, so its folder is shown relative to it; with none, or for a folder outside it, the folder is shown
+    from `~`. It is never the app's data folder: no run of a program works in there."""
     run, kind = q.get("run"), q.get("type")
     d = os.path.join(ctx.runs_dir, run) if ctx.runs_dir and isinstance(run, str) and RUN_NAME.fullmatch(run) else None
     if not d or not os.path.isdir(d) or not isinstance(kind, str) or not is_program_form(run_forms(d).get(kind)):
@@ -589,8 +592,7 @@ def program_view(ctx: RunCtx, q: dict) -> Reply:
         return _not_found()
     from . import program_facts
     folder = (row.get("listing") or {}).get("folder") if isinstance(row.get("listing"), dict) else None
-    return _json({"run": run, "type": kind, "program": program_facts.facts(
-        d, folder or str(row.get("file") or "").strip("/"), project=os.path.dirname(os.path.abspath(ctx.runs_dir)))})      # the team's own folder: paths are shown relative to it
+    return _json({"run": run, "type": kind, "program": program_facts.facts(d, folder or str(row.get("file") or "").strip("/"), project=project or None)})
 
 
 def own_library(value, lib):

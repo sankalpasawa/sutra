@@ -3,6 +3,8 @@
     GET  /api/artifact/program?dept=&run=&type=   what the run recorded about the program it built (views.program_view,
                                                   engine/program_facts.py: names only). Asked when a program's detail opens,
                                                   so the catalog list reads no receipts. 404 when there is none.
+                                                  The folder it ran in is shown relative to the team's working folder
+                                                  (connectors/workdir.py), else from `~`.
     POST /api/artifact/open     {name, run}       opens one file of a run's artifact with the computer's own program
     POST /api/artifact/folder   {name, run}       shows that file in its folder
 
@@ -21,22 +23,35 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
+from sutra_app.connectors.workdir import WorkFolder
+
 from .. import runout, views
 from . import run_output
 from .commands import read_json_body
 from .ctx import build_ctx, first_values
 from .reply import json_reply, to_response
 
-__all__ = ["PATHS", "POSTS", "NOT_A_FILE", "add_routes"]
+__all__ = ["PATHS", "POSTS", "NOT_A_FILE", "team_folder", "add_routes"]
 
 PATHS = ("/api/artifact/program",)          # not `ROUTES`: that name is the J2 rows the traceability script reads
 POSTS = (("/api/artifact/open", "open"), ("/api/artifact/folder", "folder"))
 NOT_A_FILE = "This is not a file of this run that can be opened from here."
 
 
+def team_folder(services, dept: str):
+    """The team's working folder, read the way the engine host reads it for a run (host/loop.py): the team's own folder when it has one,
+    else the app-wide one; None when there is none or it cannot be used now. A real run works in this folder, so the program view shows
+    the run's folder relative to it."""
+    try:
+        got = WorkFolder(services.data_dir).team_grant(dept)
+    except Exception:  # noqa: BLE001  an unreadable store is "no folder", never a failed page
+        return None
+    return str(got) if got else None
+
+
 def add_routes(router: APIRouter, services, dept_dep) -> None:
     def program(request: Request, dept: str = Depends(dept_dep)) -> Response:
-        return to_response(views.program_view(build_ctx(services, dept), first_values(request)), services.redact)
+        return to_response(views.program_view(build_ctx(services, dept), first_values(request), project=team_folder(services, dept)), services.redact)
 
     router.get("/api/artifact/program", response_class=Response)(program)
 

@@ -1,4 +1,5 @@
 """Open file and Show in folder for a file of a run's artifact (`engine/api/artifact_files.py`, D500). Every run and file here is made up."""
+import json
 import os
 import subprocess
 
@@ -133,3 +134,32 @@ def test_the_shared_helper_is_the_one_a_real_runs_result_uses(tmp_path):
                                ("a.md", "open", "not there any more"), (str(note), "delete", "Not a known action")):
         with pytest.raises(runout.Refused, match=said):
             runout.file_command(path, action, "darwin")
+
+
+# ---- the program view's base folder (review of #251) ---------------------------------------------------------------------------
+def test_the_program_view_gets_the_teams_working_folder_read_as_the_engine_host_reads_it(api, tmp_path, monkeypatch):
+    from sutra_app.connectors.workdir import WorkFolder
+    svc, client, _, ref, _ = api
+    asked = []
+
+    def spy(ctx, q, project=None):
+        asked.append(project)
+        return views.Reply(200, json.dumps({"project": project}), "application/json")
+    monkeypatch.setattr(views, "program_view", spy)
+    url = f"/api/artifact/program?dept=web&run={ref.run_id}&type=made-up-kind"
+    assert artifact_files.team_folder(svc, "web") is None and client.get(url).status_code == 200 and asked == [None], "no working folder is set"
+    everyone, own = tmp_path / "made-up-shared-work", tmp_path / "made-up-team-work"
+    everyone.mkdir()
+    own.mkdir()
+    WorkFolder(svc.data_dir).set(str(everyone))
+    assert artifact_files.team_folder(svc, "web") == os.path.realpath(everyone), "the app-wide folder, when the team has none of its own"
+    WorkFolder(svc.data_dir).for_team("web").set(str(own))
+    assert artifact_files.team_folder(svc, "web") == os.path.realpath(own), "the team's own folder wins"
+    svc.add_department("sales")
+    assert artifact_files.team_folder(svc, "sales") == os.path.realpath(everyone)
+    client.get(url)
+    assert asked[-1] == os.path.realpath(own) and str(svc.data_dir) not in str(asked[-1]), "never the app's data folder"
+    own.rmdir()                                                    # the team's folder is gone: it is not used, and the app-wide one does not stand in for it
+    assert artifact_files.team_folder(svc, "web") is None
+    monkeypatch.setattr(artifact_files, "WorkFolder", lambda data: (_ for _ in ()).throw(OSError("made-up")))
+    assert artifact_files.team_folder(svc, "web") is None, "a store that cannot be read is no folder, not a failed page"

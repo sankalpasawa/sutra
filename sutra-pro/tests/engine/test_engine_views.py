@@ -814,7 +814,7 @@ def test_a_run_folders_forms_are_read_once_until_the_folder_changes(w, made_up_p
 def test_a_programs_recorded_facts_are_their_own_request_names_only_and_only_for_a_program_of_this_team(w, made_up_program, tmp_path):
     m = made_up_program
     ctx = SimpleNamespace(runs_dir=str(m.runs))
-    body = jbody(w.views.program_view(ctx, {"run": m.run, "type": "made-up-kind"}))
+    body = jbody(w.views.program_view(ctx, {"run": m.run, "type": "made-up-kind"}, project=str(tmp_path / "team")))
     assert set(body) == {"run", "type", "program"} and (body["run"], body["type"]) == (m.run, "made-up-kind")
     program = body["program"]
     assert program["command"] == ["python3", "start_here.py"] and program["folder"] == "work" and program["given"] == ["MADE_UP_KEY_FILE"]
@@ -825,6 +825,26 @@ def test_a_programs_recorded_facts_are_their_own_request_names_only_and_only_for
                  ({"run": "../" + m.run, "type": "made-up-kind"}, ctx), ({"run": m.run}, ctx), ({}, ctx), ({"run": m.run, "type": "made-up-kind"}, SimpleNamespace(runs_dir=str(other))),
                  ({"run": m.run, "type": "made-up-kind"}, SimpleNamespace(runs_dir=""))):
         assert w.views.program_view(c, q).code == 404, q
+
+
+def test_the_folder_a_program_ran_in_is_shown_inside_the_teams_working_folder_and_from_home_when_it_is_not(w, made_up_program, tmp_path, monkeypatch):
+    """Review of #251: a real run works in the team's working folder, never in the app's data folder, so that folder is the one a path is
+    shown relative to. The made-up run ran in <tmp>/team/work; the run folder itself is <tmp>/team/runs/<run> (the data side)."""
+    m = made_up_program
+    ctx, q = SimpleNamespace(runs_dir=str(m.runs)), {"run": m.run, "type": "made-up-kind"}
+    monkeypatch.setenv("HOME", str(tmp_path))                      # a made-up home: the fallback is shown from `~`
+    shown = lambda project: jbody(w.views.program_view(ctx, q, project=project))["program"]["folder"]  # noqa: E731
+    assert shown(str(tmp_path / "team")) == "work", "inside the team's working folder: relative to it"
+    assert shown(str(tmp_path / "team" / "work")) == ".", "the working folder itself"
+    elsewhere = tmp_path / "another-folder"
+    elsewhere.mkdir()
+    assert shown(str(elsewhere)) == "~/team/work", "not inside the team's working folder: from home"
+    assert shown(None) == "~/team/work" and shown("") == "~/team/work", "no working folder: from home"
+    assert jbody(w.views.program_view(ctx, q))["program"]["folder"] == "~/team/work", "the folder that holds the team's runs (the app's data) is never the base"
+    monkeypatch.setenv("HOME", str(tmp_path / "no-such-home"))
+    assert shown(str(elsewhere)) == "work", "outside both: its last part only"
+    for project in (str(tmp_path / "team"), str(elsewhere), None):
+        assert str(tmp_path) not in json.dumps(jbody(w.views.program_view(ctx, q, project=project))), "never an absolute path"
 
 
 def test_artifacts_tree_is_drawn_from_the_same_data_as_the_map(w, monkeypatch):
