@@ -744,7 +744,7 @@ MADE_UP_FORMS = {"a-page": {"output": "file"}, "a-doc": {"output": "file", "test
 
 
 def test_a_program_is_told_from_its_forms_own_data_and_the_row_only_says_whether_it_is_one(w, monkeypatch):
-    """D475, D480: no form is named. A form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document
+    """D475, D483: no form is named. A form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document
     are not. The catalog row says `form` and `is_program` and never carries what the run recorded."""
     monkeypatch.setattr(w.j2.j2_types, "forms", lambda: MADE_UP_FORMS)
     assert [f for f in list(MADE_UP_FORMS) + ["no-such-form", None, 7] if w.views.is_program_form(f)] == ["built-folder"]
@@ -783,7 +783,7 @@ def made_up_program(w, tmp_path, monkeypatch):
 
 
 def test_the_catalog_list_never_opens_a_runs_receipts(w, made_up_program):
-    """D480: the list is asked for on every visit; a program's recorded facts are read only when its detail asks for them."""
+    """D483: the list is asked for on every visit; a program's recorded facts are read only when its detail asks for them."""
     m = made_up_program
     for _ in range(3):
         got = w.views.artifact_extra(m.row, str(m.runs))
@@ -1429,7 +1429,7 @@ def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
     assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf", "library_artifacts"}      # D472
     theirs = w.j2.j2_template_lib.catalog_view()
     assert {k: v for k, v in body.items() if k not in ("library_artifacts", "runs", "artifacts")} == {k: v for k, v in theirs.items() if k not in ("runs", "artifacts")}
-    assert [{k: v for k, v in a.items() if k not in ("form", "is_program")} for a in body["artifacts"]] == theirs["artifacts"]      # D475, D480: the two keys views adds to a row
+    assert [{k: v for k, v in a.items() if k not in ("form", "is_program")} for a in body["artifacts"]] == theirs["artifacts"]      # D475, D483: the two keys views adds to a row
     drop = lambda rows: [{k: v for k, v in r.items() if k != "library"} for r in rows]      # noqa: E731  (D475: the library folder is the one value views changes)
     assert drop(body["runs"]) == drop(theirs["runs"])
     assert body["groups"] and body["runs"], "the seed library names the runs that gave it templates"

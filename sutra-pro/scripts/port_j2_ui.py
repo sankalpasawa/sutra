@@ -416,7 +416,7 @@ PAGE_EDITS: tuple[Edit, ...] = (
     Edit("E41", '  $("timing").innerHTML = timingHtml(t); }\nloadTiming();', '  $("timing").innerHTML = timingHtml(t); }\nif (!CAT.on) loadTiming();      // E41 (D475): the library page shows no run, so it asks for no run’s timing', 1),
     # E42 (D475, library bug 15): each file of a folder artifact on the Artifacts shelf is a button; library_ext.js opens it in the detail pane with the viewer of the
     # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `is_program` is on
-    # the row, set by views.catalog from the form's own data (D480: the program's recorded facts are asked for when its detail opens).
+    # the row, set by views.catalog from the form's own data (D483: the program's recorded facts are asked for when its detail opens).
     Edit("E42a", '<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>', '<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1),
     Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
 )
