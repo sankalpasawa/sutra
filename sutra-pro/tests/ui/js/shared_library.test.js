@@ -63,12 +63,12 @@ const SEEN = {ok: true, kind: "template", key: "template/website/section/made-up
 const button = data => ({dataset: data});
 
 test("a Share button names its item for the app, and marks this script did not make name nothing", () => {
-  assert.deepEqual(SharedLibrary.refOf(button({share: "template", sharekey: "website/section/made-up-cafe-menu/2"})),
+  assert.deepEqual(SharedLibrary.refOf(button({share: "template", sharekey: "website/section/made-up-cafe-menu/v2"})),
     {kind: "template", artifact: "website", section: "section", slug: "made-up-cafe-menu", version: 2});
   assert.deepEqual(SharedLibrary.refOf(button({share: "run-template", sharekey: "made-up-cafe-site"})), {kind: "run-template", id: "made-up-cafe-site"});
   assert.deepEqual(SharedLibrary.refOf(button({share: "program", sharerun: "j2-19990101-040000", sharetype: "madeup07"})), {kind: "program", run: "j2-19990101-040000", type: "madeup07"});
-  for (const bad of [{share: "template", sharekey: "website/section/x"}, {share: "template", sharekey: "website/../x/1"}, {share: "template", sharekey: "a/b/c/0"},
-    {share: "template", sharekey: "a/b/c/1.5"}, {share: "run-template", sharekey: "../x"}, {share: "run-template"}, {share: "program", sharerun: "../x", sharetype: "a"},
+  for (const bad of [{share: "template", sharekey: "website/section/x"}, {share: "template", sharekey: "website/../x/1"}, {share: "template", sharekey: "a/b/c/v0"}, {share: "template", sharekey: "a/b/c/2"},
+    {share: "template", sharekey: "a/b/c/v1.5"}, {share: "run-template", sharekey: "../x"}, {share: "run-template"}, {share: "program", sharerun: "../x", sharetype: "a"},
     {share: "program", sharerun: "j2-1", sharetype: "a/b"}, {share: "constructor", sharekey: "x"}, {share: "made-up", sharekey: "x"}, {}]) {
     assert.equal(SharedLibrary.refOf(button(bad)), null, JSON.stringify(bad));
   }

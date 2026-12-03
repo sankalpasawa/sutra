@@ -71,8 +71,8 @@
     if (!d || !Object.prototype.hasOwnProperty.call(KINDS, d.share)) return null;
     if (d.share === "template") {
       const p = String(d.sharekey || "").split("/");
-      if (p.length !== 4 || !p.slice(0, 3).every(x => PLAIN.test(x)) || !/^[1-9][0-9]{0,5}$/.test(p[3])) return null;
-      return {kind: "template", artifact: p[0], section: p[1], slug: p[2], version: +p[3]};
+      if (p.length !== 4 || !p.slice(0, 3).every(x => PLAIN.test(x)) || !/^v[1-9][0-9]{0,5}$/.test(p[3])) return null;          // the shelf's key: <type>/<section>/<name>/v<N>
+      return {kind: "template", artifact: p[0], section: p[1], slug: p[2], version: +p[3].slice(1)};
     }
     if (d.share === "run-template") return PLAIN.test(String(d.sharekey || "")) ? {kind: "run-template", id: d.sharekey} : null;
     return /^j2-[A-Za-z0-9_-]{1,120}$/.test(String(d.sharerun || "")) && PLAIN.test(String(d.sharetype || "")) ? {kind: "program", run: d.sharerun, type: d.sharetype} : null;
