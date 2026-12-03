@@ -17,6 +17,7 @@ import './styles/vault.css'
 import './styles/attention.css'
 import './styles/settings.css'
 import './styles/project-extras.css'
+import './styles/start-extras.css'
 
 initTheme()
 
