@@ -30,6 +30,7 @@
   const PICTURES = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
   const WORDS = {
     yours: "Your result",
+    dryRun: "Dry run, nothing sent",          // D502: a real-data dry run read the real data and sent nothing; its record says "dry_run": true
     partial: "Your result, but it is partial",
     failed: "Ran, but it failed",
     unjudged: "Your result, not judged",
@@ -225,7 +226,7 @@
       + `<button type="button" data-rvact="folder">${WORDS.folder}</button>`
       + (main && main.copied ? `<a class="rvbtn" href="${esc(`/api/run-output/result?download=1&id=${encodeURIComponent(rec.receipt)}${m.runQ}`)}" download="${esc(base(main.path))}">${WORDS.download}</a>` : "")
       + "</div>" + (str(m.msg) ? p(esc, m.msg, "rvmsg") : "");
-    const card = `<section class="rvcard${failed ? " rvfail" : ""}"><p class="rvkick">${esc(kick)}${latest ? "" : " (an earlier run)"}</p>`
+    const card = `<section class="rvcard${failed ? " rvfail" : ""}"><p class="rvkick">${rec.dry_run === true ? esc(WORDS.dryRun) + ": " : ""}${esc(kick)}${latest ? "" : " (an earlier run)"}</p>`
       + (title ? `<h2>${esc(title)}</h2>` : "")
       + p(esc, [where, changeLine(rec), at].filter(Boolean).join(" · ")) + acts + "</section>";
     // the status is code's (the exit code, the plan's expect, the items' verdicts), on a line of its own; the summary stays as written,

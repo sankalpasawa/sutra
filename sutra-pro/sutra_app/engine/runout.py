@@ -226,10 +226,11 @@ def _copy_main(run_dir, rid, folder, rel, redact, cap):
     return main
 
 
-def record(run_dir, wid, rr, res, capture, before, after, started_at, ended_at, redact=None):
+def record(run_dir, wid, rr, res, capture, before, after, started_at, ended_at, redact=None, dry_run=False):
     """Write the record of a real run that started (res["ran"]) and, when it has one, the copy of its main result. before
     and after: snapshot() of the folder it writes, just before and just after the command. capture: {"stdout", "stderr"},
-    all it printed. Returns what the receipt row gains."""
+    all it printed. Returns what the receipt row gains. dry_run (D502): the record of a real-data dry run, which read the real data
+    and sent nothing; it says so ("dry_run": true) and the Result tab labels it."""
     redact = redact or redactor(rr)
     lim, rid, folder = limits(), receipt_id(run_dir, wid), os.path.realpath(rr["folder"])
     files = {"created": [{"path": k, **after[k]} for k in sorted(after) if k not in before],
@@ -250,7 +251,8 @@ def record(run_dir, wid, rr, res, capture, before, after, started_at, ended_at, 
            "files_truncated": total > lim["max_files"],
            "stdout": output_tail(redact(str(capture.get("stdout") or "")), lim["stdout_lines"], lim["tail_bytes"]),
            "stderr": output_tail(redact(str(capture.get("stderr") or "")), lim["stderr_lines"], lim["tail_bytes"]),
-           "expect_mismatch": "", "status": "failed" if failed else "passed", "summary": None, "limits": lim}
+           "expect_mismatch": "", "status": "failed" if failed else "passed", "summary": None, "limits": lim,
+           **({"dry_run": True} if dry_run else {})}
     path = f"{config()['folder']}/{rid}.json"
     _write(os.path.join(run_dir, path), rec)
     return {"id": rid, "run_output": path, "result": main["path"] if main else "",
@@ -438,16 +440,19 @@ def page(run_dir, rid):
         return {"kind": kind, "text": f.read(), "name": os.path.basename(rec["main_result"]["path"])}
 
 
+ROW_TYPES = ("real_run", "real_data_dry_run")      # D502: a dry run's record has an rr- id too, and Open file and Show in folder work on it
+
+
 def row_of(run_dir, rid):
-    """The real_run receipt row with this id in the run's receipts.jsonl, or None."""
+    """The real_run (or real-data dry run, D502) receipt row with this id in the run's receipts.jsonl, or None."""
     if not (run_dir and isinstance(rid, str) and RECEIPT.fullmatch(rid)):
         return None
     try:
         with open(os.path.join(run_dir, "receipts.jsonl"), encoding="utf-8") as f:
-            rows = [json.loads(line) for line in f if '"real_run"' in line]
+            rows = [json.loads(line) for line in f if '"real_run"' in line or '"real_data_dry_run"' in line]
     except (OSError, ValueError):
         return None
-    return next((r for r in reversed(rows) if isinstance(r, dict) and r.get("type") == "real_run" and r.get("id") == rid), None)
+    return next((r for r in reversed(rows) if isinstance(r, dict) and r.get("type") in ROW_TYPES and r.get("id") == rid), None)
 
 
 def target(run_dir, rid, action, platform=None):

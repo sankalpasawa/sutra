@@ -2863,6 +2863,16 @@ def test_p51_two_runs_with_no_record_id_are_both_shown(j2ft, tmp_path):
     assert [r["workflow"] for r in j2ft.j2_artifacts._deliverable_extras(str(tmp_path))["real_runs"]] == ["W-1", "W-2"]
 
 
+def test_p80_a_dry_run_is_shown_with_the_real_runs_and_marked(j2ft, tmp_path):
+    """D502: the Result tab lists a real-data dry run beside the real runs, from its own row; the page reads "dry_run" to label it."""
+    rows = [{"type": "real_data_dry_run", "workflow": "W-1", "ran": True, "exit": 0, "id": "rr-W-1-1", "run_output": "run_output/rr-W-1-1.json", "t": "1"},
+            {"type": "real_run", "workflow": "W-1", "ran": True, "exit": 0, "id": "rr-W-1-2", "run_output": "run_output/rr-W-1-2.json", "t": "2"},
+            {"type": "read_approval", "answer": "yes"}]
+    (tmp_path / "receipts.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    got = j2ft.j2_artifacts._deliverable_extras(str(tmp_path))["real_runs"]
+    assert [(r["id"], r.get("dry_run")) for r in got] == [("rr-W-1-1", True), ("rr-W-1-2", None)]
+
+
 def test_p51_a_real_run_whose_audit_call_the_budget_refused_is_judged_after_the_raise_and_never_run_again(p31, j2ft, monkeypatch):
     """SUT-20 (D467, review R1-6): the command ran, the Audit call was refused: its row says not judged; taken again, the stored result is
     judged, the command does not run a second time, and the run can end Done."""

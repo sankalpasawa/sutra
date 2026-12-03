@@ -818,11 +818,12 @@ def _deliverable_extras(d):
                 continue
             if isinstance(r, dict) and "pass" in r:
                 recs.append(r)
-            elif isinstance(r, dict) and r.get("type") == "real_run":      # step 7: a build run for real, or refused
+            elif isinstance(r, dict) and r.get("type") in ("real_run", "real_data_dry_run"):      # step 7: a build run for real, or refused; P80 (D502): or its dry run
                 runs = [x for x in runs if not x.get("id") or x["id"] != r.get("id")]      # P51 (D467): one run, judged after a raise, has two rows: its last
                 runs.append({k: r.get(k) for k in ("workflow", "command", "folder", "reads", "ran", "exit",      # P46 (D452)
                                                    "evidence", "t")} | ({"approved": r["approved"]} if "approved" in r else {})
-                            | {k: r[k] for k in (*RUN_OUTPUT_KEYS, "not_judged") if k in r})      # P49 (D464): only on a row that has them
+                            | {k: r[k] for k in (*RUN_OUTPUT_KEYS, "not_judged") if k in r}      # P49 (D464): only on a row that has them
+                            | ({"dry_run": True} if r.get("type") == "real_data_dry_run" else {}))      # P80 (D502): read the real data, sent nothing
     last = {}
     for r in recs:      # receipts are in run order: the last one for an atom's check is its final attempt
         last[(r.get("atom"), r.get("check") or r.get("type"))] = r

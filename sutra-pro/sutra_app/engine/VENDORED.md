@@ -77,7 +77,7 @@ J2 sha256 is the file at the commit above; Vendored sha256 is the copy in this r
 | `sutra_app/engine/j2_agent_views.py` | `j2_agent_views.py` | P1 | `8357d19035018c328c8b7a353bd5aa69a2709cd731b4330df5174ba9603a0fcb` | `a9884d21f85e26ed1c22267a7e28eb85448dbc0d4a53d576e8883e5ef8e16332` |
 | `sutra_app/engine/j2_artifact_lib.py` | `j2_artifact_lib.py` | P1 | `47233c7f2e7aee079ac51939317b31378bca7cb685b2ea6d355e5100e5866283` | `b0129d7061495bcceb29fa6cf67c8dceec5a81f08e5c9b534a1fc8b75e68815d` |
 | `sutra_app/engine/j2_artifact_models.py` | `j2_artifact_models.py` | P1 | `16c5bbc095509604a7c854120d084ff02d8386065862f00e9e18e7b90f076c40` | `84a89772c9982b0c7f18fd12139be6e3d7925289ce3a698e1d54ff954998e31a` |
-| `sutra_app/engine/j2_artifacts.py` | `j2_artifacts.py` | P1,P27,P46,P49,P51,P56 | `97be46c7c17cf13a7a5482d269fb98e907af83467c405330d6a36491d96dd8a0` | `31e60f8d0995b73aed109b866303b89b0ab8185b5ab7e9d0457e58affccf79e5` |
+| `sutra_app/engine/j2_artifacts.py` | `j2_artifacts.py` | P1,P27,P46,P49,P51,P56,P80 | `97be46c7c17cf13a7a5482d269fb98e907af83467c405330d6a36491d96dd8a0` | `3101e418722289349ef9cff8d316b36f858d0211a45c6afb8440f8a306c8e160` |
 | `sutra_app/engine/j2_board.py` | `j2_board.py` | - | `ac488ab0d7f6a4e9ba8f225dcddf13a6956c4f5037c5fe2b76a35d04f5fa19d0` | `ac488ab0d7f6a4e9ba8f225dcddf13a6956c4f5037c5fe2b76a35d04f5fa19d0` |
 | `sutra_app/engine/j2_change.py` | `j2_change.py` | P1 | `2470d225bb945e7be53ff5d499d7bd9fe17d637533d302333e761091e4b9bb67` | `0bc25089ae62bf763b18caaa76767b02d8adfecca05be5fecd2c8d69a3d9e2b8` |
 | `sutra_app/engine/j2_check.py` | `j2_check.py` | P12 | `2fe69626900b79564b57858510537b0f4ffc57ecce6f9438f9a97333d5fd58d1` | `ebf86fa000a448e6bd9450298d0cb75fe43d39c918ff4004eec85ea1cca65b9c` |
