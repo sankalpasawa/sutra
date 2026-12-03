@@ -24,8 +24,8 @@ SSE stream — and never rewrites the Python.
 |-------|-------|-------|
 | 1 | Scaffold + app shell: sidebar + compact ribbon, routing, Framer Motion layer (route/tab transitions), boot/token API client, mock data, Start first pass, design tokens | PR #260 |
 | 2 | Flat screens: Start (full), New-project flow, Project (General/The work/Website), Library | PR #261 |
-| **3** | Three.js views: Vault (reader + graph + backlinks), Agent Org / Map (solar-system) | **this PR** |
-| 4 | Backend wiring: real `/api/*` + SSE; FastAPI + Electron serving; self-hosted fonts | later |
+| 3 | Three.js views: Vault (reader + graph + backlinks), Agent Org / Map (solar-system) | PR #262 |
+| **4** | Backend wiring: live `/api/*` + SSE behind a flag with mock fallback; status dots live | **this PR** |
 
 ## Retiring ADR-023 (the "render-only kit")
 
@@ -107,6 +107,30 @@ drawn at 1440×900; this implementation is fluid, not pixel-frozen.
 - **Pure React** — components/JSX only; no `dangerouslySetInnerHTML` / DOM-string
   injection. The only `.html` is the Vite entry (`index.html`), the mount point
   every React app needs.
+
+## Live data (the mock ↔ live switch)
+
+The UI runs on **mock data by default** and lights up with the real backend behind a
+single flag — `src/api/config.ts` `LIVE`, which is on when the real server injected a
+non-dev boot token (the app is served by FastAPI) or forced in dev with
+`VITE_SUTRA_LIVE=1` (see `.env.example`).
+
+- `src/data/source.ts` is the one place mock-vs-live is decided: each getter tries the
+  live endpoint in live mode and **falls back to mock on any error** (endpoint missing,
+  backend down, 404), so the UI always runs.
+- `src/api/live.ts` — typed fetchers for the existing routes. Reads need no token;
+  writes (`POST /api/projects`) send `X-Sutra-Token`. `GET /api/projects` (`ProjectOut[]`)
+  maps to the sidebar's status dots; the Start/New composer calls `POST /api/projects`.
+- `src/api/events.ts` — the **SSE invalidation stream** (`GET /api/events`, loopback, no
+  token). EventSource listens for the orchestrator's named events (`project.updated`,
+  `node.updated`, …) and the hooks refetch on them.
+- **Vault / Library** read through the source too, so they auto-upgrade to `/api/vault/*`
+  the moment the `sutra-vault-be` session's endpoints land — just a `TODO(chunk-4)` flip,
+  no UI change (they 404 and fall back to mock today).
+
+Still pending integration (own follow-up): the FastAPI route that serves the built SPA
+through the boot mechanism, the Electron shell pointing at it, and self-hosting the fonts
+(the CSP notes below). Those touch Python/Electron that the backend session owns.
 
 ## Serving (chunk 4 notes — read before wiring into the app)
 
