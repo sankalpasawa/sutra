@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
+import { LIVE } from '../api/config'
+import { createProject } from '../data/source'
 
 /** New project (deck screen 07): name it, choose where it lives, and say what to
  *  make first. Dropping a folder starts from what you have. */
@@ -12,8 +14,13 @@ export function NewProjectScreen(): ReactElement {
 
   function submit(): void {
     if (!canSend) return
-    // TODO(chunk-4): create the project via /api, then route to it by its id.
-    navigate('/project/gmail-slack')
+    const brief = text.trim()
+    if (LIVE) {
+      createProject(brief).catch(() => {})
+      navigate('/')
+    } else {
+      navigate('/project/gmail-slack')
+    }
   }
 
   return (

@@ -4,7 +4,8 @@ import { NavLink } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { StatusDot } from './StatusDot'
 import { primaryNav } from './nav'
-import { mockAttention, mockProjects, mockSections } from '../../data/mock'
+import { mockAttention, mockSections } from '../../data/mock'
+import { useProjects } from '../../hooks/useProjects'
 import { effectiveTheme, toggleTheme } from '../../lib/theme'
 
 const counts = { attention: mockAttention }
@@ -14,6 +15,7 @@ const counts = { attention: mockAttention }
 export function Sidebar(): ReactElement {
   const [collapsed, setCollapsed] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(effectiveTheme())
+  const { projects } = useProjects()
 
   return (
     <nav className={`sidebar${collapsed ? ' collapsed' : ''}`} aria-label="Projects and sections">
@@ -54,7 +56,7 @@ export function Sidebar(): ReactElement {
 
         <div className="all-projects">All projects</div>
         <div className="sidebar-projects">
-          {mockProjects.map((p) => (
+          {projects.map((p) => (
             <NavLink
               key={p.id}
               to={`/project/${p.id}`}

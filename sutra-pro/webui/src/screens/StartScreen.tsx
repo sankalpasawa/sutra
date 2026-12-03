@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
+import { LIVE } from '../api/config'
+import { createProject } from '../data/source'
 
 /** Start — the chat-first landing (deck screen 02, "Combined"): one big question
  *  and a rich composer. Three.js-free, fully animated via the route layer. */
@@ -12,9 +14,14 @@ export function StartScreen(): ReactElement {
 
   function submit(): void {
     if (!canSend) return
-    // TODO(chunk-4): POST the brief to start a project via /api; for now, open
-    // the new-project flow so the path is wired end to end.
-    navigate('/new')
+    const brief = text.trim()
+    if (LIVE) {
+      // POST the brief; the new project appears in the sidebar via the SSE refetch.
+      createProject(brief).catch(() => {})
+      navigate('/')
+    } else {
+      navigate('/new')
+    }
   }
 
   return (
