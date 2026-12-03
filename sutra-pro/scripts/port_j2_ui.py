@@ -415,19 +415,19 @@ PAGE_EDITS: tuple[Edit, ...] = (
     # 404 (no timing without a run) and every load logged an error in the console. A team's page asks as before, and again each time Run settings opens.
     Edit("E41", '  $("timing").innerHTML = timingHtml(t); }\nloadTiming();', '  $("timing").innerHTML = timingHtml(t); }\nif (!CAT.on) loadTiming();      // E41 (D475): the library page shows no run, so it asks for no run’s timing', 1),
     # E42 (D475, library bug 15): each file of a folder artifact on the Artifacts shelf is a button; library_ext.js opens it in the detail pane with the viewer of the
-    # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `program` is on
-    # the row only for a program, added by views.catalog from the form's own data.
+    # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `is_program` is on
+    # the row, set by views.catalog from the form's own data (D500: the program's recorded facts are asked for when its detail opens).
     Edit("E42a", '<li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>', '<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1),
-    Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
+    Edit("E42b", '${esc(a.run)} · ${plural((a.sections || []).length, "section")}`', '${esc(a.run)} · ${a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")}`', 1),
     # E43 (D501, the central library): a place in the tools row above the shelves for the Shared layer's line (when it last synced, how many items it took, a
     # Sync button). The page only makes the place; shared_library.js fills it from /api/shared-library and leaves it hidden when no shared library is set.
     Edit("E43", ' produced or used</span>` : ""}</div><div id="catbody"></div>`;', ' produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;', 1),
     # E44 (D501, the central library): a Share button on a library item: a business's section template (its row), a run template and a folder a run built (the
-    # Artifacts shelf). The page only draws the buttons, hidden; shared_library.js shows them once a shared library is set, asks the app what a share would send
+    # Artifacts shelf, a program only: is_program, D500). The page only draws the buttons, hidden; shared_library.js shows them once a shared library is set, asks the app what a share would send
     # (the cleaning check runs first) and, on the owner's yes, has the app open the pull request.
     Edit("E44a", ' ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}`', ' ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}${v.generic ? "" : ` <button type="button" class="ghost" data-share="template" data-sharekey="${esc(v.key)}" hidden>Share</button>`}`', 1),
     Edit("E44b", '</h2><div class="aby">A whole project you can start again for a new business.', '</h2><button type="button" class="ghost" data-share="run-template" data-sharekey="${esc(rt.id)}" hidden>Share</button><div class="aby">A whole project you can start again for a new business.', 1),
-    Edit("E44c", '${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ', '${shelfMark(cur.highlight ? "run" : "")}</h2>${cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ', 1),
+    Edit("E44c", '${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ', '${shelfMark(cur.highlight ? "run" : "")}</h2>${cur.is_program && cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ', 1),
     # E45 (D501, the central library): a section template or a run template that came from the shared library says so and who made it (`shared` on its row,
     # added by views.catalog from this computer's record of what it took). The page's own badge; a row of this computer's own is drawn as before.
     Edit("E45a", '<b>${esc(v.name)}</b>${v.generic ? "" : " v" + esc(v.version)}</button> `', '<b>${esc(v.name)}</b>${v.generic ? "" : " v" + esc(v.version)}</button> ${v.shared ? `<span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(v.shared.author)}</span> ` : ""}`', 1),

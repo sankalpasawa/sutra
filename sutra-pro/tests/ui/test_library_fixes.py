@@ -79,7 +79,7 @@ def made_up_catalog(captured: dict) -> dict:
     program = [{"path": name, "bytes": size} for name, size in PROGRAM_FILES]
     artifacts[6].update({"id": f"{PROGRAM_RUN}/made-up-program", "run": PROGRAM_RUN, "type": "made_up_program", "label": "Made-up program", "tag": "Program", "form": "agent",
                          "file": "made-up-program/", "preview": "folder", "mock": False, "status": "done", "listing": {"folder": "made-up-program", "files": program},
-                         "files": [name for name, _ in PROGRAM_FILES], "program": PROGRAM_FACTS})
+                         "files": [name for name, _ in PROGRAM_FILES], "is_program": True})
     catalog["artifacts"] = artifacts
     catalog["library_artifacts"] = [
         {"slug": f"made-up-output-{o}", "name": f"Made-up output {o}", "product": "example", "file": f"out-{o}.md", "text": "\n".join(f"Line {n} of a made-up output." for n in range(120)),
@@ -565,11 +565,15 @@ MADE_UP_FILES = """(() => { const big = Array.from({length: 40000}, (_, n) => "l
     const files = {"main.py": "import os\\nprint(os.name)\\n", "test_main.py": "assert True\\n", "data.json": '{"name": "made-up", "rows": [{"a": 1}, {"a": 2}]}',
                    "table.csv": "name,count\\nfirst,1\\nsecond,2\\n", "big.txt": big};
     const real = window.fetch;
-    window.fetch = (url, init) => { const m = /\\/api\\/artifact\\?name=([^&]+)/.exec(String(url)); if (!m) return real(url, init);
+    window.__program = [];
+    window.fetch = (url, init) => { const m = /\\/api\\/artifact\\?name=([^&]+)/.exec(String(url));
+        if (String(url).startsWith("/api/artifact/program?")) { window.__program.push(String(url));
+            return Promise.resolve(new Response(JSON.stringify({program: __PROGRAM_FACTS__}), {status: 200, headers: {"Content-Type": "application/json"}})); }
+        if (!m) return real(url, init);
         const name = decodeURIComponent(m[1]); window.__asked.push(String(url));
         const text = name.startsWith("made-up-program/") ? files[name.slice("made-up-program/".length)] : undefined;
         return Promise.resolve(new Response(text === undefined ? "" : text, {status: text === undefined ? 404 : 200})); };
-    return Object.keys(files).length; })()"""
+    return Object.keys(files).length; })()""".replace("__PROGRAM_FACTS__", json.dumps(PROGRAM_FACTS))
 
 
 def open_program(library) -> LibraryPage:
@@ -590,6 +594,36 @@ def open_file(page: LibraryPage, name: str) -> None:
 def back(page: LibraryPage) -> None:
     page.b.click("#catbody [data-shelfback]")
     page.b.wait_for("!document.querySelector('#catbody [data-shelfviewer]')")
+
+
+@browser_only
+def test_open_file_and_show_in_folder_post_the_files_name_and_run_and_show_a_refusal(library):
+    """D500: the two buttons in the viewer's header. The server is the one that finds the file and decides; here its answers are made up in the page."""
+    page = open_program(library)
+    page.js("""(() => { const real = window.fetch; window.__acts = [];
+        window.fetch = (url, init) => { const m = /^\\/api\\/artifact\\/(open|folder)\\?/.exec(String(url));
+            if (!m) return real(url, init);
+            window.__acts.push([String(url), (init || {}).method, JSON.parse((init || {}).body)]);
+            const ok = m[1] === "folder";
+            return Promise.resolve(new Response(JSON.stringify(ok ? {ok: true} : {ok: false, error: "This kind of file is not opened from here. Use Show in folder."}),
+                {status: ok ? 200 : 409, headers: {"Content-Type": "application/json"}})); }; })()""")
+    open_file(page, "main.py")
+    buttons = page.js("Array.from(document.querySelectorAll('#catbody [data-shelfviewer] .rvhead [data-shelfact]'), b => [b.dataset.shelfact, b.textContent, b.className])")
+    assert buttons == [["open", "Open file", "rvback"], ["folder", "Show in folder", "rvback"]], "the page's own button, no new look"
+    assert page.js("document.querySelector('#catbody [data-shelfviewer] [data-shelfmsg]')") is None
+    page.b.click('#catbody [data-shelfviewer] [data-shelfact="open"]')
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfviewer] [data-shelfmsg]')")
+    assert page.js("document.querySelector('#catbody [data-shelfviewer] [data-shelfmsg]').textContent") == "This kind of file is not opened from here. Use Show in folder."
+    assert page.js("document.querySelectorAll('#catbody [data-shelfviewer] .rvcode code').length") == 2, "the file shown stays as it was"
+    where = shots_dir()
+    if where:
+        page.b.shot(where / "artifact-file-open-refused-1280x700.png")
+    page.b.click('#catbody [data-shelfviewer] [data-shelfact="folder"]')
+    page.b.wait_for("!document.querySelector('#catbody [data-shelfviewer] [data-shelfmsg]')")
+    acts = page.js("window.__acts")
+    body = {"name": "made-up-program/main.py", "run": PROGRAM_RUN}
+    assert acts == [[f"/api/artifact/open?x=1&dept={DEPT}", "POST", body], [f"/api/artifact/folder?x=1&dept={DEPT}", "POST", body]], "the name and the run, never a path"
+    assert page.js("document.documentElement.scrollWidth <= window.innerWidth"), "the header wraps: no sideways scroll at 1280x700"
 
 
 @browser_only
@@ -687,7 +721,9 @@ def test_a_file_the_server_does_not_serve_says_so_and_nothing_else_is_asked(libr
 @browser_only
 def test_a_programs_files_are_grouped_with_its_scripts_first(library):
     page = open_program(library)
-    page.b.wait_for("!!document.querySelector('#catbody [data-shelfgroup=\"scripts\"]')")
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfrole=\"entry\"]')")          # the recorded facts came (their own request, D500)
+    asked = page.js("window.__program")
+    assert len(asked) == 1 and asked[0].startswith("/api/artifact/program?run=j2-") and "&type=" in asked[0] and "&dept=" in asked[0], "asked once, when the detail opened, for this team"
     groups = page.js("""Array.from(document.querySelectorAll('#catbody [data-shelfhuman="files"] [data-shelfgroup]'), g => [g.dataset.shelfgroup, g.querySelector('h5').textContent,
         Array.from(g.querySelectorAll('li'), li => [li.dataset.shelffilepath, li.dataset.shelfrole || ""])])""")
     assert [g[0] for g in groups] == ["scripts", "documents", "data", "other"], "Scripts is above the other files"
@@ -709,7 +745,25 @@ def test_a_programs_files_are_grouped_with_its_scripts_first(library):
     assert page.js("document.querySelector('#catbody [data-shelfviewer] .rvhead b').textContent") == "start_here.py"
     back(page)
     assert page.js("document.querySelectorAll('#catbody [data-shelfgroup]').length") == 4 and page.js("document.activeElement.dataset.shelffile") == "start_here.py"
+    pick(page, "Made-up folder of files")          # another artifact and back: the facts are not asked for twice
+    pick(page, "Made-up program")
+    page.b.click('#catbody [data-shelftab="human"]')
+    page.b.wait_for("!!document.querySelector('#catbody [data-shelfrole=\"entry\"]')")
+    assert len(page.js("window.__program")) == 1
     assert page.b.console_errors == []
+
+
+@browser_only
+def test_the_list_of_artifacts_asks_for_no_programs_facts(library):
+    """D500: the catalog list carries only `is_program`; nothing is asked for until a program's files are shown."""
+    page = library.open("artifacts", 1280, 700)
+    page.b.wait_for("window.LibraryExt !== undefined && LibraryExt.state().started === true && window.ResultView !== undefined && window.RunResult !== undefined")
+    page.js(MADE_UP_FILES)
+    assert "Program, 12 files" in page.js("document.querySelector('#catbody .aglist').innerText"), "the row says it is a program from the flag alone"
+    pick(page, "Made-up folder of files")
+    page.b.click('#catbody [data-shelftab="human"]')
+    page.b.wait_for(f"document.querySelectorAll('#catbody [data-shelffile]').length === {FILES}")
+    assert page.js("window.__program") == []
 
 
 @browser_only

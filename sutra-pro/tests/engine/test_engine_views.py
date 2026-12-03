@@ -739,18 +739,112 @@ def test_the_catalog_says_the_form_of_each_artifacts_type(w):
         assert w.views.artifact_form(a, runs_dir) is None, a
 
 
-def test_a_program_is_told_from_its_forms_own_data_and_only_a_program_gets_its_recorded_facts(w, monkeypatch):
-    """D475: no form is named. A form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document are not."""
-    made_up = {"a-page": {"output": "file"}, "a-doc": {"output": "file", "test_runner": ["x"]}, "written-folder": {"output": "folder"},
-               "built-folder": {"output": "folder", "test_runner": ["python3", "{target}"]}, "empty-runner": {"output": "folder", "test_runner": []}}
-    monkeypatch.setattr(w.j2.j2_types, "forms", lambda: made_up)
-    assert [f for f in list(made_up) + ["no-such-form", None, 7] if w.views.is_program_form(f)] == ["built-folder"]
+MADE_UP_FORMS = {"a-page": {"output": "file"}, "a-doc": {"output": "file", "test_runner": ["x"]}, "written-folder": {"output": "folder"},
+                 "built-folder": {"output": "folder", "test_runner": ["python3", "{target}"]}, "empty-runner": {"output": "folder", "test_runner": []}}
+
+
+def test_a_program_is_told_from_its_forms_own_data_and_the_row_only_says_whether_it_is_one(w, monkeypatch):
+    """D475, D500: no form is named. A form whose builder writes a folder and has a test runner is a program; a folder of notes, a page and a document
+    are not. The catalog row says `form` and `is_program` and never carries what the run recorded."""
+    monkeypatch.setattr(w.j2.j2_types, "forms", lambda: MADE_UP_FORMS)
+    assert [f for f in list(MADE_UP_FORMS) + ["no-such-form", None, 7] if w.views.is_program_form(f)] == ["built-folder"]
     monkeypatch.setattr(w.views, "artifact_form", lambda a, runs_dir: a["made_up_form"])
     row = {"run": SITE_ID, "type": "x", "file": "x/", "listing": {"folder": "x", "files": []}}
-    program = w.views.artifact_extra({**row, "made_up_form": "built-folder"}, str(w.runs_dir))
-    assert program["form"] == "built-folder" and set(program["program"]) == {"entry", "entry_from", "command", "folder", "given", "real_run", "real_runs", "tests", "test_runner"}
-    for form in ("written-folder", "a-page", "a-doc", None):
-        assert "program" not in w.views.artifact_extra({**row, "made_up_form": form}, str(w.runs_dir)), form
+    for form, said in (("built-folder", True), ("written-folder", False), ("a-page", False), ("a-doc", False), (None, False)):
+        got = w.views.artifact_extra({**row, "made_up_form": form}, str(w.runs_dir))
+        assert (got["form"], got["is_program"]) == (form, said) and "program" not in got, form
+
+
+@pytest.fixture()
+def made_up_program(w, tmp_path, monkeypatch):
+    """A made-up team folder with one finished run that built a program: (runs_dir, run id, the artifact's catalog row, the files opened since)."""
+    monkeypatch.setattr(w.j2.j2_types, "forms", lambda: MADE_UP_FORMS)
+    runs, run = tmp_path / "team" / "runs", "j2-19990101-050000"
+    d = runs / run
+    (d / "made-up-program").mkdir(parents=True)
+    (d / "artifacts.json").write_text("{}", encoding="utf-8")
+    (d / "receipts.jsonl").write_text(json.dumps({"type": "real_run", "id": "rr-W-5-1", "workflow": "W-5", "command": ["/made/up/bin/python3", "start_here.py"],
+                                                  "folder": str(tmp_path / "team" / "work"), "settings": {}, "secret_files": {"MADE_UP_KEY_FILE": "/made/up/key"},
+                                                  "ran": True, "exit": 0, "t": "1999-01-01T05:00:00", "sha256": {"start_here.py": "0" * 64}}) + "\n", encoding="utf-8")
+    row = {"id": f"{run}/made-up-kind", "run": run, "type": "made-up-kind", "file": "made-up-program/", "listing": {"folder": "made-up-program", "files": []}}
+    listed = []
+    monkeypatch.setattr(w.j2.j2_artifacts, "listing", lambda folder: listed.append(folder) or {"deliverables": [{"type": "made-up-kind", "form": "built-folder"},
+                                                                                                                 {"type": "made-up-notes", "form": "written-folder"}]})
+    monkeypatch.setattr(w.j2.j2_template_lib, "run_artifacts", lambda folder: [dict(row)])
+    w.views._FORMS.clear()
+    opened = []
+    real = open
+
+    def spy(file, *a, **k):
+        opened.append(os.path.basename(str(file)))
+        return real(file, *a, **k)
+    monkeypatch.setattr("builtins.open", spy)
+    return SimpleNamespace(runs=runs, run=run, dir=d, row=row, opened=opened, listed=listed)
+
+
+def test_the_catalog_list_never_opens_a_runs_receipts(w, made_up_program):
+    """D500: the list is asked for on every visit; a program's recorded facts are read only when its detail asks for them."""
+    m = made_up_program
+    for _ in range(3):
+        got = w.views.artifact_extra(m.row, str(m.runs))
+        assert got["form"] == "built-folder" and got["is_program"] is True and "program" not in got
+    assert "receipts.jsonl" not in m.opened and "snapshot.json" not in m.opened, m.opened
+    body = jbody(call(w, "catalog", idle_ctx(w)))          # and the real view, over the team's real saved runs
+    assert body["artifacts"] and all("program" not in a and isinstance(a["is_program"], bool) for a in body["artifacts"])
+    assert "receipts.jsonl" not in m.opened, m.opened
+    reply = jbody(w.views.program_view(SimpleNamespace(runs_dir=str(m.runs)), {"run": m.run, "type": "made-up-kind"}))
+    assert "receipts.jsonl" in m.opened, "the detail's own request is what reads them"
+    assert reply["program"]["entry"] == ["start_here.py"]
+
+
+def test_a_run_folders_forms_are_read_once_until_the_folder_changes(w, made_up_program):
+    m = made_up_program
+    for _ in range(5):
+        assert w.views.artifact_form(m.row, str(m.runs)) == "built-folder"
+        assert w.views.artifact_form({**m.row, "type": "made-up-notes"}, str(m.runs)) == "written-folder"
+    assert m.listed == [str(m.dir)], "one read for ten questions"
+    (m.dir / "artifacts.json").write_text('{"changed": true}', encoding="utf-8")          # another size: read again
+    assert w.views.artifact_form(m.row, str(m.runs)) == "built-folder" and len(m.listed) == 2
+    stamp = os.stat(m.dir / "summary.json").st_mtime_ns if (m.dir / "summary.json").exists() else None
+    (m.dir / "summary.json").write_text("{}", encoding="utf-8")                            # a file of the list appears: read again
+    assert stamp is None and w.views.artifact_form(m.row, str(m.runs)) == "built-folder" and len(m.listed) == 3
+    assert w.views.artifact_form(m.row, str(m.runs)) == "built-folder" and len(m.listed) == 3
+
+
+def test_a_programs_recorded_facts_are_their_own_request_names_only_and_only_for_a_program_of_this_team(w, made_up_program, tmp_path):
+    m = made_up_program
+    ctx = SimpleNamespace(runs_dir=str(m.runs))
+    body = jbody(w.views.program_view(ctx, {"run": m.run, "type": "made-up-kind"}, project=str(tmp_path / "team")))
+    assert set(body) == {"run", "type", "program"} and (body["run"], body["type"]) == (m.run, "made-up-kind")
+    program = body["program"]
+    assert program["command"] == ["python3", "start_here.py"] and program["folder"] == "work" and program["given"] == ["MADE_UP_KEY_FILE"]
+    assert "/made/up" not in json.dumps(body) and str(tmp_path) not in json.dumps(body)
+    other = tmp_path / "other-team" / "runs"
+    other.mkdir(parents=True)
+    for q, c in (({"run": m.run, "type": "made-up-notes"}, ctx), ({"run": m.run, "type": "no-such-kind"}, ctx), ({"run": "j2-19990101-000000", "type": "made-up-kind"}, ctx),
+                 ({"run": "../" + m.run, "type": "made-up-kind"}, ctx), ({"run": m.run}, ctx), ({}, ctx), ({"run": m.run, "type": "made-up-kind"}, SimpleNamespace(runs_dir=str(other))),
+                 ({"run": m.run, "type": "made-up-kind"}, SimpleNamespace(runs_dir=""))):
+        assert w.views.program_view(c, q).code == 404, q
+
+
+def test_the_folder_a_program_ran_in_is_shown_inside_the_teams_working_folder_and_from_home_when_it_is_not(w, made_up_program, tmp_path, monkeypatch):
+    """Review of #251: a real run works in the team's working folder, never in the app's data folder, so that folder is the one a path is
+    shown relative to. The made-up run ran in <tmp>/team/work; the run folder itself is <tmp>/team/runs/<run> (the data side)."""
+    m = made_up_program
+    ctx, q = SimpleNamespace(runs_dir=str(m.runs)), {"run": m.run, "type": "made-up-kind"}
+    monkeypatch.setenv("HOME", str(tmp_path))                      # a made-up home: the fallback is shown from `~`
+    shown = lambda project: jbody(w.views.program_view(ctx, q, project=project))["program"]["folder"]  # noqa: E731
+    assert shown(str(tmp_path / "team")) == "work", "inside the team's working folder: relative to it"
+    assert shown(str(tmp_path / "team" / "work")) == ".", "the working folder itself"
+    elsewhere = tmp_path / "another-folder"
+    elsewhere.mkdir()
+    assert shown(str(elsewhere)) == "~/team/work", "not inside the team's working folder: from home"
+    assert shown(None) == "~/team/work" and shown("") == "~/team/work", "no working folder: from home"
+    assert jbody(w.views.program_view(ctx, q))["program"]["folder"] == "~/team/work", "the folder that holds the team's runs (the app's data) is never the base"
+    monkeypatch.setenv("HOME", str(tmp_path / "no-such-home"))
+    assert shown(str(elsewhere)) == "work", "outside both: its last part only"
+    for project in (str(tmp_path / "team"), str(elsewhere), None):
+        assert str(tmp_path) not in json.dumps(jbody(w.views.program_view(ctx, q, project=project))), "never an absolute path"
 
 
 def test_artifacts_tree_is_drawn_from_the_same_data_as_the_map(w, monkeypatch):
@@ -1355,7 +1449,7 @@ def test_catalog_is_the_one_global_library_and_does_not_read_the_run(w):
     assert set(body) == {"schema", "dir", "run_templates", "groups", "runs", "artifacts", "shelf", "library_artifacts"}      # D472
     theirs = w.j2.j2_template_lib.catalog_view()
     assert {k: v for k, v in body.items() if k not in ("library_artifacts", "runs", "artifacts")} == {k: v for k, v in theirs.items() if k not in ("runs", "artifacts")}
-    assert [{k: v for k, v in a.items() if k not in ("form", "program")} for a in body["artifacts"]] == theirs["artifacts"]      # D475: the two keys views adds to a row
+    assert [{k: v for k, v in a.items() if k not in ("form", "is_program")} for a in body["artifacts"]] == theirs["artifacts"]      # D475, D500: the two keys views adds to a row
     drop = lambda rows: [{k: v for k, v in r.items() if k != "library"} for r in rows]      # noqa: E731  (D475: the library folder is the one value views changes)
     assert drop(body["runs"]) == drop(theirs["runs"])
     assert body["groups"] and body["runs"], "the seed library names the runs that gave it templates"

@@ -259,16 +259,16 @@ CASES = {
     # 404 (no timing without a run) and every load logged an error in the console. A team's page asks as before, and again each time Run settings opens.
     'E41': ([('timingHtml(t); }\nif (!CAT.on) loadTiming();', 1)], ['timingHtml(t); }\nloadTiming();']),
     # E42 (D475, library bug 15): each file of a folder artifact on the Artifacts shelf is a button; library_ext.js opens it in the detail pane with the viewer of the
-    # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `program` is on
-    # the row only for a program, added by views.catalog from the form's own data.
+    # run page's Files tab (result_view.js). A program's row says "Program, N files" (it said "0 sections": a program has files, not sections); `is_program` is on
+    # the row, set by views.catalog from the form's own data (D500: the program's recorded facts are asked for when its detail opens).
     'E42a': ([('<li data-shelffilepath="${esc(f.path)}"><button type="button" class="linkbtn mono" data-shelffile="${esc(f.path)}">${esc(f.path)}</button>', 1)], ['<span class="code">${esc(f.path)}</span><span class="empty">${esc(f.bytes)} bytes</span>']),
-    'E42b': ([('a.program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")', 1)], []),
+    'E42b': ([('a.is_program && a.listing ? "Program, " + plural((a.listing.files || []).length, "file") : plural((a.sections || []).length, "section")', 1)], []),
     # E43 (D501, the central library): the tools row above the shelves has a place for the Shared layer's line; shared_library.js fills it, and it is hidden until then
     'E43': ([('produced or used</span>` : ""}<span class="sharedlib" id="sharedlib" data-sharedlib="1" hidden></span></div><div id="catbody"></div>`;', 1)], ['produced or used</span>` : ""}</div><div id="catbody"></div>`;']),
     # E44 (D501, the central library): a hidden Share button on a business's section template, a run template and a folder a run built; shared_library.js shows and wires them
     'E44a': ([('${shelfMark(v.highlight)}${v.generic ? "" : ` <button type="button" class="ghost" data-share="template" data-sharekey="${esc(v.key)}" hidden>Share</button>`}`', 1)], []),
     'E44b': ([('</h2><button type="button" class="ghost" data-share="run-template" data-sharekey="${esc(rt.id)}" hidden>Share</button><div class="aby">A whole project you can start again', 1)], ['</h2><div class="aby">A whole project you can start again']),
-    'E44c': ([('</h2>${cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ', 1)], ['${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ']),
+    'E44c': ([('</h2>${cur.is_program && cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ', 1)], ['${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ']),
     # E45 (D501, the central library): a row that came from the shared library says "shared" and who made it
     'E45a': ([('</button> ${v.shared ? `<span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(v.shared.author)}</span> ` : ""}`', 1)], []),
     'E45b': ([('${shelfMark(rt.highlight)}${rt.shared ? ` <span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(rt.shared.author)}</span>` : ""}', 1)], []),
