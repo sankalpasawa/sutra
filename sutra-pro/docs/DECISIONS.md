@@ -3486,6 +3486,33 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Known limits: Identity's limit message keeps P22's words "twice in a row" for this case too.
 - Diagram: label "judge rejections count toward same failure twice (P64)", pill on band:DEPARTMENT RUNTIME.
 
+## D483 — Follow-ups to D481 and D482: a resend counts, a backstop for renames, "in a row" only when it was (amends P64)
+- Sources: review of PR #250.
+- Decided: (a) a proposal refused as `inputs_first` (sent back with no new dependency) counts toward the judge's key (`judge`, inputs, the plan's name), so the second time asks. (b) A backstop for renames: the third judge rejection in a stage with the same weakest check, whatever the workflow names, also goes to the Requester through Identity (key `judge`, weakest, `gate_any`). One question per workflow per call. (c) Identity's reason says "twice in a row" only when the same key was hit at the validator's previous call; otherwise "twice".
+- No new patch number: every change is in lines P22 and P64 already own.
+- Known limits: the backstop counts every judge rejection of the stage, including two of one workflow that already asked.
+- Diagram: label "judge repeats: resends count, renames backstop (D483)", pill on band:DEPARTMENT RUNTIME.
+
+## D484 — A real run may use the folder that directly holds a path the brief names (P65)
+- Sources: Rubak's item #16. Run j2-20261202-155710-7341: pulse-main was refused over /Users/disha/pulse-inputs, though the brief names /Users/disha/pulse-inputs/all_departments_members.csv.
+- Decided: a real run's folder, or a folder it reads, is named when the brief, the charter or the Requester's answers name it whole (D448), or name a path whose folder it directly is (`real_run_named`). Never a folder further up. /, the home folder, the repo and the run folder stay refused by the next rule.
+- How a path is found: `named_paths`, every absolute or ~ path a text names whole (syntax only; no word is read). A path with a space is not found.
+- Known limits: the project folder (Documents/Sutra Pro/<name>) is still asked for unless named; in the replayed run the Requester named it in an answer.
+- Diagram: label "real run may use a named file's folder (P65)", pill on band:DEPARTMENT RUNTIME.
+
+## D485 — Every path of the brief is a charter fact, word for word (P66; D249 applies)
+- Sources: Rubak's item #17. Same run: goal.json's facts held only the six email addresses, so the planner put the keys in credentials/ and .env.
+- Decided: at intake, after Identity's facts are checked, code adds every absolute or ~ path the brief names (`named_paths`) to the charter's facts as `{"fact": path, "kind": "path"}`, once each. `_fact_problems` and the document builder's charter facts read such a fact by its `fact`. The planner and the judge read them under FACTS (D478).
+- Why code and not Identity's prompt: a path must arrive word for word; code copies it.
+- Prompt change (D249): only for a brief that names such a path. No golden scenario's brief does: the recorders give the same goldens.
+- Diagram: label "brief's paths are charter facts (P66)", pill on band:DEPARTMENT RUNTIME.
+
+## D486 — A facts-present name the build has is no invented fact (P67)
+- Sources: Rubak's item #20. Same run: W-20's corrected check listed three test names of the build and was refused as "not found in the charter or the Requester's answers".
+- Decided: `_item_rules` carries `built` (`_built_names`: every file under the output folder by its path and its text, and every done workflow's outputs). `check_problems` accepts a facts-present entry that is a code name or a relative path and appears in `built` as a whole word. Prose still has to come from the charter or the Requester.
+- Known limits: the output folder is read at every atom check (files up to 256 KiB; hidden folders, __pycache__ and node_modules skipped).
+- Diagram: label "built names pass facts-present (P67)", pill on band:DEPARTMENT RUNTIME.
+
 ## D500 — Library follow-ups: the catalog list reads no receipts, a program's facts are names only, an unfinished run is refused as not_continuable, and an artifact's file can be opened (amends D475)
 - Sources: the review of #243 (three notes: the catalog read receipts for every artifact on every request; the program view showed absolute paths; a run that did not finish was refused as "busy") and D475's own known limit (an artifact's file had no "Open file" or "Show in folder"). The approved plan of 2 Dec 2026, with the reviewer's note that the two new routes use the same real-path check as the file viewer.
 - Decided, the catalog (performance): the catalog row carries `is_program` only. What a run recorded about its program is its own request, `GET /api/artifact/program?run=&type=`, asked when the artifact's detail opens; the list reads no `receipts.jsonl`. A run folder's forms are read once and kept until the folder or its form files change (`views.run_forms`). Measured on real data, in process, median of 7: our part of a catalog request for a team with 14 artifacts went from 58.2 ms to 0.3 ms. J2's own shelf read already keeps its answer by modification time (0.1 ms) and is not wrapped.

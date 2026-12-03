@@ -2320,6 +2320,26 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D483",
+  "label": "judge repeats: resends count, renames backstop (D483)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D484",
+  "label": "real run may use a named file's folder (P65)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D485",
+  "label": "brief's paths are charter facts (P66)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D486",
+  "label": "built names pass facts-present (P67)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D500",
   "label": "library follow-ups: lean catalog, names only, open an artifact's file",
   "anchor": "band:EXPERIENCE"
