@@ -92,6 +92,7 @@ def own_number(room):
     """P25 (D251): the "type your own number" words of a raise option; "up to N" only when there is a cap."""
     return "Or type your own number" + (f", up to {room}" if BUDGET_CAP is not None else "")
 MAX_ATTEMPTS = 4           # attempts two disagreeing agents get before Identity rules (priority.md: four exchanges)
+STEP_USD = float(os.environ["J2_STEP_USD"]) if os.getenv("J2_STEP_USD") else None      # P70 (D489): a project step's dollars (D381), held by P51's gate before every call; its credits stay its slice (D320), not dollar mode
 BARGAIN_MINUTES = float(os.getenv("J2_BARGAIN_MINUTES", "15"))   # J2.c bargain: four hops, fifteen minutes...
 BARGAIN_CALLS = int(os.getenv("J2_BARGAIN_CALLS", "8"))          # ...and its spend, in AI calls (4 hops x 2 sides)
 MAX_CYCLES = int(os.getenv("J2_MAX_CYCLES", "6"))   # plan -> build -> audit loops before Identity asks the Requester
@@ -223,7 +224,7 @@ def _ask(tag, *args, **kw):
 # Decide for me (the Simple view's switch, POST /api/settings): while it is on, an open question to the Requester is
 # answered by code the moment the run pauses, the way a click would answer it, and the run goes on. Real-world side
 # effects are never decided for you (AUTO_ASK); after AUTO_CAP answers in one run the next question waits for you.
-AUTO_ASK = {"send_confirm", "limit"}      # P29 (D431; D452: a real run is never asked): a limit question (the same failure twice among them) is the Requester's own
+AUTO_ASK = {"send_confirm", "limit", "send_approval"}      # P29 (D431; D452: a real run is never asked; P69, D488: a real run that sends is): a limit question (the same failure twice among them) is the Requester's own
 # P52 (D468): what a question is about, a field of the agent that asks (never read from its words); Decide for me answers only a detail
 ABOUT = ("detail", "access", "risk", "money", "scope", "outward", "data")
 ABOUT_FMT = ('"about": "detail"|"access"|"risk"|"money"|"scope"|"outward"|"data" (what the question is about: "detail" only when the answer '
@@ -1276,6 +1277,40 @@ def slim_atom(a):
     return {k: a[k] for k in ("id", "status", "agent_output")} if a.get("status") == "passed" and a.get("agent_output") else a
 
 
+# P68 (D487): a path with spaces, as a brief writes it ("/Users/disha/Documents/Sutra Pro/Pulse_slack_3"), and the team's
+# working folder (run j2-20261202-155710-7341: the project folder was asked for, though it is pulse-slack-3's working folder)
+QUOTED_PATH = re.compile(r"""(["'`])(~?/[^"'`\n]+?)\1""")
+PATH_EXT = r"(?:csv|tsv|jsonl?|txt|md|py|sh|js|ts|html?|css|ya?ml|toml|ini|cfg|conf|env|log|sqlite3?|db|pdf|xlsx?|docx?|pptx?|png|jpe?g|gif|zip|pem)"
+SPACED_PATH = re.compile(r"(?<![\w.~/\\:-])(?=(~?/[^\n\"'`<>]*?\." + PATH_EXT + r")(?!\w)|(~?/[^\n\"'`<>]*?)[ \t.!?]*$)",
+                         re.M | re.I)
+
+
+def spaced_paths(text):
+    """P68 (D487): (position, path) of each path a text writes in quotes, or with a space in it that runs to a known file
+    extension (PATH_EXT) or to the end of its line. Unquoted, a sentence that goes on (". ", ", ") is no path, and a last part
+    with a space counts only when that path exists on this computer."""
+    out = [(m.start(2), m.group(2).strip()) for m in QUOTED_PATH.finditer(text)]
+    for m in SPACED_PATH.finditer(text):
+        p = (m.group(1) or m.group(2) or "").rstrip(".!?")
+        if " " not in p or re.search(r"[.,;:!?]\s", p):
+            continue
+        if " " in p.rstrip("/").rsplit("/", 1)[-1] and not os.path.exists(os.path.expanduser(p)):
+            continue
+        out.append((m.start(), p))
+    return out
+
+
+def work_folder_holds(f):
+    """P68 (D487): f is the team's configured working folder (J2_WORK_FOLDER, set by the host: the team's folder, else the
+    app's) or a folder inside it, so a real run may use it without the brief naming it. /, the home folder, the repo and
+    the run folder stay refused by real_run_problems' next rule."""
+    w = os.getenv("J2_WORK_FOLDER")
+    if not (w and os.path.isabs(w) and isinstance(f, str) and f):
+        return False
+    p, w = os.path.realpath(os.path.expanduser(f)), os.path.realpath(w)
+    return p == w or llm.inside(p, w)
+
+
 def squash(t):
     """Case-insensitive, whitespace collapsed; no other rewriting."""
     return re.sub(r"\s+", " ", str(t)).strip().lower()
@@ -1285,10 +1320,13 @@ PATH_IN_TEXT = re.compile(r"(?<![\w.~/\\:-])~?/[^\s,;:)'\"`<>]+")      # P65 (D4
 
 
 def named_paths(text):
-    """P65 (D484): every absolute or ~ path text names whole (named_whole), word for word, in order, once each. A path with a
-    space in it is not found (its first part is not named whole). Syntax only: no word is read."""
-    found, flat = [m.group(0).rstrip(".!?") for m in PATH_IN_TEXT.finditer(str(text or ""))], squash(text or "")
-    return list(dict.fromkeys(p for p in found if p not in ("/", "~") and named_whole(p, flat)))
+    """P65 (D484): every absolute or ~ path text names whole (named_whole), word for word, in order, once each. Syntax only:
+    no word is read. P68 (D487): a quoted path, or a path with spaces that runs to a known file extension or the end of its
+    line, is found too (spaced_paths)."""
+    text = str(text or "")
+    found = [(m.start(), m.group(0).rstrip(".!?")) for m in PATH_IN_TEXT.finditer(text)] + spaced_paths(text)      # P68 (D487)
+    flat = squash(text)
+    return list(dict.fromkeys(p for _, p in sorted(found) if p not in ("/", "~") and named_whole(p, flat)))
 
 
 def real_run_named(f, source):
@@ -1296,7 +1334,7 @@ def real_run_named(f, source):
     folder it is: the folder directly holding it, never one further up (run j2-20261202-155710-7341: /Users/disha/pulse-inputs
     was refused, though the brief named /Users/disha/pulse-inputs/all_departments_members.csv). The home folder, / and the
     rest stay refused by real_run_problems' next rule."""
-    if any(named_whole(g, source) for g in {f, home_tilde(f)}):
+    if any(named_whole(g, source) for g in {f, home_tilde(f)}) or work_folder_holds(f):      # P68 (D487): or the team's working folder
         return True
     me = squash(os.path.expanduser(f).rstrip("/") or "/")
     return any(squash(os.path.dirname(os.path.expanduser(p).rstrip("/"))) == me
@@ -3438,6 +3476,91 @@ def style_model():
     return j2_artifact_models.model_for(j2_types.style_guide(), None)
 
 
+# P69 (D488): a real run that can send outward. Pulse_slack_2's W-5 ran Pulse for real with send_digest: true; only the sandbox
+# blocking the keys stopped a message (F-8, found by Audit after the build). A read-only real run keeps D452: no dry run, no question.
+SEND_MARKS = ("chat.postMessage", "chat_postMessage", "smtplib", ".sendmail(", "send_message(", "messages().send(",
+              "messages.send(", "hooks.slack.com", "webhook")      # ponytail: a fixed list; a program that posts another way is not seen by it
+SEND_HOSTS = ("slack.com", "gmail.googleapis.com", "smtp.", "discord.com", "webhook")
+DRY_RUN_FLAG, SEND_PREVIEW = "--dry-run", "send_preview.json"
+CODE_SUFFIXES = (".py", ".js", ".mjs", ".ts", ".sh", ".rb")
+CONFIG_SUFFIXES = (".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".env")
+SEND_ON = re.compile(r'["\']?\b(\w*send\w*)["\']?\s*[:=]\s*["\']?(?:true|yes|on)\b', re.I)
+REAL_RUN_SEND_RULE = ('\nREAL RUN THAT SENDS: the real_run also carries "sends": true when the script can post anything outward '
+                      '(a Slack message, an email through Gmail or SMTP, a webhook), else "sends": false. Code first runs it with '
+                      '--dry-run, shows the Requester what would go out and to whom, and runs the command as planned once, only '
+                      'after the Requester says yes. A script that only reads says "sends": false and runs once, unasked.')
+SCRIPT_SEND_RULE = (' A script that can post outward (Slack, Gmail, SMTP, a webhook) takes --dry-run: it then sends nothing and '
+                    'writes send_preview.json in the folder it runs in, {"messages": [{"via": "slack"|"email"|"webhook", "to": '
+                    '"<channel, address or host>"}]}, one entry per message it would send, never a message\'s text; --dry-run '
+                    'wins over every other option. A config file it writes keeps sending off by default; the real run turns '
+                    'sending on through its command or settings.')
+PAUSES["send_approval"] = "the Requester's yes before a real run sends anything"      # P69 (D488)
+DECISION_PAUSES += ("send_approval",)      # P69 (D488): the Requester decides
+
+
+def _texts_under(dirs, suffixes):
+    """P69 (D488): (relative path, text) of each file ending in one of `suffixes` under `dirs`: hidden folders, __pycache__,
+    node_modules and virtual environments skipped, files over 256 KiB not read."""
+    for root in dirs:
+        if not (root and os.path.isdir(root)):
+            continue
+        for d, sub, fs in os.walk(root):
+            sub[:] = [x for x in sub if not x.startswith(".") and x not in ("__pycache__", "node_modules", "venv", "env")]
+            for f in fs:
+                p = os.path.join(d, f)
+                try:
+                    if f.endswith(suffixes) and os.path.getsize(p) <= 262144:
+                        with open(p, encoding="utf-8", errors="ignore") as fh:
+                            yield os.path.relpath(p, root), fh.read()
+                except OSError:
+                    pass
+
+
+def dry_flag(cmd):
+    """P69 (D488): the command already runs as a dry run."""
+    return any(re.fullmatch(r"--dry[-_]?run", str(x), re.I) for x in cmd or [])
+
+
+def send_marks(rr, dirs):
+    """P69 (D488): why a real run's program can post outward: the hosts it lists that send (SEND_HOSTS) and the SEND_MARKS in
+    the code under `dirs`. [] when none is seen."""
+    hosts = [h for h in real_hosts(rr) if any(m in h.lower() for m in SEND_HOSTS)]
+    return hosts + sorted({m for _, t in _texts_under(dirs, CODE_SUFFIXES) for m in SEND_MARKS if m in t})
+
+
+def real_run_send_problems(rr, dirs):
+    """P69 (D488): a real run says sends: true or false (absent is false). sends: false is refused when its program can post
+    (send_marks: its hosts, or the code built so far) and its command has no --dry-run."""
+    s = rr.get("sends")
+    if s is not None and not isinstance(s, bool):
+        return ["real_run sends must be true or false"]
+    why = [] if s is True or dry_flag(rr.get("command")) else send_marks(rr, dirs)
+    return [f"real_run runs a program that can post outward ({', '.join(why)}) but says sends: false: say sends: true (code then "
+            "runs it with --dry-run first and asks the Requester before the live run)"] if why else []
+
+
+def sends_on_in_configs(dirs):
+    """P69 (D488): [(file, key)] of the built config files that turn sending on. A built config keeps sending off by default."""
+    return [(f, m.group(1)) for f, t in _texts_under(dirs, CONFIG_SUFFIXES) for m in [SEND_ON.search(t)] if m]
+
+
+def send_preview(folder):
+    """P69 (D488): what a dry run says would go out, {(via, to): count}, from send_preview.json in its folder; None when the file
+    is missing or not that shape. Only `via` and `to` are read, never a message's text."""
+    try:
+        with open(os.path.join(folder, SEND_PREVIEW), encoding="utf-8") as f:
+            rows = json.load(f).get("messages")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(rows, list) or not all(isinstance(x, dict) and isinstance(x.get("to"), str) for x in rows):
+        return None
+    out = {}
+    for x in rows:
+        k = (str(x.get("via") or "message")[:40], x["to"][:200])
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
 def is_page(kind):
     """kind names an output type of the page form (a website); False for a document or anything else."""
     return kind in j2_types.names() and j2_types.info(kind)["form"] == "page"
@@ -4213,7 +4336,7 @@ class J2Run:
         self.budget, self.raises = BUDGET, []
         # P26 (D422): the run's cost in dollar mode: used, its limit, the Requester's raises, calls estimated (by provider)
         # P51 (D467): the used and the limit live in the RunBudget that every model call passes (llm.ask), helper calls included
-        self.usd, self.usd_raises = RunBudget(USD_BUDGET or 0.0), []      # in force from _run_safe on: a J2Run made to be read calls no model
+        self.usd, self.usd_raises = RunBudget(USD_BUDGET or STEP_USD or 0.0), []      # P70 (D489): or a project step's own dollars;      # in force from _run_safe on: a J2Run made to be read calls no model
         self.idle_cycles, self.cycle_registered = 0, True
         self.status, self.thinking, self.error, self.done = "idle", None, None, False
         self.feedback = None
@@ -4642,6 +4765,7 @@ class J2Run:
                 self.ATOM_RULES += "\n" + (j2_types.builder_tools().get("real_run") or "") + REAL_RUN_EXPECT_RULE      # P35 (D438)
                 self.ATOM_RULES += REAL_RUN_ENV_RULE      # P41 (D446)
                 self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
+                self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
 
     def _begin_cycle(self, advance=True):
         if advance:
@@ -5286,7 +5410,7 @@ class J2Run:
 
     def _usd_metrics(self):
         """P26: the summary's `budget.usd` in dollar mode: used, limit, approved (the start, then each raise) and calls estimated."""
-        if not USD_BUDGET:
+        if not (USD_BUDGET or STEP_USD):      # P70 (D489)
             return {}
         start = self.usd_raises[0]["from"] if self.usd_raises else self.usd_limit
         return {"usd": {"used": round(self.usd_used, 4), "limit": self.usd_limit,
@@ -5771,7 +5895,7 @@ class J2Run:
 
     def _run_safe(self, auto_only=False):
         with self.lock:
-            llm.set_budget(self.usd if USD_BUDGET else None)      # P51 (D467): the limit of the run that works now
+            llm.set_budget(self.usd if USD_BUDGET or STEP_USD else None)      # P51 (D467): the limit of the run that works now; P70 (D489): a step's too
             if self.auto:      # a saved run reads Decide for me back from here
                 self.save("settings.json", {**(_read(self.dir, "settings.json", {}) or {}), "decide_for_me": True})      # P16
             try:
@@ -5812,6 +5936,8 @@ class J2Run:
             self.decisions.append(d)
         if p and p["handoff"].get("budget_stop"):      # P51 (D467)
             self._budget_answer(p["handoff"], p["questions"][0], last_user)
+        elif p and p["handoff"].get("send_approval"):      # P69 (D488)
+            self._send_answer(p["handoff"], p["questions"][0], last_user)
         elif p:
             h = dict(p["handoff"])
             if h.get("why"):
@@ -6896,6 +7022,8 @@ class J2Run:
             return False
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
             return True
+        if self._send_held(w, r):      # P69 (D488): a real run that sends runs only after the Requester's yes
+            return True
         self._real_run_once(w)
         self._goal_done(r)
         return True
@@ -7972,6 +8100,75 @@ class J2Run:
                              else r["name"], "texts": [r["text"]]}
             rows = list(by.values())
         return rows
+
+    def _send_held(self, w, r):
+        """P69 (D488; reverses D452 only for a real run that sends): a real run with sends: true, or one whose program can post
+        (send_marks) and whose command has no --dry-run, never sends without the Requester's yes at run time. Its first
+        execution is the dry run (the command with --dry-run); Identity then shows what would go out and to whom (counts and
+        recipients from send_preview.json, never a message's text) and asks. After a yes the command runs as planned, once
+        (_real_run_once); after a no it never runs and its items stay open. A built config that turns sending on, a program
+        with no --dry-run, or a dry run that fails or says nothing goes back to the build. True when it paused, went back or
+        was declined; False when the real run may run now. A read-only real run keeps D452: False, with no dry run."""
+        rr, wid, out = w["real_run"], w["id"], self._out_dir()
+        if not (rr.get("sends") is True or (not dry_flag(rr["command"]) and send_marks(rr, [out]))):
+            return False
+        said = self.__dict__.setdefault("send_answers", {}).get(wid)
+        if said == "yes":
+            return False
+        if said == "no":
+            self._send_declined(w)
+            self._goal_done(r)
+            return True
+        if bad := sends_on_in_configs([out]):
+            return self._real_run_back(w, f"{bad[0][0]} turns sending on ({bad[0][1]}): a built config keeps sending off by "
+                                          "default, and the real run turns it on through its command or settings")
+        if not any(DRY_RUN_FLAG in t for _, t in _texts_under([out], CODE_SUFFIXES)):
+            return self._real_run_back(w, f"{wid}'s real run sends, so its program must take {DRY_RUN_FLAG}: it then sends "
+                                          f"nothing and writes {SEND_PREVIEW} (who would get what, never the text)")
+        folder = os.path.realpath(rr["folder"])
+        try:
+            os.remove(os.path.join(folder, SEND_PREVIEW))      # what this dry run says, not an older one
+        except OSError:
+            pass
+        dry = list(rr["command"]) + [DRY_RUN_FLAG]
+        res = real_run(out, {**rr, "command": dry}, builder_timeout())
+        preview = send_preview(folder) if res.get("exit") == 0 else None
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "send_dry_run", "workflow": wid, "command": dry, "ran": res.get("ran"),
+                                "exit": res.get("exit"), "evidence": res.get("evidence"),
+                                "preview": [{"via": v, "to": t, "count": n} for (v, t), n in (preview or {}).items()],
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
+        self._event("code", "send_dry_run", f"{wid}: {res.get('evidence')}")
+        if preview is None:
+            return self._real_run_back(w, f"its dry run ({shlex.join(dry)}) " + (
+                f"wrote no {SEND_PREVIEW} in the shape asked" if res.get("exit") == 0 else f"did not pass: {res.get('evidence')}"))
+        total = sum(preview.values())
+        lines = "; ".join(f"{n} to {t} ({v})" for (v, t), n in preview.items()) or "nothing"
+        self._ask_user(f"{wid}'s real run sends outside Sutra. Its dry run sent nothing and says it would send {total} "
+                       f"message{'s' if total != 1 else ''}: {lines}. It runs for real once, only after your yes.",
+                       [{"question": f"Send {'them' if total != 1 else 'it'} for real now?",
+                         "options": ["Yes, send them", "No, don't send"]}], "send_approval",
+                       handoff={"send_approval": wid, "r": r})
+        return True
+
+    def _send_answer(self, h, q, answer):
+        """P69 (D488): the Requester's answer to the send question: the first option, or an answer that starts with yes, is a
+        yes; anything else is a no (nothing is sent on a doubt). Then the run goes on from _goal_done."""
+        i = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+        yes = i == 0 if i is not None else bool(re.match(r"\s*yes\b", answer, re.I))
+        self.__dict__.setdefault("send_answers", {})[h["send_approval"]] = "yes" if yes else "no"
+        self._event("requester", "send_approval", f"{h['send_approval']}: {'yes' if yes else 'no'}")
+        self._goal_done(h.get("r") or {})
+
+    def _send_declined(self, w):
+        """P69 (D488): the Requester said no: a real_run row that says it did not run, so it never runs; its items stay open."""
+        why = "the Requester did not approve sending"
+        self.real_run_why[w["id"]] = why
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "real_run", "workflow": w["id"], **w["real_run"], "ran": False, "exit": None,
+                                "evidence": f"not run: {why}", "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"},
+                               ensure_ascii=False) + "\n")
+        self.post("system", f"{w['id']}'s real run was not run: you did not approve sending.")
 
     def _goal_done(self, r):
         """The site or a document is workable (r: Identity's reply): its milestone email, then the next stage or the end.
@@ -10943,6 +11140,11 @@ class J2Run:
                     continue
                 if real_hosts(w["real_run"]):
                     wf["real_run"]["hosts"] = real_hosts(w["real_run"])      # P46 (D452): stored only when listed
+                if bad := real_run_send_problems(w["real_run"], [self._out_dir()]):      # P69 (D488): a program that posts says so
+                    refused.append(self._reject(name, "; ".join(bad), ("real_run_sends",)))
+                    continue
+                if w["real_run"].get("sends") is True:
+                    wf["real_run"]["sends"] = True      # P69 (D488): stored only when true
                 if finding:      # P54 (D470): every other test passed, so the finding becomes its item now
                     wf["real_run"]["checks"] = [self._item_from_finding(finding, wf)]
             wf["atoms"] = [{**a, "id": f"{wf['id']}.a{n}"} for n, a in enumerate(atoms, 1)]
@@ -12575,6 +12777,7 @@ class J2Run:
                     if self.out.get("sections") else "")
                  + (f" Run a test with: {runner} ({{target}} = the test file)." + SCRIPT_ENV_RULE if runner else "")      # P41 (D446)
                  + (SCRIPT_NET_RULE if runner else "")      # P46 (D452)
+                 + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
