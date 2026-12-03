@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P61" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P64" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -790,6 +790,8 @@ def saved_snapshot_dir(d, name, since=0):
                for x in self.rejections[n0:] if (x.get("key") or [None])[0] != "parked"]
         self.repeat_rejected = [x for x in now if x[2] in {k for *_, k in getattr(self, "last_rejected", None) or []}]
         self.last_rejected = now
+        twice = self.__dict__.pop("gate_twice", [])      # P64 (D482): the judge's second identical rejection, in a row or not
+        self.repeat_rejected = [x for x in self.repeat_rejected if x[0] not in {n for n, *_ in twice}] + twice
         return registered, refused, defaults
 
     def _cover_conflict(self, n, pos, batch, w, skip=()):
@@ -967,6 +969,8 @@ def saved_snapshot_dir(d, name, since=0):
         for name, reason, k in getattr(self, "repeat_rejected", None) or []:
             row, rule = self.repeat_rows.get(name), json.loads(k)[0][0]
             if row is None or rule in NOT_EDITABLE or self._was_asked(k, row) or any(x.get("name") == name for x in fixed):
+                continue
+            if rule == "judge":      # P64 (D482): the judge's repeat is asked, never edited in place (_repeat_stop)
                 continue
             edits, why, q = self._decide_edit(name, row, REJECT_FIELDS, f"the validator rejected it: {reason}")
             if new := self._edit_rejected(name, row, edits, why):
@@ -2308,12 +2312,16 @@ def stated_usd(text):
                     (("no_price",), RATES and rc is None),
                     (("parts",), unknown),
                     (("floor",), rc is not None and c < rc),
-                    (("judge",), (w.get("judge") or {}).get("ready") is False),
+                    (("judge", (w.get("judge") or {}).get("weakest"), self._plan_name(name)),      # P64 (D482): by workflow and weakest check
+                     (w.get("judge") or {}).get("ready") is False),
+                    (("inputs_first",), self._inputs_first(w)),      # P63 (D481)
                     (("sections_cost",), c < sec_min),
                     (("cost_zero",), c <= 0),
                     (("over_budget",), reason == f"it costs {c}, over the {remaining} left in the budget"),
                     (("underpriced",), RATES))
                 key = next((k for k, on in key_rules if on), ("unkeyed",))
+                if key[0] == "judge":      # P63 (D481), P64 (D482)
+                    self._gate_rejected(w, name, key)
                 refused.append(self._reject(name, reason, key))
                 self._refused_for(w, reason)
 '''),
@@ -2366,6 +2374,7 @@ def build_failure(w):
         self.last_failure, self.repeat_steps = None, []      # P28 (D431): a new stage's builds start fresh
         self.hold_log, self.rejects_asked, self.repeat_rows, self.plain = {}, set(), {}, {}      # P52 (D468): and so does what repeated
         self.prop_sig, self.wf_sig, self.refused_sig, self.unnamed, self.last_rejected = {}, {}, {}, {}, []
+        self.lacks_inputs, self.gate_count = {}, {}      # P63 (D481), P64 (D482): and so do the judge's rejections
         self.site_tag = kind + "-"
 '''),
     Edit("P28", "j2.py", r'''            if got is None:      # code writes the failure report, so the unusable reply isn't route-checked
@@ -2404,6 +2413,7 @@ def build_failure(w):
                 self._refused_for(w, "its cause_change is empty")
                 continue
             remaining -= c
+            self.__dict__.setdefault("lacks_inputs", {}).pop(self._plan_name(name), None)      # P63 (D481): registered, so its inputs are settled
             env = {k: (w.get("envelope") or {}).get(k) for k in ("money_limit", "model_call_limit", "time_limit_minutes",
 '''),
     Edit("P28", "j2.py", r'''            wf["atoms"] = [{**a, "id": f"{wf['id']}.a{n}"} for n, a in enumerate(atoms, 1)]
@@ -4463,7 +4473,11 @@ def granted_total(wfs):
     Edit("P52", "j2.py", r'''            jplan = {**plan, "workflows": [x for x in j2_change._wfs(plan) if x.get("name") != name] + [spec]}
             s = j2_realization.Session(log=lambda m: None)
 ''', r'''            spec = {**spec, **seen_with}      # P52 (D468)
-            jplan = self._plan_now(plan, spec, {as_int(i) for i in w.get("covers") or []}, {x.get("name") for x in batch})
+            spec["inputs_from"] = self._stage_inputs(spec, names)      # P62 (D480)
+            made = self._made_rows(w, batch, names, spec)      # P63 (D481): what it depends on that the plan never had
+            spec["inputs_from"] += [x["name"] for x in made if x["name"] not in spec["inputs_from"]]
+            jplan = self._plan_now({**plan, "workflows": j2_change._wfs(plan) + made}, spec, {as_int(i) for i in w.get("covers") or []},
+                                   {x.get("name") for x in batch})
             s = j2_realization.Session(log=lambda m: None)
 '''),
     Edit("P52", "j2.py", r'''            w["judge"] = seen[key] = j
@@ -5766,6 +5780,119 @@ def workable(audit, machine=True):      # P59 (D477): machine=False leaves out w
 ''', r'''        return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None,
                    **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
 '''),
+    # ---- P62 (D480): a gap the plan's judge named in a workflow it passed is said and reaches Audit (B6); a proposal judged
+    # late reads the done workflows of its stage (B7)
+    Edit("P62", "j2.py", r'''    def _plan_assumptions(self):
+''', r'''    def _known_gaps(self):
+        """P62 (D480): what the plan's judge found missing in a workflow it still passed (at or above the gate), in the judge's
+        own words: [(workflow, [missing])]. Before it nothing read them again (bug B6: "Build slack_sender.py" scored 0.85 with
+        K30 failed, and K30 was in no event, audit or workflow of the run)."""
+        scores = (self.__dict__.get("real") or {}).get("scores")
+        return [(str(n), [str(m) for m in sc["missing"]]) for n, sc in (scores.items() if isinstance(scores, dict) else ())
+                if isinstance(sc, dict) and isinstance(sc.get("score"), (int, float)) and sc["score"] >= j2_realization.THRESHOLD
+                and isinstance(sc.get("missing"), list) and sc["missing"]]
+
+    def _stage_inputs(self, spec, names):
+        """P62 (D480): what a proposal judged late reads: what it lists, and every done workflow of its stage by the plan's name,
+        so a done-test that runs their files is judged with their makers among its inputs (bug B7: "The done-test needs python3
+        test_pulse.py to exit 0. That test runs config.json, safe_http.py, ..."). Nothing is guessed from a file's imports. A
+        done workflow that reads the proposal in the plan is left out, so the plan gets no cycle."""
+        mine, own, lst = j2_realization.lst(spec.get("inputs_from")), self._plan_name(spec.get("name")), j2_realization.lst
+        done = [self._plan_name(x["name"]) for x in self.workflows
+                if x["status"] == "done" and spec.get("stage") and x.get("stage") == spec["stage"]]
+        return list(dict.fromkeys(mine + [n for n in done if n in names and n != own and own not in lst(names[n].get("inputs_from"))]))
+
+    def _plan_assumptions(self):
+'''),
+    Edit("P62", "j2.py", r'''                      realization=True)
+        r = self.real
+''', r'''                      realization=True)
+            for n, gaps in self._known_gaps():      # P62 (D480): passed, and still lacking what the judge named
+                self.post("system", f"Warning: the judge passed {n} but named what it still lacks: {'; '.join(gaps)}.",
+                          warning=True, judge=n)
+        r = self.real
+'''),
+    Edit("P62", "j2.py", r'''        if row.get("judge"):
+            wf["judge"] = row["judge"]
+''', r'''        if row.get("judge"):
+            wf["judge"] = row["judge"]
+        if gaps := dict(self._known_gaps()).get(self._plan_name(wf["name"])):      # P62 (D480)
+            wf["known_gaps"] = gaps
+'''),
+    Edit("P62", "j2.py", r'''if (self.goal or {}).get("dropped_by_requester") else "")
+                      + self._real_run_note()
+                      + ("PLAN ASSUMPTIONS''', r'''if (self.goal or {}).get("dropped_by_requester") else "")
+                      + ("KNOWN GAPS (the plan's judge passed these workflows but named what each still lacked; where the "
+                         "text still lacks it, file an extra issue):\n" + "".join(f"  - {n}: {g}\n" for n, gs in self._known_gaps()
+                                                                                    for g in gs) if self._known_gaps() else "")      # P62 (D480)
+                      + self._real_run_note()
+                      + ("PLAN ASSUMPTIONS'''),
+    # ---- P63 (D481): a proposal the judge holds back for its inputs comes back after the workflows that make them, never
+    # patched in place
+    Edit("P63", "j2.py", r'''    REQUIRED = ("name", "goal_gap", "outputs", "completion_check")
+''', r'''    REQUIRED = ("name", "goal_gap", "outputs", "completion_check")
+    INPUTS_FIRST = ("; propose first a workflow that makes each input it lacks (a file, a key, a flag or a config entry), then "
+                    "propose this one again with dependencies naming them; do not send it back with only its own fields changed")      # P63 (D481)
+
+    def _inputs_first(self, w):
+        """P63 (D481): what the judge found missing when it held this line of work back for its inputs, while it comes back with
+        no dependency it lacked then; else "". Its makers go first (run j2-20261202-155710-7341: real-run 0.70, then
+        real-run-prep and real-run 0.62, every time weakest on inputs). A dependency's existence is _unknown_deps' to check."""
+        got = (self.__dict__.get("lacks_inputs") or {}).get(self._plan_name(w.get("name")))
+        return got["missing"] if got and not {str(d) for d in w.get("dependencies") or []} - set(got["deps"]) else ""
+
+    def _made_rows(self, w, batch, names, spec):
+        """P63 (D481): the workflows w depends on that the plan never had (a producing workflow proposed after an inputs rejection,
+        in this batch or registered), as plan rows in w's stage, so the judge sees what makes w's inputs. Before it a late
+        proposal's inputs_from kept the plan's names only, and the judge never saw its maker."""
+        rows = []
+        for d in w.get("dependencies") or []:
+            x = next((b for b in batch if b is not w and d in (b.get("id"), b.get("name"))), None) \
+                or next((b for b in self._all_wfs() if d in (b.get("id"), b.get("name"))), None)
+            n = self._plan_name((x or {}).get("name"))
+            if n and n not in names and n not in {r["name"] for r in rows}:
+                rows.append({"name": n, "stage": spec.get("stage"), "certainty": spec.get("certainty"), "approach": "",
+                             "goal": str(x.get("goal_gap") or x.get("purpose") or ""), "done_test": str(x.get("completion_check") or ""),
+                             "delivers": [], "informs": [], "inputs_from": []})
+        return rows
+'''),
+    Edit("P63", "j2.py", r'''            if name in names and not rv:
+                continue
+''', r'''            if name in names and not rv:
+                continue
+            if self._inputs_first(w):      # P63 (D481): the validator refuses it unjudged; its makers come first
+                continue
+'''),
+    Edit("P63", "j2.py", r'''                if sc and sc["score"] < gate:
+''', r'''                if sc and sc["score"] < gate and sc.get("weakest") != "inputs":      # P63 (D481): another workflow makes a missing input
+'''),
+    Edit("P63", "j2.py", r''' + (f": {w['judge']['missing'][0]}" if w['judge'].get('missing') else "") + ")")
+                      if (w.get("judge") or {}).get("ready") is False
+''', r''' + (f": {w['judge']['missing'][0]}" if w['judge'].get('missing') else "") + ")"
+                            + (self.INPUTS_FIRST if w['judge'].get('weakest') == "inputs" else ""))      # P63 (D481)
+                      if (w.get("judge") or {}).get("ready") is False
+                      else (f"the judge held it back for its inputs ({self._inputs_first(w)}) and it came back with no new "
+                            "dependency" + self.INPUTS_FIRST) if self._inputs_first(w)      # P63 (D481)
+'''),
+    # ---- P64 (D482): the judge's rejections count toward the same failure twice, by workflow and weakest check
+    Edit("P64", "j2.py", r'''    def _late_context(self, w):
+''', r'''    def _gate_rejected(self, w, name, key):
+        """A rejection by the judge (key: "judge", the weakest check, the plan's name of the workflow). P63 (D481): one on inputs
+        is kept with the dependencies it had, so it comes back only with a new one (_inputs_first). P64 (D482): the second with
+        the same key, in a row or not, is the same failure twice: no third proposal, the Requester is asked through Identity
+        with the judge's own words (gate_twice, added to repeat_rejected by _register)."""
+        j = w.get("judge") or {}
+        said = str((j.get("missing") or [f"its {j.get('weakest')} check falls short"])[0])
+        if j.get("weakest") == "inputs":
+            self.__dict__.setdefault("lacks_inputs", {})[key[2]] = {"deps": [str(d) for d in w.get("dependencies") or []], "missing": said}
+        counts, sig = self.__dict__.setdefault("gate_count", {}), json.dumps([list(key), "gate"])
+        counts[sig] = counts.get(sig, 0) + 1
+        if counts[sig] >= 2:
+            self.__dict__.setdefault("gate_twice", []).append(
+                (name, f"the judge held it back twice for the same reason, its {j.get('weakest')}: {said}", sig))
+
+    def _late_context(self, w):
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS
@@ -5820,6 +5947,9 @@ PATCH_NOTES = {
     "P59": "(D477; amends D433; prompt-changing per D249 only in a run where a check did not run or a page's render check is not available, which no golden scenario reaches) a check that did not run is not a failed build. Code writes its cause where the result is made (`sandbox_rerun`, `_run_item_check`, refined for an environment by the new `_rerun_cause` from the plan's fields and the latest `env_install` receipt) into the audit's open `mechanical` object: `not_run`, a map from the row's id (`F-n`) or the condition's id to `{cause[, exit]}`; a folder condition's entry waits on the run object (`cond_not_run`) until `_turn_audit` builds the audit. One table (`NOT_RUN`: cause code to class and reason) and one reader (`not_run(audit, x)`; `unchecked` is its machine class) give the labels: `_item_status` and `_gap_rows` say `could not be checked: <reason>` (machine) or `check could not run because <reason>` (build), `gap_kind` and `still` know both by their start, `gap_list` adds one closing line for the machine class, `check_summary` lists such rows after `Could not be checked:`, and `workable()` writes the status into the line (`workable(audit, machine=False)` leaves the machine class out; `fnodes/registry.py` mirrors the lines). \"Leave out\" is not offered for a machine-class item. The lines inside P30 and P42 are amended in place. The flow: a machine-class row or condition is left out of `failure_signature` (a build-class one is in it by its cause code), of Adaptation's OPEN AUDIT FINDINGS and of the hand-off's \"Not workable yet\" (with the line of a render check that did not run), and `_learn` takes no lesson from a row whose check did not run. When every open line is the machine's, `_identity_audit` ends the run at once through `_goal_done`: one system line, no Identity, Adaptation or Audit call, no real run (`_real_run_next`), the outcome \"Done with open items\" naming each item with its status, no playbook, and a milestone email whose subject and body say \"with open items\". The lines inside P28, P29, P46 and P55 are amended in place",
     "P60": "(D478, prompt-changing per D249 only for a charter that holds a fact field, which no golden scenario's charter does: the recorders give the same goldens) the charter's facts reach the planner and the judge word for word. `charter_text` lists `facts`, `exact_facts` (with the item number) and `confirmed_facts`, one fact per line under its own heading, and lists `to_be_confirmed` one per line under a heading that says the Requester has not confirmed them. `OPEN_INPUTS` is as before",
     "P61": "(D479, prompt-changing per D249 only when the plan holds an open fact with a handling, which no golden scenario's plan does) the plan's assumptions reach Audit. `_plan_assumptions` gives the `open_facts` of the plan in realization.json that have a handling; `_audit_doc` lists them word for word under PLAN ASSUMPTIONS and its reply format gains `assumption_differences` ([{fact, built}]). `_assumption_differences` keeps a row only for a fact the plan listed and with `built` said, takes `assumed` from the plan, saves the list in the audit (`assumption_differences`) and says each one in the chat as a warning. A difference alone fails no item. A run with no such open fact has the same prompt, format and audit as before",
+    "P62": "(D480, prompt-changing per D249 only when the plan's judge passed a workflow with a gap named, or a proposal judged late has a done workflow in its stage) a gap the judge named in a passed workflow is said, and a late proposal reads its stage's done work (bugs B6 and B7). `_known_gaps` gives every workflow of realization.json's scores at or above the gate with `missing` rows, in the judge's words; `_realization_plan` says each one in the chat as a warning, `_place_wf` keeps them on the workflow (`known_gaps`) and `_audit_doc` lists them under KNOWN GAPS. `_late_judge` sets the spec's `inputs_from` by `_stage_inputs`: what the proposal lists plus every done workflow of its stage (by the plan's name), but for one that reads it in the plan. Nothing is guessed from a test file's imports",
+    "P63": "(D481, prompt-changing per D249 only after the judge holds a proposal back on inputs, which no golden scenario reaches) producing workflows first. The judge's rejection on inputs adds `INPUTS_FIRST` to the validator's reason (propose a workflow that makes each missing input, then this one again with dependencies naming them); `_late_judge` does not improve such a proposal in place; `_gate_rejected` keeps its dependencies in `lacks_inputs`, and until it registers, the same line of work sent back with no new dependency is refused unjudged (`_inputs_first`, key `inputs_first`). `_made_rows` gives the judge a row for each workflow the proposal depends on that the plan never had (in the batch or registered), and adds it to the spec's `inputs_from`: before it the judge saw only the plan's names, so a producing workflow could never count. A new stage starts with none",
+    "P64": "(D482; amends D431 and D468 for the judge's rejection only) the judge's rejections count toward the same failure twice. The key of a judge rejection is (`judge`, the weakest check, the plan's name of the workflow); `_gate_rejected` counts each key over the stage, in a row or not, and the second puts the rejection in `repeat_rejected` with the judge's own words, so `_repeat_stop` hands it to Identity as a limit and no third proposal is made; `_fix_rejected` never edits a judge rejection in place. Asked once, the same rejection again is left unbuilt (D468). A new stage starts with no count",
 }
 
 
