@@ -352,9 +352,21 @@ DDL_V10_PROJECT_FILES: tuple[str, ...] = (
     "ALTER TABLE tasks ADD COLUMN input_files_json TEXT NOT NULL DEFAULT '[]'",
 )
 
+# Session parity (S1): a chat session durably records the Claude Code session it maps to on disk, so the same session is visible
+# and resumable in the user's own Claude -- `claude --resume <claude_uuid>` from cwd_path reopens ~/.claude/projects/<claude_project_slug>/<claude_uuid>.jsonl.
+# Additive ALTER TABLE ... ADD COLUMN on chat_sessions, no rebuild; provider_session_id stays for back-compat. claude_uuid is the --resume
+# key (the uuid4 we already pass as --session-id, which Claude keys its transcript by); cwd_path is the folder Claude keys the transcript by;
+# claude_project_slug is the ~/.claude/projects/<slug> directory name. DDL only, no data work: a rollback that keeps the DDL is harmless.
+DDL_V11_SESSION_PARITY: tuple[str, ...] = (
+    "ALTER TABLE chat_sessions ADD COLUMN claude_uuid TEXT",
+    "ALTER TABLE chat_sessions ADD COLUMN cwd_path TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE chat_sessions ADD COLUMN claude_project_slug TEXT NOT NULL DEFAULT ''",
+    "CREATE INDEX chat_sessions_claude_uuid ON chat_sessions(claude_uuid) WHERE claude_uuid IS NOT NULL",
+)
+
 Migration = Sequence[str] | Callable[[Connection], None]
 MIGRATIONS: tuple[Migration, ...] = (DDL_V1, _v2, DDL_V3_RECURRING, DDL_V4_AGENT_SESSIONS, DDL_V5_TURN_CHECKPOINT, DDL_V6_NODES, DDL_V7_WORK, DDL_V8_RECIPES,
-                                     DDL_V9_HIDDEN_TEAMS, DDL_V10_PROJECT_FILES)
+                                     DDL_V9_HIDDEN_TEAMS, DDL_V10_PROJECT_FILES, DDL_V11_SESSION_PARITY)
 SCHEMA_VERSION = len(MIGRATIONS)
 TABLES = (
     "meta", "org_charts", "chart_changes", "org_nodes", "org_edges", "departments", "tasks", "graph_nodes", "graph_edges",

@@ -103,7 +103,7 @@ def test_three_turns_keep_the_provider_session_and_sum_the_usage(rig):
     assert len({c.session_id for c in rig.claude.calls}) == 1 and [c.prompt for c in rig.claude.calls] == ["one", "two", "three"]
     assert len(rig.sink.rows) == 3
     assert state.cum_usage.total == sum((r.tokens_in or 0) + (r.tokens_out or 0) for r in rig.sink.rows) > 0
-    assert rig.hooks == [(SID, "claude", "sonnet", state.provider_session_id)]          # told once, when the id appeared
+    assert rig.hooks == [(SID, "claude", "sonnet", state.provider_session_id, state.work_folder)]   # told once, when the id appeared
     assert rig.switches() == []
 
 
@@ -150,7 +150,7 @@ def test_a_quota_switch_carries_the_transcript_to_the_other_provider(rig):
     assert "User: one\nAssistant: [stub] one\nUser: two\nAssistant: [stub] two" in prompt and prompt.endswith(f"{NEW_MESSAGE_LABEL}\nthree")
     state = rig.state()
     assert (state.provider, state.model, state.switches, state.turns) == ("codex", "gpt-5.6-luna", 1, 3)
-    assert rig.hooks[-1] == (SID, "codex", "gpt-5.6-luna", state.provider_session_id)
+    assert rig.hooks[-1] == (SID, "codex", "gpt-5.6-luna", state.provider_session_id, state.work_folder)
     assert rig.switches() == [{"session_id": SID, "from": "claude", "to": "codex", "reason": "out of quota"}]
     assert forgotten == ["claude"] and old_id
     row = rig.sink.rows[-1]
