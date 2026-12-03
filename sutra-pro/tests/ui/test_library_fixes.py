@@ -693,7 +693,7 @@ def test_a_programs_files_are_grouped_with_its_scripts_first(library):
     page = open_program(library)
     page.b.wait_for("!!document.querySelector('#catbody [data-shelfrole=\"entry\"]')")          # the recorded facts came (their own request, D477)
     asked = page.js("window.__program")
-    assert len(asked) == 1 and asked[0].startswith("/api/artifact/program?run=j2-") and "&type=" in asked[0], "asked once, when the detail opened"
+    assert len(asked) == 1 and asked[0].startswith("/api/artifact/program?run=j2-") and "&type=" in asked[0] and "&dept=" in asked[0], "asked once, when the detail opened, for this team"
     groups = page.js("""Array.from(document.querySelectorAll('#catbody [data-shelfhuman="files"] [data-shelfgroup]'), g => [g.dataset.shelfgroup, g.querySelector('h5').textContent,
         Array.from(g.querySelectorAll('li'), li => [li.dataset.shelffilepath, li.dataset.shelfrole || ""])])""")
     assert [g[0] for g in groups] == ["scripts", "documents", "data", "other"], "Scripts is above the other files"

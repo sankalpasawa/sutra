@@ -117,6 +117,8 @@
 
   const withDept = url => (root.SutraCtx && typeof root.SutraCtx.withDept === "function" ? root.SutraCtx.withDept(url) : url);
   const fileUrl = (route, name, run) => withDept(route + "?name=" + enc(name) + "&run=" + enc(run));
+  // The team, for a route of Sutra's own: SutraCtx adds `dept` to J2's paths only, and /api/artifact/... (D477) is not one of them.
+  const deptQ = () => { const c = root.SutraCtx; return c && typeof c.dept === "string" && c.dept !== "" ? "&dept=" + enc(c.dept) : ""; };
 
   function viewerHtml(o) {
     const RV = o.RV || root.ResultView, tree = o.tree === undefined ? (root.RunResult && root.RunResult.jsonTree) : o.tree;
@@ -266,7 +268,7 @@
     const key = programKey(art);
     if (P.asked.has(key) || typeof root.fetch !== "function") return;
     P.asked.add(key);
-    root.fetch("/api/artifact/program?run=" + enc(art.run) + "&type=" + enc(art.type), {cache: "no-store"})
+    root.fetch("/api/artifact/program?run=" + enc(art.run) + "&type=" + enc(art.type) + deptQ(), {cache: "no-store"})
       .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(got => { P.facts.set(key, got && got.program && typeof got.program === "object" ? got.program : null); }, () => { P.facts.set(key, null); })
       .then(() => {

@@ -247,6 +247,10 @@ test("until the recorded facts are here a program's files are grouped by their k
 });
 test("the script asks for the facts by run and type, and the page's row reads the flag", () => {
   const src = fs.readFileSync(path.join(ROOT, "static/js/library_ext.js"), "utf8");
-  assert.ok(src.includes('root.fetch("/api/artifact/program?run=" + enc(art.run) + "&type=" + enc(art.type), {cache: "no-store"})'));
+  assert.ok(src.includes('root.fetch("/api/artifact/program?run=" + enc(art.run) + "&type=" + enc(art.type) + deptQ(), {cache: "no-store"})'));
+  // the team goes with it: SutraCtx adds `dept` to J2's paths only, and the engine refuses a request that names no team
+  assert.ok(src.includes('const deptQ = () => { const c = root.SutraCtx; return c && typeof c.dept === "string" && c.dept !== "" ? "&dept=" + enc(c.dept) : ""; };'));
+  const ctx = require(path.join(ROOT, "static/js/sutra_ctx.js"));
+  assert.equal((ctx.J2_PATHS || ctx.SutraCtx && ctx.SutraCtx.J2_PATHS).matches("/api/artifact/program"), false, "not one of J2's paths: nothing adds the team for us");
   assert.ok(PAGE.includes('a.is_program && a.listing ? "Program, "') && !PAGE.includes("a.program &&"));
 });
