@@ -7,7 +7,8 @@ import { ProjectScreen } from './screens/ProjectScreen'
 import { VaultScreen } from './screens/VaultScreen'
 import { LibraryScreen } from './screens/LibraryScreen'
 import { NewProjectScreen } from './screens/NewProjectScreen'
-import { AgentOrgScreen, AttentionScreen, SettingsScreen } from './screens/stubs'
+import { AgentOrgScreen } from './screens/AgentOrgScreen'
+import { AttentionScreen, SettingsScreen } from './screens/stubs'
 
 export default function App(): ReactElement {
   return (

@@ -6,11 +6,14 @@
  *  single switch screens read. */
 import type {
   Agent,
+  GraphData,
   ProjectDetail,
   Project,
   Section,
   Skill,
   Template,
+  VaultNote,
+  VaultTreeDept,
 } from '../api/types'
 
 export const USE_MOCK = true
@@ -264,3 +267,198 @@ export const mockSkills: Skill[] = [
     ],
   },
 ]
+
+/* ---------------- vault (deck screen 11) ----------------
+   TODO(chunk-4): replace with the read-only GET /api/vault/* projection
+   (tree / doc / links / graph) from the sutra-vault-be session. */
+
+const DEPT_COLOR: Record<string, string> = {
+  Payments: '#B3412E',
+  'Pricing site': '#3D5A80',
+  Onboarding: '#93500E',
+}
+
+export const vaultTree: VaultTreeDept[] = [
+  {
+    dept: 'Payments',
+    icon: 'folder',
+    agents: [
+      { label: 'Identity · W-6', initials: 'ID', color: '#B3412E', notes: [{ id: 'prd-overview', title: 'prd-overview.md' }] },
+      { label: 'Audit · W-9', initials: 'AU', color: '#2C6B45', notes: [{ id: 'recon-check', title: 'recon-check.md' }] },
+    ],
+  },
+  {
+    dept: 'Pricing site',
+    icon: 'folder',
+    agents: [
+      {
+        label: 'Design · W-7',
+        initials: 'DS',
+        color: '#3D5A80',
+        notes: [
+          { id: 'landing-hero', title: 'landing-hero.md' },
+          { id: 'brand-notes', title: 'brand-notes.md' },
+        ],
+      },
+    ],
+  },
+  { dept: 'Onboarding', icon: 'folder', collapsed: true, agents: [] },
+  { dept: 'Unfiled', icon: 'unfiled', collapsed: true, agents: [] },
+]
+
+const prdOverview: VaultNote = {
+  id: 'prd-overview',
+  title: 'Product brief — overview',
+  crumb: 'Payments / Identity · W-6',
+  chips: [
+    { label: 'PRD', tone: 'type' },
+    { label: 'Identity · W-6', tone: 'agent', initials: 'ID', color: '#B3412E' },
+    { label: 'run r-241', tone: 'plain' },
+    { label: 'v3', tone: 'plain' },
+    { label: 'updated 2h ago', tone: 'plain' },
+  ],
+  lede: "The disbursal service the Payments team is building, in the owner's words. Written by the Identity agent from the charter facts.",
+  body: `## What it is
+A service that posts approved payouts to vendors on a daily cycle and reconciles them against the bank file the next morning. It fills the generic PRD overview shape, specialised for a money-movement team — see the standing rules in [[money-movement]].
+
+## Who it's for
+- Finance ops, who approve and watch the daily run
+- Vendors, who receive the payout and a receipt
+
+## How we'll know it works
+Every payout traces to its source record, and the morning reconciliation in [[recon-check]] finds no break. The public-facing surface is specified in [[landing-hero]].
+
+#money-movement #q3`,
+  links: [
+    { id: 'money-movement', title: 'money-movement', note: 'skill · the rules this brief follows' },
+    { id: 'recon-check', title: 'recon-check', note: 'Audit · W-9' },
+    { id: 'landing-hero', title: 'landing-hero', note: 'Design · W-7' },
+  ],
+  backlinks: [
+    { id: 'hld-architecture', title: 'hld-architecture', note: '"…traces back to [[prd-overview]]"' },
+    { id: 'brief-31', title: 'brief-31', note: '"this week picked up [[prd-overview]]"' },
+  ],
+  graph: {
+    nodes: [
+      { id: 'prd-overview', label: 'prd-overview', color: '#B3412E', size: 1.3 },
+      { id: 'money-movement', label: 'money-movement', color: '#93500E' },
+      { id: 'recon-check', label: 'recon-check', color: '#2C6B45' },
+      { id: 'landing-hero', label: 'landing-hero', color: '#3D5A80' },
+      { id: 'brief-31', label: 'brief-31', color: '#8A8D86', size: 0.85 },
+    ],
+    edges: [
+      { source: 'prd-overview', target: 'money-movement', kind: 'wikilink' },
+      { source: 'prd-overview', target: 'recon-check', kind: 'wikilink' },
+      { source: 'prd-overview', target: 'landing-hero', kind: 'wikilink' },
+      { source: 'prd-overview', target: 'brief-31', kind: 'relation' },
+      { source: 'recon-check', target: 'landing-hero', kind: 'relation' },
+    ],
+  },
+}
+
+const VAULT_NOTES: Record<string, VaultNote> = { 'prd-overview': prdOverview }
+
+const NOTE_CREW: Record<string, { crumb: string; kind: string; initials: string; color: string }> = {
+  'recon-check': { crumb: 'Payments / Audit · W-9', kind: 'HLD', initials: 'AU', color: '#2C6B45' },
+  'landing-hero': { crumb: 'Pricing site / Design · W-7', kind: 'Website', initials: 'DS', color: '#3D5A80' },
+  'brand-notes': { crumb: 'Pricing site / Design · W-7', kind: 'note', initials: 'DS', color: '#3D5A80' },
+  'money-movement': { crumb: 'Library / Skills', kind: 'skill', initials: 'SK', color: '#93500E' },
+  'hld-architecture': { crumb: 'Payments / Adaptation · W-4', kind: 'HLD', initials: 'AD', color: '#93500E' },
+  'brief-31': { crumb: 'Unfiled', kind: 'note', initials: 'UN', color: '#8A8D86' },
+}
+
+/** One vault note (mock). Fully specified notes come from VAULT_NOTES; everything
+ *  a link points at resolves to a minimal generated note so navigation never dead-ends. */
+export function vaultNote(id: string): VaultNote {
+  const full = VAULT_NOTES[id]
+  if (full) return full
+  const crew = NOTE_CREW[id] ?? { crumb: 'Unfiled', kind: 'note', initials: '•', color: '#8A8D86' }
+  const title = id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return {
+    id,
+    title,
+    crumb: crew.crumb,
+    chips: [
+      { label: crew.kind, tone: 'type' },
+      { label: crew.crumb.split(' / ').pop() ?? '', tone: 'agent', initials: crew.initials, color: crew.color },
+    ],
+    lede: 'A note in the vault — a read-only view of what an agent wrote.',
+    body: `## ${title}\nThis note is part of the Payments corpus. It links back to [[prd-overview]] and follows the team's [[money-movement]] rules.`,
+    links: [{ id: 'prd-overview', title: 'prd-overview', note: 'Identity · W-6' }],
+    backlinks: [],
+    graph: {
+      nodes: [
+        { id, label: id, color: crew.color, size: 1.3 },
+        { id: 'prd-overview', label: 'prd-overview', color: '#B3412E' },
+        { id: 'money-movement', label: 'money-movement', color: '#93500E' },
+      ],
+      edges: [
+        { source: id, target: 'prd-overview', kind: 'wikilink' },
+        { source: id, target: 'money-movement', kind: 'wikilink' },
+      ],
+    },
+  }
+}
+
+export const defaultVaultNoteId = 'prd-overview'
+
+/** The whole corpus as one graph (deck screen 11 "Open graph"), clustered by dept. */
+export const vaultGlobalGraph: GraphData = {
+  nodes: [
+    { id: 'prd-overview', label: 'prd-overview', color: DEPT_COLOR.Payments, size: 1.3, group: 'Payments' },
+    { id: 'recon-check', label: 'recon-check', color: '#2C6B45', group: 'Payments' },
+    { id: 'hld-architecture', label: 'hld-architecture', color: '#93500E', group: 'Payments' },
+    { id: 'money-movement', label: 'money-movement', color: '#93500E', group: 'Library' },
+    { id: 'landing-hero', label: 'landing-hero', color: DEPT_COLOR['Pricing site'], group: 'Pricing site' },
+    { id: 'brand-notes', label: 'brand-notes', color: '#3D5A80', group: 'Pricing site' },
+    { id: 'brief-31', label: 'brief-31', color: '#8A8D86', size: 0.85, group: 'Unfiled' },
+  ],
+  edges: [
+    { source: 'prd-overview', target: 'money-movement', kind: 'wikilink' },
+    { source: 'prd-overview', target: 'recon-check', kind: 'wikilink' },
+    { source: 'prd-overview', target: 'landing-hero', kind: 'wikilink' },
+    { source: 'hld-architecture', target: 'prd-overview', kind: 'relation' },
+    { source: 'brief-31', target: 'prd-overview', kind: 'relation' },
+    { source: 'landing-hero', target: 'brand-notes', kind: 'relation' },
+    { source: 'recon-check', target: 'money-movement', kind: 'relation' },
+  ],
+}
+
+/* ---------------- agent org (deck: the five agents) ---------------- */
+
+export const agentOrgGraph: GraphData = {
+  nodes: [
+    { id: 'asha', label: 'Asha', color: '#9a4a2f', size: 1.6 },
+    { id: 'identity', label: 'Identity', color: '#B3412E', size: 1.2 },
+    { id: 'adaptation', label: 'Adaptation', color: '#93500E', size: 1.2 },
+    { id: 'priority', label: 'Priority', color: '#3D5A80', size: 1.2 },
+    { id: 'coordination', label: 'Coordination', color: '#2B4566', size: 1.2 },
+    { id: 'audit', label: 'Audit', color: '#2C6B45', size: 1.2 },
+    { id: 'W-6', label: 'W-6', color: '#8A8D86', size: 0.8 },
+    { id: 'W-7', label: 'W-7', color: '#8A8D86', size: 0.8 },
+    { id: 'W-8', label: 'W-8', color: '#8A8D86', size: 0.8 },
+    { id: 'W-9', label: 'W-9', color: '#8A8D86', size: 0.8 },
+  ],
+  edges: [
+    { source: 'asha', target: 'identity' },
+    { source: 'asha', target: 'adaptation' },
+    { source: 'asha', target: 'priority' },
+    { source: 'asha', target: 'coordination' },
+    { source: 'asha', target: 'audit' },
+    { source: 'identity', target: 'W-6' },
+    { source: 'adaptation', target: 'W-7' },
+    { source: 'priority', target: 'W-7' },
+    { source: 'coordination', target: 'W-8' },
+    { source: 'audit', target: 'W-9' },
+  ],
+}
+
+/** Planets for the Map / solar-system view: the projects orbiting Sutra. */
+export const mapPlanets = mockProjects.map((p, i) => ({
+  id: p.id,
+  label: p.name,
+  status: p.status,
+  radius: 3.4 + i * 2.2,
+  size: 0.5,
+  speed: 0.26 - i * 0.05,
+}))

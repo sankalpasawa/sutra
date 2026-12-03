@@ -146,3 +146,69 @@ export interface Skill {
   by: string
   action: LibraryAction
 }
+
+/* ---------------- graph (Three.js views) ---------------- */
+
+export interface GraphNode {
+  id: string
+  label: string
+  /** CSS color (department / agent hue). */
+  color: string
+  /** Cluster key (department) for the global graph. */
+  group?: string
+  /** Relative node size, 1 = default. */
+  size?: number
+}
+export interface GraphEdge {
+  source: string
+  target: string
+  kind?: 'wikilink' | 'relation'
+}
+export interface GraphData {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+}
+
+/* ---------------- vault (deck screen 11; read-only /api/vault/*) ---------------- */
+
+export interface VaultChip {
+  label: string
+  /** 'type' = the kind pill (blue); 'agent' = carries initials + color; else plain. */
+  tone?: 'type' | 'agent' | 'plain'
+  color?: string
+  initials?: string
+}
+export interface VaultNoteRef {
+  id: string
+  title: string
+}
+export interface VaultAgentGroup {
+  label: string
+  initials: string
+  color: string
+  notes: VaultNoteRef[]
+}
+export interface VaultTreeDept {
+  dept: string
+  icon?: 'folder' | 'unfiled'
+  agents: VaultAgentGroup[]
+  collapsed?: boolean
+}
+export interface VaultRef {
+  id: string
+  title: string
+  /** context line — a role ("Audit · W-9"), a skill note, or a quoted backlink. */
+  note: string
+}
+export interface VaultNote {
+  id: string
+  title: string
+  crumb: string
+  chips: VaultChip[]
+  lede: string
+  /** markdown-ish body with [[wikilinks]] and #tags. */
+  body: string
+  links: VaultRef[]
+  backlinks: VaultRef[]
+  graph: GraphData
+}

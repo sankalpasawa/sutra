@@ -12,14 +12,6 @@ export function AttentionScreen(): ReactElement {
   )
 }
 
-export function AgentOrgScreen(): ReactElement {
-  return (
-    <Placeholder kicker="Chunk 3" title="Agent Org">
-      The agent org node graph — a Three.js spatial view. Built in chunk 3.
-    </Placeholder>
-  )
-}
-
 export function SettingsScreen(): ReactElement {
   return (
     <Placeholder kicker="Chunk 4" title="Settings &amp; logs">

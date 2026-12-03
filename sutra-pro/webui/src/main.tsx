@@ -11,6 +11,8 @@ import './styles/shell.css'
 import './styles/screens.css'
 import './styles/library.css'
 import './styles/project.css'
+import './styles/graph.css'
+import './styles/vault.css'
 
 initTheme()
 
