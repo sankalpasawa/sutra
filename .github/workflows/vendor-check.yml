@@ -65,7 +65,8 @@ jobs:
       - name: vendor_j2.py --check
         working-directory: sutra-pro
         run: |
-          set -uo pipefail                       # NOT -e: a non-zero --check must not abort before we report it
+          set +e                                 # GitHub runs steps with `bash -e`; turn errexit OFF so a non-zero --check reaches the report-only logic below
+          set -uo pipefail                       # (set -uo does not re-enable errexit)
           uv venv .venv --python 3.11            # scripts/py needs a .venv; vendor_j2.py is stdlib-only, so no install
           scripts/py scripts/vendor_j2.py --source "$RUNNER_TEMP/j2" --commit "$PIN" --check | tee "$RUNNER_TEMP/check.out"
           rc=${PIPESTATUS[0]}
