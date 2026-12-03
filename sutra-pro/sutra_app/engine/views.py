@@ -507,6 +507,9 @@ def catalog(ctx: RunCtx, q: dict) -> Reply:
             view = {**view, "runs": [{**r, "library": own_library(r.get("library"), lib)} if isinstance(r, dict) and "library" in r else r for r in view["runs"]]}
         if isinstance(view.get("artifacts"), list):      # D475: the form of each artifact's type, and for a program what its run recorded (its row says "Program, N files")
             view = {**view, "artifacts": [artifact_extra(a, ctx.runs_dir) if isinstance(a, dict) else a for a in view["artifacts"]]}
+        if isinstance(view.get("shelf"), dict):      # D501: a template or a run template that came from the shared library says so, and who made it
+            from . import shared_library
+            view = {**view, "shelf": shared_library.mark_shelf(view["shelf"], os.path.dirname(os.path.abspath(lib)))}
         return _json({**view, "library_artifacts": library_artifacts(lib)})
 
 

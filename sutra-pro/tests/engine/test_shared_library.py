@@ -455,3 +455,46 @@ def test_an_address_with_a_password_is_never_shown_or_pulled(world):
     assert got["connected"] is False and got["repo"] == "" and "password" in got["error"] and "made-up-password" not in json.dumps(got)
     assert not (data / "library-shared" / "repo").exists()
     assert "made-up-password" not in (data / "library-shared" / "state.json").read_text(encoding="utf-8")
+
+
+# ---- the mark on a row that came from the shared repository --------------------------------------------------------------------
+def test_the_template_shelf_marks_what_came_from_the_shared_repository_and_who_made_it(world):
+    L, shared, data, library = world
+    L.store(a_template(L, name="Made-up local menu", fact="made-up flat white"))      # this computer's own
+    share_template(L, shared, a_template(L))
+    shared.item("run-template", ["made-up-cafe-site"], 1, {"template.json": a_run_template(L)})
+    shared.push()
+    sync(world)
+    L.save_run_template(L.RunTemplate.model_validate({**a_run_template(L, tid="made-up-local-site"), "made_from_run": "j2-20260102-000000-0000"}))
+    shelf = L.shelf_templates(root=str(data / "no-runs"))
+    marked = shared_library.mark_shelf(shelf, str(data))
+    rows = {v["key"]: v for t in marked["types"] for s in t["sections"] for v in s["variants"]}
+    assert rows["website/section/made-up-cafe-menu/v1"]["shared"] == {"author": AUTHOR, "version": 1}
+    assert "shared" not in rows["website/section/made-up-local-menu/v1"], "a row of this computer's own is as it was"
+    rts = {r["id"]: r for r in marked["run_templates"]}
+    assert rts["made-up-cafe-site"]["shared"] == {"author": AUTHOR, "version": 1} and "shared" not in rts["made-up-local-site"]
+    assert all("shared" not in v for t in shelf["types"] for s in t["sections"] for v in s["variants"]), "the shelf J2 gave is not changed"
+    assert all("shared" not in s["generic"] for t in marked["types"] for s in t["sections"])
+    assert {k: v for k, v in marked.items() if k not in ("types", "run_templates")} == {k: v for k, v in shelf.items() if k not in ("types", "run_templates")}
+
+
+def test_a_shelf_with_nothing_shared_or_one_that_cannot_be_read_comes_back_as_it_is(world, tmp_path):
+    L, shared, data, library = world
+    shelf = L.shelf_templates(root=str(data / "no-runs"))
+    assert shared_library.mark_shelf(shelf, str(data)) is shelf, "nothing was taken: nothing to mark"
+    for odd in (None, [], "x", {"types": "x"}, {"types": [{"sections": [{"variants": [{"key": 7}]}]}]}):
+        assert shared_library.mark_shelf(odd, str(data)) == odd
+    assert shared_library.mark_shelf(shelf, str(tmp_path / "no-such-data")) is shelf
+
+
+def test_the_catalog_view_marks_its_shelf_from_the_data_folder_beside_the_library(world, monkeypatch):
+    L, shared, data, library = world
+    from types import SimpleNamespace
+
+    from sutra_app.engine import views
+    asked = []
+    monkeypatch.setattr(views.j2_template_lib, "catalog_view", lambda: {"schema": "catalog/1", "shelf": {"types": [], "run_templates": []}, "artifacts": [], "runs": []})
+    monkeypatch.setattr(shared_library, "mark_shelf", lambda shelf, where: asked.append(where) or {**shelf, "marked": True})
+    monkeypatch.setattr(views, "library_artifacts", lambda lib: [])
+    reply = views.catalog(SimpleNamespace(library=str(library), runs_dir=""), {})
+    assert json.loads(reply.body)["shelf"]["marked"] is True and asked == [str(data)]

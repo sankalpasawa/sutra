@@ -36,6 +36,7 @@ layer in phase 1: it is listed, to view and to copy, and no run starts from it.
     sync(data_dir, library, pull=...)     pull, check, take; -> status. Never raises.
     origins(data_dir)                     {"<type>/<section slug>/<name slug>@<local version>": {"author", "version", "kind"}} and
                                           {"run-template/<id>": {...}}: which library items came from the shared repository
+    mark_shelf(shelf, data_dir)           the catalog's template shelf with `shared` {"author", "version"} on the rows that came from it
     read_items(repo_dir)                  the items of a copy, each {"kind", "key", "name", "version", "author", "path", "digest", "problem"}
 """
 import contextlib
@@ -53,7 +54,7 @@ from . import j2_template_lib as L
 from . import shared_clean, shared_repo
 
 __all__ = ["SCHEMA", "ITEM_SCHEMA", "STATUS_SCHEMA", "ENV_NAME", "SETTINGS_FILE", "address", "shared_dir", "repo_dir", "status", "sync", "origins",
-           "read_items", "item_digest", "sync_soon"]
+           "read_items", "item_digest", "mark_shelf", "sync_soon"]
 
 SCHEMA = "shared-library/1"
 ITEM_SCHEMA = "shared-item/1"
@@ -352,6 +353,35 @@ def origins(data_dir):
         elif all(isinstance(local.get(k), str) for k in ("artifact", "section_slug", "slug")):
             out[f"{local['artifact']}/{local['section_slug']}/{local['slug']}@{local.get('version')}"] = about
     return out
+
+
+def mark_shelf(shelf, data_dir):
+    """The template shelf of the catalog (J2's shelf/1) with `shared` on every row that came from the shared repository:
+    {"author", "version"} (who made it, and its number there) on a section template's version row and on a run template's row.
+    A copy; rows that are this computer's own are returned as they are. Never raises: a shelf it cannot read comes back unchanged."""
+    try:
+        marks = origins(data_dir)
+        if not marks or not isinstance(shelf, dict):
+            return shelf
+
+        def about(key):
+            got = marks.get(key)
+            return {"author": got.get("author"), "version": got.get("version")} if got else None
+        types = []
+        for t in shelf.get("types") or []:
+            secs = []
+            for sec in t.get("sections") or []:
+                rows = []
+                for v in sec.get("variants") or []:
+                    parts = str(v.get("key") or "").split("/")          # <type>/<section slug>/<name slug>/v<N>
+                    mark = about(f"{parts[0]}/{parts[1]}/{parts[2]}@{v.get('version')}") if len(parts) == 4 else None
+                    rows.append({**v, "shared": mark} if mark else v)
+                secs.append({**sec, "variants": rows})
+            types.append({**t, "sections": secs})
+        rts = [({**r, "shared": about("run-template/" + str(r.get("id")))} if about("run-template/" + str(r.get("id"))) else r) for r in shelf.get("run_templates") or []]
+        return {**shelf, "types": types, "run_templates": rts}
+    except Exception:  # noqa: BLE001  a mark is never worth a failed catalog
+        return shelf
 
 
 def sync_soon(data_dir, library):

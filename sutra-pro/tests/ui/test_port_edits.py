@@ -2,7 +2,7 @@
 
 Three groups, none of them needs a browser or the J2 source:
   1. the committed files (sutra_app/ui/pages/j2_ui.html, static/css/j2.css, static/vendor/*, the two harness copies, and the frozen
-     static/css/j2-shell.css that Home and the console keep): edit by edit (the 103 page edits) against a table written out here, and
+     static/css/j2-shell.css that Home and the console keep): edit by edit (the 105 page edits) against a table written out here, and
      the invariants the design lists;
   2. scripts/port_j2_ui.py on a miniature J2 built below: the same table holds for what the script produces, J2 drift stops the
      port, `--check`, `--commit`, J2 is never written, two ports give the same bytes;
@@ -78,7 +78,8 @@ EDIT_IDS = ["E1", "E2a", "E2b", "E2c", "E3", "E4", "E5", "E6a", "E6b", "E7", "E8
             "E41",
             "E42a", "E42b",
             "E43",
-            "E44a", "E44b", "E44c"]
+            "E44a", "E44b", "E44c",
+            "E45a", "E45b"]
 COUNTS = {edit: 1 for edit in EDIT_IDS} | {"E13b": 3, "E20d": 2, "E20i": 2, "E27d": 2}
 E1_HEAD = ('<link rel="stylesheet" href="/ui/css/j2.css">\n'
            '<link rel="stylesheet" href="/ui/css/sutra-graph.css"><link rel="stylesheet" href="/ui/css/sutra-panel.css">\n'
@@ -268,6 +269,9 @@ CASES = {
     'E44a': ([('${shelfMark(v.highlight)}${v.generic ? "" : ` <button type="button" class="ghost" data-share="template" data-sharekey="${esc(v.key)}" hidden>Share</button>`}`', 1)], []),
     'E44b': ([('</h2><button type="button" class="ghost" data-share="run-template" data-sharekey="${esc(rt.id)}" hidden>Share</button><div class="aby">A whole project you can start again', 1)], ['</h2><div class="aby">A whole project you can start again']),
     'E44c': ([('</h2>${cur.listing ? `<button type="button" class="ghost" data-share="program" data-sharerun="${esc(cur.run)}" data-sharetype="${esc(cur.type)}" hidden>Share</button>` : ""}<div class="aby">${esc(cur.run)} · ', 1)], ['${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ']),
+    # E45 (D501, the central library): a row that came from the shared library says "shared" and who made it
+    'E45a': ([('</button> ${v.shared ? `<span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(v.shared.author)}</span> ` : ""}`', 1)], []),
+    'E45b': ([('${shelfMark(rt.highlight)}${rt.shared ? ` <span class="libbadge" data-sharedmark="1">shared</span> <span class="empty">by ${esc(rt.shared.author)}</span>` : ""}', 1)], []),
     "E21": ([(E21_HYDRATE, 1)], ["Object.assign(FEED, v); } } catch (e) {}\n  paintFeed();"]),
     "E22": ([('runsettings: "appearance and saved runs"};', 1)], ["appearance, what to build, saved runs"]),
     "E23": ([("/* no web fonts in the app (UI-D3): the studio's Google Fonts link is not added to a generated document */ }", 1)],
@@ -292,9 +296,9 @@ def test_edit_is_in_the_committed_page(case):
 
 
 def test_every_edit_has_a_case_here_and_the_count_is_the_design_tables():
-    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 103 and sorted(CASES) == sorted(EDIT_IDS)
+    assert len(EDIT_IDS) == len(set(EDIT_IDS)) == 105 and sorted(CASES) == sorted(EDIT_IDS)
     assert [COUNTS[f"E13{letter}"] for letter in "abcd"] == [1, 3, 1, 1] and COUNTS["E20d"] == COUNTS["E20i"] == 2
-    assert sum(1 for count in COUNTS.values() if count == 1) == 99
+    assert sum(1 for count in COUNTS.values() if count == 1) == 101
 
 
 def test_the_retired_edits_left_nothing_behind():
@@ -697,8 +701,8 @@ if (!rows.length) return '<p class="empty">Nothing matches. This shelf shows the
 loadTiming();
 <li data-shelffilepath="${esc(f.path)}"><span class="code">${esc(f.path)}</span>
 ${CAT.run ? `<span class="empty" data-shelfrun="1">Marked: what ${esc(CAT.run)} produced or used</span>` : ""}</div><div id="catbody"></div>`;
-const row = v => `<b>${esc(v.name)}</b> ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}`
-const pane = rt ? `<h2 data-rtname="1">${esc(rt.name)}</h2><div class="aby">A whole project you can start again for a new business. Its details are left blank.</div>` : "";
+const row = v => `<button><b>${esc(v.name)}</b>${v.generic ? "" : " v" + esc(v.version)}</button> ` + ` ${v.generic ? "" : libBadge(v.mock)} ${shelfMark(v.highlight)}`
+const pane = rt ? `<h2 data-rtname="1">${esc(rt.name)} ${shelfMark(rt.highlight)}</h2><div class="aby">A whole project you can start again for a new business. Its details are left blank.</div>` : "";
 const apane = `<h2>${esc(cur.label)} ${shelfMark(cur.highlight ? "run" : "")}</h2><div class="aby">${esc(cur.run)} · ${esc(cur.date)}</div>`;
 ${esc(a.run)} · ${plural((a.sections || []).length, "section")}`
 if (!CAT.on) poll();
@@ -816,7 +820,7 @@ def test_check_is_quiet_about_files_in_step_and_writes_nothing(ported, capsys):
     j2, root = ported
     before = tree(root)
     code, out, err = run(capsys, "--j2", j2, "--root", root, "--check")
-    assert (code, err) == (0, "") and out.startswith("ok: the 103 anchors of the page edits match their counts, ")
+    assert (code, err) == (0, "") and out.startswith("ok: the 105 anchors of the page edits match their counts, ")
     assert "and the 7 committed files equal a fresh port of J2 " in out
     assert tree(root) == before
 
@@ -1043,7 +1047,7 @@ def test_e13_words_are_the_four_pairs_of_the_design_and_the_script_prints_them_a
 
 def test_the_edit_table_has_the_design_ids_and_counts():
     assert [(edit.id, edit.count) for edit in port.PAGE_EDITS] == [(edit, COUNTS[edit]) for edit in EDIT_IDS]
-    assert len(port.PAGE_EDITS) == 103
+    assert len(port.PAGE_EDITS) == 105
     assert [(e.id, e.count) for e in port.RENDER_EDITS] == [("H1", 1), ("H2", 1), ("H3", 1)]
     assert [(e.id, e.count) for e in port.LAYOUT_EDITS] == [("H1", 1)]
     for retired in ("RUN_SETTINGS_EDITS", "OUTPUT_EDITS", "RUN_SETTINGS_CSS"):
@@ -1074,5 +1078,5 @@ def test_a_fresh_port_of_the_real_j2_equals_the_committed_files_and_leaves_j2_al
     before = [p.read_bytes() for p in watched]
     code, out, err = run(capsys, "--j2", j2, "--commit", PIN, "--check")
     assert (code, err) == (0, ""), out + err
-    assert out.startswith("ok: the 103 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
+    assert out.startswith("ok: the 105 anchors of the page edits match their counts, and the 7 committed files equal a fresh port of J2 ")
     assert [p.read_bytes() for p in watched] == before
