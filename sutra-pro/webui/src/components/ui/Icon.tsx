@@ -16,6 +16,11 @@ export type IconName =
   | 'attach'
   | 'sun'
   | 'moon'
+  | 'folder'
+  | 'chevron'
+  | 'tune'
+  | 'close'
+  | 'more'
 
 const GLYPHS: Record<IconName, { vb: number; node: ReactElement }> = {
   plus: {
@@ -125,6 +130,38 @@ const GLYPHS: Record<IconName, { vb: number; node: ReactElement }> = {
   moon: {
     vb: 18,
     node: <path d="M14.8 10.6A6 6 0 1 1 7.4 3.2a4.8 4.8 0 0 0 7.4 7.4z" strokeLinejoin="round" />,
+  },
+  folder: {
+    vb: 16,
+    node: <path d="M2 4.5h4l1.2 1.3H14V13H2z" strokeWidth={1.3} strokeLinejoin="round" />,
+  },
+  chevron: {
+    vb: 16,
+    node: <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />,
+  },
+  tune: {
+    vb: 16,
+    node: (
+      <>
+        <path d="M2.5 5.5h11M2.5 10.5h11" strokeLinecap="round" />
+        <circle cx="6" cy="5.5" r="1.9" fill="var(--surface)" />
+        <circle cx="10.5" cy="10.5" r="1.9" fill="var(--surface)" />
+      </>
+    ),
+  },
+  close: {
+    vb: 16,
+    node: <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />,
+  },
+  more: {
+    vb: 18,
+    node: (
+      <>
+        <circle cx="4" cy="9" r="1.4" fill="currentColor" stroke="none" />
+        <circle cx="9" cy="9" r="1.4" fill="currentColor" stroke="none" />
+        <circle cx="14" cy="9" r="1.4" fill="currentColor" stroke="none" />
+      </>
+    ),
   },
 }
 

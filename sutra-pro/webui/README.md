@@ -22,8 +22,8 @@ SSE stream — and never rewrites the Python.
 
 | Chunk | Scope | State |
 |-------|-------|-------|
-| **1** | Scaffold + app shell: sidebar + Obsidian ribbon, routing, **Framer Motion layer** (route/tab transitions), boot/token API client, mock data, Start first pass, design tokens | **this PR** |
-| 2 | Flat screens: Start (full), New-project flow, Project (General/Agent/Website), Library | later |
+| 1 | Scaffold + app shell: sidebar + compact ribbon, routing, Framer Motion layer (route/tab transitions), boot/token API client, mock data, Start first pass, design tokens | PR #260 |
+| **2** | Flat screens: Start (full), New-project flow, Project (General/The work/Website), Library | **this PR** |
 | 3 | Three.js views: Vault (reader + graph + backlinks), Agent Org / Map | later |
 | 4 | Backend wiring: real `/api/*` + SSE; FastAPI + Electron serving; self-hosted fonts | later |
 

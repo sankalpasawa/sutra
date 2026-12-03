@@ -6,8 +6,11 @@ import App from './App'
 import { initTheme } from './lib/theme'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/components.css'
 import './styles/shell.css'
 import './styles/screens.css'
+import './styles/library.css'
+import './styles/project.css'
 
 initTheme()
 

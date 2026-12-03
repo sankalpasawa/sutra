@@ -5,15 +5,16 @@ export interface NavItem {
   label: string
   icon: IconName
   /** When set, the item shows the live count badge for this key. */
-  badge?: 'needsYou'
+  badge?: 'attention'
 }
 
-/** The primary destinations, shared by the full sidebar and the Obsidian ribbon.
- *  NOTE (design question for the founder): the deck's 264px sidebar (screen 10)
- *  lists Needs you / Agent Org / Library, while the ribbon (screen 11) also shows
- *  Vault. We surface Vault in both for a coherent nav; confirm placement. */
+/** The primary destinations, shared by the full sidebar and the compact ribbon.
+ *  NOTE (design question for the founder): the deck's project/home sidebars
+ *  (screens 00/03) list Attention + Agent Org; the Library page (10) also shows
+ *  Library and the Vault ribbon (11) shows Vault. We surface Library + Vault in
+ *  the nav too for a coherent, navigable app; confirm placement. */
 export const primaryNav: NavItem[] = [
-  { to: '/needs-you', label: 'Needs you', icon: 'bell', badge: 'needsYou' },
+  { to: '/attention', label: 'Attention', icon: 'bell', badge: 'attention' },
   { to: '/agent-org', label: 'Agent Org', icon: 'org' },
   { to: '/library', label: 'Library', icon: 'library' },
   { to: '/vault', label: 'Vault', icon: 'vault' },
