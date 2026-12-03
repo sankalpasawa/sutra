@@ -9,7 +9,7 @@ import { LibraryScreen } from './screens/LibraryScreen'
 import { NewProjectScreen } from './screens/NewProjectScreen'
 import { AgentOrgScreen } from './screens/AgentOrgScreen'
 import { AttentionScreen } from './screens/AttentionScreen'
-import { SettingsScreen } from './screens/stubs'
+import { SettingsScreen } from './screens/SettingsScreen'
 
 export default function App(): ReactElement {
   return (

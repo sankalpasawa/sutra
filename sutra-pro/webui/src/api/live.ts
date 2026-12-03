@@ -1,5 +1,16 @@
 import { api } from './client'
-import type { AttentionItem, AttentionKind, GraphData, Project, ProjectStatus, VaultNote, VaultTreeDept } from './types'
+import type {
+  AppInfo,
+  AttentionItem,
+  AttentionKind,
+  GraphData,
+  Project,
+  ProjectStatus,
+  ProviderStatus,
+  Usage,
+  VaultNote,
+  VaultTreeDept,
+} from './types'
 
 /** `ProjectOut` from GET /api/projects (sutra_app/orchestrator/models.py). */
 interface ProjectOut {
@@ -90,4 +101,63 @@ export async function fetchAttention(): Promise<AttentionItem[]> {
       waited: r.waited ?? r.waited_human,
     }
   })
+}
+
+/* ---------------- settings & logs ---------------- */
+
+/** GET /api/connectors/status (read → no token). The providers' install, sign-in
+ *  and today's usage. Returns real data whenever the backend serves the app. */
+export async function fetchProviders(): Promise<ProviderStatus[]> {
+  const res = await api.get<{ providers?: Array<Record<string, any>> }>('/api/connectors/status')
+  return (res.providers ?? []).map((p) => ({
+    name: String(p.name ?? 'provider'),
+    installed: Boolean(p.installed),
+    version: p.version ?? null,
+    signedIn: Boolean(p.signed_in),
+    method: p.method,
+    detail: p.detail,
+    health: { state: String(p.health?.state ?? 'unknown'), reason: p.health?.reason ?? null },
+    today: { calls: Number(p.today?.calls ?? 0), tokens: Number(p.today?.tokens ?? 0), usd: Number(p.today?.usd ?? 0) },
+  }))
+}
+
+/** GET /api/usage (read → no token). Totals + recent rows (snake_case → camel). */
+export async function fetchUsage(): Promise<Usage> {
+  const res = await api.get<{ rows?: Array<Record<string, any>>; totals?: Record<string, any> }>('/api/usage')
+  const t = res.totals ?? {}
+  return {
+    totals: {
+      calls: Number(t.calls ?? 0),
+      usd: t.usd ?? null,
+      tokensIn: t.tokens_in ?? null,
+      tokensOut: t.tokens_out ?? null,
+    },
+    rows: (res.rows ?? []).slice(0, 50).map((r) => ({
+      provider: r.provider,
+      model: r.model,
+      usd: r.usd ?? null,
+      tokensIn: r.tokens_in ?? null,
+      tokensOut: r.tokens_out ?? null,
+      seconds: typeof r.seconds === 'number' ? r.seconds : undefined,
+      how: r.how,
+      ok: r.ok,
+    })),
+  }
+}
+
+/** GET /api/health + GET /api/config → the app's version, schema and where it
+ *  keeps data. Two reads merged. */
+export async function fetchAppInfo(): Promise<AppInfo> {
+  const [health, config] = await Promise.all([
+    api.get<Record<string, any>>('/api/health'),
+    api.get<Record<string, any>>('/api/config'),
+  ])
+  return {
+    version: String(health.version ?? config.version ?? '—'),
+    schema: Number(health.schema ?? 0),
+    dataDir: String(config.data_dir ?? ''),
+    connector: String(config.connector ?? 'auto'),
+    engine: String(config.engine ?? 'process'),
+    offline: Boolean(config.offline),
+  }
 }

@@ -234,3 +234,54 @@ export interface VaultNote {
   backlinks: VaultRef[]
   graph: GraphData
 }
+
+/* ---------------- settings & logs (usage, providers, app info) ---------------- */
+
+export interface ProviderToday {
+  calls: number
+  tokens: number
+  usd: number
+}
+export interface ProviderHealth {
+  state: string
+  reason?: string | null
+}
+/** One AI connector (claude / codex) as /api/connectors/status reports it. */
+export interface ProviderStatus {
+  name: string
+  installed: boolean
+  version?: string | null
+  signedIn: boolean
+  method?: string
+  detail?: string
+  health: ProviderHealth
+  today: ProviderToday
+}
+export interface UsageTotals {
+  calls: number
+  usd: number | null
+  tokensIn: number | null
+  tokensOut: number | null
+}
+export interface UsageRow {
+  provider?: string
+  model?: string
+  usd?: number | null
+  tokensIn?: number | null
+  tokensOut?: number | null
+  seconds?: number
+  how?: string
+  ok?: boolean
+}
+export interface Usage {
+  rows: UsageRow[]
+  totals: UsageTotals
+}
+export interface AppInfo {
+  version: string
+  schema: number
+  dataDir: string
+  connector: string
+  engine: string
+  offline: boolean
+}

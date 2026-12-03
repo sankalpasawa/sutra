@@ -1,7 +1,16 @@
 import { LIVE } from '../api/config'
 import * as live from '../api/live'
-import { mockAttentionItems, mockProjects, vaultGlobalGraph, vaultNote as mockVaultNote, vaultTree } from './mock'
-import type { AttentionItem, GraphData, Project, VaultNote, VaultTreeDept } from '../api/types'
+import {
+  mockAppInfo,
+  mockAttentionItems,
+  mockProjects,
+  mockProviders,
+  mockUsage,
+  vaultGlobalGraph,
+  vaultNote as mockVaultNote,
+  vaultTree,
+} from './mock'
+import type { AppInfo, AttentionItem, GraphData, Project, ProviderStatus, Usage, VaultNote, VaultTreeDept } from '../api/types'
 
 /** The data source: tries the live endpoint when in live mode, and falls back to
  *  mock on any error (endpoint missing, backend down, 404). So the UI always runs,
@@ -21,6 +30,11 @@ export const getProjects = (): Promise<Project[]> => liveOrMock(live.fetchProjec
 
 export const getAttention = (): Promise<AttentionItem[]> =>
   liveOrMock(live.fetchAttention, mockAttentionItems, '/api/needs-you')
+
+export const getProviders = (): Promise<ProviderStatus[]> =>
+  liveOrMock(live.fetchProviders, mockProviders, '/api/connectors/status')
+export const getUsage = (): Promise<Usage> => liveOrMock(live.fetchUsage, mockUsage, '/api/usage')
+export const getAppInfo = (): Promise<AppInfo> => liveOrMock(live.fetchAppInfo, mockAppInfo, '/api/health')
 
 // Vault: mock today; auto-upgrades to /api/vault/* when sutra-vault-be lands.
 export const getVaultTree = (): Promise<VaultTreeDept[]> =>
