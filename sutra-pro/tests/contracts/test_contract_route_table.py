@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from sutra_app.engine.api import MOUNT_MARK, mount
 from sutra_app.engine.api import rawchat
 from sutra_app.engine.api import run_output
+from sutra_app.engine.api import shared_library as shared_library_routes
 from sutra_app.engine.api.ports import EngineServices
 from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.orchestrator.api.deps import require_token
@@ -92,10 +93,14 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     assert RUN_OUTPUT_GETS <= gets and RUN_OUTPUT_POSTS <= posts and len(RUN_OUTPUT_GETS) == 3 and len(RUN_OUTPUT_POSTS) == 2
     gets -= RUN_OUTPUT_GETS
     posts -= RUN_OUTPUT_POSTS
+    shared_gets, shared_posts = set(shared_library_routes.PATHS), set(shared_library_routes.POSTS)      # Sutra's own (D481): the central library's status and Sync; not J2's
+    assert shared_gets <= gets and shared_posts <= posts and (len(shared_gets), len(shared_posts)) == (1, 1)
+    gets -= shared_gets
+    posts -= shared_posts
     templated = {path for path in gets if "{" in path}
     assert {path for (method, path) in table if method == "PUT"} == {SETTINGS_PATH}
     assert len(gets - {SETTINGS_PATH, CAPABILITIES_PATH}) == 33 and len(posts) == 7      # 33 GET paths (/site/{key} answers two rows), J2 sync 4's, /api/timing (sync 5) and /api/run-template (sync 6) included
-    assert len(table) == 33 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2                     # the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
+    assert len(table) == 33 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2 + 2                 # (+2: the central library's two routes, D481) the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
     assert len(templated) == 5 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)
     for prefix in prefixes:
         assert any(path.startswith(prefix) for path in templated), prefix

@@ -19,7 +19,8 @@ if not _os.environ.get("J2_TYPES_DIR"):
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute
 
-from . import commands, files, library, rawchat, run_output, run_views, settings, state
+from . import commands, files, library, rawchat, run_output, run_views, settings, shared_library, state
+from .. import shared_library as engine_shared
 from .ctx import dept_dependency
 from .ports import DeptLike, EngineServices
 from .reply import EngineError, error_response
@@ -53,6 +54,7 @@ def build_router(services) -> APIRouter:
         module.add_routes(router, services, dept_dep)
     rawchat.add_routes(router, services, dept_dep)        # Sutra's own: the Raw AI chat debugger (/api/calls, /api/agent-live)
     run_output.add_routes(router, services, dept_dep)     # Sutra's own: what a real run left (P49, D464: /api/run-output...)
+    shared_library.add_routes(router, services, dept_dep) # Sutra's own: the central library's Shared layer (D481: /api/shared-library, /sync)
     settings.add_routes(router, services)
     return router
 
@@ -62,3 +64,5 @@ def mount(app: FastAPI, services: EngineServices) -> None:
         raise RuntimeError("the engine routes are already mounted on this app")
     app.include_router(build_router(services))
     setattr(app.state, MOUNT_MARK, True)
+    # D481: with a shared library set, pull it once now, in the background; the app never waits for it and never fails on it
+    engine_shared.sync_soon(str(services.data_dir), shared_library.library_of(services))
