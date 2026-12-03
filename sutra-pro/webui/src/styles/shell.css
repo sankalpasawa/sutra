@@ -319,7 +319,9 @@
 }
 
 /* ---------------- responsive ---------------- */
-@media (max-width: 860px) {
+/* Below this width the full sidebar auto-collapses to the icon rail (the deck's
+   own index used 760px). The collapse button overrides it at any width. */
+@media (max-width: 760px) {
   .sidebar {
     width: 68px;
     flex-basis: 68px;
