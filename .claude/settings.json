@@ -51,7 +51,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/enforce-boundaries.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/enforce-boundaries.sh"
           }
         ]
       },
@@ -60,7 +60,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/cascade-warning.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/cascade-warning.sh"
           }
         ]
       },
@@ -78,7 +78,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && bash .claude/hooks/rtk-auto-rewrite.sh"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/rtk-auto-rewrite.sh"
           }
         ]
       }
@@ -89,7 +89,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/abhishekasawa/Claude/asawa-holding/sutra/.claude/hooks/billu-session-bundle/session-start.sh"
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/billu-session-bundle/session-start.sh"
           }
         ]
       }
@@ -100,7 +100,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/auto-coverage.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/auto-coverage.sh"
           }
         ]
       },
@@ -109,7 +109,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/dispatcher-posttool.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/dispatcher-posttool.sh"
           }
         ]
       },
@@ -118,7 +118,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/abhishekasawa/Claude/asawa-holding/sutra/.claude/hooks/billu-session-bundle/post-tool-use.sh"
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/billu-session-bundle/post-tool-use.sh"
           }
         ]
       }
@@ -129,7 +129,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/coverage-gate.sh"
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/coverage-gate.sh"
           }
         ]
       },
@@ -138,7 +138,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/abhishekasawa/Claude/asawa-holding/sutra/.claude/hooks/billu-session-bundle/stop.sh"
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/billu-session-bundle/stop.sh"
           }
         ]
       }
@@ -149,7 +149,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/abhishekasawa/Claude/asawa-holding/sutra/.claude/hooks/billu-session-bundle/notification.sh"
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/billu-session-bundle/notification.sh"
           }
         ]
       }
@@ -160,7 +160,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/abhishekasawa/Claude/asawa-holding/sutra/.claude/hooks/billu-session-bundle/user-prompt-submit.sh"
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/billu-session-bundle/user-prompt-submit.sh"
           }
         ]
       }

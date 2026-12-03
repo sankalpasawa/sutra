@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P70" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P82" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -4142,8 +4142,8 @@ def sandbox_rerun(folder, runner, target, timeout):
                 "needs no workflow (none to record a receipt), and is no question for the Requester. Declare done when "
                 "everything else is workable; code then runs it. Receipts "      # P46 (D452)'''),
     Edit("P46", "agents/j2/identity.md", r'''- Approval to run anything on the Requester's files is code's RUN <code> step: code shows the exact command and a one-time code, and only the Requester's exact reply runs it. Never ask the Requester for that approval, and never ask whether it ran: code answers from its receipts.
-''', r'''- A planned real run is code's: code runs it once, when the rest is workable, and keeps a receipt. Never ask the Requester whether to run it, and never ask whether it ran: code answers from its receipts.
-'''),
+''', r'''- A planned real run is code's: code runs it once, when the rest is workable, and keeps a receipt. Code asks the Requester what is asked about it, never you: before its program first reads the Requester's real data, sending nothing, and again before a run that sends anything sends it, showing what would go out and to whom. Never ask the Requester whether to run it, whether it may read or send, or whether it ran: code answers from its receipts.
+'''),      # D506 (P69 follow-up) amends P46's text: P69 (D488) and P80 (D502) ask
     Edit("P46", "artifacts/real_run.md", r''' [the form's runner, then the script and its arguments, which pass the folder and every folder in reads, each exactly as written below]''', r''' [the form's runner, then the script and its arguments]'''),
     Edit("P46", "artifacts/real_run.md", r''' The script takes its folders only from those arguments, never written into a file: code first runs it on copies by passing the copies' paths. Code checks it, shows the exact command to the Requester and runs it only after the Requester's exact approval, once, and keeps a receipt.''', r''' Code checks it, runs it once when the rest is workable, and keeps a receipt.'''),
     Edit("P46", "templates/builder.md", r'''  test it on files you make in your folder. Code runs it on the Requester's folder only after the Requester approves
@@ -4161,14 +4161,17 @@ def sandbox_rerun(folder, runner, target, timeout):
     # (`unparsed`, each clipped to 20000 characters) with one system line; the plan and the stop are J2's
     Edit("P46", "j2.py", r'''                                     mocks=j2_realization.deliverable_mocks(goal, offline))
         self.save("deliverables.json", r)      # its calls stay there: self.calls numbers calls.jsonl (documents.json ranges)
-''', '                                     mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only\n                                         j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),\n                                         documents=offline_docs), trail=True)      # P46 (D452); documents: P56 (D472)\n        bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}\n               for t in r.pop("trail") if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not\n        if bad:\n            r["unparsed"] = bad\n            self.post("system", f"The planner\'s reply could not be read as JSON ({len(bad)} times); kept in deliverables.json "\n                                "under unparsed.")\n        self.save("deliverables.json", r)      # its calls stay there: self.calls numbers calls.jsonl (documents.json ranges)\n'),
+''', '                                     mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only\n                                         j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),\n                                         documents=offline_docs), trail=True)      # P46 (D452); documents: P56 (D472)\n        bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}\n               for t in r.pop("trail", []) if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not\n        if bad:\n            r["unparsed"] = bad\n            self.post("system", f"The planner\'s reply could not be read as JSON ({len(bad)} times); kept in deliverables.json "\n                                "under unparsed.")\n        self.save("deliverables.json", r)      # its calls stay there: self.calls numbers calls.jsonl (documents.json ranges)\n'),
     # ---- P47 (D462): the real run and the test rerun launch the bundled srt (or the J2_SANDBOX_CMD override, with a warning)
     Edit("P47", "j2.py", '''cmd = agent_setting("J2_SANDBOX_CMD") if sandbox_on() else None''',
          '''cmd = llm.sandbox_cmd() if sandbox_on() else None''', count=2),
     # ---- P51 (D467, SUT-20): the dollar limit is held by code before every model call (its other lines amend P8, P16 and P26 in place)
     Edit("P51", "j2.py", r'''        if p:
             h = dict(p["handoff"])
-            if h.get("why"):''', r'''        if p and p["handoff"].get("budget_stop"):      # P51 (D467)
+            if h.get("why"):''', r'''        if p and p["handoff"].get("deliverable"):      # P81 (D503)
+            if self._deliverable_answer(p["handoff"], p["questions"][0], last_user) and self._plan_or_stop() is not False:
+                self._handoff("identity", kind="intake")
+        elif p and p["handoff"].get("budget_stop"):      # P51 (D467)
             self._budget_answer(p["handoff"], p["questions"][0], last_user)
         elif p and p["handoff"].get("send_approval"):      # P69 (D488)
             self._send_answer(p["handoff"], p["questions"][0], last_user)
@@ -5265,7 +5268,7 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
     Edit("P54", "j2_realization.py", r'''                    'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
                     'type after every type it needs)\n}')
 ''',
-         '                    \'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a \'\n                    \'type after every type it reads),\\n "documents": [{"file": str (a .md path inside the product\\\'s folder), \'\n                    \'"why": str (one clause)}] (each written document the brief asks for; [] when none),\\n \'\n                    \'"sends": ["send_email"|"send_slack_message"] ([] when none)\\n}\')      # sends: P54 (D470); documents: P56 (D472)\n'),
+         '                    \'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a \'\n                    \'type after every type it reads),\\n "documents": [{"file": str (a .md path inside the product\\\'s folder), \'\n                    \'"why": str (one clause)}] (each written document the brief asks for; [] when none),\\n \'\n                    \'"sends": ["send_email"|"send_slack_message"] ([] when none),\\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\\n}\')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503)\n'),
     Edit("P54", "j2_realization.py", r'''            "true when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
             "form and keeps it for later runs.\nFORMS (how a type is built):\n"
 ''',
@@ -5289,7 +5292,7 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
     Edit("P56", 'j2.py', '        self.docset = docs\n        # ponytail: documents first, then sends, then pages, whatever order the plan gave (the stage flow knows no other)\n        self.stages = docs + deeds + site\n        self.stage_i = 0\n        self._apply_output(self.stages[0])\n        self.site_tag = self.stages[0] + "-" if len(self.stages) > 1 else ""      # one document keeps its plain file names\n        self.stage_checked = False       # the funding of the whole chain is checked once, when the first stage\'s plan starts\n        names = and_list(f"the {output_def(k)[\'noun\']}" for k in docs)      # each type by its own noun\n        then = "".join(f", then {self._sw(k)}" for k in self.stages if k not in docs and k not in j2_send.DEEDS)\n        self.post("system", f"Documents asked for: {names}" + then\n                  + (f", then {and_list(j2_send.DEEDS[k][\'words\'] for k in deeds)} of the last document" if deeds else "")\n                  + ". They are written in that order, each from the one before.")\n', '        if main != self.output:\n            self._apply_output(main)\n        if deeds and self.run_documents:      # a send is a short stage after the product, of its newest named document\n            self.stages, self.stage_i, self.site_tag, self.stage_checked = [main] + deeds, 0, "", False\n'),
     Edit("P56", 'j2.py', '            if self.output:      # chosen on the start page (J2_OUTPUT): the documents the brief names, else that type\n                return j2_types.named(text) or [self.output]\n', '            if self.output:      # chosen on the start page (J2_OUTPUT): the products the brief names, else that type\n                return [k for k in j2_types.named(text) if not self._doc_type(k)] or [self.output]\n'),
     Edit("P56", 'j2.py', '            return j2_types.named(text, alone=True) or [j2_types.page_type()]\n', '            named = [k for k in j2_types.named(text, alone=True) if not self._doc_type(k)]\n            if not named and offline_docs():      # P56 (D472): only writing is asked: the documents product, with tools\n                return ["documents"] if llm.tools_on() else []\n            return named or [j2_types.page_type()]\n\n        def offline_docs():      # P56 (D472): offline, a document type the brief names is a file the plan writes\n            if self.mock_deliverables is not None:\n                return []\n            return [{"file": f"{k}.md", "why": "the brief names it"}\n                    for k in j2_types.named(" ".join(str(t or "") for t in said)) if self._doc_type(k)]\n'),
-    Edit("P56", 'j2.py', '        known = j2_types.names()\n', '        known = [k for k in j2_types.names() if not self._doc_type(k)]      # P56 (D472): a document is never a type to build\n        if left := [k for k in dict.fromkeys(r["deliverables"]) if k in j2_types.names() and k not in known]:\n            self._event("adaptation", "deliverables", f"not offered (a document is a file the plan writes): {\', \'.join(left)}")\n'),
+    Edit("P56", 'j2.py', '        known = j2_types.names()\n', '        if self._deliverable_ask(r):      # P81 (D503): the brief names no deliverable clearly: Identity asks, before the charter\n            return None\n        known = [k for k in j2_types.names() if not self._doc_type(k)]      # P56 (D472): a document is never a type to build\n        if left := [k for k in dict.fromkeys(r["deliverables"]) if k in j2_types.names() and k not in known]:\n            self._event("adaptation", "deliverables", f"not offered (a document is a file the plan writes): {\', \'.join(left)}")\n'),
     Edit("P56", 'j2.py', '        if r["plan_faults"]:\n', '        self.run_documents, bad = j2_realization.documents(r["plan"], chosen[0] if chosen else None)\n        if bad:\n            self._event("adaptation", "documents", "; ".join(bad))\n        have = {d["file"] for d in self.run_documents}      # a document type named anyway is the file the plan writes\n        self.run_documents += [{"file": f"{k}.md", "why": f"the plan named the {j2_types.info(k)[\'label\']}"}\n                               for k in left if f"{k}.md" not in have]\n        if not chosen and self.run_documents and llm.tools_on() and "documents" in known:\n            chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief\n        if r["plan_faults"]:\n'),
     Edit("P56", 'j2.py', '        if not chosen:\n', '        if not chosen and self.run_documents and not llm.tools_on():\n            self.post("system", "Writing documents needs builder tools; none are available for this run.", warning=True)\n            self.outcome = "Stopped: writing documents needs builder tools."\n            return None\n        if not chosen:\n'),
     Edit("P56", 'j2.py', '        return chosen\n', '        return chosen\n\n    @staticmethod\n    def _doc_type(k):\n        """P56 (D472): a type of a form built from a section template (a document), not a host\'s own output. Never chosen\n        for a new run: a written document is a file the plan\'s workflows write inside the product."""\n        try:\n            e = j2_types.info(k)\n        except (KeyError, ValueError):\n            return False\n        return j2_types.templated_form(e.get("form")) and not e.get("host")\n'),
@@ -5994,6 +5997,7 @@ def squash(t):
 '''),
     Edit("P66", "j2.py", r'''        goal.pop("open_inputs", None)
 ''', r'''        self._path_facts(goal)      # P66 (D485)
+        self._code_facts(goal)      # P81 (D503), P82 (D504): the Requester's choice of deliverable, this computer
         goal.pop("open_inputs", None)
 '''),
     Edit("P66", "j2.py", r'''    def _item_rules(self, w):
@@ -6009,7 +6013,7 @@ def squash(t):
 '''),
     Edit("P66", "j2.py", r'''        return [f for f in goal.get("facts") or [] if not str(f or "").strip() or squash(f) not in src]
 ''', r'''        return [f for f in goal.get("facts") or [] if not str((f.get("fact") if isinstance(f, dict) else f) or "").strip()
-                or squash(f.get("fact") if isinstance(f, dict) else f) not in src]      # P66 (D485): a path fact is {"fact", "kind"}
+                or squash(f.get("fact") if isinstance(f, dict) else f) not in src and not (isinstance(f, dict) and f.get("kind") in CODE_FACT_KINDS)]      # P66 (D485): a path fact is {"fact", "kind"}; P81, P82: code's own facts
 '''),
     Edit("P66", "j2.py", r'''        charter = [str(f) for f in g.get("facts") or [] if str(f or "").strip()]
 ''', r'''        charter = [str(f.get("fact") if isinstance(f, dict) else f) for f in g.get("facts") or []
@@ -6066,6 +6070,9 @@ SCRIPT_SEND_RULE = (' A script that can post outward (Slack, Gmail, SMTP, a webh
                     'sending on through its command or settings.')
 PAUSES["send_approval"] = "the Requester's yes before a real run sends anything"      # P69 (D488)
 DECISION_PAUSES += ("send_approval",)      # P69 (D488): the Requester decides
+PAUSES["deliverable"] = "what this run should deliver"      # P81 (D503)
+DECISION_PAUSES += ("deliverable",)      # P81 (D503): the Requester decides; Decide for me may pick the likely choice
+CODE_FACT_KINDS = ("deliverable", "host")      # P81, P82: charter facts code writes, not copied from the brief
 
 
 def _texts_under(dirs, suffixes):
@@ -6206,6 +6213,153 @@ def is_page(kind):
     def _goal_done(self, r):
 '''),
     # ---- P70 (D489, amends D424): a project step's own dollars are checked before every call, its credits stay its slice
+    Edit("P81", "j2.py", r'''        r = j2_realization.plan_goal(goal, web=llm.tools_on(), log=lambda m: None, extra=note, types=types,''',
+         r'''        r = self._deliverable_kept() or j2_realization.plan_goal(goal, web=llm.tools_on(), log=lambda m: None, extra=note, types=types,'''),
+    Edit("P81", "j2.py", r'''    def _deliverables(self, said):
+''', r'''    # ---- P81 (D503): when the brief does not say clearly what is delivered, Identity asks the Requester once, before the charter
+    def _deliverable_kept(self):
+        """P81 (D503): after the Requester's pick, the deliverables plan the question was about (no second planner call); else None."""
+        if not self.__dict__.get("deliverable_pick"):
+            return None
+        kept = self.__dict__.get("deliverable_r")
+        if kept is None:      # a resumed run: the plan is in deliverables.json
+            try:
+                with open(os.path.join(self.dir, "deliverables.json"), encoding="utf-8") as f:
+                    kept = json.load(f)
+            except (OSError, ValueError):
+                return None
+        return copy.deepcopy(kept)
+
+    def _deliverable_ask(self, r):
+        """P81 (D503): the planner said the brief does not clearly name what is delivered ("named": false) and named other types it
+        could be: Identity asks the Requester, one question with the likely choice first. True when it asked. After the answer the
+        pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing."""
+        pick = self.__dict__.get("deliverable_pick")
+        if pick:
+            r["deliverables"] = [pick]
+            return False
+        plan = r.get("plan") if isinstance(r.get("plan"), dict) else {}
+        if self.output or plan.get("named") is not False:
+            return False
+        known = [k for k in j2_types.names() if not self._doc_type(k)]
+        likely = next((k for k in r.get("deliverables") or [] if k in known), None)
+        alts = [k for k in dict.fromkeys(str(a) for a in j2_realization.lst(plan.get("alternatives"))) if k in known and k != likely][:3]
+        if likely is None or not alts:
+            return False
+        self.deliverable_r = copy.deepcopy(r)
+        choices = [likely] + alts
+        why = next((str(d.get("why") or "").strip() for d in j2_realization.lst(plan.get("deliverables"))
+                    if isinstance(d, dict) and d.get("type") == likely), "")
+        self._ask_user(f"The brief doesn't say clearly what this run should deliver. My best reading is the "
+                       f"{j2_types.info(likely)['label']}" + (f": {why}" if why else "") + ".",
+                       [{"question": "What should this run deliver?",
+                         "options": [f"{j2_types.info(k)['label']} ({k})" for k in choices]}],
+                       "deliverable", handoff={"deliverable": choices})
+        return True
+
+    def _deliverable_answer(self, h, q, answer):
+        """P81 (D503): the Requester's pick: an option's number, or a choice's label or type named in the answer. True when it is
+        known; otherwise the question is asked again and False."""
+        choices = [str(k) for k in h.get("deliverable") or []]
+        i = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+        if i is None:
+            low = answer.lower()
+            i = next((n for n, k in enumerate(choices) if k.lower() in low or j2_types.info(k)["label"].lower() in low), None)
+        if i is None or not 0 <= i < len(choices):
+            self._ask_user("I couldn't tell which you chose.", [q], "deliverable", handoff=h)
+            return False
+        self.deliverable_pick = choices[i]
+        self._event("identity", "deliverable", f"the Requester chose {choices[i]}")
+        return True
+
+    def _code_facts(self, goal):
+        """P81 (D503), P82 (D504): the charter facts code writes, once each, after Identity's own: the deliverable the Requester
+        chose, and this computer (host_facts; live runs only, so an offline run's prompts do not depend on the machine)."""
+        have = {squash(f.get("fact") if isinstance(f, dict) else f) for f in goal.get("facts") or []}
+        add = []
+        if pick := self.__dict__.get("deliverable_pick"):
+            add.append({"fact": f"The run delivers the {j2_types.info(pick)['label']} ({pick}): the Requester chose it",
+                        "kind": "deliverable"})
+        if not llm.MOCK:
+            add += host_facts()
+        goal["facts"] = list(goal.get("facts") or []) + [f for f in add if squash(f["fact"]) not in have]
+
+    def _host_judge(self, batch):
+        """P82 (D504): a workflow that uses a scheduler or tool this computer does not have (j2_realization.host_faults against the
+        charter's host facts) is held back as the judge holds one below its gate, weakest "host": the validator refuses it with
+        the reason, and the second time the Requester is asked (P64). With no host facts (an offline run) nothing is checked."""
+        for w in batch:
+            bad = j2_realization.host_faults({"workflows": [{**w, "name": w.get("name") or "?"}]}, self.goal or {})
+            if bad:
+                w["judge"] = {"score": 0.0, "weakest": "host", "missing": bad[:1], "rounds": [], "ready": False, "note": "host"}
+        return batch
+
+    def _deliverables(self, said):
+'''),
+    Edit("P82", "j2.py", r'''        batch = self._late_judge(norm(agreed))''',
+         r'''        batch = self._host_judge(self._late_judge(norm(agreed)))      # P82 (D504)'''),
+    Edit("P82", "j2.py", r'''PAUSES = {''', r'''def host_facts():
+    """P82 (D504): this computer, as charter facts {"fact", "kind": "host"}: its system, the Python built programs run with (the
+    interpreter environments are made with, runenv.interpreter) and the schedulers it has. Read by code at intake, never asked."""
+    import platform
+    system = platform.system()
+    name = {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(system, system or "an unknown system")
+    release = (platform.mac_ver()[0] if system == "Darwin" else platform.release()) or ""
+    py, _ = j2_runenv.interpreter()
+    have = host_schedulers(system)
+    return [{"fact": " ".join(x for x in ("This computer runs", name, release) if x) + f" ({platform.machine() or 'unknown'})",
+             "kind": "host", "system": name},
+            {"fact": f"Built programs run with Python {py['python_version']}" if py else
+             "No Python 3.10 or later was found for built programs", "kind": "host"},
+            {"fact": "Schedulers on this computer: " + (", ".join(have) or "none"), "kind": "host", "system": name, "schedulers": have}]
+
+
+def host_schedulers(system):
+    """P82 (D504): the schedulers a computer has: launchd on macOS, Task Scheduler on Windows, systemd where it is running, cron
+    where crontab is on the PATH."""
+    out = list({"Darwin": ["launchd"], "Windows": ["Task Scheduler"]}.get(system, []))
+    if system == "Linux" and os.path.isdir("/run/systemd/system"):
+        out.append("systemd")
+    if system != "Windows" and shutil.which("crontab"):
+        out.append("cron")
+    return out
+
+
+PAUSES = {'''),
+    Edit("P82", "j2_realization.py", r'''def plan_faults(''', r'''# P82 (D504): a scheduler, or a tool of one system, and the words a plan uses for it. A tool is had when the charter's host
+# facts list it (schedulers) or name its system. ponytail: words, not meaning; a plan that says "not systemd" is refused too.
+HOST_TOOLS = {"launchd": ("launchd", "launchctl", "launchagents", "launchdaemons"),
+              "cron": ("crontab", "cron job", "cron entry", "cron schedule"),
+              "systemd": ("systemd", "systemctl"),
+              "Task Scheduler": ("task scheduler", "schtasks", "taskschd"),
+              "PowerShell": ("powershell", ".ps1")}
+HOST_TOOL_SYSTEM = {"PowerShell": "Windows"}
+
+
+def host_faults(p, goal):
+    """P82 (D504): each workflow that uses a scheduler or tool the computer does not have, by the charter's host facts. [] when
+    the charter has none (an offline run, a run from before P82)."""
+    f = next((x for x in lst((goal or {}).get("facts")) if isinstance(x, dict) and x.get("kind") == "host"
+              and isinstance(x.get("schedulers"), list)), None)
+    if f is None:
+        return []
+    have = set(f["schedulers"]) | {t for t, s in HOST_TOOL_SYSTEM.items() if s == f.get("system")}
+    out = []
+    for w in lst((p or {}).get("workflows")):
+        if not isinstance(w, dict):
+            continue
+        text = json.dumps({k: v for k, v in w.items() if k != "judge"}, ensure_ascii=False, default=str).lower()
+        for tool, words in HOST_TOOLS.items():
+            if tool not in have and any(x in text for x in words):
+                out.append(f"workflow {w.get('name')}: it uses {tool}, which this computer does not have ({f.get('system')}; "
+                           f"schedulers: {', '.join(f['schedulers']) or 'none'}): use one it has")
+    return out
+
+
+def plan_faults('''),
+    Edit("P82", "j2_realization.py", r'''    out = []
+    for k in ("factors", "unplaced", "stages", "workflows", "open_facts"):''', r'''    out = host_faults(p, goal)      # P82 (D504): a scheduler or tool the computer does not have
+    for k in ("factors", "unplaced", "stages", "workflows", "open_facts"):'''),
     Edit("P70", "j2.py", r'''BARGAIN_MINUTES = ''', r'''STEP_USD = float(os.environ["J2_STEP_USD"]) if os.getenv("J2_STEP_USD") else None      # P70 (D489): a project step's dollars (D381), held by P51's gate before every call; its credits stay its slice (D320), not dollar mode
 BARGAIN_MINUTES = '''),
 )
@@ -6271,6 +6425,8 @@ PATCH_NOTES = {
     "P68": "(D487; no model prompt changes) paths with spaces and the team's working folder. `named_paths` (P65) also finds a quoted path and a path with spaces that runs to a known file extension or the end of its line (`spaced_paths`; unquoted, a path whose text goes on as a sentence is none, and a last part with a space counts only when that path exists), so P65's folder rule and P66's path facts take \"/Users/disha/Documents/Sutra Pro/Pulse_slack_3\". `real_run_named` (P65) also accepts the team's configured working folder and any folder inside it (`work_folder_holds`, from J2_WORK_FOLDER, which the host sets); /, the home folder, the repo and the run folder stay refused by the next rule",
     "P69": "(D488, prompt-changing per D249 only with builder tools on and a form with a `test_runner`, as P46: `REAL_RUN_SEND_RULE` joins `ATOM_RULES` after P46's rule and `SCRIPT_SEND_RULE` follows P46's builder line; reverses D452 for a real run that sends only) a real run that sends never sends without the Requester's yes at run time. A real_run says `sends` (true or false; absent is false); `real_run_send_problems` (key `real_run_sends`) refuses sends: false when its program can post (`send_marks`: a host of `SEND_HOSTS` it lists, or a mark of `SEND_MARKS` in the code built so far) and its command has no --dry-run; `sends` is stored only when true. Before such a real run runs (`_real_run_next`, `_send_held`): a built config that turns sending on (`sends_on_in_configs`) or a program with no --dry-run goes back to the build; else the command runs once with --dry-run, a `send_dry_run` row goes to receipts.jsonl, and Identity shows the counts and recipients of `send_preview.json` (never a message's text) and asks (pause `send_approval`, in `AUTO_ASK`: never Decide for me); a yes runs the command as planned once (`_real_run_once`), a no writes a `real_run` row that did not run, so it never runs and its items stay open (`_send_answer`, `_send_declined`). A real run that only reads keeps D452: no dry run, no question",
     "P70": "(D489, amends D424; no model prompt changes) a project step's own dollars are checked before every call: `STEP_USD` (J2_STEP_USD, which the host sets from the step's dollar cap, D381) is the limit of the run's `RunBudget`, so P51's gate holds every call of the step and pauses the run at it with the raise-or-stop question, while dollar mode (P26) stays off: the step's credits stay its slice (D320, J2_BUDGET and J2_BUDGET_CAP) and run out on their own question, whichever comes first; `_usd_metrics` reports the step's dollars",
+    "P81": "(D503, prompt-changing per D249: the deliverables plan's format) the deliverables planner says `named` (false when the brief does not say clearly what is delivered) and `alternatives`; `_deliverable_ask` then has Identity ask the Requester once (pause `deliverable`, the likely choice first, Decide for me may pick it) before the charter, the answer reuses the plan (`_deliverable_kept`, deliverables.json) and the pick becomes the one deliverable and a charter fact (`_code_facts`, kind `deliverable`, which `_fact_problems` does not source). A start-page choice asks nothing.",
+    "P82": "(D504; no model prompt changes offline) code records this computer at intake as charter facts of kind `host` (`host_facts`: the system, the Python built programs run with from `runenv.interpreter`, the schedulers from `host_schedulers`; live runs only), and a workflow that uses a scheduler or tool it does not have is a plan fault (`j2_realization.host_faults` in `plan_faults`) and is held back as the judge holds one (`_host_judge` after `_late_judge`, weakest `host`).",
 }
 
 

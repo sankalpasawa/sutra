@@ -187,6 +187,33 @@ STEPS = {1: "J2.a Enough information to work?", 2: "J2.b Adaptation proposes wor
          5: "J2.e Validator registers workflow", 6: "J2.f Coordination schedules, workflow agents build",
          7: "J2.g Audit checks result", 8: "J2.h Is the site workable?"}
 TOPICS = {"proposal": "what to fund", "finding": "an Audit finding", "hold": "a Coordination HOLD"}
+def host_facts():
+    """P82 (D504): this computer, as charter facts {"fact", "kind": "host"}: its system, the Python built programs run with (the
+    interpreter environments are made with, runenv.interpreter) and the schedulers it has. Read by code at intake, never asked."""
+    import platform
+    system = platform.system()
+    name = {"Darwin": "macOS", "Windows": "Windows", "Linux": "Linux"}.get(system, system or "an unknown system")
+    release = (platform.mac_ver()[0] if system == "Darwin" else platform.release()) or ""
+    py, _ = j2_runenv.interpreter()
+    have = host_schedulers(system)
+    return [{"fact": " ".join(x for x in ("This computer runs", name, release) if x) + f" ({platform.machine() or 'unknown'})",
+             "kind": "host", "system": name},
+            {"fact": f"Built programs run with Python {py['python_version']}" if py else
+             "No Python 3.10 or later was found for built programs", "kind": "host"},
+            {"fact": "Schedulers on this computer: " + (", ".join(have) or "none"), "kind": "host", "system": name, "schedulers": have}]
+
+
+def host_schedulers(system):
+    """P82 (D504): the schedulers a computer has: launchd on macOS, Task Scheduler on Windows, systemd where it is running, cron
+    where crontab is on the PATH."""
+    out = list({"Darwin": ["launchd"], "Windows": ["Task Scheduler"]}.get(system, []))
+    if system == "Linux" and os.path.isdir("/run/systemd/system"):
+        out.append("systemd")
+    if system != "Windows" and shutil.which("crontab"):
+        out.append("cron")
+    return out
+
+
 PAUSES = {"info": "J2.a: not enough information to work yet",
           "charter_drop": "the charter leaves out items from the brief",
           "conflict": "J2.d: a conflict the charter doesn't decide",
@@ -3500,6 +3527,9 @@ SCRIPT_SEND_RULE = (' A script that can post outward (Slack, Gmail, SMTP, a webh
                     'sending on through its command or settings.')
 PAUSES["send_approval"] = "the Requester's yes before a real run sends anything"      # P69 (D488)
 DECISION_PAUSES += ("send_approval",)      # P69 (D488): the Requester decides
+PAUSES["deliverable"] = "what this run should deliver"      # P81 (D503)
+DECISION_PAUSES += ("deliverable",)      # P81 (D503): the Requester decides; Decide for me may pick the likely choice
+CODE_FACT_KINDS = ("deliverable", "host")      # P81, P82: charter facts code writes, not copied from the brief
 
 
 def _texts_under(dirs, suffixes):
@@ -6025,7 +6055,10 @@ class J2Run:
                     and not next(m for m in reversed(self.chat) if m["who"] == "user").get("auto"):
                 d["picked"] = str(q1["options"][i])      # P43 (D448): the Requester's own pick, in full; never Decide for me's
             self.decisions.append(d)
-        if p and p["handoff"].get("budget_stop"):      # P51 (D467)
+        if p and p["handoff"].get("deliverable"):      # P81 (D503)
+            if self._deliverable_answer(p["handoff"], p["questions"][0], last_user) and self._plan_or_stop() is not False:
+                self._handoff("identity", kind="intake")
+        elif p and p["handoff"].get("budget_stop"):      # P51 (D467)
             self._budget_answer(p["handoff"], p["questions"][0], last_user)
         elif p and p["handoff"].get("send_approval"):      # P69 (D488)
             self._send_answer(p["handoff"], p["questions"][0], last_user)
@@ -6185,7 +6218,7 @@ class J2Run:
                               + [m["text"] for m in self.chat if m["who"] == "user"]
                               + [d["picked"] for d in self.decisions if d.get("picked")]))      # P43 (D448)
         return [f for f in goal.get("facts") or [] if not str((f.get("fact") if isinstance(f, dict) else f) or "").strip()
-                or squash(f.get("fact") if isinstance(f, dict) else f) not in src]      # P66 (D485): a path fact is {"fact", "kind"}
+                or squash(f.get("fact") if isinstance(f, dict) else f) not in src and not (isinstance(f, dict) and f.get("kind") in CODE_FACT_KINDS)]      # P66 (D485): a path fact is {"fact", "kind"}; P81, P82: code's own facts
 
     # ---- design documents: stages. PRD, HLD and LLD run one after another through the same flow (each its own output
     # type, charter, plan, build and audit); the site follows when it was asked for. Plain runs never get here.
@@ -6233,6 +6266,84 @@ class J2Run:
         if deeds and self.run_documents:      # a send is a short stage after the product, of its newest named document
             self.stages, self.stage_i, self.site_tag, self.stage_checked = [main] + deeds, 0, "", False
 
+    # ---- P81 (D503): when the brief does not say clearly what is delivered, Identity asks the Requester once, before the charter
+    def _deliverable_kept(self):
+        """P81 (D503): after the Requester's pick, the deliverables plan the question was about (no second planner call); else None."""
+        if not self.__dict__.get("deliverable_pick"):
+            return None
+        kept = self.__dict__.get("deliverable_r")
+        if kept is None:      # a resumed run: the plan is in deliverables.json
+            try:
+                with open(os.path.join(self.dir, "deliverables.json"), encoding="utf-8") as f:
+                    kept = json.load(f)
+            except (OSError, ValueError):
+                return None
+        return copy.deepcopy(kept)
+
+    def _deliverable_ask(self, r):
+        """P81 (D503): the planner said the brief does not clearly name what is delivered ("named": false) and named other types it
+        could be: Identity asks the Requester, one question with the likely choice first. True when it asked. After the answer the
+        pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing."""
+        pick = self.__dict__.get("deliverable_pick")
+        if pick:
+            r["deliverables"] = [pick]
+            return False
+        plan = r.get("plan") if isinstance(r.get("plan"), dict) else {}
+        if self.output or plan.get("named") is not False:
+            return False
+        known = [k for k in j2_types.names() if not self._doc_type(k)]
+        likely = next((k for k in r.get("deliverables") or [] if k in known), None)
+        alts = [k for k in dict.fromkeys(str(a) for a in j2_realization.lst(plan.get("alternatives"))) if k in known and k != likely][:3]
+        if likely is None or not alts:
+            return False
+        self.deliverable_r = copy.deepcopy(r)
+        choices = [likely] + alts
+        why = next((str(d.get("why") or "").strip() for d in j2_realization.lst(plan.get("deliverables"))
+                    if isinstance(d, dict) and d.get("type") == likely), "")
+        self._ask_user(f"The brief doesn't say clearly what this run should deliver. My best reading is the "
+                       f"{j2_types.info(likely)['label']}" + (f": {why}" if why else "") + ".",
+                       [{"question": "What should this run deliver?",
+                         "options": [f"{j2_types.info(k)['label']} ({k})" for k in choices]}],
+                       "deliverable", handoff={"deliverable": choices})
+        return True
+
+    def _deliverable_answer(self, h, q, answer):
+        """P81 (D503): the Requester's pick: an option's number, or a choice's label or type named in the answer. True when it is
+        known; otherwise the question is asked again and False."""
+        choices = [str(k) for k in h.get("deliverable") or []]
+        i = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+        if i is None:
+            low = answer.lower()
+            i = next((n for n, k in enumerate(choices) if k.lower() in low or j2_types.info(k)["label"].lower() in low), None)
+        if i is None or not 0 <= i < len(choices):
+            self._ask_user("I couldn't tell which you chose.", [q], "deliverable", handoff=h)
+            return False
+        self.deliverable_pick = choices[i]
+        self._event("identity", "deliverable", f"the Requester chose {choices[i]}")
+        return True
+
+    def _code_facts(self, goal):
+        """P81 (D503), P82 (D504): the charter facts code writes, once each, after Identity's own: the deliverable the Requester
+        chose, and this computer (host_facts; live runs only, so an offline run's prompts do not depend on the machine)."""
+        have = {squash(f.get("fact") if isinstance(f, dict) else f) for f in goal.get("facts") or []}
+        add = []
+        if pick := self.__dict__.get("deliverable_pick"):
+            add.append({"fact": f"The run delivers the {j2_types.info(pick)['label']} ({pick}): the Requester chose it",
+                        "kind": "deliverable"})
+        if not llm.MOCK:
+            add += host_facts()
+        goal["facts"] = list(goal.get("facts") or []) + [f for f in add if squash(f["fact"]) not in have]
+
+    def _host_judge(self, batch):
+        """P82 (D504): a workflow that uses a scheduler or tool this computer does not have (j2_realization.host_faults against the
+        charter's host facts) is held back as the judge holds one below its gate, weakest "host": the validator refuses it with
+        the reason, and the second time the Requester is asked (P64). With no host facts (an offline run) nothing is checked."""
+        for w in batch:
+            bad = j2_realization.host_faults({"workflows": [{**w, "name": w.get("name") or "?"}]}, self.goal or {})
+            if bad:
+                w["judge"] = {"score": 0.0, "weakest": "host", "missing": bad[:1], "rounds": [], "ready": False, "note": "host"}
+        return batch
+
     def _deliverables(self, said):
         """the types to build, in order, chosen by Adaptation's planner from the brief and the answers so
         far (j2_realization.plan_goal with the type list: checked by code, judged, revised like any plan fault).
@@ -6260,12 +6371,12 @@ class J2Run:
                     for k in j2_types.named(" ".join(str(t or "") for t in said)) if self._doc_type(k)]
         note = (f"\nThe Requester chose the {output_def(self.output)['label']} on the start page: include it."
                 if self.output else "")
-        r = j2_realization.plan_goal(goal, web=llm.tools_on(), log=lambda m: None, extra=note, types=types,
+        r = self._deliverable_kept() or j2_realization.plan_goal(goal, web=llm.tools_on(), log=lambda m: None, extra=note, types=types,
                                      mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only
                                          j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),
                                          documents=offline_docs), trail=True)      # P46 (D452); documents: P56 (D472)
         bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}
-               for t in r.pop("trail") if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not
+               for t in r.pop("trail", []) if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not
         if bad:
             r["unparsed"] = bad
             self.post("system", f"The planner's reply could not be read as JSON ({len(bad)} times); kept in deliverables.json "
@@ -6285,6 +6396,8 @@ class J2Run:
                 self.post("system", f"New type {name} ({spec.get('label')}): made in the {spec.get('form') or 'default'} "
                                     "form" + (f" with the sections {', '.join(spec.get('sections'))}" if spec.get("sections")
                                               else "") + ", and saved for later runs.")
+        if self._deliverable_ask(r):      # P81 (D503): the brief names no deliverable clearly: Identity asks, before the charter
+            return None
         known = [k for k in j2_types.names() if not self._doc_type(k)]      # P56 (D472): a document is never a type to build
         if left := [k for k in dict.fromkeys(r["deliverables"]) if k in j2_types.names() and k not in known]:
             self._event("adaptation", "deliverables", f"not offered (a document is a file the plan writes): {', '.join(left)}")
@@ -7748,6 +7861,7 @@ class J2Run:
             t for t in (self.goal or {}).get("to_be_confirmed") or [] if t["criterion"] in goal["done_when"]]
             if change and "to_be_confirmed" not in goal else ())      # review R5-5: an absent key is no answer
         self._path_facts(goal)      # P66 (D485)
+        self._code_facts(goal)      # P81 (D503), P82 (D504): the Requester's choice of deliverable, this computer
         goal.pop("open_inputs", None)
         if self.doc:      # code reads site_name (titles, core facts) and business_type (playbooks) for every output
             goal.setdefault("site_name", goal.get("product_name") or "Document")
@@ -11220,7 +11334,7 @@ class J2Run:
         n0 = len(self.rejections)      # P22 (D246): this call's rejections, for "the same rejection twice in a row"
         covered = {i for x in self.workflows if x["status"] in ("registered", "held", "running", "done")
                    for i in self._wf_items(x)}
-        batch = self._late_judge(norm(agreed))
+        batch = self._host_judge(self._late_judge(norm(agreed)))      # P82 (D504)
         self.repeat_rows.update({x.get("name") or "?": x for x in batch})      # P52 (D468): the rows a repeated rejection names
         # J2_REALIZATION: register in the plan's run order, each under the id of its place in the plan (W-1 is the first
         # to run), even when it is registered later than others; other workflows take ids after the plan's

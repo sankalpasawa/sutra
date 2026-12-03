@@ -147,11 +147,41 @@ def _cycle(wfs):
     return next((n for n in deps if state.get(n) is None and visit(n)), None)
 
 
+# P82 (D504): a scheduler, or a tool of one system, and the words a plan uses for it. A tool is had when the charter's host
+# facts list it (schedulers) or name its system. ponytail: words, not meaning; a plan that says "not systemd" is refused too.
+HOST_TOOLS = {"launchd": ("launchd", "launchctl", "launchagents", "launchdaemons"),
+              "cron": ("crontab", "cron job", "cron entry", "cron schedule"),
+              "systemd": ("systemd", "systemctl"),
+              "Task Scheduler": ("task scheduler", "schtasks", "taskschd"),
+              "PowerShell": ("powershell", ".ps1")}
+HOST_TOOL_SYSTEM = {"PowerShell": "Windows"}
+
+
+def host_faults(p, goal):
+    """P82 (D504): each workflow that uses a scheduler or tool the computer does not have, by the charter's host facts. [] when
+    the charter has none (an offline run, a run from before P82)."""
+    f = next((x for x in lst((goal or {}).get("facts")) if isinstance(x, dict) and x.get("kind") == "host"
+              and isinstance(x.get("schedulers"), list)), None)
+    if f is None:
+        return []
+    have = set(f["schedulers"]) | {t for t, s in HOST_TOOL_SYSTEM.items() if s == f.get("system")}
+    out = []
+    for w in lst((p or {}).get("workflows")):
+        if not isinstance(w, dict):
+            continue
+        text = json.dumps({k: v for k, v in w.items() if k != "judge"}, ensure_ascii=False, default=str).lower()
+        for tool, words in HOST_TOOLS.items():
+            if tool not in have and any(x in text for x in words):
+                out.append(f"workflow {w.get('name')}: it uses {tool}, which this computer does not have ({f.get('system')}; "
+                           f"schedulers: {', '.join(f['schedulers']) or 'none'}): use one it has")
+    return out
+
+
 def plan_faults(p, goal, items=None, types=None, documents=None):
     """What a plan breaks: [] when it follows the Realization and Certainty sections. Each fault names what to fix.
     items: the active charter numbers (a change); by default done-when positions 1 to n. types (before the
     charter): the type list the deliverables are checked against."""
-    out = []
+    out = host_faults(p, goal)      # P82 (D504): a scheduler or tool the computer does not have
     for k in ("factors", "unplaced", "stages", "workflows", "open_facts"):
         if not isinstance(p.get(k), list):
             out.append(f"{k} must be a list")
@@ -606,7 +636,7 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, 
                     'people follow, where labelled good-practice lines help)}|null (only for a new type)}] (build order: a '
                     'type after every type it reads),\n "documents": [{"file": str (a .md path inside the product\'s folder), '
                     '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
-                    '"sends": ["send_email"|"send_slack_message"] ([] when none)\n}')      # sends: P54 (D470); documents: P56 (D472)
+                    '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503)
 
 
 def plan_fmt(types=None, revise=False, writes=False):

@@ -40,7 +40,7 @@ You may not:
 - Done-when items describe what is delivered and can be checked in it, not steps of the process (approval, review, verification, launch).
 - When you write the charter, an item about acting on the Requester's real files (running what is built on their own folders or files) is always its own done-when item, separate from the items about what is built. You decide which items those are.
 - The charter lists only files the build produces. What a real run produces or changes is checked from its receipt, never from a file: list no file that records, reports or shows a real run.
-- A planned real run is code's: code runs it once, when the rest is workable, and keeps a receipt. Never ask the Requester whether to run it, and never ask whether it ran: code answers from its receipts.
+- A planned real run is code's: code runs it once, when the rest is workable, and keeps a receipt. Code asks the Requester what is asked about it, never you: before its program first reads the Requester's real data, sending nothing, and again before a run that sends anything sends it, showing what would go out and to whom. Never ask the Requester whether to run it, whether it may read or send, or whether it ran: code answers from its receipts.
 
 ## Decision procedure
 
