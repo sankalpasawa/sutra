@@ -19,7 +19,7 @@ if not _os.environ.get("J2_TYPES_DIR"):
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute
 
-from . import commands, files, library, rawchat, run_output, run_views, settings, state
+from . import artifact_files, commands, files, library, rawchat, run_output, run_views, settings, state
 from .ctx import dept_dependency
 from .ports import DeptLike, EngineServices
 from .reply import EngineError, error_response
@@ -53,6 +53,7 @@ def build_router(services) -> APIRouter:
         module.add_routes(router, services, dept_dep)
     rawchat.add_routes(router, services, dept_dep)        # Sutra's own: the Raw AI chat debugger (/api/calls, /api/agent-live)
     run_output.add_routes(router, services, dept_dep)     # Sutra's own: what a real run left (P49, D464: /api/run-output...)
+    artifact_files.add_routes(router, services, dept_dep) # Sutra's own: an artifact's routes on the library page (D500: /api/artifact/program, /open, /folder)
     settings.add_routes(router, services)
     return router
 

@@ -16,17 +16,18 @@
                          document, a page and a picture in a frame that runs no script (the same /view the Files tab frames), code and other text in
                          monospace, CSV as a table, JSON as RunResult's folding tree. The text comes from /api/artifact, the route the Files tab reads: it
                          serves only a file the run's own list names, at most 2 MB, with the app's redaction. A long text shows its first part and "Show
-                         all". "All files" goes back to the list; Download is the Files tab's link.
+                         all". "All files" goes back to the list; Download is the Files tab's link. "Open file" and "Show in folder" (D500) post to /api/artifact/open and
+                         /api/artifact/folder with the file's name and its run; the server finds the file in the run's own list and says, in plain words, when it will not open it.
 
-     A program's scripts     an artifact whose row carries `program` is a program (the server says so from the form's own data). Its files are drawn in groups in place of the flat list: "Scripts" (the entry
+     A program's scripts     an artifact whose row says `is_program` is a program (the server says so from the form's own data). Its files are drawn in groups in place of the flat list: "Scripts" (the entry
                          script with the command it ran with and how its last real run ended, the test scripts with their results, then the other code),
-                         "Documents", "Data and settings", "Other files". The entry and the tests are what the RUN RECORDED (`program` of the catalog row, from
-                         its receipts: views.artifact_extra); everything else is grouped by the kind of file its extension says. No file is put anywhere
+                         "Documents", "Data and settings", "Other files". The entry and the tests are what the RUN RECORDED (GET /api/artifact/program, asked when the detail opens, from
+                         its receipts: views.artifact_extra; its command and its folder arrive with names only, D500: no absolute path, no value); everything else is grouped by the kind of file its extension says. No file is put anywhere
                          because of its name. Every file is still a button that opens in the viewer above.
 
      LibraryExt.init()   once; returns false when it has run already or there is no document
      LibraryExt.groupFiles(files, program)   {scripts: [{path, bytes, role: "entry" | "test" | "code", test}], documents, data, other}, pure
-     LibraryExt.programHtml(artifact)        the grouped view's HTML for a program artifact, pure
+     LibraryExt.programHtml(artifact, {program, pending})   the grouped view's HTML for a program artifact, pure; `pending`: the facts are not here yet
      LibraryExt.fileName(artifact, path)   the file's name in its run ("<the artifact's folder>/<path>"), or "" when either part is not a plain path
      LibraryExt.firstPart(text, max)       the text up to `max` characters, cut at the end of a line; the whole text when it is shorter
      LibraryExt.viewerHtml(o)              the viewer's HTML for {path, name, run, kind, text, all, loading, failed}, pure
@@ -97,6 +98,7 @@
   /* ---- a file of an artifact, in the detail pane ---- */
   const PART = 100000;          // characters of a text shown at first; "Show all" draws the rest (the route serves 2 MB at most)
   const FILE_WORDS = Object.freeze({back: "All files", download: "Download", opening: "Opening\u2026", cantShow: "This file can't be shown here (it may be over 2 MB).",
+    open: "Open file", folder: "Show in folder", cantOpen: "The computer could not open it.", noAnswer: "The app is not responding.",
     noPreview: "No preview for this kind of file.", all: "Show all",
     showing: (n, total) => "Showing the first " + Math.round(n / 1000).toLocaleString("en-US") + " KB of " + Math.round(total / 1000).toLocaleString("en-US") + " KB."});
   const enc = encodeURIComponent;
@@ -117,11 +119,15 @@
 
   const withDept = url => (root.SutraCtx && typeof root.SutraCtx.withDept === "function" ? root.SutraCtx.withDept(url) : url);
   const fileUrl = (route, name, run) => withDept(route + "?name=" + enc(name) + "&run=" + enc(run));
+  // The team, for a route of Sutra's own: SutraCtx adds `dept` to J2's paths only, and /api/artifact/... (D500) is not one of them.
+  const deptQ = () => { const c = root.SutraCtx; return c && typeof c.dept === "string" && c.dept !== "" ? "&dept=" + enc(c.dept) : ""; };
 
   function viewerHtml(o) {
     const RV = o.RV || root.ResultView, tree = o.tree === undefined ? (root.RunResult && root.RunResult.jsonTree) : o.tree;
     const head = '<div class="rvhead"><button type="button" class="rvback" data-shelfback="1">' + FILE_WORDS.back + "</button><b>" + escHtml(o.path) + "</b>" +
-      '<a class="rvdl" href="' + escHtml(fileUrl("/api/artifact", o.name, o.run)) + '" download="' + escHtml(o.path.split("/").pop()) + '">' + FILE_WORDS.download + "</a></div>";
+      '<a class="rvdl" href="' + escHtml(fileUrl("/api/artifact", o.name, o.run)) + '" download="' + escHtml(o.path.split("/").pop()) + '">' + FILE_WORDS.download + "</a>" +
+      '<button type="button" class="rvback" data-shelfact="open">' + FILE_WORDS.open + '</button><button type="button" class="rvback" data-shelfact="folder">' + FILE_WORDS.folder + "</button></div>" +
+      (o.msg ? '<p class="rvnote" data-shelfmsg="1" role="status">' + escHtml(o.msg) + "</p>" : "");          // what the server said when it would not open the file
     const note = t => '<p class="rvnote">' + escHtml(t) + "</p>";
     if (o.kind === "frame") {          // Markdown in the document reader, a page, a picture: /view in a frame that runs no script (sandbox="")
       return head + '<iframe class="rvframe" data-shelfframe="1" sandbox="" title="' + escHtml(o.path) + '" src="' + escHtml(fileUrl("/view", o.name, o.run)) + '"></iframe>';
@@ -153,6 +159,10 @@
     if (!v) return;
     if (v.box.parentNode) v.box.parentNode.removeChild(v.box);
     Array.from(v.host.children).forEach(c => { if (c.dataset.shelfhid === "1") { c.hidden = false; delete c.dataset.shelfhid; } });
+    if (v.host.getAttribute("data-shelfgrouped") === "program") {          // the recorded facts may have come while the file was open
+      const art = artifactOf(v.host.closest(".agpane"));
+      if (art) drawProgram(v.host, art);
+    }
     const again = v.host.querySelector('[data-shelffile="' + (root.CSS && root.CSS.escape ? root.CSS.escape(v.o.path) : v.o.path) + '"]');
     if (again) again.focus();
   }
@@ -182,12 +192,41 @@
     return true;
   }
 
+  // Open file / Show in folder (D500): the server takes the file from the run's own list and decides what may be opened; its refusal is shown as it wrote it.
+  // Only the line under the header changes: the file shown stays as it is (a frame is not loaded again, a long text keeps its place).
+  function fileAct(action) {
+    const v = V.view;
+    if (!v || typeof root.fetch !== "function") return false;
+    const o = v.o, url = action === "open" ? "/api/artifact/open" : "/api/artifact/folder";          // both named in full: the route-table contract test reads them here
+    const say = words => {
+      o.msg = words;
+      if (!(V.view && V.view.o === o)) return;
+      let line = v.box.querySelector("[data-shelfmsg]");
+      const head = v.box.querySelector(".rvhead");
+      if (words === "") { if (line) line.remove(); return; }
+      if (!line && head) {
+        line = doc().createElement("p");
+        line.className = "rvnote";
+        line.setAttribute("data-shelfmsg", "1");
+        line.setAttribute("role", "status");
+        head.insertAdjacentElement("afterend", line);
+      }
+      if (line) line.textContent = words;
+    };
+    root.fetch(url + "?x=1" + deptQ(), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: o.name, run: o.run})})
+      .then(r => r.json().catch(() => ({})))
+      .then(a => say(a && a.ok === true ? "" : (a && typeof a.error === "string" && a.error !== "" && a.error !== "dept_required" ? a.error : FILE_WORDS.cantOpen)), () => say(FILE_WORDS.noAnswer));
+    return true;
+  }
+
   function onFileClick(e) {
     const t = e && e.target && typeof e.target.closest === "function" ? e.target : null;
     if (!t) return false;
     const file = t.closest("#pane-catalog [data-shelffile]");
     if (file) { e.preventDefault(); return openFile(file); }
     if (t.closest("#pane-catalog [data-shelfback]")) { e.preventDefault(); closeFile(); return true; }
+    const act = t.closest("#pane-catalog [data-shelfact]");
+    if (act) { e.preventDefault(); return fileAct(act.dataset.shelfact === "open" ? "open" : "folder"); }
     if (t.closest("#pane-catalog [data-shelfall]") && V.view) { e.preventDefault(); V.view.o.all = true; drawFile(); return true; }
     return false;
   }
@@ -223,7 +262,8 @@
   const when = iso => (root.RunResult && typeof root.RunResult.when === "function" ? root.RunResult.when(iso) : "") || (typeof iso === "string" ? iso.replace("T", " ") : "");
 
   function programHtml(artifact, opts) {
-    const e = escHtml, p = artifact && artifact.program && typeof artifact.program === "object" ? artifact.program : {};
+    const given = opts && opts.program !== undefined ? opts.program : artifact && artifact.program;
+    const e = escHtml, p = given && typeof given === "object" ? given : {};
     const files = ((artifact && artifact.listing) || {}).files || [];
     const g = groupFiles(files, p), time = (opts && opts.when) || when;
     const button = f => '<button type="button" class="linkbtn mono" data-shelffile="' + e(f.path) + '">' + e(f.path) + "</button>";
@@ -240,22 +280,46 @@
     const plain = f => '<li data-shelffilepath="' + e(f.path) + '"><span>' + button(f) + '</span><span class="empty">' + size(f) + "</span></li>";
     const block = (key, rows, draw, extra) => (rows.length || extra ? '<div class="ablk" data-shelfgroup="' + key + '"><h5>' + PROGRAM_WORDS[key] + " (" + rows.length + ")</h5>" +
       (rows.length ? '<ul class="ackl">' + rows.map(draw).join("") + "</ul>" : "") + (extra || "") + "</div>" : "");
-    const again = run ? (p.folder ? '<p class="empty" data-shelfrerun="1">It ran in <span class="code">' + e(p.folder) + "</span>" +
+    const again = run ? (p.folder ? '<p class="empty" data-shelfrerun="1">It ran in ' + (p.folder === "." ? "the project\u2019s own folder" : '<span class="code">' + e(p.folder) + "</span>") +
         (Array.isArray(p.given) && p.given.length ? ". " + PROGRAM_WORDS.given + ": " + p.given.map(n => '<span class="code">' + e(n) + "</span>").join(", ") + " (names only)" : "") +
         ". To run it again, run the same command there with the same settings, or ask the team for a new real run.</p>" : "")
-      : '<p class="empty" data-shelfrerun="1">' + PROGRAM_WORDS.noRun + "</p>";
+      : (opts && opts.pending ? "" : '<p class="empty" data-shelfrerun="1">' + PROGRAM_WORDS.noRun + "</p>");
     return block("scripts", g.scripts, script, again) + block("documents", g.documents, plain) + block("data", g.data, plain) + block("other", g.other, plain);
   }
 
-  // the page drew a program's flat list of files: draw the groups in its place, once
+  // The page drew a program's flat list of files: draw the groups in its place. What the run recorded (the entry, the tests, the command) is
+  // asked for here, when the detail is open, once for a run and type (GET /api/artifact/program, D500): the catalog's list carries only `is_program`.
+  // Until the answer is here the files are grouped by their kind alone; a failed request leaves them so.
+  const P = {facts: new Map(), asked: new Set()};
+  const programKey = art => String(art.run) + "\n" + String(art.type);
+  function drawProgram(host, art) {
+    if (V.view && V.view.host === host) return false;          // a file is open in this pane: Back draws the groups (closeFile)
+    host.innerHTML = programHtml(art, {program: P.facts.get(programKey(art)) || null, pending: !P.facts.has(programKey(art))});
+    return true;
+  }
+  function askProgram(art) {
+    const key = programKey(art);
+    if (P.asked.has(key) || typeof root.fetch !== "function") return;
+    P.asked.add(key);
+    root.fetch("/api/artifact/program?run=" + enc(art.run) + "&type=" + enc(art.type) + deptQ(), {cache: "no-store"})
+      .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then(got => { P.facts.set(key, got && got.program && typeof got.program === "object" ? got.program : null); }, () => { P.facts.set(key, null); })
+      .then(() => {
+        const d = doc(), host = d && d.querySelector('#catbody [data-shelfhuman="files"][data-shelfgrouped="program"]');
+        const shown = host ? artifactOf(host.closest(".agpane")) : null;
+        if (shown && programKey(shown) === key) drawProgram(host, shown);
+      });
+  }
   function groupProgram() {
     const d = doc();
     const host = d && d.querySelector('#catbody [data-shelfhuman="files"]:not([data-shelfgrouped])');
     if (!host) return false;
     const art = artifactOf(host.closest(".agpane"));
-    host.setAttribute("data-shelfgrouped", "1");          // looked at once, a program or not
-    if (!art || !art.program || !art.listing) return false;          // `program` is on the row only for a program: the server tells one from its form's own data
-    host.innerHTML = programHtml(art);
+    const program = !!(art && art.is_program && art.listing);          // the server tells a program from its form's own data
+    host.setAttribute("data-shelfgrouped", program ? "program" : "1");          // looked at once, a program or not
+    if (!program) return false;
+    drawProgram(host, art);
+    askProgram(art);
     return true;
   }
 

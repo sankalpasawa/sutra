@@ -12,15 +12,24 @@ worked; nothing is guessed from a file's name:
     snapshot.json    the output type as the run had it: `entry_file` (when the type names one concrete file) and the form's
                      `test_runner`. Used only when no real run named a built file.
 
-    facts(run_dir, folder)   -> {"entry": [...], "entry_from": "real run" | "type" | None, "command": [...] | None,
+    facts(run_dir, folder, project=None, home=None)
+                             -> {"entry": [...], "entry_from": "real run" | "type" | None, "command": [...] | None,
                                  "folder": str | None, "given": [names], "real_run": {...} | None, "real_runs": n,
                                  "tests": [{"file", "pass", "time", "evidence"}], "test_runner": [...] | None}
                                 or None when the run folder cannot be read. Paths are relative to the program's folder.
+
+NAMES ONLY (D500). This is a view: the record on disk keeps what ran, and what is given out says no more than a person needs to read it.
+    `given`     the names of the settings and secret files, never a value (D475).
+    `command`   shown_command: an argument that is the value of a setting or the path of a secret file is `<ITS_NAME>`; any other
+                absolute or home path is the file's name alone; a path inside the folder it ran in is relative to it. `--flag=value` is
+                treated by its value. Everything else is as recorded.
+    `folder`    shown_folder: relative to the project's folder (`project`: "." when it is that folder), else `~/...` under the home
+                folder, else the folder's name alone. Never an absolute path.
 Nothing here raises: a record that is missing or damaged leaves its part empty."""
 import json
 import os
 
-__all__ = ["facts", "EVIDENCE_MAX"]
+__all__ = ["facts", "shown_command", "shown_folder", "EVIDENCE_MAX"]
 
 EVIDENCE_MAX = 200          # characters of a receipt's evidence line the catalog carries
 RECEIPTS_MAX = 5_000_000    # a receipts file larger than this is not read (a run writes a few hundred KB)
@@ -82,7 +91,63 @@ def _status(run_dir, row):
     return "ran" if row.get("exit") == 0 else "failed"
 
 
-def facts(run_dir, folder):
+def _under(path, base):
+    """`path` relative to `base` when it is that folder or inside it, else None. Both absolute; compared as written and as real paths."""
+    if not (isinstance(path, str) and isinstance(base, str) and os.path.isabs(path) and os.path.isabs(base)):
+        return None
+    for p, b in ((os.path.normpath(path), os.path.normpath(base)), (os.path.realpath(path), os.path.realpath(base))):
+        if p == b:
+            return "."
+        if p.startswith(b.rstrip(os.sep) + os.sep):
+            return os.path.relpath(p, b)
+    return None
+
+
+def shown_folder(folder, project=None, home=None):
+    """The folder a real run ran in, as the view names it: never an absolute path."""
+    if not isinstance(folder, str) or not folder:
+        return None
+    if not os.path.isabs(folder):
+        return _inside("", folder) or None
+    inside = _under(folder, project) if project else None
+    if inside is not None:
+        return inside
+    home = home if home is not None else os.path.expanduser("~")
+    inside = _under(folder, home) if home and os.path.isabs(home) else None
+    if inside is not None:
+        return "~" if inside == "." else "~/" + inside.replace(os.sep, "/")
+    return os.path.basename(os.path.normpath(folder)) or None
+
+
+def shown_command(command, ran_in=None, settings=None, secret_files=None):
+    """The command of a real run, as the view shows it (see NAMES ONLY above). `settings` and `secret_files` are the receipt's own
+    {name: value}; a value of two characters or fewer is not looked for (it would match ordinary arguments)."""
+    if not isinstance(command, list):
+        return None
+    named = {}
+    for source in (settings, secret_files):
+        for name, value in (source.items() if isinstance(source, dict) else ()):
+            if isinstance(value, str) and len(value) > 2:
+                named.setdefault(value, str(name))
+
+    def one(arg):
+        if arg in named:
+            return f"<{named[arg]}>"
+        if arg.startswith("~") or os.path.isabs(arg):
+            inside = _under(arg, ran_in) if ran_in and os.path.isabs(arg) else None
+            if inside not in (None, "."):
+                return inside.replace(os.sep, "/")
+            return os.path.basename(os.path.normpath(arg)) or "."
+        return arg
+
+    out = []
+    for arg in (str(x) for x in command):
+        flag, eq, value = arg.partition("=")
+        out.append(flag + eq + one(value) if eq and flag.startswith("-") else one(arg))
+    return out
+
+
+def facts(run_dir, folder, project=None, home=None):
     if not run_dir or not os.path.isdir(run_dir):
         return None
     folder = str(folder or "").strip("/")
@@ -109,8 +174,10 @@ def facts(run_dir, folder):
             tests[_inside(folder, r.get("target"))] = {"file": _inside(folder, r.get("target")), "pass": r.get("pass") is True,
                                                         "time": r.get("t") if isinstance(r.get("t"), str) else None,
                                                         "evidence": str(r.get("evidence") or "")[:EVIDENCE_MAX]}
-    return {"entry": entry, "entry_from": entry_from, "command": command,
-            "folder": last.get("folder") if last is not None and isinstance(last.get("folder"), str) else None,
+    ran_in = last.get("folder") if last is not None and isinstance(last.get("folder"), str) else None
+    return {"entry": entry, "entry_from": entry_from,
+            "command": shown_command(command, ran_in, last.get("settings"), last.get("secret_files")) if last is not None else None,
+            "folder": shown_folder(ran_in, project, home),
             "given": sorted(set(_names(last.get("settings")) + _names(last.get("secret_files")))) if last is not None else [],
             "real_run": None if last is None else {"id": last.get("id") if isinstance(last.get("id"), str) else None, "workflow": last.get("workflow"),
                                                     "ran": bool(last.get("ran")), "exit": last.get("exit") if isinstance(last.get("exit"), int) else None,

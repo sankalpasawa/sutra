@@ -90,17 +90,17 @@ def test_follows_continues_a_run_that_ended_done_or_done_with_open_items(client,
     assert row.seed_from == first["run_id"] and row.user_text == "Make the heading shorter"          # the run to continue from, and the owner's words
 
 
-@pytest.mark.parametrize("ended, words", [("stopped", "was stopped before it finished"), ("crashed", "crashed before it finished"), ("cancelled", "was cancelled before it started")])
-def test_follows_is_refused_in_plain_words_for_a_run_that_did_not_finish(client, auth, tenv, ended, words):
+@pytest.mark.parametrize("ended", ["stopped", "crashed", "cancelled"])
+def test_follows_is_refused_as_not_continuable_in_plain_words_for_a_run_that_did_not_finish(client, auth, tenv, ended):
     first = client.post("/api/tasks", json={"dept_id": "web", "text": "one"}, headers=auth).json()
     tenv.projector.mark_ended(first["id"], ended, "x")
     before = len(client.get("/api/tasks").json())
-    error = error_of(client.post("/api/tasks", json={"dept_id": "web", "text": "two", "follows": first["id"]}, headers=auth), 409, "busy")
-    assert error["message"] == f"That run {words}, so there is nothing to continue from. Only a run that ended done, or done with open items, can be continued."
+    error = error_of(client.post("/api/tasks", json={"dept_id": "web", "text": "two", "follows": first["id"]}, headers=auth), 409, "not_continuable")
+    assert error["message"] == "This run didn't finish, so it can't be continued. Start a new run instead."
     assert len(client.get("/api/tasks").json()) == before, "nothing was created"
 
 
-def test_follows_is_refused_while_the_followed_run_is_still_going(client, auth, tenv):
+def test_follows_is_refused_as_busy_while_the_followed_run_is_still_going(client, auth, tenv):
     first = client.post("/api/tasks", json={"dept_id": "web", "text": "one"}, headers=auth).json()
     assert first["status"] == "starting"
     error = error_of(client.post("/api/tasks", json={"dept_id": "web", "text": "two", "follows": first["id"]}, headers=auth), 409, "busy")
