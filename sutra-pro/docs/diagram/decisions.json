@@ -2388,5 +2388,30 @@
   "id": "D506",
   "label": "Identity's prompt says what code asks about a real run",
   "anchor": null
+ },
+ {
+  "id": "D507",
+  "label": "a wait the Requester's message or a timer ends (P83)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D508",
+  "label": "an open question is reminded; a fact question lets the run go on (P84)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D509",
+  "label": "a grant over the budget is asked at once (P85)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D510",
+  "label": "several questions are kept whole (P86)",
+  "anchor": null
+ },
+ {
+  "id": "D511",
+  "label": "a stopped run's report says it stopped",
+  "anchor": null
  }
 ]

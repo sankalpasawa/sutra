@@ -88,7 +88,7 @@ CHARTER_ACCEPTED: Final = "Charter accepted after two attempts"
 REJECTED_PREFIX: Final = "Validator rejected '"
 KEPT_PRICE: Final = "carried no price for"
 KEPT_PRICE_TAIL: Final = "code keeps the price it had already computed: "
-OVER_BUDGET_NOTE: Final = "exceeds the remaining budget ("
+OVER_BUDGET_NOTE: Final = "Over budget: the granted work needs "      # D509 (P85); runs before it: "GRANT of N exceeds the remaining budget (M)"
 NO_FINDING_NOTE: Final = "Audit filed no finding for this item."
 NO_EVIDENCE_NOTE: Final = "Marked PASS with no evidence"
 MEASURED_NOTE: Final = "Measured by code: "
@@ -100,7 +100,8 @@ _BUDGET_USED_RE: Final = re.compile(r"Budget (\d+)/(\d+) used")
 _LEFT_RE: Final = re.compile(r"(\d+) left")
 _REMAINING_RE: Final = re.compile(r"remaining budget (\d+)")
 _TABLE_COST_RE: Final = re.compile(r"\(cost (\d+),")
-_OVER_RE: Final = re.compile(r"GRANT of (\d+) exceeds the remaining budget \((\d+)\)")
+_OVER_RE: Final = re.compile(r"GRANT of (\d+) exceeds the remaining budget \((\d+)\)"
+                             r"|Over budget: the granted work needs (\d+) work credits and the budget has (\d+) left")
 _KEPT_PAIR_RE: Final = re.compile(r"(?:^|, )(.+?) \((-?\d+)\)(?=, |\.?$)")
 
 
@@ -547,13 +548,15 @@ def within_budget(ev: Evidence, args: tuple[str, ...]) -> Outcome:
         total = int(m.group(1))
     note = next((m for t in ev.system_texts() if (m := _OVER_RE.search(t))), None)
     if note is not None:
-        total, left = int(note.group(1)), int(note.group(2))
+        total, left = (int(x) for x in [g for g in note.groups() if g is not None])
     if left is None:
         return _missing("the budget left (no ledger line in the call)")
     if total is None:
         return _ok(f"GRANT of the table, {left} left")
     if total <= left:
         return _ok(f"GRANT {total} of {left} left")
+    if note is not None and note.group(3) is not None:      # D509 (P85): code held the GRANT and asked the Requester to raise or stop
+        return _ok(f"GRANT {total} > {left} left, asked the Requester", changed=("GRANT held for the Requester's raise or stop",))
     posted = [str(m.get("decision") or "").upper() for m in ev.posted if m.get("who") == "priority" and m.get("decision")]
     if not posted:
         return _missing("no Priority decision posted")

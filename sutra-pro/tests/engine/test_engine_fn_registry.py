@@ -518,6 +518,8 @@ def test_the_audit_notes_j2_writes_are_what_the_audit_checks_read(run):
 
 def test_the_over_budget_and_envelope_lines_are_in_j2s_posts(j2):
     source = Path(j2.__file__).read_text(encoding="utf-8")
-    assert "exceeds the remaining budget ({remaining})" in source
+    assert "Over budget: the granted work needs {need} work credits and the budget has {have} left." in source      # D509 (P85)
+    note = registry_module._OVER_RE.search("Over budget: the granted work needs 148 work credits and the budget has 100 left.")
+    assert note and note.group(3) == "148" and note.group(4) == "100"
     assert 'envelope="allowed"' in source and 'envelope="hold"' in source and 'envelope="over limit"' in source
     assert registry_module._BUDGET_USED_RE.search("Budget 40/100 used. Runs now.")
