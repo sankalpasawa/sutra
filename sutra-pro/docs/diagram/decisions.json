@@ -2303,5 +2303,20 @@
   "id": "D479",
   "label": "plan assumptions reach Audit (P61)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D480",
+  "label": "judge's known gaps said; late proposals read their stage (P62)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D481",
+  "label": "producing workflows first (P63)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D482",
+  "label": "judge rejections count toward same failure twice (P64)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
