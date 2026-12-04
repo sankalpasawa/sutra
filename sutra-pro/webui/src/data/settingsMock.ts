@@ -8,11 +8,15 @@ import type {
   LiveModelInfo,
   LiveNotes,
   LivePolicy,
+  LiveProvider,
   LiveRecurring,
   LiveRun,
   LiveWorkdir,
 } from '../api/settings'
 import type { EngineSettings, EngineValue } from '../api/engineSettings'
+import type { LiveAppearance } from '../api/appearance'
+import type { LiveSetting } from '../api/updates'
+import type { LivePill } from '../api/chatModel'
 
 /** connectors/policy.default.json, as GET /api/connectors/policy answers it. */
 export const mockPolicy: LivePolicy = {
@@ -97,6 +101,91 @@ export const mockAttention: LiveAttention = {
 }
 
 export const mockTeams: LiveDepartment[] = [{ id: 'pulse', name: 'Pulse' }]
+
+/** GET /api/connectors/status providers, with quota windows and the plan line (so the Connectors group's meters and
+ *  plan line render outside the served app). A clock-relative reset keeps the "resets in …" line plausible in dev. */
+const NOW_S = Math.floor(Date.now() / 1000)
+export const mockConnectors: LiveProvider[] = [
+  {
+    name: 'claude',
+    installed: true,
+    version: '2.1.308',
+    signed_in: true,
+    method: 'subscription',
+    billing: 'subscription',
+    plan_label: 'Claude Max',
+    account: 'you@example.com',
+    detail: 'Signed in',
+    health: { state: 'ok', until: null, reason: null },
+    quota: {
+      seen_at: NOW_S - 300,
+      windows: [
+        { key: 'five_hour', label: '5-hour', used: 0.42, resets_at: NOW_S + 3600 },
+        { key: 'seven_day', label: 'Weekly', used: 0.81, resets_at: NOW_S + 3 * 86400 },
+      ],
+    },
+    today: { calls: 128, tokens: 184000, usd: 2.14 },
+  },
+  {
+    name: 'codex',
+    installed: true,
+    version: '0.146.0',
+    signed_in: true,
+    method: 'ChatGPT',
+    billing: 'subscription',
+    plan_label: 'ChatGPT Plus',
+    account: 'you@example.com',
+    detail: 'Signed in with ChatGPT',
+    health: { state: 'ok', until: null, reason: null },
+    quota: { seen_at: NOW_S - 120, windows: [{ key: 'thirty_day', label: 'Monthly', used: 0.12, resets_at: NOW_S + 20 * 86400 }] },
+    today: { calls: 12, tokens: 9400, usd: 0 },
+  },
+]
+
+/** GET /api/appearance. */
+export const mockAppearance: LiveAppearance = { version: 1, avatars: 'classic' }
+
+/** GET /api/ops/update-setting (a desktop build that is up to date, auto-check on). */
+export const mockUpdateSetting: LiveSetting = {
+  auto: true,
+  chosen: false,
+  default: true,
+  desktop: true,
+  offline: false,
+  last: { at: NOW_S - 7200, state: 'up_to_date', version: null, message: 'You are up to date.' },
+  install: { can: true, why: '' },
+}
+
+/** GET /api/chats/{sid}/providers: the pills the per-chat model + effort picker draws. */
+export const mockChatPills: LivePill[] = [
+  {
+    name: 'claude',
+    ready: true,
+    why_not: '',
+    model: 'sonnet',
+    chat_model: 'sonnet',
+    chat_effort: 'high',
+    can_pick: true,
+    chosen: true,
+    model_options: [
+      { slug: 'opus', label: 'Opus', note: 'most capable, slowest', group: 'main', efforts: ALL_EFFORTS },
+      { slug: 'sonnet', label: 'Sonnet', note: 'balanced default', group: 'main', efforts: ALL_EFFORTS },
+      { slug: 'haiku', label: 'Haiku', note: 'fastest and cheapest', group: 'main', efforts: ALL_EFFORTS },
+      { slug: 'claude-opus-4-8', label: 'Opus 4.8', note: 'pinned snapshot', group: 'more', efforts: ALL_EFFORTS },
+    ],
+  },
+  {
+    name: 'codex',
+    ready: true,
+    why_not: '',
+    model: 'gpt-5.6-luna',
+    chat_model: 'gpt-5.6-luna',
+    chat_effort: '',
+    can_pick: false,
+    chosen: false,
+    model_options: [{ slug: 'gpt-5.6-luna', label: 'gpt-5.6-luna', note: '', group: 'main', efforts: ['low', 'medium', 'high', 'xhigh'] }],
+  },
+]
 
 export const mockRuns: LiveRun[] = [
   { id: 2, due_at: '2026-11-30T09:00:00Z', at: '2026-11-30T09:00:12Z', trigger: 'schedule', result: 'done', task_id: null, folded: 0, reason: '' },
