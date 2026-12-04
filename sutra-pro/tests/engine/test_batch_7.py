@@ -3,6 +3,8 @@ real run's files."""
 import json
 import os
 
+import pytest
+
 from test_engine_patches import FT, fresh_j2, inbox_run, j2ft  # noqa: F401
 from test_engine_patches import digest_row, make_run, mock_mode, no_dry_run, planned, sort_run  # noqa: F401
 from test_run_blockers import FILE, TEST, checked_run, folder_run  # noqa: F401
@@ -107,3 +109,38 @@ def test_d562_the_judge_adaptation_and_coordination_see_the_products_files(j2ft,
     assert "- tests/test_docs_match.py (12 B)" in task and "I1" in task.split("ALREADY IN THE PRODUCT FOLDER")[1]
     assert "ALREADY IN THE PRODUCT FOLDER" not in j2ft.j2_realization.judge_task(run.goal, {"workflows": []}, {}, {})
     assert "product_files" not in run.goal, "the run's own charter is not changed"
+
+
+# ---- D563 (P94): a dependency that failed never becomes done, so nothing waits for it
+class _Asked(Exception):
+    pass
+
+
+def test_d563_a_workflow_that_depends_on_a_failed_one_is_not_held_forever(j2ft, inbox_run, monkeypatch):
+    """Pulse_slack_4 (B-0019): W-34 fix_installer_paths depended on fix_scheduler_preview (W-30, failed), the workflow it repairs,
+    and was held until the run stopped."""
+    run = inbox_run
+    wf = lambda i, name, status, deps=(): {"id": i, "name": name, "status": status, "dependencies": list(deps)}
+    run.workflows = [wf("W-30", "fix_scheduler_preview", "failed"), wf("W-33", "fix_installer_paths", "superseded"),
+                     wf("W-1", "build_pulse", "done"), wf("W-34", "fix_installer_paths", "held", ["build_pulse", "fix_scheduler_preview"]),
+                     wf("W-35", "write_handoff", "registered", ["fix_installer_paths"])]
+    rows = {r["id"]: r for r in run._schedule_rows(run.workflows[3:])}
+    assert rows["W-34"]["waits_for"] == [] and rows["W-34"]["failed_dependencies"] == ["fix_scheduler_preview"]
+    assert rows["W-35"]["waits_for"] == ["fix_installer_paths"] and "failed_dependencies" not in rows["W-35"], \
+        "a name whose newer workflow is still to run is waited for; a row with no failed dependency is as before"
+    run.workflows[0]["failure"] = ["parked", "two names disagree"]      # P52 (D468): left unbuilt on purpose, so what needs it is left too
+    assert run._schedule_rows([run.workflows[3]])[0]["waits_for"] == ["fix_scheduler_preview"]
+    del run.workflows[0]["failure"]
+    tasks = []
+
+    def asked(fn, fmt, task, mock, **k):
+        tasks.append(task)
+        raise _Asked
+    monkeypatch.setattr(run, "call", asked)
+    with pytest.raises(_Asked):
+        run._turn_coordination({"kind": "schedule"})
+    assert "failed_dependencies: failed workflows it named" in tasks[-1]
+    run.workflows[0]["status"] = "done"
+    with pytest.raises(_Asked):
+        run._turn_coordination({"kind": "schedule"})
+    assert "failed_dependencies" not in tasks[-1], "the header is as before when no row has one"

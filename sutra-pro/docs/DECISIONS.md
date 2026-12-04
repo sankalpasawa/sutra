@@ -3936,3 +3936,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249), only when the product folder holds files: Adaptation's and Coordination's prompts, and the late judge's task. No golden scenario's product folder holds files, so the prompt goldens are unchanged (test_engine_prompts passes as recorded).
 - Rejected: file tools for those agents (cost and reach; they need the list, not the files); the files' text (Audit's input limit already cut Pulse_slack_4's product, B-0008); counting existing files in I1 without telling the judge they are not made by the plan (a rebuild the plan needs would pass unseen).
 - Diagram: key label "the judge and the team see the product's files (P93)" (key only).
+
+## D563 — A failed dependency stops blocking (P94)
+- Sources: Pulse_slack_4 (run j2-20261204-055653-1e44), bug queue B-0019. W-34 fix_installer_paths, the fix for W-30 fix_scheduler_preview's files, depended on fix_scheduler_preview, and W-30 had failed: W-34 stayed held until the run stopped. write_scheduler was rejected 4 times on the way.
+- Cause: `_schedule_rows` puts every dependency that names a workflow of the run and is not done in `waits_for`. A failed workflow never becomes done, so whatever named it waited forever, a fix of it included. The judge's half (inputs a failed workflow made, which no workflow in the plan makes: chat [389]) is D562's file list.
+- Decided: a dependency only failed or superseded workflows carry is not waited for. It goes in `failed_dependencies`, only on a row that has one, and Coordination's header says what the key means only when some row has it ("failed workflows it named, which never finish, so they never block: what they built is in the product folder or not there"). A name a newer workflow still carries (a superseded one with its replacement registered) is waited for as before. A parked workflow (P52, D468: left unbuilt on purpose) still blocks, so `_park` leaves what needs it with it, as before.
+- Prompt change (D249), only when a waiting workflow names a failed one: Coordination's task. No golden reaches it.
+- Rejected: dropping the dependency from the workflow (the record keeps what Adaptation proposed); failing the dependent with it (W-34 was the repair).
+- Diagram: key label "a failed dependency stops blocking (P94)" (key only).

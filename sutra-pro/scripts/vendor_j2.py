@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P93" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P94" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -6583,6 +6583,32 @@ def and_list(xs):
 ''', r'''            f"QUESTIONS, per workflow (answer every id):\n{json.dumps(qs, ensure_ascii=False)}{rev}"
             f"{goal.get('product_files') or ''}\n\n"      # P93 (D562): the product folder's files, from j2.py
 '''),
+    Edit("P94", "j2.py", r'''        done = set().union(*(keys(x) for x in every if x["status"] == "done"))
+        deps = lambda w: [str(d) for d in w.get("dependencies") or []]
+        return [{"id": w["id"], "name": w.get("name"), "status": w["status"], "dependencies": deps(w),
+                 "waits_for": [d for d in deps(w) if d in known and d not in done],
+                 "unknown_dependencies": [d for d in deps(w) if d not in known],
+                 "writes": {k: w[k] for k in ("outputs", "section", "sections") if w.get(k)}} for w in todo]
+''', r'''        done = set().union(*(keys(x) for x in every if x["status"] == "done"))
+        # P94 (D563): a name only failed or superseded workflows carry never becomes done: waiting for it held its fix forever.
+        # A parked one (P52, D468: left unbuilt on purpose) still counts, so what needs it is left with it (_park)
+        live = set().union(*(keys(x) for x in every if x["status"] not in ("failed", "superseded") or self._is_parked(x))) if every else set()
+        deps = lambda w: [str(d) for d in w.get("dependencies") or []]
+        failed = lambda w: [d for d in deps(w) if d in known and d not in done and d not in live]
+        return [{"id": w["id"], "name": w.get("name"), "status": w["status"], "dependencies": deps(w),
+                 "waits_for": [d for d in deps(w) if d in known and d not in done and d not in failed(w)],
+                 "unknown_dependencies": [d for d in deps(w) if d not in known],
+                 **({"failed_dependencies": failed(w)} if failed(w) else {}),      # P94 (D563): only on a row that has one
+                 "writes": {k: w[k] for k in ("outputs", "section", "sections") if w.get(k)}} for w in todo]
+'''),
+    Edit("P94", "j2.py", r'''                          f"REGISTERED AND WAITING (waits_for: its dependencies not done yet; unknown_dependencies: "
+                          f"names no workflow of this run, never blocks; writes: what it writes): {json.dumps(rows, ensure_ascii=False)}\nDONE OR FAILED: "
+''', r'''                          f"REGISTERED AND WAITING (waits_for: its dependencies not done yet; unknown_dependencies: "
+                          f"names no workflow of this run, never blocks; " + ("failed_dependencies: failed workflows it named, "
+                          "which never finish, so they never block: what they built is in the product folder or not there; "
+                          if any(r.get("failed_dependencies") for r in rows) else "") +      # P94 (D563)
+                          f"writes: what it writes): {json.dumps(rows, ensure_ascii=False)}\nDONE OR FAILED: "
+'''),
     Edit("P70", "j2.py", r'''BARGAIN_MINUTES = ''', r'''STEP_USD = float(os.environ["J2_STEP_USD"]) if os.getenv("J2_STEP_USD") else None      # P70 (D489): a project step's dollars (D381), held by P51's gate before every call; its credits stay its slice (D320), not dollar mode
 BARGAIN_MINUTES = '''),
     # ---- P92 (D561): the folder a program was built in is read-only when it runs for real or dry (the sandbox writes only the
@@ -6680,6 +6706,7 @@ PATCH_NOTES = {
     "P91": "(D560; no model prompt changes) an item Audit files BLOCKED_BY_EVIDENCE with `needs_real_data` while a planned real run is still to come waits for it with the items it checks (`_real_data_waits`, in `after_real_run`), so the real run can start; once no real run is to come, those items stop waiting and Audit judges the work again on the real runs' output (`_real_data_recheck`).",
     "P92": "(D561, prompt-changing per D249: one sentence in `artifacts/real_run.md`, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) the folder a program was built in is read-only when it runs for real or dry: the sandbox writes only the plan's folder. The planner is told to take each output path from that folder or the arguments, never from the script's own location; and a run that exited non-zero after a write was refused inside the built folder says so in its evidence (`built_folder_write`: \"could not write <path>: the folder it was built in is read-only when it runs; write under its working directory\") in place of the program's last line, which the evidence cut at 160 characters.",
     "P93": "(D562, prompt-changing per D249 only when the product folder holds files) Adaptation, Coordination and the plan judge of a late proposal read the product folder's files as code lists them (`product_files_text`: paths from inside the folder and sizes, never text; hidden folders, node_modules, __pycache__ and virtual environments skipped; at most 300, then how many more); for the judge (through the goal it is given, `product_files`) a file listed there counts for I1: already there, not made by a listed workflow, unless the plan changes it and no workflow in inputs_from makes the new version.",
+    "P94": "(D563, prompt-changing per D249 only when a waiting workflow names a failed one) a dependency only failed or superseded workflows carry never becomes done, so it no longer blocks: `_schedule_rows` gives it as `failed_dependencies` (only on a row that has one) instead of in `waits_for`, and Coordination's header says what that key means only when some row has it.",
 }
 
 
