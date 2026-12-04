@@ -1,0 +1,518 @@
+/* Agent Org — the SVG workflow graph + org chart, the change log, the chart notes, the team cards and
+ * the node-card actions. Additive to graph-live.css. */
+
+/* ---------- the SVG pane ---------- */
+.wgpane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.wghead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.wgsum {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wglive {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wglive-live {
+  color: var(--green);
+}
+.wglive-polling {
+  color: var(--amber);
+}
+.wglive-offline {
+  color: var(--muted-2);
+}
+.wgfit {
+  flex: none;
+}
+.linkbtn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--link, var(--blue));
+  cursor: pointer;
+  text-decoration: none;
+}
+.linkbtn:hover {
+  text-decoration: underline;
+}
+
+.wgbanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  background: var(--amber-bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.wgstage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.wgstage.panning {
+  cursor: grabbing;
+}
+.wgsvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wgempty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  padding: 16px;
+  text-align: center;
+}
+
+/* node + edge interaction states (DOM classes toggled by hover/focus) */
+.wgnode {
+  cursor: pointer;
+  outline: none;
+}
+.wgnode .wglab {
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+.wgnode.sel .wgshape {
+  filter: drop-shadow(0 0 0 2px var(--accent));
+}
+.wgnode.hot .wglab {
+  font-weight: 700;
+}
+.wgnode.dim {
+  opacity: 0.4;
+}
+.wgnode.near {
+  opacity: 1;
+}
+.wgnode:focus-visible .wgshape {
+  stroke: var(--accent);
+}
+.wgnode.wnew .wgshape {
+  animation: wg-flash 1.2s ease-out;
+}
+@keyframes wg-flash {
+  0% {
+    filter: drop-shadow(0 0 6px var(--accent));
+  }
+  100% {
+    filter: none;
+  }
+}
+.wgedge {
+  transition: opacity 0.12s ease;
+}
+.wgedge.dim {
+  opacity: 0.15;
+}
+.wgedge.hot {
+  opacity: 1;
+}
+
+.wgsr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+/* ---------- List view (outline) ---------- */
+.wgtree {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 14px;
+  list-style: none;
+}
+.wgoitem {
+  list-style: none;
+}
+.wgobtn {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.wgobtn:hover {
+  background: var(--hover);
+}
+.wgobtn.sel {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.wgolab {
+  font-weight: 600;
+}
+.wgosub {
+  color: var(--muted);
+  font-size: 12px;
+}
+.wgost {
+  margin-left: auto;
+  color: var(--muted-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.wgounread {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ---------- split layout: chart + side panel ---------- */
+.org-stage-split {
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 340px);
+}
+.org-stage-main {
+  position: relative;
+  min-height: 0;
+}
+.org-side {
+  border-left: 1px solid var(--line);
+  overflow: auto;
+  padding: 12px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+@media (max-width: 760px) {
+  .org-stage-split {
+    grid-template-columns: 1fr;
+  }
+  .org-side {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}
+
+.org-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+.org-find input {
+  flex: 1;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  outline: none;
+}
+.org-findrows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+/* ---------- change log ---------- */
+.oclog-head {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.chgrow {
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.chgrow:hover {
+  background: var(--hover);
+}
+.chgrow.sel {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.chg-seq {
+  font-weight: 700;
+}
+.chgstatus {
+  color: var(--amber);
+}
+.chgreason {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.oc-none,
+.oc-more,
+.oc-info {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+/* ---------- chart notes ---------- */
+.ocnotelist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.ocnote {
+  font-size: 12.5px;
+}
+.ocsay {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.ocnodebtn {
+  font-weight: 600;
+}
+
+/* ---------- org node card ---------- */
+.ocard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  background: var(--surface);
+}
+.ochead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ochead h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.occlose {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--muted);
+  display: inline-flex;
+}
+.ocaddr {
+  margin: 2px 0 0;
+  color: var(--muted-2);
+  font-size: 12px;
+}
+.ocpurpose {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.octag {
+  margin: 6px 0 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+.ocacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ocbtn {
+  padding: 5px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.ocbtn:hover {
+  background: var(--hover);
+}
+
+/* ---------- team cards ---------- */
+.orgcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  padding: 14px 16px 0;
+}
+.orgcards-note {
+  padding: 14px 16px 0;
+  color: var(--muted);
+}
+.orgcard {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg, var(--radius));
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.orgcard:hover {
+  background: var(--hover);
+}
+.orgcardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.orgname {
+  font-size: 15px;
+}
+.orgstate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.orgstate i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted-2);
+}
+.orgstate.oc-making i {
+  background: var(--amber);
+}
+.orgstate.oc-needs i {
+  background: var(--accent);
+}
+.orgstate.oc-problem i {
+  background: var(--red);
+}
+.orgstate.oc-done i {
+  background: var(--green);
+}
+.orgstate.oc-idle i {
+  background: var(--muted-2);
+}
+.orgpurpose {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.orgagents {
+  display: grid;
+  gap: 4px;
+}
+.orgagent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.orgagent small {
+  margin-left: auto;
+  color: var(--muted-2);
+}
+.oc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted-2);
+  flex: none;
+}
+.oc-dot.oc-making {
+  background: var(--amber);
+}
+.oc-dot.oc-needs {
+  background: var(--accent);
+}
+.oc-dot.oc-problem {
+  background: var(--red);
+}
+.oc-dot.oc-done {
+  background: var(--green);
+}
+
+/* ---------- node drawer: standing rules + go-to-tab ---------- */
+.nd-rules-pack {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+.nd-rules-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.nd-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.nd-rule-text {
+  flex: 1;
+}
+.nd-rule-rm {
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  flex: none;
+}
+.nd-rule-rm:hover {
+  color: var(--red);
+}
+.nd-rule-add {
+  display: flex;
+  gap: 8px;
+}
+.nd-rule-add input {
+  flex: 1;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  font: inherit;
+  background: var(--surface);
+  color: var(--ink);
+}
+.nd-gotab {
+  margin-top: 10px;
+}

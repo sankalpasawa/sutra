@@ -167,6 +167,10 @@ export interface AtomView {
   context: string[]
   reason: string
   usage: string
+  /** What the atom PRODUCED, in plain words (D157: `produced` of a function turn, `output` of a builder). */
+  made: string[]
+  /** The module that did the work: "code, no AI call", "Claude (sonnet)", "a Sutra skill", … */
+  module: string
 }
 
 export interface NodeView {
@@ -198,6 +202,10 @@ export interface NodeView {
   atomsTotal: number
   liveTask: { title: string; status: string; outcome: string } | null
   archivedChats: number
+  /** The team this node belongs to (its own id for a team), for the team panel + go-to-tab links. */
+  deptId: string | null
+  /** A function node's Go-to-tab link: which tab of the team page holds its work. */
+  goTab: { tab: string; label: string } | null
 }
 
 export interface MessageView {
@@ -270,6 +278,15 @@ const ATOM_TONE: Record<AtomDisplay, StatusTone> = {
   abandoned: 'neutral',
 }
 
+/** FN_TAB (fnode_view.js): the team-page tab that holds each function's work. */
+const FN_TAB: Record<FunctionName, string> = {
+  identity: 'charter',
+  adaptation: 'workflows',
+  priority: 'conflicts',
+  coordination: 'timeline',
+  audit: 'audit',
+}
+
 const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const clean = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(clean).filter(Boolean) : [])
@@ -340,6 +357,56 @@ function functionKey(node: GraphNodeWire): FunctionName | null {
 
 // ---- mappers (pure) ------------------------------------------------------------------------------
 
+/** A model named in `usage` / `body.model`: "Claude (sonnet)", provider told from the family. */
+function modelLabel(model: unknown, provider: unknown): string {
+  const m = clean(model)
+  const p = clean(provider)
+  if (p !== '') return p.charAt(0).toUpperCase() + p.slice(1) + (m ? ` (${m})` : '')
+  if (m === '') return ''
+  if (/^(claude|sonnet|opus|haiku)/i.test(m)) return `Claude (${m})`
+  if (/^(gpt|o\d|codex)/i.test(m)) return `Codex (${m})`
+  return m
+}
+function modelsOf(usage: UsageTotalsWire | undefined, body: Record<string, unknown>): string[] {
+  const u = (usage ?? {}) as Record<string, unknown>
+  const named = (Array.isArray(u.models) ? (u.models as unknown[]) : [])
+    .map((m) => (m && typeof m === 'object' ? modelLabel((m as Record<string, unknown>).model, (m as Record<string, unknown>).provider) : modelLabel(m, '')))
+    .filter(Boolean)
+  if (named.length === 0 && clean(u.model) !== '') named.push(modelLabel(u.model, u.provider))
+  if (named.length === 0 && clean(body.model) !== '') named.push(modelLabel(body.model, ''))
+  return named
+}
+/** What an atom produced (D157): the plain-words name of each `produced` / `output` item. */
+function madeOf(list: unknown): string[] {
+  return (Array.isArray(list) ? list : [])
+    .map((o) => {
+      if (typeof o === 'string') return clean(o)
+      if (o && typeof o === 'object') {
+        const r = o as Record<string, unknown>
+        const name = clean(r.name)
+        const tail = [clean(r.form), clean(r.ref)].filter(Boolean).join(', ')
+        return name ? (tail ? `${name} (${tail})` : name) : ''
+      }
+      return ''
+    })
+    .filter(Boolean)
+}
+/** The module that did the atom's work, in plain words (ports fnode_view.howText). */
+function moduleOf(body: Record<string, unknown>, usage: UsageTotalsWire | undefined, schema: string): string {
+  const builder = schema === 'atom/1'
+  const work = (body.work && typeof body.work === 'object' ? body.work : {}) as Record<string, unknown>
+  const how = (body.how && typeof body.how === 'object' ? body.how : {}) as Record<string, unknown>
+  const kind = builder ? (clean(how.kind).toLowerCase() === 'code' ? 'bash' : 'llm') : clean(work.dispatch_kind)
+  if (kind === 'bash') return 'code, no AI call'
+  if (kind === 'manual') return 'you'
+  if (kind === 'skill') return 'a Sutra skill'
+  const models = modelsOf(usage, body)
+  if (models.length > 0) return models.join(', ')
+  const agent = clean(builder ? how.agent : work.agent)
+  if (builder) return 'AI builds it' + (agent ? `: ${agent}` : '')
+  return 'an AI model'
+}
+
 export function mapAtom(raw: AtomWire): AtomView {
   const body = (raw.body ?? {}) as Record<string, unknown>
   const id = clean(raw.id)
@@ -347,6 +414,8 @@ export function mapAtom(raw: AtomWire): AtomView {
   const known = state in ATOM_STATE_WORDS
   const refusal = body.refusal && typeof body.refusal === 'object' ? (body.refusal as Record<string, unknown>) : null
   const reason = state === 'refused' ? clean(refusal?.message) : clean(body.reason)
+  const schema = clean(raw.schema)
+  const builder = schema === 'atom/1'
   return {
     id,
     shortId: id.slice(id.lastIndexOf(':') + 1) || id,
@@ -359,6 +428,9 @@ export function mapAtom(raw: AtomWire): AtomView {
     context: strings(body.context),
     reason,
     usage: usageText(raw.usage),
+    // a refused atom never ran, so it produced nothing
+    made: state === 'refused' ? [] : madeOf(builder ? body.output : body.produced),
+    module: moduleOf(body, raw.usage, schema),
   }
 }
 
@@ -421,6 +493,8 @@ export function mapNode(detail: NodeDetailWire): NodeView {
     atomsTotal: Math.max(statsTotal, atoms.length),
     liveTask: live ? { title: clean(live.title), status: clean(live.status), outcome: clean(live.outcome) } : null,
     archivedChats: Array.isArray(detail.archived_chats) ? detail.archived_chats.length : 0,
+    deptId: node.kind === 'department' ? clean(node.id) || null : clean(node.dept_id) || null,
+    goTab: isFunction && fn ? { tab: FN_TAB[fn], label: `Go to the ${FUNCTION_NAMES[fn]} tab` } : null,
   }
 }
 
@@ -502,7 +576,12 @@ export function mockNode(nodeId: string): NodeDetailWire {
         attempt: 1,
         ts_open: '2026-12-03T09:00:00Z',
         ts_closed: null,
-        body: { constraints: ['Stay within the brief'], context: ['the brief'] },
+        body: {
+          constraints: ['Stay within the brief'],
+          context: ['the brief'],
+          produced: [{ name: 'A one-line charter', form: 'note' }],
+          model: 'sonnet',
+        },
         usage: { calls: 3, usd: 0.12, tokens_in: 2000, tokens_out: 640 },
       },
       {

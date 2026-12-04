@@ -19,6 +19,7 @@
  *  sample org. The mocks below exist only for vite dev / tests (!LIVE). */
 import { api } from './client'
 import type { GraphData } from './types'
+import type { GraphViewWire, WireEdge, WireNode } from '../three/graphLayout'
 
 /* ---------------- /api/graph (the workflow graph) ---------------- */
 
@@ -75,14 +76,75 @@ export interface ChartViewOut {
 /* ---------------- /api/chart/notes (drift) ---------------- */
 
 export type ChartNoteKind = 'overlap' | 'no_purpose' | 'quiet'
+/** NoteNode — chart_health.py:59: `label` is the exact text of the node's name inside `words`, so
+ *  a panel can turn that very run of text into a button that opens the node's card. */
+export interface NoteNodeOut {
+  id?: string
+  label?: string
+}
 export interface ChartNoteOut {
   kind?: ChartNoteKind
+  nodes?: NoteNodeOut[]
   words?: string
   say?: string
 }
 export interface ChartNotesOut {
   notes?: ChartNoteOut[]
   total?: number
+}
+
+/* ---------------- /api/chart/changes (the change log) ---------------- */
+
+export type ChangeDecision = 'reuse' | 'add' | 'rearrange'
+export type ChangeStatus = 'applied' | 'pending_approval' | 'rejected' | 'stale' | 'failed'
+/** ChartChangeOut — models.py:98. The change log's rows; `added`/`moved`/`archived`/`reused` are the
+ *  org-node ids a change touched (only when `status === 'applied'` do they mark the chart). */
+export interface ChartChangeOut {
+  seq?: number
+  id?: string
+  at?: string
+  actor?: 'chat_agent' | 'user' | 'system'
+  decision?: ChangeDecision
+  status?: ChangeStatus
+  summary?: string
+  reason?: string
+  task_id?: string
+  task_title?: string
+  revision?: number | null
+  added?: string[]
+  moved?: string[]
+  archived?: string[]
+  reused?: string[]
+}
+
+/* ---------------- /api/find (team + chat search) ---------------- */
+
+export type FindField = 'name' | 'purpose' | 'task' | 'outcome'
+/** FoundOut — team_find.py:41. One team or division that matched, with the reason and a snippet. */
+export interface FoundOut {
+  team_id?: string
+  team_name?: string
+  node_id?: string
+  kind?: 'department' | 'division'
+  address?: string
+  matched_on?: FindField[]
+  snippet?: string
+}
+/** One chat-search hit (ChatSearch), shown as a second group under the teams. */
+export interface FindMessageOut {
+  session_id?: string
+  message_id?: number
+  title?: string
+  snippet?: string
+  at?: string
+  archived?: boolean
+}
+/** GET /api/find — insight.py:63 adds `messages` to TeamFindOut (team_find.py:51). */
+export interface FindOut {
+  teams?: FoundOut[]
+  counts?: Record<string, number>
+  truncated?: boolean
+  messages?: FindMessageOut[]
 }
 
 /* ---------------- the UI view ---------------- */
@@ -207,6 +269,150 @@ export async function fetchChartNotes(): Promise<string> {
   return mapChartNotes(out ?? {})
 }
 
+/** GET /api/chart/notes — the full structured notes, for the drift-notes panel (node buttons + 'Say to…'). */
+export async function fetchChartNotesFull(): Promise<ChartNotesOut> {
+  const out = await api.get<ChartNotesOut>('/api/chart/notes')
+  return out ?? {}
+}
+
+/** GET /api/chart/changes?limit=&newest=true — the newest `limit` changes (oldest-first on the wire;
+ *  the change log renders them newest-first). insight/chart.py:67. */
+export async function fetchChartChanges(limit = 50): Promise<ChartChangeOut[]> {
+  const rows = await api.get<ChartChangeOut[]>(`/api/chart/changes?limit=${limit}&newest=true`)
+  return Array.isArray(rows) ? rows : []
+}
+
+/** GET /api/find?q= — teams/divisions and chat messages that match (insight.py:63). A query under two
+ *  characters never reaches the server (returns the empty answer). */
+export async function fetchFind(q: string): Promise<FindOut> {
+  const words = q.replace(/\s+/g, ' ').trim().slice(0, 200)
+  if (!words.split(' ').some((w) => w.length >= 2)) return { teams: [], counts: {}, messages: [] }
+  const out = await api.get<FindOut>(`/api/find?q=${encodeURIComponent(words)}`)
+  return out ?? { teams: [], counts: {}, messages: [] }
+}
+
+/* ---------------- chart marks + the change log (pure; ports chart_marks.js) ---------------- */
+
+/** The changes that have a seq, newest first (equal seqs keep their order). */
+export function newestFirst(changes: ChartChangeOut[]): ChartChangeOut[] {
+  return (Array.isArray(changes) ? changes : []).filter((c) => c && typeof c.seq === 'number').slice().sort((a, b) => (b.seq as number) - (a.seq as number))
+}
+
+/** The selected change: the one with seq `wanted`, else the newest when none is asked for. */
+export function selectedChange(sorted: ChartChangeOut[], wanted?: number | null): ChartChangeOut | undefined {
+  if (wanted === undefined || wanted === null) return sorted[0]
+  return sorted.find((c) => c.seq === wanted)
+}
+
+export type MarkKind = 'add' | 'move' | 'reuse'
+export interface NodeMark {
+  mark: MarkKind
+  tag: string
+}
+const BY_WORDS: Record<MarkKind, string> = { add: 'added by ', move: 'moved by ', reuse: 'reused by ' }
+
+/** marksOf(changes, seq) -> {orgNodeId: {mark, tag}} for the selected change (only when applied). */
+export function marksOf(changes: ChartChangeOut[], seq?: number | null): Record<string, NodeMark> {
+  const change = selectedChange(newestFirst(changes), seq)
+  if (change === undefined || change.status !== 'applied') return {}
+  const title = (change.task_title ?? '').trim()
+  const where = title !== '' ? 'task: ' + title : 'change ' + change.seq
+  const out: Record<string, NodeMark> = {}
+  const seen = new Set<string>()
+  ;([
+    ['added', 'add'],
+    ['moved', 'move'],
+    ['reused', 'reuse'],
+  ] as Array<[keyof ChartChangeOut, MarkKind]>).forEach(([key, mark]) => {
+    const ids = change[key]
+    ;(Array.isArray(ids) ? (ids as string[]) : []).forEach((id) => {
+      if (typeof id !== 'string' || id === '' || seen.has(id)) return
+      seen.add(id)
+      out[id] = { mark, tag: BY_WORDS[mark] + where }
+    })
+  })
+  return out
+}
+
+export interface ChangeLogRow {
+  seq: number
+  decision: ChangeDecision | ''
+  status: ChangeStatus | ''
+  summary: string
+  reason: string
+  at: string
+  clock: string
+  taskTitle: string
+  statusNote: string
+}
+const statusNote = (status?: string): string =>
+  status === 'applied' ? '' : status === 'pending_approval' ? 'waiting for your yes or no' : 'not applied'
+const two = (n: number): string => (n < 10 ? '0' : '') + n
+function clockOf(at?: string): string {
+  const when = new Date(typeof at === 'string' ? at : NaN)
+  if (Number.isNaN(when.getTime())) return ''
+  return two(when.getHours()) + ':' + two(when.getMinutes())
+}
+/** The change-log rows, newest first — the data the ChangeLog panel renders. */
+export function changeLogRows(changes: ChartChangeOut[]): ChangeLogRow[] {
+  return newestFirst(changes).map((c) => ({
+    seq: c.seq as number,
+    decision: (c.decision ?? '') as ChangeDecision | '',
+    status: (c.status ?? '') as ChangeStatus | '',
+    summary: (c.summary ?? '').trim(),
+    reason: (c.reason ?? '').trim(),
+    at: c.at ?? '',
+    clock: clockOf(c.at),
+    taskTitle: (c.task_title ?? '').trim(),
+    statusNote: statusNote(c.status),
+  }))
+}
+
+/* ---------------- the chart as an engine wire (ports chart_marks.toGraph) ---------------- */
+
+/** A ChartView's nodes → a GraphViewWire the SVG engine (graphLayout.validate/layout) consumes:
+ *  every unit a node (idle, purpose as detail), every parent link a `contains` edge, in position order. */
+export function chartToWire(nodes: ChartNodeOut[]): GraphViewWire {
+  const list = (Array.isArray(nodes) ? nodes : []).filter((n) => n && typeof n === 'object')
+  const place = (n: ChartNodeOut): number => (typeof n.position === 'number' && Number.isFinite(n.position) ? n.position : 0)
+  const sorted = list.map((n, i) => [n, i] as const).sort((a, b) => place(a[0]) - place(b[0]) || a[1] - b[1]).map((p) => p[0])
+  const ids = new Set(sorted.map((n) => n.id))
+  const wireNodes: WireNode[] = sorted.map((n) => ({
+    id: n.id,
+    kind: n.kind ?? 'department',
+    label: n.name ?? n.id,
+    status: 'idle',
+    detail: n.purpose ?? '',
+    org_node_id: n.id,
+    dept_id: n.kind === 'department' ? n.id : null,
+  }))
+  const edges: WireEdge[] = sorted
+    .filter((n) => n.parent_id && n.parent_id !== n.id && ids.has(n.parent_id))
+    .map((n) => ({ src: String(n.parent_id), dst: n.id, kind: 'contains' }))
+  return { nodes: wireNodes, edges }
+}
+
+/* ---------------- find: which boxes stay lit in the chart (ports team_find.dimming) ---------------- */
+
+const FIND_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/
+/** The matched node ids, and the ancestors above them, from the find rows + the chart's parent links. */
+export function findLit(rows: FoundOut[], parentOf: Map<string, string | null>): { hits: string[]; ancestors: string[] } {
+  const ids = Array.from(new Set((Array.isArray(rows) ? rows : []).map((r) => (r.node_id ?? '').trim()).filter((id) => FIND_ID.test(id))))
+  const found = ids.filter((id) => parentOf.has(id))
+  const lit = new Set(found)
+  const above: string[] = []
+  found.forEach((id) => {
+    const seen = new Set([id])
+    let up = parentOf.get(id) ?? null
+    while (up && !seen.has(up) && parentOf.has(up)) {
+      seen.add(up)
+      if (!lit.has(up) && !above.includes(up)) above.push(up)
+      up = parentOf.get(up) ?? null
+    }
+  })
+  return { hits: found, ancestors: above.filter((id) => FIND_ID.test(id)) }
+}
+
 /* ---------------- mocks (vite dev / tests only — LIVE never uses these) ---------------- */
 
 /** A small workflow graph shaped like a live GraphView, so !LIVE renders the same
@@ -238,3 +444,44 @@ export const MOCK_CHART: ChartNodeOut[] = [
   { id: 'brand', kind: 'division', name: 'Brand', parent_id: 'growth', position: 0 },
   { id: 'ops', kind: 'department', name: 'Operations', parent_id: 'root', position: 1, purpose: 'Keep the lights on' },
 ]
+
+/** A small change log (newest last on the wire; the panel sorts newest-first). */
+export const MOCK_CHANGES: ChartChangeOut[] = [
+  {
+    seq: 1,
+    id: 'chg-0001',
+    at: '2026-12-03T08:30:00Z',
+    actor: 'chat_agent',
+    decision: 'add',
+    status: 'applied',
+    summary: 'Added the Growth team',
+    reason: 'The landing-page project needed a team to own reach.',
+    task_id: 'tsk_0000',
+    task_title: 'Coffee shop landing page',
+    added: ['growth'],
+  },
+  {
+    seq: 2,
+    id: 'chg-0002',
+    at: '2026-12-03T09:15:00Z',
+    actor: 'chat_agent',
+    decision: 'add',
+    status: 'applied',
+    summary: 'Added a Brand division under Growth',
+    reason: 'Brand voice needed its own space.',
+    task_id: 'tsk_0001',
+    task_title: 'Coffee shop landing page',
+    added: ['brand'],
+  },
+]
+
+/** A small find answer for vite dev / tests. */
+export const MOCK_FIND: FindOut = {
+  teams: [{ team_id: 'growth', team_name: 'Growth', node_id: 'growth', kind: 'department', address: 'Growth', matched_on: ['name'], snippet: '' }],
+  counts: { department: 1, division: 0 },
+  truncated: false,
+  messages: [],
+}
+
+/** Re-exported so screens that build the SVG engine input have one import site. */
+export type { GraphViewWire }

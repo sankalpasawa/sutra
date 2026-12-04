@@ -9,7 +9,12 @@ import { Icon } from '../ui/Icon'
 import { Pill } from '../ui/Pill'
 import { Avatar, AGENT_COLOR } from '../ui/Avatar'
 import type { AgentKey } from '../../api/types'
+import { StandingRules } from './StandingRules'
 import '../../styles/node-drawer.css'
+
+// INTEGRATION (chat-core owns LiveChat): the Chat tab below is a self-contained read-only reader so the
+// drawer is never dead. When chat-core lands <LiveChat>, the integrator should replace <ChatTab …/> with
+// `<LiveChat sid={node.sessionId} />` — see the integration_snippets in the PR body.
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -230,6 +235,22 @@ function DetailsTab({ node }: { node: NodeView }): ReactElement {
           )}
         </Section>
       )}
+
+      {/* A team's standing rules: add / remove the lines its agents always follow. */}
+      {node.kind === 'department' && node.deptId && (
+        <Section title="Standing rules">
+          <StandingRules deptId={node.deptId} />
+        </Section>
+      )}
+
+      {/* A function's work lives on a tab of the team page. */}
+      {node.goTab && node.deptId && (
+        <p className="nd-gotab">
+          <a className="linkbtn" href={`/d/${encodeURIComponent(node.deptId)}/?view=detail&tab=${encodeURIComponent(node.goTab.tab)}`}>
+            {node.goTab.label}
+          </a>
+        </p>
+      )}
     </div>
   )
 }
@@ -261,6 +282,23 @@ function AtomCard({ atom }: { atom: AtomView }): ReactElement {
               <li key={i}>{c}</li>
             ))}
           </ul>
+        </div>
+      )}
+      <div className="nd-atom-row">
+        <b>Output</b>{' '}
+        {atom.made.length > 0 ? (
+          <ul className="nd-list">
+            {atom.made.map((m, i) => (
+              <li key={i}>{m}</li>
+            ))}
+          </ul>
+        ) : (
+          <span className="nd-empty">{atom.state === 'refused' ? 'not started' : atom.state === 'open' && atom.attempt === 0 ? 'nothing yet' : 'not recorded for this atom'}</span>
+        )}
+      </div>
+      {atom.module && (
+        <div className="nd-atom-row nd-muted">
+          <b>Module</b> {atom.module}
         </div>
       )}
       {atom.reason && (
