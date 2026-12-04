@@ -3552,7 +3552,7 @@ def _texts_under(dirs, suffixes):
                 try:
                     if f.endswith(suffixes) and os.path.getsize(p) <= 262144:
                         with open(p, encoding="utf-8", errors="ignore") as fh:
-                            yield os.path.relpath(p, root), fh.read()
+                            yield os.path.relpath(p, root).replace(os.sep, "/"), fh.read()      # D515: one path form on every OS
                 except OSError:
                     pass
 
