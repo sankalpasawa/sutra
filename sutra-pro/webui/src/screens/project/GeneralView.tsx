@@ -7,6 +7,7 @@ import { Pill } from '../../components/ui/Pill'
 import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
 import { ApiError } from '../../api/client'
 import { useProjectContext, type ProjectContextState } from '../../hooks/useProjectContext'
+import { FileView } from './FileView'
 import {
   addFile,
   addMemoryLine,
@@ -83,11 +84,29 @@ function AgentStrip({ detail }: { detail: ProjectDetail }): ReactElement | null 
   )
 }
 
-function FileTree({ files, selectedId }: { files: ProjectFile[]; selectedId: string }): ReactElement {
+/** The project's real files (GET /api/teams/{dept}/files — project_context.py:123,
+ *  mapped in useProjectDetail). A row OPENS the file in the viewer beside it. */
+function FileTree({
+  files,
+  selectedId,
+  onOpen,
+  error,
+}: {
+  files: ProjectFile[]
+  selectedId: string
+  onOpen: (file: ProjectFile) => void
+  error?: string | null
+}): ReactElement {
   if (files.length === 0) {
     return (
       <div className="file-tree">
-        <p className="ft-empty">No files yet — they appear here as the team makes them.</p>
+        {error ? (
+          <p className="ft-empty" role="alert">
+            The project’s files could not be read. {error}
+          </p>
+        ) : (
+          <p className="ft-empty">No files yet — they appear here as the team makes them.</p>
+        )}
       </div>
     )
   }
@@ -100,7 +119,14 @@ function FileTree({ files, selectedId }: { files: ProjectFile[]; selectedId: str
           <div key={g} className="ft-group">
             <div className="ft-head">{GROUP_LABEL[g]}</div>
             {items.map((f) => (
-              <button key={f.id} type="button" className={`ft-row${f.id === selectedId ? ' sel' : ''}`}>
+              <button
+                key={f.id}
+                type="button"
+                className={`ft-row${f.id === selectedId ? ' sel' : ''}`}
+                aria-pressed={f.id === selectedId}
+                aria-label={`Open ${f.name}`}
+                onClick={() => onOpen(f)}
+              >
                 <Icon name="file" size={14} className="ft-ico" />
                 <span className="ft-meta">
                   <span className="ft-name">{f.name}</span>
@@ -719,11 +745,22 @@ function ProjectContextPanel({
 
 /** General — the project's overview (deck screen 00): a bar for the project's files
  *  and memory, the agents (when known), the file tree, and the open document. A live
- *  project opens on the owner's own brief. */
-export function GeneralView({ detail }: { detail: ProjectDetail }): ReactElement {
+ *  project opens on the owner's own brief; clicking a file in the tree opens THAT
+ *  file in the sandboxed viewer instead, and Close comes back to the brief. */
+export function GeneralView({
+  detail,
+  filesError,
+}: {
+  detail: ProjectDetail
+  /** why the project's file list could not be read (useProjectDetail) — so an empty
+   *  tree never claims the project has no files when the read simply failed */
+  filesError?: string | null
+}): ReactElement {
   const docFile = detail.files.find((f) => f.id === detail.doc.id)
   const [panelOpen, setPanelOpen] = useState(false)
+  const [openId, setOpenId] = useState<string | null>(null)
   const { state, dept, reload } = useProjectContext(detail)
+  const open = openId === null ? undefined : detail.files.find((f) => f.id === openId)
 
   return (
     <div className="general">
@@ -736,13 +773,22 @@ export function GeneralView({ detail }: { detail: ProjectDetail }): ReactElement
       </div>
       <AgentStrip detail={detail} />
       <div className="general-work">
-        <FileTree files={detail.files} selectedId={detail.doc.id} />
-        <DocViewer
-          doc={detail.doc}
-          fileName={docFile?.name ?? detail.doc.title}
-          downloadable={Boolean(docFile)}
-          projectName={detail.name}
+        <FileTree
+          files={detail.files}
+          selectedId={open ? open.id : detail.doc.id}
+          onOpen={(f) => setOpenId(f.id)}
+          error={filesError}
         />
+        {open ? (
+          <FileView file={open} state={state} onClose={() => setOpenId(null)} reload={reload} />
+        ) : (
+          <DocViewer
+            doc={detail.doc}
+            fileName={docFile?.name ?? detail.doc.title}
+            downloadable={Boolean(docFile)}
+            projectName={detail.name}
+          />
+        )}
       </div>
       {panelOpen && (
         <ProjectContextPanel

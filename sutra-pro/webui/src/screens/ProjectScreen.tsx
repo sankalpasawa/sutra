@@ -59,7 +59,7 @@ function ProjectView({
   live: 'live' | 'offline'
   reload: () => void
 }): ReactElement {
-  const { snapshot, audit, messages, detail } = data
+  const { snapshot, audit, messages, detail, filesError } = data
   const [tab, setTab] = useState<Tab>('The work')
   const [chatOpen, setChatOpen] = useState(true)
 
@@ -128,7 +128,7 @@ function ProjectView({
         >
           {tab === 'The work' && <WorkView projectId={projectId} snapshot={snapshot} reload={reload} />}
           {tab === 'Result' && <ResultView snapshot={snapshot} messages={messages} />}
-          {tab === 'Files' && <GeneralView detail={detail} />}
+          {tab === 'Files' && <GeneralView detail={detail} filesError={filesError} />}
           {tab === 'How it was made' && (
             <div className="pw-history">
               <AuditTimeline audit={audit} project={snapshot.project} />
