@@ -25,6 +25,10 @@ export interface ComposerProps {
   who: string
   canSend: boolean
   canAskModel: boolean
+  /** which side of the mode bar a chat with no stored choice opens on. The org chat passes 'team'
+   *  ("Tell the team"), as the old Home composer did (home.js:557 `mode: "team"`); left out, a chat
+   *  that can ask the model opens on 'direct' as before. */
+  defaultMode?: ComposerMode
   isAgentChat: boolean
   replying: boolean
   onSendTeam: (text: string) => void
@@ -34,12 +38,13 @@ export interface ComposerProps {
 }
 
 export function Composer(props: ComposerProps): ReactElement {
-  const { sid, who, canSend, canAskModel, isAgentChat, replying, onSendTeam, onAskModel, onSteer, onStop } = props
+  const { sid, who, canSend, canAskModel, defaultMode, isAgentChat, replying, onSendTeam, onAskModel, onSteer, onStop } = props
+  const opening = defaultMode ?? (canAskModel ? 'direct' : 'team')
   const [text, setText] = useState<string>(() => (sid ? loadDraft(sid) : ''))
   const [mode, setMode] = useState<ComposerMode>(() => {
     if (isAgentChat) return 'team'
     const saved = sid ? loadMode(sid) : ''
-    return saved || (canAskModel ? 'direct' : 'team')
+    return saved || opening
   })
   const [ask, setAsk] = useState(false)
   const [files, setFiles] = useState<AttachmentRef[]>([])
@@ -55,9 +60,9 @@ export function Composer(props: ComposerProps): ReactElement {
     setFileError(undefined)
     if (!isAgentChat) {
       const saved = sid ? loadMode(sid) : ''
-      setMode(saved || (canAskModel ? 'direct' : 'team'))
+      setMode(saved || opening)
     }
-  }, [sid, isAgentChat, canAskModel])
+  }, [sid, isAgentChat, opening])
 
   useEffect(() => {
     grow(areaRef.current)

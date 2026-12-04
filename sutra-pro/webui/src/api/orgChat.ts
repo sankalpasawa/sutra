@@ -3,7 +3,14 @@
  *  Parity with the old desktop Home (home.html #schat / #smsgs / #sprog, home.js): one
  *  running thread with the chat agent, its streaming reply, and a progress phase. The new
  *  StartScreen keeps its one-shot "What should we make next?" composer (that POSTs to
- *  /api/projects and navigates away); THIS module adds the ongoing conversation beside it.
+ *  /api/projects and navigates away); the ongoing conversation sits beside it.
+ *
+ *  The conversation itself is the app's ONE chat component — Start mounts
+ *  <LiveChat variant="org" sid={ORG_SESSION_ID}> (useLiveChat does the reads, the SSE stream and
+ *  the sends). The org-only parts live here: the session id, the phase labels, the org fallback
+ *  thread for !LIVE, and the two writes that carry what the org route alone takes (the composer's
+ *  files + dollars, and an answer to a choice card). The second stack this module once fed
+ *  (hooks/useOrgChat.ts + screens/start/OrgChat.tsx) is gone.
  *
  *  Nothing here invents an endpoint or a field — the wire is the chat routes, scoped to the
  *  single org session id:
@@ -27,7 +34,8 @@ import type { FileCarry } from './attachments'
 export const ORG_SESSION_ID = 'cs_org'
 
 /** The org conversation's progress phase (models.py:218 — the org chat only). The old Home
- *  showed this as a progress strip (#sprog); it is null until the agent reports one. */
+ *  showed this as a progress strip (#sprog); <LiveChat variant="org"> draws it as the header
+ *  chip. It is absent until the agent reports one. */
 export type OrgChatPhase = NonNullable<ChatSessionOut['phase']>
 
 /** The plain-English label for each phase (what the Home strip reads). */
@@ -77,8 +85,9 @@ export function answerOrgChoice(messageId: number, option: string): Promise<Send
 /* ---------------- dev/test mock (ONLY behind !LIVE — RULE 1) ---------------- */
 
 /** The org conversation shown in vite dev and tests, where there is no backend. Same shape
- *  as a mapped live thread (ThreadMessage), so the panel renders identically; the served app
- *  never sees this — it reads the real cs_org thread or an honest empty/error state. */
+ *  as a mapped live thread (ThreadMessage), so <LiveChat> renders it identically through its
+ *  `fallback`; the served app never sees this — it reads the real cs_org thread or an honest
+ *  empty/error state. */
 export function orgChatFallback(): ThreadMessage[] {
   return [
     {

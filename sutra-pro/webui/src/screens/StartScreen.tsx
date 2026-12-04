@@ -16,9 +16,11 @@ import { OutputPick } from '../components/OutputPick'
 import { AttachButton, AttachmentChips } from '../components/ComposerAttachments'
 import { ProjectPicker } from './start/ProjectPicker'
 import { Welcome } from './start/Welcome'
-import { OrgChat } from './start/OrgChat'
+import { LiveChat } from '../components/chat/LiveChat'
+import { ORG_SESSION_ID, orgChatFallback } from '../api/orgChat'
 import { AUTO_VALUE, saveLastProject } from '../api/output'
 import '../styles/start-home.css'
+import '../styles/start-live.css'
 // The Budget chip's own look (.bchip*) still lives beside the Settings screen's styles, where the
 // chip was first used; the composer mounts the same component, so it asks for the same sheet.
 import '../styles/settings-extras.css'
@@ -32,7 +34,13 @@ import '../styles/settings-extras.css'
 export function StartScreen(): ReactElement {
   const [text, setText] = useState('')
   const [pick, setPick] = useState('') // the picked project's team id, or '' for the org chat
+  /** What the picked project's next run should make. The value is the engine's own: a change goes
+   *  to POST /api/output?dept {type} inside <OutputPick>, which writes the team's
+   *  `page.next_settings.J2_OUTPUT` (commands.py:155-163) — the run that POST /api/say?dept starts
+   *  below reads it. With no project picked the choice is held and stored on the one picked next. */
   const [output, setOutput] = useState(AUTO_VALUE)
+  /** true while that pin is in flight: send waits, so the brief can never overtake the choice. */
+  const [pinning, setPinning] = useState(false)
   /** D423: the Budget chip's dollars for the NEXT request only; null = the team default rides. */
   const [usd, setUsd] = useState<number | null>(null)
   /** Bumped after a send: the chip goes back to the default with the box it rode with. */
@@ -49,7 +57,7 @@ export function StartScreen(): ReactElement {
 
   const scopes = ['All projects', ...sections.map((s) => s.name)]
   const blocked = attach.blocked()
-  const canSend = text.trim().length > 0 && !sending && blocked === ''
+  const canSend = text.trim().length > 0 && !sending && !pinning && blocked === ''
 
   /** The chip's pick is spent: back to the team default, and the chip is drawn fresh. */
   function resetBudget(): void {
@@ -194,7 +202,7 @@ export function StartScreen(): ReactElement {
         <div className="composer-tools">
           <AttachButton onPick={attach.addFiles} />
 
-          <OutputPick dept={pick} value={output} onChange={setOutput} />
+          <OutputPick dept={pick} value={output} onChange={setOutput} onPending={setPinning} />
 
           {/* D423: what this run may spend, in dollars (API price). The default is the picked
               project's own effective budget, or every team's with none picked; a pick rides with
@@ -248,8 +256,16 @@ export function StartScreen(): ReactElement {
 
       <p className="start-hint">Drop a folder anywhere to start from what you have.</p>
 
-      {/* The persistent org-level conversation (cs_org) — parity with the old Home. */}
-      <OrgChat />
+      {/* The persistent org-level conversation (cs_org) — parity with the old Home (home.js #schat),
+          on the app's ONE chat component. It was a second live-chat stack (screens/start/OrgChat.tsx
+          + hooks/useOrgChat.ts); both are gone. <LiveChat variant="org"> reads the same
+          GET /api/chats/cs_org (+ /messages), streams the reply, shows the agent's phase, and its
+          composer opens on "Tell the team" — POST /api/chats/cs_org/messages, the staged path the
+          old composer opened on too (home.js:557 `mode: "team"`, labelled "Plan with Sutra"). */}
+      <div className="start-org">
+        {/* the sample thread is built only with no backend (RULE 1); the served app reads cs_org. */}
+        <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" fallback={LIVE ? undefined : orgChatFallback()} />
+      </div>
     </div>
   )
 }
