@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LIVE } from '../api/config'
+import { subscribeEvents } from '../api/events'
 import { fetchHeadsUp, fetchNeedsYou } from '../api/attention'
 import type { HeadsUpRow, NeedsYouItem } from '../api/attention'
 
@@ -19,7 +20,25 @@ export interface UseAttention {
   state: AttentionState
   /** Re-read both feeds (after an answer, or on a needs_you.changed event). */
   reload: () => void
+  /** ms since the last successful read, ticking every 30s — added to each card's waited/since so
+   *  the elapsed labels advance between reads (heads_up_view.js waitedSeconds). 0 in the mock. */
+  elapsedMs: number
 }
+
+/** The SSE event types that mean the front door changed and should re-read (config.ts EVENT_TYPES).
+ *  The stream at /api/events is an invalidation feed; any of these can add or settle a card. */
+const ATTENTION_EVENTS = new Set([
+  'needs_you.changed',
+  'task.updated',
+  'chat.message',
+  'chat.choice',
+  'chat.archived',
+  'chart.approval',
+  'project.updated',
+  'node.updated',
+])
+/** Server-side topic filter (the part before the dot). */
+const ATTENTION_TOPICS = ['needs_you', 'task', 'chat', 'chart', 'project', 'node']
 
 /** The dev / test mock (RULE 1): returned SYNCHRONOUSLY when !LIVE, so the screen
  *  renders with no backend and a test can assert right after render. In the served
@@ -126,6 +145,8 @@ export function useAttention(): UseAttention {
     LIVE ? { status: 'loading' } : { status: 'ready', data: MOCK },
   )
   const [nonce, setNonce] = useState(0)
+  const [elapsedMs, setElapsedMs] = useState(0)
+  const loadedAtRef = useRef(0)
   const reload = useCallback(() => setNonce((n) => n + 1), [])
 
   useEffect(() => {
@@ -138,7 +159,10 @@ export function useAttention(): UseAttention {
     setState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     Promise.all([fetchNeedsYou(), fetchHeadsUp().catch((): HeadsUpRow[] => [])])
       .then(([needs, heads]) => {
-        if (alive) setState({ status: 'ready', data: { needs, heads } })
+        if (!alive) return
+        loadedAtRef.current = Date.now()
+        setElapsedMs(0)
+        setState({ status: 'ready', data: { needs, heads } })
       })
       .catch((err: unknown) => {
         if (!alive) return
@@ -154,5 +178,23 @@ export function useAttention(): UseAttention {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce])
 
-  return { state, reload }
+  // Live refresh: the stream at /api/events invalidates; a relevant frame re-reads both feeds, so a
+  // card appears/settles without a manual reload. A no-op in the mock (subscribeEvents returns early).
+  useEffect(() => {
+    if (!LIVE) return
+    return subscribeEvents((e) => {
+      if (ATTENTION_EVENTS.has(e.type)) reload()
+    }, ATTENTION_TOPICS)
+  }, [reload])
+
+  // Tick the elapsed time every 30s so the waited/since labels advance between reads.
+  useEffect(() => {
+    if (!LIVE) return
+    const id = setInterval(() => {
+      if (loadedAtRef.current > 0) setElapsedMs(Date.now() - loadedAtRef.current)
+    }, 30000)
+    return () => clearInterval(id)
+  }, [])
+
+  return { state, reload, elapsedMs }
 }

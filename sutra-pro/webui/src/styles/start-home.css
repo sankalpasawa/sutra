@@ -1,0 +1,328 @@
+/* Home / Start / Attention extras: the project picker, output pick, composer attachment states,
+ * the first-run welcome card, the desktop-notices offer and the finished-run controls. Built on top
+ * of screens.css / start-extras.css / attention-cards.css; colours are the shared tokens. */
+
+/* ---- project picker on the start heading ---- */
+.start-headwrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.start-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+}
+.pp-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.pp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: none;
+  border-bottom: 2px solid var(--accent);
+  padding: 0 2px;
+  cursor: pointer;
+}
+.pp-into {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.5em;
+  font-weight: 500;
+  color: var(--muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  align-self: center;
+}
+.pp-into:hover,
+.pp-name:hover {
+  opacity: 0.85;
+}
+.pp-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  min-width: 220px;
+  max-height: 320px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 5px;
+  font-size: 15px;
+  font-weight: 400;
+}
+.pp-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+}
+.pp-item:hover {
+  background: var(--hover);
+}
+.pp-item.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+.pp-item.pp-new,
+.pp-item.pp-files {
+  color: var(--muted);
+  border-top: 1px solid var(--line-2);
+  margin-top: 4px;
+}
+
+/* ---- output pick ---- */
+.outpick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.outpick-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.outpick-sel {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.outpick-sel:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.outpick-note {
+  font-size: 12px;
+  color: var(--amber);
+}
+
+/* ---- composer attachment states + notes ---- */
+.file-chip-uploading {
+  opacity: 0.75;
+}
+.file-chip-error {
+  border-color: var(--red);
+}
+.fc-state {
+  font-size: 11px;
+  color: var(--muted);
+}
+.fc-state-bad {
+  color: var(--red);
+}
+.fc-state-ok {
+  color: var(--green);
+}
+.fc-promote {
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--link);
+  padding: 1px 6px;
+  cursor: pointer;
+}
+.fc-promote:hover {
+  background: var(--hover);
+}
+.composer-note {
+  margin: 2px 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.composer-note-bad {
+  color: var(--red);
+}
+
+/* ---- first-run welcome card ---- */
+.sw-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  overflow: auto;
+}
+.sw-box {
+  width: min(640px, 100%);
+  max-height: 88vh;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 28px;
+}
+.sw-box h2 {
+  margin: 0 0 4px;
+}
+.sw-lead {
+  color: var(--muted);
+  margin: 0 0 20px;
+}
+.sw-fact {
+  border-top: 1px solid var(--line-2);
+  padding: 16px 0;
+}
+.sw-fact h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.sw-num {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 13px;
+}
+.sw-fact p {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+}
+.sw-fact code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--surface-2);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+}
+.sw-models {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.sw-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.sw-chip {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+.sw-ok {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.sw-bad {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.sw-why {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sw-fix {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.sw-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ---- desktop-notices offer (Attention) ---- */
+.att-notify-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.att-notify-acts {
+  display: inline-flex;
+  gap: 8px;
+}
+
+/* ---- finished-run controls (Attention) ---- */
+.atc-more {
+  margin-top: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--link);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.atc-more:hover {
+  text-decoration: underline;
+}
+.atc-finrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.atc-fins-acts {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.atc-startfrom {
+  margin: 8px 0 4px 18px;
+  display: grid;
+  gap: 6px;
+}
+.atc-startfrom textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.atc-startfrom-acts {
+  display: inline-flex;
+  gap: 8px;
+}
