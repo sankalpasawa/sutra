@@ -117,7 +117,7 @@ closed and the gate refuses, so a release is blocked rather than faked.
 
 **sutra-pro-ci / test.** Python 3.11 in `.venv` (`uv venv`, then `uv pip install -e ".[dev]"`, uv's cache kept between runs), Node 22, then
 `scripts/py scripts/plan_tools.py check` and `scripts/gate.sh`: pytest and the node tests, the same gate on three systems. The suite is **sharded**:
-each leg runs one of four shards (`SUTRA_SHARD_INDEX`/`SUTRA_SHARD_TOTAL`, split by nodeid in `tests/conftest.py`), so twelve legs (three systems × four
+each leg runs one of four shards (`SUTRA_SHARD_INDEX`/`SUTRA_SHARD_TOTAL`, split by test file in `tests/conftest.py`: a module's tests stay together, files packed by test count), so twelve legs (three systems × four
 shards) run at once and the wall-clock is the slowest shard, not the whole suite. Each leg writes a junit report and a signed-later leg fragment into
 `SUTRA_EVIDENCE_DIR` and keeps it as an artifact (D514). Live, slow and browser suites never run by default; a manual run with `slow=true` adds
 `SUTRA_SLOW=1 scripts/py -m pytest`. All systems run to the end (no fail-fast), so a macOS-only or Windows-only break is not hidden by the ubuntu leg going

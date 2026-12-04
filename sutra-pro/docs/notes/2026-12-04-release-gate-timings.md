@@ -1,12 +1,13 @@
 # Release gate timings — real trials (D514)
 
-Every number here was measured, not estimated. Where a figure could not be measured on this machine (the CI matrix's own
-wall-clock), it says so and gives the formula and its measured inputs instead of a made-up number.
+Every number here was measured, not estimated. Where a figure could not be measured (the sharded CI matrix's own run time), it
+says so and gives the formula and its measured inputs instead of a made-up number.
 
-Reproduce: `scripts/py scripts/bench_release_gate.py --iters 100 --shard-proxy` (gate numbers need no network or GitHub).
+Reproduce the local figures: `scripts/py scripts/bench_release_gate.py --iters 100 --shard-proxy` (no network, no GitHub).
+The CI figures come from `sutra-pro-ci` runs on GitHub, by run id.
 
-**Machine:** the owner's Mac (Apple silicon), Python 3.11.14, warm filesystem/uv caches. **Not** a GitHub runner — the CI
-matrix numbers below are explicitly marked as projections, because GitHub Actions could not be run from here.
+**Machine for local trials:** the owner's Mac (Apple silicon), Python 3.11.14, warm filesystem/uv caches. **Not** a GitHub
+runner.
 
 ## Headline
 
@@ -49,45 +50,74 @@ The hard deadline was exercised in the test suite, not just the happy path: with
 (exit 4) before promoting; and with a stage monkeypatched to sleep past an 80 ms budget, the POSIX `SIGALRM` backstop cuts it
 off mid-stage, records `failing_stage="tests"`, and promotes nothing (`test_a_single_overrunning_stage_is_cut_off_by_the_backstop`).
 
-## Sharding (Level A) — real proxy, and the CI projection
+## Sharding (Level A)
 
-GitHub Actions could not be run from here, so the CI wall-clock is a projection. What **was** measured: a deterministic,
-offline 7-file subset of the suite, run as one job and then split four ways by the same nodeid sharding the CI matrix uses.
+**The split.** `tests/conftest.py` shards by test FILE, never by single test: a module's tests stay in one leg and in their
+collection order, so module- and class-scoped fixtures (41 modules have them — a live app running a task chain, a `uv build`)
+are built once per system, and a module's ordered steps behave exactly as unsharded. Files are packed largest-first into the
+shard holding the fewest tests so far. `tests/test_sharding.py` proves every test runs in exactly one shard, no file is split,
+in-file order is kept, and nothing is deselected without usable shard variables.
 
-| | seconds |
-|---|---|
-| whole subset, 1 job | 8.33 |
-| shard 1/4 | 5.66 |
-| shard 2/4 | 1.90 |
-| shard 3/4 | 2.61 |
-| shard 4/4 | 5.13 |
-| **slowest shard (the wall-clock when all four run at once)** | **5.66** |
-| **measured reduction** | **1.47–1.64×** (varies with machine load) |
+**Balance on the real suite — measured from collection.** The full suite collects on this machine: **441 files, 15,293 tests,
+no collection errors.** Packed into four shards: **[3823, 3823, 3823, 3824] tests — max/ideal 1.000.** The largest file
+(`tests/engine/test_engine_patches.py`) holds 595 tests, 3.9% of the suite, so no single file bounds a shard by count.
 
-Honest caveats: this subset is only 7 files with very uneven weights (one file has 209 tests), and every shard pays a fixed
-~0.2 s collection cost, so the split is far from ideal here. The real suite has far more tests and splits more evenly; the
-modulo-by-nodeid split is balanced by test **count** by construction.
+**Real CI durations of the unsharded `test` job** (GitHub runs of `sutra-pro-ci` before this change):
 
-Projection for the CI `test` job (clearly labelled a projection):
+| run | commit | ubuntu | macOS | Windows | state |
+|---|---|---|---|---|---|
+| 45356245868 | 6430938b (last green, 2026-11-24) | 15.4 min | 20.6 min | **26.9 min** | all passed |
+| 47300113314 | bab6eb99 (this PR's base, 2026-12-04) | 43.4 min | 56.6 min | **60.2 min**, cancelled at the 60-min limit | red |
 
-```
-per-leg wall-clock  ≈  fixed setup  +  (full suite time / shards)
-fixed setup (measured here, warm cache): uv venv 0.01 s + uv pip install -e ".[dev]" 1.78 s ≈ 1.8 s
-```
+The red run is about 2.2–2.8× slower than the green one: each failing test is retried twice (`--reruns 2 --reruns-delay 3`)
+and failing engine tests can run into the 180 s per-test timeout.
 
-The matrix is 3 systems × 4 shards = **12 legs that run concurrently** (plus `desktop` ×3 and `package`, already concurrent
-jobs with no `needs`). So the job's wall-clock goes from "one runner runs the whole suite" to "≈ 1.8 s setup + a quarter of
-the suite", all legs at once. With the pre-change suite reported at ~40–52 min on one runner, a quarter-suite shard plus setup
-projects to roughly a third of that per leg — but the exact figure depends on GitHub's runners and is deliberately not stated
-as measured.
+**Measured on GitHub — the first sharded run of this PR** (run 47315052495, same red base, ubuntu; it used an earlier per-test
+split that the triage below replaced, so read it as "what four shards do", not as the shipped split's final number):
 
-Why sharding is the right lever regardless of the exact multiple: the release no longer waits on validation at all. Level A
+| ubuntu `test` | job time | pytest |
+|---|---|---|
+| unsharded (run 47300113314) | 43.4 min | 43:00 — 43 failed, 14,195 passed, 102 reruns |
+| shard 1/4 | 13.7 min | 13:02 |
+| shard 2/4 | 6.6 min | 6:08 |
+| shard 3/4 | **15.4 min** | 14:56 |
+| shard 4/4 | 10.9 min | 10:29 |
+| **critical path** | **43.4 → 15.4 min (2.8×)** | |
+
+Time balances worse than count (6.6 to 15.4 min for ~3,820 tests each): failing tests are retried twice and engine tests are
+slow, and neither is spread evenly. Time-weighted packing, from the junit durations the evidence already records, is the
+natural next refinement. On a green suite the legs are shorter still: unsharded, the last green commit took 15.4 / 20.6 / 26.9
+min (ubuntu / macOS / Windows). Fixed setup per leg, measured locally with a warm cache: `uv venv` 0.01 s + `uv pip install -e
+".[dev]"` 1.78 s. The job's limit is 30 minutes per shard (it was 60 for the whole suite).
+
+**The triage that changed the split.** That first run used a per-test (modulo-by-nodeid) split, which puts consecutive tests in
+different legs. Compared with the unsharded baseline on the same commit, the ubuntu shards failed **9 tests the baseline
+passed** — e.g. `test_engine_paths.py::test_llm_reset_puts_it_back_part_two`, which asserts state its preceding test leaves in a
+module-level `_STATE` dict, and seven `test_engine_patches.py` p7/p8/p9/p42 tests. All nine pass when their files run whole
+(verified locally), which is what the file split does. Every other failure on the PR is the base commit's existing red, and one
+base failure (`test_workflows_yaml.py::test_ci_is_named…`) is fixed by this PR.
+
+**Executed proxy — an offline 7-file subset,** run as one job and as four file shards:
+
+| file | tests | alone | shard |
+|---|---|---|---|
+| test_workflows_yaml.py | 209 | 1.35 s | 1 |
+| test_release_tag.py | 138 | 1.20 s | 2 |
+| test_check_wheel.py | 80 | **6.42 s** | 3 |
+| test_release_evidence.py, test_release_gate.py, test_diagram_decisions.py, test_build_plan.py | 45 | 2.25 s | 4 |
+
+Whole subset in one job 8.3–8.4 s; slowest shard 6.8 s → **1.23×.** One file bounds it: `test_check_wheel.py` builds a real
+wheel in a module-scoped fixture. A per-test split measured 1.47–1.64× on the same subset, but only by running that `uv build`
+in several legs at once — and it would split modules whose tests share state — so it was rejected (D514, rejected (e)). Seven
+files is the worst case for file packing; the real suite's 441 files pack near-perfectly by count (above).
+
+**Why sharding is the right lever regardless of the exact multiple:** the release no longer waits on validation at all. Level A
 runs asynchronously on push/PR and leaves signed evidence; the release (Level B) verifies that evidence in ~75 ms. The 90-minute
 `release.py` wait — the thing the founder flagged — is removed, not merely shortened.
 
-## Full-suite collection
+## Correction (made during CI triage, 2026-12-04)
 
-`pytest --collect-only` could not complete on this machine: the in-flight engine/vendoring migration (main is red) breaks
-collection of several suites here. So the suite's exact test count and the CI matrix's own timings are not reproducible
-locally; `sutra-pro-ci` remains the authoritative gate. The gate and sharding mechanisms above were measured on the parts that
-do run offline, and the gate's own tests (`tests/release/test_release_gate.py`, `test_release_evidence.py`) are green.
+The first version of this note said the full suite "could not be collected locally". That was wrong. The zero count came from
+parsing `pytest --collect-only -q`: with `pyproject.toml`'s `addopts = "-q"` that becomes `-qq`, which prints `file: N` per
+file instead of node ids. The suite collects cleanly; the migration breaks tests at run time, not at collection. The same
+triage replaced the first per-test shard split with the per-file split above.

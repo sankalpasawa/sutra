@@ -68,7 +68,8 @@ jobs:
       # A failed test is retried twice, visibly (RERUN in the log): the engine's golden runs and one SIGTERM host test are load-dependent on a busy
       # Linux runner (passed on one run, failed on the next, never on macOS or Windows): a known follow-up (D104), not something to hide
       PYTEST_ADDOPTS: "--timeout=180 -rfE --durations=15 --reruns 2 --reruns-delay 3"
-      # this leg runs one shard of the whole suite (tests/conftest.py splits by nodeid) and records what it ran as evidence (scripts/gate.sh)
+      # this leg runs one shard of the whole suite (tests/conftest.py splits by test FILE, packed by test count, so a module's fixtures and
+      # ordered steps stay in one leg) and records what it ran as evidence (scripts/gate.sh)
       SUTRA_SHARD_INDEX: ${{ matrix.shard }}
       SUTRA_SHARD_TOTAL: "4"
       SUTRA_EVIDENCE_DIR: evidence
