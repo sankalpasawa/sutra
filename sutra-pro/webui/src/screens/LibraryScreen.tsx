@@ -1,8 +1,13 @@
+import '../styles/library-pro.css'
 import type { ReactElement } from 'react'
 import { useMemo, useState } from 'react'
 import { Icon } from '../components/ui/Icon'
 import { useLibrary } from '../hooks/useLibrary'
+import { useTeams } from '../hooks/useTeams'
 import type { LibraryAction, Template, Skill } from '../api/types'
+import { TeamPicker } from './library/TeamPicker'
+import { CatalogView } from './library/CatalogView'
+import { RulesEditor } from './library/RulesEditor'
 
 const ACTION_LABEL: Record<LibraryAction, string> = {
   reused: 'Reused',
@@ -81,11 +86,8 @@ function matchesSkill(s: Skill, q: string): boolean {
   return `${s.name} ${s.fn} ${s.by ?? ''} ${s.rules.map((r) => r.text).join(' ')}`.toLowerCase().includes(q)
 }
 
-/** Library — templates (the shape an artifact takes) + skills (the rules a function
- *  follows). Deck screen 10. In the served app it shows the real library (the vault's
- *  templates and skills); the search filters both lists live. User-facing name is
- *  "Library", never "Obsidian". */
-export function LibraryScreen(): ReactElement {
+/** Templates (the shape an artifact takes) + skills (the rules a function follows). Deck screen 10. */
+function TemplatesSkills(): ReactElement {
   const [query, setQuery] = useState('')
   const lib = useLibrary()
   const q = query.trim().toLowerCase()
@@ -96,25 +98,16 @@ export function LibraryScreen(): ReactElement {
   const empty = ready && !q && lib.templates.length === 0 && lib.skills.length === 0
 
   return (
-    <div className="lib">
-      <div className="topbar lib-top">
-        <div>
-          <h1 className="bric">Library</h1>
-          <div className="sub">
-            The work your agents keep. The shapes they fill in — <strong>templates</strong> — and the rules they follow
-            — <strong>skills</strong>. Both are made on the fly, versioned, and reused the next time a job looks the same.
-          </div>
-        </div>
-        <div className="lib-search">
-          <Icon name="search" size={16} />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search templates &amp; skills"
-            aria-label="Search templates and skills"
-          />
-        </div>
+    <>
+      <div className="lib-search lib-search-inline">
+        <Icon name="search" size={16} />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search templates &amp; skills"
+          aria-label="Search templates and skills"
+        />
       </div>
 
       <div className="lib-scroll">
@@ -122,27 +115,21 @@ export function LibraryScreen(): ReactElement {
           <div className="how">
             <div className="how-step">
               <div className="k" style={{ color: 'var(--green)' }}>
-                <span className="num" style={{ background: 'var(--green)' }}>
-                  1
-                </span>
+                <span className="num" style={{ background: 'var(--green)' }}>1</span>
                 Reuse
               </div>
               <p>A job needs a shape or a rule. If one in the library already fits, the agent takes it as-is.</p>
             </div>
             <div className="how-step">
               <div className="k" style={{ color: 'var(--blue-ink)' }}>
-                <span className="num" style={{ background: 'var(--blue)' }}>
-                  2
-                </span>
+                <span className="num" style={{ background: 'var(--blue)' }}>2</span>
                 Extend
               </div>
               <p>Close but not exact? It copies the nearest one and adds only what's missing — the original stays intact.</p>
             </div>
             <div className="how-step">
               <div className="k" style={{ color: 'var(--amber)' }}>
-                <span className="num" style={{ background: 'var(--badge)' }}>
-                  3
-                </span>
+                <span className="num" style={{ background: 'var(--badge)' }}>3</span>
                 Create
               </div>
               <p>Nothing fits? It writes a new one from the generic base, checks it, and saves it as v1.</p>
@@ -150,19 +137,9 @@ export function LibraryScreen(): ReactElement {
           </div>
         )}
 
-        {lib.status === 'loading' && (
-          <div className="lib-state" role="status">
-            Loading the library…
-          </div>
-        )}
-        {lib.status === 'error' && (
-          <div className="lib-state" role="alert">
-            The library could not load right now.
-          </div>
-        )}
-        {empty && (
-          <div className="lib-state">The library is empty — templates and skills appear here as your agents make them.</div>
-        )}
+        {lib.status === 'loading' && <div className="lib-state" role="status">Loading the library…</div>}
+        {lib.status === 'error' && <div className="lib-state" role="alert">The library could not load right now.</div>}
+        {empty && <div className="lib-state">The library is empty — templates and skills appear here as your agents make them.</div>}
 
         {ready &&
           (nothing ? (
@@ -205,6 +182,70 @@ export function LibraryScreen(): ReactElement {
             </>
           ))}
       </div>
+    </>
+  )
+}
+
+type Tab = 'templates' | 'catalog' | 'rules'
+const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
+  { key: 'templates', label: 'Templates & Skills' },
+  { key: 'catalog', label: 'Catalog' },
+  { key: 'rules', label: 'Rules' },
+]
+
+/** Library (deck screen 10), with the full Sutra Pro parity: the templates + skills the agents keep,
+ *  the CATALOG of finished work (with the Shared library line, the artifact shelves, the file viewer
+ *  and a program's grouped scripts), and a team's standing RULES. User-facing name is "Library",
+ *  never "Obsidian". */
+export function LibraryScreen(): ReactElement {
+  const [tab, setTab] = useState<Tab>('templates')
+  const teams = useTeams()
+  const [dept, setDept] = useState('')
+  // default the team to the first one once teams arrive
+  const activeDept = dept || teams.teams[0]?.id || ''
+  const needsTeam = tab === 'catalog' || tab === 'rules'
+
+  return (
+    <div className="lib">
+      <div className="topbar lib-top">
+        <div>
+          <h1 className="bric">Library</h1>
+          <div className="sub">
+            The work your agents keep — the <strong>shapes</strong> they fill, the <strong>rules</strong> they follow, the
+            <strong> finished artifacts</strong> they produce, and the <strong>standing rules</strong> you give each team.
+          </div>
+        </div>
+        {needsTeam && teams.teams.length > 0 && (
+          <TeamPicker teams={teams.teams} value={activeDept} onChange={setDept} />
+        )}
+      </div>
+
+      <div className="lib-tabs" role="tablist" aria-label="Library sections">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            className={tab === t.key ? 'on' : ''}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'templates' && <TemplatesSkills />}
+      {tab === 'catalog' && <div className="lib-section-scroll"><CatalogView dept={activeDept} /></div>}
+      {tab === 'rules' && (
+        <div className="lib-section-scroll">
+          {teams.status === 'error' ? (
+            <div className="rl-state" role="alert">Teams could not load right now.</div>
+          ) : (
+            <RulesEditor deptId={activeDept || null} />
+          )}
+        </div>
+      )}
     </div>
   )
 }
