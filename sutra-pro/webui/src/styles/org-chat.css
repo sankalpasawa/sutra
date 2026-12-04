@@ -1,0 +1,112 @@
+/* Org-level chat on Home (screens/start/OrgChat.tsx) — the persistent cs_org conversation.
+   The message bubbles, author line, markdown, send-state, typing dots and notes come from
+   project.css + chat.css; this file adds only the Home card frame, the phase chip and the
+   org composer. Colours are the shared tokens (styles/tokens.css), so light and dark follow. */
+
+.org-chat {
+  width: min(680px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.org-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.org-chat-who {
+  min-width: 0;
+  flex: 1;
+}
+.org-chat-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+}
+.org-chat-blurb {
+  font-size: 12px;
+  color: var(--muted);
+}
+.org-chat-phase {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+.org-chat-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  max-height: 46vh;
+  min-height: 120px;
+  overflow-y: auto;
+}
+
+.org-chat-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  padding: 6px 2px;
+}
+
+.org-chat-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+.org-chat-composer input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 12px;
+}
+.org-chat-composer input:focus {
+  outline: none;
+  border-color: var(--blue);
+}
+.org-chat-composer input::placeholder {
+  color: var(--muted-2);
+}
+.org-chat-send {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+.org-chat-send:hover {
+  filter: brightness(1.05);
+}
+.org-chat-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

@@ -5,6 +5,7 @@ import { Icon } from '../components/ui/Icon'
 import { LIVE } from '../api/config'
 import { createProject } from '../data/source'
 import { useSections } from '../hooks/useSections'
+import { OrgChat } from './start/OrgChat'
 
 /** Start — the chat-first landing (deck screen 02, "Combined"): one big question
  *  and a rich composer. Three.js-free, fully animated via the route layer.
@@ -137,6 +138,10 @@ export function StartScreen(): ReactElement {
       </form>
 
       <p className="start-hint">Drop a folder anywhere to start from what you have.</p>
+
+      {/* The persistent org-level conversation (cs_org) — parity with the old Home.
+          Additive: the composer above still creates a project and navigates away. */}
+      <OrgChat />
     </div>
   )
 }
