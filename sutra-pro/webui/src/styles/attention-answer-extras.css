@@ -1,0 +1,67 @@
+/* The two answers on a needs-you card that are not a plain reply:
+   D423 the dollar raise (.bchipraise / .bchipraisein / .bchipapi, the shape budget_chip.js
+   raiseHtml drew inline) and D427 the name box of an approval that would start a project.
+   Tokens only — no colour is written twice; both work in light and dark. */
+
+.atc-raise {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0 0;
+}
+.atc-raise .bchipraisein {
+  width: 7em;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.atc-raise .bchipraisein[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.atc-raise .bchipapi {
+  color: var(--muted);
+  font-size: 12px;
+}
+.atc-raise .atc-note {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+
+.atc-name {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.atc-name label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.atc-namebox {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+.atc-name-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.atc-name-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}

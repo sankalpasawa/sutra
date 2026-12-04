@@ -58,6 +58,26 @@ const MOCK: AttentionData = {
       waitingS: 240,
       stale: false,
       changeId: null,
+      adds: [],
+    },
+    {
+      // D423: a run at its dollar budget. Its continue option carries the suggested raise as the
+      // engine's "[adds $Z]" tail (j2.py:2658), which is what the card's dollar box reads.
+      messageId: 48,
+      sessionId: 'cs_dept_sorting',
+      kind: 'question',
+      deptId: 'sorting',
+      deptName: 'Sorting',
+      text:
+        'This run has used $18 of $20 (API price). Add $10? So far: $20 approved.\n' +
+        '   Option 1: Raise budget by $10 and keep going. Or type your own amount [adds $10]\n' +
+        '   Option 2: Stop here',
+      options: ['Raise budget by $10 and keep going. Or type your own amount [adds $10]', 'Stop here'],
+      askedAt: '2026-12-04T08:55:00Z',
+      waitingS: 600,
+      stale: false,
+      changeId: null,
+      adds: [],
     },
     {
       messageId: 51,
@@ -71,6 +91,7 @@ const MOCK: AttentionData = {
       waitingS: 1500,
       stale: false,
       changeId: null,
+      adds: [],
     },
     {
       messageId: 60,
@@ -84,6 +105,7 @@ const MOCK: AttentionData = {
       waitingS: 90000,
       stale: true,
       changeId: 'chg-1042',
+      adds: [],
     },
   ],
   heads: [

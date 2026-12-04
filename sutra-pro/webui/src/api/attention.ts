@@ -1,4 +1,5 @@
 import { api } from './client'
+import { parseBudget } from './engineSettings'
 
 /* ============================================================================
  * Attention — the owner's front door: what waits for them (needs-you), what
@@ -21,6 +22,17 @@ import { api } from './client'
  * chat. The owner never has to leave Attention. `session_id` is on every item; the
  * backend resolves the rest. These POSTs RESUME a run / start a task, so they are
  * never called against a live server here (see the screen + RULE 7); tests stub fetch.
+ *
+ * Two answers are not a plain reply:
+ *   D423 a dollar raise — a budget question carries its suggested amount in a
+ *        "[adds $Z]" tail (j2.py:2658); the owner may type their own and it rides in
+ *        the answer text the engine parses (j2.py:108 USD_RAISE_TEXT).
+ *   D427 a named project — an approval that would START a project is named first and
+ *        the name rides with the real decision:
+ *   POST /api/chart/changes/{change_id}/decision {approve, names:{ref: name}}
+ *        sutra_app/orchestrator/api/agent.py:100-107; DecisionIn agent.py:35-44;
+ *        _checked_names agent.py:46-60; the card's `adds` models.py:287-290, 719,
+ *        filled from the approval card in chats.py:426-433.
  * ========================================================================== */
 
 /* ----------------------------- needs-you ---------------------------------- */
@@ -52,6 +64,17 @@ export interface NeedsYouItem {
   stale: boolean
   /** an approval's chart change (approvals only). */
   changeId: string | null
+  /** The projects a yes would start (D427, models.py:719) — the owner names each one first. Like
+   *  the wire (models.py:721-727), the key is absent when the card starts nothing; read it through
+   *  `namedAdd`, which is what the card asks. */
+  adds?: ProposedAdd[]
+}
+
+/** One project an approval would start: the change's ref and the name it suggests
+ *  (ProposedAdd, models.py:287-290). The owner types the real name before it is made. */
+export interface ProposedAdd {
+  ref: string
+  name: string
 }
 
 /** Wire shape of NeedsYouOut (models.py:707-728); extra keys ignored. */
@@ -67,14 +90,20 @@ interface NeedsYouOut {
   waiting_s?: number | null
   stale?: boolean
   change_id?: string | null
+  adds?: Array<{ ref?: string; name?: string }>
 }
 
 const NEEDS_KINDS: NeedsYouKind[] = ['question', 'approval', 'node_approval']
 
 /** Pure: one NeedsYouOut row -> a NeedsYouItem. Faithful to models.py:707-728 —
- *  no invented fields, unknown kinds fall back to 'question'. */
+ *  no invented fields, unknown kinds fall back to 'question'. `adds` keeps only entries with both
+ *  a ref and a name (front_door.js addOf) and, like the wire (models.py:721-727), the key is left
+ *  out when there are none. */
 export function mapNeedsYou(r: NeedsYouOut): NeedsYouItem {
   const kind = (NEEDS_KINDS as string[]).includes(r.kind) ? (r.kind as NeedsYouKind) : 'question'
+  const adds = (Array.isArray(r.adds) ? r.adds : [])
+    .map((a) => ({ ref: String(a?.ref ?? '').trim(), name: String(a?.name ?? '').trim() }))
+    .filter((a) => a.ref !== '' && a.name !== '')
   return {
     messageId: Number(r.message_id),
     sessionId: String(r.session_id ?? ''),
@@ -87,6 +116,7 @@ export function mapNeedsYou(r: NeedsYouOut): NeedsYouItem {
     waitingS: typeof r.waiting_s === 'number' ? r.waiting_s : null,
     stale: Boolean(r.stale),
     changeId: r.change_id ?? null,
+    ...(adds.length > 0 ? { adds } : {}),
   }
 }
 
@@ -229,6 +259,57 @@ export async function decideCard(sessionId: string, messageId: number, option: s
 export async function retryTask(taskId: string): Promise<void> {
   await api.post(`/api/tasks/${encodeURIComponent(taskId)}/retry`)
 }
+
+/** D427, "Name it…": say yes to the change AND name the project it starts, in one call —
+ *  POST /api/chart/changes/{change_id}/decision {approve:true, names:{ref: name}}
+ *  (agent.py:100-107; the names are checked before the change waits its turn,
+ *  _checked_names agent.py:46-60, so a taken name comes back as 409 `name_taken`).
+ *  `access` is left out: the server's own default ("edit") applies, as it does for a
+ *  project with no folder of its own. This STARTS a project — RULE 7: wired here,
+ *  reached only by the owner's click; tests stub fetch. */
+export async function nameAndApprove(changeId: string, ref: string, name: string): Promise<void> {
+  await api.post(`/api/chart/changes/${encodeURIComponent(changeId)}/decision`, {
+    approve: true,
+    names: { [ref]: name.trim() },
+  })
+}
+
+/** The project an approval would start (front_door.js addOf): its first `adds` entry,
+ *  with the change the decision is posted to. Null when the card starts nothing, so the
+ *  card keeps its plain Approve button. */
+export function namedAdd(item: NeedsYouItem): { changeId: string; ref: string; name: string } | null {
+  if (item.kind !== 'approval' || !item.changeId) return null
+  const add = (item.adds ?? [])[0]
+  return add ? { changeId: item.changeId, ref: add.ref, name: add.name } : null
+}
+
+/** How long a project name may be (create_project.js NAME_CHARS; Name, models.py). */
+export const NAME_CHARS = 80
+
+/* ------------------------- D423: the dollar raise ------------------------- */
+
+/** The "[adds $Z]" tail the engine writes on a budget question's continue option
+ *  (j2.py:2658) — the raise it suggests, in dollars. Null when the question is not
+ *  about money. The pure twin of budget_chip.js raiseFromText. */
+export function raiseFromText(text: string): number | null {
+  const found = /\[adds \$([\d,]+(?:\.\d{1,2})?)\]/.exec(String(text ?? ''))
+  return found ? parseBudget(found[1]) : null
+}
+
+/** True when the run is STOPPED at its budget (D467): its question reads "Raise budget
+ *  by $X…", so the button says "Raise budget" instead of "Add and keep going"
+ *  (front_door.js:196; the question's words j2.py:5506). */
+export const raiseStopped = (text: string): boolean => /\bRaise budget by \$/.test(String(text ?? ''))
+
+/** What a typed raise answers with — the exact words code reads back (j2.py:108
+ *  `USD_RAISE_TEXT`, j2.py:5513-5516 `_budget_answer` → `stated_usd`), as the old card
+ *  sent them (home.js:1097-1102 "Add $" + n + " and keep going"). */
+export const raiseAnswer = (usd: number): string => `Add $${usd} and keep going`
+
+/** An option as the owner reads it: the engine's "[adds $Z]" tail is its own bookkeeping,
+ *  not words for the owner (front_door.js:142). Display only — the label a decision posts
+ *  stays the one the wire gave. */
+export const optionLabel = (label: string): string => String(label ?? '').replace(/ \[adds [^\]]*\]$/, '')
 
 /* ---------------------------- presentation -------------------------------- */
 
