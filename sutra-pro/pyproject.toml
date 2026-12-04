@@ -8,7 +8,12 @@ version = "0.11.0"
 description = "The new Sutra app: a chat on top of one global org chart, five agentic function nodes per department, and a Claude / Codex connector layer."
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi>=0.162",
+    # Bounded on purpose: this line is the one whose native telemetry Sutra Pro turns off in
+    # sutra_app/main.py (FastAPI(telemetry=...)). Its telemetry/_asgi.py calls opentelemetry's
+    # _logs.get_logger() with arguments the bundled opentelemetry-api does not take, so with
+    # telemetry left on the packaged app dies on its first request. Raise this bound only with a
+    # build that passes install_app.py's start-check, and re-check the telemetry keyword then.
+    "fastapi>=0.162,<0.166",
     "uvicorn[standard]>=0.30",
     "pydantic>=2.11",
     "python-multipart>=0.0.9",

@@ -226,7 +226,20 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
     launcher (`FakeLauncher`), `clock` and `ids` the time and id sources. Nothing runs until the lifespan starts."""
     settings = settings if settings is not None else Settings.load()
     services = build_services(settings, connector=connector, launcher=launcher, clock=clock, ids=ids)
-    app = FastAPI(title="Sutra Pro", version=services.version, docs_url=None, redoc_url=None, lifespan=lifespan)
+    # FastAPI's native OpenTelemetry is OFF. Sutra Pro runs on the owner's own machine, so it must
+    # never emit telemetry from it; and with it on, fastapi.telemetry._asgi calls
+    # opentelemetry._logs.get_logger(name, version, provider, schema_url=...) while the bundled
+    # opentelemetry-api takes one positional argument, so the packaged app died on its first request
+    # ("TypeError: get_logger() takes 1 positional argument but 3 were given") and install_app.py's
+    # start-check refused to install it. Off is both the private and the working answer.
+    app = FastAPI(
+        title="Sutra Pro",
+        version=services.version,
+        docs_url=None,
+        redoc_url=None,
+        lifespan=lifespan,
+        telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False, "auto_configure": False},
+    )
     app.state.services = services
     app.add_middleware(BodyLimitMiddleware)                      # added first, so it sits behind the Host guard (a bad Host is 400 before any size talk)
     app.add_middleware(LoopbackHostMiddleware)
