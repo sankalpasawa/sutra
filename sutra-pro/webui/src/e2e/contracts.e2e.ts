@@ -11,7 +11,7 @@ import { E2E_ON } from './setup'
 import { fetchAppearance } from '../api/appearance'
 import { fetchNeedsYou, fetchHeadsUp } from '../api/attention'
 import { fetchChats, fetchChatHistory, fetchChatSession, fetchAttachmentLimits } from '../api/chat'
-import { fetchEngineSettings } from '../api/engineSettings'
+import { fetchEngineSettings, fetchUsdBudget } from '../api/engineSettings'
 import { fetchWorkflowGraph, fetchOrgChartGraph, fetchChartNotes } from '../api/graph'
 import { fetchProjects, fetchVaultTree, fetchUsage, fetchAppInfo } from '../api/live'
 import { fetchOpsInfo, fetchDoctor, fetchConnectors } from '../api/logs'
@@ -36,6 +36,8 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
   { feature: 'Start · first-run welcome', call: () => fetchWelcome() },
   { feature: 'Attention · needs-you', call: () => fetchNeedsYou() },
   { feature: 'Attention · heads-up lanes', call: () => fetchHeadsUp() },
+  // D423: the default the Start composer's Budget chip draws itself from (effective.usd_budget)
+  { feature: 'Start · run budget default', call: () => fetchUsdBudget('') },
   { feature: 'Sidebar · projects', call: () => fetchProjects() },
   { feature: 'Sidebar · sections', call: () => fetchSectionsDoc() },
   { feature: 'Agent Org · workflow graph', call: () => fetchWorkflowGraph() },
