@@ -2,10 +2,10 @@ import { fetchAppearance, mapAppearance, saveAppearance } from '../api/appearanc
 
 describe('mapAppearance', () => {
   it('reads classic | illustrated, and anything else as classic (the server default)', () => {
-    expect(mapAppearance({ version: 1, avatars: 'illustrated' })).toEqual({ avatars: 'illustrated' })
-    expect(mapAppearance({ avatars: 'classic' })).toEqual({ avatars: 'classic' })
-    expect(mapAppearance({ avatars: 'rainbow' })).toEqual({ avatars: 'classic' })
-    expect(mapAppearance({})).toEqual({ avatars: 'classic' })
+    expect(mapAppearance({ version: 1, avatars: 'illustrated' })).toBe('illustrated')
+    expect(mapAppearance({ avatars: 'classic' })).toBe('classic')
+    expect(mapAppearance({ avatars: 'rainbow' })).toBe('classic')
+    expect(mapAppearance({})).toBe('classic')
   })
 })
 
@@ -19,14 +19,14 @@ describe('the appearance routes (fetch stubbed)', () => {
 
   it('reads GET /api/appearance', async () => {
     const f = stubFetch({ version: 2, avatars: 'illustrated' })
-    expect(await fetchAppearance()).toEqual({ avatars: 'illustrated' })
+    expect(await fetchAppearance()).toBe('illustrated')
     expect(f.mock.calls[0][0]).toBe('/api/appearance')
     expect(f.mock.calls[0][1].method ?? 'GET').toBe('GET')
   })
 
   it('PUTs {avatars} to /api/appearance', async () => {
     const f = stubFetch({ version: 3, avatars: 'illustrated' })
-    expect(await saveAppearance('illustrated')).toEqual({ avatars: 'illustrated' })
+    expect(await saveAppearance('illustrated')).toBe('illustrated')
     const [url, init] = f.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('/api/appearance')
     expect(init.method).toBe('PUT')

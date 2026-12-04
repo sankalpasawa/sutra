@@ -5,6 +5,8 @@ import { Icon } from '../components/ui/Icon'
 import { Pill } from '../components/ui/Pill'
 import { LIVE } from '../api/config'
 import { useAttention } from '../hooks/useAttention'
+import { useLimits } from '../hooks/useSettings'
+import { needsYouLimitLine } from '../api/settings'
 import { useNotifications } from '../hooks/useNotifications'
 import { fetchNotifyPrefs } from '../api/notify'
 import type { NotifyPrefs } from '../hooks/useNotifications'
@@ -65,6 +67,8 @@ const elapsedLabel = (base: number | null, elapsedMs: number): string =>
  *  and an hourly cap obeyed) keep the owner aware while the app is in the background. */
 export function AttentionScreen(): ReactElement {
   const { state, reload, elapsedMs } = useAttention()
+  const limits = useLimits()
+  const limitLine = needsYouLimitLine(limits.state.status === 'ready' ? limits.state.data : null)
   const navigate = useNavigate()
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [drafts, setDrafts] = useState<Record<number, string>>({})
@@ -201,6 +205,11 @@ export function AttentionScreen(): ReactElement {
           </div>
         ) : (
           <>
+            {limitLine && (
+              <div className="needs-you-limit" role="status">
+                {limitLine}
+              </div>
+            )}
             <section className="atc-sec" aria-labelledby="att-needs-h">
               <div className="atc-sechd">
                 <h2 className="atc-sech" id="att-needs-h">

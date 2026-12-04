@@ -14,6 +14,8 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { LogsScreen } from './screens/LogsScreen'
 import { WorkScreen } from './screens/WorkScreen'
 import { RecipesScreen } from './screens/RecipesScreen'
+import { RawChatScreen } from './screens/RawChatScreen'
+import { ChatPage } from './components/chat/ChatPage'
 
 /** Each screen is wrapped so one render error shows a recoverable message instead
  *  of black-screening the whole app — the shell (sidebar/ribbon) stays usable. */
@@ -33,6 +35,8 @@ export default function App(): ReactElement {
         <Route path="logs" element={guard(<LogsScreen />)} />
         <Route path="work" element={guard(<WorkScreen />)} />
         <Route path="recipes" element={guard(<RecipesScreen />)} />
+        <Route path="raw" element={guard(<RawChatScreen />)} />
+        <Route path="chat/:sid" element={guard(<ChatPage />)} />
       </Route>
       <Route element={<VaultLayout />}>
         <Route path="vault" element={guard(<VaultScreen />)} />

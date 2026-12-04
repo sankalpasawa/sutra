@@ -80,7 +80,7 @@ export function AppearanceGroup({ theme, onTheme }: { theme: Theme; onTheme: (t:
   const pick = (next: AvatarStyle): void => {
     if (next === style) return
     void w.run(
-      () => saveAppearance(next),
+      async () => ({ avatars: await saveAppearance(next) }),
       (saved) => {
         res.replace(saved)
         try {

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { pauseProject, stopProject, type ProjectSnapshot } from '../../api/project'
+import { saveAsRecipe } from '../../api/recipes'
 import { Icon } from '../../components/ui/Icon'
 import { Pill } from '../../components/ui/Pill'
 import type { PillTone } from '../../components/ui/Pill'
@@ -130,6 +131,18 @@ export function ProjectHeader({
             onClick={() => run('stop', () => stopProject(p.id))}
           >
             {busy === 'stop' ? 'Stopping…' : 'Stop everything'}
+          </button>
+        )}
+        {final && (
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={busy !== null}
+            onClick={() =>
+              run('recipe', () => saveAsRecipe(p.id).then((draft) => navigate('/recipes', { state: { recipeDraft: draft } })))
+            }
+          >
+            {busy === 'recipe' ? 'Saving…' : 'Save as a recipe'}
           </button>
         )}
         {p.failure_policy && (

@@ -25,9 +25,12 @@ export const EVENT_TYPES = [
   'chat.message',
   'chat.choice',
   'chat.archived',
+  'chat.live',
+  'chat.partial',
   'needs_you.changed',
   'agent.session',
   'usage.recorded',
+  'connector.health',
 ] as const
 
 export type SutraEventType = (typeof EVENT_TYPES)[number]

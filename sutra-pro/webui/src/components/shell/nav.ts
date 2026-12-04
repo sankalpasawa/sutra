@@ -20,4 +20,5 @@ export const primaryNav: NavItem[] = [
   { to: '/recipes', label: 'Recipes', icon: 'tune' },
   { to: '/library', label: 'Library', icon: 'library' },
   { to: '/vault', label: 'Vault', icon: 'vault' },
+  { to: '/raw', label: 'Raw chat', icon: 'search' },
 ]

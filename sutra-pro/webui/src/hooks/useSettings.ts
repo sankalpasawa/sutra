@@ -24,7 +24,7 @@ import {
 import type { AttentionPrefs, ConnectorDetail, LimitsState, ModelsData, NotesData, RecurringTask, Team, Workdir } from '../api/settings'
 import { fetchEngineSettings } from '../api/engineSettings'
 import type { EngineSettings } from '../api/engineSettings'
-import { fetchAppearance, mapAppearance } from '../api/appearance'
+import { fetchAppearance, mapAppearanceObject } from '../api/appearance'
 import type { Appearance } from '../api/appearance'
 import { fetchUpdateSetting, mapSetting } from '../api/updates'
 import type { UpdateSetting } from '../api/updates'
@@ -201,7 +201,8 @@ export const useEngineSettings = (scope: string): LiveData<EngineSettings> =>
 export const useConnectors = (): LiveData<ConnectorDetail[]> => useLiveData(fetchConnectors, () => mockConnectors.map(mapConnector))
 
 /** GET /api/appearance: the team avatar style (classic | illustrated). */
-export const useAppearance = (): LiveData<Appearance> => useLiveData(fetchAppearance, () => mapAppearance(mockAppearance))
+export const useAppearance = (): LiveData<Appearance> =>
+  useLiveData(async () => ({ avatars: await fetchAppearance() }), () => mapAppearanceObject(mockAppearance))
 
 /** GET /api/ops/update-setting: whether the app checks for updates by itself, and the last check. */
 export const useUpdateSetting = (): LiveData<UpdateSetting> => useLiveData(fetchUpdateSetting, () => mapSetting(mockUpdateSetting))

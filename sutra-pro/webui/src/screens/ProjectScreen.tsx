@@ -13,6 +13,8 @@ import { GeneralView } from './project/GeneralView'
 import { AuditTimeline } from './project/AuditTimeline'
 import { HandoffLog } from './project/HandoffLog'
 import { ChatPanel } from './project/ChatPanel'
+import { ArchivedBanner } from '../components/ArchivedBanner'
+import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import './project/project-work.css'
 
 const TABS = ['The work', 'Result', 'Files', 'How it was made'] as const
@@ -87,9 +89,11 @@ function ProjectView({
   }, [detail.deptId])
 
   const projectId = snapshot.project.id
+  const archived = useArchivedBanner()
 
   return (
     <div className="proj">
+      <ArchivedBanner archived={archived.archived} note={archived.note} />
       <ProjectHeader
         snapshot={snapshot}
         reload={reload}
@@ -133,7 +137,7 @@ function ProjectView({
           )}
         </motion.div>
 
-        {chatOpen && <ChatPanel key="chat" thread={detail.chat} sid={chatSid} onClose={() => setChatOpen(false)} />}
+        {chatOpen && <ChatPanel key="chat" thread={detail.chat} sid={chatSid} deptId={detail.deptId} onClose={() => setChatOpen(false)} />}
       </div>
     </div>
   )

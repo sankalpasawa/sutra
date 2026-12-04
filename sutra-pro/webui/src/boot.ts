@@ -10,6 +10,9 @@ export interface SutraBoot {
   version: string
   dept?: string
   avatars?: string
+  /** The team this tab is on was merged away / archived (D426); the shell shows a banner. */
+  archived?: boolean
+  note?: string
 }
 
 const DEV_BOOT: SutraBoot = {
@@ -29,6 +32,8 @@ export function readBoot(doc: Document = document): SutraBoot {
       version: parsed.version ?? DEV_BOOT.version,
       dept: parsed.dept,
       avatars: parsed.avatars,
+      archived: parsed.archived === true,
+      note: parsed.note ?? '',
     }
   } catch {
     return DEV_BOOT

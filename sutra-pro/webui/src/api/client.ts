@@ -2,6 +2,7 @@
  *  (same-origin; the server's CSP allows connect-src 'self'). Session ids stay
  *  opaque — never parsed or constructed here. */
 import { readBoot } from '../boot'
+import { healToken, isDeadToken } from './tabHeal'
 
 export class ApiError extends Error {
   constructor(
@@ -17,6 +18,7 @@ export class ApiError extends Error {
 }
 
 const boot = readBoot()
+let currentToken = boot.token
 
 /** The server's refusal as an ApiError. The message is the server's own words from the
  *  `{error: {code, message, details}}` envelope; without one, the method, path and status. */
@@ -37,14 +39,24 @@ export async function apiErrorFrom(res: Response, method: string, path: string):
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers)
-  headers.set('X-Sutra-Token', boot.token)
-  if (init.body != null && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
+  const attempt = async (): Promise<Response> => {
+    const headers = new Headers(init.headers)
+    headers.set('X-Sutra-Token', currentToken)
+    if (init.body != null && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+    return fetch(path, { ...init, headers })
   }
-  const res = await fetch(path, { ...init, headers })
+  let res = await attempt()
   if (!res.ok) {
-    throw await apiErrorFrom(res, init.method ?? 'GET', path)
+    const err = await apiErrorFrom(res, init.method ?? 'GET', path)
+    // after a server restart the launch token dies (401 bad_token); re-read the boot block and retry once (tab_heal.js)
+    if (!isDeadToken(err)) throw err
+    const fresh = await healToken({ fetchFn: fetch, expect: { page: boot.page, dept: boot.dept }, current: currentToken })
+    if (!fresh) throw err
+    currentToken = fresh
+    res = await attempt()
+    if (!res.ok) throw await apiErrorFrom(res, init.method ?? 'GET', path)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
@@ -59,6 +71,8 @@ export const api = {
   patch: <T>(path: string, body?: unknown): Promise<T> =>
     request<T>(path, { method: 'PATCH', body: body == null ? undefined : JSON.stringify(body) }),
   del: <T>(path: string): Promise<T> => request<T>(path, { method: 'DELETE' }),
-  token: boot.token,
+  get token() {
+    return currentToken
+  },
   version: boot.version,
 }
