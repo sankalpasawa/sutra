@@ -133,6 +133,28 @@ export function toggleSection(doc: SectionsDoc, id: string): SectionsDoc {
   return { version: SECTIONS_VERSION, sections: doc.sections.map((s) => (s.id === id ? { ...copySection(s), collapsed: !s.collapsed } : copySection(s))) }
 }
 
+/** Pure: a new document with `teamId` in `sectionId` and out of every other section, or in none when `sectionId` is null
+ *  (back to "All projects"), as the old rail's assign() does (sections_store.js:824-832). An unknown section id changes
+ *  nothing (the document comes back unchanged), and an empty team id is a no-op. A team sits in at most one section. */
+export function assignTeam(doc: SectionsDoc, teamId: string, sectionId: string | null): SectionsDoc {
+  if (!teamId) return copyDoc(doc)
+  if (sectionId !== null && !doc.sections.some((s) => s.id === sectionId)) return copyDoc(doc)
+  return {
+    version: SECTIONS_VERSION,
+    sections: doc.sections.map((s) => {
+      const without = s.teams.filter((t) => t !== teamId)
+      const teams = s.id === sectionId ? [...without, teamId] : without
+      return { id: s.id, name: s.name, teams, collapsed: s.collapsed }
+    }),
+  }
+}
+
+/** Which section a team is filed under now, or null for "All projects" (the first section that lists it). */
+export function sectionOfTeam(doc: SectionsDoc, teamId: string): string | null {
+  for (const s of doc.sections) if (s.teams.includes(teamId)) return s.id
+  return null
+}
+
 /* ---------------- grouping and the find box ---------------- */
 
 export interface SectionGroup<P> {
