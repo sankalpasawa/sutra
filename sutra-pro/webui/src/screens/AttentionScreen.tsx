@@ -13,11 +13,12 @@ import type { NotifyPrefs } from '../hooks/useNotifications'
 import {
   NAME_CHARS,
   answerQuestion,
+  cardOptions,
   decideCard,
   decideSession,
+  filesFailedWords,
   nameAndApprove,
   namedAdd,
-  optionLabel,
   optionText,
   questionBody,
   raiseAnswer,
@@ -26,11 +27,18 @@ import {
   retryTask,
   waitedWords,
 } from '../api/attention'
-import type { HeadsUpRow, NeedsYouItem } from '../api/attention'
+import type { HeadsUpRow, NamedProjectExtras, NeedsYouItem } from '../api/attention'
+import { checkFiles } from '../api/newProject'
+import type { Access } from '../api/newProject'
+import { AddFilesButton, FileChips, FolderPick } from '../components/ui/ProjectSourcePick'
 import { fmtUsd, parseBudget } from '../api/engineSettings'
 import { canContinue, newRun, saveAsRecipe, startFromRun } from '../api/startFrom'
 import '../styles/attention-cards.css'
 import '../styles/attention-answer-extras.css'
+// the "Name it…" box asks for a folder and files with the New project screen's own controls, so it
+// asks for their sheet too (.npf-*, .np-folder, .file-chip)
+import '../styles/new-project.css'
+import '../styles/attention-source.css'
 import '../styles/start-home.css'
 
 /** Per-card answer progress — pending while the POST is in flight, then done or
@@ -40,6 +48,9 @@ type AnswerStatus = 'pending' | 'done' | 'failed'
 interface Answer {
   status: AnswerStatus
   error?: string
+  /** D427/D451: the project a "Name it…" yes made when one of its files could not be added. The
+   *  project stands, so the card still offers to open it (create_project.js:222-226). */
+  projectId?: string
 }
 
 const DISMISS_KEY = 'sutra.attention.dismissed'
@@ -113,6 +124,36 @@ export function AttentionScreen(): ReactElement {
       if (projectId) navigate(`/project/${projectId}`)
     },
     [navigate],
+  )
+
+  /** D427 — "Name it…": the yes, the name, the folder and the files go in one go, and then the new
+   *  project's PAGE opens, the way the old box finished (create_project.js:177-181, :221-227). The
+   *  feeds are re-read first, so the card that asked is gone when the owner comes back. A file that
+   *  could not be added does not undo the project: the card says which, and offers to open it. */
+  const nameProject = useCallback(
+    (messageId: number, changeId: string, ref: string, name: string, extras: NamedProjectExtras): void => {
+      const key = `m${messageId}`
+      setAnswers((a) => ({ ...a, [key]: { status: 'pending' } }))
+      void (async () => {
+        try {
+          const made = await nameAndApprove(changeId, ref, name, extras)
+          if (made.failed.length > 0) {
+            setAnswers((a) => ({
+              ...a,
+              [key]: { status: 'failed', error: filesFailedWords(made.failed), projectId: made.projectId },
+            }))
+            reload()
+            return
+          }
+          setAnswers((a) => ({ ...a, [key]: { status: 'done' } }))
+          reload()
+          if (made.projectId) navigate(`/project/${encodeURIComponent(made.projectId)}`)
+        } catch (err) {
+          setAnswers((a) => ({ ...a, [key]: { status: 'failed', error: errorWords(err) } }))
+        }
+      })()
+    },
+    [navigate, reload],
   )
   /** "Open its chat" (heads_up_view.js chatButton): the team's page, where its chat lives. */
   const openChat = useCallback(
@@ -243,7 +284,8 @@ export function AttentionScreen(): ReactElement {
                       onOption={(i) => run(`m${item.messageId}`, () => answerQuestion(item.sessionId, optionText(i)))}
                       onSend={(text) => run(`m${item.messageId}`, () => answerQuestion(item.sessionId, text))}
                       onDecide={(label) => run(`m${item.messageId}`, () => decideCard(decideSession(item), item.messageId, label))}
-                      onNamed={(changeId, ref, name) => run(`m${item.messageId}`, () => nameAndApprove(changeId, ref, name))}
+                      onNamed={(changeId, ref, name, extras) => nameProject(item.messageId, changeId, ref, name, extras)}
+                      onOpenProject={openProject}
                     />
                   ))}
                 </div>
@@ -327,6 +369,7 @@ function NeedsCard({
   onSend,
   onDecide,
   onNamed,
+  onOpenProject,
 }: {
   item: NeedsYouItem
   elapsedMs: number
@@ -336,8 +379,9 @@ function NeedsCard({
   onOption: (index: number) => void
   onSend: (text: string) => void
   onDecide: (label: string) => void
-  /** D427: say yes to the change and name the project it starts, in one call. */
-  onNamed: (changeId: string, ref: string, name: string) => void
+  /** D427: say yes to the change, name the project it starts and give it a folder and files, in one call. */
+  onNamed: (changeId: string, ref: string, name: string, extras: NamedProjectExtras) => void
+  onOpenProject: (projectId: string | null) => void
 }): ReactElement {
   const busy = answer?.status === 'pending'
   const done = answer?.status === 'done'
@@ -346,12 +390,30 @@ function NeedsCard({
   const body = questionBody(item.text)
   const isCard = item.kind === 'approval' || item.kind === 'node_approval'
   const lead = item.kind === 'approval' ? 'needs your OK' : item.kind === 'node_approval' ? 'has a question' : 'needs an answer'
+  // A card with no options of its own still gets the old front door's default yes/no (front_door.js:168-170).
+  const opts = cardOptions(item)
   // D427: an approval that would START a project is named first — its yes button opens the name box.
   const add = namedAdd(item)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState(add?.name ?? '')
+  // D427/D451: the same two questions the old Create project box asked beside the name.
+  const [folder, setFolder] = useState('')
+  const [access, setAccess] = useState<Access | null>(null)
+  const [editingFolder, setEditingFolder] = useState(false)
+  const [files, setFiles] = useState<File[]>([])
+  const problems = checkFiles(files)
   const cleanName = name.trim()
-  const canName = cleanName !== '' && cleanName.length <= NAME_CHARS
+  // a picked folder waits for its trust answer, and a typed path for "Use folder" (create_project.js:35-40)
+  const canName =
+    cleanName !== '' && cleanName.length <= NAME_CHARS && !editingFolder && !(folder.trim() !== '' && !access)
+  const createNamed = (): void => {
+    if (!add || !canName || busy) return
+    onNamed(add.changeId, add.ref, cleanName, {
+      folder,
+      access,
+      files: files.filter((_, i) => !problems[i]),
+    })
+  }
 
   return (
     <article className={`atc-card atc-${item.kind}`} data-msg={item.messageId}>
@@ -370,9 +432,9 @@ function NeedsCard({
       <AnswerNote answer={answer} />
 
       {!done &&
-        (isCard || item.options.length > 0 ? (
+        (opts.length > 0 ? (
           <div className="atc-opts">
-            {item.options.map((label, i) =>
+            {opts.map((opt, i) =>
               add && i === 0 ? (
                 <button
                   key="atc-name-it"
@@ -386,13 +448,13 @@ function NeedsCard({
                 </button>
               ) : (
                 <button
-                  key={`${i}-${label}`}
+                  key={`${i}-${opt.send}`}
                   type="button"
                   className="atc-btn atc-opt"
                   disabled={busy}
-                  onClick={() => (isCard ? onDecide(label) : onOption(i))}
+                  onClick={() => (isCard ? onDecide(opt.send) : onOption(i))}
                 >
-                  {optionLabel(label)}
+                  {opt.label}
                 </button>
               ),
             )}
@@ -425,10 +487,12 @@ function NeedsCard({
           </div>
         ))}
 
-      {/* D427: the project this yes would start gets its name here, and the name rides with the
-          real decision (POST /api/chart/changes/{id}/decision {approve, names}). */}
+      {/* D427 + D451: the project this yes would start is named here, and the name, the owner's
+          folder (with what the team may do there) and its files all ride with the real decision
+          (POST /api/chart/changes/{id}/decision {approve, names, folder?, access?}, then
+          POST /api/teams/{project}/files). The New project screen's own controls, not a copy. */}
       {!done && add && naming && (
-        <div className="atc-name">
+        <div className="atc-name npf">
           <label htmlFor={`atc-name-${item.messageId}`}>Project name</label>
           <input
             id={`atc-name-${item.messageId}`}
@@ -443,16 +507,43 @@ function NeedsCard({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                if (canName && !busy) onNamed(add.changeId, add.ref, cleanName)
+                createNamed()
               }
             }}
           />
+
+          <FolderPick
+            name={cleanName}
+            folder={folder}
+            access={access}
+            editing={editingFolder}
+            busy={busy}
+            onFolder={(picked, chosen) => {
+              setFolder(picked)
+              setAccess(chosen)
+            }}
+            onEditing={setEditingFolder}
+          />
+
+          <div className="atc-name-files">
+            <AddFilesButton busy={busy} onPick={(picked) => setFiles((prev) => [...prev, ...picked])} />
+            <span className="atc-name-hint">
+              Files are kept with the project. Every run and chat of it can read them. They stay on this computer.
+            </span>
+          </div>
+          <FileChips
+            files={files}
+            problems={problems}
+            busy={busy}
+            onRemove={(i) => setFiles((prev) => prev.filter((_, j) => j !== i))}
+          />
+
           <div className="atc-name-acts">
             <button
               type="button"
               className="atc-btn atc-btn-solid atc-btn-sm"
               disabled={busy || !canName}
-              onClick={() => onNamed(add.changeId, add.ref, cleanName)}
+              onClick={createNamed}
             >
               {busy ? 'Creating…' : 'Create project'}
             </button>
@@ -464,7 +555,23 @@ function NeedsCard({
         </div>
       )}
 
-      {!done && <RaiseBox text={item.text} busy={busy} onSend={onSend} />}
+      {/* The project was made but a file was not: it stands, so the way into it stays (create_project.js:121). */}
+      {answer?.status === 'failed' && answer.projectId && (
+        <div className="atc-name-acts">
+          <button
+            type="button"
+            className="atc-btn atc-btn-solid atc-btn-sm"
+            onClick={() => onOpenProject(answer.projectId ?? null)}
+          >
+            Open the project
+          </button>
+        </div>
+      )}
+
+      {/* D423: only a team's own question is ever about money — the engine writes the "[adds $Z]"
+          tail on a question's options (j2.py:2658), and the old front door drew the dollar box on
+          question cards alone, never on an approval (front_door.js:148-178 vs :194-196). */}
+      {!done && item.kind === 'question' && <RaiseBox text={item.text} busy={busy} onSend={onSend} />}
     </article>
   )
 }
