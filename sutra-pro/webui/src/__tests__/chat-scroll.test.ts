@@ -1,9 +1,11 @@
 /** Scroll pinning (components/chat/scroll.ts) — reading older messages is never interrupted.
  *  Migration of the pure parts of sutra_app/ui/static/js/chat_scroll.js: the transcript follows its
  *  newest line until the reader moves up, then stays put and says how many messages arrived below.
- *  These are the four pieces <LiveChat> pins the transcript with (LiveChat.tsx:23).
+ *  These are the four pieces <LiveChat> pins the transcript with (LiveChat.tsx:23). The pinning
+ *  itself — parking, the pill and jump-to-latest in the mounted component — is asserted in
+ *  __tests__/live-chat-pinning.test.tsx; these are only the helpers it is built from.
  */
-import { distance, idleScroll, lastId, newCount, pillLabel, SLOP } from '../components/chat/scroll'
+import { distance, lastId, newCount, pillLabel, SLOP } from '../components/chat/scroll'
 
 const ids = (...list: string[]): Array<{ id: string }> => list.map((id) => ({ id }))
 
@@ -71,11 +73,5 @@ describe('pillLabel', () => {
   it('a streaming reply wins over the count', () => {
     expect(pillLabel(0, { live: true })).toBe('Reply in progress')
     expect(pillLabel(7, { live: true })).toBe('Reply in progress')
-  })
-})
-
-describe('idleScroll', () => {
-  it('starts following the newest line, with nothing seen and no pill', () => {
-    expect(idleScroll()).toEqual({ parked: false, seenId: 0, pill: 0 })
   })
 })

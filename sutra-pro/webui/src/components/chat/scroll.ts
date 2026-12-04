@@ -4,13 +4,6 @@
  */
 export const SLOP = 24
 
-export interface ScrollState {
-  parked: boolean
-  seenId: number
-  pill: number
-}
-export const idleScroll = (): ScrollState => ({ parked: false, seenId: 0, pill: 0 })
-
 /** The highest numeric id among messages (`m-<n>`); a pending `p-<n>` line has no server id. */
 export function lastId(messages: Array<{ id: string }>): number {
   let max = 0
