@@ -9,6 +9,9 @@ grep -q '_refuse_default_home_under_test' "$PL/lib/placement_engine.py" && ok "e
 # 2 the pre-test snapshot hook is registered
 grep -q 'pytest-isolation-guard.sh' "$PL/hooks/hooks.json" && ok "pytest-isolation-guard registered" || die "pytest-isolation-guard.sh not in hooks.json"
 # 3 every sutra-ui test that touches the registry sets a temp SUTRA_NATIVE_HOME
+#   (only where the desktop app's suite exists: the app was archived on 2026-12-04, see archive/README.md;
+#   restoring it to marketplace/plugin/sutra-ui/ re-arms this check unchanged)
+if ls "$PL"/sutra-ui/test_*.py >/dev/null 2>&1; then
 BAD=""
 for f in "$PL"/sutra-ui/test_*.py; do
   grep -qE 'placement_engine|org_api|modules_api|E\.DOMAINS|^import app|^from app import' "$f" || continue
@@ -19,6 +22,7 @@ if [ -f "$PL/sutra-ui/conftest.py" ] && grep -Eq 'environ\[.SUTRA_NATIVE_HOME.\]
 else
   [ -z "$BAD" ] && ok "every registry-touching sutra-ui test sets SUTRA_NATIVE_HOME" || die "no conftest temp home and tests touching the registry without SUTRA_NATIVE_HOME:$BAD"
 fi
+else echo "skip sutra-ui temp-home check (the desktop app is archived: no sutra-ui suite in this checkout)"; fi
 # 4 the paper sync dry run refuses the real registry (only where the holding script exists)
 SYNC="$PL/../../../holding/directory/sync-dry-run.py"
 if [ -f "$SYNC" ]; then
