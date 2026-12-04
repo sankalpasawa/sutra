@@ -6,7 +6,9 @@ import { LIVE } from '../api/config'
 import { ApiError } from '../api/client'
 import { createProject } from '../data/source'
 import { sendOrgMessage } from '../api/orgChat'
-import { sendToProject, projectSendRefusal } from '../api/compose'
+import { projectSendRefusal } from '../api/compose'
+import { sendToProjectWithBudget } from '../api/runBudget'
+import { BudgetChip } from '../components/ui/BudgetChip'
 import { useSections } from '../hooks/useSections'
 import { useProjects } from '../hooks/useProjects'
 import { useAttachments } from '../hooks/useAttachments'
@@ -17,6 +19,9 @@ import { Welcome } from './start/Welcome'
 import { OrgChat } from './start/OrgChat'
 import { AUTO_VALUE, saveLastProject } from '../api/output'
 import '../styles/start-home.css'
+// The Budget chip's own look (.bchip*) still lives beside the Settings screen's styles, where the
+// chip was first used; the composer mounts the same component, so it asks for the same sheet.
+import '../styles/settings-extras.css'
 
 /** Start — the chat-first landing (deck screen 02, "Combined"). A project picker in the heading
  *  decides where a prompt goes: with none picked it goes to the org chat, with one picked it goes
@@ -28,6 +33,10 @@ export function StartScreen(): ReactElement {
   const [text, setText] = useState('')
   const [pick, setPick] = useState('') // the picked project's team id, or '' for the org chat
   const [output, setOutput] = useState(AUTO_VALUE)
+  /** D423: the Budget chip's dollars for the NEXT request only; null = the team default rides. */
+  const [usd, setUsd] = useState<number | null>(null)
+  /** Bumped after a send: the chip goes back to the default with the box it rode with. */
+  const [budgetSeq, setBudgetSeq] = useState(0)
   const [scope, setScope] = useState('All projects')
   const [scopeOpen, setScopeOpen] = useState(false)
   const [sending, setSending] = useState(false)
@@ -41,6 +50,12 @@ export function StartScreen(): ReactElement {
   const scopes = ['All projects', ...sections.map((s) => s.name)]
   const blocked = attach.blocked()
   const canSend = text.trim().length > 0 && !sending && blocked === ''
+
+  /** The chip's pick is spent: back to the team default, and the chip is drawn fresh. */
+  function resetBudget(): void {
+    setUsd(null)
+    setBudgetSeq((n) => n + 1)
+  }
 
   function choosePick(id: string): void {
     setPick(id)
@@ -64,9 +79,11 @@ export function StartScreen(): ReactElement {
       }
       setSending(true)
       try {
-        await sendToProject(pick, brief, refs)
+        // D423: the chip's dollars ride with this one request (POST /api/say?dept {usd_budget})
+        await sendToProjectWithBudget(pick, brief, refs, usd)
         attach.reset()
         setText('')
+        resetBudget()
         navigate(`/project/${pick}`)
       } catch (err) {
         const status = err instanceof ApiError ? err.status : undefined
@@ -85,13 +102,17 @@ export function StartScreen(): ReactElement {
     }
     setSending(true)
     try {
-      if (refs.length > 0) {
-        await sendOrgMessage(brief, refs)
+      // D423: a chosen budget must ride with the request, and only the org chat's own route takes
+      // it (POST /api/chats/cs_org/messages {usd_budget}; POST /api/projects has no dollar field,
+      // StartBody api/projects.py:63-71). With no amount and no files the plain project start stays.
+      if (refs.length > 0 || usd !== null) {
+        await sendOrgMessage(brief, refs, usd)
       } else {
         await createProject(brief)
       }
       attach.reset()
       setText('')
+      resetBudget()
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
     } finally {
@@ -173,6 +194,16 @@ export function StartScreen(): ReactElement {
           <AttachButton onPick={attach.addFiles} />
 
           <OutputPick dept={pick} value={output} onChange={setOutput} />
+
+          {/* D423: what this run may spend, in dollars (API price). The default is the picked
+              project's own effective budget, or every team's with none picked; a pick rides with
+              this one request. */}
+          <BudgetChip
+            key={`budget-${pick}-${budgetSeq}`}
+            scope={pick}
+            source={pick ? 'team' : 'default'}
+            onChange={setUsd}
+          />
 
           <div className="scope-wrap">
             <button

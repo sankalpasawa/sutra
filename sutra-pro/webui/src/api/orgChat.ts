@@ -53,12 +53,18 @@ export function fetchOrgSession(): Promise<ChatSessionOut> {
 
 /* ---------------- write (WIRED, never invoked against a live server — RULE 7) ---------------- */
 
-/** POST /api/chats/cs_org/messages {text, files?} — send the owner's line to the chat agent. The
- *  box's files ride along as `[{id, name}]` (D451, ChatPost.files, models.py:577); the planner reads
- *  them and hands them to each task it makes. */
-export function sendOrgMessage(text: string, files: FileCarry[] = []): Promise<SendResult> {
-  const body: { text: string; files?: FileCarry[] } = { text }
+/** POST /api/chats/cs_org/messages {text, files?, usd_budget?} — send the owner's line to the chat
+ *  agent. The box's files ride along as `[{id, name}]` (D451, ChatPost.files, models.py:577); the
+ *  planner reads them and hands them to each task it makes.
+ *
+ *  `usd` is the Budget chip's dollars for THIS request only (D423, ChatPost.usd_budget
+ *  models.py:574-579; the route takes it for a new request in the org chat only, agent.py:86-88) —
+ *  exactly what the old front door sent (home.js:683, sendFront :1035). null leaves the key out, so
+ *  the team's own budget applies. */
+export function sendOrgMessage(text: string, files: FileCarry[] = [], usd: number | null = null): Promise<SendResult> {
+  const body: { text: string; files?: FileCarry[]; usd_budget?: number } = { text }
   if (files.length > 0) body.files = files
+  if (usd !== null) body.usd_budget = usd
   return api.post<SendResult>(`/api/chats/${ORG_SESSION_ID}/messages`, body)
 }
 

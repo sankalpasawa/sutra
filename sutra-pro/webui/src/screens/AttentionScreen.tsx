@@ -11,17 +11,26 @@ import { useNotifications } from '../hooks/useNotifications'
 import { fetchNotifyPrefs } from '../api/notify'
 import type { NotifyPrefs } from '../hooks/useNotifications'
 import {
+  NAME_CHARS,
   answerQuestion,
   decideCard,
   decideSession,
+  nameAndApprove,
+  namedAdd,
+  optionLabel,
   optionText,
   questionBody,
+  raiseAnswer,
+  raiseFromText,
+  raiseStopped,
   retryTask,
   waitedWords,
 } from '../api/attention'
 import type { HeadsUpRow, NeedsYouItem } from '../api/attention'
+import { fmtUsd, parseBudget } from '../api/engineSettings'
 import { canContinue, newRun, saveAsRecipe, startFromRun } from '../api/startFrom'
 import '../styles/attention-cards.css'
+import '../styles/attention-answer-extras.css'
 import '../styles/start-home.css'
 
 /** Per-card answer progress — pending while the POST is in flight, then done or
@@ -234,6 +243,7 @@ export function AttentionScreen(): ReactElement {
                       onOption={(i) => run(`m${item.messageId}`, () => answerQuestion(item.sessionId, optionText(i)))}
                       onSend={(text) => run(`m${item.messageId}`, () => answerQuestion(item.sessionId, text))}
                       onDecide={(label) => run(`m${item.messageId}`, () => decideCard(decideSession(item), item.messageId, label))}
+                      onNamed={(changeId, ref, name) => run(`m${item.messageId}`, () => nameAndApprove(changeId, ref, name))}
                     />
                   ))}
                 </div>
@@ -316,6 +326,7 @@ function NeedsCard({
   onOption,
   onSend,
   onDecide,
+  onNamed,
 }: {
   item: NeedsYouItem
   elapsedMs: number
@@ -325,6 +336,8 @@ function NeedsCard({
   onOption: (index: number) => void
   onSend: (text: string) => void
   onDecide: (label: string) => void
+  /** D427: say yes to the change and name the project it starts, in one call. */
+  onNamed: (changeId: string, ref: string, name: string) => void
 }): ReactElement {
   const busy = answer?.status === 'pending'
   const done = answer?.status === 'done'
@@ -333,6 +346,12 @@ function NeedsCard({
   const body = questionBody(item.text)
   const isCard = item.kind === 'approval' || item.kind === 'node_approval'
   const lead = item.kind === 'approval' ? 'needs your OK' : item.kind === 'node_approval' ? 'has a question' : 'needs an answer'
+  // D427: an approval that would START a project is named first — its yes button opens the name box.
+  const add = namedAdd(item)
+  const [naming, setNaming] = useState(false)
+  const [name, setName] = useState(add?.name ?? '')
+  const cleanName = name.trim()
+  const canName = cleanName !== '' && cleanName.length <= NAME_CHARS
 
   return (
     <article className={`atc-card atc-${item.kind}`} data-msg={item.messageId}>
@@ -353,17 +372,30 @@ function NeedsCard({
       {!done &&
         (isCard || item.options.length > 0 ? (
           <div className="atc-opts">
-            {item.options.map((label, i) => (
-              <button
-                key={`${i}-${label}`}
-                type="button"
-                className="atc-btn atc-opt"
-                disabled={busy}
-                onClick={() => (isCard ? onDecide(label) : onOption(i))}
-              >
-                {label}
-              </button>
-            ))}
+            {item.options.map((label, i) =>
+              add && i === 0 ? (
+                <button
+                  key="atc-name-it"
+                  type="button"
+                  className="atc-btn atc-opt atc-name-open"
+                  disabled={busy}
+                  aria-expanded={naming}
+                  onClick={() => setNaming((o) => !o)}
+                >
+                  Name it…
+                </button>
+              ) : (
+                <button
+                  key={`${i}-${label}`}
+                  type="button"
+                  className="atc-btn atc-opt"
+                  disabled={busy}
+                  onClick={() => (isCard ? onDecide(label) : onOption(i))}
+                >
+                  {optionLabel(label)}
+                </button>
+              ),
+            )}
           </div>
         ) : (
           <div className="atc-reply">
@@ -392,7 +424,102 @@ function NeedsCard({
             </button>
           </div>
         ))}
+
+      {/* D427: the project this yes would start gets its name here, and the name rides with the
+          real decision (POST /api/chart/changes/{id}/decision {approve, names}). */}
+      {!done && add && naming && (
+        <div className="atc-name">
+          <label htmlFor={`atc-name-${item.messageId}`}>Project name</label>
+          <input
+            id={`atc-name-${item.messageId}`}
+            className="atc-namebox"
+            type="text"
+            value={name}
+            maxLength={NAME_CHARS}
+            autoComplete="off"
+            autoFocus
+            disabled={busy}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                if (canName && !busy) onNamed(add.changeId, add.ref, cleanName)
+              }
+            }}
+          />
+          <div className="atc-name-acts">
+            <button
+              type="button"
+              className="atc-btn atc-btn-solid atc-btn-sm"
+              disabled={busy || !canName}
+              onClick={() => onNamed(add.changeId, add.ref, cleanName)}
+            >
+              {busy ? 'Creating…' : 'Create project'}
+            </button>
+            <button type="button" className="atc-btn atc-ghost atc-btn-sm" disabled={busy} onClick={() => setNaming(false)}>
+              Cancel
+            </button>
+          </div>
+          <p className="atc-name-hint">Sutra suggests this name. Change it if you like — it is the project that gets made.</p>
+        </div>
+      )}
+
+      {!done && <RaiseBox text={item.text} busy={busy} onSend={onSend} />}
     </article>
+  )
+}
+
+/** D423 — the dollar raise of a budget question (front_door.js:194-196, budget_chip.js raiseHtml).
+ *  The suggested amount is filled in from the question's own "[adds $Z]" tail; the owner may type
+ *  their own, and it goes out through the card's REAL answer path as the words code reads back
+ *  ("Add $N and keep going", j2.py:108). A bad amount marks the box and sends nothing. Nothing is
+ *  drawn for a question that is not about money. */
+function RaiseBox({ text, busy, onSend }: { text: string; busy: boolean; onSend: (words: string) => void }): ReactElement | null {
+  const suggested = raiseFromText(text)
+  const [typed, setTyped] = useState(suggested === null ? '' : fmtUsd(suggested))
+  const [bad, setBad] = useState(false)
+  if (suggested === null) return null
+
+  const send = (): void => {
+    const usd = parseBudget(typed)
+    if (usd === null) {
+      setBad(true)
+      return
+    }
+    setBad(false)
+    onSend(raiseAnswer(usd))
+  }
+
+  return (
+    <div className="bchipraise atc-raise">
+      <input
+        className="bchipraisein"
+        inputMode="decimal"
+        value={typed}
+        disabled={busy}
+        aria-label="Dollars to add (API price)"
+        aria-invalid={bad || undefined}
+        onChange={(e) => {
+          setTyped(e.target.value)
+          setBad(false)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            if (!busy) send()
+          }
+        }}
+      />
+      <button type="button" className="atc-btn atc-btn-solid atc-btn-sm" disabled={busy} onClick={send}>
+        {raiseStopped(text) ? 'Raise budget' : 'Add and keep going'}
+      </button>
+      <small className="bchipapi">API price, estimated</small>
+      {bad && (
+        <p className="atc-note atc-note-bad" role="alert">
+          Dollars from $1 to $10,000
+        </p>
+      )}
+    </div>
   )
 }
 
