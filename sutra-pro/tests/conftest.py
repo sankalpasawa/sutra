@@ -301,3 +301,44 @@ def pytest_collection_modifyitems(config, items):
         for marker, env in _OPT_IN.items():
             if marker in item.keywords and os.environ.get(env) != "1":
                 item.add_marker(pytest.mark.skip(reason=f"set {env}=1 to run {marker} tests"))
+    _select_shard(config, items)
+
+
+def shard_of_files(counts: dict, total: int) -> dict:
+    """Which shard (0-based) each test file goes to: files largest-first (by test count, ties by path), each into the shard
+    that holds the fewest tests so far (ties to the lowest shard). Deterministic, so every leg of one system computes the
+    same split from the same collection, and roughly balanced by test count."""
+    loads = [0] * total
+    owner = {}
+    for path in sorted(counts, key=lambda p: (-counts[p], p)):
+        shard = min(range(total), key=lambda s: (loads[s], s))
+        owner[path] = shard
+        loads[shard] += counts[path]
+    return owner
+
+
+def _select_shard(config, items):
+    """Keep only this shard of the collected tests, so the validation suite can run as several jobs at once (D514).
+
+    The unit of the split is a test FILE, never a single test: a module's tests stay together and in their collection
+    order, so module- and class-scoped fixtures are built once per system (not once per leg) and tests that rely on the
+    order of their module behave exactly as in an unsharded run. Files are packed into shards by test count
+    (`shard_of_files`). No-op unless SUTRA_SHARD_TOTAL (>1) and SUTRA_SHARD_INDEX (1..total) are both set, so a local or
+    default run is untouched (nested pytest runs in the suite strip every SUTRA_* variable and still see their whole suite)."""
+    try:
+        total = int(os.environ.get("SUTRA_SHARD_TOTAL", "") or 0)
+        index = int(os.environ.get("SUTRA_SHARD_INDEX", "") or 0)
+    except ValueError:
+        return
+    if total <= 1 or not (1 <= index <= total):
+        return
+    file_of = {id(item): item.nodeid.split("::", 1)[0] for item in items}
+    counts: dict = {}
+    for path in file_of.values():
+        counts[path] = counts.get(path, 0) + 1
+    owner = shard_of_files(counts, total)
+    keep = [item for item in items if owner[file_of[id(item)]] == index - 1]
+    dropped = [item for item in items if owner[file_of[id(item)]] != index - 1]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = keep                                                    # the collection order, unchanged

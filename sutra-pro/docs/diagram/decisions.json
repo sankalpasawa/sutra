@@ -2415,6 +2415,11 @@
   "anchor": null
  },
  {
+  "id": "D514",
+  "label": "two-level release: signed commit-pinned evidence + <10s promotion gate",
+  "anchor": null
+ },
+ {
   "id": "D515",
   "label": "a built schedule that sends is asked as recurring",
   "anchor": null
