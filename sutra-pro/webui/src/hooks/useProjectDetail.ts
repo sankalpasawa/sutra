@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AtomState, ChatThread, ProjectDetail, StatusTone } from '../api/types'
+import type { AtomState, ChatThread, ProjectDetail, ProjectFile, StatusTone } from '../api/types'
 import { ApiError } from '../api/client'
 import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
+import { fetchFiles } from '../api/projectContext'
+import { toProjectFiles } from '../screens/project/projectFiles'
+import { mockProjectContext } from './useProjectContext'
 import {
   deptOf,
   fetchProjectAudit,
@@ -25,6 +28,9 @@ export interface ProjectData {
   /** A lossy projection kept for the components that still read ProjectDetail / ChatThread
    *  (GeneralView, the chat column). The rich views read `snapshot` / `audit` / `messages`. */
   detail: ProjectDetail
+  /** Why the project's file list could not be read, when it could not — so the Files
+   *  tab says so instead of showing an empty tree as if the project had no files. */
+  filesError: string | null
 }
 
 export type ProjectDetailState =
@@ -89,8 +95,14 @@ function handoffLine(m: NodeMessage, names: Map<string, string>): string {
 }
 
 /** The lossy ProjectDetail the compat components still read — faithful to the snapshot, never a
- *  sample: empty agents/files, the request as the brief, the hand-offs as the chat log. */
-export function toProjectDetail(snapshot: ProjectSnapshot, messages: NodeMessage[]): ProjectDetail {
+ *  sample: no invented agents, the request as the brief, the hand-offs as the chat log, and the
+ *  project's REAL files (GET /api/teams/{dept}/files — project_context.py:123) when they have been
+ *  read; without them the Files tab's tree is empty, as a project with no file is. */
+export function toProjectDetail(
+  snapshot: ProjectSnapshot,
+  messages: NodeMessage[],
+  files: ProjectFile[] = [],
+): ProjectDetail {
   const p = snapshot.project
   const [status, statusTone]: [string, StatusTone] = p.paused
     ? ['Paused', 'waiting']
@@ -112,7 +124,7 @@ export function toProjectDetail(snapshot: ProjectSnapshot, messages: NodeMessage
     spent: Number(snapshot.spend?.usd ?? 0),
     budget: Number(p.budget_usd ?? 0),
     agents: [],
-    files: [],
+    files,
     doc: {
       id: 'request',
       title: 'Your request',
@@ -148,9 +160,19 @@ function buildThread(request: string, messages: NodeMessage[], names: Map<string
   }
 }
 
-function build(snapshot: ProjectSnapshot, audit: AuditRow[], messages: NodeMessage[]): ProjectData {
-  return { snapshot, audit, messages, detail: toProjectDetail(snapshot, messages) }
+function build(
+  snapshot: ProjectSnapshot,
+  audit: AuditRow[],
+  messages: NodeMessage[],
+  files: ProjectFile[] = [],
+  filesError: string | null = null,
+): ProjectData {
+  return { snapshot, audit, messages, detail: toProjectDetail(snapshot, messages, files), filesError }
 }
+
+/** The Files tab's rows in vite dev / the unit tests: the very rows the context mock
+ *  carries, so the tree and the panel agree. Behind !LIVE only — never served. */
+const mockFiles = (): ProjectFile[] => toProjectFiles(mockProjectContext().files.files)
 
 /** One project's page. Served app: reads GET /api/projects/{id} + /audit + /messages and
  *  refetches all three, coalesced, on the SSE invalidation events; a project that does not exist
@@ -159,20 +181,30 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
   const [state, setState] = useState<ProjectDetailState>(() =>
     LIVE
       ? { status: 'loading' }
-      : { status: 'ready', data: build(mockProjectSnapshot(id), mockProjectAudit(), mockProjectMessages()) },
+      : { status: 'ready', data: build(mockProjectSnapshot(id), mockProjectAudit(), mockProjectMessages(), mockFiles()) },
   )
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((t) => t + 1), [])
   const terminalRef = useRef(false)
+  // the files last read, so a refetch does not blank the tree, and why the last read failed.
+  // `filesOf` is the project they belong to: another project never shows them.
+  const filesRef = useRef<ProjectFile[]>([])
+  const filesErrorRef = useRef<string | null>(null)
+  const filesOfRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     if (!LIVE) {
-      setState({ status: 'ready', data: build(mockProjectSnapshot(id), mockProjectAudit(), mockProjectMessages()) })
+      setState({ status: 'ready', data: build(mockProjectSnapshot(id), mockProjectAudit(), mockProjectMessages(), mockFiles()) })
       return
     }
     if (!id) {
       setState({ status: 'missing' })
       return
+    }
+    if (filesOfRef.current !== id) {
+      filesRef.current = []
+      filesErrorRef.current = null
+      filesOfRef.current = id
     }
     let alive = true
     let coalesce: ReturnType<typeof setTimeout> | null = null
@@ -186,7 +218,33 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
         .then(([snapshot, audit, messages]) => {
           if (!alive) return
           terminalRef.current = TERMINAL.has(snapshot.project.status) && !snapshot.project.paused
-          setState({ status: 'ready', data: build(snapshot, Array.isArray(audit) ? audit : [], Array.isArray(messages) ? messages : []) })
+          const rows = Array.isArray(audit) ? audit : []
+          const log = Array.isArray(messages) ? messages : []
+          // the page is shown at once, with the files already known (none, the first time)
+          setState({ status: 'ready', data: build(snapshot, rows, log, filesRef.current, filesErrorRef.current) })
+          // then the project's own files, for the Files tab's tree: the dept is the team the
+          // plan's first step runs in (deptOf → caps.plan[*].dept); without one there is no
+          // team route to read, so the tree stays empty.
+          const dept = deptOf(snapshot)
+          if (!dept) {
+            filesRef.current = []
+            filesErrorRef.current = null
+            setState({ status: 'ready', data: build(snapshot, rows, log, [], null) })
+            return
+          }
+          fetchFiles(dept)
+            .then((view) => {
+              if (!alive) return
+              filesRef.current = toProjectFiles(view.files)
+              filesErrorRef.current = null
+              setState({ status: 'ready', data: build(snapshot, rows, log, filesRef.current, null) })
+            })
+            .catch((err: unknown) => {
+              if (!alive) return
+              // the page keeps the last files it had; a first failure says so on the Files tab
+              filesErrorRef.current = err instanceof Error ? err.message : 'The file list could not be read.'
+              setState({ status: 'ready', data: build(snapshot, rows, log, filesRef.current, filesErrorRef.current) })
+            })
         })
         .catch((err: unknown) => {
           if (!alive) return
