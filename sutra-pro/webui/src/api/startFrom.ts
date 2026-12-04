@@ -45,10 +45,13 @@ export function retryRun(taskId: string): Promise<TaskOut> {
 }
 
 /** "Save as recipe": POST /api/projects/{id}/save-as-recipe {} — a draft recipe from the project,
- *  made by code (no model call); nothing is saved until the owner keeps it. */
-export function saveAsRecipe(projectId: string): Promise<{ title: string; body: string; draft: boolean }> {
-  return api.post<{ title: string; body: string; draft: boolean }>(`/api/projects/${enc(projectId)}/save-as-recipe`, {})
-}
+ *  made by code (no model call); nothing is saved until the owner keeps it.
+ *
+ *  There is ONE of these: api/recipes.ts. This file used to declare a second with `body: string`,
+ *  which the route never answers (recipes.py:156-159 sends the six-part RecipeBody the editor
+ *  prefills from) — it is re-exported here only so the Attention screen's import keeps working;
+ *  that screen should import it from `api/recipes` and this line can then go. */
+export { saveAsRecipe } from './recipes'
 
 /** Pure: the sentence for a refusal (start_from.js messageOf). `not_continuable` has its own words. */
 export function continueRefusal(code: string | undefined, message: string | undefined): string {
