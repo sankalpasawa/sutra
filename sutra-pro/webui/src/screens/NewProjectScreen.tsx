@@ -1,8 +1,12 @@
 import '../styles/new-project.css'
+// The Budget chip's own look (.bchip*) lives beside the Settings screen's styles, where the chip was
+// first used; this form mounts the same component, so it asks for the same sheet (as StartScreen does).
+import '../styles/settings-extras.css'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
+import { BudgetChip } from '../components/ui/BudgetChip'
 import {
   ACCESS_WORDS,
   BRIEF_CHARS,
@@ -23,14 +27,15 @@ const STEP_WORDS = { project: 'Making the project…', files: 'Adding files…',
 
 const withStop = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`)
 
-/** D423: no credits on the owner's screens. POST /api/projects takes its budget only in work credits (StartBody.budget),
- *  so the control stays off and the server's default applies until the request can carry a dollar amount. */
+/** D423: no credits on the owner's screens. The credits control (StartBody.budget, work credits) stays off; the
+ *  dollar budget the owner actually sees is the Budget chip, which POST /api/projects carries since D516. */
 const CREDIT_BUDGET_SHOWN = false
 
 /** New project (deck screen 07; named projects D426, D427; project files D451; the first request D326).
  *  The owner names the project (Create stays disabled until they do), may choose a folder of their own
- *  (answering what the team may do in it), may add files, and may say what to make first (the server's default budget).
- *  Create makes the project with no model call; only a written first request starts work. */
+ *  (answering what the team may do in it), may add files, may say what to make first and may set what that
+ *  first request may spend (the Budget chip, D423/D516; untouched, the team's own budget applies and nothing
+ *  is sent). Create makes the project with no model call; only a written first request starts work. */
 export function NewProjectScreen(): ReactElement {
   const { state, create, sendStart, dismissError, reset } = useNewProject()
   const [name, setName] = useState('')
@@ -41,6 +46,10 @@ export function NewProjectScreen(): ReactElement {
   const [brief, setBrief] = useState('')
   const [budget, setBudget] = useState('')
   const [budgetOpen, setBudgetOpen] = useState(false)
+  /** D516: the Budget chip's dollars for the first request; null = the team's own (nothing sent). */
+  const [usd, setUsd] = useState<number | null>(null)
+  /** Bumped after a send, so a new form draws the chip fresh on the team default. */
+  const [budgetSeq, setBudgetSeq] = useState(0)
   const [files, setFiles] = useState<File[]>([])
   const fileInput = useRef<HTMLInputElement>(null)
   const trustFirst = useRef<HTMLButtonElement>(null)
@@ -75,6 +84,8 @@ export function NewProjectScreen(): ReactElement {
     setBrief('')
     setBudget('')
     setBudgetOpen(false)
+    setUsd(null)
+    setBudgetSeq((n) => n + 1)
     setFiles([])
   }
 
@@ -154,6 +165,8 @@ export function NewProjectScreen(): ReactElement {
       access,
       brief,
       budget: CREDIT_BUDGET_SHOWN && hasBrief && budgetCheck.ok ? budgetCheck.value : null,
+      // D516: the chip's dollars ride the first request, and only when the owner set an amount and wrote one
+      usd: hasBrief ? usd : null,
       files: files.filter((_, i) => !problems[i]),
     })
   }
@@ -366,6 +379,10 @@ export function NewProjectScreen(): ReactElement {
                 <Icon name="chevron" size={13} />
               </button>
             )}
+            {/* D423, D516: what the first request may spend, in dollars (API price). The default is every
+                team's effective budget; an amount the owner picks rides with this one request as
+                `usd_budget`, and nothing is sent when they leave it alone. */}
+            {hasBrief && <BudgetChip key={`npf-budget-${budgetSeq}`} onChange={setUsd} />}
             <span className="spacer" />
             <button type="submit" className="btn primary npf-go" disabled={!ready}>
               {goWords}

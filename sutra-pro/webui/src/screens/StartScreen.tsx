@@ -102,9 +102,10 @@ export function StartScreen(): ReactElement {
     }
     setSending(true)
     try {
-      // D423: a chosen budget must ride with the request, and only the org chat's own route takes
-      // it (POST /api/chats/cs_org/messages {usd_budget}; POST /api/projects has no dollar field,
-      // StartBody api/projects.py:63-71). With no amount and no files the plain project start stays.
+      // D423: a chosen budget rides with the request through the org chat's own route
+      // (POST /api/chats/cs_org/messages {usd_budget}), which is also the only one that takes the
+      // composer's files. With no amount and no files the plain project start stays. (POST
+      // /api/projects carries `usd_budget` too since D516; the New project form is what uses it.)
       if (refs.length > 0 || usd !== null) {
         await sendOrgMessage(brief, refs, usd)
       } else {

@@ -42,18 +42,25 @@ function fill(name: string, brief = ''): void {
 
 const MADE = { team: { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'idle', functions: [] }, folder: '~/Documents/Sutra Pro/Pulse', access: 'edit' }
 
+/** D516: the Budget chip reads its default from the engine settings once a brief is written (a read, no quota). */
+const BUDGET_READ = '/api/engine/settings'
+const chipDefault = (c: Call): Response | undefined =>
+  c.method === 'GET' && c.url.startsWith(BUDGET_READ) ? json(200, { output_types: [], effective: { usd_budget: 20 } }) : undefined
+/** The calls that are the page's own work: the chip's default read is not one of them. */
+const writes = (): Call[] => calls.filter((c) => !c.url.startsWith(BUDGET_READ))
+
 describe('NewProjectScreen in the served app', () => {
   it('shows a refusal under the field it names and sends nothing more', async () => {
     answer = (c) =>
       c.url === '/api/teams'
         ? json(409, { error: { code: 'name_taken', message: 'A project called Pulse already exists', details: { field: 'name' } } })
-        : undefined
+        : chipDefault(c)
     fill('Pulse', 'A landing page')
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
     expect(await screen.findByText('A project called Pulse already exists')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveAttribute('aria-invalid', 'true')
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/teams'])
+    expect(writes().map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/teams'])
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse two' } })
     expect(screen.queryByText('A project called Pulse already exists')).not.toBeInTheDocument()
@@ -65,7 +72,7 @@ describe('NewProjectScreen in the served app', () => {
       if (c.url === '/api/teams/pulse/files') return json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true })
       if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 4, turn: 'started', duplicate: false, client_id: (c.body as { client_id: string }).client_id })
       if (c.method === 'GET' && c.url.startsWith('/api/projects?client_id=')) return json(200, [{ id: 'prj_9', title: 'Landing page', status: 'planning' }])
-      return undefined
+      return chipDefault(c)
     }
     const { container } = render(
       <MemoryRouter>
@@ -83,18 +90,69 @@ describe('NewProjectScreen in the served app', () => {
     expect(screen.getByText('1 added')).toBeInTheDocument()
     expect(screen.getByText(/Your first request is with the team\. Its project is in the sidebar\./)).toBeInTheDocument()
 
-    expect(calls.map((c) => `${c.method} ${c.url.split('?')[0]}`)).toEqual([
+    const sent = writes()
+    expect(sent.map((c) => `${c.method} ${c.url.split('?')[0]}`)).toEqual([
       'POST /api/teams',
       'POST /api/teams/pulse/files',
       'POST /api/projects',
       'GET /api/projects',
     ])
-    expect(calls[0].body).toEqual({ name: 'Pulse' })
-    expect(calls[1].body).toEqual({ name: 'brief.md', content_b64: btoa('# Brief') })
-    const start = calls[2].body as { client_id: string; text: string }
-    expect(start).toEqual({ client_id: start.client_id, text: 'A landing page' }) // no budget: credits are never asked for (D423)
+    expect(sent[0].body).toEqual({ name: 'Pulse' })
+    expect(sent[1].body).toEqual({ name: 'brief.md', content_b64: btoa('# Brief') })
+    const start = sent[2].body as { client_id: string; text: string }
+    // no budget of either kind: credits are never asked for (D423) and the chip was left on the default (D516)
+    expect(start).toEqual({ client_id: start.client_id, text: 'A landing page' })
+    expect(start).not.toHaveProperty('usd_budget')
     expect(start.client_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
-    expect(calls[3].url).toBe(`/api/projects?client_id=${start.client_id}`)
+    expect(sent[3].url).toBe(`/api/projects?client_id=${start.client_id}`)
+  })
+
+  /* ---------------- the dollar budget on the first request (D516, D423) ---------------- */
+
+  it('draws the Budget chip only once there is a first request to spend on', async () => {
+    answer = chipDefault
+    fill('Pulse')
+    expect(screen.queryByRole('button', { name: /budget/i })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should we make first?' }), { target: { value: 'A landing page' } })
+    expect(await screen.findByRole('button', { name: '$20 budget, default, API price' })).toBeInTheDocument()
+  })
+
+  it('puts the owner’s dollars on POST /api/projects as usd_budget, and nothing else changes', async () => {
+    answer = (c) => {
+      if (c.url === '/api/teams') return json(201, MADE)
+      if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 7, turn: 'started', duplicate: false })
+      if (c.method === 'GET') return json(200, [])
+      return chipDefault(c)
+    }
+    fill('Pulse', 'A landing page')
+    fireEvent.click(await screen.findByRole('button', { name: '$20 budget, default, API price' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Another amount, in dollars' }), { target: { value: '12.50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+
+    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+    const start = writes().find((c) => c.method === 'POST' && c.url === '/api/projects')
+    const body = start?.body as { client_id: string; text: string; usd_budget?: number }
+    expect(body).toEqual({ client_id: body.client_id, text: 'A landing page', usd_budget: 12.5 })
+  })
+
+  it('sends no dollars when the owner picks the default back', async () => {
+    answer = (c) => {
+      if (c.url === '/api/teams') return json(201, MADE)
+      if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 8, turn: 'started', duplicate: false })
+      if (c.method === 'GET') return json(200, [])
+      return chipDefault(c)
+    }
+    fill('Pulse', 'A landing page')
+    fireEvent.click(await screen.findByRole('button', { name: '$20 budget, default, API price' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Another amount, in dollars' }), { target: { value: '40' } })
+    // the middle preset IS the default, so choosing it drops the amount again
+    fireEvent.click(screen.getByRole('button', { name: /^\$20/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+
+    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+    expect(writes().find((c) => c.method === 'POST' && c.url === '/api/projects')?.body).not.toHaveProperty('usd_budget')
   })
 
   it('makes a project with no first request without starting anything', async () => {

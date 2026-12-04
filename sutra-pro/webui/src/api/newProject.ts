@@ -8,10 +8,11 @@
  *                                  A project is a team (D426): made by code, no model call, no credits. The folder is
  *                                  checked (team_admin.py:282-286); without one the server makes Documents/Sutra Pro/<name>.
  *    POST /api/teams/{id}/files    {name, content_b64} -> 201 FileOut      api/project_context.py:127-137, UploadIn api/chat_v2.py:85-87 (D451)
- *    POST /api/projects            {client_id, text, budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate: false, client_id}
+ *    POST /api/projects            {client_id, text, budget?, usd_budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate: false, client_id}
  *                                  a repeated client_id -> 200 {duplicate: true, message_id, client_id}
- *                                  api/projects.py:63-71 (StartBody, closed and strict), :144-157 (route; D326). It has NO name,
- *                                  folder or dollar field: `budget` is work credits (D252), each run's slice (D320).
+ *                                  api/projects.py (StartBody, closed and strict; the route, D326). It has no name or folder field.
+ *                                  `budget` is work credits (D252), each run's slice (D320); `usd_budget` is the Budget chip's
+ *                                  dollars at API price for this one request (D423, carried by this route since D516).
  *    GET  /api/projects?client_id= -> ProjectOut[]   the project that POST started; [] until its plan is made (api/projects.py:132-142, D334)
  *
  *  This is how the old Create project box sends the same choices (sutra_app/ui/static/js/create_project.js:42-51, :218).
@@ -50,11 +51,13 @@ export interface TeamIn {
   access?: Access
 }
 
-/** The fields of StartBody this page sends (api/projects.py:63-71); failure_policy and decide_for_me keep their defaults. */
+/** The fields of StartBody this page sends; failure_policy and decide_for_me keep their defaults. */
 export interface StartIn {
   client_id: string
   text: string
   budget?: number
+  /** D516: the Budget chip's dollars for this one request. Left out for the team's own default. */
+  usd_budget?: number
 }
 
 /* ---------------- pure helpers ---------------- */
@@ -113,12 +116,18 @@ export function teamBody(name: string, folder: string, access: Access | null): T
   return out
 }
 
-/** The body of POST /api/projects, or null when there is no first request. No budget is sent for
- *  the default (D252). */
-export function startBody(brief: string, budget: number | null, clientId: string): StartIn | null {
+/** The body of POST /api/projects, or null when there is no first request. Nothing is sent for a
+ *  default: no `budget` when the owner gave no credits (D252), and no `usd_budget` unless they set
+ *  an amount on the Budget chip (D423, D516) — an absent field means the team's own budget. */
+export function startBody(brief: string, budget: number | null, clientId: string, usd: number | null = null): StartIn | null {
   const text = brief.trim()
   if (!text) return null
-  return budget == null ? { client_id: clientId, text } : { client_id: clientId, text, budget }
+  return {
+    client_id: clientId,
+    text,
+    ...(budget == null ? {} : { budget }),
+    ...(usd == null ? {} : { usd_budget: usd }),
+  }
 }
 
 /** A client_id the server accepts (^[A-Za-z0-9_-]{8,64}$, api/projects.py:67); kept for a retry, so a

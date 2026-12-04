@@ -241,3 +241,50 @@ def test_an_ordinary_one_step_request_has_no_such_rule(tmp_path):
         client.post(f"/api/chats/{ORG}/messages", json={"text": "A page"}, headers=HEADERS)
         settle(client, services)
         assert all("THIS IS STEP" not in r["framing"] for r in rows(services, "SELECT framing FROM tasks"))
+
+
+# ---- the dollar budget rides a NEW project's first request (D516, D423) ---------------------------------------------------------------
+
+def test_the_body_takes_the_budget_chips_dollars_and_refuses_what_the_chip_itself_refuses(tmp_path):
+    """`usd_budget` has the same field, the same limits and the same two-decimal rule as `ChatPost.usd_budget` and `POST /api/say` (D423), so the
+    chip cannot send one route an amount the other would refuse. The body stays closed and strict."""
+    app, connector = make_app(tmp_path, nodes_v1=True)
+    script(connector)
+    with TestClient(app, base_url=BASE) as client:
+        for bad in ({"usd_budget": 0}, {"usd_budget": 0.5}, {"usd_budget": 10_001}, {"usd_budget": 20.555}, {"usd_budget": "40"}, {"usd_budget": True}):
+            sent = client.post("/api/projects", json={"client_id": CLIENT, "text": "x", **bad}, headers=HEADERS)
+            assert sent.status_code == 422, (bad, sent.status_code)
+        raw = '{"client_id": "%s", "text": "x", "usd_budget": Infinity}' % CLIENT      # python's json parser takes it; `allow_inf_nan=False` does not
+        assert client.post("/api/projects", content=raw, headers={**HEADERS, "Content-Type": "application/json"}).status_code == 422
+        ok = client.post("/api/projects", json={"client_id": CLIENT, "text": "A page and a quote", "usd_budget": 40.5}, headers=HEADERS)
+        assert ok.status_code == 202 and ok.json()["duplicate"] is False
+        settle(client, app.state.services)
+
+
+def test_the_dollars_ride_the_first_request_and_become_the_projects_own_ceiling(tmp_path):
+    """The dollars go exactly where `budget` goes: kept with the owner's line in `chat_messages.meta_json`, read back when the plan is reserved, and
+    written as the project's `budget_usd` (D424: the owner's chip is the project's own number; the month still stops it on every tick)."""
+    app, connector = make_app(tmp_path, nodes_v1=True)
+    script(connector)
+    with TestClient(app, base_url=BASE) as client:
+        services = app.state.services
+        assert client.post("/api/projects", json={"client_id": CLIENT, "text": "A page and a quote", "budget": 40, "usd_budget": 12.5}, headers=HEADERS).status_code == 202
+        settle(client, services)
+        lines = rows(services, "SELECT json_extract(meta_json, '$.usd_budget') AS usd, json_extract(meta_json, '$.budget') AS credits FROM chat_messages WHERE role = 'user' AND session_id = ?", ORG)
+        assert [(r["usd"], r["credits"]) for r in lines] == [(12.5, 40)]
+        project = rows(services, "SELECT budget_usd, caps_json FROM projects")[0]
+        assert project["budget_usd"] == 12.5 and json.loads(project["caps_json"])["owner_budget"] == 40
+        assert "usd_from_month" not in json.loads(project["caps_json"])                        # the owner's own number, not what the month left
+
+
+def test_a_request_with_no_dollars_behaves_exactly_as_before(tmp_path):
+    """Backward compatible: an absent field keeps nothing with the line and leaves the project on the team's own budget, as it was before D516."""
+    app, connector = make_app(tmp_path, nodes_v1=True)
+    script(connector)
+    with TestClient(app, base_url=BASE) as client:
+        services = app.state.services
+        assert client.post("/api/projects", json={"client_id": CLIENT, "text": "A page and a quote"}, headers=HEADERS).status_code == 202
+        settle(client, services)
+        lines = rows(services, "SELECT meta_json FROM chat_messages WHERE role = 'user' AND session_id = ?", ORG)
+        assert all("usd_budget" not in (r["meta_json"] or "") for r in lines)
+        assert rows(services, "SELECT budget_usd FROM projects")[0]["budget_usd"] is None
