@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLiveChat } from '../../hooks/useLiveChat'
 import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
 import type { ThreadMessage } from '../../api/chat'
+import { ORG_PHASE_LABEL } from '../../api/orgChat'
 import { Avatar, AGENT_COLOR } from '../ui/Avatar'
 import { Icon } from '../ui/Icon'
 import { Markdown } from './markdown'
@@ -286,6 +287,14 @@ export function LiveChat(props: LiveChatProps): ReactElement {
           <div className="lc-name">{title}</div>
           {blurb && <div className="lc-blurb">{blurb}</div>}
         </div>
+        {/* the org conversation's progress phase (GET /api/chats/{sid} `phase`, org sessions only —
+            models.py:218). The old Home drew it as the #sprog strip; it is the chat's own state, so
+            it belongs to the one chat component, not to a second org-only panel. */}
+        {variant === 'org' && chat.session?.phase && (
+          <span className="lc-phase" title="What the chat agent is doing now">
+            {ORG_PHASE_LABEL[chat.session.phase]}
+          </span>
+        )}
         <div className="lc-head-tools">
           <button type="button" className={`iconbtn${panel === 'search' ? ' on' : ''}`} aria-label="Search this chat" aria-pressed={panel === 'search'} onClick={() => setPanel((p) => (p === 'search' ? 'none' : 'search'))}>
             <Icon name="search" size={15} />
@@ -338,6 +347,10 @@ export function LiveChat(props: LiveChatProps): ReactElement {
           <Composer
             sid={sid}
             who={title}
+            /* the org chat opens on "Tell the team" (POST /messages — the staged path that plans the
+               brief into projects), as the old Home composer did (home.js:557 `mode: "team"`, its
+               label there "Plan with Sutra"); every other chat keeps the composer's own default. */
+            defaultMode={variant === 'org' ? 'team' : undefined}
             canSend={chat.canSend}
             canAskModel={chat.canAskModel}
             isAgentChat={chat.isAgentChat}
