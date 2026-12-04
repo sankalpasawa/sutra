@@ -1,0 +1,310 @@
+/* Usage & cost + Connectors — the Usage tab of the Logs screen (route /logs?tab=usage). Tokens
+   only (tokens.css); reuses .logs-panel/.logs-alert/.logs-state/.btn/.pill and the .logs tone
+   attributes. New classes are prefixed usage- / conn-. */
+
+.usage {
+  gap: 18px;
+}
+.usage-controls {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.usage-periods {
+  display: inline-flex;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.usage-period {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 14px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  border: none;
+  border-right: 1px solid var(--line);
+  cursor: pointer;
+}
+.usage-period:last-child {
+  border-right: none;
+}
+.usage-period:hover {
+  background: var(--hover);
+}
+.usage-period.on {
+  background: var(--blue);
+  color: #fff;
+}
+.usage-period:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.usage-stub {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- totals tiles ---------- */
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.usage-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.usage-tile-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.usage-tile-value {
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: var(--ink);
+}
+.usage-tile-note {
+  font-size: 12px;
+  color: var(--muted-2);
+}
+
+/* ---------- sections ---------- */
+.usage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.usage-sechd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.usage-h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--ink);
+}
+.usage-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-2);
+}
+.usage-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---------- per-day bars ---------- */
+.usage-days {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.usage-day {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+.usage-date {
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.usage-track {
+  height: 10px;
+  background: var(--surface-2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.usage-fill {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  border-radius: 999px;
+}
+.usage-dval {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+/* ---------- tables ---------- */
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.usage-table caption {
+  text-align: left;
+  font-size: 12px;
+  color: var(--muted);
+  padding-bottom: 6px;
+}
+.usage-table th,
+.usage-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.usage-table thead th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line-2);
+}
+.usage-table .r {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.usage-table tbody th {
+  font-weight: 600;
+  color: var(--ink);
+}
+.usage-fn th {
+  padding-left: 26px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.usage-team th {
+  color: var(--ink);
+}
+.usage-tag {
+  margin-left: 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--amber);
+  background: var(--amber-bg);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.usage-atoms code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.usage-links a {
+  color: var(--link);
+}
+
+/* ---------- connectors sub-panel ---------- */
+.conn {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.conn [data-tone] {
+  --tone: var(--muted);
+  --tone-bg: var(--surface-2);
+}
+.conn [data-tone='ok'] {
+  --tone: var(--green);
+  --tone-bg: var(--green-bg);
+}
+.conn [data-tone='warn'] {
+  --tone: var(--amber);
+  --tone-bg: var(--amber-bg);
+}
+.conn [data-tone='fail'] {
+  --tone: var(--red);
+  --tone-bg: var(--red-bg);
+}
+.conn-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.conn-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone);
+  border-radius: var(--radius);
+}
+.conn-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.conn-head b {
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+.conn-plan {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.conn-quota {
+  font-size: 13px;
+  color: var(--tone);
+  font-weight: 500;
+}
+.conn-today {
+  font-size: 12px;
+  color: var(--muted);
+}
+.conn-reason {
+  font-size: 12px;
+  color: var(--amber);
+}
+.conn-windows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conn-window {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.conn-window-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.conn-window-label {
+  color: var(--ink-soft);
+}
+.conn-window-used {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.conn-window-reset {
+  font-size: 11px;
+  color: var(--muted-2);
+}
+.conn-next {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted-2);
+}
+
+@media (max-width: 720px) {
+  .usage-day {
+    grid-template-columns: 80px 1fr;
+  }
+  .usage-dval {
+    grid-column: 2;
+    text-align: right;
+  }
+}

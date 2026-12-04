@@ -3,17 +3,20 @@ import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import {
   errorText,
+  fetchConnectors,
   fetchDiagnostics,
   fetchDoctor,
   fetchOpsInfo,
+  fetchUsage,
   loadAtomLog,
   loadNewerAtomLog,
   loadOlderAtomLog,
   mergeRows,
   saveBlob,
 } from '../api/logs'
-import type { AtomLogEntry, DoctorReport, OpsInfo } from '../api/logs'
+import type { AtomLogEntry, ConnectorsStatus, DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
 import { mockAtomLog, mockDoctor, mockOpsInfo } from '../data/logsMock'
+import { mockConnectors, mockUsage } from '../data/usageMock'
 
 // ---------------------------------------------------------------- the Atom log
 
@@ -261,4 +264,159 @@ export function useDiagnostics(): { state: DiagnosticsState; download: () => voi
   }, [])
 
   return { state, download }
+}
+
+// ---------------------------------------------------------------- usage & cost
+
+export interface UsageState {
+  status: 'loading' | 'ready' | 'error'
+  report: UsageReport | null
+  /** a failed refresh keeps the report shown and sets this; a failed first read is the error state */
+  error: string | null
+}
+
+export interface Usage extends UsageState {
+  period: UsagePeriod
+  includeStub: boolean
+  setPeriod: (p: UsagePeriod) => void
+  setIncludeStub: (v: boolean) => void
+  reload: () => void
+}
+
+/** A burst of usage events is read once, this long after the first (console_view USAGE_COALESCE_MS). */
+const USAGE_COALESCE_MS = 1000
+
+/** Usage over a period. Served app: GET /api/ops/usage?period=&include_stub=, refreshed on
+ *  `usage.recorded` (coalesced); a failed first read is an error, never sample numbers. Vite dev /
+ *  tests: the sample report, synchronously. */
+export function useUsage(initialPeriod: UsagePeriod = '7d'): Usage {
+  const [period, setPeriodState] = useState<UsagePeriod>(initialPeriod)
+  const [includeStub, setIncludeStubState] = useState(false)
+  const [reloads, setReloads] = useState(0)
+  const [state, setState] = useState<UsageState>(() =>
+    LIVE ? { status: 'loading', report: null, error: null } : { status: 'ready', report: mockUsage(initialPeriod, false), error: null },
+  )
+  const asked = useRef(0)
+  const mounted = useRef(true)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!LIVE) {
+      setState({ status: 'ready', report: mockUsage(period, includeStub), error: null })
+      return
+    }
+    const my = ++asked.current
+    const current = (): boolean => mounted.current && my === asked.current
+    setState((prev) => (prev.report ? prev : { status: 'loading', report: null, error: null }))
+    const read = (): void => {
+      fetchUsage(period, includeStub)
+        .then((report) => {
+          if (current()) setState({ status: 'ready', report, error: null })
+        })
+        .catch((err: unknown) => {
+          if (!current()) return
+          setState((prev) =>
+            prev.report ? { ...prev, error: errorText(err, 'Usage') } : { status: 'error', report: null, error: errorText(err, 'Usage') },
+          )
+        })
+    }
+    read()
+
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const unsubscribe = subscribeEvents((e) => {
+      if (e.type === 'usage.recorded') {
+        if (!timer) {
+          timer = setTimeout(() => {
+            timer = null
+            read()
+          }, USAGE_COALESCE_MS)
+        }
+      } else if (e.type === 'server.resync') {
+        read()
+      }
+    }, ['usage'])
+    return () => {
+      if (timer) clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [period, includeStub, reloads])
+
+  const setPeriod = useCallback((p: UsagePeriod): void => setPeriodState(p), [])
+  const setIncludeStub = useCallback((v: boolean): void => setIncludeStubState(v), [])
+  const reload = useCallback((): void => setReloads((n) => n + 1), [])
+
+  return { ...state, period, includeStub, setPeriod, setIncludeStub, reload }
+}
+
+// ---------------------------------------------------------------- connectors health
+
+export interface ConnectorsState {
+  status: 'loading' | 'ready' | 'error'
+  data: ConnectorsStatus | null
+  error: string | null
+}
+export interface Connectors extends ConnectorsState {
+  reload: () => void
+}
+
+/** How often the connectors panel re-reads while mounted (the status route is cached server-side). */
+const CONNECTORS_POLL_MS = 30000
+
+/** Each provider's sign-in, health and quota. Served app: GET /api/connectors/status, re-read on a
+ *  usage event and on a slow poll; a failed first read is an error, never a sample provider. Vite
+ *  dev / tests: the sample status, synchronously. */
+export function useConnectors(): Connectors {
+  const [reloads, setReloads] = useState(0)
+  const [state, setState] = useState<ConnectorsState>(() =>
+    LIVE ? { status: 'loading', data: null, error: null } : { status: 'ready', data: mockConnectors, error: null },
+  )
+  const asked = useRef(0)
+  const mounted = useRef(true)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!LIVE) {
+      setState({ status: 'ready', data: mockConnectors, error: null })
+      return
+    }
+    const my = ++asked.current
+    const current = (): boolean => mounted.current && my === asked.current
+    setState((prev) => (prev.data ? prev : { status: 'loading', data: null, error: null }))
+    const read = (): void => {
+      fetchConnectors()
+        .then((data) => {
+          if (current()) setState({ status: 'ready', data, error: null })
+        })
+        .catch((err: unknown) => {
+          if (!current()) return
+          setState((prev) =>
+            prev.data ? { ...prev, error: errorText(err, 'The connectors') } : { status: 'error', data: null, error: errorText(err, 'The connectors') },
+          )
+        })
+    }
+    read()
+    const poll = setInterval(read, CONNECTORS_POLL_MS)
+    const unsubscribe = subscribeEvents((e) => {
+      if (e.type === 'usage.recorded' || e.type === 'server.resync') read()
+    }, ['usage'])
+    return () => {
+      clearInterval(poll)
+      unsubscribe()
+    }
+  }, [reloads])
+
+  const reload = useCallback((): void => setReloads((n) => n + 1), [])
+  return { ...state, reload }
 }

@@ -124,6 +124,8 @@ describe('LogsScreen, Health', () => {
   it('the arrow keys move between the tabs', () => {
     renderLogs()
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Atom log' }), { key: 'ArrowRight' })
+    expect(screen.getByRole('tab', { name: 'Usage & cost' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Usage & cost' }), { key: 'ArrowRight' })
     expect(screen.getByRole('tab', { name: 'Health' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Health' }), { key: 'End' })
     expect(screen.getByRole('tab', { name: 'Diagnostics' })).toHaveAttribute('aria-selected', 'true')
