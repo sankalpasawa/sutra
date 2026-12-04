@@ -1,56 +1,32 @@
 import '../styles/graph-live.css'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import '../styles/workflow-graph.css'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Project } from '../api/types'
-import type { NodeState, OrgNodeInfo, OrgView } from '../api/graph'
-import { GraphView } from '../three/GraphView'
+import { marksOf, fetchFind, findLit, type ChartNodeOut, type FoundOut } from '../api/graph'
+import { WorkflowGraph } from '../three/WorkflowGraph'
 import { WebGLBoundary } from '../three/WebGLBoundary'
 import { Icon } from '../components/ui/Icon'
-import { Pill } from '../components/ui/Pill'
-import type { PillTone } from '../components/ui/Pill'
 import { StatusDot } from '../components/shell/StatusDot'
 import { useOrgChart } from '../hooks/useOrgChart'
 import { useProjects } from '../hooks/useProjects'
 import { NodeDrawer } from '../components/node/NodeDrawer'
+import { TeamCards } from '../components/org/TeamCards'
+import { ChangeLog } from '../components/org/ChangeLog'
+import { DriftNotes } from '../components/org/DriftNotes'
+import { OrgNodeCard } from '../components/org/OrgNodeCard'
 
 const SolarSystem = lazy(() => import('../three/SolarSystem'))
 
-type GraphKey = 'workflow' | 'chart'
-type View = GraphKey | 'map'
+type View = 'workflow' | 'chart' | 'map'
 type Mode = 'graph' | 'list'
 
-const STATE_LABEL: Record<NodeState, string> = {
-  idle: 'Idle',
-  running: 'Running',
-  waiting: 'Waiting',
-  waiting_on_you: 'Waiting on you',
-  fault: 'Fault',
-  filed: 'Filed',
-  done_unchecked: 'Done, unchecked',
-  left_open: 'Left open',
-  not_made: 'Not made',
-}
-const KIND_LABEL: Record<string, string> = {
-  root: 'Org',
-  department: 'Department',
-  division: 'Division',
-  function: 'Function',
-  step: 'Step',
-}
-const KIND_TONE: Record<string, PillTone> = {
-  department: 'blue',
-  function: 'blue',
-  division: 'neutral',
-  root: 'neutral',
-  step: 'neutral',
+const SUBTITLE: Record<View, string> = {
+  workflow: 'Your live workflow: every department, function and step, coloured by what it is doing now. Drag to pan, scroll to zoom, Fit to come back.',
+  chart: 'Your org: every department and division under the one it reports to. The log shows what the chat agent changed.',
+  map: 'Your projects orbiting Sutra Pro — colour is status. Drag to orbit, scroll to zoom.',
 }
 
-/** The one line under a row / in the card: the live state (workflow) or the kind (chart). */
-function metaLabel(info: OrgNodeInfo): string {
-  return info.state ? STATE_LABEL[info.state] : (KIND_LABEL[info.kind] ?? info.kind)
-}
-
-/** The Map without WebGL: the same projects as a plain list. */
 function ProjectList({ projects }: { projects: Project[] }): ReactElement {
   return (
     <ul className="org-list" aria-label="Projects">
@@ -64,129 +40,109 @@ function ProjectList({ projects }: { projects: Project[] }): ReactElement {
   )
 }
 
-/** The List view: the same live nodes as a flat, selectable list (works with no WebGL). */
-function NodeList({
-  view,
-  selectedId,
-  onSelect,
-}: {
-  view: OrgView
-  selectedId: string | null
-  onSelect: (id: string) => void
-}): ReactElement {
-  const nodes = view.data.nodes
-  if (nodes.length === 0) {
-    return <p className="org-list-empty">Nothing here yet.</p>
-  }
-  return (
-    <ul className="org-nodelist" aria-label="Nodes">
-      {nodes.map((n) => {
-        const info = view.info[n.id]
-        return (
-          <li key={n.id}>
-            <button
-              type="button"
-              className={`org-node-row${n.id === selectedId ? ' on' : ''}`}
-              aria-pressed={n.id === selectedId}
-              onClick={() => onSelect(n.id)}
-            >
-              <span className="org-dot" style={{ background: n.color }} />
-              <span className="org-row-label">{n.label}</span>
-              {info && <span className="org-row-meta">{metaLabel(info)}</span>}
-            </button>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-/** The inline node card — the slot a richer NodeDrawer can replace (see the integration
- *  note). Shows what the graph already knows about the clicked node; no extra request. */
-function NodeCard({ info, onClose }: { info: OrgNodeInfo; onClose: () => void }): ReactElement {
-  return (
-    <aside className="org-card" aria-label={`${info.label} details`}>
-      <div className="org-card-head">
-        <h2 className="org-card-title">{info.label}</h2>
-        <button type="button" className="org-card-close" onClick={onClose} aria-label="Close">
-          <Icon name="close" size={16} />
-        </button>
-      </div>
-      <div className="org-card-meta">
-        <Pill tone={KIND_TONE[info.kind] ?? 'neutral'}>{KIND_LABEL[info.kind] ?? info.kind}</Pill>
-        {info.state && (
-          <span className="org-statechip">
-            <span className="org-dot" style={{ background: info.color }} />
-            {STATE_LABEL[info.state]}
-          </span>
-        )}
-      </div>
-      {info.detail && <p className="org-card-detail">{info.detail}</p>}
-    </aside>
-  )
-}
-
-const SUBTITLE: Record<View, string> = {
-  workflow: 'Your live workflow: every department, function and step, coloured by what it is doing now. Drag to orbit, scroll to zoom.',
-  chart: 'Your org: every department and division under the one it reports to. Drag to orbit, scroll to zoom.',
-  map: 'Your projects orbiting Sutra Pro — colour is status. Drag to orbit, scroll to zoom.',
-}
-
-/** Agent Org — the live workflow graph (GET /api/graph) and the live org chart
- *  (GET /api/chart), each as a 3D graph or a List of the same nodes, plus a Map of
- *  the projects orbiting Sutra Pro. All read live data and start nearly empty on a
- *  fresh install, filling in as departments are added and projects run. On a failed
- *  load the stage shows an honest error — never a sample org. Without WebGL the graph
- *  falls back to 2D and the Map to a list. */
+/** Agent Org — the live workflow graph (GET /api/graph) and the live org chart (GET /api/chart), each as
+ *  an SVG tree with box semantics or a List of the same nodes, plus a Map of the projects. The workflow
+ *  graph has Overview/Detail and (with a selected team) This-team/All-teams; the org chart has the change
+ *  log, the chart-notes panel, a find box and node-card actions. All read live data; on a failed load the
+ *  banner shows and the last good picture stays — never a sample org. */
 export function AgentOrgScreen(): ReactElement {
   const [view, setView] = useState<View>('workflow')
   const [mode, setMode] = useState<Mode>('graph')
+  const [level, setLevel] = useState<'chart' | 'full'>('chart')
+  const [scope, setScope] = useState<'all' | 'this'>('all')
+  const [focusDept, setFocusDept] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const org = useOrgChart()
+  const [drawerId, setDrawerId] = useState<string | null>(null)
+  const [changeSeq, setChangeSeq] = useState<number | null>(null)
+  const [find, setFind] = useState('')
+  const [findRows, setFindRows] = useState<FoundOut[]>([])
+
   const { projects } = useProjects()
 
-  // A node id belongs to one view's id-space; dropping the selection on a view switch keeps
-  // the workflow drawer (GET /api/graph/nodes/{id}) from ever being opened with a chart id.
-  useEffect(() => setSelectedId(null), [view])
+  const org = useOrgChart({ level, deptFilter: scope === 'this' ? focusDept : null })
 
-  const current: OrgView | null = view === 'map' ? null : view === 'workflow' ? org.workflow : org.chart
-  const selected = current && selectedId ? (current.info[selectedId] ?? null) : null
+  // "This team" focuses on the team of the selected node (its own id when it is a department).
+  const onThisTeam = (): void => {
+    const n = org.workflowWire.nodes?.find((x) => x.id === selectedId)
+    const dept = n ? (n.kind === 'department' ? (n.id as string) : (n.dept_id as string | null) ?? null) : null
+    setFocusDept(dept)
+    setScope('this')
+  }
 
-  const graphBody = (): ReactElement => {
-    if (!current) return <></>
-    if (org.status === 'loading') return <div className="graph-loading">Loading your org…</div>
-    if (org.status === 'error')
+  // id-spaces differ per view; drop the selection + card on a view switch
+  useEffect(() => {
+    setSelectedId(null)
+    setDrawerId(null)
+  }, [view])
+
+  // debounced find (chart view only)
+  useEffect(() => {
+    if (view !== 'chart') return
+    const words = find.trim()
+    if (words.length < 2) {
+      setFindRows([])
+      return
+    }
+    let alive = true
+    const t = setTimeout(() => {
+      fetchFind(words)
+        .then((out) => alive && setFindRows(Array.isArray(out.teams) ? out.teams : []))
+        .catch(() => alive && setFindRows([]))
+    }, 220)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [find, view])
+
+  const marks = useMemo(() => marksOf(org.changes, changeSeq), [org.changes, changeSeq])
+  const parentOf = useMemo(() => {
+    const m = new Map<string, string | null>()
+    org.chartNodes.forEach((n) => m.set(n.id, n.parent_id ?? null))
+    return m
+  }, [org.chartNodes])
+  const dim = useMemo(() => {
+    if (view !== 'chart' || findRows.length === 0) return null
+    const lit = findLit(findRows, parentOf)
+    return { hits: new Set(lit.hits), ancestors: new Set(lit.ancestors) }
+  }, [view, findRows, parentOf])
+
+  const selectedChartNode: ChartNodeOut | null = view === 'chart' && selectedId ? org.chartNodes.find((n) => n.id === selectedId) ?? null : null
+  const ring = view === 'chart' && selectedChartNode?.kind === 'department' ? selectedChartNode.id : null
+
+  const loading = org.status === 'loading'
+  const errored = org.status === 'error'
+  const errorText = errored ? 'Could not load your org from Sutra Pro right now. It will fill in once the connection is back.' : null
+
+  const stage = (): ReactElement => {
+    if (view === 'map') {
       return (
-        <div className="org-error">
-          Could not load your org from Sutra Pro right now. It will fill in once the connection is back.
-        </div>
+        <>
+          <WebGLBoundary fallback={<ProjectList projects={projects} />}>
+            <Suspense fallback={<div className="graph-loading">Loading map…</div>}>
+              <SolarSystem projects={projects} />
+            </Suspense>
+          </WebGLBoundary>
+          {projects.length === 0 && <p className="org-note">No projects yet — they orbit here once you start one.</p>}
+        </>
       )
-    const emptyNote =
-      current.data.nodes.length === 0
-        ? view === 'workflow'
-          ? 'No workflow yet — departments, functions and steps appear here as projects run.'
-          : 'No org yet — departments and divisions appear here as you add them.'
-        : current.data.nodes.length <= 1
-          ? view === 'workflow'
-            ? 'Your workflow is just its top so far — it fills in as projects run.'
-            : 'Your org is just its top so far — departments and divisions appear here as you add them.'
-          : null
+    }
+    if (loading) return <div className="graph-loading">Loading your org…</div>
+    const wire = view === 'workflow' ? org.workflowWire : org.chartWire
     return (
-      <>
-        {mode === 'graph' ? (
-          <GraphView data={current.data} selectedId={selectedId ?? undefined} onSelect={setSelectedId} fallbackSize={560} />
-        ) : (
-          <NodeList view={current} selectedId={selectedId} onSelect={setSelectedId} />
-        )}
-        {emptyNote && <p className="org-note">{emptyNote}</p>}
-        {/* workflow nodes are runtime graph nodes → the live drawer (GET /api/graph/nodes/{id});
-            org-chart nodes are departments/divisions → the light inline card (no such endpoint). */}
-        {view === 'workflow' && selectedId && current.info[selectedId] ? (
-          <NodeDrawer nodeId={selectedId} onClose={() => setSelectedId(null)} />
-        ) : (
-          selected && <NodeCard info={selected} onClose={() => setSelectedId(null)} />
-        )}
-      </>
+      <WorkflowGraph
+        wire={wire}
+        mode={view === 'workflow' ? 'graph' : 'chart'}
+        view={mode}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+        onOpen={view === 'workflow' ? (id) => setDrawerId(id) : undefined}
+        marks={view === 'chart' ? marks : undefined}
+        ring={ring}
+        live={org.live}
+        error={errorText}
+        dim={dim}
+      />
     )
   }
 
@@ -225,22 +181,71 @@ export function AgentOrgScreen(): ReactElement {
               </button>
             </div>
           )}
+          {view === 'workflow' && (
+            <>
+              <div className="seg" role="group" aria-label="How much to show">
+                <button type="button" className={level === 'chart' ? 'on' : ''} onClick={() => setLevel('chart')} aria-pressed={level === 'chart'}>
+                  Overview
+                </button>
+                <button type="button" className={level === 'full' ? 'on' : ''} onClick={() => setLevel('full')} aria-pressed={level === 'full'}>
+                  Detail
+                </button>
+              </div>
+              <div className="seg" role="group" aria-label="Which teams">
+                <button type="button" className={scope === 'this' ? 'on' : ''} onClick={onThisTeam} aria-pressed={scope === 'this'} disabled={!selectedId}>
+                  This team
+                </button>
+                <button type="button" className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')} aria-pressed={scope === 'all'}>
+                  All teams
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
-      <div className="org-stage">
-        {view === 'map' ? (
-          <>
-            <WebGLBoundary fallback={<ProjectList projects={projects} />}>
-              <Suspense fallback={<div className="graph-loading">Loading map…</div>}>
-                <SolarSystem projects={projects} />
-              </Suspense>
-            </WebGLBoundary>
-            {projects.length === 0 && <p className="org-note">No projects yet — they orbit here once you start one.</p>}
-          </>
-        ) : (
-          graphBody()
+
+      {view === 'workflow' && <TeamCards />}
+
+      <div className={`org-stage${view === 'chart' ? ' org-stage-split' : ''}`}>
+        <div className="org-stage-main">{stage()}</div>
+
+        {view === 'chart' && (
+          <aside className="org-side">
+            <div className="org-find">
+              <Icon name="search" size={15} />
+              <input type="text" value={find} placeholder="Find a team or its work…" aria-label="Find a team" onChange={(e) => setFind(e.target.value)} />
+            </div>
+            {findRows.length > 0 && (
+              <ul className="org-findrows" aria-label="Found teams">
+                {findRows.map((r) => (
+                  <li key={r.node_id}>
+                    <button type="button" className="linkbtn" onClick={() => setSelectedId(r.node_id ?? null)}>
+                      {r.address || r.team_name || r.node_id}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {selectedChartNode && (
+              <OrgNodeCard
+                node={selectedChartNode}
+                nodes={org.chartNodes}
+                mark={marks[selectedChartNode.id]}
+                onClose={() => setSelectedId(null)}
+                onShowInGraph={(id) => {
+                  setView('workflow')
+                  setSelectedId(id)
+                }}
+                onOpenChat={(id) => setDrawerId(id)}
+              />
+            )}
+            <ChangeLog changes={org.changes} selectedSeq={changeSeq} onSelect={(seq) => setChangeSeq((prev) => (prev === seq ? null : seq))} />
+            <DriftNotes out={org.notes} onNodeClick={(id) => setSelectedId(id)} />
+          </aside>
         )}
       </div>
+
+      {drawerId && <NodeDrawer nodeId={drawerId} onClose={() => setDrawerId(null)} />}
     </div>
   )
 }
