@@ -1,93 +1,178 @@
 import { useRef, useState } from 'react'
-import type { ChangeEvent, ReactElement } from 'react'
+import type { DragEvent, ClipboardEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { LIVE } from '../api/config'
+import { ApiError } from '../api/client'
 import { createProject } from '../data/source'
+import { sendOrgMessage } from '../api/orgChat'
+import { sendToProject, projectSendRefusal } from '../api/compose'
 import { useSections } from '../hooks/useSections'
+import { useProjects } from '../hooks/useProjects'
+import { useAttachments } from '../hooks/useAttachments'
+import { OutputPick } from '../components/OutputPick'
+import { AttachButton, AttachmentChips } from '../components/ComposerAttachments'
+import { ProjectPicker } from './start/ProjectPicker'
+import { Welcome } from './start/Welcome'
 import { OrgChat } from './start/OrgChat'
+import { AUTO_VALUE, saveLastProject } from '../api/output'
+import '../styles/start-home.css'
 
-/** Start — the chat-first landing (deck screen 02, "Combined"): one big question
- *  and a rich composer. Three.js-free, fully animated via the route layer.
- *  The composer's controls are live: a file picker that lists attachments, a
- *  scope menu, and submit (which posts in live mode, else opens New project). */
+/** Start — the chat-first landing (deck screen 02, "Combined"). A project picker in the heading
+ *  decides where a prompt goes: with none picked it goes to the org chat, with one picked it goes
+ *  straight to that project. The composer carries files (paperclip, chips, drag/drop/paste, "Add to
+ *  project") and an output-type pick. The first-run welcome card and the ongoing org conversation
+ *  mount here too. Every control is live (RULE 1: a send spends quota, so it is reached only by the
+ *  owner's own submit; it opens no network in vite dev / tests). */
 export function StartScreen(): ReactElement {
   const [text, setText] = useState('')
-  const [files, setFiles] = useState<File[]>([])
+  const [pick, setPick] = useState('') // the picked project's team id, or '' for the org chat
+  const [output, setOutput] = useState(AUTO_VALUE)
   const [scope, setScope] = useState('All projects')
   const [scopeOpen, setScopeOpen] = useState(false)
-  const fileInput = useRef<HTMLInputElement>(null)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
   const navigate = useNavigate()
-  const canSend = text.trim().length > 0
   const sections = useSections()
-  const scopes = ['All projects', ...sections.map((s) => s.name)]
+  const { projects } = useProjects()
+  const attach = useAttachments(pick)
+  const dropRef = useRef<HTMLFormElement>(null)
 
-  function submit(): void {
+  const scopes = ['All projects', ...sections.map((s) => s.name)]
+  const blocked = attach.blocked()
+  const canSend = text.trim().length > 0 && !sending && blocked === ''
+
+  function choosePick(id: string): void {
+    setPick(id)
+    setError('')
+    // remember the project picked on the start heading (PUT /api/teams/last); no-op in !LIVE
+    if (LIVE) saveLastProject(id).catch(() => {})
+  }
+
+  async function submit(): Promise<void> {
     if (!canSend) return
     const brief = text.trim()
-    if (LIVE) {
-      // POST the brief; the new project appears in the sidebar via the SSE refetch.
-      createProject(brief).catch(() => {})
-      navigate('/')
-    } else {
+    const refs = attach.refs()
+    setError('')
+    const pickedName = projects.find((p) => p.id === pick)?.name ?? pick
+
+    if (pick) {
+      // a prompt for a named project goes straight to it (POST /api/say?dept), then its page opens.
+      if (!LIVE) {
+        navigate(`/project/${pick}`)
+        return
+      }
+      setSending(true)
+      try {
+        await sendToProject(pick, brief, refs)
+        attach.reset()
+        setText('')
+        navigate(`/project/${pick}`)
+      } catch (err) {
+        const status = err instanceof ApiError ? err.status : undefined
+        setError(projectSendRefusal(status, pickedName))
+        if (status === 403) setPick('')
+      } finally {
+        setSending(false)
+      }
+      return
+    }
+
+    // no project: the brief goes to the org chat (cs_org), which plans it into projects.
+    if (!LIVE) {
       navigate('/new')
+      return
+    }
+    setSending(true)
+    try {
+      if (refs.length > 0) {
+        await sendOrgMessage(brief, refs)
+      } else {
+        await createProject(brief)
+      }
+      attach.reset()
+      setText('')
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
+    } finally {
+      setSending(false)
     }
   }
 
-  function onFiles(e: ChangeEvent<HTMLInputElement>): void {
-    const picked = e.target.files ? Array.from(e.target.files) : []
-    if (picked.length) setFiles((prev) => [...prev, ...picked])
-    e.target.value = '' // let the same file be picked again
+  function onDrop(e: DragEvent): void {
+    const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : []
+    if (files.length) {
+      e.preventDefault()
+      attach.addFiles(files)
+    }
+  }
+  function onPaste(e: ClipboardEvent): void {
+    const files = e.clipboardData?.files ? Array.from(e.clipboardData.files) : []
+    if (files.length) {
+      e.preventDefault()
+      attach.addFiles(files)
+    }
   }
 
   return (
     <div className="start">
-      <h1 className="bric">What should we make next?</h1>
+      <Welcome />
+
+      <ProjectPicker
+        projects={projects}
+        pick={pick}
+        onPick={choosePick}
+        onNew={() => choosePick('')}
+        onFiles={(id) => navigate(`/project/${id}`)}
+      />
 
       <form
         className="composer"
+        ref={dropRef}
+        onDragOver={(e) => {
+          if (e.dataTransfer?.types?.includes('Files')) e.preventDefault()
+        }}
+        onDrop={onDrop}
+        onPaste={onPaste}
         onSubmit={(e) => {
           e.preventDefault()
-          submit()
+          void submit()
         }}
       >
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Describe what you want: a café website, an inbox agent, a hiring report…"
+          placeholder={
+            pick
+              ? 'Say what this project should do next…'
+              : 'Describe what you want: a café website, an inbox agent, a hiring report…'
+          }
           aria-label="Describe what to make"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
               e.preventDefault()
-              submit()
+              void submit()
             }
           }}
         />
 
-        {files.length > 0 && (
-          <div className="composer-files">
-            {files.map((f, i) => (
-              <span className="file-chip" key={`${f.name}-${i}`}>
-                <Icon name="attach" size={13} />
-                <span className="fc-name">{f.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${f.name}`}
-                  onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </span>
-            ))}
-          </div>
+        <AttachmentChips files={attach.files} canPromote={pick !== ''} onRemove={attach.removeFile} onPromote={attach.promote} />
+
+        {blocked && (
+          <p className="composer-note" role="status">
+            {blocked}
+          </p>
+        )}
+        {error && (
+          <p className="composer-note composer-note-bad" role="alert">
+            {error}
+          </p>
         )}
 
         <div className="composer-tools">
-          <input ref={fileInput} type="file" multiple hidden onChange={onFiles} tabIndex={-1} />
-          <button type="button" className="btn ghost" title="Add files" onClick={() => fileInput.current?.click()}>
-            <Icon name="attach" size={16} />
-            <span className="only-wide">Add files</span>
-          </button>
+          <AttachButton onPick={attach.addFiles} />
+
+          <OutputPick dept={pick} value={output} onChange={setOutput} />
 
           <div className="scope-wrap">
             <button
@@ -123,14 +208,6 @@ export function StartScreen(): ReactElement {
           </div>
 
           <span className="spacer" />
-          <button
-            type="button"
-            className="btn ghost icon-only"
-            aria-label="Project options"
-            onClick={() => setScopeOpen((o) => !o)}
-          >
-            <Icon name="tune" size={16} />
-          </button>
           <button type="submit" className="btn primary icon-only" aria-label="Start" disabled={!canSend}>
             <Icon name="send" size={16} />
           </button>
@@ -139,8 +216,7 @@ export function StartScreen(): ReactElement {
 
       <p className="start-hint">Drop a folder anywhere to start from what you have.</p>
 
-      {/* The persistent org-level conversation (cs_org) — parity with the old Home.
-          Additive: the composer above still creates a project and navigates away. */}
+      {/* The persistent org-level conversation (cs_org) — parity with the old Home. */}
       <OrgChat />
     </div>
   )

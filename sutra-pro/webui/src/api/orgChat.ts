@@ -17,8 +17,10 @@
  *  against a live server — it spends the owner's model quota. The tests exercise it with a
  *  stubbed fetch only; nothing in the app calls it except the owner pressing send at runtime.
  */
-import { fetchChatHistory, fetchChatSession, sendChatMessage } from './chat'
+import { api } from './client'
+import { fetchChatHistory, fetchChatSession } from './chat'
 import type { ChatSessionOut, MessagePage, SendResult, ThreadMessage } from './chat'
+import type { FileCarry } from './attachments'
 
 /** The org conversation's session id — the single, app-wide chat with the chat agent.
  *  Mirrors the backend constant ORG_SESSION_ID (ids.py:27). */
@@ -51,9 +53,19 @@ export function fetchOrgSession(): Promise<ChatSessionOut> {
 
 /* ---------------- write (WIRED, never invoked against a live server — RULE 7) ---------------- */
 
-/** POST /api/chats/cs_org/messages {text} — send the owner's line to the chat agent. */
-export function sendOrgMessage(text: string): Promise<SendResult> {
-  return sendChatMessage(ORG_SESSION_ID, text)
+/** POST /api/chats/cs_org/messages {text, files?} — send the owner's line to the chat agent. The
+ *  box's files ride along as `[{id, name}]` (D451, ChatPost.files, models.py:577); the planner reads
+ *  them and hands them to each task it makes. */
+export function sendOrgMessage(text: string, files: FileCarry[] = []): Promise<SendResult> {
+  const body: { text: string; files?: FileCarry[] } = { text }
+  if (files.length > 0) body.files = files
+  return api.post<SendResult>(`/api/chats/${ORG_SESSION_ID}/messages`, body)
+}
+
+/** Answer a choice card the chat agent posted in the org thread (front_door.js fd-choose / choiceCard):
+ *  POST /api/chats/cs_org/messages {text, choice:{message_id, option}}. The option is its id or label. */
+export function answerOrgChoice(messageId: number, option: string): Promise<SendResult> {
+  return api.post<SendResult>(`/api/chats/${ORG_SESSION_ID}/messages`, { text: option, choice: { message_id: messageId, option } })
 }
 
 /* ---------------- dev/test mock (ONLY behind !LIVE — RULE 1) ---------------- */

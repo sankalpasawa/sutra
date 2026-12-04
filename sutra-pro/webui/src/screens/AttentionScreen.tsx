@@ -1,9 +1,13 @@
 import type { ReactElement } from 'react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { Pill } from '../components/ui/Pill'
+import { LIVE } from '../api/config'
 import { useAttention } from '../hooks/useAttention'
+import { useNotifications } from '../hooks/useNotifications'
+import { fetchNotifyPrefs } from '../api/notify'
+import type { NotifyPrefs } from '../hooks/useNotifications'
 import {
   answerQuestion,
   decideCard,
@@ -14,7 +18,9 @@ import {
   waitedWords,
 } from '../api/attention'
 import type { HeadsUpRow, NeedsYouItem } from '../api/attention'
+import { canContinue, newRun, saveAsRecipe, startFromRun } from '../api/startFrom'
 import '../styles/attention-cards.css'
+import '../styles/start-home.css'
 
 /** Per-card answer progress — pending while the POST is in flight, then done or
  *  failed (RULE 7: these POSTs resume a run, so they are only ever reached by a
@@ -26,9 +32,9 @@ interface Answer {
 }
 
 const DISMISS_KEY = 'sutra.attention.dismissed'
+/** How many finished rows show before "+N more" (heads_up_view.js FYI_SHOWN). */
+const FINISHED_SHOWN = 3
 
-/** Heads-up problems the owner pressed "Got it" on — a per-viewer convenience kept
- *  in localStorage (wrapped; a blocked / private store just means nothing is hidden). */
 function readDismissed(): Set<string> {
   try {
     const raw = localStorage.getItem(DISMISS_KEY)
@@ -49,16 +55,22 @@ function writeDismissed(ids: Set<string>): void {
 const errorWords = (err: unknown): string =>
   err instanceof Error && err.message ? err.message : 'That did not go through'
 
-/** Attention — the owner's front door. What waits for them is answered IN PLACE
- *  (a team question's options, an approval's choices), and what happened to the
- *  teams lately shows in a Heads up lane and a Just finished list. Agents keep
- *  working; they surface here only when they need the owner. */
+/** A waited/since label advanced by the elapsed time since the last read (heads_up_view.js
+ *  waitedSeconds): null stays ''. */
+const elapsedLabel = (base: number | null, elapsedMs: number): string =>
+  base == null ? '' : waitedWords(base + Math.floor(elapsedMs / 1000))
+
+/** Attention — the owner's front door. What waits is answered IN PLACE; what happened to the teams
+ *  shows in a Heads up lane and a Just finished list; the tab title and desktop notices (quiet hours
+ *  and an hourly cap obeyed) keep the owner aware while the app is in the background. */
 export function AttentionScreen(): ReactElement {
-  const { state, reload } = useAttention()
+  const { state, reload, elapsedMs } = useAttention()
   const navigate = useNavigate()
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [dismissed, setDismissed] = useState<Set<string>>(readDismissed)
+  const [showAllFinished, setShowAllFinished] = useState(false)
+  const [prefs, setPrefs] = useState<NotifyPrefs>({ quiet: null, nudges: null })
 
   const run = useCallback(
     async (key: string, fn: () => Promise<void>): Promise<void> => {
@@ -89,6 +101,14 @@ export function AttentionScreen(): ReactElement {
     },
     [navigate],
   )
+  /** "Open its chat" (heads_up_view.js chatButton): the team's page, where its chat lives. */
+  const openChat = useCallback(
+    (row: HeadsUpRow): void => {
+      const to = row.projectId ?? row.deptId
+      if (to) navigate(`/project/${to}`)
+    },
+    [navigate],
+  )
 
   const needs = state.status === 'ready' ? state.data.needs : []
   const heads = state.status === 'ready' ? state.data.heads : []
@@ -102,6 +122,29 @@ export function AttentionScreen(): ReactElement {
 
   const waitingCount = needs.length + problems.length
 
+  // Read the owner's quiet hours + hourly cap once (LIVE); unknown stays {null, null}.
+  useEffect(() => {
+    if (!LIVE) return
+    let alive = true
+    fetchNotifyPrefs()
+      .then((p) => alive && setPrefs(p))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Tab-title count + desktop notices. onOpen brings the owner to the thing that pinged them.
+  const notify = useNotifications(needs, heads, dismissed, prefs, (ref) => {
+    if (ref.kind === 'finished' || ref.kind === 'problem') {
+      const row = heads.find((h) => h.taskId === ref.taskId)
+      if (row?.projectId) navigate(`/project/${row.projectId}`)
+    }
+  })
+
+  const shownFinished = showAllFinished ? finished : finished.slice(0, FINISHED_SHOWN)
+  const hiddenFinished = finished.length - shownFinished.length
+
   return (
     <div className="att">
       <div className="topbar att-top">
@@ -112,10 +155,24 @@ export function AttentionScreen(): ReactElement {
             Agents keep working; they pause here only when they need you.
           </div>
         </div>
-        {state.status === 'ready' && waitingCount > 0 && (
-          <div className="att-count">{waitingCount} waiting</div>
-        )}
+        {state.status === 'ready' && waitingCount > 0 && <div className="att-count">{waitingCount} waiting</div>}
       </div>
+
+      {notify.shouldOffer && (
+        <div className="att-notify-offer" role="region" aria-label="Desktop notices">
+          <span>
+            Get a desktop notice when a team needs you, even while Sutra Pro is in the background.
+          </span>
+          <span className="att-notify-acts">
+            <button type="button" className="atc-btn atc-btn-solid" onClick={notify.enable}>
+              Turn on notices
+            </button>
+            <button type="button" className="atc-btn atc-ghost" onClick={notify.decline}>
+              No thanks
+            </button>
+          </span>
+        </div>
+      )}
 
       <div className="att-scroll">
         {state.status === 'loading' ? (
@@ -161,6 +218,7 @@ export function AttentionScreen(): ReactElement {
                     <NeedsCard
                       key={item.messageId}
                       item={item}
+                      elapsedMs={elapsedMs}
                       answer={answers[`m${item.messageId}`]}
                       draft={drafts[item.messageId] ?? ''}
                       onDraft={(v) => setDrafts((d) => ({ ...d, [item.messageId]: v }))}
@@ -186,14 +244,16 @@ export function AttentionScreen(): ReactElement {
                     <HeadsUpCard
                       key={row.taskId}
                       row={row}
+                      elapsedMs={elapsedMs}
                       answer={answers[`t${row.taskId}`]}
                       onRetry={() => run(`t${row.taskId}`, () => retryTask(row.taskId))}
                       onDismiss={() => dismiss(row.taskId)}
                       onOpen={() => openProject(row.projectId)}
+                      onOpenChat={() => openChat(row)}
                     />
                   ))}
                   {quiet.map((row) => (
-                    <QuietRow key={row.taskId} row={row} onOpen={() => openProject(row.projectId)} />
+                    <QuietRow key={row.taskId} row={row} elapsedMs={elapsedMs} onOpen={() => openProject(row.projectId)} onOpenChat={() => openChat(row)} />
                   ))}
                 </div>
               </section>
@@ -207,10 +267,15 @@ export function AttentionScreen(): ReactElement {
                   </h2>
                 </div>
                 <ul className="atc-fins">
-                  {finished.map((row) => (
-                    <FinishedRow key={row.taskId} row={row} onOpen={() => openProject(row.projectId)} />
+                  {shownFinished.map((row) => (
+                    <FinishedRow key={row.taskId} row={row} elapsedMs={elapsedMs} onOpen={() => openProject(row.projectId)} />
                   ))}
                 </ul>
+                {hiddenFinished > 0 && (
+                  <button type="button" className="atc-more" onClick={() => setShowAllFinished(true)}>
+                    +{hiddenFinished} more
+                  </button>
+                )}
               </section>
             )}
           </>
@@ -235,6 +300,7 @@ function AnswerNote({ answer }: { answer?: Answer }): ReactElement | null {
 
 function NeedsCard({
   item,
+  elapsedMs,
   answer,
   draft,
   onDraft,
@@ -243,6 +309,7 @@ function NeedsCard({
   onDecide,
 }: {
   item: NeedsYouItem
+  elapsedMs: number
   answer?: Answer
   draft: string
   onDraft: (v: string) => void
@@ -253,7 +320,7 @@ function NeedsCard({
   const busy = answer?.status === 'pending'
   const done = answer?.status === 'done'
   const who = item.deptName || (item.kind === 'question' ? 'A team' : 'Asha')
-  const waited = waitedWords(item.waitingS)
+  const waited = elapsedLabel(item.waitingS, elapsedMs)
   const body = questionBody(item.text)
   const isCard = item.kind === 'approval' || item.kind === 'node_approval'
   const lead = item.kind === 'approval' ? 'needs your OK' : item.kind === 'node_approval' ? 'has a question' : 'needs an answer'
@@ -324,20 +391,24 @@ function NeedsCard({
 
 function HeadsUpCard({
   row,
+  elapsedMs,
   answer,
   onRetry,
   onDismiss,
   onOpen,
+  onOpenChat,
 }: {
   row: HeadsUpRow
+  elapsedMs: number
   answer?: Answer
   onRetry: () => void
   onDismiss: () => void
   onOpen: () => void
+  onOpenChat: () => void
 }): ReactElement {
   const busy = answer?.status === 'pending'
   const done = answer?.status === 'done'
-  const since = waitedWords(row.sinceS)
+  const since = elapsedLabel(row.sinceS, elapsedMs)
   return (
     <article className={`atc-card atc-prob atc-tone-${row.tone}`} data-task={row.taskId}>
       <header className="atc-head">
@@ -362,6 +433,9 @@ function HeadsUpCard({
               {busy ? 'Starting…' : 'Try again'}
             </button>
           )}
+          <button type="button" className="atc-btn" onClick={onOpenChat}>
+            Open its chat
+          </button>
           {row.projectId && (
             <button type="button" className="atc-btn" onClick={onOpen}>
               Open project
@@ -376,8 +450,8 @@ function HeadsUpCard({
   )
 }
 
-function QuietRow({ row, onOpen }: { row: HeadsUpRow; onOpen: () => void }): ReactElement {
-  const since = waitedWords(row.sinceS)
+function QuietRow({ row, elapsedMs, onOpen, onOpenChat }: { row: HeadsUpRow; elapsedMs: number; onOpen: () => void; onOpenChat: () => void }): ReactElement {
+  const since = elapsedLabel(row.sinceS, elapsedMs)
   return (
     <article className="atc-card atc-quiet atc-tone-warn" data-task={row.taskId}>
       <header className="atc-head">
@@ -387,32 +461,123 @@ function QuietRow({ row, onOpen }: { row: HeadsUpRow; onOpen: () => void }): Rea
         {since && <span className="atc-waited">quiet {since}</span>}
       </header>
       <p className="atc-q">{row.text || 'This team has gone quiet.'}</p>
-      {row.projectId && (
-        <div className="atc-opts">
+      <div className="atc-opts">
+        <button type="button" className="atc-btn" onClick={onOpenChat}>
+          Open its chat
+        </button>
+        {row.projectId && (
           <button type="button" className="atc-btn" onClick={onOpen}>
             Open project
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </article>
   )
 }
 
-function FinishedRow({ row, onOpen }: { row: HeadsUpRow; onOpen: () => void }): ReactElement {
-  const since = waitedWords(row.sinceS)
+/* ------------------------------ finished ---------------------------------- */
+
+/** A finished run: open it, or continue it — "Start from this" keeps the plan and files and takes a
+ *  change request, "+ New run" starts the same team fresh. Both WIRE a run (quota), reached only by
+ *  the owner's click; tests stub fetch. */
+function FinishedRow({ row, elapsedMs, onOpen }: { row: HeadsUpRow; elapsedMs: number; onOpen: () => void }): ReactElement {
+  const since = elapsedLabel(row.sinceS, elapsedMs)
   const openable = Boolean(row.projectId)
+  const [mode, setMode] = useState<'from' | 'new' | null>(null)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const canContinueRun = canContinue(row.status) && Boolean(row.deptId)
+
+  async function recipe(): Promise<void> {
+    if (!row.projectId || busy) return
+    setBusy(true)
+    setNote('')
+    try {
+      const draft = await saveAsRecipe(row.projectId)
+      setNote(`Drafted a recipe: “${draft.title}”. Open Recipes to keep it.`)
+    } catch (err) {
+      setNote(err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function go(): Promise<void> {
+    const words = text.trim()
+    if ((mode === 'from' && !words) || busy || !row.deptId) return
+    setBusy(true)
+    setNote('')
+    try {
+      if (mode === 'from') await startFromRun(row.deptId, row.taskId, words)
+      else await newRun(row.deptId, words || 'Start a fresh run.')
+      setNote('Started. It is back with the team.')
+      setMode(null)
+      setText('')
+    } catch (err) {
+      setNote(err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <li className={`atc-fin atc-tone-${row.tone}`}>
-      <span className="atc-fdot" aria-hidden="true" />
-      <span className="atc-fmain">
-        <span className="atc-fname">{row.deptName || 'A team'}</span>
-        {row.title && <span className="atc-fsub">{row.title}</span>}
-      </span>
-      <span className="atc-fwhen">{since ? `Done · ${since} ago` : 'Done'}</span>
-      {openable && (
-        <button type="button" className="atc-btn atc-btn-sm" onClick={onOpen}>
-          Open
-        </button>
+      <div className="atc-finrow">
+        <span className="atc-fdot" aria-hidden="true" />
+        <span className="atc-fmain">
+          <span className="atc-fname">{row.deptName || 'A team'}</span>
+          {row.title && <span className="atc-fsub">{row.title}</span>}
+        </span>
+        <span className="atc-fwhen">{since ? `Done · ${since} ago` : 'Done'}</span>
+        <span className="atc-fins-acts">
+          {canContinueRun && (
+            <>
+              <button type="button" className="atc-btn atc-btn-sm" onClick={() => setMode(mode === 'from' ? null : 'from')}>
+                Start from this
+              </button>
+              <button type="button" className="atc-btn atc-btn-sm" onClick={() => setMode(mode === 'new' ? null : 'new')}>
+                + New run
+              </button>
+            </>
+          )}
+          {openable && (
+            <button type="button" className="atc-btn atc-btn-sm" disabled={busy} onClick={() => void recipe()}>
+              Save as recipe
+            </button>
+          )}
+          {openable && (
+            <button type="button" className="atc-btn atc-btn-sm" onClick={onOpen}>
+              Open
+            </button>
+          )}
+        </span>
+      </div>
+      {mode && (
+        <div className="atc-startfrom">
+          <textarea
+            rows={2}
+            value={text}
+            disabled={busy}
+            aria-label={mode === 'from' ? 'What should change?' : 'What should the new run do?'}
+            placeholder={mode === 'from' ? 'What should change? The team keeps the plan and files of this run.' : 'What should the new run do? (optional)'}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="atc-startfrom-acts">
+            <button type="button" className="atc-btn atc-btn-solid atc-btn-sm" disabled={busy || (mode === 'from' && !text.trim())} onClick={() => void go()}>
+              {busy ? 'Starting…' : 'Start'}
+            </button>
+            <button type="button" className="atc-btn atc-ghost atc-btn-sm" disabled={busy} onClick={() => setMode(null)}>
+              Cancel
+            </button>
+          </div>
+          {note && <p className="atc-note atc-note-busy" role="status">{note}</p>}
+        </div>
+      )}
+      {!mode && note && (
+        <p className="atc-note atc-note-busy atc-fin-note" role="status">
+          {note}
+        </p>
       )}
     </li>
   )
