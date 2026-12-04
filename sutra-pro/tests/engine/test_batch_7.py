@@ -4,6 +4,8 @@ import json
 import os
 
 from test_engine_patches import FT, fresh_j2, inbox_run, j2ft  # noqa: F401
+from test_engine_patches import make_run, mock_mode, no_dry_run, sort_run  # noqa: F401
+from test_run_blockers import FILE, TEST, checked_run, folder_run  # noqa: F401
 
 PLIST = ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>com.example.pulse</string>'
          '<key>ProgramArguments</key><array><string>python3</string><string>pulse.py</string><string>run</string>{args}</array>'
@@ -39,3 +41,40 @@ def test_d559_a_built_schedule_that_sends_is_asked_as_a_recurring_send(j2ft, inb
     for args in ("<string>--send</string><string>--dry-run</string>", "<string>--sender</string>", ""):
         _write(out, "scheduler/com.example.pulse.plist", PLIST.format(args=args))
         assert j2ft.scheduled_sends([out]) == [], args
+
+
+# ---- D560 (P91): an item that can only be shown on the real run's data waits for the real run, which can then start
+def _audit(run, monkeypatch, verdict, real_data):
+    """Audit's own turn: FILE filed `verdict` with needs_real_data `real_data`, TEST passed."""
+    monkeypatch.setattr(run, "_audit_doc", lambda site, crit: (
+        {"say": "", "findings": [
+            {"id": "F-1", "item": 1, "criterion": FILE, "verdict": verdict, "severity": "high", "confidence": "high", "evidence": "e",
+             "needs_real_data": real_data},
+            {"id": "F-2", "item": 2, "criterion": TEST, "verdict": "PASS", "severity": "low", "confidence": "high", "evidence": "e"}],
+         "rubric": [{"id": n, "verdict": "PASS", "evidence": "e"} for n, _ in run.out["rubric"]]},
+        {"output": run.output, "conditions": [], "read": "r"}))
+    run._turn_audit({})
+    return run.audits[-1]
+
+
+def test_d560_an_item_that_needs_real_data_waits_for_the_real_run_then_is_audited_again(folder_run, j2ft, monkeypatch):
+    """Pulse_slack_4 (B-0015): HANDOFF's real example and the real taxonomy were BLOCKED_BY_EVIDENCE with needs_real_data, no real run
+    checked them, and the real run waited for them: it never started. Here FILE plays that item and W-2's real run checks TEST."""
+    run = checked_run(folder_run)
+    run.cycle = 1
+    run.goal["item_checks"][TEST] = {"type": "real-run", "target": None}
+    last = _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", True)
+    assert FILE in last["after_real_run"] and j2ft.workable(last) == [], "it waits with the real run, which can start"
+    for verdict, real_data in (("BLOCKED_BY_EVIDENCE", False), ("NEEDS_REVISION", True)):      # a plain gap, or a fault, still blocks
+        last = _audit(run, monkeypatch, verdict, real_data)
+        assert FILE not in (last.get("after_real_run") or []) and FILE in json.dumps(j2ft.workable(last)), (verdict, real_data)
+    _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", True)
+    handed = []
+    monkeypatch.setattr(run, "_handoff", lambda to, **k: handed.append(to))
+    assert run._real_run_next({}) is True and run._ran_real_run("W-2")
+    last = run.audits[-1]
+    assert handed == ["audit"], "after the last real run the waiting item is audited again, on the real run's output"
+    assert FILE not in (last.get("after_real_run") or []) and FILE in json.dumps(j2ft.workable(last))
+    assert "audited again" in run.chat[-1]["text"]
+    last = _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", True)
+    assert FILE in json.dumps(j2ft.workable(last)), "no real run is to come: it blocks as any item does"
