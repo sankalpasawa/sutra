@@ -19,6 +19,7 @@ if [ -n "${SUTRA_EVIDENCE_DIR:-}" ]; then
   leg="${SUTRA_EVIDENCE_LEG:-test}"
   safe=$(printf '%s' "$leg" | tr '/:' '__')
   junit="$SUTRA_EVIDENCE_DIR/junit-$safe.xml"
+  rm -f "$junit"        # a report left by an earlier run must never stand in for this one if pytest dies before writing
   PYTEST_EXTRA=(--junitxml="$junit")
 fi
 
@@ -32,12 +33,15 @@ if [ -n "${SUTRA_EVIDENCE_DIR:-}" ]; then
   if [ -n "${SUTRA_SHARD_TOTAL:-}" ] && [ -n "${SUTRA_SHARD_INDEX:-}" ]; then
     shard_args=(--shard "${SUTRA_SHARD_INDEX}/${SUTRA_SHARD_TOTAL}")
   fi
-  "$HERE/scripts/py" scripts/release_evidence.py leg \
-    --out "$SUTRA_EVIDENCE_DIR" --leg "$leg" --commit "$commit" --junit "$junit" \
-    "${shard_args[@]+"${shard_args[@]}"}" \
-    --env "os=${RUNNER_OS:-$(uname -s)}" \
-    --env "python=$("$HERE/scripts/py" -c 'import platform;print(platform.python_version())')" \
-    || echo "gate: warning: could not write the leg fragment (pytest rc=$rc)"
+  # evidence was asked for, so a leg without its fragment is not a passing leg: fail it rather than let the seal go without it
+  if ! "$HERE/scripts/py" scripts/release_evidence.py leg \
+      --out "$SUTRA_EVIDENCE_DIR" --leg "$leg" --commit "$commit" --junit "$junit" \
+      "${shard_args[@]+"${shard_args[@]}"}" \
+      --env "os=${RUNNER_OS:-$(uname -s)}" \
+      --env "python=$("$HERE/scripts/py" -c 'import platform;print(platform.python_version())')"; then
+    echo "gate: could not write the evidence fragment for $leg (pytest rc=$rc): failing this leg" >&2
+    [ "$rc" -ne 0 ] || rc=1
+  fi
 fi
 [ "$rc" -eq 0 ] || exit "$rc"
 

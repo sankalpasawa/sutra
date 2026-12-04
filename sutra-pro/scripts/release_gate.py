@@ -29,10 +29,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -157,11 +159,14 @@ def promote(doc: dict, commit: str, artifact_dir: Path, out_dir: Path, key: byte
     exact bytes happens afterwards, outside the gate's budget."""
     out_dir.mkdir(parents=True, exist_ok=True)
     promoted = []
-    for name in sorted(doc.get("artifacts") or {}):
-        src = Path(artifact_dir) / name
-        dst = out_dir / name
-        shutil.copyfile(src, dst)
-        promoted.append(name)
+    try:
+        for name in sorted(doc.get("artifacts") or {}):
+            shutil.copyfile(Path(artifact_dir) / name, out_dir / name)
+            promoted.append(name)
+    except BaseException:                                  # a copy error or the deadline: leave nothing half-promoted behind
+        for name in promoted:
+            (out_dir / name).unlink(missing_ok=True)
+        raise
     record = {
         "schema": "sutra-pro/promotion@1",
         "commit": commit,
@@ -192,6 +197,11 @@ def run_gate(
     """Run every stage under a hard deadline and return the gate report. Never raises for a check failure or a timeout:
     both are recorded, and nothing is promoted unless every stage passed inside the budget."""
     now = now or ev._now()
+    if not (isinstance(deadline_s, (int, float)) and math.isfinite(deadline_s) and deadline_s >= 0):
+        # a NaN or negative budget would compare false forever and switch the hard deadline off: refuse it instead
+        return {"schema": "sutra-pro/gate-report@1", "commit": commit, "deadline_s": deadline_s, "evidence": str(evidence_path),
+                "decision": "abort", "failing_stage": "load", "timed_out": False, "elapsed_s": 0.0, "stages": [], "promoted": [],
+                "problems": [f"the deadline must be a finite number of seconds, 0 or more, not {deadline_s!r}"]}
     deadline = Deadline(deadline_s)
     timings: list[dict] = []
     current = {"stage": "load"}
@@ -282,7 +292,8 @@ def _finish(report: dict, stage: str, problems: list[str], deadline: Deadline, *
 
 
 def _arm_alarm(seconds: float, current_stage: Callable[[], str]):
-    if not hasattr(signal, "SIGALRM"):
+    # signal handlers can only be installed from the main thread; elsewhere (and on Windows) the before/after guards hold the line
+    if not hasattr(signal, "SIGALRM") or threading.current_thread() is not threading.main_thread():
         return None
 
     def _raise(signum, frame):
@@ -317,6 +328,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--key-env", default="SUTRA_EVIDENCE_KEY", help="the environment variable holding the evidence key")
     parser.add_argument("--report", type=Path, default=None, help="where to write the gate report JSON (default: alongside --out)")
     args = parser.parse_args(argv)
+    if not (math.isfinite(args.deadline) and args.deadline >= 0):
+        print(f"error: --deadline must be a finite number of seconds, 0 or more, not {args.deadline}", file=sys.stderr)
+        return EXIT_USAGE
 
     commit = args.commit
     if commit == "HEAD":

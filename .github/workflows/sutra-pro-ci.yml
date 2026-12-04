@@ -12,7 +12,8 @@
 # and SIGNS one commit- and checksum-pinned document (scripts/release_evidence.py) for the release gate (Level B,
 # sutra-pro-release-gate.yml) to verify in seconds without rebuilding or re-testing. A pass on an older commit can never
 # validate a newer release: the evidence pins github.sha and the wheel's sha256, and the gate checks both.
-# The signing key is the repository secret SUTRA_EVIDENCE_KEY; without it the evidence job fails closed (it never fakes a pass).
+# The signing key is the repository secret SUTRA_EVIDENCE_KEY; without it the evidence job seals nothing and stays green, and the gate
+# then refuses that commit for want of evidence (it never fakes a pass, and never turns a run whose tests passed red).
 #
 # `desktop` runs the node tests of the Electron window (sutra-pro/desktop: the supervisor, the navigation guard, the pages, the packager options) on
 # the same three systems. Electron itself is NOT downloaded here (npm ci --ignore-scripts skips its install script, about 100 MB): none of these tests
@@ -56,7 +57,8 @@ jobs:
   test:
     name: test (${{ matrix.os }} ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # a quarter of the suite, but on a red main every failure is retried twice: the slowest Windows shard took 26 min (D514)
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -211,23 +213,42 @@ jobs:
           name: dist
           path: sutra-pro/dist
 
+      # Without the key there is nothing to sign with: the step seals nothing and still succeeds, so a run whose tests all passed
+      # stays green (release.py's default path waits for exactly that), and the release gate refuses this commit for want of
+      # evidence. Nothing is faked either way. Pull requests from forks never receive secrets, so this path is also theirs.
+      # The mandatory legs are named one by one (the test job's matrix, pinned by test_workflows_yaml.py): a leg whose fragment
+      # is missing fails the verify below instead of quietly shrinking the list.
       - name: Seal and sign the evidence for this commit
+        id: seal
         env:
           SUTRA_EVIDENCE_KEY: ${{ secrets.SUTRA_EVIDENCE_KEY }}
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
+          if [ -z "${SUTRA_EVIDENCE_KEY:-}" ]; then
+            echo "::notice::the repository secret SUTRA_EVIDENCE_KEY is not set: no evidence is sealed, so the release gate will refuse this commit"
+            echo "sealed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mandatory=""
+          for os in ubuntu-latest macos-15 windows-latest; do
+            for shard in 1 2 3 4; do
+              mandatory="$mandatory,test:$os:${shard}of4"
+            done
+          done
           version="$(scripts/py -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
           requires="$(scripts/py -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["requires-python"])')"
           wheel="$(ls dist/sutra_pro-*-py3-none-any.whl)"
           mkdir -p sealed
           scripts/py scripts/release_evidence.py seal \
-            --out sealed/evidence.json --commit "$COMMIT" --legs evidence --mandatory all \
+            --out sealed/evidence.json --commit "$COMMIT" --legs evidence --mandatory "${mandatory#,}" \
             --artifact "$wheel" --version "$version" --python-requires "$requires" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           scripts/py scripts/release_evidence.py verify --evidence sealed/evidence.json --commit "$COMMIT" --artifact-dir dist
+          echo "sealed=true" >> "$GITHUB_OUTPUT"
 
       - name: Publish the signed evidence
+        if: steps.seal.outputs.sealed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: evidence

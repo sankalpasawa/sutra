@@ -151,6 +151,21 @@ jobs:
           path: sutra-pro/promoted/gate-report.json
           if-no-files-found: error
 
+      # sutra-pro-release-wheel attaches wheels with these same names on every tag push (it rebuilds them, and two builds of one
+      # tree differ in their dist-info timestamps). Until the release flow names one owner of the wheel assets, the gate never
+      # overwrites a wheel that is already on the release.
+      - name: The release must not already carry a wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          existing="$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name | select(endswith(".whl"))] | join(" ")' 2>/dev/null || true)"
+          if [ -n "$existing" ]; then
+            echo "::error::release $TAG already carries $existing (sutra-pro-release-wheel builds one on every tag push): the gate does not overwrite it"
+            exit 1
+          fi
+
       - name: Attach the promoted wheel to the release
         uses: softprops/action-gh-release@v2
         with:

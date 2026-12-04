@@ -206,3 +206,32 @@ def test_cli_seal_refuses_an_empty_key(tmp_path, monkeypatch):
     legs = tmp_path / "legs"
     ev.main(["leg", "--out", str(legs), "--leg", "t", "--commit", COMMIT, "--junit", str(junit)])
     assert ev.main(["seal", "--out", str(tmp_path / "e.json"), "--commit", COMMIT, "--legs", str(legs), "--mandatory", "t"]) == 1
+
+
+# ---------------------------------------------------------------- hardening (pre-merge review)
+
+@pytest.mark.parametrize("name", ["../sutra_pro-0.9.0-py3-none-any.whl", "sub/x.whl", "..\\x.whl", "..", ".", "", "a\x00b.whl"])
+def test_an_artifact_name_that_is_not_a_plain_file_name_is_refused(tmp_path, name):
+    assert not ev.plain_name(name)
+    with pytest.raises(ValueError):
+        ev.seal(COMMIT, _legs(tmp_path), mandatory=["test:ubuntu-latest:1of2"], artifacts={name: "0" * 64}, generated_at="now")
+    doc = ev.sign({"schema": ev.SCHEMA, "commit": COMMIT, "artifacts": {name: "0" * 64}}, KEY)
+    assert any("not a plain file name" in p for p in ev.check_artifacts(doc, tmp_path))
+
+
+def test_evidence_that_names_no_mandatory_leg_or_records_no_test_validates_nothing(tmp_path):
+    empty = ev.sign(ev.seal(COMMIT, _legs(tmp_path), mandatory=[], generated_at="now"), KEY)
+    assert any("no mandatory leg" in p for p in ev.check_evidence(empty, COMMIT, key=KEY))
+    zero = ev.leg_fragment("test:ubuntu-latest:1of1", COMMIT, _suite(tmp_path, "", tests=0))
+    doc = ev.sign(ev.seal(COMMIT, [zero], mandatory=[zero["id"]], generated_at="now"), KEY)
+    assert any("no test at all" in p for p in ev.check_evidence(doc, COMMIT, key=KEY))
+
+
+def test_the_cli_no_longer_takes_all_as_the_mandatory_list(tmp_path, monkeypatch):
+    """'all' meant 'whatever fragments arrived', so a missing leg shrank the list. Now 'all' is just a leg name nobody has."""
+    monkeypatch.setenv("SUTRA_EVIDENCE_KEY", "cli-key")
+    legs = tmp_path / "legs"
+    ev.main(["leg", "--out", str(legs), "--leg", "test:a:1of1", "--commit", COMMIT, "--junit", str(_suite(tmp_path, "", tests=1))])
+    out = tmp_path / "e.json"
+    assert ev.main(["seal", "--out", str(out), "--commit", COMMIT, "--legs", str(legs), "--mandatory", "all"]) == 0
+    assert ev.main(["verify", "--evidence", str(out), "--commit", COMMIT]) == 1, "the leg 'all' is missing, so verify fails"

@@ -88,7 +88,27 @@ Time balances worse than count (6.6 to 15.4 min for ~3,820 tests each): failing 
 slow, and neither is spread evenly. Time-weighted packing, from the junit durations the evidence already records, is the
 natural next refinement. On a green suite the legs are shorter still: unsharded, the last green commit took 15.4 / 20.6 / 26.9
 min (ubuntu / macOS / Windows). Fixed setup per leg, measured locally with a warm cache: `uv venv` 0.01 s + `uv pip install -e
-".[dev]"` 1.78 s. The job's limit is 30 minutes per shard (it was 60 for the whole suite).
+".[dev]"` 1.78 s.
+
+**Measured on GitHub — the shipped per-file split** (runs 47318556242 push and 47318561129 pull_request, commit `adc5a5d0`, same
+red base). Slowest shard, job time:
+
+| OS | unsharded (47300113314) | file split, push run | file split, PR run | queued before starting (max) |
+|---|---|---|---|---|
+| ubuntu | 43.4 min | 13.7 min | 12.4 min | 7.8 min |
+| macOS | 56.6 min | 21.0 min | 20.9 min | **15.7 min** |
+| Windows | 60.2 min, cancelled at the limit, nothing reported | 22.0 min | 26.3 min | 0.7 min |
+
+Against the same base the file split adds no failure on ubuntu or macOS (one timing-flaky test failed in one of the two identical
+runs and passed in the other), and the nine tests the per-test split broke all ran and passed (their junit, from the legs' own
+evidence artifacts). Windows finishes and reports for the first time since the migration: 140 failures, none in a file D514 touches.
+
+The queueing column is a cost this PR makes visible: a push to a branch with an open pull request starts two runs (push and
+pull_request), 32 jobs, and the account's concurrent-job capacity (20 ran at once) makes the rest wait; macOS, with the fewest
+runners, waited longest. Making the two runs of one branch share a concurrency group would halve it (a follow-up).
+
+The job's limit is 45 minutes per shard (it was 60 for the whole suite): the slowest Windows shard took 26.3 min on the red base,
+where every failure is retried twice, so 30 would have left too little room.
 
 **The triage that changed the split.** That first run used a per-test (modulo-by-nodeid) split, which puts consecutive tests in
 different legs. Compared with the unsharded baseline on the same commit, the ubuntu shards failed **9 tests the baseline
@@ -111,9 +131,11 @@ wheel in a module-scoped fixture. A per-test split measured 1.47–1.64× on the
 in several legs at once — and it would split modules whose tests share state — so it was rejected (D514, rejected (e)). Seven
 files is the worst case for file packing; the real suite's 441 files pack near-perfectly by count (above).
 
-**Why sharding is the right lever regardless of the exact multiple:** the release no longer waits on validation at all. Level A
-runs asynchronously on push/PR and leaves signed evidence; the release (Level B) verifies that evidence in ~75 ms. The 90-minute
-`release.py` wait — the thing the founder flagged — is removed, not merely shortened.
+**Why sharding is the right lever regardless of the exact multiple:** validation no longer has to sit between the owner and a
+release. Level A runs on every push and pull request and leaves signed evidence; the gate verifies it in ~75 ms. That removes the
+90-minute `release.py` wait only once the release flow uses the gate — which D514 leaves to the release work (who owns the wheel
+assets, validating the version commit before it is tagged, where the key lives). Until then `release.py` still waits for CI, and
+sharding is what shortens that wait.
 
 ## Correction (made during CI triage, 2026-12-04)
 

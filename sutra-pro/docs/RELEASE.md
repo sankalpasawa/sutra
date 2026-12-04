@@ -112,8 +112,16 @@ its `evidence` job seals one **signed, commit- and checksum-pinned** document fo
 `sutra-pro-release-gate`: it verifies that evidence and the prebuilt wheel's checksum in seconds (a hard ten-second budget) and
 **promotes the prevalidated wheel** without rebuilding or re-testing. A pass on an older commit can never validate a newer
 release: the evidence pins the commit and the wheel's sha256, and the gate refuses unless both match the candidate. Signing uses
-the repository secret `SUTRA_EVIDENCE_KEY` (set it once in the repository's Actions secrets); without it the `evidence` job fails
-closed and the gate refuses, so a release is blocked rather than faked.
+the repository secret `SUTRA_EVIDENCE_KEY` (set it once in the repository's Actions secrets); without it the `evidence` job seals
+nothing and stays green, and the gate refuses that commit for want of evidence: a release is blocked, never faked, and a run whose
+tests passed is never turned red by a missing secret.
+
+**Not yet the release path.** `scripts/release.py` still waits for a green `sutra-pro-ci` and lets the tag push rebuild the wheel
+(`sutra-pro-release-wheel`); the gate is a tool and a manual workflow beside it. Making it the way a release ships is release work
+with three open decisions (D514): which workflow owns the wheel assets, how the version commit is validated before it is tagged
+(land the version bump on `main` first), and where the evidence key lives. Until then, do not dispatch `sutra-pro-release-gate`
+for a tag that `sutra-pro-release-wheel` has built: the gate refuses to overwrite a wheel already on the release. A change to it,
+as to every `sutra-pro-*` workflow, needs a beta tag first; `release.py` checks all of them.
 
 **sutra-pro-ci / test.** Python 3.11 in `.venv` (`uv venv`, then `uv pip install -e ".[dev]"`, uv's cache kept between runs), Node 22, then
 `scripts/py scripts/plan_tools.py check` and `scripts/gate.sh`: pytest and the node tests, the same gate on three systems. The suite is **sharded**:
@@ -133,8 +141,9 @@ wheel into a clean environment outside the checkout, `sutra-pro --help`, and the
 
 **sutra-pro-ci / evidence** (after `test`, `desktop` and `package` — a failed leg means no evidence exists). It downloads every test leg's fragment and
 the prebuilt wheel, then `scripts/release_evidence.py seal` assembles and **signs** (HMAC-SHA256, `SUTRA_EVIDENCE_KEY`) one document pinned to the commit
-(`github.sha`) and the wheel's sha256, recording each leg's result and test counts; it then `verify`s what it just sealed and keeps `evidence.json` as the
-`evidence` artifact. This is what the release gate reads.
+(`github.sha`) and the wheel's sha256, naming all twelve test legs as mandatory one by one and recording each leg's result and test counts; it then `verify`s
+what it just sealed (a missing leg fails here) and keeps `evidence.json` as the `evidence` artifact. This is what the release gate reads. Without the key it seals
+and publishes nothing and the job still succeeds.
 
 **sutra-pro-release-wheel / guard** (first, seconds, no costly runner). `scripts/check_release_tag.py` compares the tag with
 `[project].version` and writes the release name and the pre-release flag the other jobs use. For a manual run it also requires that the tag already exists.
@@ -166,7 +175,8 @@ the release name the promote job uses.
 that commit and downloads its `evidence` and `dist` artifacts, then `scripts/release_gate.py` verifies the signed evidence and the wheel's checksum under a
 hard **ten-second** budget and **promotes the prevalidated wheel** — no `uv build`, no tests, no reinstall. On any failed check or on the deadline it attaches
 nothing (the current release is preserved) and keeps a `gate-report` artifact with the failing stage and the real per-stage timings. On success it writes the
-two wheel names and their checksums, exactly as `sutra-pro-release-wheel / build` does, and `softprops/action-gh-release@v2` attaches them. (The DMGs and the
+two wheel names and their checksums, exactly as `sutra-pro-release-wheel / build` does, checks that the release carries no wheel yet (it never overwrites
+one), and `softprops/action-gh-release@v2` attaches them. (The DMGs and the
 Windows installer are still built and signed by `sutra-pro-release-macos` / `-windows`, whose signing secrets live on those runners.)
 
 ## Assets

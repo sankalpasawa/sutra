@@ -179,3 +179,52 @@ def test_cli_returns_one_on_a_failed_check_and_four_on_a_timeout(world, monkeypa
     base = ["--evidence", str(world.evidence), "--artifact-dir", str(world.arts), "--out", str(world.out), "--require-version", VERSION]
     assert gate.main([*base, "--commit", OTHER]) == gate.EXIT_CHECK
     assert gate.main([*base, "--commit", COMMIT, "--deadline", "0"]) == gate.EXIT_TIMEOUT
+
+
+# ---------------------------------------------------------------- hardening (pre-merge review)
+
+@pytest.mark.parametrize("bad", [float("nan"), -1.0, float("inf")])
+def test_a_deadline_that_is_not_a_finite_number_of_seconds_is_refused_not_switched_off(world, bad):
+    report = _gate(world, deadline_s=bad)
+    assert report["decision"] == "abort" and report["failing_stage"] == "load" and "deadline" in report["problems"][0]
+    assert not (world.out / world.wheel.name).exists()
+
+
+def test_the_cli_refuses_a_bad_deadline_as_a_usage_error(world, monkeypatch):
+    monkeypatch.setenv("SUTRA_EVIDENCE_KEY", KEY.decode())
+    base = ["--evidence", str(world.evidence), "--commit", COMMIT, "--artifact-dir", str(world.arts), "--out", str(world.out)]
+    assert gate.main([*base, "--deadline", "nan"]) == gate.EXIT_USAGE
+    assert gate.main([*base, "--deadline", "-3"]) == gate.EXIT_USAGE
+
+
+def test_the_gate_runs_off_the_main_thread_without_raising(world):
+    """signal handlers can only be installed on the main thread: elsewhere the gate keeps its before/after guards and still
+    never raises."""
+    import threading
+    box = {}
+    worker = threading.Thread(target=lambda: box.update(report=_gate(world)))
+    worker.start()
+    worker.join(30)
+    assert box["report"]["decision"] == "promote"
+
+
+def test_a_promotion_that_fails_halfway_leaves_nothing_behind(world, monkeypatch):
+    second = world.arts / "notes.txt"
+    second.write_text("second artifact")
+    doc = json.loads(world.evidence.read_text())
+    body = {k: v for k, v in doc.items() if k != "signature"}
+    body["artifacts"][second.name] = ev.sha256_file(second)
+    world.evidence.write_text(json.dumps(ev.sign(body, KEY)))
+    real_copy = gate.shutil.copyfile
+    calls = []
+
+    def flaky_copy(src, dst):
+        calls.append(dst)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        return real_copy(src, dst)
+
+    monkeypatch.setattr(gate.shutil, "copyfile", flaky_copy)
+    report = _gate(world)
+    assert report["decision"] == "abort" and report["failing_stage"] == "promote"
+    assert not any(p.name != "gate-report.json" for p in world.out.iterdir()), "the first copied file was removed again"

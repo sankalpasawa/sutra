@@ -186,9 +186,14 @@ def release_tags() -> list[str]:
     return [line for line in git("tag", "--list", "sutra-pro-v*").splitlines() if line]
 
 
+# Every workflow of this product, not a list that must remember to grow: AGENTS.md asks for a beta tag after a change to any
+# `sutra-pro-*` workflow, sutra-pro-release-gate (D514) included. `:/` names a path from the top of the repository, not from this folder.
+WORKFLOW_PATHSPEC = ":/.github/workflows/sutra-pro-*.yml"
+
+
 def workflows_changed_since(tag: str) -> list[str]:
-    """The workflow files of this product that differ between `tag` and HEAD (`:/` names a path from the top of the repository, not from this folder)."""
-    files = git("diff", "--name-only", tag, "HEAD", "--", *(f":/.github/workflows/{name}.yml" for name in (CI_WORKFLOW, *RELEASE_WORKFLOWS)))
+    """The workflow files of this product that differ between `tag` and HEAD."""
+    files = git("diff", "--name-only", tag, "HEAD", "--", WORKFLOW_PATHSPEC)
     return [line for line in files.splitlines() if line]
 
 
@@ -262,25 +267,6 @@ def wait_for_ci(sha: str, version: str) -> None:
         if state == "failed":
             raise ReleaseError(f"{CI_WORKFLOW} failed for {sha[:8]}: {url}. Fix it, commit, and run this again (nothing was tagged)")
     raise ReleaseError(f"{CI_WORKFLOW} was still running after {CI_TIMEOUT_S // 60} minutes: {url}. Run this again when it is done")
-
-
-def verify_with_gate(sha: str, version: str, args: argparse.Namespace) -> None:
-    """The two-level fast path (D514): instead of waiting up to 90 minutes for a sutra-pro-ci run, verify the signed,
-    commit-pinned evidence and the prebuilt wheel's checksum in seconds (scripts/release_gate.py, a hard deadline). The
-    evidence and the wheel are already local (the caller, or sutra-pro-release-gate.yml, downloaded them from the green CI
-    run of this commit). A failed check stops the release before anything is tagged; the current release is untouched."""
-    import release_gate                                                        # a sibling script, imported only on this path
-    key = os.environ.get(args.key_env, "").encode("utf-8")
-    artifact_dir = Path(args.artifact_dir) if args.artifact_dir else (ROOT / "dist")
-    out = Path(tempfile.mkdtemp(prefix="sutra-release-gate-"))
-    report = release_gate.run_gate(Path(args.evidence), sha, artifact_dir, out, key=key,
-                                   deadline_s=args.gate_deadline, require_version=version, repo=None)
-    if report["decision"] != "promote":
-        raise ReleaseError(f"the release gate aborted at the {report['failing_stage']!r} stage after "
-                           f"{report.get('elapsed_s')}s: {'; '.join(report['problems'])}. Nothing was tagged; "
-                           f"the current release is preserved")
-    say(f"the evidence and the prebuilt wheel verify for {sha[:8]} in {report.get('elapsed_s')}s "
-        f"({len(report['promoted'])} prevalidated artifact(s); no rebuild, no re-test)")
 
 
 def land_and_tag(version: str, sha: str) -> str:
@@ -373,8 +359,7 @@ def release(args: argparse.Namespace) -> int:
     if args.dry_run:
         say(f"dry run: nothing is committed, pushed or tagged. Release {version} of {sha[:8]} (the last release was {last or 'none'}) would:")
         say(f"  1. set the version to {version} in " + ", ".join(name for name, _ in VERSION_FILES) + (" and commit it with the notes" if notes else ""))
-        say("  2. " + (f"verify the signed evidence {args.evidence} and the prebuilt wheel in seconds (the release gate, under {args.gate_deadline:.0f}s)"
-                        if args.evidence else f"wait for a green {CI_WORKFLOW} run of that commit (pushing release/{version} to start one)"))
+        say(f"  2. wait for a green {CI_WORKFLOW} run of that commit (pushing release/{version} to start one)")
         say(f"  3. push it to main, tag {tag} (annotated), push the tag")
         say("  4. watch " + ", ".join(RELEASE_WORKFLOWS))
         say("  5. check the assets and that it is not Latest" + (", put the notes in front of the release text" if notes else ""))
@@ -384,10 +369,7 @@ def release(args: argparse.Namespace) -> int:
     if commit_version(root, version, notes=notes, trailers=args.trailer):
         say(f"committed the version {version}" + (" and the release notes" if notes else ""))
     sha = git("rev-parse", "HEAD")
-    if args.evidence:
-        verify_with_gate(sha, version, args)
-    else:
-        wait_for_ci(sha, version)
+    wait_for_ci(sha, version)
     tag = land_and_tag(version, sha)
     wait_for_release_runs(tag, sha)
     published = check_release(tag, version)
@@ -409,10 +391,6 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--install-dir", type=Path, default=None, help="where the app is installed (default /Applications)")
     parser.add_argument("--force", action="store_true", help="at the install step: quit the running app even when it is working")
     parser.add_argument("--allow-workflow-changes", action="store_true", help="the release workflows changed since the last release and a beta tag has already shown them working")
-    parser.add_argument("--evidence", type=Path, default=None, help="verify this signed evidence (scripts/release_evidence.py) and the prebuilt wheel in seconds, instead of waiting for a sutra-pro-ci run (D514)")
-    parser.add_argument("--artifact-dir", type=Path, default=None, help="where the prebuilt wheel is, for --evidence (default: dist/)")
-    parser.add_argument("--gate-deadline", type=float, default=10.0, help="the release gate's wall-clock budget in seconds, for --evidence (default 10)")
-    parser.add_argument("--key-env", default="SUTRA_EVIDENCE_KEY", help="the environment variable holding the evidence key, for --evidence")
     parser.add_argument("--trailer", action="append", default=[], help="a line for the end of the version commit's message (repeatable), e.g. a Co-Authored-By line")
     parser.add_argument("--dry-run", action="store_true", help="say what would happen and change nothing")
     args = parser.parse_args(argv)

@@ -7,9 +7,11 @@ gate, `scripts/release_gate.py`) verifies it and promotes a prebuilt artifact wi
 The evidence pins, for one commit:
   - `commit`     the exact 40-hex SHA the tests ran on;
   - `artifacts`  name -> sha256 of every release asset the gate may promote;
-  - `legs`       one row per validation leg (os x shard, desktop, package): its result, test counts, the junit's
-                 sha256 and the sha256 of its sorted test-id list, and the toolchain the leg ran on;
-  - `mandatory`  the legs that MUST be present and passed before a release;
+  - `legs`       one row per test leg (os x shard: the legs that run pytest and write a junit): its result, test counts,
+                 the junit's sha256 and the sha256 of its sorted test-id list, and the toolchain the leg ran on. The
+                 `desktop` and `package` jobs write no fragment; the CI job that seals the evidence needs them to have
+                 passed, so evidence exists only when they did;
+  - `mandatory`  the legs that MUST be present and passed before a release (CI names all twelve, one by one);
   - `compat`     the version and python requirement the artifact needs (the env/migration token the gate re-checks);
   - `signature`  HMAC-SHA256 over the canonical (sorted-key) JSON of everything above.
 
@@ -163,6 +165,9 @@ def seal(
     for leg in legs:
         if leg.get("commit") != commit:
             raise ValueError(f"leg {leg.get('id')!r} is for commit {leg.get('commit')!r}, not {commit!r}")
+    for name in (artifacts or {}):
+        if not plain_name(name):
+            raise ValueError(f"artifact name {name!r} is not a plain file name")
     totals = {key: sum(int(leg.get(key, 0)) for leg in legs) for key in ("tests", "failures", "errors", "skipped")}
     all_ids = sorted(f"{leg['id']}:{leg.get('ids_sha256', '')}" for leg in legs)
     doc = {
@@ -204,9 +209,21 @@ def check_commit(doc: dict, commit: str) -> list[str]:
     return []
 
 
+def plain_name(name: str) -> bool:
+    """An artifact name the gate may join onto a folder: one file name, no separator of either system, not `.`/`..`, no NUL.
+    The evidence is signed, so this is defence in depth: a name can never walk the gate out of the folder it reads or writes."""
+    return (isinstance(name, str) and name not in ("", ".", "..") and "/" not in name and "\\" not in name
+            and "\x00" not in name and os.path.basename(name) == name)
+
+
 def check_mandatory(doc: dict, commit: str) -> list[str]:
-    """Every mandatory leg is present, ran on this commit, and passed; and the totals carry no failure or error."""
+    """Every mandatory leg is present, ran on this commit, and passed; the evidence names at least one mandatory leg and
+    records at least one test; and the totals carry no failure or error. An empty list or a zero-test run validates nothing."""
     problems: list[str] = []
+    if not doc.get("mandatory"):
+        problems.append("the evidence names no mandatory leg, so it proves nothing about what ran")
+    if int((doc.get("totals") or {}).get("tests", 0)) <= 0:
+        problems.append("the evidence records no test at all")
     legs = {leg.get("id"): leg for leg in doc.get("legs", [])}
     for name in sorted(set(doc.get("mandatory", []))):
         leg = legs.get(name)
@@ -227,6 +244,9 @@ def check_artifacts(doc: dict, artifact_dir: Path) -> list[str]:
     """Every artifact the evidence names is present in `artifact_dir` and its bytes hash to the pinned sha256."""
     problems: list[str] = []
     for name, want in sorted((doc.get("artifacts") or {}).items()):
+        if not plain_name(name):
+            problems.append(f"artifact name {name!r} is not a plain file name")
+            continue
         path = Path(artifact_dir) / name
         if not path.is_file():
             problems.append(f"artifact {name!r} named by the evidence is not in {artifact_dir}")
@@ -292,7 +312,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     seal_p.add_argument("--out", type=Path, required=True)
     seal_p.add_argument("--commit", required=True)
     seal_p.add_argument("--legs", type=Path, required=True, help="a directory of <leg>.json fragments")
-    seal_p.add_argument("--mandatory", required=True, help="comma-separated leg names that must be present and passed, or 'all' for every leg found")
+    seal_p.add_argument("--mandatory", required=True, help="comma-separated leg names that must be present and passed (name them all: a missing fragment then fails)")
     seal_p.add_argument("--artifact", action="append", default=[], type=Path, help="a release asset to pin by sha256, repeatable")
     seal_p.add_argument("--version", default=None)
     seal_p.add_argument("--python-requires", default=None)
@@ -325,7 +345,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"error: no leg fragments in {args.legs}", file=sys.stderr)
             return 1
         artifacts = {path.name: sha256_file(path) for path in args.artifact}
-        mandatory = [leg.get("id") for leg in legs] if args.mandatory == "all" else args.mandatory.split(",")
+        mandatory = [name for name in args.mandatory.split(",") if name]
         try:
             doc = seal(args.commit, legs, mandatory=mandatory, artifacts=artifacts,
                        version=args.version, python_requires=args.python_requires, generated_at=_now(), run_url=args.run_url)

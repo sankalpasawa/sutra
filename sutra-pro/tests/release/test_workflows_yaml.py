@@ -516,6 +516,7 @@ def test_ci_test_runs_on_ubuntu_macos_and_windows_without_fail_fast_and_sharded(
     assert shards == list(range(1, len(shards) + 1)) and len(shards) >= 2
     assert job["env"]["SUTRA_SHARD_INDEX"] == "${{ matrix.shard }}" and str(job["env"]["SUTRA_SHARD_TOTAL"]) == str(len(shards))
     assert job["env"]["SUTRA_EVIDENCE_COMMIT"] == "${{ github.sha }}", "the evidence is pinned to the commit under test"
+    assert job["timeout-minutes"] == 45, "a shard on a red main retries every failure: the slowest Windows shard took 26 min"
 
 
 def test_ci_test_sets_up_uv_and_node_22_with_pinned_majors_and_caches(ci):
@@ -977,10 +978,36 @@ def test_ci_evidence_job_seals_signed_evidence_from_the_legs_and_the_wheel(ci):
     assert uses == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/download-artifact@v4", "actions/download-artifact@v4", "actions/upload-artifact@v4"]
     seal = next(s for s in steps_of(job) if "release_evidence.py seal" in s.get("run", ""))
     assert seal["env"] == {"SUTRA_EVIDENCE_KEY": "${{ secrets.SUTRA_EVIDENCE_KEY }}", "COMMIT": "${{ github.sha }}"}
-    assert '--commit "$COMMIT"' in seal["run"] and "--mandatory all" in seal["run"]
+    assert '--commit "$COMMIT"' in seal["run"] and '--mandatory "${mandatory#,}"' in seal["run"]
+    assert "--mandatory all" not in seal["run"], "'all' would mean whatever fragments arrived: name every leg instead"
     assert "release_evidence.py verify" in seal["run"], "the job verifies the evidence it just sealed, so a broken seal fails here"
     pub = next(s for s in steps_of(job) if s.get("name", "").startswith("Publish the signed evidence"))
     assert pub["with"]["name"] == "evidence" and pub["with"]["if-no-files-found"] == "error"
+    assert seal["id"] == "seal" and pub["if"].replace(" ", "") == "steps.seal.outputs.sealed=='true'"
+
+
+def test_ci_evidence_job_names_every_test_leg_of_the_matrix_as_mandatory(ci):
+    """The seal's list of mandatory legs is exactly the test job's matrix (os x shard), so a leg that left no fragment fails the
+    verify instead of shrinking the list, and a matrix change that forgets the list fails here."""
+    matrix = ci["jobs"]["test"]["strategy"]["matrix"]
+    run = next(s for s in steps_of(ci["jobs"]["evidence"]) if "release_evidence.py seal" in s.get("run", ""))["run"]
+    oses = re.search(r"for os in ([^;\n]+); do", run).group(1).split()
+    shards = [int(n) for n in re.search(r"for shard in ([^;\n]+); do", run).group(1).split()]
+    assert oses == matrix["os"] and shards == matrix["shard"]
+    assert "test:$os:${shard}of" + str(len(matrix["shard"])) in run
+    assert ci["jobs"]["test"]["env"]["SUTRA_EVIDENCE_LEG"] == "test:${{ matrix.os }}:${{ matrix.shard }}of" + str(len(matrix["shard"]))
+
+
+def test_ci_evidence_job_seals_nothing_and_stays_green_without_the_key(ci):
+    """A run whose tests all passed must not go red because the signing secret is missing (forks never get it, and release.py's
+    default path waits for a green run): the seal step exits 0 having sealed nothing, and nothing is published."""
+    seal = next(s for s in steps_of(ci["jobs"]["evidence"]) if "release_evidence.py seal" in s.get("run", ""))
+    lines = [line.strip() for line in seal["run"].splitlines()]
+    start = lines.index('if [ -z "${SUTRA_EVIDENCE_KEY:-}" ]; then')
+    branch = lines[start:lines.index("fi", start)]
+    assert 'echo "sealed=false" >> "$GITHUB_OUTPUT"' in branch and "exit 0" in branch
+    assert start < next(i for i, line in enumerate(lines) if "release_evidence.py seal" in line), "the key is checked before sealing"
+    assert lines[-1] == 'echo "sealed=true" >> "$GITHUB_OUTPUT"'
 
 
 @pytest.fixture(scope="module")
@@ -1036,3 +1063,15 @@ def test_release_gate_promotes_the_wheel_and_its_checksums_under_the_tag(gatewf)
     assert with_["tag_name"] == "${{ inputs.tag }}" and with_["make_latest"] == "false" and with_["fail_on_unmatched_files"] is True
     assert with_["files"].split() == ["sutra-pro/release/*.whl", "sutra-pro/release/*.whl.sha256"]
     assert with_["prerelease"] == "${{ contains(inputs.tag, '-beta.') }}"
+
+
+def test_release_gate_never_overwrites_a_wheel_already_on_the_release(gatewf):
+    """sutra-pro-release-wheel attaches wheels with the same names on every tag push: the gate checks the release first and
+    stops rather than replace them, through env only."""
+    steps = steps_of(gatewf["jobs"]["promote"])
+    guard = next(i for i, s in enumerate(steps) if "gh release view" in s.get("run", ""))
+    attach = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("softprops/action-gh-release@"))
+    assert guard < attach
+    step = steps[guard]
+    assert step["env"] == {"GH_TOKEN": "${{ github.token }}", "TAG": "${{ inputs.tag }}"}
+    assert 'select(endswith(".whl"))' in step["run"] and "exit 1" in step["run"] and "if" not in step
