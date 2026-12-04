@@ -139,6 +139,8 @@ export function ProjectHeader({
             className="btn ghost"
             disabled={busy !== null}
             onClick={() =>
+              // the draft must ride with the navigation: Recipes opens its editor prefilled from
+              // it (api/recipeDraft.ts -> RecipesScreen). Navigating bare throws the draft away.
               run('recipe', () => saveAsRecipe(p.id).then((draft) => navigate('/recipes', { state: { recipeDraft: draft } })))
             }
           >

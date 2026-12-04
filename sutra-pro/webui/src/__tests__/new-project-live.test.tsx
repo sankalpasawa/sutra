@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
 
@@ -279,12 +279,18 @@ describe('NewProjectScreen in the served app', () => {
     fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['# Brief'], 'brief.md')] } })
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
+    // the box reads the file and checks its kind before it posts, so each write lands a tick
+    // after its words appear: wait for the call itself, then answer it.
+    const answer = async (i: number, res: Response): Promise<void> => {
+      await waitFor(() => expect(waiting.length).toBeGreaterThan(i))
+      waiting[i](res)
+    }
     expect(await screen.findByRole('button', { name: 'Making the project…' })).toBeInTheDocument()
-    waiting[0](json(201, MADE))
+    await answer(0, json(201, MADE))
     expect(await screen.findByRole('button', { name: 'Adding files…' })).toBeInTheDocument()
-    waiting[1](json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true }))
+    await answer(1, json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true }))
     expect(await screen.findByRole('button', { name: 'Sending your request…' })).toBeInTheDocument()
-    waiting[2](json(202, { message_id: 9, turn: 'started', duplicate: false }))
+    await answer(2, json(202, { message_id: 9, turn: 'started', duplicate: false }))
     expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
   })
 
