@@ -2599,5 +2599,10 @@
   "id": "D562",
   "label": "the judge and the team see the product's files (P93)",
   "anchor": null
+ },
+ {
+  "id": "D563",
+  "label": "a failed dependency stops blocking (P94)",
+  "anchor": null
  }
 ]

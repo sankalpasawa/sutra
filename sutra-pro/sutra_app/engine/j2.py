@@ -12482,7 +12482,10 @@ class J2Run:
                           'what it writes doesn\'t collide with another ready workflow; several may be ready at once), '
                           '"holds": [{"id": str, "missing": str}]}',
                           f"REGISTERED AND WAITING (waits_for: its dependencies not done yet; unknown_dependencies: "
-                          f"names no workflow of this run, never blocks; writes: what it writes): {json.dumps(rows, ensure_ascii=False)}\nDONE OR FAILED: "
+                          f"names no workflow of this run, never blocks; " + ("failed_dependencies: failed workflows it named, "
+                          "which never finish, so they never block: what they built is in the product folder or not there; "
+                          if any(r.get("failed_dependencies") for r in rows) else "") +      # P94 (D563)
+                          f"writes: what it writes): {json.dumps(rows, ensure_ascii=False)}\nDONE OR FAILED: "
                           f"{json.dumps([[w['id'], w['status']] for w in self.workflows if w not in todo])}\n"
                           "Schedule them. Code runs one workflow at a time, in your order: that is the engine's limit, "
                           "not your scheduling rule. Code hands the first ready workflow to Priority to check its run "
@@ -12578,10 +12581,15 @@ class J2Run:
         every = list(self.past_workflows) + list(self.workflows)
         known = set().union(*map(keys, every)) if every else set()
         done = set().union(*(keys(x) for x in every if x["status"] == "done"))
+        # P94 (D563): a name only failed or superseded workflows carry never becomes done: waiting for it held its fix forever.
+        # A parked one (P52, D468: left unbuilt on purpose) still counts, so what needs it is left with it (_park)
+        live = set().union(*(keys(x) for x in every if x["status"] not in ("failed", "superseded") or self._is_parked(x))) if every else set()
         deps = lambda w: [str(d) for d in w.get("dependencies") or []]
+        failed = lambda w: [d for d in deps(w) if d in known and d not in done and d not in live]
         return [{"id": w["id"], "name": w.get("name"), "status": w["status"], "dependencies": deps(w),
-                 "waits_for": [d for d in deps(w) if d in known and d not in done],
+                 "waits_for": [d for d in deps(w) if d in known and d not in done and d not in failed(w)],
                  "unknown_dependencies": [d for d in deps(w) if d not in known],
+                 **({"failed_dependencies": failed(w)} if failed(w) else {}),      # P94 (D563): only on a row that has one
                  "writes": {k: w[k] for k in ("outputs", "section", "sections") if w.get(k)}} for w in todo]
 
     def _priority_envelope(self, h):
