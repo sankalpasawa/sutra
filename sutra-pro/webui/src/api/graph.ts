@@ -44,6 +44,8 @@ export interface GraphNodeOut {
   fn?: string | null
   dept_id?: string | null
   task_id?: string | null
+  /** The node's own chat session (models.py:137). The unseen-message dot hangs off it. */
+  chat_session_id?: string | null
 }
 export interface GraphEdgeOut {
   src: string
@@ -145,6 +147,42 @@ export interface FindOut {
   counts?: Record<string, number>
   truncated?: boolean
   messages?: FindMessageOut[]
+}
+
+/** The chat-session ids the app can open (team_find.js:29 SESSION). A hit whose id is not one of
+ *  these is shown as plain text and routes nowhere — an id is never put into a link unchecked. */
+export const CHAT_SESSION = /^(cs_[0-9a-f]{12}|cs_org|cs_old_[a-z0-9]{12})$/
+
+/** One chat hit as the find panel renders it: the words, and the route that opens that chat
+ *  (`/chat/{sid}`, the app's own ChatPage route) or null when the id is not an openable session. */
+export interface FindChatRow {
+  sessionId: string
+  label: string
+  snippet: string
+  older: boolean
+  route: string | null
+}
+
+const oneLine = (v: unknown): string => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** Pure: GET /api/find's `messages` → the rows under "Found in chats" (ports team_find.messageRow).
+ *  An archived session reads "older chat"; the row's route opens the real chat. */
+export function findChatRows(out: FindOut | null | undefined): FindChatRow[] {
+  const rows = Array.isArray(out?.messages) ? (out as FindOut).messages ?? [] : []
+  return rows
+    .filter((r): r is FindMessageOut => r !== null && typeof r === 'object')
+    .map((r) => {
+      const sessionId = oneLine(r.session_id)
+      const openable = CHAT_SESSION.test(sessionId)
+      return {
+        sessionId,
+        label: oneLine(r.title) || sessionId,
+        snippet: oneLine(r.snippet),
+        older: r.archived === true,
+        route: openable ? `/chat/${sessionId}` : null,
+      }
+    })
+    .filter((r) => r.sessionId !== '')
 }
 
 /* ---------------- the UI view ---------------- */
@@ -421,8 +459,8 @@ export const MOCK_WORKFLOW: GraphViewOut = {
   version: 1,
   chart_version: 1,
   nodes: [
-    { id: 'root', kind: 'root', label: 'Sutra Pro', status: 'idle' },
-    { id: 'growth', kind: 'department', label: 'Growth', status: 'running', dept_id: 'growth' },
+    { id: 'root', kind: 'root', label: 'Sutra Pro', status: 'idle', chat_session_id: 'cs_org' },
+    { id: 'growth', kind: 'department', label: 'Growth', status: 'running', dept_id: 'growth', chat_session_id: 'cs_0000000000aa' },
     { id: 'growth.identity', kind: 'function', label: 'Identity', status: 'done_unchecked', fn: 'identity', dept_id: 'growth' },
     { id: 'growth.priority', kind: 'function', label: 'Priority', status: 'running', fn: 'priority', dept_id: 'growth' },
     { id: 'growth.audit', kind: 'function', label: 'Audit', status: 'waiting_on_you', fn: 'audit', dept_id: 'growth' },
@@ -480,7 +518,7 @@ export const MOCK_FIND: FindOut = {
   teams: [{ team_id: 'growth', team_name: 'Growth', node_id: 'growth', kind: 'department', address: 'Growth', matched_on: ['name'], snippet: '' }],
   counts: { department: 1, division: 0 },
   truncated: false,
-  messages: [],
+  messages: [{ session_id: 'cs_0000000000aa', message_id: 4, title: 'Growth chat', snippet: 'the landing copy', at: '2026-12-03T09:00:00Z', archived: false }],
 }
 
 /** Re-exported so screens that build the SVG engine input have one import site. */
