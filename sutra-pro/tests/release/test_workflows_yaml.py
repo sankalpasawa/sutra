@@ -482,13 +482,11 @@ def ci():
     return named("ci.yml")
 
 
-def test_ci_is_named_ci_and_runs_on_push_to_main_pull_requests_and_manual_dispatch(ci):
+def test_ci_is_named_ci_and_runs_on_manual_dispatch_only(ci):
     assert ci["name"] == "sutra-pro-ci"
     on = triggers(ci)
-    assert set(on) == {"push", "pull_request", "workflow_dispatch"}
-    paths = ["sutra-pro/**", ".github/workflows/sutra-pro-ci.yml"]
-    assert on["push"] == {"branches": ["**"], "paths": paths}, "branch pushes only (a tag push must not run ci: the release workflows own tags)"
-    assert on["pull_request"] == {"paths": paths}, "the Sutra repository holds another product: only a change to this one runs this ci"
+    # founder, 2026-11-25: push and pull_request triggers paused ("they slowed the release"); only a manual dispatch runs ci (sutra-pro-ci.yml lines 22-25)
+    assert set(on) == {"workflow_dispatch"}
     slow = on["workflow_dispatch"]["inputs"]["slow"]
     assert slow["type"] == "boolean" and slow["default"] is False and "SUTRA_SLOW" in slow["description"]
     assert list(on["workflow_dispatch"]["inputs"]) == ["slow"]

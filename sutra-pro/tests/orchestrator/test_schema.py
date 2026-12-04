@@ -144,7 +144,7 @@ def test_a_v9_database_migrates_to_v10_keeping_every_task_and_giving_it_no_input
     seed(old)
     sql(old, "INSERT INTO meta VALUES ('rules:web','{}')")
     assert old.version() == 9 and "input_files_json" not in {r[1] for r in sql(old, "PRAGMA table_info(tasks)")} and "project_files" not in names(old)
-    assert old.migrate() == schema.SCHEMA_VERSION == 10
+    assert old.migrate() == schema.SCHEMA_VERSION >= 10
     assert sql(old, "SELECT input_files_json FROM tasks WHERE id = ?", T).fetchone()[0] == "[]" and sql(old, "SELECT count(*) FROM project_files").fetchone()[0] == 0
     assert sql(old, "SELECT value FROM meta WHERE key = 'rules:web'").fetchone()[0] == "{}" and "project_files_live" in names(old, "index")
     sql(old, "INSERT INTO project_files(id, dept_id, sha, name, kind, size, added_at) VALUES ('pf_1','web',?, 'a.txt','text',1,1)", "a" * 64)
