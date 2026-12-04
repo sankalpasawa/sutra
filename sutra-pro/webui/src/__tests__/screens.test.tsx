@@ -19,7 +19,7 @@ describe('LibraryScreen', () => {
 })
 
 describe('ProjectScreen', () => {
-  it('renders the header, the five agents, the work tab and the chat', () => {
+  it('renders the header, the project tabs and the chat (mock mode)', () => {
     render(
       <MemoryRouter initialEntries={['/project/gmail-slack']}>
         <Routes>
@@ -27,9 +27,10 @@ describe('ProjectScreen', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(screen.getByRole('heading', { name: 'Gmail to Slack digest agent' })).toBeInTheDocument()
-    expect(screen.getByText('Coordination')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Inbox digest agent' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'The work' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'General' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Result' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Files' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'How it was made' })).toBeInTheDocument()
   })
 })

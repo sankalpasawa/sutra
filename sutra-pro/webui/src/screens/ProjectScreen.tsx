@@ -2,25 +2,28 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import type { ProjectDetail } from '../api/types'
 import { LIVE } from '../api/config'
 import { fetchNodeChatSessions } from '../api/chat'
-import { useProjectDetail } from '../hooks/useProjectDetail'
+import { useProjectDetail, type ProjectData } from '../hooks/useProjectDetail'
 import { DUR, EASE_OUT, pageTransition } from '../motion/transitions'
 import { ProjectHeader } from './project/ProjectHeader'
+import { WorkView } from './project/WorkView'
+import { ResultView } from './project/ResultView'
 import { GeneralView } from './project/GeneralView'
-import { AgentView } from './project/AgentView'
-import { WebsiteView } from './project/WebsiteView'
+import { AuditTimeline } from './project/AuditTimeline'
+import { HandoffLog } from './project/HandoffLog'
 import { ChatPanel } from './project/ChatPanel'
+import './project/project-work.css'
 
-type Tab = 'General' | 'Agent' | 'Website'
+const TABS = ['The work', 'Result', 'Files', 'How it was made'] as const
+type Tab = (typeof TABS)[number]
 
-/** Project — the work view. Deck screens 00 (General), 03 (Agent), 04 (Website).
- *  In the served app it reads the live project (GET /api/projects/{id}); a project
- *  that does not exist says so instead of showing a sample. */
+/** Project — the multi-agent project page (MAN-13, D326). It reads the live snapshot, audit and
+ *  hand-off log (GET /api/projects/{id} + /audit + /messages) and refetches them, coalesced, on the
+ *  SSE project/node/task events; a project that does not exist says so, never a sample. */
 export function ProjectScreen(): ReactElement {
   const { id } = useParams()
-  const state = useProjectDetail(id)
+  const { state, live, reload } = useProjectDetail(id)
 
   if (state.status === 'loading') {
     return (
@@ -42,19 +45,25 @@ export function ProjectScreen(): ReactElement {
       </div>
     )
   }
-  return <ProjectView key={state.detail.id} detail={state.detail} />
+  return <ProjectView key={state.data.snapshot.project.id} data={state.data} live={live} reload={reload} />
 }
 
-/** Header + tabs + a main pane that changes by tab + a persistent chat column. */
-function ProjectView({ detail }: { detail: ProjectDetail }): ReactElement {
-  const tabs: Tab[] = detail.type === 'website' ? ['Website', 'Agent'] : ['General', 'Agent']
-  const [tab, setTab] = useState<Tab>(tabs[0])
+function ProjectView({
+  data,
+  live,
+  reload,
+}: {
+  data: ProjectData
+  live: 'live' | 'offline'
+  reload: () => void
+}): ReactElement {
+  const { snapshot, audit, messages, detail } = data
+  const [tab, setTab] = useState<Tab>('The work')
   const [chatOpen, setChatOpen] = useState(true)
-  const thread = tab === 'General' ? detail.chat : detail.asha ?? detail.chat
 
-  // The project's live chat is the team's own chat session, keyed on the team/dept id (the
-  // snapshot carries no session id). Resolve the writable, active one; until then the panel
-  // shows the handed-in thread and the composer stays local (no message is silently dropped).
+  // The project's live chat is the team's own chat session, keyed on the dept id (the snapshot
+  // carries no session id). Until it resolves the panel shows the handed-in thread; nothing is
+  // dropped. (Same resolution the page always did.)
   const [chatSid, setChatSid] = useState<string | undefined>(undefined)
   useEffect(() => {
     if (!LIVE || !detail.deptId) {
@@ -77,12 +86,20 @@ function ProjectView({ detail }: { detail: ProjectDetail }): ReactElement {
     }
   }, [detail.deptId])
 
+  const projectId = snapshot.project.id
+
   return (
     <div className="proj">
-      <ProjectHeader detail={detail} onToggleChat={() => setChatOpen((o) => !o)} chatOpen={chatOpen} />
+      <ProjectHeader
+        snapshot={snapshot}
+        reload={reload}
+        live={live}
+        chatOpen={chatOpen}
+        onToggleChat={() => setChatOpen((o) => !o)}
+      />
 
       <div className="tabs" role="tablist" aria-label="Project views">
-        {tabs.map((t) => (
+        {TABS.map((t) => (
           <button
             key={t}
             type="button"
@@ -91,7 +108,7 @@ function ProjectView({ detail }: { detail: ProjectDetail }): ReactElement {
             className={`tab${tab === t ? ' active' : ''}`}
             onClick={() => setTab(t)}
           >
-            {t === 'Agent' ? 'The work' : t}
+            {t}
             {tab === t && <motion.span layoutId="tab-underline" className="tab-underline" transition={pageTransition} />}
           </button>
         ))}
@@ -105,12 +122,18 @@ function ProjectView({ detail }: { detail: ProjectDetail }): ReactElement {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: DUR.fast, ease: EASE_OUT }}
         >
-          {tab === 'General' && <GeneralView detail={detail} />}
-          {tab === 'Agent' && <AgentView detail={detail} onAnswer={() => setChatOpen(true)} />}
-          {tab === 'Website' && <WebsiteView detail={detail} />}
+          {tab === 'The work' && <WorkView projectId={projectId} snapshot={snapshot} reload={reload} />}
+          {tab === 'Result' && <ResultView snapshot={snapshot} messages={messages} />}
+          {tab === 'Files' && <GeneralView detail={detail} />}
+          {tab === 'How it was made' && (
+            <div className="pw-history">
+              <AuditTimeline audit={audit} project={snapshot.project} />
+              <HandoffLog messages={messages} snapshot={snapshot} />
+            </div>
+          )}
         </motion.div>
 
-        {chatOpen && <ChatPanel key={`chat-${tab}`} thread={thread} sid={chatSid} onClose={() => setChatOpen(false)} />}
+        {chatOpen && <ChatPanel key="chat" thread={detail.chat} sid={chatSid} onClose={() => setChatOpen(false)} />}
       </div>
     </div>
   )
