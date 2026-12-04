@@ -35,6 +35,91 @@ export const FOLDER_CHARS = 1024
 export const MAX_FILE_BYTES = 20 * 1024 * 1024
 /** Files of one project (orchestrator/project_context.py:29; the old box's sentence, create_project.js:105). */
 export const MAX_PROJECT_FILES = 50
+
+/* ---------------- the kinds of file the store takes ----------------
+ *
+ *  POST /api/teams/{id}/files stores the bytes through the same AttachmentStore as every other
+ *  attachment (api/project_context.py:137-144 -> connectors/attachments.py `AttachmentStore.save`),
+ *  so a kind it will not take is refused here BEFORE anything is created — the old box did exactly
+ *  this with ChatSearch.checkFile (create_project.js:105, chat_search.js:87-97), and its lists are
+ *  the server's own (connectors/attachments.py:30-38, `limits()` :49-51). */
+
+/** TEXT_EXT (connectors/attachments.py:30-34), without the dot. */
+export const TEXT_EXT: readonly string[] = [
+  'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'jsonl', 'log', 'yaml', 'yml', 'toml', 'ini', 'xml', 'html', 'htm',
+  'css', 'js', 'jsx', 'ts', 'tsx', 'py', 'sql', 'sh', 'rb', 'go', 'java', 'rs', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs',
+  'php', 'swift', 'kt', 'scala', 'lua', 'r', 'tex', 'ipynb', 'tf', 'gradle', 'properties', 'conf', 'cfg', 'bat', 'ps1',
+]
+/** TEXT_NAMES: text by their whole name, with no extension (connectors/attachments.py:35). */
+export const TEXT_NAMES: readonly string[] = ['makefile', 'dockerfile', 'readme', 'license']
+/** The image and PDF types `sniff` knows (connectors/attachments.py:29, `limits()` :51). */
+export const BINARY_EXT: readonly string[] = ['gif', 'jpeg', 'jpg', 'pdf', 'png', 'webp']
+/** WORD_EXT: the one office format the store reads (connectors/attachments.py:36). */
+export const WORD_EXT: readonly string[] = ['docx']
+/** OFFICE_REFUSED: refused by name, with a sentence of their own (connectors/attachments.py:37). */
+export const OFFICE_REFUSED: readonly string[] = ['xls', 'xlsx', 'ppt', 'pptx']
+/** _BLOCKED (connectors/attachments.py:38): names that usually hold a secret are never stored as text. */
+const SECRET_NAME = /^(\.env.*|id_rsa.*|credentials.*|.*\.pem|.*\.key)$/i
+/** _KINDS (connectors/attachments.py:41), the words in the server's own refusal. */
+export const KINDS = 'images, PDFs, Word and text files'
+
+/** The extension, lower case and without the dot; '' for a name that has none (a leading dot is part
+ *  of the name, not an extension: `.env` -> '', as in chat_search.js:33 and os.path.splitext). */
+export function extOf(name: string): string {
+  const i = name.lastIndexOf('.')
+  return i > 0 ? name.slice(i + 1).toLowerCase() : ''
+}
+
+/** Why a file of this name would be refused, '' when the store takes it. The server's own sentences,
+ *  without the name in front of them (the page writes the name once; see `fileLine`):
+ *  connectors/attachments.py:128-146, the old box's check chat_search.js:87-97. */
+export function checkFileType(rawName: string): string {
+  const name = rawName.trim()
+  const ext = extOf(name)
+  if (OFFICE_REFUSED.includes(ext)) return 'Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.'
+  if (ext === 'doc') return 'Save it as a .docx Word file to attach it.'
+  const takes =
+    BINARY_EXT.includes(ext) ||
+    WORD_EXT.includes(ext) ||
+    (!SECRET_NAME.test(name) && (TEXT_EXT.includes(ext) || (ext === '' && TEXT_NAMES.includes(name.toLowerCase()))))
+  return takes ? '' : `Only ${KINDS} can be attached.`
+}
+
+/* ---------------- files dropped on the box (create_project.js:266-273) ---------------- */
+
+/** Whether a drag carries files at all — AttachBar.hasFiles (attach_bar.js:80-83). A dragover that
+ *  answers true is the one the page takes over, so the browser does not open the file instead. */
+export function hasFiles(transfer: unknown): boolean {
+  if (transfer === null || typeof transfer !== 'object') return false
+  try {
+    return Array.from((transfer as DataTransfer).types ?? []).includes('Files')
+  } catch {
+    return false
+  }
+}
+
+/** The dropped files, or null for "this drop is not files" — AttachBar.filesOf (attach_bar.js:70-78). */
+export function filesOf(transfer: unknown): File[] | null {
+  if (transfer === null || typeof transfer !== 'object') return null
+  const dt = transfer as DataTransfer
+  let list: File[] = []
+  try {
+    list = Array.from(dt.files ?? []).filter(Boolean)
+  } catch {
+    list = []
+  }
+  if (list.length === 0 && dt.items) {
+    try {
+      list = Array.from(dt.items)
+        .filter((i) => i && i.kind === 'file' && typeof i.getAsFile === 'function')
+        .map((i) => i.getAsFile())
+        .filter((f): f is File => Boolean(f))
+    } catch {
+      list = []
+    }
+  }
+  return list.length ? list : null
+}
 /** What the old box says when a call fails without a sentence of its own (create_project.js:25). */
 export const FAILED = 'That did not work. Try again.'
 
@@ -146,13 +231,16 @@ export function savedIn(name: string, win: boolean): string {
 }
 
 /** Why each chosen file would be refused, '' when it can go: the server's own sentences, checked before
- *  anything is read or sent (connectors/attachments.py:115-117; create_project.js:105). */
-export function checkFiles(files: ReadonlyArray<{ size: number }>): string[] {
+ *  anything is read, created or sent (connectors/attachments.py:115-146; create_project.js:105). Size
+ *  first, then the kind, then the project's ceiling — the order the old box checked in (a refused kind
+ *  is a failed chip whatever else is waiting, chat_search.js:87-97 before the count). */
+export function checkFiles(files: ReadonlyArray<{ name: string; size: number }>): string[] {
   let ready = 0
   return files.map((f) => {
     let problem = ''
     if (!(f.size > 0)) problem = 'That file is empty'
     else if (f.size > MAX_FILE_BYTES) problem = 'Files can be up to 20 MB'
+    else if (checkFileType(f.name)) problem = checkFileType(f.name)
     else if (ready >= MAX_PROJECT_FILES) problem = `A project can hold ${MAX_PROJECT_FILES} files.`
     if (!problem) ready += 1
     return problem

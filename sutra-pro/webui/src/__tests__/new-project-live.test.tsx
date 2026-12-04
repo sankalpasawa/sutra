@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
 
 // The served app's path (LIVE), with fetch stubbed: every call is answered here and recorded. No server is reached.
@@ -173,8 +173,9 @@ describe('NewProjectScreen in the served app', () => {
   it('holds the first request when a file could not be added, until the owner sends it', async () => {
     answer = (c) => {
       if (c.url === '/api/teams') return json(201, MADE)
+      // a kind the box lets through (.docx), refused by the store for its bytes (attachments.py:141-142)
       if (c.url === '/api/teams/pulse/files')
-        return json(422, { error: { code: 'validation', message: 'sheet.xlsx: Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.', details: {} } })
+        return json(422, { error: { code: 'validation', message: 'notes.docx could not be read as a Word file', details: {} } })
       if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 5, turn: 'queued', duplicate: false })
       if (c.method === 'GET') return json(200, [])
       return undefined
@@ -186,11 +187,11 @@ describe('NewProjectScreen in the served app', () => {
     )
     fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'What should we make first?' }), { target: { value: 'A landing page' } })
-    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['a,b'], 'sheet.xlsx')] } })
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['a,b'], 'notes.docx')] } })
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
     expect(await screen.findByRole('button', { name: 'Send it anyway' })).toBeInTheDocument()
-    expect(screen.getByText('sheet.xlsx: Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.')).toBeInTheDocument()
+    expect(screen.getByText('notes.docx could not be read as a Word file')).toBeInTheDocument()
     expect(calls.some((c) => c.url === '/api/projects')).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Send it anyway' }))
@@ -221,5 +222,96 @@ describe('NewProjectScreen in the served app', () => {
     const sent = calls.filter((c) => c.method === 'POST' && c.url === '/api/projects').map((c) => (c.body as { client_id: string }).client_id)
     expect(sent).toHaveLength(2)
     expect(sent[0]).toBe(sent[1])
+  })
+
+  /* ---------------- a kind the store will not take never reaches it ---------------- */
+
+  it('refuses a file by its kind before anything is created, and makes the project without it', async () => {
+    answer = (c) => {
+      if (c.url === '/api/teams') return json(201, MADE)
+      if (c.url === '/api/teams/pulse/files') return json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true })
+      return chipDefault(c)
+    }
+    const { container } = render(
+      <MemoryRouter>
+        <NewProjectScreen />
+      </MemoryRouter>,
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse' } })
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(['a,b'], 'sheet.xlsx'), new File(['# Brief'], 'brief.md')] },
+    })
+
+    // said before Create, with nothing asked of the server yet
+    expect(
+      screen.getByText(
+        'Not added: sheet.xlsx. Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.',
+      ),
+    ).toBeInTheDocument()
+    expect(writes()).toEqual([])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    expect(await screen.findByText('Project made')).toBeInTheDocument()
+
+    const sent = writes()
+    expect(sent.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/teams', 'POST /api/teams/pulse/files'])
+    expect(sent[1].body).toEqual({ name: 'brief.md', content_b64: btoa('# Brief') })
+    expect(screen.getByText('1 added')).toBeInTheDocument()
+  })
+
+  /* ---------------- what the box says while it works (STEP_WORDS) ---------------- */
+
+  it('names the step it is on while it works: the project, the files, the request', async () => {
+    const waiting: Array<(r: Response) => void> = []
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      const call = { method: init.method ?? 'GET', url, body: init.body ? JSON.parse(String(init.body)) : undefined }
+      calls.push(call)
+      if (call.method !== 'POST') return Promise.resolve(chipDefault(call) ?? json(200, []))
+      return new Promise<Response>((done) => waiting.push(done)) // each write waits for this test
+    })
+    const { container } = render(
+      <MemoryRouter>
+        <NewProjectScreen />
+      </MemoryRouter>,
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should we make first?' }), { target: { value: 'A landing page' } })
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['# Brief'], 'brief.md')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+
+    expect(await screen.findByRole('button', { name: 'Making the project…' })).toBeInTheDocument()
+    waiting[0](json(201, MADE))
+    expect(await screen.findByRole('button', { name: 'Adding files…' })).toBeInTheDocument()
+    waiting[1](json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true }))
+    expect(await screen.findByRole('button', { name: 'Sending your request…' })).toBeInTheDocument()
+    waiting[2](json(202, { message_id: 9, turn: 'started', duplicate: false }))
+    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+  })
+
+  /* ---------------- the made project can always be opened ---------------- */
+
+  it('opens the project after a file could not be added, before the first request is sent', async () => {
+    answer = (c) => {
+      if (c.url === '/api/teams') return json(201, MADE)
+      if (c.url === '/api/teams/pulse/files') return json(422, { error: { code: 'validation', message: 'notes.docx could not be read as a Word file', details: {} } })
+      return chipDefault(c)
+    }
+    const { container } = render(
+      <MemoryRouter initialEntries={['/new']}>
+        <Routes>
+          <Route path="/new" element={<NewProjectScreen />} />
+          <Route path="/agent-org" element={<p>Agent Org</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should we make first?' }), { target: { value: 'A landing page' } })
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['a,b'], 'notes.docx')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+
+    expect(await screen.findByRole('button', { name: 'Send it anyway' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open the project' }))
+    expect(screen.getByText('Agent Org')).toBeInTheDocument()
+    expect(calls.some((c) => c.url === '/api/projects')).toBe(false) // nothing was started on the way out
   })
 })

@@ -4,16 +4,20 @@ import {
   RefusedError,
   addProjectFile,
   canCreate,
+  checkFileType,
   checkFiles,
   cleanName,
   createTeam,
   desktopFolderPicker,
   fileLine,
+  filesOf,
   firstProjectId,
+  hasFiles,
   mapStartAccepted,
   mapTeamMade,
   newClientId,
   parseBudget,
+  readBase64,
   refusalOf,
   savedIn,
   startBody,
@@ -139,18 +143,131 @@ describe('words', () => {
 
 describe('checkFiles (the server limits, before anything is read)', () => {
   it('refuses an empty file and one over 20 MB, and lets the rest go', () => {
-    expect(checkFiles([{ size: 10 }, { size: 0 }, { size: MAX_FILE_BYTES }, { size: MAX_FILE_BYTES + 1 }])).toEqual([
-      '',
-      'That file is empty',
-      '',
-      'Files can be up to 20 MB',
-    ])
+    expect(
+      checkFiles([
+        { name: 'a.md', size: 10 },
+        { name: 'b.md', size: 0 },
+        { name: 'c.md', size: MAX_FILE_BYTES },
+        { name: 'd.md', size: MAX_FILE_BYTES + 1 },
+      ]),
+    ).toEqual(['', 'That file is empty', '', 'Files can be up to 20 MB'])
   })
 
   it('stops at 50 files a project, counting only the ones that can go', () => {
-    const problems = checkFiles([{ size: 0 }, ...Array.from({ length: 51 }, () => ({ size: 1 }))])
+    const problems = checkFiles([
+      { name: 'empty.md', size: 0 },
+      ...Array.from({ length: 51 }, (_, i) => ({ name: `f${i}.md`, size: 1 })),
+    ])
     expect(problems.filter((p) => p === '').length).toBe(50)
     expect(problems[51]).toBe('A project can hold 50 files.')
+  })
+
+  /* The kind is checked here, before POST /api/teams makes anything (gap b): the store would refuse
+     these bytes (connectors/attachments.py:128-146), so the box must refuse them first. */
+  it('refuses a kind the store will not take, before anything is created', () => {
+    expect(
+      checkFiles([
+        { name: 'sheet.xlsx', size: 10 },
+        { name: 'deck.pptx', size: 10 },
+        { name: 'old.doc', size: 10 },
+        { name: 'thing.exe', size: 10 },
+        { name: 'photo.png', size: 10 },
+        { name: 'notes.docx', size: 10 },
+        { name: 'brief.md', size: 10 },
+      ]),
+    ).toEqual([
+      'Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.',
+      'Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.',
+      'Save it as a .docx Word file to attach it.',
+      'Only images, PDFs, Word and text files can be attached.',
+      '',
+      '',
+      '',
+    ])
+  })
+
+  it('counts a refused kind against nothing: the 50 are the files that can go', () => {
+    const problems = checkFiles([
+      { name: 'sheet.xlsx', size: 1 },
+      ...Array.from({ length: 50 }, (_, i) => ({ name: `f${i}.md`, size: 1 })),
+    ])
+    expect(problems[0]).toMatch(/^Excel and PowerPoint/)
+    expect(problems.filter((p) => p === '').length).toBe(50)
+  })
+})
+
+describe('checkFileType (the store’s own lists, connectors/attachments.py:30-38)', () => {
+  it('takes images, PDFs, Word and the text extensions', () => {
+    for (const name of ['a.png', 'a.JPG', 'a.jpeg', 'a.gif', 'a.webp', 'a.pdf', 'a.docx', 'a.md', 'a.csv', 'a.py', 'a.ps1'])
+      expect(checkFileType(name)).toBe('')
+  })
+
+  it('takes the four names that are text with no extension at all', () => {
+    for (const name of ['Makefile', 'dockerfile', 'README', 'LICENSE']) expect(checkFileType(name)).toBe('')
+    expect(checkFileType('notes')).toBe('Only images, PDFs, Word and text files can be attached.')
+  })
+
+  it('refuses Excel and PowerPoint in their own words, and .doc in its own', () => {
+    for (const name of ['a.xlsx', 'a.xls', 'a.pptx', 'a.ppt'])
+      expect(checkFileType(name)).toBe('Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.')
+    expect(checkFileType('a.doc')).toBe('Save it as a .docx Word file to attach it.')
+  })
+
+  it('refuses a name that usually holds a secret, and anything unknown', () => {
+    for (const name of ['.env', '.env.local', 'id_rsa', 'server.pem', 'app.key', 'credentials.json', 'a.exe', 'a.zip', 'a'])
+      expect(checkFileType(name)).toBe('Only images, PDFs, Word and text files can be attached.')
+  })
+})
+
+describe('files dropped on the box (AttachBar.hasFiles / filesOf, attach_bar.js:70-83)', () => {
+  const file = new File(['x'], 'brief.md')
+
+  it('knows a drag that carries files from one that does not', () => {
+    expect(hasFiles({ types: ['Files'] })).toBe(true)
+    expect(hasFiles({ types: ['text/plain'] })).toBe(false)
+    expect(hasFiles({})).toBe(false)
+    expect(hasFiles(null)).toBe(false)
+    expect(hasFiles('Files')).toBe(false)
+  })
+
+  it('reads the dropped files from `files`, or from `items` when there are none', () => {
+    expect(filesOf({ files: [file] })).toEqual([file])
+    expect(filesOf({ files: [], items: [{ kind: 'file', getAsFile: () => file }] })).toEqual([file])
+    expect(filesOf({ files: [], items: [{ kind: 'string', getAsFile: () => file }] })).toBeNull()
+  })
+
+  it('is null for a drop that is not files, so the page lets the text drop happen', () => {
+    expect(filesOf({ files: [] })).toBeNull()
+    expect(filesOf(null)).toBeNull()
+    expect(filesOf(undefined)).toBeNull()
+  })
+})
+
+describe('readBase64 (the bytes of one file, create_project.js:195-203)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('gives the base64 of a file, without the data: prefix', async () => {
+    await expect(readBase64(new Blob(['hello']))).resolves.toBe(btoa('hello'))
+  })
+
+  it('says so when this browser has no FileReader at all', async () => {
+    vi.stubGlobal('FileReader', undefined)
+    await expect(readBase64(new Blob(['hello']))).rejects.toThrow('This browser cannot read files.')
+  })
+
+  it('says so when the read itself fails', async () => {
+    class Failing {
+      onerror: (() => void) | null = null
+      onload: (() => void) | null = null
+      result = ''
+      readAsDataURL(): void {
+        this.onerror?.()
+      }
+    }
+    vi.stubGlobal('FileReader', Failing)
+    await expect(readBase64(new Blob(['hello']))).rejects.toThrow('That file could not be read.')
   })
 })
 
