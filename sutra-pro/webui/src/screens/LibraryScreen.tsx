@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { useMemo, useState } from 'react'
 import { Icon } from '../components/ui/Icon'
-import { mockSkills, mockTemplates } from '../data/mock'
+import { useLibrary } from '../hooks/useLibrary'
 import type { LibraryAction, Template, Skill } from '../api/types'
 
 const ACTION_LABEL: Record<LibraryAction, string> = {
@@ -9,6 +9,9 @@ const ACTION_LABEL: Record<LibraryAction, string> = {
   extended: 'Extended',
   created: 'Created',
 }
+
+/** Rules shown on a skill card; the rest stay searchable and are counted. */
+const RULES_SHOWN = 4
 
 function ActionBadge({ action }: { action: LibraryAction }): ReactElement {
   return (
@@ -28,54 +31,69 @@ function TemplateCard({ t }: { t: Template }): ReactElement {
       </div>
       <div className="cname">{t.name}</div>
       <div className="cmeta">{t.meta}</div>
-      <div className="foot-row">
-        <span className="by">by {t.by}</span>
-        <ActionBadge action={t.action} />
-      </div>
+      {(t.by || t.action) && (
+        <div className="foot-row">
+          {t.by && <span className="by">by {t.by}</span>}
+          {t.action && <ActionBadge action={t.action} />}
+        </div>
+      )}
     </div>
   )
 }
 
 function SkillCard({ s }: { s: Skill }): ReactElement {
+  const shown = s.rules.slice(0, RULES_SHOWN)
+  const more = s.rules.length - shown.length
   return (
     <div className="lib-card">
       <div className="crow">
         <span className="pill pill-blue">{s.fn}</span>
-        <span className="ver">{s.version}</span>
+        {s.version && <span className="ver">{s.version}</span>}
       </div>
       <div className="cname">{s.name}</div>
       <div className="rules">
-        {s.rules.map((r, i) => (
+        {shown.map((r, i) => (
           <div className="rule" key={i}>
             <span className={`rule-tag ${r.tag}`}>{r.tag}</span>
             <span>{r.text}</span>
           </div>
         ))}
+        {more > 0 && (
+          <div className="rule-more">
+            +{more} more rule{more === 1 ? '' : 's'}
+          </div>
+        )}
       </div>
-      <div className="foot-row">
-        <span className="by">by {s.by}</span>
-        <ActionBadge action={s.action} />
-      </div>
+      {(s.by || s.action) && (
+        <div className="foot-row">
+          {s.by && <span className="by">by {s.by}</span>}
+          {s.action && <ActionBadge action={s.action} />}
+        </div>
+      )}
     </div>
   )
 }
 
 function matchesTemplate(t: Template, q: string): boolean {
-  return `${t.name} ${t.type} ${t.meta} ${t.by}`.toLowerCase().includes(q)
+  return `${t.name} ${t.type} ${t.meta} ${t.by ?? ''}`.toLowerCase().includes(q)
 }
 function matchesSkill(s: Skill, q: string): boolean {
-  return `${s.name} ${s.fn} ${s.by} ${s.rules.map((r) => r.text).join(' ')}`.toLowerCase().includes(q)
+  return `${s.name} ${s.fn} ${s.by ?? ''} ${s.rules.map((r) => r.text).join(' ')}`.toLowerCase().includes(q)
 }
 
-/** Library — templates (the shape an artifact takes) + skills (the rules a
- *  function follows). Deck screen 10. The search filters both lists live.
- *  User-facing name is "Library", never "Obsidian". */
+/** Library — templates (the shape an artifact takes) + skills (the rules a function
+ *  follows). Deck screen 10. In the served app it shows the real library (the vault's
+ *  templates and skills); the search filters both lists live. User-facing name is
+ *  "Library", never "Obsidian". */
 export function LibraryScreen(): ReactElement {
   const [query, setQuery] = useState('')
+  const lib = useLibrary()
   const q = query.trim().toLowerCase()
-  const templates = useMemo(() => (q ? mockTemplates.filter((t) => matchesTemplate(t, q)) : mockTemplates), [q])
-  const skills = useMemo(() => (q ? mockSkills.filter((s) => matchesSkill(s, q)) : mockSkills), [q])
-  const nothing = q.length > 0 && templates.length === 0 && skills.length === 0
+  const templates = useMemo(() => (q ? lib.templates.filter((t) => matchesTemplate(t, q)) : lib.templates), [q, lib.templates])
+  const skills = useMemo(() => (q ? lib.skills.filter((s) => matchesSkill(s, q)) : lib.skills), [q, lib.skills])
+  const ready = lib.status === 'ready'
+  const nothing = ready && q.length > 0 && templates.length === 0 && skills.length === 0
+  const empty = ready && !q && lib.templates.length === 0 && lib.skills.length === 0
 
   return (
     <div className="lib">
@@ -132,45 +150,60 @@ export function LibraryScreen(): ReactElement {
           </div>
         )}
 
-        {nothing ? (
-          <div className="lib-noresults">
-            No templates or skills match “{query.trim()}”. Try a shorter word, or clear the search.
+        {lib.status === 'loading' && (
+          <div className="lib-state" role="status">
+            Loading the library…
           </div>
-        ) : (
-          <>
-            {templates.length > 0 && (
-              <>
-                <div className="grouphd">
-                  <h2 className="bric">Templates</h2>
-                  <span className="desc">the shape an artifact takes — fields, sections, rules</span>
-                  <span className="n">{templates.length} shown</span>
-                </div>
-                <div className="grid grid-tpl">
-                  {templates.map((t) => (
-                    <TemplateCard key={t.id} t={t} />
-                  ))}
-                </div>
-              </>
-            )}
-
-            {templates.length > 0 && skills.length > 0 && <div className="lib-divider" />}
-
-            {skills.length > 0 && (
-              <>
-                <div className="grouphd">
-                  <h2 className="bric">Skills</h2>
-                  <span className="desc">the rules a function follows — always / ask / never</span>
-                  <span className="n">{skills.length} shown</span>
-                </div>
-                <div className="grid grid-skl">
-                  {skills.map((s) => (
-                    <SkillCard key={s.id} s={s} />
-                  ))}
-                </div>
-              </>
-            )}
-          </>
         )}
+        {lib.status === 'error' && (
+          <div className="lib-state" role="alert">
+            The library could not load right now.
+          </div>
+        )}
+        {empty && (
+          <div className="lib-state">The library is empty — templates and skills appear here as your agents make them.</div>
+        )}
+
+        {ready &&
+          (nothing ? (
+            <div className="lib-noresults">
+              No templates or skills match “{query.trim()}”. Try a shorter word, or clear the search.
+            </div>
+          ) : (
+            <>
+              {templates.length > 0 && (
+                <>
+                  <div className="grouphd">
+                    <h2 className="bric">Templates</h2>
+                    <span className="desc">the shape an artifact takes — fields, sections, rules</span>
+                    <span className="n">{templates.length} shown</span>
+                  </div>
+                  <div className="grid grid-tpl">
+                    {templates.map((t) => (
+                      <TemplateCard key={t.id} t={t} />
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {templates.length > 0 && skills.length > 0 && <div className="lib-divider" />}
+
+              {skills.length > 0 && (
+                <>
+                  <div className="grouphd">
+                    <h2 className="bric">Skills</h2>
+                    <span className="desc">the rules a function follows — always / ask / never</span>
+                    <span className="n">{skills.length} shown</span>
+                  </div>
+                  <div className="grid grid-skl">
+                    {skills.map((s) => (
+                      <SkillCard key={s.id} s={s} />
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          ))}
       </div>
     </div>
   )

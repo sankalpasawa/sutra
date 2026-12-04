@@ -2,15 +2,14 @@ import type { ReactElement } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { primaryNav } from './nav'
-import { mockAttention } from '../../data/mock'
-
-const counts = { attention: mockAttention }
+import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
 
 /** The 56px Obsidian-style ribbon (deck screen 11), used by the Vault. */
 export function Ribbon(): ReactElement {
+  const counts = { attention: useNeedsYouCount() }
   return (
-    <div className="ribbon" aria-label="Sutra">
-      <NavLink to="/" className="mark bric" title="Sutra home" aria-label="Sutra home">
+    <div className="ribbon" aria-label="Sutra Pro">
+      <NavLink to="/" className="mark bric" title="Sutra Pro home" aria-label="Sutra Pro home">
         S
       </NavLink>
       {primaryNav.map((item) => (

@@ -5,7 +5,7 @@ import { Icon } from '../../components/ui/Icon'
 import { Pill } from '../../components/ui/Pill'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
-import { mockAttention } from '../../data/mock'
+import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
 
 export function ProjectHeader({
   detail,
@@ -18,6 +18,7 @@ export function ProjectHeader({
 }): ReactElement {
   const lead = detail.type === 'website' ? 'Asha' : 'Identity'
   const navigate = useNavigate()
+  const attention = useNeedsYouCount()
   return (
     <header className="proj-head">
       <div className="ph-left">
@@ -29,13 +30,17 @@ export function ProjectHeader({
         <Pill tone={detail.statusTone} dot>
           {detail.status}
         </Pill>
-        <ProgressBar
-          done={detail.partsDone}
-          total={detail.partsTotal}
-          label={`${detail.partsDone} of ${detail.partsTotal} parts`}
-        />
+        {detail.partsTotal > 0 ? (
+          <ProgressBar
+            done={detail.partsDone}
+            total={detail.partsTotal}
+            label={`${detail.partsDone} of ${detail.partsTotal} parts`}
+          />
+        ) : (
+          <span className="ph-budget">Planning the parts</span>
+        )}
         <span className="ph-budget">
-          ${detail.spent.toFixed(2)} of ${detail.budget}
+          {detail.budget > 0 ? `$${detail.spent.toFixed(2)} of $${detail.budget}` : `$${detail.spent.toFixed(2)} spent`}
         </span>
       </div>
 
@@ -46,11 +51,11 @@ export function ProjectHeader({
         <button
           type="button"
           className="iconbtn ph-bell"
-          aria-label={`Attention, ${mockAttention} waiting`}
+          aria-label={attention > 0 ? `Attention, ${attention} waiting` : 'Attention'}
           onClick={() => navigate('/attention')}
         >
           <Icon name="bell" />
-          <span className="ph-badge">{mockAttention}</span>
+          {attention > 0 && <span className="ph-badge">{attention}</span>}
         </button>
         <button
           type="button"

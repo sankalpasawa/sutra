@@ -248,6 +248,10 @@ def build_app(*, wheel: Path, target: str, out: Path, python_archive: Optional[P
         if channel != "stable":                                              # a release's build-info.json is what it always was
             record.update(channel=channel, build=build_label)
         (resources / "build-info.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        if channel != "stable":                                              # the beta bundles the React UI (webui/dist) so the shell can serve it at /webui (SUTRA_WEBUI); stable is byte-for-byte unchanged
+            webui_dist = ROOT / "webui" / "dist"
+            if (webui_dist / "index.html").is_file():
+                shutil.copytree(webui_dist, resources / "webui")
         check_links(app)
         if final.exists():
             shutil.rmtree(final)

@@ -1,0 +1,568 @@
+/* Settings groups: the group index and the controls of Models, Working folder, Limits, Notifications, Recurring work,
+   Notes and Engine, on top of settings.css (which the app loads after this file, so an override of one of its classes
+   uses a compound selector). Tokens only (tokens.css), so light and dark both follow. */
+
+/* ---------------- frame: the index beside the scrolling groups ---------------- */
+.sg-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.sg-index {
+  flex: none;
+  width: 192px;
+  padding: 20px 10px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.sg-index button {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.sg-index button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.sg-index button[aria-current='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.set-scroll.sg-scroll {
+  max-width: none;
+  min-width: 0;
+}
+.sg-inner {
+  max-width: 940px;
+}
+.set-section {
+  scroll-margin-top: 12px;
+}
+
+/* ---------------- text ---------------- */
+.sg-lede {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: -4px 0 12px;
+  max-width: 700px;
+}
+.sg-hint {
+  font-size: 12px;
+  color: var(--muted-2);
+  line-height: 1.45;
+}
+.sg-sub {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 13.5px;
+  color: var(--ink);
+  margin: 20px 0 8px;
+}
+.sg-sub.sg-sub-first {
+  margin-top: 0;
+}
+.sg-count {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 11.5px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+.sg-gap {
+  margin-top: 12px;
+}
+.sg-warn-text {
+  color: var(--amber);
+}
+.sg-err-text {
+  color: var(--red);
+}
+.set-empty.sg-tight {
+  padding: 4px 2px 8px;
+}
+.set-empty.sg-failed {
+  color: var(--red);
+}
+
+/* ---------------- rows, labels, controls ---------------- */
+.sg-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.sg-row + .sg-row,
+.sg-row + .sg-hint,
+.sg-hint + .sg-row {
+  margin-top: 8px;
+}
+.sg-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sg-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sg-input,
+.sg-select,
+.sg-textarea {
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  padding: 7px 10px;
+  min-width: 0;
+}
+.sg-input:focus,
+.sg-select:focus,
+.sg-textarea:focus {
+  border-color: var(--blue);
+}
+.sg-input::placeholder,
+.sg-textarea::placeholder {
+  color: var(--muted-2);
+}
+.sg-input:disabled,
+.sg-select:disabled {
+  opacity: 0.6;
+}
+.sg-select {
+  cursor: pointer;
+  max-width: 100%;
+}
+.sg-grow {
+  flex: 1 1 240px;
+}
+.sg-num {
+  width: 110px;
+  font-variant-numeric: tabular-nums;
+}
+.sg-mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.sg-textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.45;
+  margin: 6px 0 2px;
+}
+.btn.sg-btn {
+  padding: 6px 12px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+}
+.btn.sg-btn.sg-danger,
+.sg-link.sg-danger {
+  color: var(--red);
+}
+.sg-link {
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 2px 4px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.sg-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.sg-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* the outcome line of a write: green when saved, red when refused, muted for a preview */
+.sg-status {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sg-status:empty {
+  display: none;
+}
+.sg-status.ok {
+  color: var(--green);
+}
+.sg-status.error {
+  color: var(--red);
+}
+/* a switch: a real checkbox drawn as a toggle */
+.sg-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.sg-switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--line-2);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.sg-switch input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+.sg-switch input:checked {
+  background: var(--accent);
+}
+.sg-switch input:checked::after {
+  transform: translateX(14px);
+}
+.sg-switch input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* a card that is not a provider card */
+.sg-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------------- Models ---------------- */
+.set-prov.sg-model {
+  gap: 10px;
+}
+.set-prov-state.sg-first {
+  color: var(--accent);
+  font-weight: 700;
+}
+.sg-model-acts {
+  justify-content: space-between;
+}
+.sg-effort {
+  margin-top: 14px;
+}
+
+/* ---------------- Working folder ---------------- */
+.sg-wd-status {
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  margin: 12px 0 10px;
+  overflow-wrap: anywhere;
+}
+.sg-wd-status.none {
+  color: var(--muted);
+}
+.sg-wd-status.broken {
+  color: var(--amber);
+}
+.sg-tree {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sg-tree li {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+.sg-tree li.dir {
+  color: var(--blue-ink);
+  background: var(--blue-bg);
+  border-color: transparent;
+}
+
+/* ---------------- Limits ---------------- */
+.sg-spend {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sg-level {
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  margin-top: 8px;
+}
+.sg-level.warn {
+  color: var(--amber);
+}
+.sg-level.over {
+  color: var(--red);
+}
+.sg-meter .progress {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.sg-meter .progress-track {
+  width: min(260px, 50vw);
+}
+.sg-meter .progress-label {
+  white-space: normal;
+}
+.sg-meter.warn .progress-fill {
+  background: var(--amber);
+}
+.sg-meter.over .progress-fill {
+  background: var(--red);
+}
+
+/* ---------------- Recurring work ---------------- */
+.sg-recs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sg-rec-hd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.sg-rec-team {
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.sg-rec-when {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sg-rec-next {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+.sg-rec-text {
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sg-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sg-runs {
+  margin: 2px 0 0;
+  padding: 8px 0 0 18px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sg-runs li[data-result='crashed'] {
+  color: var(--red);
+}
+.sg-recform {
+  gap: 4px;
+}
+
+/* ---------------- Notes ---------------- */
+.sg-notegrp + .sg-notegrp .sg-sub {
+  margin-top: 14px;
+}
+.sg-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sg-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 9px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13.5px;
+}
+.sg-note-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sg-note.expired .sg-note-text {
+  color: var(--muted-2);
+}
+.sg-note-when {
+  font-size: 12px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+.sg-note.expired .sg-note-when {
+  color: var(--amber);
+}
+.sg-note-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* ---------------- Engine ---------------- */
+.sg-fields {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.sg-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 11px 14px;
+  border-top: 1px solid var(--line);
+}
+.sg-field:first-child {
+  border-top: 0;
+}
+.sg-field-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sg-field-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sg-field-ctl {
+  justify-self: end;
+}
+.sg-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.sg-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--blue-ink);
+  background: var(--blue-bg);
+  padding: 1px 7px;
+  border-radius: 6px;
+}
+.sg-tag.amber {
+  color: var(--amber);
+  background: var(--amber-bg);
+}
+.sg-row.sg-sticky-acts {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 10px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.set-kv.sg-locked dd {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ---------------- narrow windows: the index becomes a row above the groups ---------------- */
+@media (max-width: 900px) {
+  .sg-body {
+    flex-direction: column;
+  }
+  .sg-index {
+    width: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 8px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    gap: 4px;
+  }
+  .sg-index button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .sg-index button[aria-current='true'] {
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+}
+@media (max-width: 620px) {
+  .sg-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sg-field-ctl {
+    justify-self: start;
+  }
+  .sg-rec-next {
+    margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-switch input,
+  .sg-switch input::after,
+  .sg-index button {
+    transition: none;
+  }
+}

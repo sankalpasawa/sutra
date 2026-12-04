@@ -16,6 +16,8 @@ export interface NavItem {
 export const primaryNav: NavItem[] = [
   { to: '/attention', label: 'Attention', icon: 'bell', badge: 'attention' },
   { to: '/agent-org', label: 'Agent Org', icon: 'org' },
+  { to: '/work', label: 'Work', icon: 'folder' },
+  { to: '/recipes', label: 'Recipes', icon: 'tune' },
   { to: '/library', label: 'Library', icon: 'library' },
   { to: '/vault', label: 'Vault', icon: 'vault' },
 ]

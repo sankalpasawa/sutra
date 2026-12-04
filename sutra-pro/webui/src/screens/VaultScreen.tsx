@@ -1,11 +1,18 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
-import { defaultVaultNoteId } from '../data/mock'
+import type { VaultTreeDept } from '../api/types'
 import { useVaultGlobalGraph, useVaultNote, useVaultTree } from '../hooks/useVault'
 import { VaultTree } from './vault/VaultTree'
 import { NoteReader } from './vault/NoteReader'
 import { LinksPane } from './vault/LinksPane'
 import { GlobalGraphOverlay } from './vault/GlobalGraphOverlay'
+
+/** The id of the first note in the tree, so the reader opens on real content
+ *  (the live vault) instead of a hardcoded mock id. */
+function firstNoteId(tree: VaultTreeDept[]): string {
+  for (const dept of tree) for (const agent of dept.agents) if (agent.notes.length) return agent.notes[0].id
+  return ''
+}
 
 /** Vault (deck screen 11): a read-only Obsidian-style view over agent artifacts
  *  — a department→agent tree, a note reader with frontmatter chips + [[wikilinks]],
@@ -14,21 +21,23 @@ import { GlobalGraphOverlay } from './vault/GlobalGraphOverlay'
  *  serves /api/vault/* in live mode and mock otherwise (user-facing name "Vault",
  *  never "Obsidian"). */
 export function VaultScreen(): ReactElement {
-  const [selectedId, setSelectedId] = useState(defaultVaultNoteId)
-  const [globalOpen, setGlobalOpen] = useState(false)
   const tree = useVaultTree()
-  const note = useVaultNote(selectedId)
+  const [selectedId, setSelectedId] = useState('')
+  const firstId = useMemo(() => firstNoteId(tree), [tree])
+  const activeId = selectedId || firstId
+  const note = useVaultNote(activeId)
+  const [globalOpen, setGlobalOpen] = useState(false)
   const globalGraph = useVaultGlobalGraph()
 
   return (
     <div className="vault">
-      <VaultTree tree={tree} selectedId={selectedId} onSelect={setSelectedId} />
+      <VaultTree tree={tree} selectedId={activeId} onSelect={setSelectedId} />
       <NoteReader note={note} onOpenGraph={() => setGlobalOpen(true)} onNavigate={setSelectedId} />
       <LinksPane note={note} onSelect={setSelectedId} />
       {globalOpen && (
         <GlobalGraphOverlay
           data={globalGraph}
-          selectedId={selectedId}
+          selectedId={activeId}
           onClose={() => setGlobalOpen(false)}
           onSelect={(id) => {
             setSelectedId(id)

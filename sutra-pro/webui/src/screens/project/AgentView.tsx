@@ -11,8 +11,9 @@ function AtomBadge({ state }: { state: AtomState }): ReactElement {
 }
 
 /** The work — the plan as numbered atoms grouped by phase, plus Asha's question
- *  banner when there's a decision waiting (deck screen 03). */
-export function AgentView({ detail }: { detail: ProjectDetail }): ReactElement {
+ *  banner when there's a decision waiting (deck screen 03). "Answer" opens the chat
+ *  column, where the decision card is. */
+export function AgentView({ detail, onAnswer }: { detail: ProjectDetail; onAnswer?: () => void }): ReactElement {
   const decision = detail.asha?.decision
   return (
     <div className="work">
@@ -22,13 +23,16 @@ export function AgentView({ detail }: { detail: ProjectDetail }): ReactElement {
           <div className="wb-text">
             <b>Asha has a question for you.</b> The team waits on your answer.
           </div>
-          <button type="button" className="btn primary chev-right">
+          <button type="button" className="btn primary chev-right" onClick={onAnswer}>
             Answer
             <Icon name="chevron" size={14} />
           </button>
         </div>
       )}
       <div className="work-scroll">
+        {detail.work.length === 0 && (
+          <p className="work-empty">The team is planning the work — its steps appear here once the plan is made.</p>
+        )}
         {detail.work.map((phase, i) => (
           <div key={i} className="work-phase">
             <div className="wp-label">{phase.label}</div>

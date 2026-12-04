@@ -7,6 +7,9 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** The server's error code (`{error: {code}}`), when it sent one. */
+    public readonly code?: string,
+    public readonly details?: unknown,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -14,6 +17,24 @@ export class ApiError extends Error {
 }
 
 const boot = readBoot()
+
+/** The server's refusal as an ApiError. The message is the server's own words from the
+ *  `{error: {code, message, details}}` envelope; without one, the method, path and status. */
+export async function apiErrorFrom(res: Response, method: string, path: string): Promise<ApiError> {
+  const fallback = `${method} ${path} -> ${res.status}`
+  try {
+    const body: unknown = await res.json()
+    const err = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined
+    if (err && typeof err === 'object') {
+      const { code, message, details } = err as { code?: unknown; message?: unknown; details?: unknown }
+      const words = typeof message === 'string' && message.trim() ? message.trim() : fallback
+      return new ApiError(res.status, words, typeof code === 'string' ? code : undefined, details)
+    }
+  } catch {
+    // not JSON: keep the plain description
+  }
+  return new ApiError(res.status, fallback)
+}
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
@@ -23,7 +44,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const res = await fetch(path, { ...init, headers })
   if (!res.ok) {
-    throw new ApiError(res.status, `${init.method ?? 'GET'} ${path} -> ${res.status}`)
+    throw await apiErrorFrom(res, init.method ?? 'GET', path)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
@@ -33,6 +54,11 @@ export const api = {
   get: <T>(path: string): Promise<T> => request<T>(path),
   post: <T>(path: string, body?: unknown): Promise<T> =>
     request<T>(path, { method: 'POST', body: body == null ? undefined : JSON.stringify(body) }),
+  put: <T>(path: string, body?: unknown): Promise<T> =>
+    request<T>(path, { method: 'PUT', body: body == null ? undefined : JSON.stringify(body) }),
+  patch: <T>(path: string, body?: unknown): Promise<T> =>
+    request<T>(path, { method: 'PATCH', body: body == null ? undefined : JSON.stringify(body) }),
+  del: <T>(path: string): Promise<T> => request<T>(path, { method: 'DELETE' }),
   token: boot.token,
   version: boot.version,
 }

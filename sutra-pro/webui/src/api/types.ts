@@ -107,9 +107,18 @@ export interface DecisionOption {
   title: string
   detail: string
 }
+/** Where a decision's answer goes (live projects): a step's own question, by its
+ *  chat message id, or an approval at a gate, by its approval id. */
+export interface DecisionTarget {
+  kind: 'question' | 'approval'
+  projectId: string
+  id: string
+}
 export interface Decision {
   title: string
   options: DecisionOption[]
+  /** Set for a live project: choosing an option POSTs the answer here. */
+  answer?: DecisionTarget
 }
 export interface ChatThread {
   who: string
@@ -123,6 +132,9 @@ export type ProjectType = 'agent' | 'website'
 export type StatusTone = 'building' | 'waiting' | 'done'
 export interface ProjectDetail {
   id: string
+  /** The project's team/dept id (the key for /api/teams/{dept}/* context and the team chat).
+   *  From the frozen plan's caps; undefined for a brand-new project still being planned. */
+  deptId?: string
   name: string
   breadcrumb: string
   type: ProjectType
@@ -151,8 +163,10 @@ export interface Template {
   name: string
   meta: string
   version: string
-  by: string
-  action: LibraryAction
+  /** who made it — only when the library records it (live templates do not) */
+  by?: string
+  /** how it came to be — live: 'extended' for a template specialised from its generic base */
+  action?: LibraryAction
 }
 export type SkillTag = 'always' | 'ask' | 'never'
 export interface SkillRule {
@@ -165,8 +179,8 @@ export interface Skill {
   name: string
   version: string
   rules: SkillRule[]
-  by: string
-  action: LibraryAction
+  by?: string
+  action?: LibraryAction
 }
 
 /* ---------------- graph (Three.js views) ---------------- */

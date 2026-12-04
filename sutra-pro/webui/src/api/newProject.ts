@@ -1,0 +1,308 @@
+/** New project: the owner names a project, may give it a folder of their own (and says what the
+ *  team may do there), may add files, and may send its first request with a budget.
+ *
+ *  The contract, read from the backend (paths under sutra_app/orchestrator/):
+ *
+ *    POST /api/teams               {name, folder?, access?: "edit"|"read"} -> 201 {team: DepartmentOut, folder, access}
+ *                                  api/teams.py:25-29 (TeamIn, closed), :55-58 (route), team_admin.py:124-142 (create).
+ *                                  A project is a team (D426): made by code, no model call, no credits. The folder is
+ *                                  checked (team_admin.py:282-286); without one the server makes Documents/Sutra Pro/<name>.
+ *    POST /api/teams/{id}/files    {name, content_b64} -> 201 FileOut      api/project_context.py:127-137, UploadIn api/chat_v2.py:85-87 (D451)
+ *    POST /api/projects            {client_id, text, budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate: false, client_id}
+ *                                  a repeated client_id -> 200 {duplicate: true, message_id, client_id}
+ *                                  api/projects.py:63-71 (StartBody, closed and strict), :144-157 (route; D326). It has NO name,
+ *                                  folder or dollar field: `budget` is work credits (D252), each run's slice (D320).
+ *    GET  /api/projects?client_id= -> ProjectOut[]   the project that POST started; [] until its plan is made (api/projects.py:132-142, D334)
+ *
+ *  This is how the old Create project box sends the same choices (sutra_app/ui/static/js/create_project.js:42-51, :218).
+ *  A refusal is the app's envelope {error: {code, message, details}} (errors.py:92-93, api/deps.py:81-86); a refusal of
+ *  POST /api/teams names its field in `details.field` (team_admin.py:57-59, 120, 151, 263, 286). */
+import { api, ApiError } from './client'
+
+/* ---------------- limits, each the server's own ---------------- */
+
+/** A project name, after whitespace is collapsed (team_admin.py:39, clean_name :53-60). */
+export const NAME_CHARS = 80
+/** StartBody.text (api/projects.py:68). */
+export const BRIEF_CHARS = 8000
+/** StartBody.budget: a whole number of work credits (api/projects.py:69). */
+export const BUDGET_MIN = 1
+export const BUDGET_MAX = 100_000
+/** The folder field of the old box (create_project.js:72); TeamIn.folder takes up to 1100 (api/teams.py:28). */
+export const FOLDER_CHARS = 1024
+/** One file (connectors/attachments.py:29, its sentence at :117). */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024
+/** Files of one project (orchestrator/project_context.py:29; the old box's sentence, create_project.js:105). */
+export const MAX_PROJECT_FILES = 50
+/** What the old box says when a call fails without a sentence of its own (create_project.js:25). */
+export const FAILED = 'That did not work. Try again.'
+
+export type Access = 'edit' | 'read'
+/** The two answers to "Allow Sutra Pro's team to read and edit files in <path>?" (create_project.js:24; connectors/workdir.py:57). */
+export const ACCESS_WORDS: Record<Access, string> = { edit: 'Read and edit', read: 'Read only' }
+
+/* ---------------- request bodies (what this page sends) ---------------- */
+
+/** TeamIn (api/teams.py:25-29). `access` goes only with a folder, as in the old box. */
+export interface TeamIn {
+  name: string
+  folder?: string
+  access?: Access
+}
+
+/** The fields of StartBody this page sends (api/projects.py:63-71); failure_policy and decide_for_me keep their defaults. */
+export interface StartIn {
+  client_id: string
+  text: string
+  budget?: number
+}
+
+/* ---------------- pure helpers ---------------- */
+
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+/** The name as the server keeps it: whitespace collapsed (team_admin.py:55). */
+export const cleanName = (raw: string): string => raw.replace(/\s+/g, ' ').trim()
+
+const BUDGET_PROBLEM = 'Budget: a whole number of credits from 1 to 100,000'
+
+/** The budget box: empty is the default (nothing is sent, D252); otherwise a whole number from 1 to
+ *  100,000, written plainly ("2500") or with thousands commas ("2,500"). */
+export function parseBudget(raw: string): { ok: true; value: number | null } | { ok: false; problem: string } {
+  const t = raw.trim()
+  if (!t) return { ok: true, value: null }
+  if (!/^\d+$/.test(t) && !/^\d{1,3}(,\d{3})+$/.test(t)) return { ok: false, problem: BUDGET_PROBLEM }
+  const n = Number(t.replace(/,/g, ''))
+  if (!Number.isSafeInteger(n) || n < BUDGET_MIN || n > BUDGET_MAX) return { ok: false, problem: BUDGET_PROBLEM }
+  return { ok: true, value: n }
+}
+
+export interface FormInput {
+  name: string
+  /** The chosen folder, '' for none. */
+  folder: string
+  /** null while the trust question is open. */
+  access: Access | null
+  /** The folder path field is open with an unconfirmed path (a browser has no folder dialog). */
+  editingFolder: boolean
+  brief: string
+  budget: string
+  busy?: boolean
+}
+
+/** Create stays disabled until a name is typed (D426: 1 to 80 characters) and while a picked folder
+ *  waits for its trust answer (create_project.js:35-40); a first request also needs a valid budget. */
+export function canCreate(f: FormInput): boolean {
+  const name = cleanName(f.name)
+  if (!name || name.length > NAME_CHARS || f.busy === true || f.editingFolder) return false
+  if (f.folder.trim() && !f.access) return false
+  const brief = f.brief.trim()
+  if (brief && (brief.length > BRIEF_CHARS || !parseBudget(f.budget).ok)) return false
+  return true
+}
+
+/** The body of POST /api/teams, as the old box builds it (create_project.js:42-51). */
+export function teamBody(name: string, folder: string, access: Access | null): TeamIn {
+  const out: TeamIn = { name: cleanName(name) }
+  const path = folder.trim()
+  if (path) {
+    out.folder = path
+    out.access = access === 'read' ? 'read' : 'edit'
+  }
+  return out
+}
+
+/** The body of POST /api/projects, or null when there is no first request. No budget is sent for
+ *  the default (D252). */
+export function startBody(brief: string, budget: number | null, clientId: string): StartIn | null {
+  const text = brief.trim()
+  if (!text) return null
+  return budget == null ? { client_id: clientId, text } : { client_id: clientId, text, budget }
+}
+
+/** A client_id the server accepts (^[A-Za-z0-9_-]{8,64}$, api/projects.py:67); kept for a retry, so a
+ *  second send of the same request starts nothing (D326). */
+export function newClientId(): string {
+  const raw =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `web-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+  return raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64)
+}
+
+/** Where a project with no chosen folder keeps its work (team_admin.py:288-294; the old box's words, create_project.js:30-33). */
+export function savedIn(name: string, win: boolean): string {
+  return 'Saved in ' + ['Documents', 'Sutra Pro', cleanName(name) || '<project name>'].join(win ? '\\' : '/')
+}
+
+/** Why each chosen file would be refused, '' when it can go: the server's own sentences, checked before
+ *  anything is read or sent (connectors/attachments.py:115-117; create_project.js:105). */
+export function checkFiles(files: ReadonlyArray<{ size: number }>): string[] {
+  let ready = 0
+  return files.map((f) => {
+    let problem = ''
+    if (!(f.size > 0)) problem = 'That file is empty'
+    else if (f.size > MAX_FILE_BYTES) problem = 'Files can be up to 20 MB'
+    else if (ready >= MAX_PROJECT_FILES) problem = `A project can hold ${MAX_PROJECT_FILES} files.`
+    if (!problem) ready += 1
+    return problem
+  })
+}
+
+/** One line of the files that could not be added: the server's sentence often starts with the name already. */
+export function fileLine(name: string, message: string): string {
+  return message.startsWith(name) ? message : `${name}: ${message}`
+}
+
+export type RefusalField = 'name' | 'folder' | 'access'
+
+export interface Refusal {
+  status: number
+  code: string
+  message: string
+  field: RefusalField | null
+}
+
+/** The app's error envelope → its code, its sentence and the field it is about. */
+export function refusalOf(status: number, body: unknown): Refusal {
+  const err = isObj(body) && isObj(body.error) ? body.error : null
+  const details = err && isObj(err.details) ? err.details : null
+  const f = details ? details.field : undefined
+  return {
+    status,
+    code: str(err?.code),
+    message: str(err?.message).trim() || FAILED,
+    field: f === 'name' || f === 'folder' || f === 'access' ? f : null,
+  }
+}
+
+/** A refused write, with what the server said. Still an ApiError for callers that only check that. */
+export class RefusedError extends ApiError {
+  readonly code: string
+  readonly field: RefusalField | null
+
+  constructor(r: Refusal) {
+    super(r.status, r.message)
+    this.name = 'RefusedError'
+    this.code = r.code
+    this.field = r.field
+  }
+}
+
+/** What the page shows of the made project: POST /api/teams' answer (api/teams.py:58; DepartmentOut models.py:635-643). */
+export interface TeamMade {
+  id: string
+  name: string
+  folder: string
+  access: Access
+}
+
+export function mapTeamMade(raw: unknown, typed: string): TeamMade {
+  const r = isObj(raw) ? raw : {}
+  const team = isObj(r.team) ? r.team : {}
+  return {
+    id: str(team.id),
+    name: str(team.name) || cleanName(typed),
+    folder: str(r.folder),
+    access: r.access === 'read' ? 'read' : 'edit',
+  }
+}
+
+export interface StartAccepted {
+  duplicate: boolean
+  turn: 'started' | 'queued' | null
+}
+
+/** POST /api/projects' answer: 202 {message_id, turn, duplicate: false} or 200 {duplicate: true} (api/projects.py:152-157; Accepted models.py:587-589). */
+export function mapStartAccepted(raw: unknown): StartAccepted {
+  const r = isObj(raw) ? raw : {}
+  return { duplicate: r.duplicate === true, turn: r.turn === 'started' || r.turn === 'queued' ? r.turn : null }
+}
+
+/** The id of the project a POST started (GET /api/projects?client_id=, ProjectOut models.py:787-803), null until it exists. */
+export function firstProjectId(rows: unknown): string | null {
+  if (!Array.isArray(rows)) return null
+  const first: unknown = rows[0]
+  return isObj(first) && str(first.id) ? str(first.id) : null
+}
+
+export const isWindows = (platform: string = typeof navigator === 'undefined' ? '' : navigator.platform): boolean =>
+  /Win/i.test(platform)
+
+/** The desktop app's folder dialog (desktop/src/preload.js: window.sutraDesktop.chooseFolder(), D125): the
+ *  chosen absolute path, or null when closed. null in a browser, which can only take a typed path. */
+export function desktopFolderPicker(host: unknown = typeof window === 'undefined' ? undefined : window): (() => Promise<string | null>) | null {
+  const bridge = isObj(host) || typeof host === 'function' ? (host as { sutraDesktop?: unknown }).sutraDesktop : undefined
+  if (!isObj(bridge) || typeof bridge.chooseFolder !== 'function') return null
+  const choose = bridge.chooseFolder as () => unknown
+  return async () => {
+    const picked = await choose.call(bridge)
+    return typeof picked === 'string' && picked.trim() ? picked.trim() : null
+  }
+}
+
+/* ---------------- the calls ---------------- */
+
+/** A write that keeps the server's refusal: the shared client keeps only the status, and the page needs
+ *  the sentence and the field. Same token header as api.post (D81). */
+async function post(path: string, body: unknown): Promise<unknown> {
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      headers: { 'X-Sutra-Token': api.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new RefusedError({ status: 0, code: 'network', message: FAILED, field: null })
+  }
+  if (!res.ok) {
+    let parsed: unknown = null
+    try {
+      parsed = await res.json()
+    } catch {
+      parsed = null
+    }
+    throw new RefusedError(refusalOf(res.status, parsed))
+  }
+  try {
+    return await res.json()
+  } catch {
+    return null
+  }
+}
+
+/** POST /api/teams: makes the project (its team, agents and folder) without a model call. */
+export async function createTeam(body: TeamIn): Promise<TeamMade> {
+  return mapTeamMade(await post('/api/teams', body), body.name)
+}
+
+/** POST /api/teams/{id}/files: one file kept with the project; every run and chat of it can read it. */
+export async function addProjectFile(teamId: string, name: string, contentB64: string): Promise<void> {
+  await post(`/api/teams/${encodeURIComponent(teamId)}/files`, { name, content_b64: contentB64 })
+}
+
+/** POST /api/projects: the first request, in the owner's words, with its budget. This starts work (a planner call). */
+export async function startFirstRequest(body: StartIn): Promise<StartAccepted> {
+  return mapStartAccepted(await post('/api/projects', body))
+}
+
+/** GET /api/projects?client_id= (a read: no token needed). */
+export async function findStartedProject(clientId: string): Promise<string | null> {
+  return firstProjectId(await api.get<unknown>(`/api/projects?client_id=${encodeURIComponent(clientId)}`))
+}
+
+/** A file's bytes as base64 (UploadIn.content_b64), read in the page; the old box's sentences (create_project.js:195-203). */
+export function readBase64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof FileReader !== 'function') {
+      reject(new Error('This browser cannot read files.'))
+      return
+    }
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('That file could not be read.'))
+    reader.onload = () => resolve(String(reader.result).split(',').slice(1).join(','))
+    reader.readAsDataURL(file)
+  })
+}

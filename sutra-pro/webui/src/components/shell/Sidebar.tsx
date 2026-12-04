@@ -2,25 +2,25 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
-import { StatusDot } from './StatusDot'
 import { primaryNav } from './nav'
-import { mockAttention, mockSections } from '../../data/mock'
+import { SidebarProjects } from './SidebarProjects'
 import { useProjects } from '../../hooks/useProjects'
+import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
 import { effectiveTheme, toggleTheme } from '../../lib/theme'
 
-const counts = { attention: mockAttention }
-
-/** The full 264px sidebar (deck screen 10): brand, New project, primary nav,
- *  sections + all projects with status dots, and the footer. */
+/** The full 264px sidebar (deck screen 10): brand, New project, primary nav, then the
+ *  projects (SidebarProjects: the Find a project box, the owner's sections, All projects,
+ *  each project with its status dot), and the footer. */
 export function Sidebar(): ReactElement {
   const [collapsed, setCollapsed] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(effectiveTheme())
   const { projects } = useProjects()
+  const counts = { attention: useNeedsYouCount() }
 
   return (
     <nav className={`sidebar${collapsed ? ' collapsed' : ''}`} aria-label="Projects and sections">
       <div className="brand">
-        {!collapsed && <span className="logo bric">Sutra</span>}
+        {!collapsed && <span className="logo bric">Sutra Pro</span>}
         <button
           type="button"
           className="iconbtn"
@@ -47,34 +47,7 @@ export function Sidebar(): ReactElement {
           </NavLink>
         ))}
 
-        <div className="sechead">
-          <span className="label">My sections</span>
-          <button type="button" className="iconbtn" aria-label="New section" title="New section">
-            <Icon name="plus" size={14} />
-          </button>
-        </div>
-
-        <div className="all-projects">All projects</div>
-        <div className="sidebar-projects">
-          {projects.map((p) => (
-            <NavLink
-              key={p.id}
-              to={`/project/${p.id}`}
-              className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}
-            >
-              <StatusDot status={p.status} />
-              <span className="label">{p.name}</span>
-            </NavLink>
-          ))}
-        </div>
-
-        {mockSections.map((s) => (
-          <div key={s.id}>
-            <div className="sechead">
-              <span className="label">{s.name}</span>
-            </div>
-          </div>
-        ))}
+        <SidebarProjects projects={projects} />
       </div>
 
       <div className="sidebar-foot">

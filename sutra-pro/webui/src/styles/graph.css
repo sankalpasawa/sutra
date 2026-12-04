@@ -89,3 +89,34 @@
   position: relative;
   background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--blue-bg) 45%, var(--bg)), var(--bg));
 }
+
+/* ---------- Agent Org: live empty states + the no-WebGL project list ---------- */
+.org-note {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  max-width: 460px;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+.org-list {
+  list-style: none;
+  margin: 0;
+  padding: 24px 32px;
+  display: grid;
+  gap: 10px;
+  color: var(--ink);
+}
+.org-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

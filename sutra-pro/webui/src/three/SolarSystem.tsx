@@ -4,13 +4,18 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import { DoubleSide, type Group } from 'three'
 import { useReducedMotion } from 'framer-motion'
-import { mapPlanets } from '../data/mock'
-import type { ProjectStatus } from '../api/types'
+import type { Project, ProjectStatus } from '../api/types'
 
 const STATUS_COLOR: Record<ProjectStatus, string> = {
   running: '#3e8e5e',
   attention: '#d9822b',
   idle: '#b8b3a9',
+}
+
+/** Orbits for the projects, innermost first, spaced to stay within the camera's reach. */
+function orbitsFor(projects: Project[]): Array<Project & { radius: number; size: number; speed: number }> {
+  const step = projects.length > 8 ? 26 / projects.length : 2.2
+  return projects.map((p, i) => ({ ...p, radius: 3.4 + i * step, size: 0.5, speed: Math.max(0.04, 0.26 - i * 0.035) }))
 }
 
 function OrbitRing({ radius }: { radius: number }): ReactElement {
@@ -58,10 +63,11 @@ function Planet({
   )
 }
 
-/** The Map / solar-system: projects orbiting Sutra. Under reduced motion the
- *  orbits hold still (static layout). Default export for React.lazy splitting. */
-export default function SolarSystem(): ReactElement {
+/** The Map / solar-system: the projects orbiting Sutra Pro, color = status. Under
+ *  reduced motion the orbits hold still. Default export for React.lazy splitting. */
+export default function SolarSystem({ projects }: { projects: Project[] }): ReactElement {
   const still = useReducedMotion() ?? false
+  const planets = orbitsFor(projects)
   return (
     <Canvas camera={{ position: [0, 9, 15], fov: 50 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
       <ambientLight intensity={0.55} />
@@ -71,19 +77,19 @@ export default function SolarSystem(): ReactElement {
         <meshStandardMaterial color="#e8a45f" emissive="#e8a45f" emissiveIntensity={0.85} />
       </mesh>
       <Html center position={[0, 1.9, 0]} distanceFactor={13} style={{ pointerEvents: 'none' }} zIndexRange={[10, 0]}>
-        <span className="g3d-label sel">Sutra</span>
+        <span className="g3d-label sel">Sutra Pro</span>
       </Html>
-      {mapPlanets.map((p) => (
+      {planets.map((p) => (
         <OrbitRing key={`r-${p.id}`} radius={p.radius} />
       ))}
-      {mapPlanets.map((p, i) => (
+      {planets.map((p, i) => (
         <Planet
           key={p.id}
           radius={p.radius}
           size={p.size}
           speed={p.speed}
           color={STATUS_COLOR[p.status]}
-          label={p.label}
+          label={p.name}
           still={still}
           seed={(i * 2.1) % (Math.PI * 2)}
         />

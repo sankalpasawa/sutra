@@ -10,12 +10,13 @@ describe('Sidebar', () => {
         <Sidebar />
       </MemoryRouter>,
     )
-    expect(screen.getByText('Sutra')).toBeInTheDocument()
+    expect(screen.getByText('Sutra Pro')).toBeInTheDocument()
     expect(screen.getByText('New project')).toBeInTheDocument()
     expect(screen.getByText('Library')).toBeInTheDocument()
     expect(screen.getByText('Vault')).toBeInTheDocument()
     expect(screen.getByText('Gmail to Slack digest agent')).toBeInTheDocument()
-    expect(screen.getByText('17')).toBeInTheDocument()
+    // the attention badge now reflects the live /api/needs-you count (0 until a run
+    // raises something), so it is hidden on first render rather than a hardcoded 17
     // status dots expose an accessible label
     expect(screen.getByLabelText('Running')).toBeInTheDocument()
   })

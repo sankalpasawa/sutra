@@ -1,0 +1,167 @@
+import { render, screen, fireEvent } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { NewProjectScreen } from '../screens/NewProjectScreen'
+
+// The served app's path (LIVE), with fetch stubbed: every call is answered here and recorded. No server is reached.
+vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
+
+interface Call {
+  method: string
+  url: string
+  body: unknown
+}
+type Answer = (call: Call) => Response | undefined
+
+const json = (status: number, body: unknown): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+let calls: Call[] = []
+let answer: Answer = () => undefined
+
+beforeEach(() => {
+  calls = []
+  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+    const call = { method: init.method ?? 'GET', url, body: init.body ? JSON.parse(String(init.body)) : undefined }
+    calls.push(call)
+    return Promise.resolve(answer(call) ?? json(500, { error: { code: 'internal', message: 'unexpected call in the test' } }))
+  })
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function fill(name: string, brief = ''): void {
+  render(
+    <MemoryRouter>
+      <NewProjectScreen />
+    </MemoryRouter>,
+  )
+  fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: name } })
+  if (brief) fireEvent.change(screen.getByRole('textbox', { name: 'What should we make first?' }), { target: { value: brief } })
+}
+
+const MADE = { team: { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'idle', functions: [] }, folder: '~/Documents/Sutra Pro/Pulse', access: 'edit' }
+
+describe('NewProjectScreen in the served app', () => {
+  it('shows a refusal under the field it names and sends nothing more', async () => {
+    answer = (c) =>
+      c.url === '/api/teams'
+        ? json(409, { error: { code: 'name_taken', message: 'A project called Pulse already exists', details: { field: 'name' } } })
+        : undefined
+    fill('Pulse', 'A landing page')
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+
+    expect(await screen.findByText('A project called Pulse already exists')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveAttribute('aria-invalid', 'true')
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/teams'])
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse two' } })
+    expect(screen.queryByText('A project called Pulse already exists')).not.toBeInTheDocument()
+  })
+
+  it('makes the project, adds its files, sends the first request with the default budget, then finds the project', async () => {
+    answer = (c) => {
+      if (c.url === '/api/teams') return json(201, MADE)
+      if (c.url === '/api/teams/pulse/files') return json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true })
+      if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 4, turn: 'started', duplicate: false, client_id: (c.body as { client_id: string }).client_id })
+      if (c.method === 'GET' && c.url.startsWith('/api/projects?client_id=')) return json(200, [{ id: 'prj_9', title: 'Landing page', status: 'planning' }])
+      return undefined
+    }
+    const { container } = render(
+      <MemoryRouter>
+        <NewProjectScreen />
+      </MemoryRouter>,
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: '  Pulse  ' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should we make first?' }), { target: { value: 'A landing page' } })
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['# Brief'], 'brief.md')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+
+    expect(await screen.findByRole('button', { name: 'Open the project' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('~/Documents/Sutra Pro/Pulse')).toBeInTheDocument()
+    expect(screen.getByText('1 added')).toBeInTheDocument()
+    expect(screen.getByText(/Your first request is with the team\. Its project is in the sidebar\./)).toBeInTheDocument()
+
+    expect(calls.map((c) => `${c.method} ${c.url.split('?')[0]}`)).toEqual([
+      'POST /api/teams',
+      'POST /api/teams/pulse/files',
+      'POST /api/projects',
+      'GET /api/projects',
+    ])
+    expect(calls[0].body).toEqual({ name: 'Pulse' })
+    expect(calls[1].body).toEqual({ name: 'brief.md', content_b64: btoa('# Brief') })
+    const start = calls[2].body as { client_id: string; text: string }
+    expect(start).toEqual({ client_id: start.client_id, text: 'A landing page' }) // no budget: credits are never asked for (D423)
+    expect(start.client_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+    expect(calls[3].url).toBe(`/api/projects?client_id=${start.client_id}`)
+  })
+
+  it('makes a project with no first request without starting anything', async () => {
+    answer = (c) => (c.url === '/api/teams' ? json(201, { ...MADE, folder: '~/work/pulse', access: 'read' }) : undefined)
+    fill('Pulse')
+    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Source folder path' }), { target: { value: '~/work/pulse' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Use folder' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read only' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+
+    expect(await screen.findByText('Project made')).toBeInTheDocument()
+    expect(screen.getByText('Read only')).toBeInTheDocument()
+    expect(calls).toEqual([{ method: 'POST', url: '/api/teams', body: { name: 'Pulse', folder: '~/work/pulse', access: 'read' } }])
+    expect(screen.queryByText(/first request/)).not.toBeInTheDocument()
+  })
+
+  it('holds the first request when a file could not be added, until the owner sends it', async () => {
+    answer = (c) => {
+      if (c.url === '/api/teams') return json(201, MADE)
+      if (c.url === '/api/teams/pulse/files')
+        return json(422, { error: { code: 'validation', message: 'sheet.xlsx: Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.', details: {} } })
+      if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 5, turn: 'queued', duplicate: false })
+      if (c.method === 'GET') return json(200, [])
+      return undefined
+    }
+    const { container } = render(
+      <MemoryRouter>
+        <NewProjectScreen />
+      </MemoryRouter>,
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should we make first?' }), { target: { value: 'A landing page' } })
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['a,b'], 'sheet.xlsx')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+
+    expect(await screen.findByRole('button', { name: 'Send it anyway' })).toBeInTheDocument()
+    expect(screen.getByText('sheet.xlsx: Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.')).toBeInTheDocument()
+    expect(calls.some((c) => c.url === '/api/projects')).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send it anyway' }))
+    expect(await screen.findByText(/Your first request is queued behind another request\./)).toBeInTheDocument()
+    expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/projects')).toHaveLength(1)
+  })
+
+  it('says why the first request was not sent, and tries again with the same client_id', async () => {
+    let starts = 0
+    answer = (c) => {
+      if (c.url === '/api/teams') return json(201, MADE)
+      if (c.method === 'POST' && c.url === '/api/projects') {
+        starts += 1
+        return starts === 1
+          ? json(503, { error: { code: 'provider_unavailable', message: 'No provider is ready. Sign in to one in Settings.', details: {} } })
+          : json(200, { duplicate: true, message_id: 6 })
+      }
+      if (c.method === 'GET') return json(200, [])
+      return undefined
+    }
+    fill('Pulse', 'A landing page')
+    fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
+
+    expect(await screen.findByText('Your first request could not be sent: No provider is ready. Sign in to one in Settings.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+
+    const sent = calls.filter((c) => c.method === 'POST' && c.url === '/api/projects').map((c) => (c.body as { client_id: string }).client_id)
+    expect(sent).toHaveLength(2)
+    expect(sent[0]).toBe(sent[1])
+  })
+})

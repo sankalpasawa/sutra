@@ -4,30 +4,74 @@ import { LIVE } from '../api/config'
 import { getVaultGlobalGraph, getVaultNote, getVaultTree } from '../data/source'
 import { vaultGlobalGraph, vaultNote as mockVaultNote, vaultTree } from '../data/mock'
 
-/** The vault views read through the source so they auto-upgrade to /api/vault/*
- *  when it lands. In mock mode they return mock synchronously (no loading flash);
- *  in live mode they fetch and refine. */
+const NO_GRAPH: GraphData = { nodes: [], edges: [] }
+
+/** What the reader shows before a live note arrives (and for an empty vault). */
+export const EMPTY_NOTE: VaultNote = {
+  id: '',
+  title: '',
+  crumb: '',
+  chips: [],
+  lede: '',
+  body: '',
+  links: [],
+  backlinks: [],
+  graph: NO_GRAPH,
+}
+
+/** The vault views. Served app: /api/vault/* — they start empty and fill in, never a
+ *  flash of the sample vault. Vite dev / tests: the mock, synchronously. */
 export function useVaultTree(): VaultTreeDept[] {
-  const [tree, setTree] = useState<VaultTreeDept[]>(vaultTree)
+  const [tree, setTree] = useState<VaultTreeDept[]>(() => (LIVE ? [] : vaultTree))
   useEffect(() => {
-    if (LIVE) getVaultTree().then(setTree).catch(() => {})
+    if (!LIVE) return
+    let alive = true
+    getVaultTree()
+      .then((t) => {
+        if (alive) setTree(t)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
   }, [])
   return tree
 }
 
 export function useVaultNote(id: string): VaultNote {
-  const [note, setNote] = useState<VaultNote>(() => mockVaultNote(id))
+  const [note, setNote] = useState<VaultNote>(() => (LIVE ? EMPTY_NOTE : mockVaultNote(id)))
   useEffect(() => {
-    setNote(mockVaultNote(id))
-    if (LIVE) getVaultNote(id).then(setNote).catch(() => {})
+    if (!LIVE) {
+      setNote(mockVaultNote(id))
+      return
+    }
+    if (!id) return
+    let alive = true
+    getVaultNote(id)
+      .then((n) => {
+        if (alive) setNote(n)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
   }, [id])
   return note
 }
 
 export function useVaultGlobalGraph(): GraphData {
-  const [graph, setGraph] = useState<GraphData>(vaultGlobalGraph)
+  const [graph, setGraph] = useState<GraphData>(() => (LIVE ? NO_GRAPH : vaultGlobalGraph))
   useEffect(() => {
-    if (LIVE) getVaultGlobalGraph().then(setGraph).catch(() => {})
+    if (!LIVE) return
+    let alive = true
+    getVaultGlobalGraph()
+      .then((g) => {
+        if (alive) setGraph(g)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
   }, [])
   return graph
 }

@@ -1,0 +1,276 @@
+import {
+  FAILED,
+  MAX_FILE_BYTES,
+  RefusedError,
+  addProjectFile,
+  canCreate,
+  checkFiles,
+  cleanName,
+  createTeam,
+  desktopFolderPicker,
+  fileLine,
+  firstProjectId,
+  mapStartAccepted,
+  mapTeamMade,
+  newClientId,
+  parseBudget,
+  refusalOf,
+  savedIn,
+  startBody,
+  startFirstRequest,
+  teamBody,
+} from '../api/newProject'
+import type { FormInput } from '../api/newProject'
+import { ApiError } from '../api/client'
+
+const form = (over: Partial<FormInput> = {}): FormInput => ({
+  name: 'Pulse',
+  folder: '',
+  access: null,
+  editingFolder: false,
+  brief: '',
+  budget: '',
+  ...over,
+})
+
+describe('canCreate (D426: Create stays disabled until a name is typed)', () => {
+  it('needs a name of 1 to 80 characters after whitespace is collapsed', () => {
+    expect(canCreate(form({ name: '' }))).toBe(false)
+    expect(canCreate(form({ name: '   \n ' }))).toBe(false)
+    expect(canCreate(form({ name: 'Pulse' }))).toBe(true)
+    expect(canCreate(form({ name: 'x'.repeat(80) }))).toBe(true)
+    expect(canCreate(form({ name: 'x'.repeat(81) }))).toBe(false)
+    expect(canCreate(form({ name: `  ${'x'.repeat(79)}   y ` }))).toBe(false) // 81 once collapsed
+  })
+
+  it('waits for the trust answer when a folder is picked, and for an open path field', () => {
+    expect(canCreate(form({ folder: '~/work/pulse', access: null }))).toBe(false)
+    expect(canCreate(form({ folder: '~/work/pulse', access: 'read' }))).toBe(true)
+    expect(canCreate(form({ editingFolder: true }))).toBe(false)
+  })
+
+  it('checks the budget only when there is a first request to carry it', () => {
+    expect(canCreate(form({ brief: 'A landing page', budget: '0' }))).toBe(false)
+    expect(canCreate(form({ brief: 'A landing page', budget: '250' }))).toBe(true)
+    expect(canCreate(form({ brief: '', budget: 'lots' }))).toBe(true) // nothing is sent without a request
+    expect(canCreate(form({ busy: true }))).toBe(false)
+  })
+})
+
+describe('parseBudget (StartBody.budget: 1..100000 work credits)', () => {
+  it('reads empty as the default: nothing is sent', () => {
+    expect(parseBudget('')).toEqual({ ok: true, value: null })
+    expect(parseBudget('   ')).toEqual({ ok: true, value: null })
+  })
+
+  it('takes a whole number, plain or with thousands commas', () => {
+    expect(parseBudget('250')).toEqual({ ok: true, value: 250 })
+    expect(parseBudget(' 1 ')).toEqual({ ok: true, value: 1 })
+    expect(parseBudget('2,500')).toEqual({ ok: true, value: 2500 })
+    expect(parseBudget('100000')).toEqual({ ok: true, value: 100000 })
+  })
+
+  it('refuses anything else with one sentence', () => {
+    for (const bad of ['0', '100001', '1.5', '-3', 'abc', '1,00', '1e3', '$20']) {
+      const r = parseBudget(bad)
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.problem).toMatch(/1 to 100,000/)
+    }
+  })
+})
+
+describe('teamBody (POST /api/teams, as the old box builds it)', () => {
+  it('sends only the collapsed name when there is no folder: the server makes Documents/Sutra Pro/<name>', () => {
+    expect(teamBody('  Pulse   pilot ', '', null)).toEqual({ name: 'Pulse pilot' })
+    expect(teamBody('Pulse', '   ', 'read')).toEqual({ name: 'Pulse' })
+  })
+
+  it('sends the folder with the trust answer, edit when none was given', () => {
+    expect(teamBody('Pulse', ' ~/work/pulse ', 'read')).toEqual({ name: 'Pulse', folder: '~/work/pulse', access: 'read' })
+    expect(teamBody('Pulse', '~/work/pulse', 'edit')).toEqual({ name: 'Pulse', folder: '~/work/pulse', access: 'edit' })
+    expect(teamBody('Pulse', '~/work/pulse', null)).toEqual({ name: 'Pulse', folder: '~/work/pulse', access: 'edit' })
+  })
+
+  it('never carries a field TeamIn does not have', () => {
+    const keys = Object.keys(teamBody('Pulse', '~/work/pulse', 'edit'))
+    expect(keys.every((k) => ['name', 'folder', 'access'].includes(k))).toBe(true)
+  })
+})
+
+describe('startBody (POST /api/projects: StartBody)', () => {
+  it('is null with no first request', () => {
+    expect(startBody('  \n', 250, 'abcdefgh12')).toBeNull()
+  })
+
+  it('carries the trimmed words, the client_id, and a budget only when one was given', () => {
+    expect(startBody('  A landing page \n', null, 'abcdefgh12')).toEqual({ client_id: 'abcdefgh12', text: 'A landing page' })
+    expect(startBody('A landing page', 250, 'abcdefgh12')).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', budget: 250 })
+  })
+
+  it('never sends a name, a folder or a dollar budget: StartBody is closed', () => {
+    const keys = Object.keys(startBody('x', 5, 'abcdefgh12') ?? {})
+    expect(keys.sort()).toEqual(['budget', 'client_id', 'text'])
+  })
+
+  it('makes client_ids the server accepts', () => {
+    for (let i = 0; i < 20; i += 1) expect(newClientId()).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+    expect(newClientId()).not.toBe(newClientId())
+  })
+})
+
+describe('words', () => {
+  it('collapses a name like the server', () => {
+    expect(cleanName('  Pulse \t\n pilot  ')).toBe('Pulse pilot')
+  })
+
+  it('says where a project with no folder keeps its work', () => {
+    expect(savedIn('Pulse', false)).toBe('Saved in Documents/Sutra Pro/Pulse')
+    expect(savedIn('Pulse', true)).toBe('Saved in Documents\\Sutra Pro\\Pulse')
+    expect(savedIn('  ', false)).toBe('Saved in Documents/Sutra Pro/<project name>')
+  })
+
+  it('names a refused file once', () => {
+    expect(fileLine('a.xlsx', 'a.xlsx: Excel and PowerPoint files cannot be attached.')).toBe(
+      'a.xlsx: Excel and PowerPoint files cannot be attached.',
+    )
+    expect(fileLine('b.txt', 'The request was refused')).toBe('b.txt: The request was refused')
+  })
+})
+
+describe('checkFiles (the server limits, before anything is read)', () => {
+  it('refuses an empty file and one over 20 MB, and lets the rest go', () => {
+    expect(checkFiles([{ size: 10 }, { size: 0 }, { size: MAX_FILE_BYTES }, { size: MAX_FILE_BYTES + 1 }])).toEqual([
+      '',
+      'That file is empty',
+      '',
+      'Files can be up to 20 MB',
+    ])
+  })
+
+  it('stops at 50 files a project, counting only the ones that can go', () => {
+    const problems = checkFiles([{ size: 0 }, ...Array.from({ length: 51 }, () => ({ size: 1 }))])
+    expect(problems.filter((p) => p === '').length).toBe(50)
+    expect(problems[51]).toBe('A project can hold 50 files.')
+  })
+})
+
+describe('reading the answers', () => {
+  it('maps POST /api/teams to the made project', () => {
+    // shaped like teams.py:58 with a DepartmentOut (models.py:635)
+    const made = mapTeamMade(
+      {
+        team: { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'idle', functions: [] },
+        folder: '~/Documents/Sutra Pro/Pulse',
+        access: 'read',
+      },
+      'Pulse',
+    )
+    expect(made).toEqual({ id: 'pulse', name: 'Pulse', folder: '~/Documents/Sutra Pro/Pulse', access: 'read' })
+  })
+
+  it('maps both answers of POST /api/projects', () => {
+    expect(mapStartAccepted({ message_id: 7, turn: 'queued', duplicate: false, client_id: 'abcdefgh12' })).toEqual({
+      duplicate: false,
+      turn: 'queued',
+    })
+    expect(mapStartAccepted({ duplicate: true, message_id: 7, client_id: 'abcdefgh12' })).toEqual({ duplicate: true, turn: null })
+  })
+
+  it('finds the started project, or nothing yet', () => {
+    expect(firstProjectId([])).toBeNull()
+    expect(firstProjectId(null)).toBeNull()
+    expect(firstProjectId([{ id: 'prj_1', title: 'Landing page', status: 'planning' }])).toBe('prj_1')
+  })
+})
+
+describe('refusalOf (the app error envelope)', () => {
+  it('keeps the sentence and the field a team refusal names', () => {
+    const body = { error: { code: 'name_taken', message: 'A project called Pulse already exists', details: { field: 'name' } } }
+    expect(refusalOf(409, body)).toEqual({ status: 409, code: 'name_taken', message: 'A project called Pulse already exists', field: 'name' })
+    expect(refusalOf(422, { error: { code: 'validation', message: 'There is no folder at /nope', details: { field: 'folder' } } }).field).toBe('folder')
+    expect(refusalOf(422, { error: { code: 'validation', message: 'Choose read and edit, or read only', details: { field: 'access' } } }).field).toBe('access')
+  })
+
+  it('has no field for a refusal about nothing in particular, and a plain sentence when there is none', () => {
+    expect(refusalOf(422, { error: { code: 'validation', message: 'The request was refused', details: { violations: [] } } })).toMatchObject({
+      field: null,
+      message: 'The request was refused',
+    })
+    expect(refusalOf(502, '<html>')).toEqual({ status: 502, code: '', message: FAILED, field: null })
+  })
+})
+
+describe('the desktop folder dialog', () => {
+  it('is used when the desktop app offers it, and gives the chosen path', async () => {
+    const pick = desktopFolderPicker({ sutraDesktop: { chooseFolder: () => Promise.resolve(' ~/work/pulse ') } })
+    expect(pick).not.toBeNull()
+    expect(await pick?.()).toBe('~/work/pulse')
+    const closed = desktopFolderPicker({ sutraDesktop: { chooseFolder: () => Promise.resolve(null) } })
+    expect(await closed?.()).toBeNull()
+  })
+
+  it('is absent in a browser', () => {
+    expect(desktopFolderPicker({})).toBeNull()
+    expect(desktopFolderPicker(undefined)).toBeNull()
+  })
+})
+
+describe('the calls (fetch stubbed; no server is reached)', () => {
+  const calls: Array<{ url: string; init: RequestInit }> = []
+  let answer: () => Response
+
+  beforeEach(() => {
+    calls.length = 0
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      calls.push({ url, init })
+      return Promise.resolve(answer())
+    })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const json = (status: number, body: unknown): Response =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+  it('POST /api/teams carries the token and exactly the TeamIn body', async () => {
+    answer = () => json(201, { team: { id: 'pulse', name: 'Pulse' }, folder: '~/work/pulse', access: 'edit' })
+    const made = await createTeam({ name: 'Pulse', folder: '~/work/pulse', access: 'edit' })
+    expect(made).toEqual({ id: 'pulse', name: 'Pulse', folder: '~/work/pulse', access: 'edit' })
+    expect(calls[0].url).toBe('/api/teams')
+    expect(calls[0].init.method).toBe('POST')
+    const headers = calls[0].init.headers as Record<string, string>
+    expect(headers['X-Sutra-Token']).toBeTruthy()
+    expect(headers['Content-Type']).toBe('application/json')
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ name: 'Pulse', folder: '~/work/pulse', access: 'edit' })
+  })
+
+  it('a refusal comes back with its sentence and field, still an ApiError', async () => {
+    answer = () => json(409, { error: { code: 'name_taken', message: 'A project called Pulse already exists', details: { field: 'name' } } })
+    const err = await createTeam({ name: 'Pulse' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RefusedError)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 409, code: 'name_taken', field: 'name', message: 'A project called Pulse already exists' })
+  })
+
+  it('POST /api/teams/{id}/files sends the name and the base64 bytes', async () => {
+    answer = () => json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 5, chars: 5, enabled: true })
+    await addProjectFile('pulse', 'brief.md', 'aGVsbG8=')
+    expect(calls[0].url).toBe('/api/teams/pulse/files')
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ name: 'brief.md', content_b64: 'aGVsbG8=' })
+  })
+
+  it('POST /api/projects sends the StartBody and reads the 202', async () => {
+    answer = () => json(202, { message_id: 3, turn: 'started', duplicate: false, client_id: 'abcdefgh12' })
+    const accepted = await startFirstRequest({ client_id: 'abcdefgh12', text: 'A landing page', budget: 250 })
+    expect(accepted).toEqual({ duplicate: false, turn: 'started' })
+    expect(calls[0].url).toBe('/api/projects')
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', budget: 250 })
+  })
+
+  it('a failed connection is the plain sentence', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+    const err = await startFirstRequest({ client_id: 'abcdefgh12', text: 'x' }).catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: 0, code: 'network', message: FAILED })
+  })
+})

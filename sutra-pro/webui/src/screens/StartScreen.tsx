@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { LIVE } from '../api/config'
 import { createProject } from '../data/source'
-import { mockSections } from '../data/mock'
+import { useSections } from '../hooks/useSections'
 
 /** Start — the chat-first landing (deck screen 02, "Combined"): one big question
  *  and a rich composer. Three.js-free, fully animated via the route layer.
@@ -18,7 +18,8 @@ export function StartScreen(): ReactElement {
   const fileInput = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const canSend = text.trim().length > 0
-  const scopes = ['All projects', ...mockSections.map((s) => s.name)]
+  const sections = useSections()
+  const scopes = ['All projects', ...sections.map((s) => s.name)]
 
   function submit(): void {
     if (!canSend) return

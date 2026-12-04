@@ -259,3 +259,15 @@
 .lib-divider {
   height: 28px;
 }
+
+/* ---------- Library: live loading / error / empty states + capped skill rules ---------- */
+.lib-state {
+  color: var(--muted);
+  font-size: 14px;
+  padding: 24px 0;
+}
+.rule-more {
+  color: var(--muted);
+  font-size: 12px;
+  padding-top: 2px;
+}

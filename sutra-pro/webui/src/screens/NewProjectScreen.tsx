@@ -1,118 +1,525 @@
+import '../styles/new-project.css'
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, ReactElement } from 'react'
+import type { ChangeEvent, KeyboardEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
-import { LIVE } from '../api/config'
-import { createProject } from '../data/source'
+import {
+  ACCESS_WORDS,
+  BRIEF_CHARS,
+  FOLDER_CHARS,
+  NAME_CHARS,
+  canCreate,
+  checkFiles,
+  desktopFolderPicker,
+  isWindows,
+  parseBudget,
+  savedIn,
+} from '../api/newProject'
+import type { Access } from '../api/newProject'
+import { useNewProject } from '../hooks/useNewProject'
+import type { NewProjectResult } from '../hooks/useNewProject'
 
-/** New project (deck screen 07): name it, choose where it lives, and say what to
- *  make first. The folder button opens a directory picker; Add files lists
- *  attachments; dropping a folder starts from what you have. */
+const STEP_WORDS = { project: 'Making the project…', files: 'Adding files…', start: 'Sending your request…' } as const
+
+const withStop = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`)
+
+/** D423: no credits on the owner's screens. POST /api/projects takes its budget only in work credits (StartBody.budget),
+ *  so the control stays off and the server's default applies until the request can carry a dollar amount. */
+const CREDIT_BUDGET_SHOWN = false
+
+/** New project (deck screen 07; named projects D426, D427; project files D451; the first request D326).
+ *  The owner names the project (Create stays disabled until they do), may choose a folder of their own
+ *  (answering what the team may do in it), may add files, and may say what to make first (the server's default budget).
+ *  Create makes the project with no model call; only a written first request starts work. */
 export function NewProjectScreen(): ReactElement {
-  const [text, setText] = useState('')
-  const [folder, setFolder] = useState('Documents / Sutra Pro / Untitled project')
+  const { state, create, sendStart, dismissError, reset } = useNewProject()
+  const [name, setName] = useState('')
+  const [folder, setFolder] = useState('')
+  const [access, setAccess] = useState<Access | null>(null)
+  const [editingFolder, setEditingFolder] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [brief, setBrief] = useState('')
+  const [budget, setBudget] = useState('')
+  const [budgetOpen, setBudgetOpen] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const fileInput = useRef<HTMLInputElement>(null)
-  const folderInput = useRef<HTMLInputElement>(null)
+  const trustFirst = useRef<HTMLButtonElement>(null)
+  const budgetChip = useRef<HTMLButtonElement>(null)
+  const budgetInput = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
-  const canSend = text.trim().length > 0
+
+  const win = isWindows()
+  const busy = state.phase === 'working'
+  const error = state.phase === 'editing' ? state.error : null
+  const problems = checkFiles(files)
+  const budgetCheck = parseBudget(budget)
+  const hasBrief = brief.trim().length > 0
+  const asking = Boolean(folder) && !access
+  const ready = canCreate({ name, folder, access, editingFolder, brief, budget, busy })
+
+  // the trust question takes the focus when it opens, as in the old box (create_project.js:173-174)
+  useEffect(() => {
+    if (asking) trustFirst.current?.focus()
+  }, [asking, folder])
 
   useEffect(() => {
-    // directory picking needs a non-standard attribute Chromium honours
-    folderInput.current?.setAttribute('webkitdirectory', '')
-  }, [])
+    if (budgetOpen && hasBrief) budgetInput.current?.focus()
+  }, [budgetOpen, hasBrief])
 
-  function submit(): void {
-    if (!canSend) return
-    const brief = text.trim()
-    if (LIVE) {
-      createProject(brief).catch(() => {})
-      navigate('/')
-    } else {
-      navigate('/project/gmail-slack')
+  function clearForm(): void {
+    setName('')
+    setFolder('')
+    setAccess(null)
+    setEditingFolder(false)
+    setDraft('')
+    setBrief('')
+    setBudget('')
+    setBudgetOpen(false)
+    setFiles([])
+  }
+
+  if (state.phase === 'done') {
+    return (
+      <Done
+        result={state.result}
+        sending={state.sending}
+        onSend={sendStart}
+        onOpen={(id) => navigate(`/project/${encodeURIComponent(id)}`)}
+        onOrg={() => navigate('/agent-org')}
+        onNew={() => {
+          reset()
+          clearForm()
+        }}
+      />
+    )
+  }
+
+  function forgetFolderError(): void {
+    if (error?.field === 'folder') dismissError()
+  }
+
+  async function chooseFolder(): Promise<void> {
+    if (busy) return
+    forgetFolderError()
+    const picker = desktopFolderPicker()
+    if (picker) {
+      let picked: string | null = null
+      try {
+        picked = await picker()
+      } catch {
+        picked = null
+      }
+      if (picked) {
+        setFolder(picked)
+        setAccess(null)
+      }
+      return
     }
+    setDraft(folder)
+    setEditingFolder(true)
+  }
+
+  function confirmDraft(): void {
+    const path = draft.trim()
+    if (!path) return
+    setFolder(path)
+    setAccess(null)
+    setEditingFolder(false)
+  }
+
+  function dropFolder(): void {
+    forgetFolderError()
+    setFolder('')
+    setAccess(null)
   }
 
   function onFiles(e: ChangeEvent<HTMLInputElement>): void {
     const picked = e.target.files ? Array.from(e.target.files) : []
     if (picked.length) setFiles((prev) => [...prev, ...picked])
-    e.target.value = ''
+    e.target.value = '' // the same file can be picked again
   }
 
-  function onFolder(e: ChangeEvent<HTMLInputElement>): void {
-    const picked = e.target.files
-    const rel = picked && picked.length ? (picked[0] as File & { webkitRelativePath?: string }).webkitRelativePath : ''
-    const top = rel ? rel.split('/')[0] : ''
-    if (top) setFolder(top)
-    e.target.value = ''
+  function closeBudget(e: KeyboardEvent<HTMLInputElement>): void {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return
+    e.preventDefault()
+    setBudgetOpen(false)
+    budgetChip.current?.focus()
   }
+
+  function submit(): void {
+    if (!ready) return
+    create({
+      name,
+      folder,
+      access,
+      brief,
+      budget: CREDIT_BUDGET_SHOWN && hasBrief && budgetCheck.ok ? budgetCheck.value : null,
+      files: files.filter((_, i) => !problems[i]),
+    })
+  }
+
+  const example = win ? 'C:\\Users\\you\\Documents\\my-project' : '~/Documents/my-project'
+  const budgetWords = !budget.trim() ? 'default' : budgetCheck.ok ? `${(budgetCheck.value ?? 0).toLocaleString('en-US')} credits` : 'check it'
+  const goWords = state.phase === 'working' ? STEP_WORDS[state.step] : hasBrief ? 'Create and start' : 'Create project'
 
   return (
-    <div className="np">
-      <h1 className="np-title bric">Untitled project</h1>
-      <input ref={folderInput} type="file" hidden onChange={onFolder} tabIndex={-1} />
-      <button type="button" className="np-folder" title="Choose a folder" onClick={() => folderInput.current?.click()}>
-        <Icon name="folder" size={15} />
-        {folder}
-        <Icon name="chevron" size={14} />
-      </button>
-
+    <div className="np npf">
       <form
-        className="composer np-composer"
+        className="npf-form"
+        aria-busy={busy}
         onSubmit={(e) => {
           e.preventDefault()
           submit()
         }}
       >
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="What should we make first?"
-          aria-label="What should we make first?"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault()
-              submit()
-            }
+        <label htmlFor="npf-name" className="sr-only">
+          Project name
+        </label>
+        <input
+          id="npf-name"
+          className="npf-name"
+          value={name}
+          maxLength={NAME_CHARS}
+          placeholder="Untitled project"
+          autoComplete="off"
+          spellCheck={false}
+          autoFocus
+          readOnly={busy}
+          aria-required="true"
+          aria-invalid={error?.field === 'name' ? true : undefined}
+          aria-describedby={error?.field === 'name' ? 'npf-name-err' : undefined}
+          onChange={(e) => {
+            setName(e.target.value)
+            if (error?.field === 'name') dismissError()
           }}
         />
-
-        {files.length > 0 && (
-          <div className="composer-files">
-            {files.map((f, i) => (
-              <span className="file-chip" key={`${f.name}-${i}`}>
-                <Icon name="attach" size={13} />
-                <span className="fc-name">{f.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${f.name}`}
-                  onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </span>
-            ))}
-          </div>
+        {error?.field === 'name' && (
+          <p id="npf-name-err" className="npf-err" role="alert">
+            {error.message}
+          </p>
         )}
 
-        <div className="composer-tools">
-          <input ref={fileInput} type="file" multiple hidden onChange={onFiles} tabIndex={-1} />
-          <button
-            type="button"
-            className="btn ghost icon-only"
-            title="Add files"
-            aria-label="Add files"
-            onClick={() => fileInput.current?.click()}
-          >
-            <Icon name="attach" size={16} />
+        {editingFolder ? (
+          <>
+            <div className="npf-pathrow" role="group" aria-label="Source folder">
+              <input
+                type="text"
+                value={draft}
+                maxLength={FOLDER_CHARS}
+                placeholder={example}
+                aria-label="Source folder path"
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    confirmDraft()
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    setEditingFolder(false)
+                  }
+                }}
+              />
+              <button type="button" className="btn" disabled={!draft.trim()} onClick={confirmDraft}>
+                Use folder
+              </button>
+              <button type="button" className="btn ghost" onClick={() => setEditingFolder(false)}>
+                Cancel
+              </button>
+            </div>
+            <p className="npf-hint">The full path of a folder on this computer, for example {example}</p>
+          </>
+        ) : asking ? (
+          <div className="npf-trust" role="group" aria-labelledby="npf-trust-q">
+            <p id="npf-trust-q">
+              Allow Sutra Pro&apos;s team to read and edit files in <code>{folder}</code>?
+            </p>
+            <div className="npf-acts">
+              <button ref={trustFirst} type="button" className="btn primary" onClick={() => setAccess('edit')}>
+                {ACCESS_WORDS.edit}
+              </button>
+              <button type="button" className="btn" onClick={() => setAccess('read')}>
+                {ACCESS_WORDS.read}
+              </button>
+              <button type="button" className="btn ghost" onClick={dropFolder}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="npf-where">
+            <button
+              type="button"
+              className="np-folder"
+              disabled={busy}
+              title={folder ? 'Choose a different folder' : 'Choose a folder'}
+              aria-label={
+                folder && access
+                  ? `Folder ${folder}, ${ACCESS_WORDS[access]}. Choose a different folder`
+                  : `${savedIn(name, win)}. Choose a folder of your own`
+              }
+              onClick={() => void chooseFolder()}
+            >
+              <Icon name="folder" size={15} />
+              {folder && access ? (
+                <>
+                  <span className="npf-path">{folder}</span>
+                  <span className="npf-access">{ACCESS_WORDS[access]}</span>
+                </>
+              ) : (
+                <span className="npf-saved">{savedIn(name, win)}</span>
+              )}
+              <Icon name="chevron" size={14} />
+            </button>
+            {folder && (
+              <button
+                type="button"
+                className="npf-x"
+                disabled={busy}
+                aria-label="Remove the folder"
+                title="Save in Documents/Sutra Pro instead"
+                onClick={dropFolder}
+              >
+                <Icon name="close" size={13} />
+              </button>
+            )}
+          </div>
+        )}
+        {error?.field === 'folder' && (
+          <p className="npf-err" role="alert">
+            {error.message}
+          </p>
+        )}
+
+        <div className="composer np-composer">
+          <textarea
+            value={brief}
+            maxLength={BRIEF_CHARS}
+            readOnly={busy}
+            onChange={(e) => setBrief(e.target.value)}
+            placeholder="What should we make first? (optional)"
+            aria-label="What should we make first?"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                submit()
+              }
+            }}
+          />
+
+          {files.length > 0 && (
+            <div className="composer-files">
+              {files.map((f, i) => (
+                <span
+                  className={`file-chip${problems[i] ? ' npf-chip-bad' : ''}`}
+                  key={`${f.name}-${i}`}
+                  title={problems[i] || undefined}
+                >
+                  <Icon name="attach" size={13} />
+                  <span className="fc-name">{f.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${f.name}`}
+                    disabled={busy}
+                    onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {problems.some(Boolean) && (
+            <ul className="npf-file-errs">
+              {files.map((f, i) =>
+                problems[i] ? <li key={`${f.name}-${i}`}>{`Not added: ${f.name}. ${withStop(problems[i])}`}</li> : null,
+              )}
+            </ul>
+          )}
+
+          <div className="composer-tools">
+            <input ref={fileInput} type="file" multiple hidden onChange={onFiles} tabIndex={-1} />
+            <button
+              type="button"
+              className="btn ghost icon-only"
+              title="Add files"
+              aria-label="Add files"
+              disabled={busy}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Icon name="attach" size={16} />
+            </button>
+            {CREDIT_BUDGET_SHOWN && (
+              <button
+                ref={budgetChip}
+                type="button"
+                className={`budget-chip npf-budget-chip${budget.trim() ? (budgetCheck.ok ? ' npf-budget-set' : ' npf-budget-bad') : ''}`}
+                disabled={!hasBrief || busy}
+                aria-expanded={budgetOpen && hasBrief}
+                aria-controls="npf-budget"
+                aria-describedby="npf-budget-why"
+                onClick={() => setBudgetOpen((o) => !o)}
+              >
+                Budget: {budgetWords}
+                <Icon name="chevron" size={13} />
+              </button>
+            )}
+            <span className="spacer" />
+            <button type="submit" className="btn primary npf-go" disabled={!ready}>
+              {goWords}
+            </button>
+          </div>
+
+          {CREDIT_BUDGET_SHOWN && (
+          <div className="npf-budget" id="npf-budget" hidden={!budgetOpen || !hasBrief}>
+            <label htmlFor="npf-budget-in">Work credits for each run</label>
+            <input
+              ref={budgetInput}
+              id="npf-budget-in"
+              type="text"
+              inputMode="numeric"
+              value={budget}
+              placeholder="default"
+              autoComplete="off"
+              readOnly={busy}
+              aria-invalid={budgetCheck.ok ? undefined : true}
+              aria-describedby="npf-budget-help"
+              onChange={(e) => setBudget(e.target.value)}
+              onKeyDown={closeBudget}
+            />
+            {budget.trim() !== '' && (
+              <button type="button" className="btn ghost npf-small" disabled={busy} onClick={() => setBudget('')}>
+                Use the default
+              </button>
+            )}
+            <p id="npf-budget-help" className={budgetCheck.ok ? 'npf-hint' : 'npf-err'}>
+              {budgetCheck.ok
+                ? 'Each run your first request starts may use up to this many credits, 1 to 100,000. Empty uses the default.'
+                : budgetCheck.problem}
+            </p>
+          </div>
+          )}
+        </div>
+        {CREDIT_BUDGET_SHOWN && (
+          <span id="npf-budget-why" className="sr-only">
+            {hasBrief ? 'Work credits for each run of your first request.' : 'Write what to make first to give it a budget.'}
+          </span>
+        )}
+
+        {CREDIT_BUDGET_SHOWN && hasBrief && !budgetCheck.ok && !budgetOpen && (
+          <p className="npf-err" role="alert">
+            {budgetCheck.problem}
+          </p>
+        )}
+        {files.length > 0 && (
+          <p className="npf-hint">
+            Files are kept with the project. Every run and chat of the project can read them. They stay on this
+            computer.
+          </p>
+        )}
+        {error?.field === 'form' && (
+          <p className="npf-err" role="alert">
+            {error.message}
+          </p>
+        )}
+      </form>
+    </div>
+  )
+}
+
+/** The made project: what the server stored, the files it took, and where the first request stands. */
+function Done({
+  result,
+  sending,
+  onSend,
+  onOpen,
+  onOrg,
+  onNew,
+}: {
+  result: NewProjectResult
+  sending: boolean
+  onSend: () => void
+  onOpen: (projectId: string) => void
+  onOrg: () => void
+  onNew: () => void
+}): ReactElement {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    heading.current?.focus()
+  }, [])
+
+  let said = ''
+  if (result.start === 'sent') {
+    said =
+      (result.turn === 'queued' ? 'Your first request is queued behind another request.' : 'Your first request is with the team.') +
+      (result.projectId ? ' Its project is in the sidebar.' : ' Its project shows in the sidebar when its plan is made.')
+  } else if (result.start === 'held') {
+    said = 'Your first request has not been sent, because some files could not be added.'
+  } else if (result.start === 'failed') {
+    said = `Your first request could not be sent: ${withStop(result.startError)}`
+  }
+
+  return (
+    <div className="np npf">
+      <section className="npf-done" aria-labelledby="npf-done-h">
+        <span className="npf-badge">Project made</span>
+        <h1 id="npf-done-h" ref={heading} tabIndex={-1} className="bric">
+          {result.name}
+        </h1>
+        <dl className="npf-facts">
+          <div>
+            <dt>Folder</dt>
+            <dd>
+              <code>{result.folder}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Access</dt>
+            <dd>{ACCESS_WORDS[result.access]}</dd>
+          </div>
+          {(result.added > 0 || result.failed.length > 0) && (
+            <div>
+              <dt>Files</dt>
+              <dd>{result.added === 1 ? '1 added' : `${result.added} added`}</dd>
+            </div>
+          )}
+        </dl>
+        {result.failed.length > 0 && (
+          <div className="npf-err" role="alert">
+            <p>These files could not be added:</p>
+            <ul>
+              {result.failed.map((line, i) => (
+                <li key={`${line}-${i}`}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {said && (
+          <p className="npf-said" role={result.start === 'failed' ? 'alert' : 'status'}>
+            {said}
+          </p>
+        )}
+        <div className="npf-acts">
+          {result.start === 'sent' && result.projectId && (
+            <button type="button" className="btn primary" onClick={() => onOpen(result.projectId ?? '')}>
+              Open the project
+            </button>
+          )}
+          {(result.start === 'held' || result.start === 'failed') && (
+            <button type="button" className="btn primary" disabled={sending} onClick={onSend}>
+              {sending ? 'Sending…' : result.start === 'held' ? 'Send it anyway' : 'Try again'}
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onOrg}>
+            See it in Agent Org
           </button>
-          <span className="budget-chip">$20 budget</span>
-          <span className="spacer" />
-          <button type="submit" className="btn primary icon-only" aria-label="Start" disabled={!canSend}>
-            <Icon name="send" size={16} />
+          <button type="button" className="btn ghost" onClick={onNew}>
+            New project
           </button>
         </div>
-      </form>
+      </section>
     </div>
   )
 }

@@ -1,0 +1,405 @@
+/* Per-node drawer (Details + Chat). A right-side sheet over a dim backdrop; all
+ * colors are design tokens so it reads in both themes. Mounted by AgentOrgScreen /
+ * AgentView — see NodeDrawer.tsx. */
+
+.nodedrawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(31, 36, 33, 0.32);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.nodedrawer {
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  animation: nd-slide-in 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nodedrawer {
+    animation: none;
+  }
+}
+
+@keyframes nd-slide-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.nd-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.nd-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.nd-title {
+  margin: 0;
+  font-size: 18px;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.nd-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.nd-kind {
+  font-size: 12px;
+  color: var(--muted-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.nd-close {
+  flex: none;
+}
+
+.nd-now {
+  margin: 10px 16px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.nd-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.nd-tab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.nd-tab:hover {
+  color: var(--ink);
+}
+
+.nd-tab.on {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.nd-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 20px;
+}
+
+.nd-chatpanel {
+  height: 100%;
+}
+
+.nd-muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.nd-empty {
+  color: var(--muted-2);
+  font-size: 13px;
+  font-style: italic;
+  margin: 0;
+}
+
+.nd-error {
+  color: var(--red);
+  font-size: 13px;
+}
+
+.nd-error .btn {
+  margin-top: 8px;
+}
+
+/* ---- details ---- */
+
+.nd-usage,
+.nd-stats {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.nd-stats {
+  margin-bottom: 12px;
+}
+
+.nd-sec {
+  margin-top: 16px;
+}
+
+.nd-sec:first-child {
+  margin-top: 4px;
+}
+
+.nd-sec-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-2);
+}
+
+.nd-sec p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.nd-working {
+  margin-top: 6px !important;
+  color: var(--muted) !important;
+  font-size: 13px !important;
+}
+
+.nd-wait {
+  margin-top: 4px !important;
+  color: var(--amber) !important;
+  font-size: 13px !important;
+}
+
+.nd-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.nd-list.nd-dont li::marker {
+  color: var(--red);
+}
+
+.nd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nd-chip {
+  display: inline-block;
+  padding: 4px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+/* ---- atoms ---- */
+
+.nd-atoms {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nd-atom {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  padding: 8px 10px;
+}
+
+.nd-atom > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+.nd-atom > summary::-webkit-details-marker {
+  display: none;
+}
+
+.nd-atom-try {
+  font-size: 11.5px;
+  color: var(--muted-2);
+}
+
+.nd-atom-goal {
+  flex: 1;
+  min-width: 120px;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.nd-code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted-2);
+}
+
+.nd-atom-row {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.nd-atom-row b {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-2);
+  margin-bottom: 2px;
+}
+
+/* ---- chat ---- */
+
+.nd-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.nd-chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 10px;
+}
+
+.nd-msg {
+  max-width: 85%;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.nd-msg-user {
+  align-self: flex-end;
+}
+
+.nd-msg-user .nd-msg-text {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-radius: var(--radius) var(--radius) 2px var(--radius);
+  padding: 8px 11px;
+}
+
+.nd-msg-agent .nd-msg-text,
+.nd-msg-system .nd-msg-text {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  border-radius: var(--radius) var(--radius) var(--radius) 2px;
+  padding: 8px 11px;
+}
+
+.nd-msg-error .nd-msg-text {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.nd-msg-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.nd-readonly {
+  margin: 8px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted-2);
+  font-size: 12.5px;
+}
+
+.nd-composer {
+  display: flex;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.nd-composer input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.nd-composer input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.nd-send {
+  flex: none;
+  width: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+
+.nd-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nd-send-status {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.nd-send-failed {
+  color: var(--red);
+}
