@@ -715,3 +715,339 @@ export function saveBlob(blob: Blob, fileName: string, doc: Document = document)
     }
   }, 10_000)
 }
+
+// ================================================================ usage & cost (the owner console)
+//
+// The Usage tab of the Logs screen (the old server UI's console_view.js usage + connectors panels).
+//
+//   GET /api/ops/usage?period=today|7d|30d|all&include_stub=0|1
+//       sutra_app/ops/api.py:379-382 (usage_report :261-305): one report for the period —
+//       totals, per provider (with the basis of each dollar figure and whether it is notional),
+//       per UTC day, per team and function, per purpose (the dearest first, D159), and the ten
+//       atoms that cost most. A sum is null when every row's part is null (Codex reports tokens,
+//       not dollars). Stub rows (test runs) are left out unless include_stub.
+//   GET /api/connectors/status
+//       sutra_app/connectors/api.py:207-215 -> Router.status (RouterStatus, connectors/router.py:169-173):
+//       {mode, policy, providers: ProviderStatus[]}. ProviderStatus (router.py:154-167) carries
+//       installed, signed_in, health (HealthState, health.py:63-68), quota (Quota, models.py:92-104)
+//       with its windows (QuotaWindow, models.py:82-90: `used` is a 0..1 fraction), and today's counts.
+
+// ---------------------------------------------------------------- the period picker
+
+export type UsagePeriod = 'today' | '7d' | '30d' | 'all'
+export const USAGE_PERIODS: { key: UsagePeriod; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  { key: '7d', label: '7 days' },
+  { key: '30d', label: '30 days' },
+  { key: 'all', label: 'All' },
+]
+/** The period the console opens on (console_view.js:38). */
+export const DEFAULT_PERIOD: UsagePeriod = '7d'
+const isPeriod = (v: string): v is UsagePeriod => USAGE_PERIODS.some((p) => p.key === v)
+export const asPeriod = (v: string | null): UsagePeriod => (v && isPeriod(v) ? v : DEFAULT_PERIOD)
+
+// ---------------------------------------------------------------- wire → mapped
+
+/** Calls, dollars and tokens of one group. A dollar or token sum is null when the server sent none
+ *  (round-trips the backend's own null, never a made-up 0: a 0 and a null mean different things). */
+export interface UsageSums {
+  calls: number
+  usd: number | null
+  tokensIn: number | null
+  tokensOut: number | null
+}
+
+function sumsOf(raw: Record<string, unknown>): UsageSums {
+  return { calls: num(raw.calls) ?? 0, usd: num(raw.usd), tokensIn: num(raw.tokens_in), tokensOut: num(raw.tokens_out) }
+}
+
+export interface UsageProvider extends UsageSums {
+  key: string
+  /** how each dollar figure was arrived at: 'reported', 'rate_card', 'unknown', 'none' */
+  usdBasis: string[]
+  billing: string[]
+  /** true when the rows say the money was not actually billed (a subscription) */
+  notional: boolean
+}
+export interface UsageDay extends UsageSums {
+  key: string
+}
+export interface UsageTeam extends UsageSums {
+  key: string
+  name: string
+}
+export interface UsageFunction extends UsageSums {
+  dept: string
+  name: string
+  fn: string
+}
+export interface UsagePurpose extends UsageSums {
+  key: string
+}
+export interface UsageAtom extends UsageSums {
+  atomId: string
+  dept: string | null
+  fn: string | null
+  nodeId: string | null
+  /** a path on this origin the server built, or null */
+  teamHref: string | null
+  nodeHref: string | null
+}
+
+export interface UsageReport {
+  period: UsagePeriod
+  since: string | null
+  includeStub: boolean
+  totals: UsageSums
+  providers: UsageProvider[]
+  days: UsageDay[]
+  teams: UsageTeam[]
+  functions: UsageFunction[]
+  purposes: UsagePurpose[]
+  atoms: UsageAtom[]
+}
+
+const list = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v) ? v.filter(isObj) : []
+/** A server-built path on this origin, or null (the server sends only such paths; anything else is dropped). */
+const originPath = (v: unknown): string | null =>
+  typeof v === 'string' && /^\/(?![/\\])[^\u0000-\u001f"'<>`]*$/.test(v) ? v : null
+const strList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
+
+export function mapUsage(raw: unknown): UsageReport {
+  const o = isObj(raw) ? raw : {}
+  const period = asPeriod(text(o.period))
+  return {
+    period,
+    since: text(o.since),
+    includeStub: o.include_stub === true,
+    totals: sumsOf(isObj(o.totals) ? o.totals : {}),
+    providers: list(o.providers).map((p) => ({
+      key: text(p.key) ?? '',
+      ...sumsOf(p),
+      usdBasis: strList(p.usd_basis),
+      billing: strList(p.billing),
+      notional: p.notional === true,
+    })),
+    days: list(o.days).map((d) => ({ key: text(d.key) ?? '', ...sumsOf(d) })),
+    teams: list(o.teams).map((t) => ({ key: text(t.key) ?? '', name: text(t.name) ?? text(t.key) ?? '', ...sumsOf(t) })),
+    functions: list(o.functions).map((f) => ({
+      dept: text(f.dept) ?? '',
+      name: text(f.name) ?? text(f.dept) ?? '',
+      fn: text(f.fn) ?? '(none)',
+      ...sumsOf(f),
+    })),
+    purposes: list(o.purposes)
+      .filter((p) => text(p.key) !== null)
+      .map((p) => ({ key: text(p.key) as string, ...sumsOf(p) })),
+    atoms: list(o.atoms).map((a) => ({
+      atomId: text(a.atom_id) ?? '',
+      dept: text(a.dept),
+      fn: text(a.fn),
+      nodeId: text(a.node_id),
+      teamHref: originPath(a.team_href),
+      nodeHref: originPath(a.node_href),
+      ...sumsOf(a),
+    })),
+  }
+}
+
+export async function fetchUsage(period: UsagePeriod, includeStub: boolean): Promise<UsageReport> {
+  const q = new URLSearchParams({ period, include_stub: includeStub ? '1' : '0' })
+  return mapUsage(await api.get<unknown>(`/api/ops/usage?${q.toString()}`))
+}
+
+// ---------------------------------------------------------------- connectors status
+
+export type QuotaStatus = 'ok' | 'warning' | 'exhausted' | 'unknown'
+export type HealthName = 'ok' | 'cooldown' | 'quota' | 'breaker' | 'signed_out' | 'missing' | string
+
+/** One window of a plan's quota (QuotaWindow, models.py:82-90). `used` is a 0..1 fraction (0.62 = 62%). */
+export interface QuotaWindow {
+  key: string
+  label: string
+  used: number | null
+  resetsAt: number | null
+}
+/** The provider's last quota snapshot (Quota, models.py:92-104). */
+export interface ProviderQuota {
+  status: QuotaStatus
+  window: string | null
+  used: number | null
+  resetsAt: number | null
+  windows: QuotaWindow[]
+}
+export interface ConnectorProvider {
+  name: string
+  installed: boolean
+  signedIn: boolean | null
+  health: { state: HealthName; reason: string | null; until: number | null }
+  quota: ProviderQuota | null
+  today: { calls: number; tokens: number; usd: number | null }
+  planLabel: string | null
+  billing: string
+  detail: string
+}
+export interface ConnectorsStatus {
+  mode: string
+  providers: ConnectorProvider[]
+}
+
+function quotaOf(raw: unknown): ProviderQuota | null {
+  if (!isObj(raw)) return null
+  const status = text(raw.status)
+  return {
+    status: (status === 'ok' || status === 'warning' || status === 'exhausted' ? status : 'unknown') as QuotaStatus,
+    window: text(raw.window),
+    used: num(raw.used),
+    resetsAt: num(raw.resets_at),
+    windows: list(raw.windows).map((w) => ({
+      key: text(w.key) ?? '',
+      label: text(w.label) ?? text(w.key) ?? '',
+      used: num(w.used),
+      resetsAt: num(w.resets_at),
+    })),
+  }
+}
+
+export function mapConnectors(raw: unknown): ConnectorsStatus {
+  const o = isObj(raw) ? raw : {}
+  return {
+    mode: text(o.mode) ?? '',
+    providers: list(o.providers).map((p) => {
+      const health = isObj(p.health) ? p.health : {}
+      const today = isObj(p.today) ? p.today : {}
+      return {
+        name: text(p.name) ?? '',
+        installed: p.installed !== false,
+        signedIn: typeof p.signed_in === 'boolean' ? p.signed_in : null,
+        health: { state: text(health.state) ?? 'ok', reason: text(health.reason), until: num(health.until) },
+        quota: quotaOf(p.quota),
+        today: { calls: num(today.calls) ?? 0, tokens: num(today.tokens) ?? 0, usd: num(today.usd) },
+        planLabel: text(p.plan_label),
+        billing: text(p.billing) ?? 'unknown',
+        detail: typeof p.detail === 'string' ? p.detail : '',
+      }
+    }),
+  }
+}
+
+export async function fetchConnectors(): Promise<ConnectorsStatus> {
+  return mapConnectors(await api.get<unknown>('/api/connectors/status'))
+}
+
+// ---------------------------------------------------------------- usage/connectors in words
+
+/** 12.5 → "$12.50", 0.0031 → "$0.0031", null → "no figure" (console_view.js:61-64). */
+export function money(usd: number | null): string {
+  if (usd === null) return 'no figure'
+  return `$${usd >= 0.01 || usd === 0 ? usd.toFixed(2) : usd.toFixed(4)}`
+}
+/** A token count grouped with commas, "none" for null (console_view.js:65). */
+export function tokensText(n: number | null): string {
+  return n === null ? 'none' : n.toLocaleString()
+}
+export function sumTokens(a: number | null, b: number | null): number | null {
+  return a === null && b === null ? null : (a ?? 0) + (b ?? 0)
+}
+/** A 0..1 fraction as a whole-percent string, '' for null. */
+export function pctText(used: number | null): string {
+  return used === null ? '' : `${Math.round(used * 100)}%`
+}
+
+export const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', stub: 'Stub' }
+export function providerLabel(key: string): string {
+  return PROVIDER_NAMES[key] ?? key
+}
+
+/** What a call was for, in the owner's words (D159, console_view.js:50-52). */
+export const PURPOSE_WORDS: Record<string, string> = {
+  agent_turn: 'Agents at work',
+  plan: 'Planning workflows',
+  judge: 'Judging workflows',
+  change: 'Charter changes',
+  summary: 'Chat summaries',
+  template: 'Template writing',
+  review: 'Run reviews',
+  chat: 'Direct chat',
+  chat_plan: 'Chat with Sutra',
+  agent_chat: 'Questions to agents',
+  connector_test: 'Connector tests',
+}
+export function purposeName(key: string): string {
+  return PURPOSE_WORDS[key] ?? key
+}
+
+export const USD_BASIS_WORDS: Record<string, string> = {
+  reported: 'reported',
+  rate_card: 'rate card',
+  unknown: 'no price',
+  none: 'none',
+}
+/** The note under a provider's dollar tile: "notional, subscription" when not billed, else the bases. */
+export function usdNote(p: UsageProvider | null): string {
+  if (!p) return 'no calls in this period'
+  if (p.notional) return 'notional, subscription'
+  const bases = p.usdBasis.map((b) => USD_BASIS_WORDS[b] ?? b).filter(Boolean)
+  return bases.join(', ')
+}
+
+export const HEALTH_WORDS: Record<string, string> = {
+  ok: 'Ready',
+  cooldown: 'Cooling down',
+  quota: 'Quota reached',
+  breaker: 'Paused after failures',
+  signed_out: 'Not signed in',
+  missing: 'Not installed',
+}
+export function healthWord(p: ConnectorProvider): string {
+  if (!p.installed) return HEALTH_WORDS.missing
+  return HEALTH_WORDS[p.health.state] ?? p.health.state ?? 'Unknown'
+}
+export function healthTone(p: ConnectorProvider): Tone {
+  if (!p.installed || p.health.state === 'signed_out') return 'idle'
+  if (p.health.state === 'ok') return 'ok'
+  if (p.health.state === 'breaker') return 'fail'
+  if (p.health.state === 'cooldown' || p.health.state === 'quota') return 'warn'
+  return 'idle'
+}
+
+export const QUOTA_WORDS: Record<QuotaStatus, string> = {
+  ok: 'Quota fine',
+  warning: 'Quota running low',
+  exhausted: 'Quota used up',
+  unknown: 'Quota unknown',
+}
+export function quotaWord(q: ProviderQuota | null): string {
+  return q ? QUOTA_WORDS[q.status] : 'No quota signal yet'
+}
+export function quotaTone(q: ProviderQuota | null): Tone {
+  if (!q) return 'idle'
+  if (q.status === 'ok') return 'ok'
+  if (q.status === 'warning') return 'warn'
+  if (q.status === 'exhausted') return 'fail'
+  return 'idle'
+}
+
+/** The next quota window to reset across every provider (console_view.js:205-213), or null. */
+export function nextReset(status: ConnectorsStatus | null, nowMs: number): { at: number; provider: string } | null {
+  let best: { at: number; provider: string } | null = null
+  for (const p of status?.providers ?? []) {
+    const at = p.quota?.resetsAt ?? null
+    if (at !== null && at * 1000 > nowMs && (best === null || at < best.at)) best = { at, provider: p.name }
+  }
+  return best
+}
+
+/** "in 35 min", "in 2 h", "in 3 days", "now" for a moment that has passed (console_view.js:85-92). */
+export function untilText(epochSeconds: number | null, nowMs: number = Date.now()): string {
+  if (epochSeconds === null) return ''
+  const diff = epochSeconds * 1000 - nowMs
+  if (diff <= 0) return 'now'
+  const minutes = Math.ceil(diff / 60000)
+  if (minutes < 60) return `in ${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 48) return `in ${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`
+  return `in ${Math.floor(hours / 24)} days`
+}

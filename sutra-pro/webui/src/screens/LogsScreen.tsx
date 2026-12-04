@@ -1,12 +1,31 @@
 import '../styles/logs.css'
+import '../styles/usage.css'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Icon } from '../components/ui/Icon'
+import { ProgressBar } from '../components/ui/ProgressBar'
 import { pageTransition } from '../motion/transitions'
-import { useAtomLog, useDiagnostics, useHealth } from '../hooks/useLogs'
-import type { DiagnosticsState, Health } from '../hooks/useLogs'
+import { useAtomLog, useConnectors, useDiagnostics, useHealth, useUsage } from '../hooks/useLogs'
+import type { Connectors, DiagnosticsState, Health, Usage } from '../hooks/useLogs'
+import {
+  USAGE_PERIODS,
+  healthTone,
+  healthWord,
+  money,
+  nextReset,
+  pctText,
+  providerLabel,
+  purposeName,
+  quotaTone,
+  quotaWord,
+  sumTokens,
+  tokensText,
+  untilText,
+  usdNote,
+} from '../api/logs'
+import type { ConnectorProvider, ConnectorsStatus, UsageProvider, UsageReport, UsageSums } from '../api/logs'
 import {
   ATOM_LOG_STATUSES,
   CHECK_ABOUT,
@@ -38,15 +57,17 @@ import {
 } from '../api/logs'
 import type { AtomLogEntry, DoctorCheck, DoctorReport, EngineSettingsSource, LogFilters, OpsInfo, Tone } from '../api/logs'
 
-type Tab = 'log' | 'health' | 'diagnostics'
+type Tab = 'log' | 'usage' | 'health' | 'diagnostics'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'log', label: 'Atom log' },
+  { key: 'usage', label: 'Usage & cost' },
   { key: 'health', label: 'Health' },
   { key: 'diagnostics', label: 'Diagnostics' },
 ]
 
-const asTab = (v: string | null): Tab => (v === 'health' || v === 'diagnostics' ? v : 'log')
+const asTab = (v: string | null): Tab =>
+  v === 'usage' || v === 'health' || v === 'diagnostics' ? v : 'log'
 const count = (n: number): string => n.toLocaleString()
 
 /** Logs & diagnostics — the Atom log (every atom that ended, newest first), the doctor's
@@ -131,6 +152,9 @@ export function LogsScreen(): ReactElement {
       <div className="logs-scroll">
         <section role="tabpanel" id="logs-panel-log" aria-labelledby="logs-tab-log" hidden={tab !== 'log'}>
           <AtomLogPanel />
+        </section>
+        <section role="tabpanel" id="logs-panel-usage" aria-labelledby="logs-tab-usage" hidden={tab !== 'usage'}>
+          {tab === 'usage' && <UsagePanel />}
         </section>
         <section role="tabpanel" id="logs-panel-health" aria-labelledby="logs-tab-health" hidden={tab !== 'health'}>
           <HealthPanel health={health} />
@@ -725,5 +749,386 @@ function DiagnosticsPanel(): ReactElement {
         </div>
       </section>
     </div>
+  )
+}
+
+// ---------------------------------------------------------------- usage & cost
+
+function sums(r: UsageSums): ReactNode {
+  return (
+    <>
+      <td className="r">{count(r.calls)}</td>
+      <td className="r">{r.usd !== null ? money(r.usd) : ''}</td>
+      <td className="r">{r.tokensIn !== null ? tokensText(r.tokensIn) : ''}</td>
+      <td className="r">{r.tokensOut !== null ? tokensText(r.tokensOut) : ''}</td>
+    </>
+  )
+}
+
+function Tile({ label, value, note }: { label: string; value: string; note?: string }): ReactElement {
+  return (
+    <div className="usage-tile">
+      <span className="usage-tile-label">{label}</span>
+      <b className="usage-tile-value">{value}</b>
+      {note && <span className="usage-tile-note">{note}</span>}
+    </div>
+  )
+}
+
+function providerOf(report: UsageReport, key: string): UsageProvider | null {
+  return report.providers.find((p) => p.key === key) ?? null
+}
+
+function Totals({ report }: { report: UsageReport }): ReactElement {
+  const claude = providerOf(report, 'claude')
+  const codex = providerOf(report, 'codex')
+  const codexTokens = codex ? sumTokens(codex.tokensIn, codex.tokensOut) : null
+  return (
+    <div className="usage-tiles">
+      <Tile label="Calls" value={count(report.totals.calls)} note={report.includeStub ? 'stub rows included' : ''} />
+      <Tile label="Cost" value={money(report.totals.usd)} note={claude?.notional ? 'notional, subscription' : usdNote(claude)} />
+      <Tile label="Tokens in" value={tokensText(report.totals.tokensIn)} />
+      <Tile
+        label="Codex tokens"
+        value={codex ? tokensText(codexTokens) : 'none'}
+        note={codex ? 'Codex reports tokens, not dollars' : 'no Codex calls in this period'}
+      />
+    </div>
+  )
+}
+
+function DayBars({ report }: { report: UsageReport }): ReactElement {
+  const days = report.days
+  if (days.length === 0) return <p className="usage-empty">No calls in this period.</p>
+  const metric: 'usd' | 'tokens' | 'calls' = days.some((d) => d.usd !== null && d.usd > 0)
+    ? 'usd'
+    : days.some((d) => d.tokensIn !== null || d.tokensOut !== null)
+      ? 'tokens'
+      : 'calls'
+  const value = (d: (typeof days)[number]): number =>
+    metric === 'usd' ? (d.usd ?? 0) : metric === 'tokens' ? (sumTokens(d.tokensIn, d.tokensOut) ?? 0) : d.calls
+  const top = Math.max(0, ...days.map(value))
+  const label = { usd: 'dollars (Claude’s are notional)', tokens: 'tokens', calls: 'calls' }[metric]
+  return (
+    <>
+      <div className="usage-days" role="list" aria-label={`Per day: ${label}`}>
+        {days.map((d) => {
+          const v = value(d)
+          const width = top > 0 ? Math.max(v > 0 ? 2 : 0, Math.round((v / top) * 100)) : 0
+          return (
+            <div className="usage-day" role="listitem" key={d.key}>
+              <span className="usage-date">{d.key}</span>
+              <span className="usage-track">
+                <span className="usage-fill" style={{ width: `${width}%` }} />
+              </span>
+              <span className="usage-dval">
+                {metric === 'usd' ? money(d.usd) : metric === 'tokens' ? tokensText(v) : count(v)} · {count(d.calls)} calls
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <p className="usage-note">Bars show {label} per UTC day.</p>
+    </>
+  )
+}
+
+function UsageTable({
+  caption,
+  firstHead,
+  children,
+}: {
+  caption: string
+  firstHead: string
+  children: ReactNode
+}): ReactElement {
+  return (
+    <table className="usage-table">
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{firstHead}</th>
+          <th scope="col" className="r">
+            Calls
+          </th>
+          <th scope="col" className="r">
+            USD
+          </th>
+          <th scope="col" className="r">
+            Tokens in
+          </th>
+          <th scope="col" className="r">
+            Tokens out
+          </th>
+        </tr>
+      </thead>
+      <tbody>{children}</tbody>
+    </table>
+  )
+}
+
+function UsagePanel(): ReactElement {
+  const usage: Usage = useUsage()
+  const report = usage.report
+
+  return (
+    <div className="logs-panel usage">
+      <div className="usage-controls">
+        <div className="usage-periods" role="group" aria-label="Period">
+          {USAGE_PERIODS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              className={`usage-period${usage.period === p.key ? ' on' : ''}`}
+              aria-pressed={usage.period === p.key}
+              onClick={() => usage.setPeriod(p.key)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <label className="usage-stub">
+          <input type="checkbox" checked={usage.includeStub} onChange={(e) => usage.setIncludeStub(e.target.checked)} />
+          Include stub rows (test runs)
+        </label>
+      </div>
+
+      {usage.status === 'ready' && usage.error && (
+        <div className="logs-alert" role="alert">
+          <span>{usage.error}</span>
+          <button type="button" className="btn ghost" onClick={usage.reload}>
+            Reload
+          </button>
+        </div>
+      )}
+
+      {usage.status === 'loading' ? (
+        <Skeleton rows={4} label="Loading usage" />
+      ) : usage.status === 'error' ? (
+        <div className="logs-state" role="alert">
+          <h2 className="bric">Usage could not load</h2>
+          <p>{usage.error}</p>
+          <button type="button" className="btn" onClick={usage.reload}>
+            Try again
+          </button>
+        </div>
+      ) : report && report.totals.calls === 0 && report.providers.length === 0 ? (
+        <div className="logs-state">
+          <h2 className="bric">No calls in this period</h2>
+          <p>When your agents make model calls, their cost and token counts show up here.</p>
+          <ConnectorsPanel />
+        </div>
+      ) : report ? (
+        <>
+          <Totals report={report} />
+          <section className="usage-section">
+            <h3 className="usage-h3">Per day</h3>
+            <DayBars report={report} />
+          </section>
+
+          {report.providers.length > 0 && (
+            <section className="usage-section">
+              <h3 className="usage-h3">By provider</h3>
+              <UsageTable caption="Usage by provider" firstHead="Provider">
+                {report.providers.map((p) => (
+                  <tr key={p.key}>
+                    <th scope="row">
+                      {providerLabel(p.key)}
+                      {p.notional && <span className="usage-tag">notional</span>}
+                    </th>
+                    {sums(p)}
+                  </tr>
+                ))}
+              </UsageTable>
+            </section>
+          )}
+
+          {report.teams.length > 0 && (
+            <section className="usage-section">
+              <h3 className="usage-h3">By team and function</h3>
+              <UsageTable caption="Usage by team and function" firstHead="Team / function">
+                {report.teams.map((t) => (
+                  <Fragment key={t.key}>
+                    <tr className="usage-team">
+                      <th scope="row">{t.name}</th>
+                      {sums(t)}
+                    </tr>
+                    {report.functions
+                      .filter((f) => f.dept === t.key)
+                      .map((f) => (
+                        <tr className="usage-fn" key={`${t.key}:${f.fn}`}>
+                          <th scope="row">{f.fn}</th>
+                          {sums(f)}
+                        </tr>
+                      ))}
+                  </Fragment>
+                ))}
+              </UsageTable>
+            </section>
+          )}
+
+          {report.purposes.length > 0 && (
+            <section className="usage-section">
+              <h3 className="usage-h3">By purpose</h3>
+              <UsageTable caption="Usage by purpose" firstHead="Purpose">
+                {report.purposes.map((p) => (
+                  <tr key={p.key}>
+                    <th scope="row" title={purposeName(p.key) !== p.key ? p.key : undefined}>
+                      {purposeName(p.key)}
+                    </th>
+                    {sums(p)}
+                  </tr>
+                ))}
+              </UsageTable>
+            </section>
+          )}
+
+          {report.atoms.length > 0 && (
+            <section className="usage-section">
+              <h3 className="usage-h3">Dearest atoms</h3>
+              <table className="usage-table usage-atoms">
+                <caption>The ten atoms that cost most</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Atom</th>
+                    <th scope="col">Team / function</th>
+                    <th scope="col" className="r">
+                      Calls
+                    </th>
+                    <th scope="col" className="r">
+                      USD
+                    </th>
+                    <th scope="col" className="r">
+                      Tokens
+                    </th>
+                    <th scope="col">Open</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.atoms.map((a) => (
+                    <tr key={a.atomId}>
+                      <th scope="row">
+                        <code>{a.atomId}</code>
+                      </th>
+                      <td>{[a.dept, a.fn].filter(Boolean).join(' / ')}</td>
+                      <td className="r">{count(a.calls)}</td>
+                      <td className="r">{money(a.usd)}</td>
+                      <td className="r">{tokensText(sumTokens(a.tokensIn, a.tokensOut))}</td>
+                      <td className="usage-links">
+                        {a.teamHref && <a href={a.teamHref}>Team</a>}
+                        {a.teamHref && a.nodeHref && ' · '}
+                        {a.nodeHref && <a href={a.nodeHref}>Node</a>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          <ConnectorsPanel />
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- connectors health sub-panel
+
+function QuotaMeter({ provider }: { provider: ConnectorProvider }): ReactElement | null {
+  const q = provider.quota
+  if (!q) return null
+  const windows =
+    q.windows.length > 0
+      ? q.windows
+      : q.window !== null
+        ? [{ key: q.window, label: q.window, used: q.used, resetsAt: q.resetsAt }]
+        : []
+  if (windows.length === 0) return null
+  return (
+    <div className="conn-windows">
+      {windows.map((w) => (
+        <div className="conn-window" key={w.key}>
+          <div className="conn-window-top">
+            <span className="conn-window-label">{w.label}</span>
+            <span className="conn-window-used">{w.used !== null ? `${pctText(w.used)} used` : 'no figure'}</span>
+          </div>
+          <ProgressBar done={w.used !== null ? Math.round(w.used * 100) : 0} total={100} />
+          {w.resetsAt !== null && <span className="conn-window-reset">resets {untilText(w.resetsAt)}</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ConnectorRow({ provider }: { provider: ConnectorProvider }): ReactElement {
+  const today = provider.today
+  return (
+    <div className="conn-row" data-tone={healthTone(provider)} data-provider={provider.name}>
+      <div className="conn-head">
+        <b>{providerLabel(provider.name)}</b>
+        <TonePill tone={healthTone(provider)}>{healthWord(provider)}</TonePill>
+        {provider.planLabel && <span className="conn-plan">{provider.planLabel}</span>}
+      </div>
+      <div className="conn-quota" data-tone={quotaTone(provider.quota)}>
+        {quotaWord(provider.quota)}
+      </div>
+      <QuotaMeter provider={provider} />
+      <div className="conn-today">
+        Today: {count(today.calls)} calls, {tokensText(today.tokens)} tokens
+        {today.usd !== null ? `, ${money(today.usd)}` : ''}
+      </div>
+      {provider.health.reason && <div className="conn-reason">{provider.health.reason}</div>}
+    </div>
+  )
+}
+
+function ConnectorsBody({ data }: { data: ConnectorsStatus }): ReactElement {
+  const next = nextReset(data, Date.now())
+  if (data.providers.length === 0) return <p className="usage-empty">No connector is configured.</p>
+  return (
+    <>
+      <div className="conn-rows">
+        {data.providers.map((p) => (
+          <ConnectorRow key={p.name} provider={p} />
+        ))}
+      </div>
+      <p className="conn-next">
+        {next ? `Next quota reset: ${untilText(next.at)} (${providerLabel(next.provider)}).` : 'No quota reset is pending.'}
+      </p>
+    </>
+  )
+}
+
+function ConnectorsPanel(): ReactElement {
+  const conn: Connectors = useConnectors()
+  return (
+    <section className="usage-section conn">
+      <div className="usage-sechd">
+        <h3 className="usage-h3">Connectors</h3>
+        {conn.status === 'ready' && (
+          <button type="button" className="btn ghost conn-refresh" onClick={conn.reload}>
+            Refresh
+          </button>
+        )}
+      </div>
+      {conn.status === 'ready' && conn.error && (
+        <div className="logs-alert" role="alert">
+          <span>{conn.error}</span>
+        </div>
+      )}
+      {conn.status === 'loading' ? (
+        <Skeleton rows={2} label="Loading the connectors" />
+      ) : conn.status === 'error' ? (
+        <div className="logs-alert" role="alert">
+          <span>{conn.error}</span>
+          <button type="button" className="btn ghost" onClick={conn.reload}>
+            Try again
+          </button>
+        </div>
+      ) : conn.data ? (
+        <ConnectorsBody data={conn.data} />
+      ) : null}
+    </section>
   )
 }
