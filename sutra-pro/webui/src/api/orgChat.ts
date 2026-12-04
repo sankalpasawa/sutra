@@ -1,0 +1,91 @@
+/** Org-level chat — the persistent "cs_org" conversation shown on Home.
+ *
+ *  Parity with the old desktop Home (home.html #schat / #smsgs / #sprog, home.js): one
+ *  running thread with the chat agent, its streaming reply, and a progress phase. The new
+ *  StartScreen keeps its one-shot "What should we make next?" composer (that POSTs to
+ *  /api/projects and navigates away); THIS module adds the ongoing conversation beside it.
+ *
+ *  Nothing here invents an endpoint or a field — the wire is the chat routes, scoped to the
+ *  single org session id:
+ *    GET  /api/chats/cs_org             -> ChatSessionOut   (sutra_app/orchestrator/api/chat.py:66-68; models.py:205-224; `phase` 218, org only)
+ *    GET  /api/chats/cs_org/messages    -> MessagePage      (oldest first; chat.py:70-78; MessagePage chat.py:32-34; ChatMessageOut models.py:495-520)
+ *    POST /api/chats/cs_org/messages {text} -> 202 Accepted {message_id, turn}  (agent.py:78-93; ChatPost models.py:565-577; Accepted models.py:587-589)
+ *
+ *  The session id equals the backend constant ORG_SESSION_ID (sutra_app/orchestrator/ids.py:27).
+ *
+ *  RULE 7: the write (sendOrgMessage) is WIRED here and from the composer but NEVER invoked
+ *  against a live server — it spends the owner's model quota. The tests exercise it with a
+ *  stubbed fetch only; nothing in the app calls it except the owner pressing send at runtime.
+ */
+import { fetchChatHistory, fetchChatSession, sendChatMessage } from './chat'
+import type { ChatSessionOut, MessagePage, SendResult, ThreadMessage } from './chat'
+
+/** The org conversation's session id — the single, app-wide chat with the chat agent.
+ *  Mirrors the backend constant ORG_SESSION_ID (ids.py:27). */
+export const ORG_SESSION_ID = 'cs_org'
+
+/** The org conversation's progress phase (models.py:218 — the org chat only). The old Home
+ *  showed this as a progress strip (#sprog); it is null until the agent reports one. */
+export type OrgChatPhase = NonNullable<ChatSessionOut['phase']>
+
+/** The plain-English label for each phase (what the Home strip reads). */
+export const ORG_PHASE_LABEL: Record<OrgChatPhase, string> = {
+  reading: 'Reading',
+  planning: 'Planning',
+  building: 'Building',
+  working: 'Working',
+  ready: 'Ready',
+}
+
+/* ---------------- reads (org-scoped wrappers over the chat api) ---------------- */
+
+/** GET /api/chats/cs_org/messages — the org thread, oldest first. */
+export function fetchOrgHistory(after = 0, limit = 200): Promise<MessagePage> {
+  return fetchChatHistory(ORG_SESSION_ID, after, limit)
+}
+
+/** GET /api/chats/cs_org — the org session's state (writable, status, phase, a live turn). */
+export function fetchOrgSession(): Promise<ChatSessionOut> {
+  return fetchChatSession(ORG_SESSION_ID)
+}
+
+/* ---------------- write (WIRED, never invoked against a live server — RULE 7) ---------------- */
+
+/** POST /api/chats/cs_org/messages {text} — send the owner's line to the chat agent. */
+export function sendOrgMessage(text: string): Promise<SendResult> {
+  return sendChatMessage(ORG_SESSION_ID, text)
+}
+
+/* ---------------- dev/test mock (ONLY behind !LIVE — RULE 1) ---------------- */
+
+/** The org conversation shown in vite dev and tests, where there is no backend. Same shape
+ *  as a mapped live thread (ThreadMessage), so the panel renders identically; the served app
+ *  never sees this — it reads the real cs_org thread or an honest empty/error state. */
+export function orgChatFallback(): ThreadMessage[] {
+  return [
+    {
+      id: 'org-f1',
+      role: 'agent',
+      who: 'Sutra',
+      kind: 'text',
+      text: "I'm the chat agent for the whole company. Tell me what you want built and I'll plan it into projects and hand them to the teams.",
+      at: '',
+    },
+    {
+      id: 'org-f2',
+      role: 'user',
+      who: 'user',
+      kind: 'text',
+      text: 'Where did the café website land?',
+      at: '',
+    },
+    {
+      id: 'org-f3',
+      role: 'agent',
+      who: 'Sutra',
+      kind: 'text',
+      text: 'It is with the Web team — the plan is frozen and they are building. I will tell you here when they need a decision.',
+      at: '',
+    },
+  ]
+}

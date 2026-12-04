@@ -44,6 +44,9 @@ export interface ChatSessionOut {
   writable: boolean
   status: 'active' | 'archived'
   last_message_id: number
+  /** The org conversation's progress phase (models.py:218 — the org chat only; left out
+   *  for every other session). The Home org thread renders it as a progress strip. */
+  phase?: 'reading' | 'planning' | 'building' | 'working' | 'ready' | null
   live?: { generation_id?: string; seq?: number; state?: string; attempt_no?: number } | null
 }
 
