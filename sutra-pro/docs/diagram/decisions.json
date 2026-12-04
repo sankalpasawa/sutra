@@ -2423,5 +2423,15 @@
   "id": "D514",
   "label": "two-level release: signed commit-pinned evidence + <10s promotion gate",
   "anchor": null
+ },
+ {
+  "id": "D515",
+  "label": "one guarded read serves a project file's text",
+  "anchor": null
+ },
+ {
+  "id": "D516",
+  "label": "a new project's first request can carry the Budget chip's dollars",
+  "anchor": null
  }
 ]
