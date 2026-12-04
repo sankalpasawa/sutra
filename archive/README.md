@@ -25,7 +25,7 @@ Retired code and docs, kept verbatim so their history and a restore stay possibl
 
 Every file in `2026-12-04-sutra-desktop-retired/` sits at its original repository path with that prefix added; its README lists them. Restoring the workflows turns desktop releases back on: the next `v*` tag builds and publishes a release again.
 
-Whole restore, the exact state before the archive: revert the commits whose subject starts with `decommission(desktop):`, newest first. If the pull request was merged as one commit, revert that commit instead (`git revert -m 1 <sha>` for a merge commit, plain `git revert <sha>` for a squash).
+Whole restore, the exact state before the archive: revert the commits whose subject starts with `decommission(desktop):`, newest first, except `plugin gate's replay-scope step survives a large diff`. Keep that one: it is a standalone fix to `.github/workflows/plugin-release-gate.yml`, and a restore lists as many changed paths as the archive did. If the pull request was merged as one commit, revert that commit and then re-apply the one-line fix (`git revert -m 1 <sha>` for a merge commit, plain `git revert <sha>` for a squash).
 
 ```console
 git log --format='%h %s' --grep='^decommission(desktop):'
