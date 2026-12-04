@@ -197,7 +197,9 @@ jobs:
             | grep -vE '^marketplace/plugin/(sutra-ui/|docs/|[^/]+\.(md|txt)$)' || true)"
           if [ -n "$reach" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"; echo "replay: these can change hook behaviour:"
-            printf '%s\n' "$reach" | head -20 | sed 's/^/  /'
+            # sed reads to the end: `| head -20` closed the pipe early, and under -o pipefail printf's
+            # "Broken pipe" failed this step whenever the list outgrew the pipe buffer (~2,000 paths).
+            printf '%s\n' "$reach" | sed -n '1,20s/^/  /p'
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "skip replay: every change is in sutra-ui/, docs/ or a top-level .md/.txt"
