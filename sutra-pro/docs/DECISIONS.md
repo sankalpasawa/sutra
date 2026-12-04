@@ -3920,3 +3920,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: asking the plan to add a real run that "checks" such items (a real run cannot write HANDOFF.md or the taxonomy: the product folder is read-only at real-run time, B-0018); letting Identity's done start the real run whatever fails (a plain fault would reach the Requester's real data).
 - Not covered here: item 3 (the review page's render check) was also BLOCKED, because Audit's input was cut (test_review.py not received) and no render check ran; that is B-0008.
 - Diagram: key label "an item that needs the real data waits for the real run (P91)" (key only).
+
+## D561 — The folder a program was built in is read-only when it runs, and the planner is told (P92)
+- Sources: bug B-0018, run j2-20261204-055653-1e44 (Pulse_slack_4). Two dry runs on the real data exited 1 in the sandbox: `scripts/profile_threads.py` wrote `data/profile.json` and `scheduler/install.py` wrote `output/send_preview.json` beside themselves, in the product folder.
+- Cause: a real run and a dry run may write only the plan's folder (their working directory); the product folder is only read. `artifacts/real_run.md` never said so, and the evidence sent back cut the program's last line at 160 characters, so the builder saw neither the path nor the rule.
+- Decided: `artifacts/real_run.md` says the folder it was built in is read-only when it runs, so the script takes each output path from "folder" or its arguments, never from its own file's location. When a run exits non-zero after a write was refused inside the built folder, code names the file and the rule in the evidence (`built_folder_write`) in place of the program's last line.
+- Why: the rule costs one sentence, and the evidence makes a miss fixable on the first send-back instead of two lost dry runs.
+- Rejected: letting a real run write the product folder (it would change the built files whose sha256 the receipt records, and a dry run must leave the product as built); rewriting refused paths into the working directory (code would guess where a program meant to write).
+- Diagram: key label "the built folder is read-only when it runs (P92)" (key only).

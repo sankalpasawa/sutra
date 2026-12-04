@@ -6535,6 +6535,29 @@ WAIT_FMT = ('"wait": bool (true only when the Requester says something they are 
 '''),
     Edit("P70", "j2.py", r'''BARGAIN_MINUTES = ''', r'''STEP_USD = float(os.environ["J2_STEP_USD"]) if os.getenv("J2_STEP_USD") else None      # P70 (D489): a project step's dollars (D381), held by P51's gate before every call; its credits stay its slice (D320), not dollar mode
 BARGAIN_MINUTES = '''),
+    # ---- P92 (D561): the folder a program was built in is read-only when it runs for real or dry (the sandbox writes only the
+    # plan's folder); the planner is told, and a write refused there is named in the evidence, whose program line was cut
+    Edit("P92", "j2.py", r'''SANDBOX_DENY_WRITE = ("/tmp/claude", "/private/tmp/claude")
+''', r'''SANDBOX_DENY_WRITE = ("/tmp/claude", "/private/tmp/claude")
+DENIED_WRITE = re.compile(r"(?:not permitted|permission denied|read-only file system)[:,]?\s*(?:open\s+)?'([^']+)'", re.I)
+
+
+def built_folder_write(output, out_dir):
+    """P92 (D561): the first file inside the built folder `out_dir` (a real path) that a run was refused, relative ("" when
+    none). A real run and a dry run write only their plan's folder, so a program that writes beside itself fails there."""
+    for m in DENIED_WRITE.finditer(output or ""):
+        p = os.path.realpath(m.group(1))
+        if p.startswith(out_dir + os.sep):
+            return os.path.relpath(p, out_dir).replace(os.sep, "/")
+    return ""
+'''),
+    Edit("P92", "j2.py", r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        return {"ran": True, "exit": p.returncode,''', r'''        where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if p.returncode and (w := built_folder_write(out, out_dir)):      # P92 (D561): said, never cut off
+            last = f"could not write {w}: the folder it was built in is read-only when it runs; write under its working directory"
+        return {"ran": True, "exit": p.returncode,'''),
+    Edit("P92", "artifacts/real_run.md", r''' Never plan a real run the brief does not ask for.''',
+         r''' When it runs, the folder it was built in is read-only: the script writes only under "folder", taking each output path from there or from its arguments, never from its own file's location. Never plan a real run the brief does not ask for.'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS
@@ -6604,7 +6627,8 @@ PATCH_NOTES = {
     "P84": "(D508; no model prompt changes) a question still open after `REMIND_MINUTES` (J2_REMIND_MINUTES, 60; off offline) is reminded once (`wake`); a fact question (J2.g) also lets the run go on with the work that does not need the answer, once per question (Identity hears \"not yet\", so the facts stay to be confirmed and their items open); any other question keeps waiting.",
     "P85": "(D509; no model prompt changes) Priority's GRANT over the budget left (that the dollars left do not fund) is no longer treated as REFUSE: code says what it needs and what is left and Identity asks the Requester at once to raise the budget or stop (`_over_budget`: a limit with `budget_needed`, resumed at Priority with the same proposal).",
     "P86": "(D510; no model prompt changes) several questions in one message keep each question whole, on its own numbered line, with its question mark; they were cut at the end and joined with \";\".",
-    "P91": "(D560; no model prompt changes) an item Audit files BLOCKED_BY_EVIDENCE with `needs_real_data` while a planned real run is still to come waits for it with the items it checks (`_real_data_waits`, in `after_real_run`), so the real run can start; once no real run is to come, those items stop waiting and Audit judges the work again on the real runs' output (`_real_data_recheck`)."
+    "P91": "(D560; no model prompt changes) an item Audit files BLOCKED_BY_EVIDENCE with `needs_real_data` while a planned real run is still to come waits for it with the items it checks (`_real_data_waits`, in `after_real_run`), so the real run can start; once no real run is to come, those items stop waiting and Audit judges the work again on the real runs' output (`_real_data_recheck`).",
+    "P92": "(D561, prompt-changing per D249: one sentence in `artifacts/real_run.md`, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) the folder a program was built in is read-only when it runs for real or dry: the sandbox writes only the plan's folder. The planner is told to take each output path from that folder or the arguments, never from the script's own location; and a run that exited non-zero after a write was refused inside the built folder says so in its evidence (`built_folder_write`: \"could not write <path>: the folder it was built in is read-only when it runs; write under its working directory\") in place of the program's last line, which the evidence cut at 160 characters.",
 }
 
 
