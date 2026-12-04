@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
@@ -7,6 +7,7 @@ import { SidebarProjects } from './SidebarProjects'
 import { useProjects } from '../../hooks/useProjects'
 import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
 import { effectiveTheme, toggleTheme } from '../../lib/theme'
+import { applyAvatarStyle, bootAvatarStyle } from '../../api/appearance'
 
 /** The full 264px sidebar (deck screen 10): brand, New project, primary nav, then the
  *  projects (SidebarProjects: the Find a project box, the owner's sections, All projects,
@@ -14,8 +15,14 @@ import { effectiveTheme, toggleTheme } from '../../lib/theme'
 export function Sidebar(): ReactElement {
   const [collapsed, setCollapsed] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(effectiveTheme())
-  const { projects } = useProjects()
+  const { projects, reload } = useProjects()
   const counts = { attention: useNeedsYouCount() }
+
+  // the team avatar style the owner chose reaches every page through the boot block; apply it once so the avatar CSS
+  // (<html data-avatars>) is right from the first paint, as the old avatars.js does (Settings changes it live)
+  useEffect(() => {
+    applyAvatarStyle(bootAvatarStyle())
+  }, [])
 
   return (
     <nav className={`sidebar${collapsed ? ' collapsed' : ''}`} aria-label="Projects and sections">
@@ -47,7 +54,7 @@ export function Sidebar(): ReactElement {
           </NavLink>
         ))}
 
-        <SidebarProjects projects={projects} />
+        <SidebarProjects projects={projects} reload={reload} />
       </div>
 
       <div className="sidebar-foot">

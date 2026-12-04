@@ -5,6 +5,7 @@ import { mockSections } from '../data/mock'
 import {
   SECTIONS_VERSION,
   addSection,
+  assignTeam,
   cleanSectionName,
   emptySectionsDoc,
   fetchSectionsDoc,
@@ -12,6 +13,7 @@ import {
   renameSection,
   saveSectionsDoc,
   sectionNameProblem,
+  sectionOfTeam,
   sectionsSaveProblem,
   toSections,
   toggleSection,
@@ -48,6 +50,9 @@ export interface SectionsStore {
   rename: (id: string, name: string) => SectionOutcome
   remove: (id: string) => SectionOutcome
   toggle: (id: string) => SectionOutcome
+  /** File a project (team id) under a section, or null for "All projects"; it leaves every other section. Shows at once
+   *  and saves the whole document, like every other change. A project filed where it already is does nothing. */
+  move: (teamId: string, sectionId: string | null) => SectionOutcome
   reload: () => Promise<void>
   /** Says why something was not done (the same place a refused save is shown). */
   report: (problem: string) => void
@@ -177,6 +182,14 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     return { ok: true, id }
   }
 
+  function move(teamId: string, sectionId: string | null): SectionOutcome {
+    if (!teamId) return { ok: false, problem: GONE }
+    if (sectionId !== null && !state.doc.sections.some((s) => s.id === sectionId)) return refuse(GONE)
+    if (sectionOfTeam(state.doc, teamId) === sectionId) return { ok: true, id: teamId }
+    commit(assignTeam(state.doc, teamId, sectionId))
+    return { ok: true, id: teamId }
+  }
+
   async function reload(): Promise<void> {
     if (!deps.live) return
     set(state.status === 'error' ? { status: 'loading', error: '' } : { error: '' })
@@ -218,6 +231,7 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     rename,
     remove,
     toggle,
+    move,
     reload,
     report: (problem) => {
       set({ error: problem })
