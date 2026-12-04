@@ -1,0 +1,28 @@
+/* The Agent Org's find results beyond the team rows: the two group headings, the chat-message rows
+   (a hit opens that chat) and the one line that says how the "Say it to Sutra" send went. The find box
+   and the team rows themselves are in workflow-graph.css. */
+
+.rfhead {
+  margin: 6px 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+.rfmsg {
+  display: grid;
+  gap: 1px;
+}
+.rfname {
+  text-align: left;
+  font-weight: 600;
+}
+.rfsnip {
+  color: var(--muted);
+  font-size: 12px;
+}
+.oc-saystate {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
