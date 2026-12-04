@@ -1,17 +1,20 @@
 import '../styles/settings-groups.css'
+import '../styles/settings-extras.css'
 import type { ReactElement } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useSettings, useTeams } from '../hooks/useSettings'
-import { getTheme, setTheme, type Theme } from '../lib/theme'
-import type { ProviderStatus } from '../api/types'
+import { getTheme, type Theme } from '../lib/theme'
 import { GROUPS, Group, groupDomId, type GroupId } from './settings/parts'
+import { ConnectorsGroup } from './settings/ConnectorsGroup'
 import { ModelsGroup } from './settings/ModelsGroup'
 import { WorkdirGroup } from './settings/WorkdirGroup'
 import { LimitsGroup, NoticesGroup } from './settings/LimitsGroups'
 import { RecurringGroup } from './settings/RecurringGroup'
 import { NotesGroup } from './settings/NotesGroup'
 import { EngineGroup } from './settings/EngineGroup'
+import { AppearanceGroup } from './settings/AppearanceGroup'
+import { AboutGroup } from './settings/AboutGroup'
 
 function money(usd: number | null | undefined): string {
   if (usd == null) return '—'
@@ -21,42 +24,9 @@ function num(n: number | null | undefined): string {
   return n == null ? '—' : n.toLocaleString()
 }
 
-const THEMES: { key: Theme; label: string }[] = [
-  { key: 'system', label: 'System' },
-  { key: 'light', label: 'Light' },
-  { key: 'dark', label: 'Dark' },
-]
-
 const isGroup = (v: string | null): v is GroupId => GROUPS.some((g) => g.id === v)
 /** How long after a jump the scroll position does not move the index (the jump's own scroll would). */
 const JUMP_HOLD_MS = 900
-
-function ProviderCard({ p }: { p: ProviderStatus }): ReactElement {
-  const dot = p.signedIn && p.health.state === 'ok' ? 'ok' : p.installed ? 'warn' : 'idle'
-  const state = !p.installed ? 'Not installed' : p.signedIn ? 'Signed in' : 'Not signed in'
-  return (
-    <div className="set-prov">
-      <div className="set-prov-hd">
-        <span className={`set-dot ${dot}`} />
-        <span className="set-prov-name">{p.name}</span>
-        {p.version && <span className="set-prov-ver">v{p.version}</span>}
-        <span className="set-prov-state">{state}</span>
-      </div>
-      {p.detail && <div className="set-prov-detail">{p.detail}</div>}
-      <div className="set-prov-today">
-        <span>
-          <b>{num(p.today.calls)}</b> calls
-        </span>
-        <span>
-          <b>{num(p.today.tokens)}</b> tokens
-        </span>
-        <span>
-          <b>{money(p.today.usd)}</b> today
-        </span>
-      </div>
-    </div>
-  )
-}
 
 /** Settings &amp; logs — every setting of Sutra Pro on this machine, in groups: connectors, models, the working folder,
  *  usage, limits, notifications, recurring work, notes, the engine, appearance and the app itself. Each group reads its
@@ -125,11 +95,6 @@ export function SettingsScreen(): ReactElement {
     })
   }
 
-  const pickTheme = (t: Theme): void => {
-    setTheme(t)
-    setThemeState(t)
-  }
-
   return (
     <div className="set">
       <div className="topbar set-top">
@@ -156,21 +121,7 @@ export function SettingsScreen(): ReactElement {
 
         <div className="set-scroll sg-scroll" ref={scrollRef} onScroll={onScroll}>
           <div className="sg-inner">
-            <Group id="connectors" title="Connectors">
-              <div className="set-provs">
-                {failed.providers ? (
-                  <div className="set-empty" role="alert">
-                    The connectors could not be read right now.
-                  </div>
-                ) : providers === null ? (
-                  <div className="set-prov set-skel" aria-busy="true" />
-                ) : providers.length === 0 ? (
-                  <div className="set-empty">No connectors detected.</div>
-                ) : (
-                  providers.map((p) => <ProviderCard key={p.name} p={p} />)
-                )}
-              </div>
-            </Group>
+            <ConnectorsGroup />
 
             <ModelsGroup providers={providers} />
 
@@ -241,55 +192,9 @@ export function SettingsScreen(): ReactElement {
 
             <EngineGroup teams={teams.state} dataDir={appInfo?.dataDir ?? ''} />
 
-            <Group id="appearance" title="Appearance">
-              <div className="set-seg" role="group" aria-label="Theme">
-                {THEMES.map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    className={`set-seg-btn ${theme === t.key ? 'on' : ''}`}
-                    aria-pressed={theme === t.key}
-                    onClick={() => pickTheme(t.key)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </Group>
+            <AppearanceGroup theme={theme} onTheme={setThemeState} />
 
-            <Group id="about" title="About this app">
-              {failed.appInfo && (
-                <div className="set-empty" role="alert">
-                  The app’s details could not be read right now.
-                </div>
-              )}
-              <dl className="set-kv">
-                <div>
-                  <dt>Version</dt>
-                  <dd>{appInfo ? appInfo.version : '—'}</dd>
-                </div>
-                <div>
-                  <dt>Database schema</dt>
-                  <dd>{appInfo ? `v${appInfo.schema}` : '—'}</dd>
-                </div>
-                <div>
-                  <dt>Connector</dt>
-                  <dd>{appInfo?.connector ?? '—'}</dd>
-                </div>
-                <div>
-                  <dt>Engine</dt>
-                  <dd>{appInfo?.engine ?? '—'}</dd>
-                </div>
-                <div>
-                  <dt>Data folder</dt>
-                  <dd className="set-mono">{appInfo?.dataDir || '—'}</dd>
-                </div>
-                <div>
-                  <dt>Network</dt>
-                  <dd>{appInfo ? (appInfo.offline ? 'Offline' : 'Online') : '—'}</dd>
-                </div>
-              </dl>
-            </Group>
+            <AboutGroup appInfo={appInfo} failed={failed.appInfo} />
           </div>
         </div>
       </div>

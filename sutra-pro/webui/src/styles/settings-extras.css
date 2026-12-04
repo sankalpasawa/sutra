@@ -1,0 +1,247 @@
+/* Settings extras (SETTINGS migration): plan meters, the budget chip, the per-chat model picker, the Codex device
+   sign-in, the CLI-path chooser and the avatar preview. Tokens only, so it follows light and dark. */
+
+/* ---- plan meters (PlanMeter) ---- */
+.pmeter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+.pmw {
+  display: grid;
+  grid-template-columns: minmax(84px, auto) auto 1fr;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+.pml {
+  color: var(--ink-soft);
+}
+.pmp {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.pmr {
+  color: var(--muted);
+  font-size: 12px;
+  justify-self: start;
+}
+.pmbar {
+  grid-column: 1 / -1;
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+.pmbar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+}
+.pmw[data-sev='warn'] .pmbar > i {
+  background: var(--amber);
+}
+.pmw[data-sev='bad'] .pmbar > i {
+  background: var(--red);
+}
+.pmasof {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---- connector card actions, test, sign-in, cli path ---- */
+.set-prov-acts {
+  margin-top: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sg-ok-text {
+  color: var(--green);
+}
+.set-signin {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.set-signin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.set-code {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 1px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.set-cli {
+  margin-top: 8px;
+}
+.set-cli > summary {
+  cursor: pointer;
+  display: inline-block;
+  margin-bottom: 4px;
+}
+
+/* ---- update check ---- */
+.set-updates {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---- avatar preview (AppearanceGroup) ---- */
+.set-avpreview {
+  display: flex;
+  gap: 10px;
+  margin: 10px 0 2px;
+  align-items: center;
+}
+.set-avpreview .av,
+.set-avpreview .avatar {
+  flex: 0 0 auto;
+}
+.avill {
+  display: block;
+  border-radius: 999px;
+}
+
+/* ---- the budget chip (BudgetChip) ---- */
+.bchip {
+  position: relative;
+  display: inline-block;
+}
+.bchippill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bchippill:hover {
+  background: var(--hover);
+}
+.bchipcaret {
+  color: var(--muted);
+}
+.bchippop {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  min-width: 230px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.bchippop[hidden] {
+  display: none;
+}
+.bchiptitle {
+  margin: 0 0 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.bchiprow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.bchippick {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bchippick[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+.bchiptag {
+  color: var(--muted);
+  font-size: 11px;
+}
+.bchippick[aria-pressed='true'] .bchiptag {
+  color: var(--accent-fg);
+}
+.bchipcustom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.bchipown {
+  width: 6em;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.bchipown:focus {
+  outline: none;
+}
+.bchiperr {
+  margin: 6px 0 0;
+  color: var(--red);
+  font-size: 12px;
+}
+.bchipnote {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ---- per-chat model + effort picker (ModelEffortPicker) ---- */
+.cpick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 6px;
+}
+.cpick-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.cpick-note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}

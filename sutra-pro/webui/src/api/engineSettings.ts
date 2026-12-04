@@ -311,3 +311,42 @@ export const ENGINE_REFUSED: Partial<Record<number, string>> = {
   422: 'A value was refused: each number has a smallest and a largest allowed. Check the values you changed and try again.',
   404: 'That team was not found. Choose All teams or another team.',
 }
+
+/* =================================================================== Budget chip (D423)
+
+ *  The dollar budget one run may use (API price, estimated). The chip reads the effective `usd_budget` of a scope
+ *  (GET /api/engine/settings[?dept=], effective.usd_budget) and offers half / default / double / Custom. A pick rides
+ *  with the next request only (`usd_budget` in the request body the start form sends); nothing is sent for the default.
+ *  These are the pure twins of the old budget_chip.js (fmt, parse, presets). */
+export const BUDGET_MIN = 1
+export const BUDGET_MAX = 10_000
+
+/** "$20", "$12.50" — whole dollars with no decimals, otherwise exactly two. */
+export function fmtUsd(x: number): string {
+  const n = Math.round((Number(x) || 0) * 100) / 100
+  return '$' + (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+}
+
+/** Pure: "$12.50", "12.5", "12" → the dollars from 1 to 10000 with at most two decimals, else null. */
+export function parseBudget(text: unknown): number | null {
+  const s = String(text === undefined || text === null ? '' : text)
+    .trim()
+    .replace(/^\$\s*/, '')
+    .replace(/,/g, '')
+  if (!/^\d{1,5}(\.\d{1,2})?$/.test(s)) return null
+  const n = Number(s)
+  return n >= BUDGET_MIN && n <= BUDGET_MAX ? n : null
+}
+
+const cents = (x: number): number => Math.round(x * 100) / 100
+/** [half, default, double], each to the cent. */
+export const budgetPresets = (def: number): [number, number, number] => [cents(def / 2), cents(def), cents(def * 2)]
+
+/** GET /api/engine/settings[?dept=] → the effective usd_budget of the scope ('' = every team), the chip's default.
+ *  Falls back to 20 (the engine default) when the field is missing or unreadable. */
+export async function fetchUsdBudget(scope: string): Promise<number> {
+  const s = await api.get<EngineSettings>(enginePath(scope))
+  const v = s?.effective?.usd_budget
+  const n = typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+  return n ?? 20
+}
