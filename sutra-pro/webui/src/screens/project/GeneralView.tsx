@@ -85,7 +85,8 @@ function AgentStrip({ detail }: { detail: ProjectDetail }): ReactElement | null 
 }
 
 /** The project's real files (GET /api/teams/{dept}/files — project_context.py:123,
- *  mapped in useProjectDetail). A row OPENS the file in the viewer beside it. */
+ *  mapped in useProjectDetail). A row OPENS the file in the viewer beside it, which
+ *  reads its text from GET /api/teams/{dept}/files/{fid}/content (D515). */
 function FileTree({
   files,
   selectedId,
@@ -780,7 +781,7 @@ export function GeneralView({
           error={filesError}
         />
         {open ? (
-          <FileView file={open} state={state} onClose={() => setOpenId(null)} reload={reload} />
+          <FileView file={open} state={state} dept={dept} onClose={() => setOpenId(null)} reload={reload} />
         ) : (
           <DocViewer
             doc={detail.doc}

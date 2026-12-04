@@ -2,31 +2,45 @@ import type { ReactElement } from 'react'
 import type { ProjectFile } from '../../api/types'
 import { Icon } from '../../components/ui/Icon'
 import { DocFrame } from './DocFrame'
-import { fileView } from './projectFiles'
+import { canRead, fileView } from './projectFiles'
+import { useFileContent } from '../../hooks/useFileContent'
 import type { ProjectContextState } from '../../hooks/useProjectContext'
 
 /** One project file, opened from the Files tab's tree and shown in the sandboxed
  *  frame (the same `DocFrame` the Result tab uses for the brief — `sandbox=""`, so
  *  the file's own markup runs nothing and cannot reach the app).
  *
- *  Its text is the real one: `state` is what `useProjectContext` read from
- *  GET /api/teams/{dept}/files and GET /api/teams/{dept}/context
- *  (sutra_app/orchestrator/api/project_context.py:123 and :202). When the backend
- *  carries no text for the file, the frame is not drawn and the reason is said in
- *  plain words — never a blank page, never an invented file. */
+ *  Its text is the server's own: GET /api/teams/{dept}/files/{fid}/content (D515,
+ *  sutra_app/orchestrator/api/project_context.py:127). The row it came from decides
+ *  whether to ask at all — an image or a PDF is kept for reference and has no text,
+ *  so nothing is requested and the reason is said in plain words. A refusal shows the
+ *  server's own sentence and a "Try again"; a file longer than the cap shows its
+ *  opening and says so. Never a blank page, never an invented file. */
 export function FileView({
   file,
   state,
+  dept,
   onClose,
   reload,
 }: {
   file: ProjectFile
+  /** the project's file list, instructions and memory — the row's own facts come from it */
   state: ProjectContextState
+  /** the resolved team id the content route takes; null while it is being resolved */
+  dept: string | null
   onClose: () => void
   reload: () => void
 }): ReactElement {
   const ctx = state.status === 'ready' ? state.data : null
-  const view = fileView(file.name, ctx?.files.files.find((f) => f.id === file.id), ctx?.context)
+  const row = ctx?.files.files.find((f) => f.id === file.id)
+  const readable = state.status === 'ready' && canRead(row)
+  const content = useFileContent(dept, { id: file.id, name: file.name }, readable)
+  const data = content.state.status === 'ready' ? content.state.data : null
+  const view = fileView(file.name, row, data)
+  const reading = state.status === 'loading' || content.state.status === 'loading'
+  const failed =
+    state.status === 'error' ? state.message : content.state.status === 'error' ? content.state.message : ''
+  const retry = content.state.status === 'error' ? content.reload : reload
 
   return (
     <div className="doc-view">
@@ -42,22 +56,22 @@ export function FileView({
         </button>
       </div>
       <div className="dv-body dv-body-file">
-        {state.status === 'loading' && (
+        {reading && (
           <p className="pw-note" role="status">
             Reading {file.name}…
           </p>
         )}
-        {state.status === 'error' && (
+        {!reading && failed && (
           <>
             <p className="pw-err" role="alert">
-              {state.message}
+              {failed}
             </p>
-            <button type="button" className="btn ghost" onClick={reload}>
+            <button type="button" className="btn ghost" onClick={retry}>
               Try again
             </button>
           </>
         )}
-        {state.status === 'ready' && (
+        {!reading && !failed && (
           <>
             {view.note && (
               <p className="pw-note" role="status">

@@ -8,6 +8,8 @@
  *  Run: `E2E_BASE=http://127.0.0.1:8781 npm run test:e2e` (the beta), or :8782 for the release. */
 import { E2E_ON } from './setup'
 
+import { ApiError } from '../api/client'
+import { fetchFileContent, fetchFiles } from '../api/projectContext'
 import { fetchAppearance } from '../api/appearance'
 import { fetchNeedsYou, fetchHeadsUp } from '../api/attention'
 import { fetchChats, fetchChatHistory, fetchChatSession, fetchAttachmentLimits } from '../api/chat'
@@ -70,5 +72,35 @@ describe.skipIf(!E2E_ON)('E2E contract gate — the migrated UI against a live b
   it.each(CASES)('$feature reads real data', async ({ call }) => {
     const value = await call()
     expect(value).toBeDefined()
+  })
+
+  /** D515 — the Files tab's file reader, checked without a fixture: nothing is uploaded, nothing
+   *  is removed, and no project, run or chat turn is started.
+   *
+   *  Two ways to prove it, whichever this machine's data allows:
+   *    * a team that HAS a readable file: its text is read through the app's own fetcher, so a
+   *      missing route, a renamed path or a shape the mapper cannot take fails here.
+   *    * no file anywhere: a well-formed id that belongs to nobody must come back as the APP's
+   *      own `not_found` envelope. A route that does not exist answers the framework's bare 404
+   *      instead (no `code`), which is exactly the gap this case is here to catch. */
+  it.runIf(E2E_ON)('Project · a file’s text (D515)', async () => {
+    const teams = await fetchDepartments()
+    for (const team of teams.slice(0, 10)) {
+      const listing = await fetchFiles(team.id).catch(() => null)
+      const readable = listing?.files.find((f) => !f.referenceOnly)
+      if (!readable) continue
+      const got = await fetchFileContent(team.id, readable.id)
+      expect(got.id).toBe(readable.id)
+      expect(typeof got.text).toBe('string')
+      expect(typeof got.truncated).toBe('boolean')
+      expect(got.maxBytes).toBeGreaterThan(0)
+      return
+    }
+    const dept = teams[0]?.id
+    if (!dept) return // a brand-new install with no team at all: nothing to address the route with
+    const refused = await fetchFileContent(dept, 'pf_000000000000').catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(ApiError)
+    expect((refused as ApiError).status).toBe(404)
+    expect((refused as ApiError).code).toBe('not_found') // the app's envelope, so the route is really there
   })
 })

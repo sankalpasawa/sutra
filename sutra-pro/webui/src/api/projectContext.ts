@@ -5,6 +5,9 @@
  *
  *  Backend: sutra_app/orchestrator/api/project_context.py
  *    files        get_files            L123   FilesOut      (project_files.py FileOut/FilesOut L61-L84)
+ *    file text    get_file_content     L127   FileContentOut (project_files.py FileContentOut; D515) — the owner's viewer reads ONE file's own text.
+ *                                             404 `not_found` (not this project's row, a dot-name, a credential-shaped name, bytes that are gone or
+ *                                             that escape the store), 422 `validation` (an image/PDF kept for reference, or bytes that are not text).
  *    add file     post_file            L127   201 FileOut   (body UploadIn {name, content_b64})
  *    patch file   patch_file           L143   FileOut       (body {enabled?, name?})
  *    remove file  delete_file          L147   204
@@ -34,6 +37,16 @@ interface RawFile {
   added_at: string
   reference_only: boolean
   already?: boolean
+}
+interface RawFileContent {
+  id: string
+  name: string
+  kind: string
+  size: number
+  text: string
+  chars: number
+  truncated: boolean
+  max_bytes: number
 }
 interface RawLimits {
   max_files: number
@@ -105,6 +118,20 @@ export interface CtxFile {
   addedAt: string
   /** image/PDF: kept for reference, its content is not read */
   referenceOnly: boolean
+}
+/** One project file's own text, as the content endpoint serves it (D515). */
+export interface FileContent {
+  id: string
+  name: string
+  kind: FileKind
+  /** the whole file's bytes, as the project's record has them */
+  size: number
+  text: string
+  /** characters of `text` (what is shown), not of the whole file */
+  chars: number
+  /** `text` is the file's opening only: everything past `maxBytes` was left out */
+  truncated: boolean
+  maxBytes: number
 }
 export interface FilesLimits {
   maxFiles: number
@@ -179,6 +206,19 @@ export function mapFile(r: RawFile): CtxFile {
     enabled: r.enabled,
     addedAt: r.added_at,
     referenceOnly: r.reference_only,
+  }
+}
+
+export function mapFileContent(r: RawFileContent): FileContent {
+  return {
+    id: r.id,
+    name: r.name,
+    kind: r.kind,
+    size: r.size,
+    text: r.text ?? '',
+    chars: r.chars ?? (r.text ?? '').length,
+    truncated: r.truncated === true,
+    maxBytes: r.max_bytes,
   }
 }
 
@@ -276,6 +316,14 @@ const base = (dept: string): string => `/api/teams/${encodeURIComponent(dept)}`
 
 export const fetchFiles = (dept: string): Promise<FilesView> =>
   api.get<RawFiles>(`${base(dept)}/files`).then(mapFiles)
+
+/** D515: ONE file's own text, for the owner's viewer. A read — no token, no model quota.
+ *  The file is named by its project row id (`pf_...`); a path is never sent, and the server
+ *  builds it from the row. Refusals: 404 for a row that is not this project's, a dot-name or
+ *  a credential-shaped name (the same words as a missing file), 422 for an image, a PDF or
+ *  bytes that are not text. */
+export const fetchFileContent = (dept: string, fileId: string): Promise<FileContent> =>
+  api.get<RawFileContent>(`${base(dept)}/files/${encodeURIComponent(fileId)}/content`).then(mapFileContent)
 
 export const fetchInstructions = (dept: string): Promise<Instructions> =>
   api.get<RawInstructions>(`${base(dept)}/instructions`).then(mapInstructions)
