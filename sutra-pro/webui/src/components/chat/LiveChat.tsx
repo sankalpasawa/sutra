@@ -21,7 +21,9 @@ import { ChatSearchBox } from './ChatSearchBox'
 import { ChatSwitcher } from './ChatSwitcher'
 import { AgentsTab } from './AgentsTab'
 import { distance, lastId, newCount, pillLabel } from './scroll'
+import { messageKey } from './hitlink'
 import '../../styles/livechat.css'
+import '../../styles/livechat-hit.css'
 
 function whoColor(who: string): string {
   if (who === 'Asha') return 'var(--accent)'
@@ -59,7 +61,7 @@ function ToolFold({ view }: { view: ViewBlock[] }): ReactElement | null {
 }
 
 /* ---------------- one stored message ---------------- */
-function MessageView({ m, who, onRetrySend }: { m: FullMessage; who: string; onRetrySend: (id: string) => void }): ReactElement {
+function MessageView({ m, who, onRetrySend, hit = false }: { m: FullMessage; who: string; onRetrySend: (id: string) => void; hit?: boolean }): ReactElement {
   const role = m.role
   const author = role === 'user' ? 'You' : m.who && m.who !== 'user' && m.who !== 'sutra' ? m.who : who
   const failed = m.kind === 'error'
@@ -68,7 +70,11 @@ function MessageView({ m, who, onRetrySend }: { m: FullMessage; who: string; onR
   const via = m.via
 
   return (
-    <div className={`lc-msg lc-${role}${m.send === 'failed' ? ' failed' : ''}${m.kind === 'error' ? ' error' : ''}${m.kind === 'note' ? ' note' : ''}`}>
+    <div
+      className={`lc-msg lc-${role}${m.send === 'failed' ? ' failed' : ''}${m.kind === 'error' ? ' error' : ''}${m.kind === 'note' ? ' note' : ''}${hit ? ' lc-hit' : ''}`}
+      data-mid={m.id}
+      aria-current={hit ? 'true' : undefined}
+    >
       <div className="lc-msg-head">
         <span className="lc-msg-who">{author}</span>
         {via?.provider && role !== 'user' && <span className="lc-via">{via.model || via.provider}</span>}
@@ -184,20 +190,30 @@ export interface LiveChatProps {
   deptId?: string
   fallback?: ThreadMessage[]
   onClose?: () => void
-  onOpenChat?: (sid: string) => void
+  /** open another chat. `messageId` is the message a search hit matched, when the caller came from
+   *  one: the route carries it as `?m=<id>` (hitlink.ts) so the chat lands on that line. */
+  onOpenChat?: (sid: string, messageId?: number) => void
+  /** land on one stored message instead of the newest: scroll to it and mark it. Fed by the
+   *  `?m=<id>` of /chat/:sid (ChatPage), which an in-chat search hit writes. */
+  focusMessageId?: number
   showSwitcher?: boolean
   /** extra content (a decision card, a progress log) rendered at the end of the transcript. */
   children?: ReactNode
 }
 
 export function LiveChat(props: LiveChatProps): ReactElement {
-  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, showSwitcher = false, children } = props
+  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, children } = props
   const chat = useLiveChat(sid, fallback)
   const [panel, setPanel] = useState<'none' | 'search' | 'model' | 'agents'>('none')
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [parked, setParked] = useState(false)
+  const hitKey = focusMessageId != null ? messageKey(focusMessageId) : ''
+  // a chat opened at one message starts parked, so the pinning below never yanks the reader
+  // off the line the search hit matched.
+  const [parked, setParked] = useState(hitKey !== '')
   const [seenId, setSeenId] = useState(0)
   const prevCount = useRef(chat.messages.length)
+  const [hit, setHit] = useState(hitKey)
+  const hitDone = useRef('')
 
   useEffect(() => {
     if (panel === 'model' && !chat.providers) chat.loadProviders()
@@ -215,6 +231,27 @@ export function LiveChat(props: LiveChatProps): ReactElement {
       setSeenId(lastId(chat.messages))
     }
   }, [chat.messages, chat.live, parked])
+
+  // a search hit opened this chat at one message (`?m=<id>` -> focusMessageId): stop following the
+  // newest line, and mark that message. Opening another hit in the same chat re-arms this.
+  useEffect(() => {
+    setHit(hitKey)
+    hitDone.current = ''
+    if (hitKey !== '') setParked(true)
+  }, [hitKey])
+
+  // …then put it in view, once the history that holds it has arrived.
+  useLayoutEffect(() => {
+    if (hit === '' || hitDone.current === hit) return
+    const el = scrollRef.current
+    if (!el) return
+    const node = el.querySelector<HTMLElement>(`[data-mid="${hit}"]`)
+    if (!node) return
+    hitDone.current = hit
+    node.scrollIntoView?.({ block: 'center' })
+    // jsdom and any browser that refuses scrollIntoView still land near the line.
+    el.scrollTop = Math.max(0, node.offsetTop - Math.floor(el.clientHeight / 3))
+  }, [hit, chat.messages])
 
   const onScroll = (): void => {
     const el = scrollRef.current
@@ -271,7 +308,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
 
       {showSwitcher && onOpenChat && <ChatSwitcher activeSid={sid} onOpen={onOpenChat} />}
 
-      {panel === 'search' && <ChatSearchBox session={chat.session} deptId={deptId} onOpen={(s) => onOpenChat?.(s)} />}
+      {panel === 'search' && <ChatSearchBox session={chat.session} deptId={deptId} onOpen={(s, mid) => onOpenChat?.(s, mid)} />}
       {panel === 'model' && chat.providers && <ProviderPill providers={chat.providers} onChoose={(b) => void chat.choose(b)} />}
 
       {panel === 'agents' ? (
@@ -288,7 +325,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
               <div className="lc-empty">No messages yet.</div>
             )}
             {chat.messages.map((m) => (
-              <MessageView key={m.id} m={m} who={who} onRetrySend={chat.retrySend} />
+              <MessageView key={m.id} m={m} who={who} onRetrySend={chat.retrySend} hit={hit !== '' && m.id === hit} />
             ))}
             {chat.live && chat.live.state !== 'done' && <LiveTurn turn={chat.live} who={who} onStop={chat.stop} onRetry={chat.retryTurn} />}
             {children}
