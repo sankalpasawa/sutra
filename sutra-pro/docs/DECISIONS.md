@@ -3643,3 +3643,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Cause: the report is written at each pause and at the end. A stop goes through the host (`_stop_run`), which wrote summary.json only. The chat summary (summary.txt) is a different file, the agents' context, refreshed every 20 messages by design.
 - Decided: the host's stop also rewrites the report (`_write_stopped_report`: the run's own metrics, verdict "Stopped before the end, so the reviewer did not run."). The host is Sutra's file, not vendored.
 - Diagram: key label "a stopped run's report says it stopped" (key only).
+
+## D515 — A built schedule that sends is asked as a recurring send (amends P69's text)
+- Sources: Pulse_slack_4 (run j2-20261204-055653-1e44), bug queue B-0025. Its product's `scheduler/com.testlify.pulse.plist` runs `pulse.py run --send` every day at 08:30; its real run (`python3 scheduler/install.py`) installs it. P69 (D488) would have asked once, "Send it for real now?", with "It runs for real once, only after your yes": a yes installed a send that repeats every day and is never asked again.
+- Cause: P69 sees a send only in the code it scans (`send_marks`: SEND_HOSTS and SEND_MARKS in code files). A schedule is not code it reads, and the question said nothing of what the run leaves behind.
+- Decided: `scheduled_sends` finds the built schedules (a launchd plist, a systemd unit, a crontab, a Task Scheduler file) whose command passes `--send` and no `--dry-run`. `send_marks` counts each one, so the validator asks for `sends: true` and the real run is held for the send question, even when the installer has no send mark of its own. The question then names the schedule, says it sends again each time it runs without asking again (in place of "It runs for real once"), and asks "Send it for real now, and on that schedule from now on?" with "Yes, send now and on that schedule".
+- Amends P69's text in place, as D506 amended P46's (no edit may split an earlier one): no new patch number. No model prompt changes.
+- Rejected: refusing any built schedule that sends (the Requester may want the daily digest; it is their yes to give); a second question for the schedule alone (one yes, said whole, is clearer than two).
+- Not covered: a scheduled program that sends with no `--send` argument is seen only by `send_marks` (its code), as before.
+- Diagram: key label "a built schedule that sends is asked as recurring" (key only).

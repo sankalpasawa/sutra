@@ -2413,5 +2413,10 @@
   "id": "D511",
   "label": "a stopped run's report says it stopped",
   "anchor": null
+ },
+ {
+  "id": "D515",
+  "label": "a built schedule that sends is asked as recurring",
+  "anchor": null
  }
 ]
