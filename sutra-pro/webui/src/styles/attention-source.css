@@ -1,0 +1,33 @@
+/* D427 + D451: the folder and the files inside the "Name it…" box on Attention. The controls
+   themselves are the New project screen's (components/ui/ProjectSourcePick.tsx), so their own sheet
+   (new-project.css, scoped under .npf — the box carries that class) does the work; this file only
+   says how they sit in a card. Tokens only; light and dark both. */
+
+.atc-name.npf {
+  justify-items: stretch;
+}
+.atc-name .npf-where,
+.atc-name .npf-pathrow {
+  justify-content: flex-start;
+}
+.atc-name .npf-trust {
+  margin: 0;
+}
+.atc-name-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.atc-name-files .atc-name-hint {
+  flex: 1 1 14em;
+  min-width: 0;
+}
+.atc-name .composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.atc-name .npf-file-errs {
+  margin: 0;
+}

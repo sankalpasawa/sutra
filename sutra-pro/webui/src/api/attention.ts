@@ -1,5 +1,7 @@
 import { api } from './client'
 import { parseBudget } from './engineSettings'
+import { FAILED, addProjectFile, fileLine, readBase64 } from './newProject'
+import type { Access } from './newProject'
 
 /* ============================================================================
  * Attention — the owner's front door: what waits for them (needs-you), what
@@ -28,11 +30,15 @@ import { parseBudget } from './engineSettings'
  *        "[adds $Z]" tail (j2.py:2658); the owner may type their own and it rides in
  *        the answer text the engine parses (j2.py:108 USD_RAISE_TEXT).
  *   D427 a named project — an approval that would START a project is named first and
- *        the name rides with the real decision:
- *   POST /api/chart/changes/{change_id}/decision {approve, names:{ref: name}}
+ *        the name, the owner's folder and what the team may do there ride with the real decision:
+ *   POST /api/chart/changes/{change_id}/decision {approve, names:{ref: name}, folder?, access?}
  *        sutra_app/orchestrator/api/agent.py:100-107; DecisionIn agent.py:35-44;
  *        _checked_names agent.py:46-60; the card's `adds` models.py:287-290, 719,
- *        filled from the approval card in chats.py:426-433.
+ *        filled from the approval card in chats.py:426-433. Its answer names the project
+ *        it made (ChangeResult.ids_by_ref, models.py:125), which the screen opens.
+ *   D451 the files of that project then go, one by one, to
+ *   POST /api/teams/{project}/files {name, content_b64}
+ *        sutra_app/orchestrator/api/project_context.py:137-144 (UploadIn api/chat_v2.py:85-87).
  * ========================================================================== */
 
 /* ----------------------------- needs-you ---------------------------------- */
@@ -260,18 +266,88 @@ export async function retryTask(taskId: string): Promise<void> {
   await api.post(`/api/tasks/${encodeURIComponent(taskId)}/retry`)
 }
 
-/** D427, "Name it…": say yes to the change AND name the project it starts, in one call —
- *  POST /api/chart/changes/{change_id}/decision {approve:true, names:{ref: name}}
- *  (agent.py:100-107; the names are checked before the change waits its turn,
- *  _checked_names agent.py:46-60, so a taken name comes back as 409 `name_taken`).
- *  `access` is left out: the server's own default ("edit") applies, as it does for a
- *  project with no folder of its own. This STARTS a project — RULE 7: wired here,
- *  reached only by the owner's click; tests stub fetch. */
-export async function nameAndApprove(changeId: string, ref: string, name: string): Promise<void> {
-  await api.post(`/api/chart/changes/${encodeURIComponent(changeId)}/decision`, {
+/** What the owner chose in the "Name it…" box besides the name — the same two things the old
+ *  Create project box sent with a yes (create_project.js:42-51, :215, :182-194). */
+export interface NamedProjectExtras {
+  /** A folder of the owner's own; '' (or absent) leaves the server to make Documents/Sutra Pro/<name>. */
+  folder?: string
+  /** What the team may do there. Sent only with a folder, as the old box sent it; the server's own
+   *  default is "edit" (DecisionIn.access, agent.py:43). */
+  access?: Access | null
+  /** Files the new project keeps (D451): uploaded once it exists. */
+  files?: readonly File[]
+}
+
+/** The body of the decision a "Name it…" yes posts. Pure, so a test can read it without a fetch:
+ *  `folder`/`access` ride only when the owner picked a folder (DecisionIn agent.py:35-44, checked in
+ *  `_checked_names` agent.py:46-60 — a folder that cannot be used is the 422 `folder`). */
+export function decisionBody(
+  ref: string,
+  name: string,
+  extras: NamedProjectExtras = {},
+): { approve: true; names: Record<string, string>; folder?: string; access?: Access } {
+  const folder = (extras.folder ?? '').trim()
+  return {
     approve: true,
     names: { [ref]: name.trim() },
-  })
+    ...(folder ? { folder, access: extras.access === 'read' ? ('read' as const) : ('edit' as const) } : {}),
+  }
+}
+
+/** The project a decision made for this ref: ChangeResult.ids_by_ref (models.py:125), which is what
+ *  the old box opened (create_project.js:216). '' when the change named none. */
+export function projectIdOf(answer: unknown, ref: string): string {
+  const root = answer !== null && typeof answer === 'object' ? (answer as { ids_by_ref?: unknown }) : {}
+  const ids = root.ids_by_ref !== null && typeof root.ids_by_ref === 'object' ? (root.ids_by_ref as Record<string, unknown>) : {}
+  const id = ids[ref]
+  return typeof id === 'string' ? id : ''
+}
+
+/** What the "Name it…" box ends with: the project the yes started, how many of its files went in,
+ *  and a sentence for each that did not (the project stands either way, create_project.js:222-226). */
+export interface NamedProjectOutcome {
+  projectId: string
+  added: number
+  /** "<file>: <the server's sentence>" per file that could not be added. */
+  failed: string[]
+}
+
+/** What the box says when the project was made but a file was not (create_project.js:91). */
+export const filesFailedWords = (failed: readonly string[]): string =>
+  `The project was made. These files could not be added: ${failed.join(' ')}`
+
+/** D427 + D451, "Name it…": say yes to the change, name the project it starts, give it the owner's
+ *  folder and what the team may do there — all in the one call the old box made —
+ *  POST /api/chart/changes/{change_id}/decision {approve:true, names:{ref: name}, folder?, access?}
+ *  (agent.py:100-107; the names and the folder are checked before the change waits its turn,
+ *  _checked_names agent.py:46-60, so a taken name is 409 `name_taken` and a bad folder a 422
+ *  `folder`). Each waiting file then goes to POST /api/teams/{project}/files
+ *  (project_context.py:137-144), one by one, as create_project.js:182-194 did: a file that cannot be
+ *  added does NOT undo the project, so its sentence comes back beside the project's id.
+ *  This STARTS a project — RULE 7: wired here, reached only by the owner's click; tests stub fetch. */
+export async function nameAndApprove(
+  changeId: string,
+  ref: string,
+  name: string,
+  extras: NamedProjectExtras = {},
+): Promise<NamedProjectOutcome> {
+  const answer = await api.post<unknown>(
+    `/api/chart/changes/${encodeURIComponent(changeId)}/decision`,
+    decisionBody(ref, name, extras),
+  )
+  const projectId = projectIdOf(answer, ref)
+  let added = 0
+  const failed: string[] = []
+  for (const file of extras.files ?? []) {
+    try {
+      if (!projectId) throw new Error(FAILED)
+      await addProjectFile(projectId, file.name, await readBase64(file))
+      added += 1
+    } catch (err) {
+      failed.push(fileLine(file.name, err instanceof Error && err.message ? err.message : FAILED))
+    }
+  }
+  return { projectId, added, failed }
 }
 
 /** The project an approval would start (front_door.js addOf): its first `adds` entry,
@@ -310,6 +386,27 @@ export const raiseAnswer = (usd: number): string => `Add $${usd} and keep going`
  *  not words for the owner (front_door.js:142). Display only — the label a decision posts
  *  stays the one the wire gave. */
 export const optionLabel = (label: string): string => String(label ?? '').replace(/ \[adds [^\]]*\]$/, '')
+
+/** One button of a needs-you card: the words the answer posts, and the words the owner reads. */
+export interface CardOption {
+  send: string
+  label: string
+}
+
+/** The buttons a needs-you card draws. Normally one per option the wire gave (read without the
+ *  engine's "[adds $Z]" bookkeeping). A CARD with no options of its own — an approval whose
+ *  `options` list came back empty — still offers the default yes/no the old front door drew:
+ *  "Approve" and "Not now", answering with the words "Yes" and "No"
+ *  (front_door.js:168-170, :175-178). Without this a card has nothing to press at all. A plain
+ *  question with no options keeps none: it is answered in the reply box. */
+export function cardOptions(item: Pick<NeedsYouItem, 'kind' | 'options'>): CardOption[] {
+  if (item.options.length > 0) return item.options.map((o) => ({ send: o, label: optionLabel(o) }))
+  if (item.kind === 'question') return []
+  return [
+    { send: 'Yes', label: 'Approve' },
+    { send: 'No', label: 'Not now' },
+  ]
+}
 
 /* ---------------------------- presentation -------------------------------- */
 
