@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 import type { ChatThread } from '../../api/types'
 import type { ThreadMessage } from '../../api/chat'
 import { LiveChat } from '../../components/chat/LiveChat'
+import { chatHitHref } from '../../components/chat/hitlink'
 import { answerDecision } from '../../data/source'
 import { useNavigate } from 'react-router-dom'
 
@@ -52,7 +53,8 @@ export function ChatPanel({
       deptId={deptId}
       fallback={fallback}
       onClose={onClose}
-      onOpenChat={(s) => navigate(`/chat/${s}`)}
+      // carry the matched message id so a search hit lands on that line, not the newest
+      onOpenChat={(s, messageId) => navigate(chatHitHref(s, messageId))}
     >
       {thread.log.length > 0 && (
         <div className="lc-log">

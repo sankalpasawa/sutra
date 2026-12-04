@@ -624,14 +624,17 @@ function FinishedRow({ row, elapsedMs, onOpen }: { row: HeadsUpRow; elapsedMs: n
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const canContinueRun = canContinue(row.status) && Boolean(row.deptId)
+  const navigate = useNavigate()
 
   async function recipe(): Promise<void> {
     if (!row.projectId || busy) return
     setBusy(true)
     setNote('')
     try {
+      // hand the real draft to Recipes, which opens its editor prefilled — a draft the
+      // owner cannot keep is the same as no draft (the audit's dead-control finding)
       const draft = await saveAsRecipe(row.projectId)
-      setNote(`Drafted a recipe: “${draft.title}”. Open Recipes to keep it.`)
+      navigate('/recipes', { state: { recipeDraft: draft, recipeDraftFrom: row.title || 'this run' } })
     } catch (err) {
       setNote(err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
     } finally {
