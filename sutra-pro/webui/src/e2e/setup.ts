@@ -6,7 +6,9 @@
  *  Without E2E_BASE every suite skips, so `npm test` (the unit run) is untouched. */
 import '@testing-library/jest-dom/vitest'
 
-export const E2E_BASE = (process.env.E2E_BASE ?? '').replace(/\/+$/, '')
+declare const process: { env: Record<string, string | undefined> } | undefined
+const envBase = typeof process !== 'undefined' ? (process?.env?.E2E_BASE ?? '') : ''
+export const E2E_BASE = envBase.replace(/\/+$/, '')
 export const E2E_ON = E2E_BASE.length > 0
 
 /** The launch token the server injected into its page (<script id="sutra-boot">). */
