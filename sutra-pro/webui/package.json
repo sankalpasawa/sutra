@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Sutra Pro desktop UI — React + TypeScript + Vite. Three.js is reserved for the graph/spatial views only.",
+  "description": "Sutra Pro desktop UI \u2014 React + TypeScript + Vite. Three.js is reserved for the graph/spatial views only.",
   "license": "UNLICENSED",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "vitest run -c vitest.e2e.config.ts"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",
