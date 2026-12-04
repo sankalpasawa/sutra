@@ -59,6 +59,7 @@ export function RecipeEditor({
   heading,
   initial,
   draft,
+  draftNote,
   nextVersion,
   onSaved,
   onCancel,
@@ -68,8 +69,10 @@ export function RecipeEditor({
   recipeId: string | null
   heading: string
   initial: RecipeForm
-  /** It came from a file: nothing is saved yet. */
+  /** It came from a file, or from a finished project: nothing is saved yet. */
   draft: boolean
+  /** The sentence for this kind of draft; the file wording when it is left out. */
+  draftNote?: string
   nextVersion: number | null
   onSaved: (id: string) => void
   onCancel: () => void
@@ -123,7 +126,8 @@ export function RecipeEditor({
       </h2>
       {draft && (
         <p className="rcp-note">
-          This is a draft read from your file. Read it, change what you like, then save it. Nothing is saved yet.
+          {draftNote ??
+            'This is a draft read from your file. Read it, change what you like, then save it. Nothing is saved yet.'}
         </p>
       )}
       {nextVersion !== null && (

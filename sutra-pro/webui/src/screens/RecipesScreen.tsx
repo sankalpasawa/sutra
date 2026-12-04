@@ -1,9 +1,11 @@
 import '../styles/recipes.css'
 import type { ReactElement } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { EMPTY_FORM, formFromRecipe, shortDate } from '../api/recipes'
 import type { RecipeCard, RecipeForm } from '../api/recipes'
+import { recipeDraftFrom } from '../api/recipeDraft'
 import { useRecipeDetail, useRecipeList } from '../hooks/useRecipes'
 import { BlankLine, RecipeView } from './recipes/RecipeView'
 import { RecipeEditor, RecipeImport } from './recipes/RecipeEditor'
@@ -11,7 +13,18 @@ import { RecipeEditor, RecipeImport } from './recipes/RecipeEditor'
 type Pane =
   | { kind: 'none' }
   | { kind: 'view'; id: string; version: number | null }
-  | { kind: 'edit'; id: string | null; heading: string; form: RecipeForm; draft: boolean; nextVersion: number | null }
+  | {
+      kind: 'edit'
+      id: string | null
+      heading: string
+      form: RecipeForm
+      draft: boolean
+      nextVersion: number | null
+      /** Shown instead of the "read from your file" line, for a draft that came from elsewhere. */
+      draftNote?: string
+      /** Bumped for each fresh draft so a second one re-mounts the editor with its own words. */
+      seq?: number
+    }
   | { kind: 'import' }
 
 const NEW_RECIPE: Pane = { kind: 'edit', id: null, heading: 'New recipe', form: EMPTY_FORM, draft: false, nextVersion: null }
@@ -55,6 +68,34 @@ export function RecipesScreen(): ReactElement {
   const detail = useRecipeDetail(viewing?.id ?? null, viewing?.version ?? null)
   const dirty = useRef(false)
   const paneRef = useRef<HTMLElement>(null)
+  const seq = useRef(0)
+  const nextSeq = (): number => (seq.current += 1)
+
+  /** A draft handed over by another screen ("Save as a recipe" on a finished project or run): the
+   *  server already made it (POST /api/projects/{id}/save-as-recipe), nothing is saved yet, so it
+   *  opens here in the editor prefilled and the owner keeps it with Save (POST /api/recipes). */
+  const location = useLocation()
+  const navigate = useNavigate()
+  const incoming = useMemo(() => recipeDraftFrom(location.state), [location.state])
+  const [draftFrom, setDraftFrom] = useState<string | null>(null)
+  useEffect(() => {
+    if (!incoming) return
+    dirty.current = false
+    setArchived(false) // a kept draft is in use
+    setDraftFrom(incoming.from)
+    setPaneState({
+      kind: 'edit',
+      id: null,
+      heading: `New recipe from ${incoming.from}`,
+      form: incoming.form,
+      draft: true,
+      nextVersion: null,
+      draftNote: `This is a draft Sutra Pro wrote from ${incoming.from}. Read it, change what you like, then save it. Nothing is saved yet.`,
+      seq: nextSeq(),
+    })
+    // The draft is in hand: clear it from the history entry so a reload or Back does not re-open it.
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+  }, [incoming, navigate, location.pathname, location.search])
 
   /** Move to another pane; a form with unsaved words asks first. */
   const go = (next: Pane): void => {
@@ -70,7 +111,7 @@ export function RecipesScreen(): ReactElement {
     pane.kind === 'view'
       ? `view:${pane.id}:${pane.version ?? 'current'}`
       : pane.kind === 'edit'
-        ? `edit:${pane.id ?? 'new'}:${pane.draft}`
+        ? `edit:${pane.id ?? 'new'}:${pane.draft}:${pane.seq ?? 0}`
         : pane.kind
   useEffect(() => {
     const el = paneRef.current
@@ -96,7 +137,15 @@ export function RecipesScreen(): ReactElement {
       <RecipeImport
         onCancel={() => go({ kind: 'none' })}
         onDraft={(form) =>
-          setPaneState({ kind: 'edit', id: null, heading: 'New recipe from a file', form, draft: true, nextVersion: null })
+          setPaneState({
+            kind: 'edit',
+            id: null,
+            heading: 'New recipe from a file',
+            form,
+            draft: true,
+            nextVersion: null,
+            seq: nextSeq(),
+          })
         }
       />
     )
@@ -104,16 +153,18 @@ export function RecipesScreen(): ReactElement {
     const back: Pane = pane.id ? { kind: 'view', id: pane.id, version: null } : { kind: 'none' }
     body = (
       <RecipeEditor
-        key={`${pane.id ?? 'new'}:${pane.draft}`}
+        key={paneKey}
         recipeId={pane.id}
         heading={pane.heading}
         initial={pane.form}
         draft={pane.draft}
+        draftNote={pane.draftNote}
         nextVersion={pane.nextVersion}
         onDirty={onDirty}
         onCancel={() => go(back)}
         onSaved={(id) => {
           dirty.current = false
+          setDraftFrom(null)
           if (!pane.id) setArchived(false) // a new recipe is in use
           setPaneState({ kind: 'view', id, version: null })
           refresh()
@@ -209,6 +260,12 @@ export function RecipesScreen(): ReactElement {
             This copy of Sutra Pro was started without Recipes, so there is nothing to show here. They come on with the{' '}
             <code>SUTRA_RECIPES_V1=1</code> switch when Sutra Pro starts.
           </p>
+          {draftFrom && (
+            <p className="rcp-note">
+              The draft written from {draftFrom} cannot be kept while Recipes are switched off. Turn them on and save it
+              again.
+            </p>
+          )}
         </div>
       ) : (
         <div className={`rcp-body${pane.kind === 'none' ? '' : ' has-pane'}`}>
