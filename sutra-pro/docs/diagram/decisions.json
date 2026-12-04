@@ -2423,5 +2423,10 @@
   "id": "D514",
   "label": "two-level release: signed commit-pinned evidence + <10s promotion gate",
   "anchor": null
+ },
+ {
+  "id": "D519",
+  "label": "the built folder is read-only when it runs (P90)",
+  "anchor": null
  }
 ]
