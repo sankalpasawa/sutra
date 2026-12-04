@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import install_app                                                             # noqa: E402
 import release as rel                                                          # noqa: E402
+import release_evidence as ev                                                  # noqa: E402  (the D514 fast path)
 
 COPIED = ("pyproject.toml", "sutra_app/__init__.py", "desktop/package.json", "desktop/package-lock.json")
 OLD_SHA, NEW_SHA = "a" * 40, "b" * 40
@@ -426,3 +427,42 @@ def test_a_pipeline_token_is_left_out_when_gh_is_signed_in_without_it(monkeypatc
     monkeypatch.setattr(rel, "run", run)
     assert rel.network_env() is None
     rel._network.clear()
+
+
+# ================================================================ the two-level fast path (D514, --evidence)
+
+def _evidence_world(tmp_path, *, commit=NEW_SHA, version="0.6.2", sign_key=b"evidence-key", valid_wheel=True):
+    """A signed evidence document and a crafted wheel for `commit`, in a temp dist/ folder."""
+    import json
+    import zipfile
+    arts = tmp_path / "dist"
+    arts.mkdir(exist_ok=True)
+    wheel = arts / f"sutra_pro-{version}-py3-none-any.whl"
+    pkg = "sutra-pro" if valid_wheel else "something-else"
+    with zipfile.ZipFile(wheel, "w") as zf:
+        zf.writestr(f"sutra_pro-{version}.dist-info/METADATA", f"Metadata-Version: 2.1\nName: {pkg}\nVersion: {version}\n")
+    junit = tmp_path / "junit.xml"
+    junit.write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="t" name="a"/></testsuite>')
+    leg = ev.leg_fragment("test:ubuntu-latest:1of1", commit, junit)
+    doc = ev.seal(commit, [leg], mandatory=[leg["id"]], artifacts={wheel.name: ev.sha256_file(wheel)}, version=version, generated_at="now")
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text(json.dumps(ev.sign(doc, sign_key)))
+    return evidence, arts
+
+
+def test_the_evidence_path_verifies_in_seconds_and_never_waits_for_ci(hub, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("SUTRA_EVIDENCE_KEY", "evidence-key")
+    evidence, arts = _evidence_world(tmp_path)
+    assert go("--evidence", str(evidence), "--artifact-dir", str(arts), "--no-install") == 0
+    assert verbs(hub) == ["add", "commit", "push main", "tag sutra-pro-v0.6.2", "push tag sutra-pro-v0.6.2", "notes"], \
+        "no `push release/0.6.2`: the gate replaced the CI wait"
+    assert not any(call[:4] == ["gh", "run", "list", "--workflow"] for call in hub.calls), "sutra-pro-ci was never polled"
+    assert "no rebuild, no re-test" in capsys.readouterr().out
+
+
+def test_a_gate_that_does_not_verify_stops_before_the_tag(hub, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("SUTRA_EVIDENCE_KEY", "the-verifier-key")        # the evidence is signed with a different key
+    evidence, arts = _evidence_world(tmp_path, sign_key=b"a-different-key")
+    assert go("--evidence", str(evidence), "--artifact-dir", str(arts)) == 1
+    assert verbs(hub) == ["add", "commit"], "the version was committed, then the gate aborted: nothing landed or was tagged"
+    assert "release gate aborted" in capsys.readouterr().err

@@ -499,24 +499,33 @@ def test_ci_reads_the_repository_and_cancels_superseded_runs(ci):
     assert ci["concurrency"] == {"group": "sutra-pro-ci-${{ github.ref }}", "cancel-in-progress": True}
 
 
-def test_ci_has_a_test_job_a_desktop_job_and_a_package_job_with_time_limits(ci):
-    assert list(ci["jobs"]) == ["test", "desktop", "package"]
+def test_ci_has_a_test_job_a_desktop_job_a_package_job_and_an_evidence_job_with_time_limits(ci):
+    # the evidence job (D514) is Level A's last step: it seals the signed, commit-pinned evidence the release gate verifies
+    assert list(ci["jobs"]) == ["test", "desktop", "package", "evidence"]
     for job in ci["jobs"].values():
         assert isinstance(job["timeout-minutes"], int) and 0 < job["timeout-minutes"] <= 60
 
 
-def test_ci_test_runs_on_ubuntu_macos_and_windows_without_fail_fast(ci):
+def test_ci_test_runs_on_ubuntu_macos_and_windows_without_fail_fast_and_sharded(ci):
     job = ci["jobs"]["test"]
     assert job["runs-on"] == "${{ matrix.os }}"
-    assert job["strategy"]["matrix"] == {"os": ["ubuntu-latest", "macos-15", "windows-latest"]}
+    assert job["strategy"]["matrix"]["os"] == ["ubuntu-latest", "macos-15", "windows-latest"]
     assert job["strategy"]["fail-fast"] is False, "a macOS-only or Windows-only break must not be hidden by the ubuntu leg going red first"
+    # the suite is split into N shards 1..N that run at once, so the wall-clock is the slowest shard, not the whole suite (D514)
+    shards = job["strategy"]["matrix"]["shard"]
+    assert shards == list(range(1, len(shards) + 1)) and len(shards) >= 2
+    assert job["env"]["SUTRA_SHARD_INDEX"] == "${{ matrix.shard }}" and str(job["env"]["SUTRA_SHARD_TOTAL"]) == str(len(shards))
+    assert job["env"]["SUTRA_EVIDENCE_COMMIT"] == "${{ github.sha }}", "the evidence is pinned to the commit under test"
 
 
-def test_ci_test_sets_up_uv_and_node_22_with_pinned_majors(ci):
+def test_ci_test_sets_up_uv_and_node_22_with_pinned_majors_and_caches(ci):
     job = ci["jobs"]["test"]
-    assert [s["uses"] for s in steps_of(job) if "uses" in s] == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/setup-node@v4"]
+    assert [s["uses"] for s in steps_of(job) if "uses" in s] == \
+        ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/setup-node@v4", "actions/upload-artifact@v4"]
     (node,) = action_steps(job, "actions/setup-node@")
     assert str(node["with"]["node-version"]) == "22"      # the bundled srt needs Node 22.12 or newer (D462)
+    (uv,) = action_steps(job, "astral-sh/setup-uv@")
+    assert uv["with"]["enable-cache"] is True, "uv's downloads are cached between runs (D514)"
 
 
 def test_ci_test_installs_checks_the_plan_and_runs_the_local_gate_in_that_order(ci):
@@ -737,9 +746,14 @@ def test_release_wheel_names_the_two_assets_it_promises(rel):
     assert "sutra_pro-py3-none-any.whl" in text and "-py3-none-any.whl" in text
 
 
-def test_neither_workflow_uses_a_secret_other_than_the_workflow_token():
-    for name in ("ci.yml", "release-wheel.yml"):
-        assert [text for text in strings(named(name)) if "secrets." in text] == [], name
+def test_ci_and_the_gate_use_only_the_evidence_key_and_release_wheel_no_secret():
+    # ci.yml signs its evidence and the gate verifies and re-signs it, both with the one secret SUTRA_EVIDENCE_KEY (D514);
+    # release-wheel.yml uses no secret at all. (release-macos signs with the Apple secrets, release-windows uses none; each
+    # is pinned by its own test.)
+    one = {"${{ secrets.SUTRA_EVIDENCE_KEY }}"}
+    assert {text for text in strings(named("ci.yml")) if "secrets." in text} == one
+    assert {text for text in strings(named("release-gate.yml")) if "secrets." in text} == one
+    assert [text for text in strings(named("release-wheel.yml")) if "secrets." in text] == []
 
 
 # ---------------------------------------------------------------- docs/RELEASE.md
@@ -747,7 +761,8 @@ def test_neither_workflow_uses_a_secret_other_than_the_workflow_token():
 def test_the_release_doc_names_the_workflows_jobs_assets_and_commands_that_exist():
     doc = (ROOT / "docs" / "RELEASE.md").read_text()
     for workflow, wf in (("sutra-pro-ci", named("ci.yml")), ("sutra-pro-release-wheel", named("release-wheel.yml")),
-                         ("sutra-pro-release-macos", named("release-macos.yml")), ("sutra-pro-release-windows", named("release-windows.yml"))):
+                         ("sutra-pro-release-macos", named("release-macos.yml")), ("sutra-pro-release-windows", named("release-windows.yml")),
+                         ("sutra-pro-release-gate", named("release-gate.yml"))):
         assert wf["name"] == workflow
         for job_id in wf["jobs"]:
             assert f"**{workflow} / {job_id}" in doc, f"docs/RELEASE.md does not describe {workflow} / {job_id}"
@@ -950,3 +965,74 @@ def test_the_installer_is_built_with_the_flags_the_script_requires(win):
     step = next(s for s in steps_of(win["jobs"]["exe"]) if "sutra-pro-desktop.iss" in s.get("run", ""))
     for define in ("/DAppVersion=$VERSION", "/DSourceDir=", "/DOutputDir=", "/DIconFile="):
         assert define in step["run"], define
+
+
+# ---------------------------------------------------------------- ci.yml evidence job + release-gate.yml (D514)
+
+def test_ci_evidence_job_seals_signed_evidence_from_the_legs_and_the_wheel(ci):
+    job = ci["jobs"]["evidence"]
+    assert sorted(needs_of(job)) == ["desktop", "package", "test"], "evidence waits for every leg; a failed leg means no evidence exists"
+    assert job["runs-on"] == "ubuntu-latest"
+    uses = [s["uses"] for s in steps_of(job) if "uses" in s]
+    assert uses == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/download-artifact@v4", "actions/download-artifact@v4", "actions/upload-artifact@v4"]
+    seal = next(s for s in steps_of(job) if "release_evidence.py seal" in s.get("run", ""))
+    assert seal["env"] == {"SUTRA_EVIDENCE_KEY": "${{ secrets.SUTRA_EVIDENCE_KEY }}", "COMMIT": "${{ github.sha }}"}
+    assert '--commit "$COMMIT"' in seal["run"] and "--mandatory all" in seal["run"]
+    assert "release_evidence.py verify" in seal["run"], "the job verifies the evidence it just sealed, so a broken seal fails here"
+    pub = next(s for s in steps_of(job) if s.get("name", "").startswith("Publish the signed evidence"))
+    assert pub["with"]["name"] == "evidence" and pub["with"]["if-no-files-found"] == "error"
+
+
+@pytest.fixture(scope="module")
+def gatewf():
+    return named("release-gate.yml")
+
+
+def test_release_gate_is_dispatch_only_with_a_required_tag_input(gatewf):
+    assert gatewf["name"] == "sutra-pro-release-gate"
+    on = triggers(gatewf)
+    assert set(on) == {"workflow_dispatch"}, "the gate promotes an existing tag by hand; it never runs on a push"
+    assert list(on["workflow_dispatch"]["inputs"]) == ["tag"] and on["workflow_dispatch"]["inputs"]["tag"]["required"] is True
+
+
+def test_release_gate_reads_only_and_never_cancels_a_release_in_flight(gatewf):
+    assert gatewf["permissions"] == {"contents": "read"}
+    assert gatewf["concurrency"] == {"group": "sutra-pro-release-gate-${{ inputs.tag }}", "cancel-in-progress": False}
+
+
+def test_release_gate_has_guard_then_promote_with_time_limits(gatewf):
+    assert list(gatewf["jobs"]) == ["guard", "promote"]
+    assert needs_of(gatewf["jobs"]["promote"]) == ["guard"] and not needs_of(gatewf["jobs"]["guard"])
+    for job in gatewf["jobs"].values():
+        assert isinstance(job["timeout-minutes"], int) and 0 < job["timeout-minutes"] <= 30
+
+
+def test_release_gate_guard_checks_the_tag_against_pyproject_through_env(gatewf):
+    step = next(s for s in steps_of(gatewf["jobs"]["guard"]) if "check_release_tag.py" in s.get("run", ""))
+    assert step["env"] == {"TAG": "${{ inputs.tag }}"}
+    assert 'check_release_tag.py "$TAG"' in step["run"]
+
+
+def test_release_gate_only_the_promote_job_can_write(gatewf):
+    assert "permissions" not in gatewf["jobs"]["guard"]
+    assert gatewf["jobs"]["promote"]["permissions"] == {"contents": "write"}
+
+
+def test_release_gate_runs_the_gate_under_a_ten_second_budget_and_never_rebuilds(gatewf):
+    promote = gatewf["jobs"]["promote"]
+    gate = next(s for s in steps_of(promote) if "release_gate.py" in s.get("run", ""))
+    assert gate["env"]["SUTRA_EVIDENCE_KEY"] == "${{ secrets.SUTRA_EVIDENCE_KEY }}"
+    assert "--deadline 10" in gate["run"] and '--require-version "$VERSION"' in gate["run"]
+    run = [s.get("run", s.get("uses", "")) for s in steps_of(promote)]
+    positions = {key: next(i for i, text in enumerate(run) if key in text) for key in ("release_gate.py", "shasum", "softprops/action-gh-release")}
+    assert positions["release_gate.py"] < positions["shasum"] < positions["softprops/action-gh-release"], "verify and promote, then checksum, then attach"
+    assert not any("uv build" in (s.get("run") or "") for s in steps_of(promote)), "the gate promotes a prebuilt wheel; it never rebuilds"
+
+
+def test_release_gate_promotes_the_wheel_and_its_checksums_under_the_tag(gatewf):
+    (upload,) = action_steps(gatewf["jobs"]["promote"], "softprops/action-gh-release@")
+    assert upload["uses"] == "softprops/action-gh-release@v2"
+    with_ = upload["with"]
+    assert with_["tag_name"] == "${{ inputs.tag }}" and with_["make_latest"] == "false" and with_["fail_on_unmatched_files"] is True
+    assert with_["files"].split() == ["sutra-pro/release/*.whl", "sutra-pro/release/*.whl.sha256"]
+    assert with_["prerelease"] == "${{ contains(inputs.tag, '-beta.') }}"

@@ -301,3 +301,24 @@ def pytest_collection_modifyitems(config, items):
         for marker, env in _OPT_IN.items():
             if marker in item.keywords and os.environ.get(env) != "1":
                 item.add_marker(pytest.mark.skip(reason=f"set {env}=1 to run {marker} tests"))
+    _select_shard(config, items)
+
+
+def _select_shard(config, items):
+    """Keep only this shard of the collected tests, so the validation suite can run as several jobs at once (D514). The
+    split is by position in the nodeid-sorted order, so it is deterministic and every test lands in exactly one shard.
+    No-op unless SUTRA_SHARD_TOTAL (>1) and SUTRA_SHARD_INDEX (1..total) are both set, so a local or default run is
+    untouched (the marker tests strip every SUTRA_* variable and still see the whole suite)."""
+    try:
+        total = int(os.environ.get("SUTRA_SHARD_TOTAL", "") or 0)
+        index = int(os.environ.get("SUTRA_SHARD_INDEX", "") or 0)
+    except ValueError:
+        return
+    if total <= 1 or not (1 <= index <= total):
+        return
+    ordered = sorted(items, key=lambda item: item.nodeid)
+    mine = {id(item) for n, item in enumerate(ordered) if n % total == index - 1}
+    dropped = [item for item in items if id(item) not in mine]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = [item for item in ordered if id(item) in mine]

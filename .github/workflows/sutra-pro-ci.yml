@@ -6,24 +6,33 @@
 # the same reasoning applies here (paths, tmp dirs, process groups), so macos-15 is a leg of the matrix, and fail-fast is off so
 # a macOS-only break is never hidden by the ubuntu leg going red first.
 #
+# TWO-LEVEL RELEASE (D514). This is Level A: heavy validation, slow is fine, it runs on every branch push and pull request. The
+# `test` suite is SHARDED (os x shard) so the wall-clock is the slowest shard, not the whole suite; uv and npm are cached. Each
+# test leg writes a junit report and a leg fragment (SUTRA_EVIDENCE_DIR, read by scripts/gate.sh), and the `evidence` job seals
+# and SIGNS one commit- and checksum-pinned document (scripts/release_evidence.py) for the release gate (Level B,
+# sutra-pro-release-gate.yml) to verify in seconds without rebuilding or re-testing. A pass on an older commit can never
+# validate a newer release: the evidence pins github.sha and the wheel's sha256, and the gate checks both.
+# The signing key is the repository secret SUTRA_EVIDENCE_KEY; without it the evidence job fails closed (it never fakes a pass).
+#
 # `desktop` runs the node tests of the Electron window (sutra-pro/desktop: the supervisor, the navigation guard, the pages, the packager options) on
 # the same three systems. Electron itself is NOT downloaded here (npm ci --ignore-scripts skips its install script, about 100 MB): none of these tests
 # starts it. That the packaged app really runs is proved by the release workflows on their runners (scripts/prove_desktop_app.py, D120).
 #
 # `package` builds the sdist and the wheel the way a release does, looks inside the wheel (scripts/check_wheel.py), installs it in
 # a clean environment and starts the command. It proves the wheel carries every data file and the `sutra-pro` command (D86, D88).
+# Its `dist` artifact is the prebuilt wheel the release gate promotes; the `evidence` job pins that exact file by sha256.
 #
 # LIVE, SLOW AND BROWSER SUITES NEVER RUN BY DEFAULT. tests/conftest.py skips them unless SUTRA_LIVE, SUTRA_SLOW or
 # SUTRA_BROWSER is 1. This file never sets SUTRA_LIVE or SUTRA_BROWSER, and sets SUTRA_SLOW only in the one step that a manual
 # run with slow=true switches on. Nothing here calls a real claude or codex.
 name: sutra-pro-ci
 
-# Only changes to this product (or to this file) run it: the old product shares the repository and has its own workflows.
-# TESTS PAUSED (founder, 2026-11-25): they slowed the release. Push and pull_request triggers are off; run the suite by hand
-# (Actions -> sutra-pro-ci -> Run workflow) or locally with scripts/gate.sh. Restore the two blocks below to turn them back on:
-#   push:         branches: ["**"], paths: ["sutra-pro/**", ".github/workflows/sutra-pro-ci.yml"]
-#   pull_request: paths: ["sutra-pro/**", ".github/workflows/sutra-pro-ci.yml"]
 on:
+  push:
+    branches: ["**"]
+    paths: ["sutra-pro/**", ".github/workflows/sutra-pro-ci.yml"]
+  pull_request:
+    paths: ["sutra-pro/**", ".github/workflows/sutra-pro-ci.yml"]
   workflow_dispatch:
     inputs:
       slow:
@@ -45,25 +54,34 @@ concurrency:
 
 jobs:
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.os }} ${{ matrix.shard }}/4)
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
+        shard: [1, 2, 3, 4]
     env:
       PYTHONUTF8: "1"          # the app's launchers run Python with -X utf8 on Windows; tests that read or write text must see the same
       # a hung test fails after three minutes with its stack (the local limit is ten), and the run says which tests failed and which were slowest.
       # A failed test is retried twice, visibly (RERUN in the log): the engine's golden runs and one SIGTERM host test are load-dependent on a busy
       # Linux runner (passed on one run, failed on the next, never on macOS or Windows): a known follow-up (D104), not something to hide
       PYTEST_ADDOPTS: "--timeout=180 -rfE --durations=15 --reruns 2 --reruns-delay 3"
+      # this leg runs one shard of the whole suite (tests/conftest.py splits by nodeid) and records what it ran as evidence (scripts/gate.sh)
+      SUTRA_SHARD_INDEX: ${{ matrix.shard }}
+      SUTRA_SHARD_TOTAL: "4"
+      SUTRA_EVIDENCE_DIR: evidence
+      SUTRA_EVIDENCE_LEG: test:${{ matrix.os }}:${{ matrix.shard }}of4
+      SUTRA_EVIDENCE_COMMIT: ${{ github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
 
       # srt, bundled in sutra_app/vendor/srt (D462), needs Node 22.12 or newer; its real-srt tests run on macOS only and skip elsewhere
       - name: Set up Node
@@ -87,6 +105,14 @@ jobs:
         if: ${{ inputs.slow }}
         run: SUTRA_SLOW=1 scripts/py -m pytest
 
+      - name: Keep this leg's evidence fragment
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-${{ matrix.os }}-${{ matrix.shard }}
+          path: sutra-pro/evidence/
+          if-no-files-found: error
+
   desktop:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -104,6 +130,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: sutra-pro/desktop/package-lock.json
 
       - name: Install the packager and Electron (without Electron's binary)
         working-directory: sutra-pro/desktop
@@ -123,6 +151,8 @@ jobs:
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
 
       - name: Create the virtual environment (scripts/py needs it)
         run: uv venv .venv --python 3.11
@@ -148,4 +178,57 @@ jobs:
         with:
           name: dist
           path: sutra-pro/dist/
+          if-no-files-found: error
+
+  # Level A, last step: assemble and SIGN one commit- and checksum-pinned evidence document from every test leg's fragment and
+  # the prebuilt wheel, for the release gate to verify. It needs every test, desktop and package leg to have passed (a failed
+  # job skips this one, so no evidence exists), and the repository secret SUTRA_EVIDENCE_KEY to sign with (it never fakes a pass).
+  evidence:
+    needs: [test, desktop, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Create the virtual environment (scripts/py needs it)
+        run: uv venv .venv --python 3.11
+
+      - name: Collect every test leg's fragment
+        uses: actions/download-artifact@v4
+        with:
+          pattern: evidence-*
+          path: sutra-pro/evidence
+          merge-multiple: true
+
+      - name: Collect the prebuilt wheel
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: sutra-pro/dist
+
+      - name: Seal and sign the evidence for this commit
+        env:
+          SUTRA_EVIDENCE_KEY: ${{ secrets.SUTRA_EVIDENCE_KEY }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version="$(scripts/py -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          requires="$(scripts/py -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["requires-python"])')"
+          wheel="$(ls dist/sutra_pro-*-py3-none-any.whl)"
+          mkdir -p sealed
+          scripts/py scripts/release_evidence.py seal \
+            --out sealed/evidence.json --commit "$COMMIT" --legs evidence --mandatory all \
+            --artifact "$wheel" --version "$version" --python-requires "$requires" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          scripts/py scripts/release_evidence.py verify --evidence sealed/evidence.json --commit "$COMMIT" --artifact-dir dist
+
+      - name: Publish the signed evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence
+          path: sutra-pro/sealed/evidence.json
           if-no-files-found: error

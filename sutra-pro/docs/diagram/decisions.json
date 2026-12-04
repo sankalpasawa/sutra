@@ -2413,5 +2413,10 @@
   "id": "D511",
   "label": "a stopped run's report says it stopped",
   "anchor": null
+ },
+ {
+  "id": "D514",
+  "label": "two-level release: signed commit-pinned evidence + <10s promotion gate",
+  "anchor": null
  }
 ]
