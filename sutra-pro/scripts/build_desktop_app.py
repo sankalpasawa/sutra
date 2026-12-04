@@ -52,6 +52,7 @@ from build_macos_app import BuildError, Fetch, fetch_url, read_wheel, sha256_of 
 
 ROOT = HERE.parent
 DESKTOP = ROOT / "desktop"
+WEBUI = ROOT / "webui"
 CHANNELS = json.loads((DESKTOP / "src" / "channels.json").read_text(encoding="utf-8"))      # the same file the window and the packager read
 APP_NAME = CHANNELS["stable"]["appName"]                                                     # "Sutra Pro"
 BUNDLE_ID = CHANNELS["stable"]["appId"]                                                      # "os.sutra.pro"
@@ -118,6 +119,24 @@ def package_window(target: Target, stage: Path, version: str, *, skip_npm: bool 
     if len(packaged) != 1 or not Path(packaged[0]).exists():
         raise BuildError(f"the packager did not say where the app is:\n{done.stdout.strip()[-400:]}")
     return Path(packaged[0])
+
+
+def build_webui(*, skip_npm: bool = False) -> Path:
+    """Build the React UI (webui/dist) the shell serves at /webui, and return the dist folder. Every channel now
+    bundles it: the new React app IS Sutra Pro (the migration from the old server-rendered UI). `--skip-npm` reuses
+    an already-built dist (a local build that ran `npm run build` itself); a release always builds it fresh.
+    webui's install scripts run on purpose: esbuild/vite fetch their own platform binary at install, unlike the
+    desktop packager which fetches Electron's binary itself."""
+    dist = WEBUI / "dist"
+    if skip_npm:
+        if not (dist / "index.html").is_file():
+            raise BuildError("--skip-npm was given but webui/dist is not built: run `npm run build` in webui/")
+        return dist
+    run_tool([tool("npm"), "ci", "--no-audit", "--no-fund"], "npm ci (webui)", WEBUI)
+    run_tool([tool("npm"), "run", "build"], "the React UI build", WEBUI)
+    if not (dist / "index.html").is_file():
+        raise BuildError("the React UI build produced no webui/dist/index.html")
+    return dist
 
 
 def resources_of(app: Path, target: Target) -> Path:
@@ -248,10 +267,9 @@ def build_app(*, wheel: Path, target: str, out: Path, python_archive: Optional[P
         if channel != "stable":                                              # a release's build-info.json is what it always was
             record.update(channel=channel, build=build_label)
         (resources / "build-info.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        if channel != "stable":                                              # the beta bundles the React UI (webui/dist) so the shell can serve it at /webui (SUTRA_WEBUI); stable is byte-for-byte unchanged
-            webui_dist = ROOT / "webui" / "dist"
-            if (webui_dist / "index.html").is_file():
-                shutil.copytree(webui_dist, resources / "webui")
+        if package is None:                                                  # a real build (not the test packager): bundle the React UI for EVERY channel —
+            webui_dist = build_webui(skip_npm=skip_npm)                      # the new React app is Sutra Pro now. main.js serves it at /webui and turns the
+            shutil.copytree(webui_dist, resources / "webui")                 # feature flags on whenever this folder is present, so stable gets the new UI too.
         check_links(app)
         if final.exists():
             shutil.rmtree(final)
