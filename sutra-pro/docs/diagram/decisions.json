@@ -2418,5 +2418,10 @@
   "id": "D512",
   "label": "the Vault: a read-only view of the documents with links and a graph",
   "anchor": null
+ },
+ {
+  "id": "D514",
+  "label": "two-level release: signed commit-pinned evidence + <10s promotion gate",
+  "anchor": null
  }
 ]

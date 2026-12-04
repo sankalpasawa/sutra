@@ -186,9 +186,14 @@ def release_tags() -> list[str]:
     return [line for line in git("tag", "--list", "sutra-pro-v*").splitlines() if line]
 
 
+# Every workflow of this product, not a list that must remember to grow: AGENTS.md asks for a beta tag after a change to any
+# `sutra-pro-*` workflow, sutra-pro-release-gate (D514) included. `:/` names a path from the top of the repository, not from this folder.
+WORKFLOW_PATHSPEC = ":/.github/workflows/sutra-pro-*.yml"
+
+
 def workflows_changed_since(tag: str) -> list[str]:
-    """The workflow files of this product that differ between `tag` and HEAD (`:/` names a path from the top of the repository, not from this folder)."""
-    files = git("diff", "--name-only", tag, "HEAD", "--", *(f":/.github/workflows/{name}.yml" for name in (CI_WORKFLOW, *RELEASE_WORKFLOWS)))
+    """The workflow files of this product that differ between `tag` and HEAD."""
+    files = git("diff", "--name-only", tag, "HEAD", "--", WORKFLOW_PATHSPEC)
     return [line for line in files.splitlines() if line]
 
 

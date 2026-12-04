@@ -318,6 +318,15 @@ def test_release_workflows_that_changed_since_the_last_release_need_a_beta_tag_f
     assert go("--allow-workflow-changes") == 0
 
 
+def test_the_beta_tag_rule_watches_every_sutra_pro_workflow_in_git():
+    """The pathspec, read by git itself, matches exactly the sutra-pro-* workflows on disk: a new one (sutra-pro-release-gate, D514)
+    is covered the day it is added, without a list to update."""
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", rel.WORKFLOW_PATHSPEC], capture_output=True, text=True, check=True).stdout.split()
+    on_disk = sorted(path.name for path in (ROOT.parent / ".github" / "workflows").glob("sutra-pro-*.yml"))
+    assert "sutra-pro-release-gate.yml" in on_disk
+    assert sorted(Path(path).name for path in listed) == on_disk
+
+
 def test_the_notes_are_required_unless_the_release_goes_without(hub, capsys):
     (hub.tree / "docs" / "release-notes" / "0.6.2.md").unlink()
     refused(hub, capsys, match="release notes")

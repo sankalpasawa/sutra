@@ -100,16 +100,36 @@ default branch; a tag push runs the workflow files of the tagged commit.
 
 | Workflow | Runs on | Jobs |
 |---|---|---|
-| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual (input `slow`) | `test` and `desktop` (ubuntu-latest, macos-15 and windows-latest), `package` (ubuntu-latest) |
+| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual (input `slow`) | `test` (ubuntu-latest, macos-15 and windows-latest × 4 shards) and `desktop` (three systems), `package` and `evidence` (ubuntu-latest) |
 | `sutra-pro-release-wheel` | push of a tag `sutra-pro-v*`, manual (input `tag`) | `guard`, `build`, `verify` (ubuntu-latest, macos-15 and windows-latest) |
 | `sutra-pro-release-macos` | the same tag, manual | `guard`, `dmg` (arm64 and x86_64), `verify` |
 | `sutra-pro-release-windows` | the same tag, manual | `guard`, `exe`, `verify` |
+| `sutra-pro-release-gate` | manual (input `tag`) | `guard`, `promote` (ubuntu-latest) |
 
-**sutra-pro-ci / test.** Python 3.11 in `.venv` (`uv venv`, then `uv pip install -e ".[dev]"`), Node 20, then
-`scripts/py scripts/plan_tools.py check` and `scripts/gate.sh`: pytest and the node tests, the same gate on three systems. Live, slow and browser suites
-never run by default; a manual run with `slow=true` adds `SUTRA_SLOW=1 scripts/py -m pytest`. All systems run to the end (no fail-fast), so a
-macOS-only or Windows-only break is not hidden by the ubuntu leg going red first. On Windows the tests that need POSIX process semantics are
-skipped by name with the reason (`tests/conftest.py`).
+**The two-level release (D514).** Level A is `sutra-pro-ci`: heavy validation, slow is fine, it runs on every branch push and pull
+request. Its `test` suite is split into shards that run at once (the wall-clock is the slowest shard, not the whole suite), and
+its `evidence` job seals one **signed, commit- and checksum-pinned** document for the release gate. Level B is
+`sutra-pro-release-gate`: it verifies that evidence and the prebuilt wheel's checksum in seconds (a hard ten-second budget) and
+**promotes the prevalidated wheel** without rebuilding or re-testing. A pass on an older commit can never validate a newer
+release: the evidence pins the commit and the wheel's sha256, and the gate refuses unless both match the candidate. Signing uses
+the repository secret `SUTRA_EVIDENCE_KEY` (set it once in the repository's Actions secrets); without it the `evidence` job seals
+nothing and stays green, and the gate refuses that commit for want of evidence: a release is blocked, never faked, and a run whose
+tests passed is never turned red by a missing secret.
+
+**Not yet the release path.** `scripts/release.py` still waits for a green `sutra-pro-ci` and lets the tag push rebuild the wheel
+(`sutra-pro-release-wheel`); the gate is a tool and a manual workflow beside it. Making it the way a release ships is release work
+with three open decisions (D514): which workflow owns the wheel assets, how the version commit is validated before it is tagged
+(land the version bump on `main` first), and where the evidence key lives. Until then, do not dispatch `sutra-pro-release-gate`
+for a tag that `sutra-pro-release-wheel` has built: the gate refuses to overwrite a wheel already on the release. A change to it,
+as to every `sutra-pro-*` workflow, needs a beta tag first; `release.py` checks all of them.
+
+**sutra-pro-ci / test.** Python 3.11 in `.venv` (`uv venv`, then `uv pip install -e ".[dev]"`, uv's cache kept between runs), Node 22, then
+`scripts/py scripts/plan_tools.py check` and `scripts/gate.sh`: pytest and the node tests, the same gate on three systems. The suite is **sharded**:
+each leg runs one of four shards (`SUTRA_SHARD_INDEX`/`SUTRA_SHARD_TOTAL`, split by test file in `tests/conftest.py`: a module's tests stay together, files packed by test count), so twelve legs (three systems × four
+shards) run at once and the wall-clock is the slowest shard, not the whole suite. Each leg writes a junit report and a signed-later leg fragment into
+`SUTRA_EVIDENCE_DIR` and keeps it as an artifact (D514). Live, slow and browser suites never run by default; a manual run with `slow=true` adds
+`SUTRA_SLOW=1 scripts/py -m pytest`. All systems run to the end (no fail-fast), so a macOS-only or Windows-only break is not hidden by the ubuntu leg going
+red first. On Windows the tests that need POSIX process semantics are skipped by name with the reason (`tests/conftest.py`).
 
 **sutra-pro-ci / desktop.** Node 22 (the packager needs 22.12 or newer), `npm ci --ignore-scripts` in `desktop/` (Electron's own 100 MB download is skipped: nothing
 here starts it), then `npm test`: the supervisor against a fake server (attach, start, crash, slow start, the stop ladder), the navigation guard, the
@@ -118,6 +138,12 @@ and skip on Windows. That the packaged app really runs is proved by the release 
 
 **sutra-pro-ci / package.** `uv build` (the sdist, then the wheel from that sdist), `scripts/check_wheel.py` on the wheel, an install of the
 wheel into a clean environment outside the checkout, `sutra-pro --help`, and the built `dist/` kept as a workflow artifact.
+
+**sutra-pro-ci / evidence** (after `test`, `desktop` and `package` — a failed leg means no evidence exists). It downloads every test leg's fragment and
+the prebuilt wheel, then `scripts/release_evidence.py seal` assembles and **signs** (HMAC-SHA256, `SUTRA_EVIDENCE_KEY`) one document pinned to the commit
+(`github.sha`) and the wheel's sha256, naming all twelve test legs as mandatory one by one and recording each leg's result and test counts; it then `verify`s
+what it just sealed (a missing leg fails here) and keeps `evidence.json` as the `evidence` artifact. This is what the release gate reads. Without the key it seals
+and publishes nothing and the job still succeeds.
 
 **sutra-pro-release-wheel / guard** (first, seconds, no costly runner). `scripts/check_release_tag.py` compares the tag with
 `[project].version` and writes the release name and the pre-release flag the other jobs use. For a manual run it also requires that the tag already exists.
@@ -141,6 +167,19 @@ artifact. **sutra-pro-release-macos / verify.** Both architectures are on the re
 `resources\python`), proves it runs, compiles the installer, proves the installer installs, runs and uninstalls, zips the folder, attaches the four files.
 **sutra-pro-release-windows / verify.** Installs the *published* installer and proves the installed copy, and proves the published zip. Details in
 `docs/RELEASE-windows.md`.
+
+**sutra-pro-release-gate / guard.** The same `scripts/check_release_tag.py` tag check (the tag must match `[project].version` and already exist), writing
+the release name the promote job uses.
+
+**sutra-pro-release-gate / promote** (the only job allowed to write; manual, input `tag`). It resolves the tag's commit, finds the green `sutra-pro-ci` **push** run of
+that commit (a `pull_request` run seals its evidence for GitHub's merge commit, not the tag's, so it is skipped) and downloads its `evidence` and `dist`
+artifacts, then `scripts/release_gate.py` verifies the signed evidence and the wheel's checksum under a hard **ten-second** budget and **promotes the
+prevalidated wheel** — no `uv build`, no tests, no reinstall. On any check the gate itself fails, or on the deadline, it attaches nothing (the current release is
+preserved) and keeps a `gate-report` artifact with the failing stage and the real per-stage timings; a failure *before* the gate runs (no green run, no evidence
+artifact) stops the job earlier and writes no gate report. On success it writes the
+two wheel names and their checksums, exactly as `sutra-pro-release-wheel / build` does, checks that the release carries no wheel yet (it never overwrites
+one), and `softprops/action-gh-release@v2` attaches them. (The DMGs and the
+Windows installer are still built and signed by `sutra-pro-release-macos` / `-windows`, whose signing secrets live on those runners.)
 
 ## Assets
 
