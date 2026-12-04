@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P91" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P93" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -6533,6 +6533,56 @@ WAIT_FMT = ('"wait": bool (true only when the Requester says something they are 
 
     def _real_run_nums(self):
 '''),
+    Edit("P93", "j2.py", r'''def and_list(xs):
+''', r'''PRODUCT_FILES_MAX = 300      # P93 (D562): a folder with a browser download in it lists this many, then says how many more
+PRODUCT_FILES_SKIP = ("node_modules", "__pycache__", "venv", "env")      # and every hidden folder (.venv, .cache)
+
+
+def product_files(folder, limit=PRODUCT_FILES_MAX):
+    """P93 (D562): (["path (size)", ...], how many more) of the files under the product folder, sorted, paths from inside it:
+    never a file's text. Hidden files and folders, node_modules, __pycache__ and virtual environments are skipped."""
+    rows = []
+    for d, sub, fs in os.walk(folder or ""):
+        sub[:] = sorted(x for x in sub if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+        for f in sorted(x for x in fs if not x.startswith(".")):
+            try:
+                n = os.path.getsize(os.path.join(d, f))
+            except OSError:
+                continue
+            size = f"{n} B" if n < 1024 else f"{n / 1024:.1f} KB" if n < 1024 ** 2 else f"{n / 1024 ** 2:.1f} MB"
+            rows.append(f"{os.path.relpath(os.path.join(d, f), folder)} ({size})")
+    return rows[:limit], max(0, len(rows) - limit)
+
+
+def product_files_text(folder, limit=PRODUCT_FILES_MAX, judge=False):
+    """P93 (D562): the product folder's files as Adaptation, Coordination and the plan judge read them ("" when none). Code
+    lists them, so an agent never says it checked the folder when it did not, and the judge counts what is already built."""
+    rows, more = product_files(folder, limit)
+    if not rows:
+        return ""
+    return ("\n\nALREADY IN THE PRODUCT FOLDER (listed by code: paths from inside the folder and sizes; already there, not made "
+            "by a listed workflow; the folder you run in is not this folder, so a search there finds none of them):\n" + "\n".join(f"- {x}" for x in rows) + (f"\n{more} more not shown." if more else "")
+            + ("\nFor I1, a file listed here is available to every workflow. Answer I1 no for it only when the plan changes "
+               "that file and no workflow in inputs_from makes the new version." if judge else ""))
+
+
+def and_list(xs):
+'''),
+    Edit("P93", "j2.py", r'''        return f"STATE:\n{self.state(fn)}\n\nCHAT:\n{self.chat_view()}"
+''', r'''        return f"STATE:\n{self.state(fn)}\n\nCHAT:\n{self.chat_view()}" + (
+            product_files_text(self._out_dir()) if fn in ("adaptation", "coordination") else "")      # P93 (D562)
+'''),
+    Edit("P93", "j2.py", r'''                sc = j2_change.judged(s, self.goal, jplan, checklist, mock, [name]).get(name)
+''', r'''                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True)}      # P93 (D562)
+                sc = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
+'''),
+    Edit("P93", "j2.py", r'''                        again = j2_change.judged(s, self.goal, better, checklist, mock, [name],
+''', r'''                        again = j2_change.judged(s, jgoal, better, checklist, mock, [name],      # P93 (D562)
+'''),
+    Edit("P93", "j2_realization.py", r'''            f"QUESTIONS, per workflow (answer every id):\n{json.dumps(qs, ensure_ascii=False)}{rev}\n\n"
+''', r'''            f"QUESTIONS, per workflow (answer every id):\n{json.dumps(qs, ensure_ascii=False)}{rev}"
+            f"{goal.get('product_files') or ''}\n\n"      # P93 (D562): the product folder's files, from j2.py
+'''),
     Edit("P70", "j2.py", r'''BARGAIN_MINUTES = ''', r'''STEP_USD = float(os.environ["J2_STEP_USD"]) if os.getenv("J2_STEP_USD") else None      # P70 (D489): a project step's dollars (D381), held by P51's gate before every call; its credits stay its slice (D320), not dollar mode
 BARGAIN_MINUTES = '''),
     # ---- P92 (D561): the folder a program was built in is read-only when it runs for real or dry (the sandbox writes only the
@@ -6629,6 +6679,7 @@ PATCH_NOTES = {
     "P86": "(D510; no model prompt changes) several questions in one message keep each question whole, on its own numbered line, with its question mark; they were cut at the end and joined with \";\".",
     "P91": "(D560; no model prompt changes) an item Audit files BLOCKED_BY_EVIDENCE with `needs_real_data` while a planned real run is still to come waits for it with the items it checks (`_real_data_waits`, in `after_real_run`), so the real run can start; once no real run is to come, those items stop waiting and Audit judges the work again on the real runs' output (`_real_data_recheck`).",
     "P92": "(D561, prompt-changing per D249: one sentence in `artifacts/real_run.md`, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) the folder a program was built in is read-only when it runs for real or dry: the sandbox writes only the plan's folder. The planner is told to take each output path from that folder or the arguments, never from the script's own location; and a run that exited non-zero after a write was refused inside the built folder says so in its evidence (`built_folder_write`: \"could not write <path>: the folder it was built in is read-only when it runs; write under its working directory\") in place of the program's last line, which the evidence cut at 160 characters.",
+    "P93": "(D562, prompt-changing per D249 only when the product folder holds files) Adaptation, Coordination and the plan judge of a late proposal read the product folder's files as code lists them (`product_files_text`: paths from inside the folder and sizes, never text; hidden folders, node_modules, __pycache__ and virtual environments skipped; at most 300, then how many more); for the judge (through the goal it is given, `product_files`) a file listed there counts for I1: already there, not made by a listed workflow, unless the plan changes it and no workflow in inputs_from makes the new version.",
 }
 
 

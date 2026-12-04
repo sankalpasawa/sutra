@@ -879,7 +879,8 @@ def judge_task(goal, plan, spec, revised, change=None):
                 + json.dumps(change))
     return (f"{charter_block(goal, change is not None)}\n\n"
             f"THE PLAN:\n{json.dumps(plan, ensure_ascii=False)}\n\n"
-            f"QUESTIONS, per workflow (answer every id):\n{json.dumps(qs, ensure_ascii=False)}{rev}\n\n"
+            f"QUESTIONS, per workflow (answer every id):\n{json.dumps(qs, ensure_ascii=False)}{rev}"
+            f"{goal.get('product_files') or ''}\n\n"      # P93 (D562): the product folder's files, from j2.py
             f"Reply format:\n{JUDGE_FMT}")
 
 

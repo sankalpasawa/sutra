@@ -2793,6 +2793,38 @@ def shorts(texts, n=12):
     return out
 
 
+PRODUCT_FILES_MAX = 300      # P93 (D562): a folder with a browser download in it lists this many, then says how many more
+PRODUCT_FILES_SKIP = ("node_modules", "__pycache__", "venv", "env")      # and every hidden folder (.venv, .cache)
+
+
+def product_files(folder, limit=PRODUCT_FILES_MAX):
+    """P93 (D562): (["path (size)", ...], how many more) of the files under the product folder, sorted, paths from inside it:
+    never a file's text. Hidden files and folders, node_modules, __pycache__ and virtual environments are skipped."""
+    rows = []
+    for d, sub, fs in os.walk(folder or ""):
+        sub[:] = sorted(x for x in sub if not x.startswith(".") and x not in PRODUCT_FILES_SKIP)
+        for f in sorted(x for x in fs if not x.startswith(".")):
+            try:
+                n = os.path.getsize(os.path.join(d, f))
+            except OSError:
+                continue
+            size = f"{n} B" if n < 1024 else f"{n / 1024:.1f} KB" if n < 1024 ** 2 else f"{n / 1024 ** 2:.1f} MB"
+            rows.append(f"{os.path.relpath(os.path.join(d, f), folder)} ({size})")
+    return rows[:limit], max(0, len(rows) - limit)
+
+
+def product_files_text(folder, limit=PRODUCT_FILES_MAX, judge=False):
+    """P93 (D562): the product folder's files as Adaptation, Coordination and the plan judge read them ("" when none). Code
+    lists them, so an agent never says it checked the folder when it did not, and the judge counts what is already built."""
+    rows, more = product_files(folder, limit)
+    if not rows:
+        return ""
+    return ("\n\nALREADY IN THE PRODUCT FOLDER (listed by code: paths from inside the folder and sizes; already there, not made "
+            "by a listed workflow; the folder you run in is not this folder, so a search there finds none of them):\n" + "\n".join(f"- {x}" for x in rows) + (f"\n{more} more not shown." if more else "")
+            + ("\nFor I1, a file listed here is available to every workflow. Answer I1 no for it only when the plan changes "
+               "that file and no workflow in inputs_from makes the new version." if judge else ""))
+
+
 def and_list(xs):
     xs = list(xs)
     return ", ".join(xs[:-1]) + " and " + xs[-1] if len(xs) > 1 else "".join(xs)
@@ -5305,7 +5337,8 @@ class J2Run:
     def context(self, fn=None):
         if is_wf_agent(fn) and slim() and not llm.MOCK:
             return f"STATE:\n{self.builder_state(fn)}"
-        return f"STATE:\n{self.state(fn)}\n\nCHAT:\n{self.chat_view()}"
+        return f"STATE:\n{self.state(fn)}\n\nCHAT:\n{self.chat_view()}" + (
+            product_files_text(self._out_dir()) if fn in ("adaptation", "coordination") else "")      # P93 (D562)
 
     def builder_state(self, fn):
         """A builder's STATE in a real run (J2_SLIM on): what it builds from, not the whole run. The brief, the charter
@@ -11385,14 +11418,15 @@ class J2Run:
             s = j2_realization.Session(log=lambda m: None)
             rounds, note = [], None
             try:
-                sc = j2_change.judged(s, self.goal, jplan, checklist, mock, [name]).get(name)
+                jgoal = {**self.goal, "product_files": product_files_text(self._out_dir(), judge=True)}      # P93 (D562)
+                sc = j2_change.judged(s, jgoal, jplan, checklist, mock, [name]).get(name)
                 if sc:
                     rounds.append(sc["score"])
                 if sc and sc["score"] < gate and sc.get("weakest") != "inputs":      # P63 (D481): another workflow makes a missing input
                     better, lacked = j2_change.improve(s, self.goal, jplan, {name: sc},
                                                        lambda ns: json.dumps({"workflows": [spec], "changes": []}))
                     if not lacked:
-                        again = j2_change.judged(s, self.goal, better, checklist, mock, [name],
+                        again = j2_change.judged(s, jgoal, better, checklist, mock, [name],      # P93 (D562)
                                                  previous={"plan": jplan, "scores": {name: sc}}).get(name)
                         if again:
                             rounds.append(again["score"])
