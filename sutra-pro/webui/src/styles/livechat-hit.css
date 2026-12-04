@@ -1,0 +1,20 @@
+/* livechat-hit.css — the one message an in-chat search hit opened (/chat/<sid>?m=<id>, see
+   components/chat/hitlink.ts). The transcript scrolls to it and marks it, so the owner sees which
+   line matched instead of having to read the whole chat again. Shared tokens, so both themes follow. */
+
+.lc-msg.lc-hit {
+  position: relative;
+  background: var(--amber-bg);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--amber);
+}
+.lc-msg.lc-hit::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--amber);
+}

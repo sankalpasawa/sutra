@@ -1,5 +1,9 @@
 /** ChatSearchBox.tsx — in-chat search scoped to this chat: a title + snippet per match, active chats
- *  first and archived ones under "Older chats". Migration of chat_search.js (results/scope). */
+ *  first and archived ones under "Older chats". Migration of chat_search.js (results/scope).
+ *
+ *  A hit names the chat AND the message that matched (GET /api/chats/search, chat_v2.py:127-134), and
+ *  `onOpen` is handed both: the caller opens `/chat/<sid>?m=<message id>` (hitlink.ts) so the chat
+ *  lands on that message. Dropping the id would leave the owner at the newest line instead. */
 import type { ReactElement } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { searchChats, searchScopeOf } from '../../api/chat'
@@ -51,7 +55,13 @@ export function ChatSearchBox({
 
   const row = (r: ChatSearchRow): ReactElement => (
     <li key={`${r.session_id}-${r.message_id}`} className="lc-sr">
-      <button type="button" className="linkbtn" onClick={() => onOpen?.(r.session_id, r.message_id)}>
+      <button
+        type="button"
+        className="linkbtn"
+        data-sid={r.session_id}
+        data-mid={r.message_id}
+        onClick={() => onOpen?.(r.session_id, r.message_id)}
+      >
         <b>{r.title || r.session_id}</b> <span>{r.snippet}</span>
       </button>
     </li>

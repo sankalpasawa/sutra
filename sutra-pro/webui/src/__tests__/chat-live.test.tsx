@@ -19,7 +19,10 @@ vi.mock('../api/events', () => ({
   },
 }))
 
-import { useChatThread } from '../hooks/useChatThread'
+// The hook the app actually mounts (components/chat/LiveChat.tsx). The old parallel `useChatThread`
+// had no importer outside this file and was removed; its behaviours are asserted here against the
+// mounted path instead, so nothing is tested that the app does not run.
+import { useLiveChat } from '../hooks/useLiveChat'
 
 interface Call {
   method: string
@@ -139,18 +142,19 @@ describe('chat api calls', () => {
 
 /* ---------------- the hook ---------------- */
 
-describe('useChatThread (served app)', () => {
+describe('useLiveChat — the team send (served app)', () => {
   it('loads + maps history, sends with pending→sent, then drops the optimistic line once the store echoes it', async () => {
     history = [msg({ id: 1, text: 'Build it' })]
-    const { result } = renderHook(() => useChatThread('cs_x', []))
+    const { result } = renderHook(() => useLiveChat('cs_x', []))
 
     expect(result.current.status).toBe('loading')
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(result.current.messages).toEqual([{ id: 'm-1', role: 'user', who: 'user', text: 'Build it', kind: 'text', at: 't1' }])
+    expect(result.current.messages.map((m) => m.id)).toEqual(['m-1'])
+    expect(result.current.messages[0]).toMatchObject({ role: 'user', who: 'user', text: 'Build it', kind: 'text', at: 't1' })
 
     // sync act: the optimistic line lands immediately; the POST resolves a microtask later
     act(() => {
-      result.current.send('Add tests')
+      result.current.sendToTeam('Add tests')
     })
     expect(result.current.messages.at(-1)).toMatchObject({ role: 'user', text: 'Add tests', send: 'pending' })
     expect(calls.some((c) => c.method === 'POST' && c.url === '/api/chats/cs_x/messages' && (c.body as { text: string }).text === 'Add tests')).toBe(true)
@@ -168,7 +172,7 @@ describe('useChatThread (served app)', () => {
 
   it('ignores a chat.message for another session', async () => {
     history = [msg({ id: 1 })]
-    const { result } = renderHook(() => useChatThread('cs_x', []))
+    const { result } = renderHook(() => useLiveChat('cs_x', []))
     await waitFor(() => expect(result.current.status).toBe('ready'))
     const before = calls.length
     await act(async () => {
@@ -180,18 +184,18 @@ describe('useChatThread (served app)', () => {
   it('marks a failed send and resends it on retry', async () => {
     history = []
     sendAnswer = () => json(503, { error: { code: 'provider_unavailable', message: 'No provider is ready. Sign in to one in Settings.' } })
-    const { result } = renderHook(() => useChatThread('cs_x', []))
+    const { result } = renderHook(() => useLiveChat('cs_x', []))
     await waitFor(() => expect(result.current.status).toBe('ready'))
 
     await act(async () => {
-      result.current.send('ship it')
+      result.current.sendToTeam('ship it')
     })
     await waitFor(() => expect(result.current.messages.at(-1)).toMatchObject({ send: 'failed', error: 'No provider is ready. Sign in to one in Settings.' }))
 
     const failedId = result.current.messages.at(-1)!.id
     sendAnswer = () => json(202, { message_id: 5, turn: 'queued' })
     await act(async () => {
-      result.current.retry(failedId)
+      result.current.retrySend(failedId)
     })
     await waitFor(() => expect(result.current.messages.at(-1)).toMatchObject({ send: 'sent' }))
     expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/chats/cs_x/messages')).toHaveLength(2)
@@ -199,19 +203,19 @@ describe('useChatThread (served app)', () => {
 
   it('surfaces a read-only chat (archived) by disabling send', async () => {
     session = sessionOut({ writable: false, status: 'archived' })
-    const { result } = renderHook(() => useChatThread('cs_x', []))
+    const { result } = renderHook(() => useLiveChat('cs_x', []))
     await waitFor(() => expect(result.current.canSend).toBe(false))
   })
 
   it('with no session id: shows the handed-in thread synchronously and appends locally with no network', () => {
     const { result } = renderHook(() =>
-      useChatThread(undefined, [{ id: 'f1', role: 'agent', who: 'Asha', text: 'Hello', kind: 'text' }]),
+      useLiveChat(undefined, [{ id: 'f1', role: 'agent', who: 'Asha', text: 'Hello', kind: 'text' }]),
     )
     expect(result.current.status).toBe('ready')
     expect(result.current.messages.map((m) => m.text)).toEqual(['Hello'])
 
     act(() => {
-      result.current.send('a local note')
+      result.current.sendToTeam('a local note')
     })
     expect(result.current.messages.map((m) => m.text)).toEqual(['Hello', 'a local note'])
     expect(calls.filter((c) => c.url.includes('/messages'))).toHaveLength(0)
