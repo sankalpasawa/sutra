@@ -1042,7 +1042,7 @@ def test_release_gate_guard_checks_the_tag_against_pyproject_through_env(gatewf)
 
 def test_release_gate_only_the_promote_job_can_write(gatewf):
     assert "permissions" not in gatewf["jobs"]["guard"]
-    assert gatewf["jobs"]["promote"]["permissions"] == {"contents": "write"}
+    assert gatewf["jobs"]["promote"]["permissions"] == {"contents": "write", "actions": "read"}
 
 
 def test_release_gate_runs_the_gate_under_a_ten_second_budget_and_never_rebuilds(gatewf):
@@ -1069,9 +1069,44 @@ def test_release_gate_never_overwrites_a_wheel_already_on_the_release(gatewf):
     """sutra-pro-release-wheel attaches wheels with the same names on every tag push: the gate checks the release first and
     stops rather than replace them, through env only."""
     steps = steps_of(gatewf["jobs"]["promote"])
-    guard = next(i for i, s in enumerate(steps) if "gh release view" in s.get("run", ""))
+    guard = next(i for i, s in enumerate(steps) if "must not already carry a wheel" in s.get("name", ""))
     attach = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("softprops/action-gh-release@"))
     assert guard < attach
     step = steps[guard]
     assert step["env"] == {"GH_TOKEN": "${{ github.token }}", "TAG": "${{ inputs.tag }}"}
     assert 'select(endswith(".whl"))' in step["run"] and "exit 1" in step["run"] and "if" not in step
+    assert "releases/tags/$TAG" in step["run"] and "HTTP 404" in step["run"], "fail closed: only a 404 means no release"
+
+
+# ---------------------------------------------------------------- round-2 review: pin what the shape tests had stopped pinning
+
+def test_ci_test_matrix_is_exactly_os_times_shard(ci):
+    assert set(ci["jobs"]["test"]["strategy"]["matrix"]) == {"os", "shard"}, "no third matrix dimension sneaks in"
+
+
+def test_the_evidence_key_appears_only_where_it_signs_or_verifies(ci, gatewf):
+    """The signing secret must reach exactly one step in each workflow: the evidence seal in ci, the gate in release-gate.
+    A secret in env on any other step is a leak surface."""
+    def steps_with_secret(wf):
+        return [f"{job_id}.steps[{i}]" for job_id, job in wf["jobs"].items()
+                for i, s in enumerate(steps_of(job)) if "SUTRA_EVIDENCE_KEY" in (s.get("env") or {})]
+    assert steps_with_secret(ci) == [f"evidence.steps[{next(i for i, s in enumerate(steps_of(ci['jobs']['evidence'])) if s.get('id') == 'seal')}]"]
+    assert steps_with_secret(gatewf) == [f"promote.steps[{next(i for i, s in enumerate(steps_of(gatewf['jobs']['promote'])) if s.get('id') == 'gate')}]"]
+
+
+def test_ci_evidence_job_runs_unconditionally_and_only_its_last_steps_are_gated(ci):
+    job = ci["jobs"]["evidence"]
+    assert "if" not in job, "the job runs whenever its needs passed; the key check is inside the seal step"
+    gated = [s for s in steps_of(job) if "if" in s]
+    assert all(s["if"].replace(" ", "") == "steps.seal.outputs.sealed=='true'" for s in gated)
+
+
+def test_release_gate_selects_only_push_runs_whose_evidence_can_match_the_tag(gatewf):
+    """A pull_request run seals evidence for the merge commit, never the tag's commit, so the gate must not pick one."""
+    step = next(s for s in steps_of(gatewf["jobs"]["promote"]) if "gh run list" in s.get("run", ""))
+    assert "--event push" in step["run"]
+    assert "-n evidence" in step["run"] and "break" in step["run"], "it walks green push runs until one carries evidence"
+
+
+def test_release_gate_promote_can_read_actions_to_download_the_ci_run(gatewf):
+    assert gatewf["jobs"]["promote"]["permissions"] == {"contents": "write", "actions": "read"}

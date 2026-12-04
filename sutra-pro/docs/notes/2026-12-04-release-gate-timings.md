@@ -13,7 +13,7 @@ runner.
 
 The final release gate promotes a prevalidated wheel in a **median 10.8 ms in process / 75 ms as a full CLI call** (the CLI
 figure includes Python interpreter start and module import), against the real 10 MB wheel and a 12-leg signed evidence
-document. That is about **130× under the 10-second budget.** The whole point of the two-level design — verify-and-promote
+document. That is about **130× under the 10-second budget.** This measures the gate's **verification plus the local copy** of the wheel, which is the whole of the 10-second budget; it is not the workflow's end-to-end time (dispatch to wheel attached), which is dominated by runner start, the artifact downloads and the release upload and was not measured. The whole point of the two-level design — verify-and-promote
 instead of rebuild-and-retest — holds with a very wide margin.
 
 ## Gate: verify + promote (Level B)

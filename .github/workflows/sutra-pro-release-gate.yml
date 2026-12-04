@@ -70,6 +70,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write        # attach the promoted wheel to the release
+      actions: read          # list and download the sutra-pro-ci run's evidence and dist artifacts
     steps:
       - name: Checkout the tag's tree
         uses: actions/checkout@v4
@@ -96,13 +97,20 @@ jobs:
           SHA: ${{ steps.sha.outputs.sha }}
         run: |
           set -euo pipefail
-          run_id="$(gh run list --workflow sutra-pro-ci --commit "$SHA" --status success \
-            --json databaseId --jq '.[0].databaseId' -R "$GITHUB_REPOSITORY")"
+          # Only a `push` run pins github.sha to the tag's commit: a pull_request run seals its evidence for GitHub's merge
+          # commit (refs/pull/N/merge), which never equals the tag, so the gate would refuse it at the 'commit' stage. Filter to
+          # push runs, and walk them newest-first until one carries an `evidence` artifact (a run with the key unset sealed none).
+          run_id=""
+          for candidate in $(gh run list --workflow sutra-pro-ci --commit "$SHA" --event push --status success \
+              --json databaseId --jq '.[].databaseId' -R "$GITHUB_REPOSITORY"); do
+            if gh run download "$candidate" -R "$GITHUB_REPOSITORY" -n evidence -D evidence 2>/dev/null; then
+              run_id="$candidate"; break
+            fi
+          done
           if [ -z "$run_id" ]; then
-            echo "::error::no green sutra-pro-ci run for $SHA: Level A validation must pass before the gate can promote"
+            echo "::error::no green sutra-pro-ci push run with evidence for $SHA: Level A must pass on this commit and seal evidence (the SUTRA_EVIDENCE_KEY secret must be set) before the gate can promote"
             exit 1
           fi
-          gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n evidence -D evidence
           gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n dist -D artifacts
           ls -l evidence artifacts
 
@@ -160,9 +168,18 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          existing="$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name | select(endswith(".whl"))] | join(" ")' 2>/dev/null || true)"
-          if [ -n "$existing" ]; then
-            echo "::error::release $TAG already carries $existing (sutra-pro-release-wheel builds one on every tag push): the gate does not overwrite it"
+          # Fail closed: tell "no release yet" (HTTP 404) apart from any other gh/API error, which must stop the gate rather
+          # than be read as "no wheel". This is a best-effort guard against a check-then-act race with sutra-pro-release-wheel;
+          # who owns the wheel assets is still an open release decision (D514), so do not dispatch this while a release run is in flight.
+          body="$(mktemp)"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$body" 2>/dev/null; then
+            existing="$(jq -r '[.assets[].name | select(endswith(".whl"))] | join(" ")' < "$body")"
+            if [ -n "$existing" ]; then
+              echo "::error::release $TAG already carries $existing (sutra-pro-release-wheel builds one on every tag push): the gate does not overwrite it"
+              exit 1
+            fi
+          elif [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" 2>&1 >/dev/null | grep -c 'HTTP 404')" != 1 ]; then
+            echo "::error::could not read release $TAG to check for an existing wheel (not a 404): refusing rather than risk overwriting one"
             exit 1
           fi
 

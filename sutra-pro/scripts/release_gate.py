@@ -30,10 +30,12 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import zipfile
@@ -158,15 +160,6 @@ def promote(doc: dict, commit: str, artifact_dir: Path, out_dir: Path, key: byte
     that writes anything a release consumes; it runs last, after every check has passed. The network publish of these
     exact bytes happens afterwards, outside the gate's budget."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    promoted = []
-    try:
-        for name in sorted(doc.get("artifacts") or {}):
-            shutil.copyfile(Path(artifact_dir) / name, out_dir / name)
-            promoted.append(name)
-    except BaseException:                                  # a copy error or the deadline: leave nothing half-promoted behind
-        for name in promoted:
-            (out_dir / name).unlink(missing_ok=True)
-        raise
     record = {
         "schema": "sutra-pro/promotion@1",
         "commit": commit,
@@ -175,9 +168,28 @@ def promote(doc: dict, commit: str, artifact_dir: Path, out_dir: Path, key: byte
         "evidence_signature": (doc.get(ev.SIGNATURE_FIELD) or {}).get("value", ""),
         "evidence_commit": doc.get("commit"),
     }
-    signed = ev.sign(record, key)
-    (out_dir / "promotion.json").write_text(json.dumps(signed, indent=2) + "\n", encoding="utf-8")
-    return {"promoted": promoted, "record": "promotion.json"}
+    names = sorted(doc.get("artifacts") or {})
+    # Build the whole promoted set in a private temp dir, then move each file into place at the very end. If a copy fails or the
+    # deadline fires at any point — inside the loop, during the record write, or between moves — nothing a release reads is left
+    # behind: the temp dir is removed, and any file already moved into out_dir is removed too. A later reader never sees a
+    # truncated wheel or a promotion.json without its wheels.
+    staging = Path(tempfile.mkdtemp(prefix=".promote-", dir=out_dir))
+    placed: list[Path] = []
+    try:
+        for name in names:
+            shutil.copyfile(Path(artifact_dir) / name, staging / name)
+        (staging / "promotion.json").write_text(json.dumps(ev.sign(record, key), indent=2) + "\n", encoding="utf-8")
+        for name in [*names, "promotion.json"]:
+            dst = out_dir / name
+            os.replace(staging / name, dst)
+            placed.append(dst)
+    except BaseException:                                  # a copy error or the deadline: leave nothing half-promoted behind
+        for dst in placed:
+            dst.unlink(missing_ok=True)
+        raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return {"promoted": names, "record": "promotion.json"}
 
 
 # ---------------------------------------------------------------- the gate
@@ -279,7 +291,7 @@ def run_gate(
     except Exception as error:                                                 # noqa: BLE001 — any surprise aborts safely
         return _finish(report, current["stage"], [f"unexpected error in {current['stage']}: {error!r}"], deadline)
     finally:
-        _disarm_alarm(armed)
+        _disarm_alarm(armed, deadline.elapsed())
 
 
 def _finish(report: dict, stage: str, problems: list[str], deadline: Deadline, *, timeout: bool = False) -> dict:
@@ -295,20 +307,30 @@ def _arm_alarm(seconds: float, current_stage: Callable[[], str]):
     # signal handlers can only be installed from the main thread; elsewhere (and on Windows) the before/after guards hold the line
     if not hasattr(signal, "SIGALRM") or threading.current_thread() is not threading.main_thread():
         return None
+    state = {"done": False}
 
     def _raise(signum, frame):
+        if state["done"]:                                  # a SIGALRM that arrives while we are tearing down is not a timeout
+            return
         raise DeadlineExceeded(current_stage(), seconds)
 
-    previous = signal.signal(signal.SIGALRM, _raise)
-    signal.setitimer(signal.ITIMER_REAL, seconds)
-    return previous
+    state["handler"] = signal.signal(signal.SIGALRM, _raise)
+    # setitimer returns the timer it replaces as (delay_until_next, interval); remember it so an outer timer (pytest-timeout's
+    # per-test SIGALRM, which also uses ITIMER_REAL) is restored on the way out instead of being silently cancelled by this gate
+    state["prev_value"], state["prev_interval"] = signal.setitimer(signal.ITIMER_REAL, seconds)
+    return state
 
 
-def _disarm_alarm(previous) -> None:
-    if previous is None:
+def _disarm_alarm(state, elapsed: float = 0.0) -> None:
+    if state is None:
         return
-    signal.setitimer(signal.ITIMER_REAL, 0)
-    signal.signal(signal.SIGALRM, previous)
+    state["done"] = True
+    signal.setitimer(signal.ITIMER_REAL, 0)                # stop ours
+    signal.signal(signal.SIGALRM, signal.SIG_IGN)          # ignore any SIGALRM already pending
+    signal.signal(signal.SIGALRM, state["handler"])        # then restore the handler we replaced
+    remaining = state["prev_value"] - elapsed
+    if state["prev_value"] > 0 and remaining > 0:          # re-arm an outer timer for roughly what was left of it
+        signal.setitimer(signal.ITIMER_REAL, remaining, state["prev_interval"])
 
 
 # ---------------------------------------------------------------- the CLI

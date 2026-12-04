@@ -171,10 +171,12 @@ artifact. **sutra-pro-release-macos / verify.** Both architectures are on the re
 **sutra-pro-release-gate / guard.** The same `scripts/check_release_tag.py` tag check (the tag must match `[project].version` and already exist), writing
 the release name the promote job uses.
 
-**sutra-pro-release-gate / promote** (the only job allowed to write; manual, input `tag`). It resolves the tag's commit, finds the green `sutra-pro-ci` run of
-that commit and downloads its `evidence` and `dist` artifacts, then `scripts/release_gate.py` verifies the signed evidence and the wheel's checksum under a
-hard **ten-second** budget and **promotes the prevalidated wheel** — no `uv build`, no tests, no reinstall. On any failed check or on the deadline it attaches
-nothing (the current release is preserved) and keeps a `gate-report` artifact with the failing stage and the real per-stage timings. On success it writes the
+**sutra-pro-release-gate / promote** (the only job allowed to write; manual, input `tag`). It resolves the tag's commit, finds the green `sutra-pro-ci` **push** run of
+that commit (a `pull_request` run seals its evidence for GitHub's merge commit, not the tag's, so it is skipped) and downloads its `evidence` and `dist`
+artifacts, then `scripts/release_gate.py` verifies the signed evidence and the wheel's checksum under a hard **ten-second** budget and **promotes the
+prevalidated wheel** — no `uv build`, no tests, no reinstall. On any check the gate itself fails, or on the deadline, it attaches nothing (the current release is
+preserved) and keeps a `gate-report` artifact with the failing stage and the real per-stage timings; a failure *before* the gate runs (no green run, no evidence
+artifact) stops the job earlier and writes no gate report. On success it writes the
 two wheel names and their checksums, exactly as `sutra-pro-release-wheel / build` does, checks that the release carries no wheel yet (it never overwrites
 one), and `softprops/action-gh-release@v2` attaches them. (The DMGs and the
 Windows installer are still built and signed by `sutra-pro-release-macos` / `-windows`, whose signing secrets live on those runners.)

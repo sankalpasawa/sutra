@@ -144,6 +144,12 @@ def test_a_single_overrunning_stage_is_cut_off_by_the_backstop(world, monkeypatc
     assert report["decision"] == "abort" and report["timed_out"] is True
     assert report["failing_stage"] == "tests"
     assert not (world.out / world.wheel.name).exists(), "an overrun promotes nothing"
+    import sys as _sys
+    if _sys.platform != "win32":
+        # the stage sleeps 0.5 s; only the SIGALRM backstop can stop it near the 0.08 s budget. Without it the post-stage
+        # guard would catch the overrun only after the full sleep, so elapsed would be ~0.5 s. This makes the test fail if
+        # the backstop is removed.
+        assert report["elapsed_s"] < 0.3, report["elapsed_s"]
 
 
 # ---------------------------------------------------------------- commit existence against a real repo
@@ -215,16 +221,38 @@ def test_a_promotion_that_fails_halfway_leaves_nothing_behind(world, monkeypatch
     body = {k: v for k, v in doc.items() if k != "signature"}
     body["artifacts"][second.name] = ev.sha256_file(second)
     world.evidence.write_text(json.dumps(ev.sign(body, KEY)))
-    real_copy = gate.shutil.copyfile
-    calls = []
+    real_replace = gate.os.replace
+    moves = []
 
-    def flaky_copy(src, dst):
-        calls.append(dst)
-        if len(calls) == 2:
+    def flaky_replace(src, dst):                           # fail on the SECOND move, after the first is already in out_dir
+        moves.append(dst)
+        if len(moves) == 2:
             raise OSError("disk full")
-        return real_copy(src, dst)
+        return real_replace(src, dst)
 
-    monkeypatch.setattr(gate.shutil, "copyfile", flaky_copy)
+    monkeypatch.setattr(gate.os, "replace", flaky_replace)
     report = _gate(world)
     assert report["decision"] == "abort" and report["failing_stage"] == "promote"
-    assert not any(p.name != "gate-report.json" for p in world.out.iterdir()), "the first copied file was removed again"
+    leftovers = [p.name for p in world.out.iterdir() if p.name != "gate-report.json" and not p.name.startswith(".promote-")]
+    assert leftovers == [], f"a file already moved into out_dir was rolled back; left: {leftovers}"
+    assert not any(p.name.startswith(".promote-") for p in world.out.iterdir()), "the staging dir is removed"
+
+
+def test_the_gate_restores_a_pre_existing_itimer(world):
+    """run_gate arms its own ITIMER_REAL/SIGALRM; it must restore an outer one (pytest-timeout's per-test timer uses the same
+    timer) rather than silently cancel it."""
+    import signal
+    import time
+    if not hasattr(signal, "SIGALRM"):
+        pytest.skip("POSIX only")
+    fired = []
+    old = signal.signal(signal.SIGALRM, lambda *a: fired.append(time.monotonic()))
+    try:
+        signal.setitimer(signal.ITIMER_REAL, 0.35)                 # an outer timer, as pytest-timeout sets
+        report = _gate(world)                                      # arms + disarms its own alarm in ~10 ms
+        assert report["decision"] == "promote"
+        time.sleep(0.5)
+        assert fired, "the gate cancelled the pre-existing ITIMER_REAL instead of restoring it"
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
