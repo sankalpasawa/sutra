@@ -2594,5 +2594,10 @@
   "id": "D561",
   "label": "the built folder is read-only when it runs (P92)",
   "anchor": null
+ },
+ {
+  "id": "D562",
+  "label": "the judge and the team see the product's files (P93)",
+  "anchor": null
  }
 ]

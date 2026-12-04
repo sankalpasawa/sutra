@@ -4,7 +4,7 @@ import json
 import os
 
 from test_engine_patches import FT, fresh_j2, inbox_run, j2ft  # noqa: F401
-from test_engine_patches import make_run, mock_mode, no_dry_run, sort_run  # noqa: F401
+from test_engine_patches import digest_row, make_run, mock_mode, no_dry_run, planned, sort_run  # noqa: F401
 from test_run_blockers import FILE, TEST, checked_run, folder_run  # noqa: F401
 
 PLIST = ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>com.example.pulse</string>'
@@ -78,3 +78,32 @@ def test_d560_an_item_that_needs_real_data_waits_for_the_real_run_then_is_audite
     assert "audited again" in run.chat[-1]["text"]
     last = _audit(run, monkeypatch, "BLOCKED_BY_EVIDENCE", True)
     assert FILE in json.dumps(j2ft.workable(last)), "no real run is to come: it blocks as any item does"
+
+
+# ---- D562 (P93): the judge, Adaptation and Coordination see the product's files (paths and sizes only)
+def test_d562_the_judge_adaptation_and_coordination_see_the_products_files(j2ft, inbox_run, monkeypatch):
+    """Pulse_slack_4 (B-0004): the judge rejected fixes on inputs for files already built in pulse_app/ (0.45, 0.46), and
+    Coordination said it "checked the project folder" while no agent but the builders saw any file."""
+    run, out = inbox_run, inbox_run._out_dir()
+    _write(out, "pulse.py", "x" * 2048)
+    _write(out, "tests/test_docs_match.py", "SECRET TEXT\n")
+    for skip in (".venv/lib/a.py", "venv/lib/b.py", "node_modules/p/i.js", "__pycache__/x.pyc", ".cache/ms-playwright/chrome"):
+        _write(out, skip, "big")
+    assert j2ft.product_files(out) == (["pulse.py (2.0 KB)", "tests/test_docs_match.py (12 B)"], 0)
+    assert j2ft.product_files(out, limit=1) == (["pulse.py (2.0 KB)"], 1)
+    text = j2ft.product_files_text(out, limit=1)
+    assert "already there, not made by a listed workflow" in text and "1 more not shown" in text and "SECRET" not in text
+    for fn in ("adaptation", "coordination"):
+        assert "- tests/test_docs_match.py (12 B)" in run.context(fn), fn
+    assert "ALREADY IN THE PRODUCT FOLDER" not in run.context("identity")
+    # the judge of a late proposal is given the list, and told how I1 reads it
+    run.real = {"plan": {"workflows": [planned("Build pulse")]}, "checklist": []}
+    run.workflows = [{"id": "W-1", "name": "Build pulse", "status": "done", "stage": "build"}]
+    goals = []
+    monkeypatch.setattr(j2ft.j2_change, "judged", lambda s, g, plan, c, m, names, change=None, previous=None: goals.append(g) or {
+        n: {"score": 0.9, "weakest": None, "missing": []} for n in names})
+    run._late_judge([digest_row(name="Fix the docs test", revises="W-1", dependencies=[])])
+    task = j2ft.j2_realization.judge_task(goals[0], {"workflows": []}, {}, {})
+    assert "- tests/test_docs_match.py (12 B)" in task and "I1" in task.split("ALREADY IN THE PRODUCT FOLDER")[1]
+    assert "ALREADY IN THE PRODUCT FOLDER" not in j2ft.j2_realization.judge_task(run.goal, {"workflows": []}, {}, {})
+    assert "product_files" not in run.goal, "the run's own charter is not changed"
