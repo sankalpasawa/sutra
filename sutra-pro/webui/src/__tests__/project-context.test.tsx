@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { GeneralView } from '../screens/project/GeneralView'
 import type { ProjectDetail } from '../api/types'
+import type { ProjectSnapshot } from '../api/project'
 
 // The served app's path (LIVE), with fetch stubbed: every call is answered here and recorded. No server is reached.
 vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
@@ -46,6 +47,22 @@ const DETAIL: ProjectDetail = {
   chat: { who: 'Identity', blurb: '', messages: [], log: [] },
 }
 
+/** The project's snapshot as this test's GeneralView sees it: no step yet, so the agent strip
+ *  draws nothing and these cases stay about the files-and-memory bar. */
+const SNAP: ProjectSnapshot = {
+  project: { id: 'prj_abc123', title: 'Pulse', status: 'running', paused: false },
+  nodes: [],
+  edges: [],
+  caps: { plan: [{ ref: 'a1', dept: 'pulse' }] },
+  spend: {},
+  approvals: [],
+  cards: [],
+  system_cards: [],
+  questions: [],
+  request: '',
+  last_message_seq: 0,
+}
+
 const FILES = {
   files: [{ id: 'pf_000000000001', name: 'brief.md', kind: 'text', size: 2048, chars: 1860, enabled: true, added_at: '2026-11-02T10:00:00Z', reference_only: false }],
   totals: { files: 1, bytes: 2048, chars: 1860 },
@@ -71,7 +88,7 @@ function answerAll(): Answer {
 describe('GeneralView — project files & memory in the served app', () => {
   it('resolves the team from the run snapshot, then reads the four context routes', async () => {
     answer = answerAll()
-    render(<GeneralView detail={DETAIL} />)
+    render(<GeneralView detail={DETAIL} snapshot={SNAP} />)
 
     expect(await screen.findByText('1 file · memory on')).toBeInTheDocument()
     // the dept is resolved from the run before any team route is read
@@ -86,7 +103,7 @@ describe('GeneralView — project files & memory in the served app', () => {
 
   it('opens the panel and a file toggle PATCHes the real route with the new value', async () => {
     answer = answerAll()
-    render(<GeneralView detail={DETAIL} />)
+    render(<GeneralView detail={DETAIL} snapshot={SNAP} />)
     await screen.findByText('1 file · memory on')
 
     fireEvent.click(screen.getByRole('button', { name: /Project files & memory/ }))
@@ -108,7 +125,7 @@ describe('GeneralView — project files & memory in the served app', () => {
       c.url === '/api/projects/prj_abc123'
         ? json(200, { caps: { plan: [{ dept: 'pulse' }] } })
         : json(503, { error: { code: 'unavailable', message: 'The project store is busy.' } })
-    render(<GeneralView detail={DETAIL} />)
+    render(<GeneralView detail={DETAIL} snapshot={SNAP} />)
 
     expect(await screen.findByText('The project’s files and memory couldn’t be read')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Project files & memory/ }))

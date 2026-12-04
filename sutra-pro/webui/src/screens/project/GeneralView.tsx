@@ -1,12 +1,13 @@
 import '../../styles/project-context.css'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { FileGroup, ProjectDetail, ProjectDoc, ProjectFile } from '../../api/types'
+import type { ProjectSnapshot } from '../../api/project'
 import { Icon } from '../../components/ui/Icon'
 import { Pill } from '../../components/ui/Pill'
-import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
 import { ApiError } from '../../api/client'
 import { useProjectContext, type ProjectContextState } from '../../hooks/useProjectContext'
+import { AgentStrip } from './AgentStrip'
 import { FileView } from './FileView'
 import {
   addFile,
@@ -55,33 +56,6 @@ function summaryLine(state: ProjectContextState): string {
   const memWord = !mem.enabled ? 'memory off' : mem.entries.length ? 'memory on' : 'memory on, empty'
   const fileWord = f === 0 ? 'No files yet' : `${f} ${f === 1 ? 'file' : 'files'}`
   return `${fileWord} · ${memWord}`
-}
-
-/** The five function agents — shown only when the project carries them (the live
- *  snapshot does not, so a live project shows no invented agent strip). */
-function AgentStrip({ detail }: { detail: ProjectDetail }): ReactElement | null {
-  if (detail.agents.length === 0) return null
-  return (
-    <div className="agent-strip">
-      {detail.agents.map((a, i) => (
-        <Fragment key={a.key}>
-          {i > 0 && (
-            <span className="agent-arrow chev-right" aria-hidden="true">
-              <Icon name="chevron" size={13} />
-            </span>
-          )}
-          <div className={`agent-card ${a.state}`}>
-            <div className="ac-head">
-              <Avatar initials={a.name.charAt(0)} color={AGENT_COLOR[a.key]} size={20} />
-              <span className="ac-name">{a.name}</span>
-              <Pill tone={a.state === 'done' ? 'done' : 'working'}>{a.state === 'done' ? 'Done' : 'Working'}</Pill>
-            </div>
-            <div className="ac-blurb">{a.blurb}</div>
-          </div>
-        </Fragment>
-      ))}
-    </div>
-  )
 }
 
 /** The project's real files (GET /api/teams/{dept}/files — project_context.py:123,
@@ -745,14 +719,18 @@ function ProjectContextPanel({
 /* ---------------- General ---------------- */
 
 /** General — the project's overview (deck screen 00): a bar for the project's files
- *  and memory, the agents (when known), the file tree, and the open document. A live
- *  project opens on the owner's own brief; clicking a file in the tree opens THAT
- *  file in the sandboxed viewer instead, and Close comes back to the brief. */
+ *  and memory, the agent strip (the project's real agents, from the live snapshot), the
+ *  file tree, and the open document. A live project opens on the owner's own brief;
+ *  clicking a file in the tree opens THAT file in the sandboxed viewer instead, and
+ *  Close comes back to the brief. */
 export function GeneralView({
   detail,
+  snapshot,
   filesError,
 }: {
   detail: ProjectDetail
+  /** the live snapshot (GET /api/projects/{id}) the agent strip is built from */
+  snapshot: ProjectSnapshot
   /** why the project's file list could not be read (useProjectDetail) — so an empty
    *  tree never claims the project has no files when the read simply failed */
   filesError?: string | null
@@ -772,7 +750,7 @@ export function GeneralView({
           Project files &amp; memory
         </button>
       </div>
-      <AgentStrip detail={detail} />
+      <AgentStrip snapshot={snapshot} />
       <div className="general-work">
         <FileTree
           files={detail.files}
