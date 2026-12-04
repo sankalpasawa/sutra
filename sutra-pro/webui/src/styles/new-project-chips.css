@@ -1,0 +1,52 @@
+/* The New project box's own marks on a file chip and the lead above a suggested name.
+   The chip itself (.file-chip, .fc-name) comes from start-extras.css; these two parts are the ones
+   the old chip drew beside the name (attach_bar.js:59-61: the size, and a tile for the kind), plus
+   the lead the old box printed above a name it did not invent (create_project.js:114).
+   Scoped under .npf so the rules only touch this box, and so they win over start-extras.css. */
+
+.npf .file-chip {
+  /* three marks and a Remove button do not fit the 240px the composer's chip allows */
+  max-width: 320px;
+}
+
+/* what the file weighs, in the chip's own quiet voice */
+.npf .file-chip .fc-size {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* IMG / PDF / TXT: three letters for what the file is */
+.npf .file-chip .fc-tile {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+}
+
+/* a chip for a file that cannot go keeps its warning colour on both marks */
+.npf .file-chip.npf-chip-bad .fc-size,
+.npf .file-chip.npf-chip-bad .fc-tile {
+  color: inherit;
+}
+
+/* the lead above a suggested name */
+.npf .npf-lead {
+  margin: 0;
+  max-width: 44ch;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}

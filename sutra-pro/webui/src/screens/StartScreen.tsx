@@ -9,7 +9,8 @@ import { sendOrgMessage } from '../api/orgChat'
 import { projectSendRefusal } from '../api/compose'
 import { sendToProjectWithBudget } from '../api/runBudget'
 import { BudgetChip } from '../components/ui/BudgetChip'
-import { useSections } from '../hooks/useSections'
+import { sectionsStore, useSectionsStore } from '../hooks/useSections'
+import { sectionOfTeam, toSections } from '../api/sections'
 import { useProjects } from '../hooks/useProjects'
 import { useAttachments } from '../hooks/useAttachments'
 import { OutputPick } from '../components/OutputPick'
@@ -25,11 +26,15 @@ import '../styles/start-live.css'
 // chip was first used; the composer mounts the same component, so it asks for the same sheet.
 import '../styles/settings-extras.css'
 
+/** The chip's word for a project in no section, and the menu row that files it back there. */
+export const ALL_PROJECTS = 'All projects'
+
 /** Start — the chat-first landing (deck screen 02, "Combined"). A project picker in the heading
  *  decides where a prompt goes: with none picked it goes to the org chat, with one picked it goes
  *  straight to that project. The composer carries files (paperclip, chips, drag/drop/paste, "Add to
- *  project") and an output-type pick. The first-run welcome card and the ongoing org conversation
- *  mount here too. Every control is live (RULE 1: a send spends quota, so it is reached only by the
+ *  project"), an output-type pick and the scope chip, which files the picked project under one of
+ *  the owner's sidebar sections (PUT /api/sections). The first-run welcome card and the ongoing
+ *  org conversation mount here too. Every control is live (RULE 1: a send spends quota, so it is reached only by the
  *  owner's own submit; it opens no network in vite dev / tests). */
 export function StartScreen(): ReactElement {
   const [text, setText] = useState('')
@@ -45,17 +50,26 @@ export function StartScreen(): ReactElement {
   const [usd, setUsd] = useState<number | null>(null)
   /** Bumped after a send: the chip goes back to the default with the box it rode with. */
   const [budgetSeq, setBudgetSeq] = useState(0)
-  const [scope, setScope] = useState('All projects')
   const [scopeOpen, setScopeOpen] = useState(false)
+  /** Where the project should live, chosen before one is picked: a section id, null for "All
+   *  projects", `undefined` for "nothing chosen". Held, like the output pick above, and written on
+   *  the project picked next. */
+  const [heldScope, setHeldScope] = useState<string | null | undefined>(undefined)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
-  const sections = useSections()
+  const { doc: sectionsDoc } = useSectionsStore()
   const { projects } = useProjects()
   const attach = useAttachments(pick)
   const dropRef = useRef<HTMLFormElement>(null)
 
-  const scopes = ['All projects', ...sections.map((s) => s.name)]
+  /** Where the project lives: the sidebar section the picked project is filed under, or — with none
+   *  picked — the one being held for the project picked next. null is "All projects". The chip below
+   *  writes it with PUT /api/sections (api/sections.py:35-37) through the one sections store the
+   *  sidebar's own "File under…" uses. */
+  const sections = toSections(sectionsDoc)
+  const filedUnder = pick ? sectionOfTeam(sectionsDoc, pick) : (heldScope ?? null)
+  const scope = sections.find((s) => s.id === filedUnder)?.name ?? ALL_PROJECTS
   const blocked = attach.blocked()
   const canSend = text.trim().length > 0 && !sending && !pinning && blocked === ''
 
@@ -68,6 +82,14 @@ export function StartScreen(): ReactElement {
   function choosePick(id: string): void {
     setPick(id)
     setError('')
+    setScopeOpen(false) // the open menu was about the project that was picked before
+    // a section chosen before any project was picked is written on this one now (PUT /api/sections)
+    if (id && heldScope !== undefined) {
+      const out = sectionsStore.move(id, heldScope)
+      setHeldScope(undefined)
+      if (!out.ok) setError(out.problem)
+    }
+
     // remember the project picked on the start heading (PUT /api/teams/last); no-op in !LIVE
     if (LIVE) saveLastProject(id).catch(() => {})
   }
@@ -214,12 +236,19 @@ export function StartScreen(): ReactElement {
             onChange={setUsd}
           />
 
+          {/* Where this project lives: the sidebar section the project is filed under. The rows are
+              the owner's own sections (GET /api/sections), and a pick is a real write —
+              sectionsStore.move → PUT /api/sections with the whole document (api/sections.py:35-37),
+              the same store and the same route the sidebar's own "File under…" uses. With no project
+              picked yet the choice is held and written on the one picked next, exactly as the output
+              pick above is. */}
           <div className="scope-wrap">
             <button
               type="button"
               className="ctx-chip"
               aria-haspopup="menu"
               aria-expanded={scopeOpen}
+              title="Where this project lives"
               onClick={() => setScopeOpen((o) => !o)}
             >
               <Icon name="folder" size={14} />
@@ -228,19 +257,25 @@ export function StartScreen(): ReactElement {
             </button>
             {scopeOpen && (
               <div className="scope-menu" role="menu" aria-label="Where this project lives">
-                {scopes.map((s) => (
+                {[{ id: '', name: ALL_PROJECTS }, ...sections].map((s) => (
                   <button
-                    key={s}
+                    key={s.id || '+all'}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={scope === s}
-                    className={scope === s ? 'on' : ''}
+                    aria-checked={(filedUnder ?? '') === s.id}
+                    className={(filedUnder ?? '') === s.id ? 'on' : ''}
                     onClick={() => {
-                      setScope(s)
                       setScopeOpen(false)
+                      const to = s.id === '' ? null : s.id
+                      if (!pick) {
+                        setHeldScope(to)
+                        return
+                      }
+                      const out = sectionsStore.move(pick, to)
+                      if (!out.ok) setError(out.problem)
                     }}
                   >
-                    {s}
+                    {s.name}
                   </button>
                 ))}
               </div>

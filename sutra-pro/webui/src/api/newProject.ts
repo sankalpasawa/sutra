@@ -252,6 +252,38 @@ export function fileLine(name: string, message: string): string {
   return message.startsWith(name) ? message : `${name}: ${message}`
 }
 
+/* ---------------- what a chip says about a file (attach_bar.js:42-50, :57-66) ---------------- */
+
+const SIZE_UNITS = ['B', 'KB', 'MB'] as const
+
+/** A file's size in the chip's own words — AttachBar.size (attach_bar.js:42-47): bytes whole,
+ *  KB and MB to one decimal, anything that is not a finite size 0 B. */
+export function fileSize(bytes: number): string {
+  let v = Number.isFinite(bytes) ? Math.max(0, bytes) : 0
+  let i = 0
+  while (v >= 1024 && i < SIZE_UNITS.length - 1) {
+    v /= 1024
+    i += 1
+  }
+  return `${i === 0 ? String(Math.round(v)) : v.toFixed(1)} ${SIZE_UNITS[i]}`
+}
+
+export type FileKind = 'image' | 'pdf' | 'text'
+
+/** The images a name alone marks as one (attach_bar.js:38). */
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i
+
+/** What a file is, from its name — AttachBar.kindOf (attach_bar.js:50) with nothing uploaded yet,
+ *  so the server's own `kind` is not there to ask: image, pdf, else text. */
+export function fileKind(name: string): FileKind {
+  if (IMAGE_EXT.test(name.trim())) return 'image'
+  if (/\.pdf$/i.test(name.trim())) return 'pdf'
+  return 'text'
+}
+
+/** The three letters the kind tile shows — AttachBar's TILE (attach_bar.js:39). */
+export const KIND_TILE: Record<FileKind, string> = { image: 'IMG', pdf: 'PDF', text: 'TXT' }
+
 export type RefusalField = 'name' | 'folder' | 'access'
 
 export interface Refusal {
