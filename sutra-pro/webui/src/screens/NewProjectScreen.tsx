@@ -1,9 +1,10 @@
 import '../styles/new-project.css'
+import '../styles/new-project-drop.css'
 // The Budget chip's own look (.bchip*) lives beside the Settings screen's styles, where the chip was
 // first used; this form mounts the same component, so it asks for the same sheet (as StartScreen does).
 import '../styles/settings-extras.css'
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, KeyboardEvent, ReactElement } from 'react'
+import type { ChangeEvent, DragEvent, KeyboardEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { BudgetChip } from '../components/ui/BudgetChip'
@@ -15,6 +16,8 @@ import {
   canCreate,
   checkFiles,
   desktopFolderPicker,
+  filesOf,
+  hasFiles,
   isWindows,
   parseBudget,
   savedIn,
@@ -51,10 +54,17 @@ export function NewProjectScreen(): ReactElement {
   /** Bumped after a send, so a new form draws the chip fresh on the team default. */
   const [budgetSeq, setBudgetSeq] = useState(0)
   const [files, setFiles] = useState<File[]>([])
+  /** True while a drag carrying files is over the box, so it can say it will take them. */
+  const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const trustFirst = useRef<HTMLButtonElement>(null)
   const budgetChip = useRef<HTMLButtonElement>(null)
   const budgetInput = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  /** Who had the focus when the box opened, so closing gives it back (create_project.js:152-158).
+   *  Read during the first render: the name field takes the focus on mount, after this. */
+  const opener = useRef<Element | null>(null)
+  if (opener.current === null && typeof document !== 'undefined') opener.current = document.activeElement
   const navigate = useNavigate()
 
   const win = isWindows()
@@ -144,10 +154,34 @@ export function NewProjectScreen(): ReactElement {
     setAccess(null)
   }
 
-  function onFiles(e: ChangeEvent<HTMLInputElement>): void {
-    const picked = e.target.files ? Array.from(e.target.files) : []
+  /** The one way in for chosen files, whatever brought them: the picker or a drop. Every file lands
+   *  in `files` and is judged by `checkFiles` — nothing is read or sent before Create. */
+  function addFiles(picked: File[]): void {
     if (picked.length) setFiles((prev) => [...prev, ...picked])
+  }
+
+  function onFiles(e: ChangeEvent<HTMLInputElement>): void {
+    addFiles(e.target.files ? Array.from(e.target.files) : [])
     e.target.value = '' // the same file can be picked again
+  }
+
+  /** Files dropped on the box, as the old one took them (create_project.js:266-273). */
+  function onDragOver(e: DragEvent<HTMLDivElement>): void {
+    if (busy || !hasFiles(e.dataTransfer)) return
+    e.preventDefault() // without this the browser opens the file instead
+    setDragging(true)
+  }
+
+  function onDragLeave(e: DragEvent<HTMLDivElement>): void {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+    setDragging(false)
+  }
+
+  function onDrop(e: DragEvent<HTMLDivElement>): void {
+    if (busy || !hasFiles(e.dataTransfer)) return
+    e.preventDefault()
+    setDragging(false)
+    addFiles(filesOf(e.dataTransfer) ?? [])
   }
 
   function closeBudget(e: KeyboardEvent<HTMLInputElement>): void {
@@ -171,12 +205,69 @@ export function NewProjectScreen(): ReactElement {
     })
   }
 
+  /** Close the box: the focus goes back to whatever opened it, then the page behind it comes back
+   *  (create_project.js:152-158). Nothing is created, and a run in flight is never abandoned. */
+  function close(): void {
+    if (busy) return
+    const back = opener.current
+    if (back instanceof HTMLElement && back !== document.body) {
+      try {
+        back.focus()
+      } catch {
+        /* the opener is gone */
+      }
+    }
+    navigate(-1)
+  }
+
+  /** The focusable things of the box, in order (create_project.js:277-281, with the brief as well). */
+  function focusables(): HTMLElement[] {
+    const root = box.current
+    if (!root) return []
+    return Array.from(root.querySelectorAll<HTMLElement>('input, textarea, button:not([disabled])')).filter(
+      (el) => !el.hidden && el.tabIndex >= 0,
+    )
+  }
+
+  /** Escape closes, Tab stays inside the box (create_project.js:274-284). An Escape a part of the box
+   *  has already answered (the path field, an open popover) is that part's, not the box's. */
+  function onBoxKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
+    if (e.key === 'Escape') {
+      if (e.defaultPrevented || box.current?.querySelector('[aria-expanded="true"]')) return
+      e.preventDefault()
+      close()
+      return
+    }
+    if (e.key !== 'Tab') return
+    const list = focusables()
+    if (list.length === 0) return
+    const first = list[0]
+    const last = list[list.length - 1]
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+
   const example = win ? 'C:\\Users\\you\\Documents\\my-project' : '~/Documents/my-project'
   const budgetWords = !budget.trim() ? 'default' : budgetCheck.ok ? `${(budgetCheck.value ?? 0).toLocaleString('en-US')} credits` : 'check it'
   const goWords = state.phase === 'working' ? STEP_WORDS[state.step] : hasBrief ? 'Create and start' : 'Create project'
 
   return (
-    <div className="np npf">
+    <div
+      className={`np npf${dragging ? ' npf-dragover' : ''}`}
+      ref={box}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Create project"
+      onKeyDown={onBoxKeyDown}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <form
         className="npf-form"
         aria-busy={busy}
@@ -204,6 +295,13 @@ export function NewProjectScreen(): ReactElement {
           onChange={(e) => {
             setName(e.target.value)
             if (error?.field === 'name') dismissError()
+          }}
+          onKeyDown={(e) => {
+            // Enter in the name field creates, as in the old box (create_project.js:276)
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              submit()
+            }
           }}
         />
         {error?.field === 'name' && (
@@ -357,7 +455,7 @@ export function NewProjectScreen(): ReactElement {
             <button
               type="button"
               className="btn ghost icon-only"
-              title="Add files"
+              title="Add files, or drop them on this box"
               aria-label="Add files"
               disabled={busy}
               onClick={() => fileInput.current?.click()}
@@ -384,6 +482,10 @@ export function NewProjectScreen(): ReactElement {
                 `usd_budget`, and nothing is sent when they leave it alone. */}
             {hasBrief && <BudgetChip key={`npf-budget-${budgetSeq}`} onChange={setUsd} />}
             <span className="spacer" />
+            {/* The box's own Cancel, beside Create, as in the old one (create_project.js:140-141) */}
+            <button type="button" className="btn ghost npf-cancel" disabled={busy} onClick={close}>
+              Cancel
+            </button>
             <button type="submit" className="btn primary npf-go" disabled={!ready}>
               {goWords}
             </button>
@@ -428,6 +530,11 @@ export function NewProjectScreen(): ReactElement {
         {CREDIT_BUDGET_SHOWN && hasBrief && !budgetCheck.ok && !budgetOpen && (
           <p className="npf-err" role="alert">
             {budgetCheck.problem}
+          </p>
+        )}
+        {dragging && (
+          <p className="npf-hint npf-drop" role="status">
+            Drop the files here
           </p>
         )}
         {files.length > 0 && (
@@ -519,19 +626,27 @@ function Done({
           </p>
         )}
         <div className="npf-acts">
-          {result.start === 'sent' && result.projectId && (
-            <button type="button" className="btn primary" onClick={() => onOpen(result.projectId ?? '')}>
-              Open the project
-            </button>
-          )}
+          {/* The project was made, so the owner can always open it — whatever became of the files or
+              of the first request (the old box offered "Open the project" after a failed upload too,
+              create_project.js:215-221). Its own page exists once a request has made a plan (D334);
+              until then, and for a project made with no first request, that is its team in Agent Org. */}
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => (result.projectId ? onOpen(result.projectId) : onOrg())}
+          >
+            Open the project
+          </button>
           {(result.start === 'held' || result.start === 'failed') && (
-            <button type="button" className="btn primary" disabled={sending} onClick={onSend}>
+            <button type="button" className="btn" disabled={sending} onClick={onSend}>
               {sending ? 'Sending…' : result.start === 'held' ? 'Send it anyway' : 'Try again'}
             </button>
           )}
-          <button type="button" className="btn" onClick={onOrg}>
-            See it in Agent Org
-          </button>
+          {result.projectId && (
+            <button type="button" className="btn" onClick={onOrg}>
+              See it in Agent Org
+            </button>
+          )}
           <button type="button" className="btn ghost" onClick={onNew}>
             New project
           </button>
