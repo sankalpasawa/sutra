@@ -27,7 +27,7 @@ const labels = (v: unknown): string[] =>
     .filter((s) => s.trim() !== '')
 const rec = (v: unknown): Record<string, unknown> => (isObj(v) ? v : {})
 
-export interface TaskCardView {
+interface TaskCardView {
   type: 'task'
   taskId: string
   deptId: string
@@ -36,7 +36,7 @@ export interface TaskCardView {
   status: string
   projectId: string
 }
-export interface DoneCardView {
+interface DoneCardView {
   type: 'done'
   taskId: string
   deptId: string
@@ -46,41 +46,41 @@ export interface DoneCardView {
   outcome: string
   projectId: string
 }
-export interface TeamChatCardView {
+interface TeamChatCardView {
   type: 'team_chat'
   name: string
   about: 'started' | 'question'
   sessionId: string
 }
-export interface NeedsYouCardView {
+interface NeedsYouCardView {
   type: 'needs_you'
   deptName: string
   text: string
   options: string[]
 }
-export interface ApprovalCardView {
+interface ApprovalCardView {
   type: 'approval'
   question: string
   options: string[]
   impact: string[]
   adds: string[]
 }
-export interface ChoiceCardView {
+interface ChoiceCardView {
   type: 'choice'
   question: string
   options: string[]
 }
-export interface NodeApprovalCardView {
+interface NodeApprovalCardView {
   type: 'node_approval'
   question: string
   options: string[]
 }
-export interface SystemPermissionCardView {
+interface SystemPermissionCardView {
   type: 'system_permission'
   label: string
   steps: string[]
 }
-export interface ChartChangeCardView {
+interface ChartChangeCardView {
   type: 'chart_change'
   summary: string
   decision: string
@@ -89,7 +89,7 @@ export interface ChartChangeCardView {
   archived: number
   pending: boolean
 }
-export interface DeliverableCardView {
+interface DeliverableCardView {
   type: 'deliverable'
   deptId: string
   label: string
@@ -98,18 +98,18 @@ export interface DeliverableCardView {
   /** null: the host could not say what changed; an empty list is an answer (nothing changed). */
   changes: { files: Array<{ path: string; status: string }>; more: number } | null
 }
-export interface AnswerSourcesCardView {
+interface AnswerSourcesCardView {
   type: 'answer_sources'
   checked: number
   missing: number
 }
-export interface AtomCardView {
+interface AtomCardView {
   type: 'atom'
   label: string
   goal: string
   rows: Array<{ label: string; text: string }>
 }
-export interface OtherCardView {
+interface OtherCardView {
   type: 'other'
   name: string
 }
