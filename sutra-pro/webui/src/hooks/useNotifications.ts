@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
 import { countOf, itemsOf, offer as offerOf, plan, titleFor, windowActive } from '../api/notify'
 import type { NotifyItem, NotifyRef, NotifyState } from '../api/notify'
 import type { HeadsUpRow, NeedsYouItem } from '../api/attention'
@@ -11,7 +10,7 @@ import type { HeadsUpRow, NeedsYouItem } from '../api/attention'
  *
  *  Quiet hours and the hourly cap come from `prefs`; a finished notice obeys both, a question /
  *  approval / problem obeys quiet hours only. Notices are never shown while the tab is focused, so
- *  the owner looking at Attention is never pinged. A no-op in vite dev / tests (!LIVE). */
+ *  the owner looking at Attention is never pinged. */
 const DECLINED_KEY = 'sutra:notify'
 const NOTIFIED_KEY = 'sutra:notified'
 const NUDGES_KEY = 'sutra:nudges'
@@ -64,7 +63,7 @@ export function useNotifications(
   const [shouldOffer, setShouldOffer] = useState(false)
 
   const permission = (): string =>
-    LIVE && typeof Notification !== 'undefined' && typeof Notification.permission === 'string' ? Notification.permission : 'unsupported'
+    typeof Notification !== 'undefined' && typeof Notification.permission === 'string' ? Notification.permission : 'unsupported'
   const declined = (): boolean => {
     try {
       return localStorage.getItem(DECLINED_KEY) === 'off'
@@ -110,7 +109,6 @@ export function useNotifications(
   const seenKey = Array.from(seen).sort().join(',')
 
   useEffect(() => {
-    if (!LIVE) return
     const seenMarks: Record<string, boolean> = {}
     for (const id of seen) seenMarks[id] = true
     const items = itemsOf(needs, heads, seenMarks, { finished: true })

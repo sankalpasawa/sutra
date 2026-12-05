@@ -185,25 +185,6 @@ export interface VaultChip {
   color?: string
   initials?: string
 }
-/** The old tree shapes. Only `data/mock.ts` (the sample vault) still builds them; the live tree is `VaultTree`. They go with
- *  that mock when the mock-elimination work deletes it. */
-export interface VaultNoteRef {
-  id: string
-  title: string
-}
-export interface VaultAgentGroup {
-  label: string
-  initials: string
-  color: string
-  notes: VaultNoteRef[]
-}
-export interface VaultTreeDept {
-  dept: string
-  icon?: 'folder' | 'unfiled'
-  agents: VaultAgentGroup[]
-  collapsed?: boolean
-}
-
 /** One node of the vault tree (GET /api/vault/tree): a group (a department, a run, the library, ...) or a note. `key` is stable
  *  and unique: `d:<ref>`, `r:<ref>/<run>`, `lib`, `lib:templates`, `lib:skills`, `notes`, `tr`, `tr:<ref>/<run>`, or a note's own path. */
 export interface VaultNode {

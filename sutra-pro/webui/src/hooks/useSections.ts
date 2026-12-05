@@ -1,9 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import type { Section } from '../api/types'
-import { LIVE } from '../api/config'
-import { mockSections } from '../data/mock'
 import {
-  SECTIONS_VERSION,
   addSection,
   assignTeam,
   cleanSectionName,
@@ -35,9 +32,6 @@ export interface SectionsSnapshot {
 export type SectionOutcome = { ok: true; id: string } | { ok: false; problem: string }
 
 export interface SectionsStoreDeps {
-  live: boolean
-  /** The document outside the served app (vite dev / tests): there at once, never sent anywhere. */
-  mock: SectionsDoc
   read: () => Promise<SectionsDoc>
   write: (doc: SectionsDoc) => Promise<SectionsDoc>
 }
@@ -66,13 +60,10 @@ const GONE = 'That section is not there any more.'
 
 /** The sections document of the page, as the old sidebar keeps it (project_rail.js commit()): a change shows at once, and
  *  the WHOLE document goes to PUT /api/sections, one save at a time, in order. The newest answer is what stays on screen:
- *  the document as the server kept it, or after a refusal the document the server still has. In the served app nothing is
- *  shown before the first read answers; outside it the mock is there synchronously and nothing is sent. */
+ *  the document as the server kept it, or after a refusal the document the server still has. Nothing is shown before
+ *  the first read answers, and a failed read draws no section (never a sample one). */
 export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
-  const fresh = (): SectionsSnapshot =>
-    deps.live
-      ? { status: 'loading', doc: emptySectionsDoc(), saving: false, error: '' }
-      : { status: 'ready', doc: deps.mock, saving: false, error: '' }
+  const fresh = (): SectionsSnapshot => ({ status: 'loading', doc: emptySectionsDoc(), saving: false, error: '' })
 
   let state = fresh()
   const listeners = new Set<() => void>()
@@ -93,7 +84,6 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   }
 
   function read(): Promise<SectionsDoc | null> {
-    if (!deps.live) return Promise.resolve(state.doc)
     if (reading) return reading
     const g = gen
     const c = changes
@@ -123,7 +113,6 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     const before = state.doc
     changes += 1
     set({ doc: next, error: '' })
-    if (!deps.live) return
     const g = gen
     pending += 1
     if (pending === 1) set({ saving: true })
@@ -191,7 +180,6 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   }
 
   async function reload(): Promise<void> {
-    if (!deps.live) return
     set(state.status === 'error' ? { status: 'loading', error: '' } : { error: '' })
     await read()
   }
@@ -212,13 +200,13 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
 
   function subscribe(listener: () => void): () => void {
     listeners.add(listener)
-    if (listeners.size === 1 && deps.live) {
+    if (listeners.size === 1) {
       if (state.status !== 'ready') void read()
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
     }
     return () => {
       if (!listeners.delete(listener) || listeners.size > 0) return
-      if (deps.live && typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
       // nobody shows the sections any more: the next reader starts over (unless a save still waits for its answer)
       if (pending === 0) reset()
     }
@@ -246,15 +234,8 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   }
 }
 
-const MOCK_DOC: SectionsDoc = {
-  version: SECTIONS_VERSION,
-  sections: mockSections.map((s) => ({ id: s.id, name: s.name, teams: [], collapsed: true })),
-}
-
 /** The one sections document of the page: the sidebar edits it, the Start screen's scope menu reads it. */
 export const sectionsStore: SectionsStore = createSectionsStore({
-  live: LIVE,
-  mock: MOCK_DOC,
   read: fetchSectionsDoc,
   write: saveSectionsDoc,
 })
@@ -265,7 +246,7 @@ export function useSectionsStore(): SectionsSnapshot {
 }
 
 /** The owner's sidebar sections (GET /api/sections) as {id, name}. Served app: starts empty and fills in — never a
- *  sample section — and follows every change the sidebar makes. Vite dev / tests: the mock, synchronously. */
+ *  sample section — and follows every change the sidebar makes. */
 export function useSections(): Section[] {
   const { doc } = useSectionsStore()
   return useMemo(() => toSections(doc), [doc])

@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
 import { fetchFind, findErrorWords, isFindable } from '../api/find'
 import type { FindResult } from '../api/find'
-import { mockProjects } from '../data/mock'
-import { teamRoute } from '../lib/routes'
 
 /** The find box debounces by this before it asks the server (team_find.js:22 DEBOUNCE_MS). */
 export const FIND_DEBOUNCE_MS = 220
@@ -23,19 +20,8 @@ export interface FindView {
 
 const EMPTY: FindResult = { teams: [], chats: [], truncated: false, empty: true }
 
-/** A cross-org result from the mock projects: name match only (no server, so no purpose or transcripts). */
-function mockFind(query: string): FindResult {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const teams = mockProjects
-    .filter((p) => words.every((w) => p.name.toLowerCase().includes(w)))
-    .slice(0, 20)
-    .map((p) => ({ teamId: p.id, label: p.name, why: 'matched on name', route: teamRoute(p.id) }))
-  return { teams, chats: [], truncated: false, empty: teams.length === 0 }
-}
-
-/** Find a project or its work across the whole org (GET /api/find). Served app: debounced reads, 'searching' then
- *  'ready' with the server's teams and chat hits, or 'error' with nothing — never sample rows. Vite dev / tests: the
- *  mock projects, name-matched, synchronously. */
+/** Find a project or its work across the whole org (GET /api/find). Debounced reads, 'searching' then
+ *  'ready' with the server's teams and chat hits, or 'error' with nothing — never sample rows. */
 export function useFind(): FindView {
   const [query, setQueryText] = useState('')
   const [status, setStatus] = useState<FindStatus>('idle')
@@ -60,12 +46,6 @@ export function useFind(): FindView {
     if (!isFindable(text)) {
       setStatus('idle')
       setResult(null)
-      setError('')
-      return
-    }
-    if (!LIVE) {
-      setStatus('ready')
-      setResult(mockFind(text))
       setError('')
       return
     }
@@ -96,10 +76,6 @@ export function useFind(): FindView {
         setStatus('idle')
         setResult(null)
         setError('')
-        return
-      }
-      if (!LIVE) {
-        run(text)
         return
       }
       pause.current = setTimeout(() => {

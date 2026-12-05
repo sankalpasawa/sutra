@@ -26,7 +26,7 @@
  */
 import { api } from './client'
 import { fetchChatHistory, fetchChatSession } from './chat'
-import type { ChatSessionOut, MessagePage, SendResult, ThreadMessage } from './chat'
+import type { ChatSessionOut, MessagePage, SendResult } from './chat'
 import type { FileCarry } from './attachments'
 import { outputBody } from './output'
 
@@ -91,39 +91,4 @@ export function sendOrgMessage(
  *  POST /api/chats/cs_org/messages {text, choice:{message_id, option}}. The option is its id or label. */
 export function answerOrgChoice(messageId: number, option: string): Promise<SendResult> {
   return api.post<SendResult>(`/api/chats/${ORG_SESSION_ID}/messages`, { text: option, choice: { message_id: messageId, option } })
-}
-
-/* ---------------- dev/test mock (ONLY behind !LIVE — RULE 1) ---------------- */
-
-/** The org conversation shown in vite dev and tests, where there is no backend. Same shape
- *  as a mapped live thread (ThreadMessage), so <LiveChat> renders it identically through its
- *  `fallback`; the served app never sees this — it reads the real cs_org thread or an honest
- *  empty/error state. */
-export function orgChatFallback(): ThreadMessage[] {
-  return [
-    {
-      id: 'org-f1',
-      role: 'agent',
-      who: 'Sutra',
-      kind: 'text',
-      text: "I'm the chat agent for the whole company. Tell me what you want built and I'll plan it into projects and hand them to the teams.",
-      at: '',
-    },
-    {
-      id: 'org-f2',
-      role: 'user',
-      who: 'user',
-      kind: 'text',
-      text: 'Where did the café website land?',
-      at: '',
-    },
-    {
-      id: 'org-f3',
-      role: 'agent',
-      who: 'Sutra',
-      kind: 'text',
-      text: 'It is with the Web team — the plan is frozen and they are building. I will tell you here when they need a decision.',
-      at: '',
-    },
-  ]
 }

@@ -214,12 +214,10 @@ describe('the two routes', () => {
   })
 })
 
-describe('createSectionsStore (served app)', () => {
+describe('createSectionsStore', () => {
   function liveStore(server: { doc: SectionsDoc; failRead?: boolean; failWrite?: boolean; gate?: Promise<void> }) {
     const writes: SectionsDoc[] = []
     const store = createSectionsStore({
-      live: true,
-      mock: { version: 1, sections: [{ id: 'sample', name: 'Sample', teams: [], collapsed: false }] },
       read: async () => {
         if (server.failRead) throw new TypeError('Failed to fetch')
         return clone(server.doc)
@@ -312,19 +310,5 @@ describe('createSectionsStore (served app)', () => {
     await store.settled()
     stop()
     expect(store.getSnapshot().status).toBe('loading')
-  })
-})
-
-describe('createSectionsStore (vite dev / tests)', () => {
-  it('has the mock at once and changes it without a request', async () => {
-    const read = vi.fn()
-    const write = vi.fn()
-    const store = createSectionsStore({ live: false, mock: clone(DOC), read, write })
-    expect(store.getSnapshot()).toMatchObject({ status: 'ready', doc: DOC })
-    const out = await store.add('Research')
-    expect(out.ok).toBe(true)
-    expect(store.getSnapshot().doc.sections).toHaveLength(3)
-    expect(read).not.toHaveBeenCalled()
-    expect(write).not.toHaveBeenCalled()
   })
 })

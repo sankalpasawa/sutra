@@ -2,9 +2,8 @@ import { useRef, useState } from 'react'
 import type { DragEvent, ClipboardEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
-import { LIVE } from '../api/config'
 import { ApiError } from '../api/client'
-import { createProject } from '../data/source'
+import { createProject } from '../api/live'
 import { sendOrgMessage } from '../api/orgChat'
 import { projectSendRefusal } from '../api/compose'
 import { sendToProjectWithBudget } from '../api/runBudget'
@@ -19,7 +18,7 @@ import { AttachButton, AttachmentChips } from '../components/ComposerAttachments
 import { ProjectPicker } from './start/ProjectPicker'
 import { Welcome } from './start/Welcome'
 import { LiveChat } from '../components/chat/LiveChat'
-import { ORG_SESSION_ID, orgChatFallback } from '../api/orgChat'
+import { ORG_SESSION_ID } from '../api/orgChat'
 import { AUTO_VALUE, saveLastProject } from '../api/output'
 import '../styles/start-home.css'
 import '../styles/start-live.css'
@@ -35,8 +34,8 @@ export const ALL_PROJECTS = 'All projects'
  *  straight to that project. The composer carries files (paperclip, chips, drag/drop/paste, "Add to
  *  project"), an output-type pick and the scope chip, which files the picked project under one of
  *  the owner's sidebar sections (PUT /api/sections). The first-run welcome card and the ongoing
- *  org conversation mount here too. Every control is live (RULE 1: a send spends quota, so it is reached only by the
- *  owner's own submit; it opens no network in vite dev / tests). */
+ *  org conversation mount here too. Every control is live: a send spends quota, so it is reached only by the
+ *  owner's own submit. */
 export function StartScreen(): ReactElement {
   const [text, setText] = useState('')
   const [pick, setPick] = useState('') // the picked project's team id, or '' for the org chat
@@ -101,8 +100,8 @@ export function StartScreen(): ReactElement {
       if (!out.ok) setError(out.problem)
     }
 
-    // remember the project picked on the start heading (PUT /api/teams/last); no-op in !LIVE
-    if (LIVE) saveLastProject(id).catch(() => {})
+    // remember the project picked on the start heading (PUT /api/teams/last)
+    saveLastProject(id).catch(() => {})
   }
 
   async function submit(): Promise<void> {
@@ -114,10 +113,6 @@ export function StartScreen(): ReactElement {
 
     if (pick) {
       // a prompt for a named project goes straight to it (POST /api/say?dept), then its page opens.
-      if (!LIVE) {
-        navigate(teamRoute(pick))
-        return
-      }
       setSending(true)
       try {
         // D423: the chip's dollars ride with this one request (POST /api/say?dept {usd_budget})
@@ -137,10 +132,6 @@ export function StartScreen(): ReactElement {
     }
 
     // no project: the brief goes to the org chat (cs_org), which plans it into projects.
-    if (!LIVE) {
-      navigate('/new')
-      return
-    }
     setSending(true)
     try {
       // D423: a chosen budget rides with the request through the org chat's own route
@@ -323,8 +314,7 @@ export function StartScreen(): ReactElement {
           composer opens on "Tell the team" — POST /api/chats/cs_org/messages, the staged path the
           old composer opened on too (home.js:557 `mode: "team"`, labelled "Plan with Sutra"). */}
       <div className="start-org">
-        {/* the sample thread is built only with no backend (RULE 1); the served app reads cs_org. */}
-        <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" fallback={LIVE ? undefined : orgChatFallback()} />
+        <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" />
       </div>
     </div>
   )

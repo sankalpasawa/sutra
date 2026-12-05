@@ -1,20 +1,7 @@
 import { LIVE } from '../api/config'
 import * as live from '../api/live'
-import {
-  mockAppInfo,
-  mockAttentionItems,
-  mockProjects,
-  mockProviders,
-  mockUsage,
-} from './mock'
-import type {
-  AppInfo,
-  AttentionItem,
-  Project,
-  ProjectDetail,
-  ProviderStatus,
-  Usage,
-} from '../api/types'
+import { mockAppInfo, mockProviders, mockUsage } from './mock'
+import type { AppInfo, ProjectDetail, ProviderStatus, Usage } from '../api/types'
 
 /** The data source — the single place the mock-vs-live decision lives. In the served
  *  app (LIVE) it calls the real endpoint and lets an error propagate, so the screen
@@ -30,11 +17,6 @@ async function liveOrMock<T>(fn: () => Promise<T>, mock: T, label: string): Prom
   }
 }
 
-export const getProjects = (): Promise<Project[]> => liveOrMock(live.fetchProjects, mockProjects, '/api/projects')
-
-export const getAttention = (): Promise<AttentionItem[]> =>
-  liveOrMock(live.fetchAttention, mockAttentionItems, '/api/needs-you')
-
 export const getProviders = (): Promise<ProviderStatus[]> =>
   liveOrMock(live.fetchProviders, mockProviders, '/api/connectors/status')
 export const getUsage = (): Promise<Usage> => liveOrMock(live.fetchUsage, mockUsage, '/api/usage')
@@ -45,6 +27,4 @@ export const getAppInfo = (): Promise<AppInfo> => liveOrMock(live.fetchAppInfo, 
  *  (Vite dev / tests read the mock synchronously in useProjectDetail.) */
 export const getProjectDetail = (id: string): Promise<ProjectDetail> => live.fetchProjectDetail(id)
 
-/** The owner's sidebar sections (GET /api/sections). */
-
-export { answerDecision, createProject } from '../api/live'
+export { answerDecision } from '../api/live'

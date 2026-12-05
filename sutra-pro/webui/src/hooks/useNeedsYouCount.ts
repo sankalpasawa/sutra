@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
-import { getAttention } from '../data/source'
+import { fetchAttention } from '../api/live'
 
 /** The live count for the attention badge (sidebar, project header).
- *  Reads GET /api/needs-you through the source seam: 0 until an agent run raises
+ *  Reads GET /api/needs-you: 0 until an agent run raises
  *  something — never a hardcoded number. Matches useAttention's fetch-on-mount. */
 export function useNeedsYouCount(): number {
   const [count, setCount] = useState(0)
   useEffect(() => {
     let alive = true
-    getAttention()
+    fetchAttention()
       .then((rows) => {
         if (alive) setCount(rows.length)
       })

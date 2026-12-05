@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
-import { mockProjects } from '../data/mock'
 import {
   FAILED,
   RefusedError,
@@ -15,7 +13,7 @@ import {
   startFirstRequest,
   teamBody,
 } from '../api/newProject'
-import type { Access, StartIn, TeamIn, TeamMade } from '../api/newProject'
+import type { Access, StartIn, TeamMade } from '../api/newProject'
 
 /** What the owner asked for when they pressed Create. */
 export interface CreateRequest {
@@ -96,30 +94,11 @@ async function uploadAll(teamId: string, files: File[]): Promise<{ added: number
   return { added, failed }
 }
 
-const mockProjectId = (): string | null => mockProjects[0]?.id ?? null
-
-/** Vite dev / tests only (no backend): what the server would answer, at once. Never in the served app. */
-function mockResult(team: TeamIn, files: number, start: StartIn | null): NewProjectResult {
-  return {
-    id: 'new-project',
-    name: team.name,
-    folder: team.folder ?? `~/Documents/Sutra Pro/${team.name}`,
-    access: team.access ?? 'edit',
-    added: files,
-    failed: [],
-    start: start ? 'sent' : 'none',
-    turn: start ? 'started' : null,
-    startError: '',
-    clientId: start ? start.client_id : null,
-    projectId: start ? mockProjectId() : null,
-  }
-}
-
-/** The New project box. In the served app (LIVE): POST /api/teams makes the project (no model call), each
+/** The New project box. POST /api/teams makes the project (no model call), each
  *  file goes to POST /api/teams/{id}/files, and a written first request goes to POST /api/projects with the
  *  Budget chip's dollars (D423, D516), sent only when the owner set an amount; a refusal shows under the field it names, and nothing is ever made up. When a file could not be
  *  added the first request waits for the owner. After a send it looks for the started project
- *  (GET /api/projects?client_id=) on each project event. Vite dev / tests: a synchronous mock answer. */
+ *  (GET /api/projects?client_id=) on each project event. */
 export function useNewProject(): {
   state: NewProjectState
   create: (req: CreateRequest) => void
@@ -149,10 +128,6 @@ export function useNewProject(): {
       const team = teamBody(req.name, req.folder, req.access)
       const start = startBody(req.brief, newClientId(), req.usd)
       pending.current = start
-      if (!LIVE) {
-        setState({ phase: 'done', sending: false, result: mockResult(team, req.files.length, start) })
-        return
-      }
       busy.current = true
       void (async () => {
         put({ phase: 'working', step: 'project' })
@@ -196,10 +171,6 @@ export function useNewProject(): {
     if (state.phase !== 'done' || !start || busy.current) return
     const result = state.result
     if (result.start !== 'held' && result.start !== 'failed') return
-    if (!LIVE) {
-      setState({ phase: 'done', sending: false, result: { ...result, start: 'sent', turn: 'started', startError: '', projectId: mockProjectId() } })
-      return
-    }
     busy.current = true
     setState({ phase: 'done', sending: true, result })
     void sendFirst(start).then((outcome) => {
@@ -221,7 +192,7 @@ export function useNewProject(): {
   // The started project shows up once its plan is made (D334): look on each project event until it is there.
   const lookFor = state.phase === 'done' && state.result.start === 'sent' && !state.result.projectId ? state.result.clientId : null
   useEffect(() => {
-    if (!LIVE || !lookFor) return
+    if (!lookFor) return
     let on = true
     const look = (): void => {
       findStartedProject(lookFor)

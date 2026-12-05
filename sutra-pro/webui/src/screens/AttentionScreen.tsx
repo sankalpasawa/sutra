@@ -8,7 +8,6 @@ import { Pagination } from '../components/ui/Pagination'
 import { Pill } from '../components/ui/Pill'
 import { pageSlice, usePagedList } from '../hooks/usePagedList'
 import { routeOfRef } from '../lib/routes'
-import { LIVE } from '../api/config'
 import { useAttention } from '../hooks/useAttention'
 import { useLimits } from '../hooks/useSettings'
 import { needsYouLimitLine } from '../api/settings'
@@ -181,9 +180,8 @@ export function AttentionScreen(): ReactElement {
 
   const waitingCount = needs.length + problems.length
 
-  // Read the owner's quiet hours + hourly cap once (LIVE); unknown stays {null, null}.
+  // Read the owner's quiet hours + hourly cap once; unknown stays {null, null}.
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     fetchNotifyPrefs()
       .then((p) => alive && setPrefs(p))

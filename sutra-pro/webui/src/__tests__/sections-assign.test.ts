@@ -45,8 +45,6 @@ describe('the store move()', () => {
   it('moves a project at once and, in the served app, PUTs the whole document', async () => {
     const writes: SectionsDoc[] = []
     const store = createSectionsStore({
-      live: true,
-      mock: { version: 1, sections: [] },
       read: async () => clone(DOC),
       write: async (doc) => {
         writes.push(clone(doc))
@@ -72,20 +70,5 @@ describe('the store move()', () => {
     // an unknown section is refused
     expect(store.move('web-development', 'sec_nope').ok).toBe(false)
     stop()
-  })
-
-  it('in vite dev / tests moves without any request', async () => {
-    const store = createSectionsStore({
-      live: false,
-      mock: clone(DOC),
-      read: async () => {
-        throw new Error('should not read')
-      },
-      write: async () => {
-        throw new Error('should not write')
-      },
-    })
-    expect(store.move('web-development', null).ok).toBe(true)
-    expect(store.getSnapshot().doc.sections.every((s) => !s.teams.includes('web-development'))).toBe(true)
   })
 })
