@@ -258,7 +258,9 @@ def test_a_page_is_bounded(rig, monkeypatch):
     monkeypatch.setattr(engine.cursor, "PAGE_BYTES", 2600)
     tail = rig.page(rig.w3, limit=10)
     assert 1 <= len(tail["events"]) < 10 and tail["truncated"] is True
-    assert len(rig.page(rig.w3, limit=500)["events"]) <= PAGE_EVENTS_MAX
+    monkeypatch.undo()
+    rig.write(b"".join(call(i) for i in range(1, PAGE_EVENTS_MAX + 6)))
+    assert len(rig.page(rig.w3, limit=500)["events"]) == PAGE_EVENTS_MAX
 
 
 # ---- the whole page ----------------------------------------------------------------------------------------------------------------------

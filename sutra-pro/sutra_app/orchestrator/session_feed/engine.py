@@ -83,7 +83,7 @@ def _file(run_real: str, name: str) -> tuple[str | None, str]:
     if not stat.S_ISREG(mode):
         return None, "file_missing"
     real = safe_child(run_real, name)
-    return (real, "") if real is not None and real == path else (None, "file_missing")
+    return (real, "") if real is not None else (None, "file_missing")
 
 
 def _live_entry(run_real: str, agent: str, scrub: Callable[[Any], Any] | None) -> dict | None:
