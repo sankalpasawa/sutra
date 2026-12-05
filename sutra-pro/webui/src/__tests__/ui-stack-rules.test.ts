@@ -7,19 +7,25 @@
  *    legacy-route   a string that points at a server page ('/d/<team>/', '/console')
  *    leave-the-app  location.assign/replace, location.href =, window.open(
  *    plain-anchor   an <a href="/..."> (a root-relative anchor leaves the single-page app; use <Link to="/..."> / navigate)
+ *    srcdoc         an iframe `srcDoc` / `srcdoc` (a page written by hand and mounted in a frame; a frame carries `src` of a BUILT page only)
+ *    html-string    a string that builds a page: `<!doctype`, `<html`, `<body` in a .ts/.tsx production file
+ *    md-frame       a FRAME set (the viewers that put a file in a frame) that lists `md` / `markdown`: a document is React, never a frame
  *  and on any .html/.js/.jsx/.mjs file under src/ (the UI is TypeScript only).
  *
  *  KNOWN is the debt this gate was introduced with. It can only SHRINK: a new offence fails here, and an entry whose offence is
  *  gone fails too ("remove it"), so nobody has to remember to tidy it. Break the scanner (loosen a regex) and the scanner
  *  tests below go red, so the gate itself is proven. */
 
-type RuleId = 'dom-string' | 'legacy-route' | 'leave-the-app' | 'plain-anchor'
+type RuleId = 'dom-string' | 'legacy-route' | 'leave-the-app' | 'plain-anchor' | 'srcdoc' | 'html-string' | 'md-frame'
 
 const RULES: { id: RuleId; test: RegExp; fix: string }[] = [
   { id: 'dom-string', test: /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML)\b|\bdocument\.write\(/, fix: 'render it as JSX; markdown goes through components/chat/markdown.tsx' },
   { id: 'legacy-route', test: /['"`]\/(d\/|console\b)/, fix: "route inside the app (HashRouter, e.g. '/team/<id>'); the old server pages are frozen legacy" },
   { id: 'leave-the-app', test: /\blocation\.(assign|replace)\(|\blocation\.href\s*=|\bwindow\.open\(/, fix: 'navigate with React Router (useNavigate / <Link>)' },
   { id: 'plain-anchor', test: /<a\s[^>]*href=\{?["'`]\/(?!\/)/, fix: 'use <Link to="/..."> from react-router-dom' },
+  { id: 'srcdoc', test: /\bsrcdoc\b/i, fix: 'a frame has `src` of a page a team built; a document is a React component (components/ui/FileBody.tsx)' },
+  { id: 'html-string', test: /<![dD][oO][cC][tT][yY][pP][eE]|<html[\s>]|<body[\s>]/, fix: 'never build a page as a string; render JSX (markdown through components/chat/markdown.tsx)' },
+  { id: 'md-frame', test: /\bFRAME\b[^=\n]*=\s*new Set\(\s*\[[^\]]*?['"`](?:md|markdown)['"`]/, fix: 'a .md file is shown by markdown.tsx in React, never in a frame (api/catalog.ts viewerFor, screens/team/result.ts fileKind)' },
 ]
 
 /** Offences that existed when the gate was added, each owned by the work that removes it. */
@@ -126,5 +132,67 @@ describe('the scanner itself (so the gate cannot go quietly blind)', () => {
   it('does not mistake a hash route or an API path for a legacy route', () => {
     expect(hit("navigate('/team/web')")).toEqual([])
     expect(hit("api.get('/api/departments')")).toEqual([])
+  })
+})
+
+describe('the scanner sees a page written by hand and mounted in a frame', () => {
+  const hit = (code: string): RuleId[] => [...(scan({ 'x.tsx': code }).get('x.tsx') ?? [])].sort()
+
+  it('srcdoc: catches srcDoc= and srcdoc in every spelling, leaves src alone', () => {
+    expect(hit('<iframe sandbox="" srcDoc={doc} />')).toEqual(['srcdoc'])
+    expect(hit('<iframe srcdoc="<p>x</p>" />')).toEqual(['srcdoc'])
+    expect(hit('el.setAttribute("srcdoc", x)')).toEqual(['srcdoc'])
+    expect(hit('<iframe sandbox="" src={viewUrl(d, n, r)} />')).toEqual([])
+  })
+
+  it('html-string: catches a string that builds a page, in every quote style and case', () => {
+    expect(hit("const d = '<!doctype html><p>x</p>'")).toEqual(['html-string'])
+    expect(hit('const d = `<!DOCTYPE html>${body}`')).toEqual(['html-string'])
+    expect(hit('const d = "<html><head></head>"')).toEqual(['html-string'])
+    expect(hit("const d = '<body>' + x + '</body>'")).toEqual(['html-string'])
+    expect(hit("const d = `<body style='margin:0'>${x}`")).toEqual(['html-string'])
+  })
+
+  it('html-string: leaves ordinary JSX, words that merely start the same, and a comment alone', () => {
+    expect(hit('<div className="body">x</div>')).toEqual([])
+    expect(hit('<Html center distanceFactor={11}>label</Html>')).toEqual([])
+    expect(hit("const htmlKind = 'html'")).toEqual([])
+    expect(hit('// builds <html> by hand once')).toEqual([])
+    expect(hit(' *  a <body> string')).toEqual([])
+  })
+
+  it('md-frame: catches a FRAME set that lists md or markdown, even across lines; leaves a page-only set alone', () => {
+    expect(hit("const FRAME = new Set(['html', 'htm', 'md', 'png'])")).toEqual(['md-frame'])
+    expect(hit("const FRAME: ReadonlySet<string> = new Set(['markdown', 'html'])")).toEqual(['md-frame'])
+    expect(hit("const FRAME = new Set([\n  'html',\n  'md',\n])")).toEqual(['md-frame'])
+    expect(hit("const FRAME = new Set(['html', 'htm'])")).toEqual([])
+    expect(hit("const FRAME = new Set(['html'])\nconst DOCS = new Set(['md'])")).toEqual([])
+    expect(hit("const FRAME = new Set(['html'])\nif (FRAME.has(e)) return 'frame'\nif (e === 'md') return 'markdown'")).toEqual([])
+  })
+})
+
+describe('a document is never shown in a frame', () => {
+  it('no KNOWN entry excuses a srcdoc, a page string or a document in a frame: the allow-list for them is empty', () => {
+    const excused = Object.entries(KNOWN).filter(([, ids]) => ids.some((id) => id === 'srcdoc' || id === 'html-string' || id === 'md-frame'))
+    expect(excused).toEqual([])
+  })
+
+  it('the real tree has no srcdoc, no page string and no document in a frame', () => {
+    const bad = [...scan(production)].filter(([, ids]) => ids.has('srcdoc') || ids.has('html-string') || ids.has('md-frame')).map(([f]) => f)
+    expect(bad).toEqual([])
+  })
+
+  it('no document extension maps to the frame viewer: the Library catalog and the team page both read them in React', async () => {
+    const { viewerFor } = await import('../api/catalog')
+    const { fileKind } = await import('../screens/team/result')
+    for (const ext of ['md', 'markdown', 'csv', 'tsv', 'json', 'txt', 'log', 'py', 'yaml']) {
+      expect(viewerFor(`a/b.${ext}`), `catalog viewerFor .${ext}`).not.toBe('frame')
+      expect(fileKind(`a/b.${ext}`), `team fileKind .${ext}`).not.toBe('frame')
+    }
+    expect(viewerFor('a.md')).toBe('markdown')
+    expect(fileKind('a.md')).toBe('markdown')
+    // the frame is for a page a team built
+    expect(viewerFor('site/index.html')).toBe('frame')
+    expect(fileKind('site/index.html')).toBe('frame')
   })
 })
