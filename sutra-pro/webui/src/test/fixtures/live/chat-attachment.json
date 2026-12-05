@@ -1,0 +1,45 @@
+{
+  "/api/chats/cs_org_files": {
+    "id": "cs_org_files",
+    "node_id": "root",
+    "kind": "org",
+    "title": "Sutra",
+    "writable": true,
+    "status": "active",
+    "last_message_id": 2,
+    "phase": null
+  },
+  "/api/chats/cs_org_files/messages?after=0&limit=200": {
+    "messages": [
+      {
+        "id": 1,
+        "session_id": "cs_org_files",
+        "role": "user",
+        "who": "user",
+        "kind": "text",
+        "text": "Please read the attached report before you plan the launch.",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false,
+        "attachments": [
+          { "name": "Q3_2026_quarterly_board_report_final_v3_reviewed_by_legal_and_finance_2026_12_04.pdf" },
+          { "name": "notes.txt" }
+        ]
+      },
+      {
+        "id": 2,
+        "session_id": "cs_org_files",
+        "role": "agent",
+        "who": "sutra",
+        "kind": "text",
+        "text": "Got both files. I will read the report first.",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false
+      }
+    ],
+    "next_after": 2
+  }
+}
