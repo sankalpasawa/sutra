@@ -89,6 +89,7 @@ describe('the vault search box', () => {
       act(() => {
         vi.advanceTimersByTime(1)
       })
+      expect(calls()).toEqual([TREE_URL, searchKey('report', 0, 20)]) // at 300 ms exactly, one read, for the last text only
     } finally {
       vi.useRealTimers()
     }
