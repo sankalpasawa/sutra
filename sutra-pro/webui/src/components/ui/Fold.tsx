@@ -1,0 +1,36 @@
+import type { ReactElement, ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { DUR, EASE_OUT } from '../../motion/transitions'
+
+/** A body that glides open and shut: a height tween (`DUR.fast`). The children exist only while it is open, so a closed fold
+ *  costs nothing. Under `prefers-reduced-motion` there is no tween at all: the global `MotionConfig` drops transforms but
+ *  keeps height animations, so this branches itself. */
+export function Fold({
+  open,
+  children,
+  className,
+}: {
+  open: boolean
+  children: ReactNode
+  className?: string
+}): ReactElement {
+  const still = useReducedMotion() === true
+  const transition = { duration: still ? 0 : DUR.fast, ease: EASE_OUT }
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          key="fold"
+          className={className}
+          style={{ overflow: 'hidden' }}
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={transition}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
