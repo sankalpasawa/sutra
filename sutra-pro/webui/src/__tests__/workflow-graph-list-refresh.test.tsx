@@ -51,7 +51,7 @@ describe('the List view keeps what the owner closed, across live refreshes', () 
     const { rerender } = render(ui(wire(), 'growth.priority'))
     fireEvent.click(row('growth'))
     const next = wire()
-    next.nodes[2] = { ...next.nodes[2], status: 'idle' }
+    next.nodes![2] = { ...next.nodes![2], status: 'idle' }
     rerender(ui(next, 'growth.priority'))
     expect(expanded()).toEqual(['root'])
   })
@@ -76,8 +76,8 @@ describe('the List view keeps what the owner closed, across live refreshes', () 
 
   it('a selection whose node arrives in a later refresh is opened when it arrives, once', () => {
     const early = wire()
-    early.nodes = early.nodes.filter((n) => n.id !== 'growth.priority')
-    early.edges = early.edges.filter((e) => e.dst !== 'growth.priority')
+    early.nodes = early.nodes!.filter((n) => n.id !== 'growth.priority')
+    early.edges = early.edges!.filter((e) => e.dst !== 'growth.priority')
     const { rerender } = render(ui(early, 'growth.priority'))
     expect(expanded()).toEqual([])
     rerender(ui(wire(), 'growth.priority'))

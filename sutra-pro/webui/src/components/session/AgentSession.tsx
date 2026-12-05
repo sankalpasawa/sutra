@@ -30,13 +30,22 @@ export interface AgentSessionProps {
   onModeChange?: (mode: SessionMode) => void
   /** density only */
   variant?: 'column' | 'panel' | 'inline'
+  /** the state of the agent's row (`TeamAgent.state`) when the host has one: a session opened by its id knows nothing else about the
+   *  agent, so the header would call a failed or stopped agent "Done" */
+  agentState?: string
   /** a host bumps it to read now */
   refreshKey?: string | number
   /** renders the close button when given */
   onClose?: () => void
 }
 
-const FAILED_STATES = new Set(['failed', 'cancelled', 'expired'])
+/** The header state of a session that is not live, from its agent's row state: a failed agent failed, a cancelled or expired one was
+ *  stopped, anything else is done. */
+export function endedState(rowState: string | undefined): SessionState {
+  if (rowState === 'failed') return 'failed'
+  if (rowState === 'cancelled' || rowState === 'expired') return 'stopped'
+  return 'done'
+}
 
 const numberWord = (n: number): string => n.toLocaleString('en-US')
 
@@ -80,6 +89,7 @@ export function AgentSession({
   mode: modeProp,
   onModeChange,
   variant = 'column',
+  agentState,
   refreshKey,
   onClose,
 }: AgentSessionProps): ReactElement {
@@ -169,7 +179,7 @@ export function AgentSession({
   const model = resolvedAgent?.effective?.model || feed.meta?.model || turns.find((t) => t.footer.model)?.footer.model || ''
   const role = resolvedAgent?.kind || feed.agent?.kind || ''
   const chip = [role, model].filter(Boolean).join(' · ')
-  const state: SessionState | null = !ready ? null : feed.live ? 'running' : FAILED_STATES.has(resolvedAgent?.state ?? '') ? 'failed' : 'done'
+  const state: SessionState | null = !ready ? null : feed.live ? 'running' : endedState(resolvedAgent?.state ?? agentState)
   const resume = feed.resume ? resumeCommand(feed.resume.cwd, feed.resume.session_id) : null
   const sid = feed.resolved?.sid ?? null
 

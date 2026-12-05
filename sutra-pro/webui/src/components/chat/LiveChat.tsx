@@ -474,7 +474,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
           />
         </>
       )}
-      {wide && wideAgent && <AgentSessionPanel agent={wideAgent} onClose={() => setWide(false)} />}
+      {wide && wideAgent && <AgentSessionPanel agent={wideAgent} deptId={deptId} onClose={() => setWide(false)} />}
     </aside>
   )
 }

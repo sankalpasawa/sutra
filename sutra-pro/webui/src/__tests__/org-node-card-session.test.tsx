@@ -64,6 +64,8 @@ const AGENT: TeamAgent = {
   last_at: '2026-12-01T10:00:12.000Z',
 }
 const AGENTS_URL = 'GET /api/teams/web-design/agents'
+// the open panel reads its own row again (the run of the row), so its facts follow the session
+const ROW_URL = 'GET /api/teams/web-design/agents?run=run-1'
 const TABLE: RouteTable = {
   'GET /api/graph?level=chart': {
     version: 1,
@@ -81,6 +83,7 @@ const TABLE: RouteTable = {
   'GET /api/departments': [],
   'GET /api/needs-you': [],
   [AGENTS_URL]: [AGENT],
+  [ROW_URL]: [AGENT],
   [tailUrl(GOLDEN_SID)]: GOLDEN,
 }
 
@@ -123,6 +126,7 @@ describe("Agent Org: See the team's sessions", () => {
 
     const urls = harness!.calls().map((c) => `${c.method} ${c.url}`)
     expect(urls).toContain(AGENTS_URL)
+    expect(urls).toContain(ROW_URL)
     expect(urls).toContain(tailUrl(GOLDEN_SID))
     expect(harness!.calls().every((c) => c.method === 'GET')).toBe(true) // nothing starts a run
     expect(harness!.unmatched()).toEqual([])

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { TeamAgent } from '../../api/chat'
-import { nodeName, stopNode, type ProjectNode, type ProjectSnapshot } from '../../api/project'
+import { deptOf, nodeName, stopNode, type ProjectNode, type ProjectSnapshot } from '../../api/project'
 import { AgentSessionPanel } from '../../components/session/AgentSessionPanel'
 import { Fold } from '../../components/ui/Fold'
 import { Icon } from '../../components/ui/Icon'
@@ -117,7 +117,7 @@ export function StepList({
           />
         ))}
       </ul>
-      {opened && <AgentSessionPanel agent={opened} onClose={() => setOpened(null)} />}
+      {opened && <AgentSessionPanel agent={opened} deptId={deptOf(snapshot)} onClose={() => setOpened(null)} />}
     </section>
   )
 }

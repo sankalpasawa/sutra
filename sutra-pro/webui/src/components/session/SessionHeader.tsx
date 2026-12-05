@@ -3,7 +3,7 @@ import { CopyButton } from '../ui/CopyButton'
 import { Icon } from '../ui/Icon'
 
 export type SessionMode = 'conversation' | 'raw'
-export type SessionState = 'running' | 'done' | 'failed'
+export type SessionState = 'running' | 'done' | 'failed' | 'stopped'
 
 export interface SessionHeaderProps {
   /** who the session belongs to ("Identity", "Writer", "Claude session") */
@@ -21,7 +21,7 @@ export interface SessionHeaderProps {
   onClose?: () => void
 }
 
-const STATE_WORDS: Record<SessionState, string> = { running: 'Running', done: 'Done', failed: 'Failed' }
+const STATE_WORDS: Record<SessionState, string> = { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' }
 
 /** The header of a session: letter badge, name and chip, state, then (right) the mode switch, "Open in Claude Code" and close.
  *  Focus order is name area (not focusable), mode switch, resume, close. Controls share one height (`--control-h-sm`). */

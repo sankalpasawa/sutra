@@ -92,7 +92,7 @@ export function AgentsTab({ deptId, activeSid, onOpen }: { deptId?: string; acti
           )
         })}
       </ul>
-      {session && <AgentSessionPanel agent={session} onClose={() => setSession(null)} />}
+      {session && <AgentSessionPanel agent={session} deptId={deptId} runId={runId} onClose={() => setSession(null)} />}
     </div>
   )
 }
