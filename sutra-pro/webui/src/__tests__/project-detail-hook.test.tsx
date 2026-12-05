@@ -49,6 +49,19 @@ describe('useProjectDetail — reads the server', () => {
     await waitFor(() => expect(reads).toBe(3))
   })
 
+  it('every state it passes through on the way is `loading` or `ready`: never `missing` or a sample first', async () => {
+    net = routeFetch(projectPageRoutes())
+    const seen: string[] = []
+    const { result } = renderHook(() => {
+      const r = useProjectDetail(PID)
+      seen.push(r.state.status)
+      return r
+    })
+    await waitFor(() => expect(result.current.state.status).toBe('ready'))
+    expect(seen[0]).toBe('loading')
+    expect(new Set(seen)).toEqual(new Set(['loading', 'ready']))
+  })
+
   it('a 404 on the project is `missing`, never a sample project', async () => {
     net = routeFetch({ ...projectPageRoutes(), [`GET /api/projects/${PID}`]: errorEnvelope(404, 'not_found', 'no such project') })
     const { result } = renderHook(() => useProjectDetail(PID))
