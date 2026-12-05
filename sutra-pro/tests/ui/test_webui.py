@@ -73,7 +73,8 @@ def test_on_serves_the_react_index_with_the_token_and_its_assets(tmp_path, monke
         assert "script-src 'self'" in page.headers["content-security-policy"]
         assert client.get("/webui/assets/app.js").status_code == 200
         assert client.get("/webui/assets/app.css").status_code == 200
-        assert client.get("/").status_code == 200  # the old UI is still at /
+        old = client.get("/", follow_redirects=False)  # the old home no longer answers while the React app is served: it redirects to it (F8)
+        assert old.status_code == 307 and old.headers["location"] == "/webui/"
 
 
 def test_the_pre_paint_theme_script_of_the_real_index_is_allowed_by_the_csp(tmp_path, monkeypatch):
