@@ -3,8 +3,9 @@ import { MemoryRouter } from 'react-router-dom'
 import { LogsScreen } from '../screens/LogsScreen'
 import { CHECK_ABOUT, DIAGNOSTICS_FILES } from '../api/logs'
 
-/** The Logs screen on its sample data (LIVE is off in tests, as in vite dev): the data is there
- *  synchronously, so each assertion runs right after the render or the click. */
+/** The Health and Diagnostics tabs on their sample data (LIVE is off in tests, as in vite dev): the data is there
+ *  synchronously, so each assertion runs right after the render or the click. The Atom log has no sample data: its
+ *  tests run against the live harness (logs-screen-live, logs-paging, logs-older-live). */
 function renderLogs(entry = '/logs') {
   return render(
     <MemoryRouter initialEntries={[entry]}>
@@ -12,76 +13,6 @@ function renderLogs(entry = '/logs') {
     </MemoryRouter>,
   )
 }
-
-const shownSeqs = (): number[] =>
-  screen.getAllByRole('button', { name: /details of row/i }).map((b) => Number(b.textContent))
-
-describe('LogsScreen, Atom log', () => {
-  it('shows the log newest first, 25 to a page, and pages through it', () => {
-    renderLogs()
-    expect(screen.getByRole('heading', { name: 'Logs & diagnostics', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Atom log' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('table', { name: 'Atom log, newest first' })).toBeInTheDocument()
-    expect(shownSeqs()).toEqual(Array.from({ length: 25 }, (_, i) => 32 - i))
-    expect(screen.getByText('Rows 1–25 of 32, newest first')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Older' }))
-    expect(shownSeqs()).toEqual([7, 6, 5, 4, 3, 2, 1])
-    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Older' })).toBeDisabled()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Newer' }))
-    expect(shownSeqs()[0]).toBe(32)
-  })
-
-  it('filters by state and node, says when nothing matches, and Clear filters brings every row back', () => {
-    renderLogs()
-    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'verify_failed' } })
-    expect(shownSeqs()).toEqual([30, 26, 22, 18, 14, 10, 6, 2])
-    expect(screen.getByText('Rows 1–8 of 8 that match, newest first')).toBeInTheDocument()
-    const table = screen.getByRole('table')
-    expect(within(table).getAllByText('Verify failed')).toHaveLength(8)
-
-    fireEvent.change(screen.getByLabelText('Node'), { target: { value: 'web.priority' } })
-    expect(screen.getByText('No row matches these filters.')).toBeInTheDocument()
-
-    fireEvent.change(screen.getByLabelText('State'), { target: { value: '' } })
-    expect(shownSeqs()).toEqual([27, 19, 11, 3])
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0])
-    expect(shownSeqs()).toHaveLength(25)
-    expect(screen.getByLabelText('Node')).toHaveValue('')
-    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
-  })
-
-  it('filters by the check that ran, and "No check ran" finds the refused and abandoned rows', () => {
-    renderLogs()
-    fireEvent.change(screen.getByLabelText('Check'), { target: { value: 'charter-stamp' } })
-    expect(shownSeqs()).toEqual([26, 18, 10, 2])
-    fireEvent.change(screen.getByLabelText('Check'), { target: { value: '(none)' } })
-    expect(shownSeqs()).toEqual([29, 28, 21, 20, 13, 12, 5, 4])
-  })
-
-  it("opens a row to show its reason, its check in words and its tries, and closes it again", () => {
-    renderLogs()
-    fireEvent.click(screen.getByRole('button', { name: 'Show the details of row 30' }))
-    expect(screen.getByText('verify failed: tap-targets: 3 buttons are 32 px tall.')).toBeInTheDocument()
-    expect(screen.getByText('tap-targets — failed (exit code 1)')).toBeInTheDocument()
-    expect(screen.getByText('2 of 3')).toBeInTheDocument()
-    expect(screen.getByText('a-7c41e09b2d-30')).toBeInTheDocument()
-
-    const hide = screen.getByRole('button', { name: 'Hide the details of row 30' })
-    expect(hide).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.click(hide)
-    expect(screen.queryByText('verify failed: tap-targets: 3 buttons are 32 px tall.')).toBeNull()
-  })
-
-  it('explains the four states on request', () => {
-    renderLogs()
-    fireEvent.click(screen.getByText('What the states mean'))
-    expect(screen.getByText('it broke a rule before any work was done, so it never ran.')).toBeInTheDocument()
-  })
-})
 
 describe('LogsScreen, Health', () => {
   it('lists failures first with their fix, commands as code, and what each check looks at', () => {

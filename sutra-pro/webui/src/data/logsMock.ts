@@ -1,75 +1,9 @@
-/** Sample data for the Logs screen in vite dev and tests ONLY (LIVE is false). The served app
- *  never reads this file's values: it shows the real Atom log, doctor and facts, or an empty or
- *  error state. The rows are wire-shaped (like tests/ui/fixtures/atom-log.json) and go through
- *  the same mappers as the live answers. */
-import { mapAtomLogRow, mapDoctor, mapOpsInfo } from '../api/logs'
-import type { AtomLogEntry, DoctorReport, OpsInfo } from '../api/logs'
-
-interface Sample {
-  node: string
-  status: 'closed' | 'verify_failed' | 'abandoned' | 'refused'
-  goal: string
-  check?: string
-  attempt: number
-  reason?: string
-  touches?: string[]
-}
-
-const SAMPLES: Sample[] = [
-  { node: 'web.identity', status: 'closed', goal: "the owner's answer is read and passed on", check: 'audience-split', attempt: 1 },
-  { node: 'web.identity', status: 'refused', goal: 'done', attempt: 0, reason: "goal is banal ('done'): state the observable outcome" },
-  {
-    node: 'web.identity',
-    status: 'verify_failed',
-    goal: 'the brief becomes a charter that passes the stamp, or the owner is asked what is missing',
-    check: 'charter-stamp',
-    attempt: 3,
-    reason: "verify failed: charter-stamp: Charter rejected: fewer than 3 'done when' criteria.",
-  },
-  { node: 'web.adaptation', status: 'closed', goal: 'the landing page lists the three plans with their prices', check: 'facts-present', attempt: 2, touches: ['site/index.html'] },
-  { node: 'web.adaptation', status: 'abandoned', goal: "the owner's answer is read and passed on", attempt: 1, reason: 'replaced: a newer turn opened on this node' },
-  { node: 'web.audit', status: 'closed', goal: 'every page has one heading and no empty section', check: 'heading-present', attempt: 1, touches: ['site/index.html', 'site/pricing.html'] },
-  { node: 'web.audit', status: 'verify_failed', goal: 'every tap target is at least 44 px', check: 'tap-targets', attempt: 2, reason: 'verify failed: tap-targets: 3 buttons are 32 px tall.' },
-  { node: 'web.priority', status: 'closed', goal: 'the work order is registered before any build starts', check: 'order-registered', attempt: 1 },
-]
-
-const START = Date.UTC(2026, 11, 3, 8, 30, 0) / 1000 // epoch seconds
-const STEP_S = 37 * 60
-
-function sampleRow(seq: number): unknown {
-  const s = SAMPLES[(seq * 5) % SAMPLES.length]
-  const ts = START + seq * STEP_S
-  const atom = `a-7c41e09b2d-${String(seq).padStart(2, '0')}`
-  return {
-    seq,
-    atom_id: atom,
-    node_id: s.node,
-    status: s.status,
-    ts: new Date(ts * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    body: {
-      atom_id: atom,
-      node_id: s.node,
-      department_id: s.node.split('.')[0],
-      session_id: '7c41e09b2d',
-      goal: s.goal,
-      status: s.status,
-      verify: s.check ? { template: s.check, exit_code: s.status === 'closed' ? 0 : 1 } : null,
-      attempt: s.attempt,
-      model: s.status === 'refused' ? null : 'sonnet',
-      effort: null,
-      touches: s.touches ?? [],
-      relevance: null,
-      relevance_source: null,
-      reason: s.reason ?? null,
-      ts,
-    },
-  }
-}
-
-/** 32 rows over four nodes and all four states: two pages of the table. */
-export const mockAtomLog: AtomLogEntry[] = Array.from({ length: 32 }, (_, i) => mapAtomLogRow(sampleRow(i + 1))).filter(
-  (r): r is AtomLogEntry => r !== null,
-)
+/** Sample data for the Health tab in vite dev and tests ONLY (LIVE is false). The served app
+ *  never reads this file's values: it shows the real doctor and facts, or an error state. The
+ *  answers are wire-shaped and go through the same mappers as the live ones. The Atom log has no
+ *  sample: it is read from the server or it is an error. */
+import { mapDoctor, mapOpsInfo } from '../api/logs'
+import type { DoctorReport, OpsInfo } from '../api/logs'
 
 export const mockOpsInfo: OpsInfo = mapOpsInfo({
   app: 'Sutra Pro',
