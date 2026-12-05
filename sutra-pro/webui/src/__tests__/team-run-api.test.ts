@@ -176,7 +176,7 @@ describe('useTeamRun: the cadence', () => {
     })
     renderHook(() => useTeamRun('web-design'))
     await flush()
-    expect(h.streams()).toEqual(['/api/events?topics=task%2Catom%2Cnode%2Cchat%2Cagent%2Cneeds_you%2Cserver'])
+    expect(h.streams()).toEqual(['/api/events'])
     act(() => {
       h!.emit('task.updated', {})
       h!.emit('chat.message', {})

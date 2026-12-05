@@ -24,7 +24,7 @@ describe('useProjects', () => {
     const { result } = renderHook(() => useProjects())
     expect(result.current.projects).toEqual([]) // nothing before the first answer, never a sample project
     await waitFor(() => expect(result.current.projects).toEqual([{ id: PLAN.id, name: 'Launch plan', status: 'running' }]))
-    expect(net.streams()).toEqual(['/api/events?topics=project%2Cnode'])
+    expect(net.streams()).toEqual(['/api/events'])
 
     rows = [PLAN2, PLAN]
     act(() => net.emit('project.created', {}))

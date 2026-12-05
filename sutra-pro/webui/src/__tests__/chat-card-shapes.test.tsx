@@ -74,6 +74,6 @@ describe('<LiveChat variant="org" sid="cs_org"> on a thread of cards', () => {
     await waitFor(() => expect(h.calls().length).toBeGreaterThanOrEqual(2))
     await screen.findByText('I am the chat agent for the company.')
     expect(Array.from(new Set(h.calls().map((c) => `${c.method} ${c.url}`))).sort()).toEqual(['GET /api/chats/cs_org', 'GET /api/chats/cs_org/messages?after=0&limit=200'])
-    expect(h.streams()).toEqual(['/api/events?topics=chat'])
+    expect(h.streams()).toEqual(['/api/events'])
   })
 })

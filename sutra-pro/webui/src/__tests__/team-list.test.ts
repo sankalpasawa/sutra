@@ -96,11 +96,11 @@ describe('useTeamList', () => {
     expect(second.result.current.teams).toBe(first.result.current.teams)
   })
 
-  it('follows the stream: its topics, and a needs_you.changed frame reads both lists once more', async () => {
+  it('follows the stream, and a needs_you.changed frame reads both lists once more', async () => {
     const useTeamList = await load()
     const { result } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(FakeEventSource.opened.map((s) => s.url)).toEqual(['/api/events?topics=node%2Cneeds_you%2Ctask%2Cchart%2Cserver'])
+    expect(FakeEventSource.opened.map((s) => s.url)).toEqual(['/api/events'])
 
     needs = []
     await act(async () => {
@@ -184,7 +184,15 @@ describe('useTeamList', () => {
     const useTeamList = await load()
     const { result, unmount } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    unmount()
-    expect(FakeEventSource.opened.map((s) => s.closed)).toEqual([true])
+    vi.useFakeTimers()
+    try {
+      unmount()
+      // the shared stream stays open for a second after its last subscriber leaves (a route change keeps it), then closes
+      expect(FakeEventSource.opened.map((s) => s.closed)).toEqual([false])
+      vi.advanceTimersByTime(1000)
+      expect(FakeEventSource.opened.map((s) => s.closed)).toEqual([true])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

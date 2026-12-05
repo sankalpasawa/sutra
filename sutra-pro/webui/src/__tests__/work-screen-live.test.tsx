@@ -1,4 +1,4 @@
-/** The Work list follows the invalidation stream (`GET /api/events?topics=task,project`): after a burst of task/project frames it reads
+/** The Work list follows the invalidation stream (`GET /api/events`, the one shared stream): after a burst of task/project frames it reads
  *  the page again once, 1.5 s later and not before. Timers are faked: the settle window is stepped, never waited for.
  *
  *  The app as served: the live harness answers by EXACT method + URL (src/test/liveHarness.ts) and owns the stream
@@ -52,7 +52,7 @@ async function openWith(rows: () => unknown[]): Promise<Harness> {
 describe('the Work list follows the invalidation stream', () => {
   it('opens one stream for the task and project topics', async () => {
     const h = await openWith(() => [workRow(1)])
-    expect(h.streams()).toEqual(['/api/events?topics=task%2Cproject'])
+    expect(h.streams()).toEqual(['/api/events'])
   })
 
   /** One frame of `type`: the list must read again 1.5 s later, and not before. */

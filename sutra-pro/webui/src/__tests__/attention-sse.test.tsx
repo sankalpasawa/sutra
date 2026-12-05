@@ -94,10 +94,10 @@ describe('Attention refetches on the live stream', () => {
   }
   const reads = (path: string): number => calls.filter((c) => c === `GET ${path}`).length
 
-  it('opens ONE stream, filtered to the topics the front door needs', async () => {
+  it('opens ONE stream, the shared one (no topics query: the hook filters for itself)', async () => {
     const stream = await open()
     expect(FakeEventSource.opened).toHaveLength(1)
-    expect(stream.url).toBe('/api/events?topics=needs_you%2Ctask%2Cchat%2Cchart%2Cproject%2Cnode')
+    expect(stream.url).toBe('/api/events')
     expect(stream.types()).toContain('needs_you.changed')
     expect(stream.types()).toContain('chat.message')
   })

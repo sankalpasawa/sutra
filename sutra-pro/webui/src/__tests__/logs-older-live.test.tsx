@@ -4,7 +4,7 @@
  *  The routes:
  *    GET /api/ops/info                          sutra_app/orchestrator/api/system.py   {atom_log: {rows, last_seq}} — where the window starts
  *    GET /api/atoms/log?after=<n>&limit=500     sutra_app/orchestrator/api/atoms.py:44 AtomLogRow[] in seq order
- *    GET /api/events?topics=atom                sutra_app/orchestrator/api/events.py   the SSE invalidation feed
+ *    GET /api/events                          sutra_app/orchestrator/api/events.py   the SSE invalidation feed
  *
  *  Timers are faked: the 1 s gather window of a burst is stepped, never waited for. */
 import { act } from 'react'
@@ -52,7 +52,7 @@ async function open(held: WireRow[]): Promise<Harness> {
 describe('the Atom log follows atom.updated', () => {
   it('opens one stream for the atom topic', async () => {
     const h = await open(NEWEST)
-    expect(h.streams()).toContain('/api/events?topics=atom')
+    expect(h.streams()).toContain('/api/events')
     expect(seqs()).toEqual([1500, 1499])
   })
 

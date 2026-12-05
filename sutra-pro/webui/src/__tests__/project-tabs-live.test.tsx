@@ -18,7 +18,7 @@ type Answer = (call: Call) => Response | undefined
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-/** The SSE stream the page watches (api/events.ts → `new EventSource('/api/events?topics=…')`). */
+/** The SSE stream the page watches (api/events.ts → `new EventSource('/api/events')`, one connection for every hook on the page). */
 class FakeEventSource {
   static open: FakeEventSource[] = []
   listeners = new Map<string, Array<(e: Event) => void>>()
@@ -194,11 +194,11 @@ describe('the project header — the failure policy and Decide for me', () => {
 })
 
 describe('the live page refetches on the SSE stream', () => {
-  it('watches /api/events for the project, node and task topics', async () => {
+  it('watches /api/events on ONE shared stream for all the hooks of the page', async () => {
     answer = reads()
     renderScreen()
     await screen.findAllByText('Build the digest')
-    expect(FakeEventSource.open.some((es) => es.url === '/api/events?topics=project%2Cnode%2Ctask')).toBe(true)
+    expect(FakeEventSource.open.map((es) => es.url)).toEqual(['/api/events'])
   })
 
   it('a node.updated event reads the snapshot, the audit and the messages again', async () => {
@@ -212,7 +212,7 @@ describe('the live page refetches on the SSE stream', () => {
       messages: getsFor(`/api/projects/${PID}/messages`).length,
     }
 
-    const stream = FakeEventSource.open.find((es) => es.url.includes('topics=project'))
+    const stream = FakeEventSource.open[0]
     if (!stream) throw new Error('the page did not watch the project stream')
     await act(async () => {
       stream.emit('node.updated', { project_id: PID })
@@ -234,7 +234,7 @@ describe('the live page refetches on the SSE stream', () => {
     renderScreen()
     await screen.findAllByText('Build the digest')
     const before = getsFor(`/api/projects/${PID}/audit`).length
-    const stream = FakeEventSource.open.find((es) => es.url.includes('topics=project'))
+    const stream = FakeEventSource.open[0]
     if (!stream) throw new Error('the page did not watch the project stream')
     await act(async () => {
       stream.emit('usage.recorded', {})

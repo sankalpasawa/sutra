@@ -27,7 +27,7 @@ describe('useUnseenMessages', () => {
     await waitFor(() => expect(Array.from(result.current.sessions)).toEqual(['cs_web']))
     expect(Array.from(result.current.nodes)).toEqual(['web'])
     expect(h.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/chats'])
-    expect(h.streams()).toEqual(['/api/events?topics=chat%2Cserver'])
+    expect(h.streams()).toEqual(['/api/events'])
   })
 
   it('a failed read leaves no dots at all (no sample session)', async () => {

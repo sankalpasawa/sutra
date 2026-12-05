@@ -30,7 +30,7 @@ describe('useProjectDetail — reads the server', () => {
         `GET /api/teams/${DEPT}/files`,
       ].sort(),
     )
-    expect(net.streams()).toEqual(['/api/events?topics=project%2Cnode%2Ctask'])
+    expect(net.streams()).toEqual(['/api/events'])
     expect(net.unmatched()).toEqual([])
   })
 

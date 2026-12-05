@@ -59,7 +59,7 @@ describe('useNode', () => {
     h = routeFetch({ 'GET /api/graph/nodes/web': () => (fail ? errorEnvelope(500, 'internal', 'down') : jsonResponse(wire('web', title))) })
     const { result } = renderHook(() => useNode('web'))
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(h.streams()).toEqual(['/api/events?topics=node%2Catom%2Cusage%2Ctask'])
+    expect(h.streams()).toEqual(['/api/events'])
 
     title = 'Web (renamed)'
     act(() => h.emit('node.updated', { id: 'web' }))

@@ -193,7 +193,7 @@ describe('routeFetch: the inert EventSource', () => {
     const { subscribeEvents } = await import('../api/events')
     const seen: { type: string; data: unknown }[] = []
     const off = subscribeEvents((e) => seen.push({ type: e.type, data: e.data }), ['chat', 'project'])
-    expect(h.streams()).toEqual(['/api/events?topics=chat%2Cproject'])
+    expect(h.streams()).toEqual(['/api/events'])
 
     h.emit('chat.message', { id: 7 })
     h.emit('not.a.known.type', { id: 8 })
