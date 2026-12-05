@@ -452,9 +452,18 @@ export function GraphList({
     return { tree, nodes: new Map(tree.nodes.map((n) => [n.id, n])), parentOf }
   }, [graph])
 
+  // A selection opens the nodes above it ONCE. The poll and the SSE events hand over a new graph object every few seconds
+  // (so `model` changes with identical data): a branch the owner closed afterwards must stay closed. The selection that
+  // was revealed is remembered here, outside the refetch; a node that has not arrived yet is revealed when it does.
   const { reveal } = set
+  const revealed = useRef<string | null>(null)
   useEffect(() => {
-    if (!model || !selectedId || !model.parentOf.has(selectedId)) return
+    if (!selectedId) {
+      revealed.current = null
+      return
+    }
+    if (!model || !model.parentOf.has(selectedId) || revealed.current === selectedId) return
+    revealed.current = selectedId
     reveal(ancestorsOf(model.parentOf, selectedId))
   }, [model, selectedId, reveal])
 
