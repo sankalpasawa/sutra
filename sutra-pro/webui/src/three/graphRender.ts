@@ -1,8 +1,8 @@
 /** graphRender — the pure look + words of the SVG graph (TS port of the old graph_render.js +
  *  the sentenceOf helper from graph_view.js). No DOM: it returns the status look (stroke, fill,
  *  dash, badge, ring), the status words, the box chip text, the header summary and the one
- *  screen-reader sentence on what changed. The React SVG component (WorkflowGraph) turns these
- *  into elements. Colours are CSS variables (mapped to this app's tokens), so the themes need no
+ *  screen-reader sentence on what changed. The Three.js scenes (WorkflowScene, OrgChartScene) and the
+ *  one 2D fallback (components/graph/WorkflowGraph2D) turn these into pictures. Colours are CSS variables (mapped to this app's tokens), so the themes need no
  *  code here. */
 import { diff, forest, type Graph, type TreeNode } from './graphLayout'
 
@@ -106,6 +106,15 @@ export function statusLook(status: string): StatusLook {
   const known = status in LOOKS
   const word = known ? status : 'idle'
   return { ...LOOKS[word], status: word }
+}
+
+/** nodeAppearance(status, mark) -> how a box is drawn: its status look, overridden by the change mark of the org chart (an added box is
+ *  dashed in the accent colour, a moved one is ringed). Every renderer (the Three.js scenes and the 2D fallback) reads this one function. */
+export function nodeAppearance(status: string, mark?: { mark?: string }): { look: StatusLook; stroke: string; strokeWidth: number; fill: string; dash: string } {
+  const look = statusLook(status)
+  if (mark?.mark === 'add') return { look, stroke: 'var(--accent)', strokeWidth: 1.8, fill: 'color-mix(in srgb, var(--accent) 12%, var(--surface))', dash: '5 3' }
+  if (mark?.mark === 'move') return { look, stroke: 'var(--accent)', strokeWidth: 2.4, fill: look.fill, dash: '' }
+  return { look, stroke: look.stroke, strokeWidth: look.width, fill: look.fill, dash: look.dash }
 }
 
 /* ---------------- the chip ---------------- */

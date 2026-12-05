@@ -3,7 +3,7 @@
  *  actually lands on a node, so a broken pan/zoom/Fit or a dropped `unread` prop fails here. */
 import { render, fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { WorkflowGraph } from '../three/WorkflowGraph'
+import { WorkflowGraphPane } from '../components/graph/WorkflowGraphPane'
 import type { GraphViewWire } from '../three/graphLayout'
 
 const WIRE: GraphViewWire = {
@@ -36,11 +36,11 @@ function pointer(el: HTMLElement, type: 'pointerdown' | 'pointermove' | 'pointer
   fireEvent(el, e)
 }
 
-const pane = (extra: Partial<React.ComponentProps<typeof WorkflowGraph>> = {}) => (
-  <WorkflowGraph wire={WIRE} mode="graph" view="graph" selectedId={null} onSelect={() => {}} {...extra} />
+const pane = (extra: Partial<React.ComponentProps<typeof WorkflowGraphPane>> = {}) => (
+  <WorkflowGraphPane wire={WIRE} mode="graph" view="graph" selectedId={null} onSelect={() => {}} {...extra} />
 )
 
-describe('WorkflowGraph — pan, zoom and Fit', () => {
+describe('WorkflowGraphPane (2D fallback) — pan, zoom and Fit', () => {
   it('a drag pans the drawing by exactly the pointer delta', () => {
     const { container } = render(pane())
     const home = xf(container)
@@ -86,7 +86,7 @@ describe('WorkflowGraph — pan, zoom and Fit', () => {
   })
 })
 
-describe('WorkflowGraph — the live chip', () => {
+describe('WorkflowGraphPane (2D fallback) — the live chip', () => {
   it.each([
     ['live', '● live', 'Updates arrive as they happen'],
     ['polling', '○ polling', 'Checking every 2 seconds'],
@@ -100,7 +100,7 @@ describe('WorkflowGraph — the live chip', () => {
   })
 })
 
-describe('WorkflowGraph — unseen-message dots', () => {
+describe('WorkflowGraphPane (2D fallback) — unseen-message dots', () => {
   it('draws the dot on the node whose chat has an unseen message, and on no other', () => {
     const { container } = render(pane({ unread: new Set(['growth']) }))
     expect(container.querySelectorAll('circle.wgunread')).toHaveLength(1)
@@ -113,8 +113,8 @@ describe('WorkflowGraph — unseen-message dots', () => {
     expect(container.querySelectorAll('circle.wgunread')).toHaveLength(0)
   })
 
-  it('the List view marks the same row', () => {
-    const { container } = render(pane({ view: 'list', unread: new Set(['ops']) }))
+  it('the List view marks the same row (once its parent is open: a selection opens the way to it)', () => {
+    const { container } = render(pane({ view: 'list', selectedId: 'ops', unread: new Set(['ops']) }))
     expect(container.querySelector('.wgobtn[data-id="ops"] .wgounread')).not.toBeNull()
     expect(container.querySelector('.wgobtn[data-id="growth"] .wgounread')).toBeNull()
   })

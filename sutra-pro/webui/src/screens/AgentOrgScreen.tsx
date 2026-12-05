@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { TeamRow } from '../api/orgTeams'
 import { marksOf, fetchFind, findChatRows, findLit, type ChartNodeOut, type FindChatRow, type FoundOut } from '../api/graph'
 import { ORG_SESSION_ID, sendOrgMessage } from '../api/orgChat'
-import { WorkflowGraph } from '../three/WorkflowGraph'
+import { WorkflowGraphPane } from '../components/graph/WorkflowGraphPane'
 import { WebGLBoundary } from '../three/WebGLBoundary'
 import { Icon } from '../components/ui/Icon'
 import { useOrgChart } from '../hooks/useOrgChart'
@@ -19,6 +19,7 @@ import { TeamCards } from '../components/org/TeamCards'
 import { ChangeLog } from '../components/org/ChangeLog'
 import { DriftNotes } from '../components/org/DriftNotes'
 import { OrgNodeCard } from '../components/org/OrgNodeCard'
+import { TeamSessions } from '../components/org/TeamSessions'
 
 const SolarSystem = lazy(() => import('../three/SolarSystem'))
 
@@ -51,7 +52,8 @@ const parseView = (v: string | null): 'workflow' | 'chart' | null => (v === 'wor
 const parseSeq = (v: string | null): number | null => (v !== null && /^\d{1,9}$/.test(v) ? Number(v) : null)
 
 /** Agent Org — the live workflow graph (GET /api/graph) and the live org chart (GET /api/chart), each as
- *  an SVG tree with box semantics or a List of the same nodes, plus a Map of the projects. The workflow
+ *  a react-three-fiber scene (WorkflowGraphPane; the 2D renderer is only its no-WebGL / reduced-motion fallback) or a collapsed List
+ *  of the same nodes, plus a Map of the projects. The workflow
  *  graph has Overview/Detail and (with a selected team) This-team/All-teams; the org chart has the change
  *  log, the chart-notes panel, a find box and node-card actions. All read live data; on a failed load the
  *  banner shows and the last good picture stays — never a sample org. Every link out of the screen stays in the app
@@ -80,6 +82,8 @@ export function AgentOrgScreen(): ReactElement {
   const [focusDept, setFocusDept] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [drawerId, setDrawerId] = useState<string | null>(null)
+  /** The team whose Claude sessions are open (the node card's "See the team's sessions"). */
+  const [sessionsFor, setSessionsFor] = useState<string | null>(null)
   const [changeSeq, setChangeSeq] = useState<number | null>(null)
   const [find, setFind] = useState('')
   const [findRows, setFindRows] = useState<FoundOut[]>([])
@@ -110,6 +114,7 @@ export function AgentOrgScreen(): ReactElement {
     }
     setSelectedId(null)
     setDrawerId(null)
+    setSessionsFor(null)
   }, [view])
 
   // debounced find (chart view only): the teams AND the chat-message hits of GET /api/find
@@ -250,7 +255,7 @@ export function AgentOrgScreen(): ReactElement {
     if (loading) return <div className="graph-loading">Loading your org…</div>
     const wire = view === 'workflow' ? org.workflowWire : org.chartWire
     return (
-      <WorkflowGraph
+      <WorkflowGraphPane
         wire={wire}
         mode={view === 'workflow' ? 'graph' : 'chart'}
         view={mode}
@@ -387,6 +392,7 @@ export function AgentOrgScreen(): ReactElement {
                 }}
                 onOpenChat={openNode}
                 onOpenTeam={(id) => navigate(teamRoute(id))}
+                onOpenSessions={setSessionsFor}
               />
             )}
             <ChangeLog changes={org.changes} selectedSeq={changeSeq} onSelect={(seq) => setChangeSeq((prev) => (prev === seq ? null : seq))} />
@@ -401,6 +407,13 @@ export function AgentOrgScreen(): ReactElement {
       </div>
 
       {drawerId && <NodeDrawer nodeId={drawerId} onClose={() => setDrawerId(null)} />}
+      {sessionsFor && (
+        <TeamSessions
+          deptId={sessionsFor}
+          name={(org.chartNodes.find((n) => n.id === sessionsFor)?.name ?? '').trim() || sessionsFor}
+          onClose={() => setSessionsFor(null)}
+        />
+      )}
     </div>
   )
 }

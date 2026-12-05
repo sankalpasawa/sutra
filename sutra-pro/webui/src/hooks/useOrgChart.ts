@@ -19,7 +19,7 @@ import {
   type GraphViewWire,
   type OrgView,
 } from '../api/graph'
-import type { LiveState } from '../three/WorkflowGraph'
+import type { LiveState } from '../components/graph/graphModel'
 
 export type OrgLoad = 'loading' | 'ready' | 'error'
 

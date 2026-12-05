@@ -52,9 +52,14 @@
 .org-top {
   align-items: center;
 }
+/* The stage is one grid cell that owns the height left under the team strip: its one row is minmax(0, 1fr), so the main cell
+ * (.org-stage-main, which holds the absolutely placed pane) always has a real box. A plain block here gave that cell 0px. */
 .org-stage {
   flex: 1;
-  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 320px;
   position: relative;
   background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--blue-bg) 55%, var(--bg)), var(--bg));
 }

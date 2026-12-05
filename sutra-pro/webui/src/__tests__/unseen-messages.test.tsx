@@ -124,6 +124,7 @@ describe('OrgNodeCard', () => {
         onShowInGraph={(id) => shown.push(id)}
         onOpenChat={(id) => chats.push(id)}
         onOpenTeam={(id) => teams.push(id)}
+        onOpenSessions={() => {}}
       />,
     )
     expect(screen.queryByRole('link', { name: 'Open agent view' })).toBeNull() // no anchor to the old page any more
@@ -141,7 +142,7 @@ describe('OrgNodeCard', () => {
 
   it('a division has no team page, shows its address, and still opens its chat', () => {
     const chats: string[] = []
-    render(<OrgNodeCard node={nodes[2]} nodes={nodes} onClose={() => {}} onShowInGraph={() => {}} onOpenChat={(id) => chats.push(id)} onOpenTeam={() => {}} />)
+    render(<OrgNodeCard node={nodes[2]} nodes={nodes} onClose={() => {}} onShowInGraph={() => {}} onOpenChat={(id) => chats.push(id)} onOpenTeam={() => {}} onOpenSessions={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Open team page' })).toBeNull()
     expect(screen.getByText('Bakery site > Menu')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open chat' }))
