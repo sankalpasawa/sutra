@@ -2,9 +2,13 @@
 these paths exists (404 from the framework, before anything else), and this module is not even imported. Every route is a GET; there is no write endpoint, so no
 token is needed or checked, as for every read of the app.
 
-    GET /api/vault/tree                          -> the department > run > document tree, `unfiled`, `library`, `notes` and `transcripts`, bounded (`truncated`)
+    GET /api/vault/tree                          -> the department > run > document tree, `unfiled`, `library` (what an agent made), `notes` and `transcripts`, bounded (`truncated`)
     GET /api/vault/doc?path=                     -> one note: `content` (markdown), `filing`, `frontmatter`, `meta`, `linked_from`
-    GET /api/vault/search?q=                     -> `documents` (title hits before body hits, newest first, server-built plain-text snippets), `records`, `counts`
+    GET /api/vault/search?q=[&offset=0&limit=20] -> `documents` (one page: title hits before body hits, newest first, server-built plain-text snippets), `records`,
+                                                    `counts` (the whole number of hits), `truncated` (more follow this page)
+    GET /api/vault/library?kind=template|skill[&origin=base,starter,agent&q=&offset=0&limit=24]
+                                                 -> `items`, `total`, `offset`, `limit`, `counts`: only what the server can prove an agent made (`agent`) or that is
+                                                    built in (`base`, `starter`); the mock and the unproven are counted in `counts`, never listed
     GET /api/vault/resolve?ref=[&source=]        -> `{target: {type: doc|department|run|agent, ...}, also?}`: a path, a `[[name]]`, a department, a run id or a typed ref
     GET /api/vault/filing?path=                  -> where the note is filed: department, run, builder
     GET /api/vault/links?path=                   -> `outgoing` (wikilinks and typed relations), `backlinks` with a quote, the note's `run` with its transcripts
@@ -69,8 +73,14 @@ def build_router() -> APIRouter:
         return _json(request, await run_blocking(lambda: _service(request).doc(path)))
 
     @router.get("/search", summary="Notes by title, then by body")
-    async def search(request: Request, q: str = Query("", max_length=300)) -> RedactedJSONResponse:
-        return _json(request, await run_blocking(lambda: _service(request).search(q)))
+    async def search(request: Request, q: str = Query("", max_length=300), offset: int = Query(0, ge=0, le=100000),
+                     limit: int = Query(20, ge=1, le=50)) -> RedactedJSONResponse:
+        return _json(request, await run_blocking(lambda: _service(request).search(q, offset, limit)))
+
+    @router.get("/library", summary="The templates or skills an agent made, or that are built in, one page at a time")
+    async def library(request: Request, kind: Literal["template", "skill"] = Query("template"), origin: str = Query("", max_length=60), q: str = Query("", max_length=300),
+                      offset: int = Query(0, ge=0, le=100000), limit: int = Query(24, ge=1, le=100)) -> RedactedJSONResponse:
+        return _json(request, await run_blocking(lambda: _service(request).library(kind, origin, q, offset, limit)))
 
     @router.get("/resolve", summary="A path, a [[name]], a department, a run or a typed ref to a typed target")
     async def resolve(request: Request, ref: str = Query("", max_length=1000), link: str = Query("", max_length=1000),

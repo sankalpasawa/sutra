@@ -1,12 +1,13 @@
 """The Vault tree and the rows it is made of (the old `_build_tree`, `WA:422-530`, re-keyed from department > charter > document to department > run > document).
 
 Groups: every live department with its runs (a run with nothing to show is left out; a department is never), `unfiled` (a department's own `.md` files that
-belong to no run), `library` (templates and skills), `notes` (the owner's) and `transcripts` (Claude's, grouped by run, DV5). The corpus is already bounded to
+belong to no run), `library` (the templates and skills an agent made: the built-ins, the shipped examples, the mock and unproven ones are not listed, `library.py`), `notes` (the owner's) and `transcripts` (Claude's, grouped by run, DV5). The corpus is already bounded to
 `TREE_MAX_DOC_ROWS` file-backed notes, the newest kept, so a tree never exceeds it; `truncated` says it was folded. A struck row (`missing`) is listed and
 is never counted.
 """
 from typing import Any
 
+from sutra_app.orchestrator.vault.library import in_vault
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
 __all__ = ["row_of", "filing_of", "build_tree"]
@@ -17,7 +18,7 @@ def row_of(n: Note) -> dict[str, Any]:
     `label` is what to show (the title, told apart by `name`, the file name, when another document of the run opens the same way)."""
     row: dict[str, Any] = {"path": n.id, "title": n.title, "label": n.label, "name": n.stem, "mtime": n.mtime, "missing": n.missing, "kind": n.kind}
     for key, value in (("type", n.type), ("type_label", n.type_label), ("agent", n.agent), ("version", n.version), ("artifact", n.artifact), ("section", n.section),
-                       ("template_kind", n.template_kind), ("dept", n.dept), ("run", n.run)):
+                       ("template_kind", n.template_kind), ("dept", n.dept), ("run", n.run), ("origin", n.origin)):
         if value:
             row[key] = value
     return row
@@ -55,7 +56,7 @@ def build_tree(corpus: Corpus) -> dict[str, Any]:
     for g in corpus.transcripts:
         run = corpus.run(g.dept, g.run)
         transcripts.append({"run": g.run, "dept": g.dept, "title": run.title if run else g.run, "count": len(g.notes), "docs": [row_of(n) for n in g.notes]})
-    library = {"templates": [row_of(n) for n in corpus.templates], "skills": [row_of(n) for n in corpus.skills]}
+    library = {"templates": [row_of(n) for n in corpus.templates if in_vault(n)], "skills": [row_of(n) for n in corpus.skills if in_vault(n)]}
     notes = [row_of(n) for n in corpus.owner]
     rows += len(unfiled) + len(library["templates"]) + len(library["skills"]) + len(notes) + sum(t["count"] for t in transcripts)
     return {"departments": departments, "unfiled": unfiled, "library": library, "notes": notes, "transcripts": transcripts,

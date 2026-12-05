@@ -7,6 +7,7 @@ Sources, each a view of something that already exists (nothing is authored for t
                     `artifacts.json` and that is gone from disk stays as a struck row (`missing`), as the old module kept a placed document that vanished.
     templates       `<data>/library/<artifact>/<section>/<slug>/v<N>/{spec,meta}.json` as a readable card, and the packaged generic template of each artifact type
     skills          the practice packs of `library/specs/practice_packs.json` (the design's "skill (practice pack)")
+                    Every template and skill carries an `origin` (`library.py`): what the server can prove about who made it. The corpus holds them all; the lists leave out the unproven.
     owner notes     the owner's notes (About you, Your work, How you like things done), one note per group that has a line
     transcripts     Claude's saved transcripts of a run (`transcripts.py`)
 
@@ -27,6 +28,7 @@ from typing import Any
 
 from sutra_app.engine.spec import is_dept_id, is_run_id
 from sutra_app.library import practice
+from sutra_app.orchestrator.vault import library as LIB
 from sutra_app.orchestrator.vault import render as R
 from sutra_app.orchestrator.vault import transcripts as T
 from sutra_app.orchestrator.vault.guards import MAX_NOTE_BYTES, inside, is_secret_name, open_text, read_head, safe_child, valid_note_id
@@ -48,6 +50,7 @@ OWNER_GROUPS = {"about-you": "About you", "work": "Your work", "preferences": "H
 PACKAGE = Path(__file__).resolve().parents[2]                 # .../sutra_app
 TYPES_PATH = PACKAGE / "engine" / "artifacts" / "types.json"
 GENERIC_DIR = PACKAGE / "engine" / "templates"
+SEED_INDEX = PACKAGE / "engine" / "seed" / "library" / "index.json"      # the shipped seed library's index: what a data-dir version is compared with to tell a built-in example from agent work
 RESERVED_LIBRARY = frozenset({"artifacts", "run-templates", "skills", "index.json"})   # folders of the library that are not `<artifact>/<section>/<slug>/v<N>`
 _AGENT_NAME = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 _VERSION_DIR = re.compile(r"^v(\d{1,6})$")
@@ -176,7 +179,8 @@ class _Builder:
             return
         stamp = int(os.stat(practice.PACKS_PATH).st_mtime) if os.path.isfile(practice.PACKS_PATH) else 0
         for pack in packs:
-            self.corpus.skills.append(Note(id=f"{SKILL_PREFIX}{pack.id}.md", kind="skill", title=pack.name, mtime=stamp, dept=None, source="pack", handle=pack))
+            self.corpus.skills.append(Note(id=f"{SKILL_PREFIX}{pack.id}.md", kind="skill", title=pack.name, mtime=stamp, dept=None, source="pack", handle=pack,
+                                           origin=LIB.PACK))          # a packaged pick, not agent output: readable and linkable, never listed as a skill
 
     def _team_packs(self, rows: list[Any]) -> dict[str, str]:
         known = {n.id for n in self.corpus.skills}
@@ -196,6 +200,7 @@ class _Builder:
         c = self.corpus
         lib = safe_child(self.data_root, "library")
         count = 0
+        seed = LIB.seed_rows(read_json(str(SEED_INDEX), str(SEED_INDEX.parent)))
         if lib is not None and os.path.isdir(lib):
             for artifact in self._subdirs(lib):
                 if artifact in RESERVED_LIBRARY or not _ARTIFACT_NAME.match(artifact):
@@ -215,10 +220,14 @@ class _Builder:
                             count += 1
                             number = _int(spec.get("version"), int(match.group(1))) or int(match.group(1))
                             name = str(spec.get("name") or f"{artifact} {section}")
+                            meta_path = os.path.join(vdir, "meta.json")
+                            meta = read_json(meta_path, lib) if os.path.isfile(meta_path) else None
+                            origin, made_by, mock = LIB.classify_version((artifact, section, slug, int(match.group(1))), meta, seed)
                             note = Note(id=note_id, kind="template", title=name,
                                         mtime=int(os.stat(spec_path).st_mtime), size=os.stat(spec_path).st_size, version=number, artifact=artifact,
                                         section=str(spec.get("section") or section), template_kind=str(spec.get("kind") or "specialised"), source="template",
-                                        root=os.path.realpath(vdir), handle=(spec_path, os.path.join(vdir, "meta.json")))
+                                        root=os.path.realpath(vdir), handle=(spec_path, meta_path), type_label=(self.types.get(artifact, {}).get("label") or None),
+                                        origin=origin, made_by=made_by, business=LIB.business_of(meta), mock=mock)
                             c.templates.append(note)
                             self.lib_index.setdefault((artifact.lower(), note.section.lower(), name.lower()), {})[number] = note.id
         self._generics()
@@ -243,7 +252,8 @@ class _Builder:
             if not isinstance(doc, dict):
                 continue
             note = Note(id=f"library/{artifact}{GENERIC_SUFFIX}", kind="template", title=f"{artifact.upper()} generic template", mtime=int(os.stat(path).st_mtime),
-                        version=_int(doc.get("version"), 1), artifact=artifact, template_kind="generic", source="generic", root=gen_root, handle=path)
+                        version=_int(doc.get("version"), 1), artifact=artifact, template_kind="generic", source="generic", root=gen_root, handle=path,
+                        type_label=(self.types.get(artifact, {}).get("label") or None), origin=LIB.BASE)
             self.corpus.templates.append(note)
             self.generic_ids[artifact] = note.id
 

@@ -54,6 +54,10 @@ class Note:
     handle: Any = field(default=None, repr=False)
     label: str = ""                             # what to SHOW: the title, plus `· <file name>` when another note of its run has the same title (the engine's documents all open with the product's name)
     type_label: str | None = None               # the artifact type's own name ("Website product requirements")
+    origin: str | None = None                   # a library note's provenance (`library.py`): base | starter | agent are listed, mock | unverified | pack are hidden; None for every other note
+    made_by: dict[str, str] | None = None       # a library note: the run (and workflow, date) that made it, as its meta.json says
+    business: str | None = None                 # a template: the name of the business it was made for
+    mock: bool = False                          # a template whose meta.json says `mock: true`
 
     def __post_init__(self) -> None:
         if not self.label:

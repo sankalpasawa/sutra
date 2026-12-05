@@ -1,0 +1,145 @@
+"""Library provenance: which template or skill the Vault may show, and the paged list behind `GET /api/vault/library`. Pure functions of the data they are given: no I/O.
+
+The owner's rule: an item is shown only if the server can PROVE an agent wrote it, or it is a built-in. Every library note is classified once, when the corpus is built, into
+an `origin`:
+
+    base         a packaged generic template (`engine/templates/<artifact>/generic.json`)                                  listed, "Built-in"
+    starter      a data-dir version that EQUALS a shipped seed version: same `artifact/section_slug/slug/vN` and a `meta.sha`
+                 that is absent or the seed row's                                                                           listed, "Built-in example"
+    agent        a version that is not the seed's and whose `meta.made_by.run` names the run that made it, and not mock       listed, "Made by agents"
+    mock         `meta.mock` is true (the seed's demo versions)                                                              hidden, counted
+    unverified   not the seed's and no `made_by.run`: nothing proves an agent wrote it                                       hidden, counted
+    pack         a packaged practice pack: a pick for a team's standing rules, not agent output                              hidden
+
+Hidden notes stay in the corpus: they are still readable by path and `[[name]]` still resolves to them (the over-filtering guard), and they keep their graph edges. Only the
+LISTS (the Vault tree, the Vault search, the Library page) leave them out, through `in_vault`. Anything that cannot be proven is `unverified`, never guessed visible.
+"""
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+from sutra_app.orchestrator.errors import AppError
+from sutra_app.orchestrator.vault.model import Corpus, Note
+
+__all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
+           "parse_origins", "library_page"]
+
+BASE, STARTER, AGENT = "base", "starter", "agent"
+MOCK, UNVERIFIED, PACK = "mock", "unverified", "pack"
+LISTED = (BASE, STARTER, AGENT)                                  # what the Library may show; the others are counted, never listed
+_RANK = {BASE: 0, AGENT: 1, STARTER: 2}                          # built-ins first, then what an agent made here, then the shipped examples
+RULES_SHOWN = 12                                                 # the rules of a skill an item carries; `rule_count` is the whole number
+PAGE_DEFAULT = 24
+PAGE_MAX = 100
+_TEXT_MAX = 200
+
+SeedKey = tuple[str, str, str, int]                              # (artifact, section slug, slug, version)
+
+
+def _text(value: Any) -> str | None:
+    return value.strip()[:_TEXT_MAX] if isinstance(value, str) and value.strip() else None
+
+
+def seed_rows(doc: Any) -> dict[SeedKey, tuple[str | None, bool]]:
+    """`{(artifact, section_slug, slug, version): (sha, mock)}` of the shipped seed library's `index.json`. A row that is not a plain record is skipped."""
+    out: dict[SeedKey, tuple[str | None, bool]] = {}
+    for entry in (doc.get("templates") if isinstance(doc, dict) and isinstance(doc.get("templates"), list) else []):
+        if not isinstance(entry, dict):
+            continue
+        artifact, section, slug = (_text(entry.get(k)) for k in ("artifact", "section_slug", "slug"))
+        for row in (entry.get("versions") if isinstance(entry.get("versions"), list) else []):
+            version = row.get("version") if isinstance(row, dict) else None
+            if artifact and section and slug and isinstance(version, int) and not isinstance(version, bool):
+                sha = row.get("sha")
+                out[(artifact, section, slug, version)] = (sha if isinstance(sha, str) and sha else None, row.get("mock") is True)
+    return out
+
+
+def made_by_of(meta: Any) -> dict[str, str] | None:
+    """`{run, workflow?, date?}` from a meta.json's `made_by`; None unless it names the run (a record with no run proves nothing)."""
+    raw = meta.get("made_by") if isinstance(meta, dict) else None
+    run = _text(raw.get("run")) if isinstance(raw, dict) else None
+    if run is None:
+        return None
+    out = {"run": run}
+    for key in ("workflow", "date"):
+        value = _text(raw.get(key))
+        if value:
+            out[key] = value
+    return out
+
+
+def classify_version(key: SeedKey, meta: Any, seed: Mapping[SeedKey, tuple[str | None, bool]]) -> tuple[str, dict[str, str] | None, bool]:
+    """`(origin, made_by, mock)` of one library version: `key` is its folder (`artifact, section slug, slug, version`), `meta` its parsed meta.json (None when it has none)
+    and `seed` the shipped rows. The checks run in this order and the first that holds decides: mock, equals the seed, made by a run here, otherwise unverified."""
+    made_by = made_by_of(meta)
+    seeded = seed.get(key)
+    sha = meta.get("sha") if isinstance(meta, dict) else None
+    equals_seed = seeded is not None and (sha is None or sha == seeded[0])           # the same key AND the same content, or no content stamp to contradict it
+    if (isinstance(meta, dict) and meta.get("mock") is True) or (equals_seed and seeded is not None and seeded[1]):
+        return MOCK, made_by, True
+    if equals_seed:
+        return STARTER, made_by, False
+    return (AGENT if made_by is not None else UNVERIFIED), made_by, False
+
+
+def business_of(meta: Any) -> str | None:
+    raw = meta.get("business") if isinstance(meta, dict) else None
+    return _text(raw.get("name")) if isinstance(raw, dict) else None
+
+
+def in_vault(note: Note) -> bool:
+    """Whether the Vault's lists (tree, search) show a note. A library note is shown only when an agent made it; every other note has no origin and is shown."""
+    return note.origin is None or note.origin == AGENT
+
+
+def parse_origins(raw: str | None) -> tuple[str, ...]:
+    """The `origin` query: a comma list of `base,starter,agent`; empty is all three. An unknown or empty token is a 422, never ignored."""
+    text = (raw or "").strip()
+    if not text:
+        return LISTED
+    tokens = [t.strip().lower() for t in text.split(",")]
+    bad = [t for t in tokens if t not in LISTED]
+    if bad:
+        raise AppError("validation", "origin must be a comma list of base, starter, agent",
+                       {"violations": [{"path": "origin", "code": "enum", "message": f"{(bad[0] or '(empty)')[:40]!r} is not one of base, starter, agent"}]})
+    return tuple(o for o in LISTED if o in tokens)
+
+
+def _rules(note: Note) -> list[dict[str, str]]:
+    return [{"function": str(getattr(r, "function", "")), "tag": str(getattr(r, "tag", "")), "text": str(getattr(r, "text", ""))} for r in (getattr(note.handle, "lines", ()) or ())]
+
+
+def _item(note: Note, kind: str) -> dict[str, Any]:
+    base: dict[str, Any] = {"path": note.id, "title": note.title, "name": note.stem, "kind": kind, "origin": note.origin, "made_by": note.made_by, "mtime": note.mtime}
+    if kind == "skill":
+        rules = _rules(note)
+        return {**base, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]})}
+    return {**base, "artifact": note.artifact, "type_label": note.type_label, "section": note.section, "version": note.version, "template_kind": note.template_kind,
+            "business": note.business}
+
+
+def _sort_key(note: Note) -> tuple[int, str, str, str]:
+    return (_RANK.get(note.origin or "", len(_RANK)), (note.type_label or note.artifact or "").lower(), note.title.lower(), note.id)
+
+
+def _matches(note: Note, needle: str, kind: str) -> bool:
+    fields: Iterable[str] = (note.title, note.artifact or "", note.type_label or "", note.section or "")
+    if kind == "skill":
+        fields = [*fields, *(r["text"] for r in _rules(note))]
+    return any(needle in f.lower() for f in fields)
+
+
+def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: str = "", offset: int = 0, limit: int = PAGE_DEFAULT) -> dict[str, Any]:
+    """One page of the Library. `kind` is `template` or `skill`; `origins` narrows templates (a skill is listed only when an agent made it, so it has no choice to make).
+    `total` is after `origins` and `q`; `counts` ignore both and say what the whole library holds, hidden items included. The order is total and stable: origin rank
+    (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip."""
+    pool = corpus.skills if kind == "skill" else corpus.templates
+    counts = {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0}
+    for n in pool:
+        slot = {BASE: "base", STARTER: "starter", AGENT: "agent", MOCK: "hidden_mock", UNVERIFIED: "unverified"}.get(n.origin or "")
+        if slot:
+            counts[slot] += 1
+    wanted = {AGENT} if kind == "skill" else set(origins)
+    needle = (q or "").strip().lower()
+    shown = sorted((n for n in pool if n.origin in wanted and (not needle or _matches(n, needle, kind))), key=_sort_key)
+    return {"kind": kind, "items": [_item(n, kind) for n in shown[offset:offset + limit]], "total": len(shown), "offset": offset, "limit": limit, "counts": counts}
