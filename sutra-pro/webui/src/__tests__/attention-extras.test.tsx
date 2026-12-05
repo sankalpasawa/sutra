@@ -53,21 +53,6 @@ function stub(onPost?: (url: string, body: unknown) => void) {
 describe('AttentionScreen extras (served app)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('collapses the finished list to three with a "+N more" that expands', async () => {
-    stub()
-    render(
-      <MemoryRouter>
-        <AttentionScreen />
-      </MemoryRouter>,
-    )
-    expect(await screen.findByText('Work 1')).toBeInTheDocument()
-    expect(screen.getByText('Work 3')).toBeInTheDocument()
-    expect(screen.queryByText('Work 4')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '+2 more' }))
-    expect(screen.getByText('Work 4')).toBeInTheDocument()
-    expect(screen.getByText('Work 5')).toBeInTheDocument()
-  })
-
   it('offers "Open its chat" on a heads-up problem', async () => {
     stub()
     render(
@@ -86,6 +71,7 @@ describe('AttentionScreen extras (served app)', () => {
         <AttentionScreen />
       </MemoryRouter>,
     )
+    fireEvent.click(await screen.findByRole('button', { name: 'Finished lately (5)' }))
     const startFrom = await screen.findAllByRole('button', { name: 'Start from this' })
     fireEvent.click(startFrom[0]) // Work 1, team1
     const box = screen.getByRole('textbox', { name: /what should change/i })

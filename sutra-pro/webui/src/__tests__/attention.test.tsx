@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AttentionScreen } from '../screens/AttentionScreen'
 
@@ -35,7 +35,7 @@ describe('AttentionScreen (vite dev / tests)', () => {
     expect(screen.getByText(/Sorting ran into a problem/)).toBeInTheDocument()
     expect(screen.getByText(/Research has gone quiet/)).toBeInTheDocument()
     // the finished lane lists each team's completed task by its title
-    expect(screen.getByRole('heading', { name: 'Just finished' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Finished lately \(\d+\)$/ }))
     expect(screen.getByText('Build the digest')).toBeInTheDocument()
   })
 })

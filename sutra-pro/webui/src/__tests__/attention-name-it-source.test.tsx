@@ -56,7 +56,7 @@ describe('decisionBody / projectIdOf / cardOptions', () => {
   })
 
   it('reads the made project out of ChangeResult.ids_by_ref', () => {
-    expect(projectIdOf({ ids_by_ref: { 'n-pulse': 'dept_pulse' } }, 'n-pulse')).toBe('dept_pulse')
+    expect(projectIdOf({ ids_by_ref: { 'n-pulse': 'dept-pulse' } }, 'n-pulse')).toBe('dept-pulse')
     expect(projectIdOf({ ids_by_ref: { other: 'dept_x' } }, 'n-pulse')).toBe('')
     expect(projectIdOf({}, 'n-pulse')).toBe('')
     expect(projectIdOf(null, 'n-pulse')).toBe('')
@@ -83,7 +83,7 @@ describe('nameAndApprove', () => {
     const calls: Array<{ url: string; method: string; body: unknown }> = []
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
       calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : undefined })
-      if (url.startsWith('/api/chart/changes/')) return Promise.resolve(json(200, { ids_by_ref: { 'n-pulse': 'dept_pulse' } }))
+      if (url.startsWith('/api/chart/changes/')) return Promise.resolve(json(200, { ids_by_ref: { 'n-pulse': 'dept-pulse' } }))
       return Promise.resolve(json(201, {}))
     })
 
@@ -99,22 +99,22 @@ describe('nameAndApprove', () => {
       body: { approve: true, names: { 'n-pulse': 'Pulse' }, folder: '/Users/x/pulse', access: 'read' },
     })
     expect(calls[1]).toEqual({
-      url: '/api/teams/dept_pulse/files',
+      url: '/api/teams/dept-pulse/files',
       method: 'POST',
       body: { name: 'notes.txt', content_b64: 'aGk=' },
     })
-    expect(out).toEqual({ projectId: 'dept_pulse', added: 1, failed: [] })
+    expect(out).toEqual({ projectId: 'dept-pulse', added: 1, failed: [] })
   })
 
   it('keeps the project when a file is refused, and says which (the project is not undone)', async () => {
     vi.stubGlobal('fetch', (url: string) => {
-      if (url.startsWith('/api/chart/changes/')) return Promise.resolve(json(200, { ids_by_ref: { 'n-pulse': 'dept_pulse' } }))
+      if (url.startsWith('/api/chart/changes/')) return Promise.resolve(json(200, { ids_by_ref: { 'n-pulse': 'dept-pulse' } }))
       return Promise.resolve(json(413, { error: { code: 'too_big', message: 'notes.txt: Files can be up to 20 MB' } }))
     })
     const out = await nameAndApprove('chg-1042', 'n-pulse', 'Pulse', {
       files: [new File(['hi'], 'notes.txt', { type: 'text/plain' })],
     })
-    expect(out.projectId).toBe('dept_pulse')
+    expect(out.projectId).toBe('dept-pulse')
     expect(out.added).toBe(0)
     expect(out.failed).toEqual(['notes.txt: Files can be up to 20 MB'])
   })
@@ -175,7 +175,7 @@ describe('"Name it…" asks for the folder and the files, then opens the project
       <MemoryRouter initialEntries={['/attention']}>
         <Routes>
           <Route path="/attention" element={<AttentionScreen />} />
-          <Route path="/project/:id" element={<h2>Pulse project page</h2>} />
+          <Route path="/team/:id" element={<h2>Pulse project page</h2>} />
         </Routes>
       </MemoryRouter>,
     )
@@ -219,7 +219,7 @@ describe('"Name it…" asks for the folder and the files, then opens the project
   })
 
   it('(b) adds the picked files to the project the decision created', async () => {
-    stub([[NAMED_APPROVAL]], () => json(200, { ids_by_ref: { 'n-pulse': 'dept_pulse' } }))
+    stub([[NAMED_APPROVAL]], () => json(200, { ids_by_ref: { 'n-pulse': 'dept-pulse' } }))
     const { container } = renderScreen()
     fireEvent.click(await screen.findByRole('button', { name: 'Name it…' }))
     const picker = container.querySelector('input[type="file"]') as HTMLInputElement
@@ -231,13 +231,13 @@ describe('"Name it…" asks for the folder and the files, then opens the project
     expect(posts()[0].url).toBe('/api/chart/changes/chg-1042/decision')
     expect(posts()[1]).toEqual({
       method: 'POST',
-      url: '/api/teams/dept_pulse/files',
+      url: '/api/teams/dept-pulse/files',
       body: { name: 'brief.md', content_b64: 'aGk=' },
     })
   })
 
   it('(c) opens the new project’s page once it is named', async () => {
-    stub([[NAMED_APPROVAL], []], () => json(200, { ids_by_ref: { 'n-pulse': 'dept_pulse' } }))
+    stub([[NAMED_APPROVAL], []], () => json(200, { ids_by_ref: { 'n-pulse': 'dept-pulse' } }))
     renderRouted()
     fireEvent.click(await screen.findByRole('button', { name: 'Name it…' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
@@ -245,7 +245,7 @@ describe('"Name it…" asks for the folder and the files, then opens the project
   })
 
   it('(c) clears the needs-you card: both feeds are read again after the yes', async () => {
-    stub([[NAMED_APPROVAL], []], () => json(200, { ids_by_ref: { 'n-pulse': 'dept_pulse' } }))
+    stub([[NAMED_APPROVAL], []], () => json(200, { ids_by_ref: { 'n-pulse': 'dept-pulse' } }))
     renderScreen()
     fireEvent.click(await screen.findByRole('button', { name: 'Name it…' }))
     const before = needsReads()
@@ -262,7 +262,7 @@ describe('"Name it…" asks for the folder and the files, then opens the project
       if (url === '/api/needs-you') return Promise.resolve(json(200, [NAMED_APPROVAL]))
       if (url === '/api/heads-up') return Promise.resolve(json(200, []))
       if (url === '/api/ops/attention') return Promise.resolve(json(200, { quiet_hours: null, nudges_per_hour: 0 }))
-      if (url.startsWith('/api/chart/changes/')) return Promise.resolve(json(200, { ids_by_ref: { 'n-pulse': 'dept_pulse' } }))
+      if (url.startsWith('/api/chart/changes/')) return Promise.resolve(json(200, { ids_by_ref: { 'n-pulse': 'dept-pulse' } }))
       return Promise.resolve(json(413, { error: { code: 'too_big', message: 'brief.md: Files can be up to 20 MB' } }))
     })
     const { container } = renderRouted()

@@ -1,8 +1,13 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ClampText } from '../components/ui/ClampText'
+import { Disclosure } from '../components/ui/Disclosure'
 import { Icon } from '../components/ui/Icon'
+import { Pagination } from '../components/ui/Pagination'
 import { Pill } from '../components/ui/Pill'
+import { pageSlice, usePagedList } from '../hooks/usePagedList'
+import { routeOfRef } from '../lib/routes'
 import { LIVE } from '../api/config'
 import { useAttention } from '../hooks/useAttention'
 import { useLimits } from '../hooks/useSettings'
@@ -54,8 +59,8 @@ interface Answer {
 }
 
 const DISMISS_KEY = 'sutra.attention.dismissed'
-/** How many finished rows show before "+N more" (heads_up_view.js FYI_SHOWN). */
-const FINISHED_SHOWN = 3
+/** Finished rows on one page of "Finished lately" (D530 pager; the old "+N more" is gone). */
+const FINISHED_PAGE = 10
 
 function readDismissed(): Set<string> {
   try {
@@ -93,7 +98,6 @@ export function AttentionScreen(): ReactElement {
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [dismissed, setDismissed] = useState<Set<string>>(readDismissed)
-  const [showAllFinished, setShowAllFinished] = useState(false)
   const [prefs, setPrefs] = useState<NotifyPrefs>({ quiet: null, nudges: null })
 
   const run = useCallback(
@@ -119,9 +123,11 @@ export function AttentionScreen(): ReactElement {
     })
   }, [])
 
+  /** Where a project id opens: a plan id (`prj_…`) is a plan page, any other id is a team (routes.ts). The
+   *  same id is offered as both, so the id's own shape decides. */
   const openProject = useCallback(
     (projectId: string | null): void => {
-      if (projectId) navigate(`/project/${projectId}`)
+      if (projectId) navigate(routeOfRef({ projectId, deptId: projectId }))
     },
     [navigate],
   )
@@ -147,7 +153,7 @@ export function AttentionScreen(): ReactElement {
           }
           setAnswers((a) => ({ ...a, [key]: { status: 'done' } }))
           reload()
-          if (made.projectId) navigate(`/project/${encodeURIComponent(made.projectId)}`)
+          if (made.projectId) navigate(routeOfRef({ projectId: made.projectId, deptId: made.projectId }))
         } catch (err) {
           setAnswers((a) => ({ ...a, [key]: { status: 'failed', error: errorWords(err) } }))
         }
@@ -158,8 +164,7 @@ export function AttentionScreen(): ReactElement {
   /** "Open its chat" (heads_up_view.js chatButton): the team's page, where its chat lives. */
   const openChat = useCallback(
     (row: HeadsUpRow): void => {
-      const to = row.projectId ?? row.deptId
-      if (to) navigate(`/project/${to}`)
+      navigate(routeOfRef({ projectId: row.projectId, deptId: row.deptId }))
     },
     [navigate],
   )
@@ -192,12 +197,9 @@ export function AttentionScreen(): ReactElement {
   const notify = useNotifications(needs, heads, dismissed, prefs, (ref) => {
     if (ref.kind === 'finished' || ref.kind === 'problem') {
       const row = heads.find((h) => h.taskId === ref.taskId)
-      if (row?.projectId) navigate(`/project/${row.projectId}`)
+      if (row?.projectId) navigate(routeOfRef({ projectId: row.projectId, deptId: row.deptId }))
     }
   })
-
-  const shownFinished = showAllFinished ? finished : finished.slice(0, FINISHED_SHOWN)
-  const hiddenFinished = finished.length - shownFinished.length
 
   return (
     <div className="att">
@@ -320,25 +322,7 @@ export function AttentionScreen(): ReactElement {
               </section>
             )}
 
-            {finished.length > 0 && (
-              <section className="atc-sec" aria-labelledby="att-done-h">
-                <div className="atc-sechd">
-                  <h2 className="atc-sech" id="att-done-h">
-                    Just finished
-                  </h2>
-                </div>
-                <ul className="atc-fins">
-                  {shownFinished.map((row) => (
-                    <FinishedRow key={row.taskId} row={row} elapsedMs={elapsedMs} onOpen={() => openProject(row.projectId)} />
-                  ))}
-                </ul>
-                {hiddenFinished > 0 && (
-                  <button type="button" className="atc-more" onClick={() => setShowAllFinished(true)}>
-                    +{hiddenFinished} more
-                  </button>
-                )}
-              </section>
-            )}
+            {finished.length > 0 && <FinishedLately rows={finished} elapsedMs={elapsedMs} onOpen={openProject} />}
           </>
         )}
       </div>
@@ -427,7 +411,7 @@ function NeedsCard({
         </span>
       </header>
 
-      <p className="atc-q">{body || 'Needs your input'}</p>
+      <ClampText className="atc-q" text={body || 'Needs your input'} />
 
       <AnswerNote answer={answer} />
 
@@ -463,7 +447,7 @@ function NeedsCard({
           <div className="atc-reply">
             <textarea
               className="atc-box"
-              rows={2}
+              rows={3}
               value={draft}
               disabled={busy}
               aria-label={`Your answer to ${who}`}
@@ -719,6 +703,32 @@ function QuietRow({ row, elapsedMs, onOpen, onOpenChat }: { row: HeadsUpRow; ela
 }
 
 /* ------------------------------ finished ---------------------------------- */
+
+/** "Finished lately (N)": closed until opened, then a numbered pager of 10 rows a page. Closed rows are not
+ *  mounted. Needs-you and problem cards are never paged (they wait on the owner). */
+function FinishedLately({
+  rows,
+  elapsedMs,
+  onOpen,
+}: {
+  rows: HeadsUpRow[]
+  elapsedMs: number
+  onOpen: (projectId: string | null) => void
+}): ReactElement {
+  const paged = usePagedList({ total: rows.length, defaultSize: FINISHED_PAGE, mode: 'state' })
+  return (
+    <section className="atc-sec">
+      <Disclosure title={`Finished lately (${rows.length})`}>
+        <ul className="atc-fins" tabIndex={-1} data-paged-heading>
+          {pageSlice(rows, paged).map((row) => (
+            <FinishedRow key={row.taskId} row={row} elapsedMs={elapsedMs} onOpen={() => onOpen(row.projectId)} />
+          ))}
+        </ul>
+        <Pagination list={paged} label="Finished runs" />
+      </Disclosure>
+    </section>
+  )
+}
 
 /** A finished run: open it, or continue it — "Start from this" keeps the plan and files and takes a
  *  change request, "+ New run" starts the same team fresh. Both WIRE a run (quota), reached only by

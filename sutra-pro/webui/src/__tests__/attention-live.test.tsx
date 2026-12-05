@@ -260,7 +260,9 @@ describe('AttentionScreen in the served app', () => {
     expect(screen.getByRole('button', { name: 'Keep working' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Take it as it is' })).toBeInTheDocument()
     expect(screen.queryByText(/Option 1:/)).not.toBeInTheDocument()
-    // the finished lane renders from /api/heads-up
+    // the finished lane renders from /api/heads-up, closed until opened
+    expect(screen.queryByText('Build the digest')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Finished lately (1)' }))
     expect(screen.getByText('Build the digest')).toBeInTheDocument()
   })
 

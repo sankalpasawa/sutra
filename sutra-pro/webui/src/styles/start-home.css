@@ -285,18 +285,6 @@
 }
 
 /* ---- finished-run controls (Attention) ---- */
-.atc-more {
-  margin-top: 8px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--link);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-.atc-more:hover {
-  text-decoration: underline;
-}
 .atc-finrow {
   display: flex;
   align-items: center;
