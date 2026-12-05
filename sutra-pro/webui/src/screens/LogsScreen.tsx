@@ -734,8 +734,6 @@ function DownloadStatus({ state }: { state: DiagnosticsState }): ReactElement | 
   if (state.status === 'saved') return <span>Your download of {state.fileName} has started.</span>
   if (state.status === 'error')
     return <span className="logs-bad">The diagnostics could not be prepared: {state.message.replace(/\.+$/, '')}.</span>
-  if (state.status === 'preview')
-    return <span>This preview runs without the Sutra Pro server, so there is no diagnostics file to download.</span>
   if (state.status === 'preparing') return <span>Sutra Pro is putting the files together…</span>
   return null
 }

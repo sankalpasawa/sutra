@@ -1,0 +1,47 @@
+/** Every read the Settings screen makes, answered with the wire fixtures of ./settings (exact `GET <url>` keys, as the live harness
+ *  matches them). `over` replaces or adds a route. Test-only. */
+import type { RouteTable } from '../liveHarness'
+import {
+  wireAppearance,
+  wireAttention,
+  wireConnectors,
+  wireEngineSettings,
+  wireLimits,
+  wireModels,
+  wireNotes,
+  wirePolicy,
+  wireRecurring,
+  wireTeams,
+  wireUpdateSetting,
+  wireWorkdir,
+} from './settings'
+
+export const USAGE_WIRE = {
+  rows: [
+    { provider: 'claude', model: 'sonnet', usd: 0.21, tokens_in: 12400, tokens_out: 3200, seconds: 8.4, how: 'live', ok: true },
+    { provider: 'codex', model: 'gpt-5.6-luna', usd: 0, tokens_in: 2100, tokens_out: 540, seconds: 3.2, how: 'live', ok: true },
+  ],
+  totals: { calls: 140, usd: 2.14, tokens_in: 150200, tokens_out: 42800 },
+}
+
+export function settingsRoutes(over: RouteTable = {}): RouteTable {
+  return {
+    'GET /api/connectors/status': { mode: 'live', providers: wireConnectors },
+    'GET /api/connectors/policy': wirePolicy,
+    'GET /api/connectors/models': { models: wireModels },
+    'GET /api/connectors/workdir': wireWorkdir,
+    'GET /api/limits': wireLimits,
+    'GET /api/ops/attention': wireAttention,
+    'GET /api/recurring': wireRecurring,
+    'GET /api/departments': wireTeams,
+    'GET /api/needs-you': [],
+    'GET /api/notes': wireNotes,
+    'GET /api/engine/settings': wireEngineSettings(''),
+    'GET /api/appearance': wireAppearance,
+    'GET /api/ops/update-setting': wireUpdateSetting,
+    'GET /api/usage?include_stub=0': USAGE_WIRE,
+    'GET /api/health': { version: '0.9.0', schema: 11 },
+    'GET /api/config': { data_dir: '~/.sutra-pro', connector: 'auto', engine: 'process', offline: false },
+    ...over,
+  }
+}

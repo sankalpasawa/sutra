@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import {
   errorText,
@@ -15,8 +14,6 @@ import {
   saveBlob,
 } from '../api/logs'
 import type { AtomLogEntry, ConnectorsStatus, DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
-import { mockDoctor, mockOpsInfo } from '../data/logsMock'
-import { mockConnectors, mockUsage } from '../data/usageMock'
 
 // ---------------------------------------------------------------- the Atom log
 
@@ -159,23 +156,14 @@ export interface Health extends HealthState {
   recheck: () => void
 }
 
-const MOCK_HEALTH: HealthState = { info: mockOpsInfo, infoError: null, doctor: mockDoctor, doctorError: null, checking: false }
-
 /** The doctor's checks and the app's facts. Served app: GET /api/ops/doctor and /api/ops/info,
- *  each with its own error (a failed read never shows sample checks). Vite dev / tests: the
- *  samples, synchronously. */
+ *  each with its own error (a failed read never shows sample checks). */
 export function useHealth(): Health {
-  const [state, setState] = useState<HealthState>(() =>
-    LIVE ? { info: null, infoError: null, doctor: null, doctorError: null, checking: true } : MOCK_HEALTH,
-  )
+  const [state, setState] = useState<HealthState>({ info: null, infoError: null, doctor: null, doctorError: null, checking: true })
   const mounted = useRef(true)
   const asked = useRef(0) // the newest doctor read: an older answer that lands later is dropped
 
   const load = useCallback((refresh: boolean): void => {
-    if (!LIVE) {
-      setState(MOCK_HEALTH)
-      return
-    }
     const my = ++asked.current
     setState((prev) => ({ ...prev, checking: true }))
     fetchOpsInfo()
@@ -197,7 +185,7 @@ export function useHealth(): Health {
 
   useEffect(() => {
     mounted.current = true
-    if (LIVE) load(false)
+    load(false)
     return () => {
       mounted.current = false
     }
@@ -214,8 +202,6 @@ export type DiagnosticsState =
   | { status: 'preparing' }
   | { status: 'saved'; fileName: string }
   | { status: 'error'; message: string }
-  /** vite dev / tests: there is no server to build the zip */
-  | { status: 'preview' }
 
 /** The diagnostics zip as a real browser download: GET /api/ops/diagnostics with the token
  *  header, then the browser saves it under the server's file name. */
@@ -232,10 +218,6 @@ export function useDiagnostics(): { state: DiagnosticsState; download: () => voi
   }, [])
 
   const download = useCallback((): void => {
-    if (!LIVE) {
-      setState({ status: 'preview' })
-      return
-    }
     if (busy.current) return
     busy.current = true
     setState({ status: 'preparing' })
@@ -277,15 +259,12 @@ export interface Usage extends UsageState {
 const USAGE_COALESCE_MS = 1000
 
 /** Usage over a period. Served app: GET /api/ops/usage?period=&include_stub=, refreshed on
- *  `usage.recorded` (coalesced); a failed first read is an error, never sample numbers. Vite dev /
- *  tests: the sample report, synchronously. */
+ *  `usage.recorded` (coalesced); a failed first read is an error, never sample numbers. */
 export function useUsage(initialPeriod: UsagePeriod = '7d'): Usage {
   const [period, setPeriodState] = useState<UsagePeriod>(initialPeriod)
   const [includeStub, setIncludeStubState] = useState(false)
   const [reloads, setReloads] = useState(0)
-  const [state, setState] = useState<UsageState>(() =>
-    LIVE ? { status: 'loading', report: null, error: null } : { status: 'ready', report: mockUsage(initialPeriod, false), error: null },
-  )
+  const [state, setState] = useState<UsageState>({ status: 'loading', report: null, error: null })
   const asked = useRef(0)
   const mounted = useRef(true)
 
@@ -297,10 +276,6 @@ export function useUsage(initialPeriod: UsagePeriod = '7d'): Usage {
   }, [])
 
   useEffect(() => {
-    if (!LIVE) {
-      setState({ status: 'ready', report: mockUsage(period, includeStub), error: null })
-      return
-    }
     const my = ++asked.current
     const current = (): boolean => mounted.current && my === asked.current
     setState((prev) => (prev.report ? prev : { status: 'loading', report: null, error: null }))
@@ -359,13 +334,10 @@ export interface Connectors extends ConnectorsState {
 const CONNECTORS_POLL_MS = 30000
 
 /** Each provider's sign-in, health and quota. Served app: GET /api/connectors/status, re-read on a
- *  usage event and on a slow poll; a failed first read is an error, never a sample provider. Vite
- *  dev / tests: the sample status, synchronously. */
+ *  usage event and on a slow poll; a failed first read is an error, never a sample provider. */
 export function useConnectors(): Connectors {
   const [reloads, setReloads] = useState(0)
-  const [state, setState] = useState<ConnectorsState>(() =>
-    LIVE ? { status: 'loading', data: null, error: null } : { status: 'ready', data: mockConnectors, error: null },
-  )
+  const [state, setState] = useState<ConnectorsState>({ status: 'loading', data: null, error: null })
   const asked = useRef(0)
   const mounted = useRef(true)
 
@@ -377,10 +349,6 @@ export function useConnectors(): Connectors {
   }, [])
 
   useEffect(() => {
-    if (!LIVE) {
-      setState({ status: 'ready', data: mockConnectors, error: null })
-      return
-    }
     const my = ++asked.current
     const current = (): boolean => mounted.current && my === asked.current
     setState((prev) => (prev.data ? prev : { status: 'loading', data: null, error: null }))
