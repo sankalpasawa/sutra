@@ -64,10 +64,17 @@
    "prompt": "Check it",
    "raw": "",
    "tools": {
-    "calls": [],
-    "session": {
-     "id": "s-0002"
-    }
+    "calls": [
+     {
+      "n": 1,
+      "name": "Grep",
+      "input": {
+       "pattern": "hero"
+      },
+      "ok": true
+     }
+    ],
+    "session": "33333333-3333-4333-8333-333333333333"
    },
    "tokens": {
     "input": 10,
