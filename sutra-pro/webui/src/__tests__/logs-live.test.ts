@@ -21,7 +21,6 @@ import {
   mapDoctor,
   mapOpsInfo,
   mergeRows,
-  pageLog,
   readAtomLog,
   saveBlob,
   sortChecks,
@@ -150,19 +149,6 @@ describe('the log table helpers', () => {
     expect(filterLog(days, { ...NO_FILTERS, from: middle }).map((r) => r.seq)).toEqual([11, 12])
     expect(filterLog(days, { ...NO_FILTERS, to: middle }).map((r) => r.seq)).toEqual([10, 11])
     expect(filterLog(days, { ...NO_FILTERS, from: middle, to: middle }).map((r) => r.seq)).toEqual([11])
-  })
-
-  it('pages newest first, 25 to a page, and keeps the page inside the range', () => {
-    const many = Array.from({ length: 60 }, (_, i) => entry(ledgerRow(i + 1)))
-    const first = pageLog(many, 0)
-    expect(first.rows.map((r) => r.seq)).toEqual(Array.from({ length: 25 }, (_, i) => 60 - i))
-    expect([first.page, first.pages, first.first, first.last, first.count]).toEqual([0, 3, 1, 25, 60])
-    const last = pageLog(many, 2)
-    expect(last.rows.map((r) => r.seq)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
-    expect([last.first, last.last]).toEqual([51, 60])
-    expect(pageLog(many, 99).page).toBe(2)
-    expect(pageLog(many, -3).page).toBe(0)
-    expect(pageLog([], 0)).toMatchObject({ rows: [], page: 0, pages: 1, first: 0, last: 0, count: 0 })
   })
 
   it('offers the checks in the rows, sorted, then "(none)"', () => {

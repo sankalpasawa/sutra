@@ -15,7 +15,7 @@ import {
   saveBlob,
 } from '../api/logs'
 import type { AtomLogEntry, ConnectorsStatus, DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
-import { mockAtomLog, mockDoctor, mockOpsInfo } from '../data/logsMock'
+import { mockDoctor, mockOpsInfo } from '../data/logsMock'
 import { mockConnectors, mockUsage } from '../data/usageMock'
 
 // ---------------------------------------------------------------- the Atom log
@@ -44,17 +44,11 @@ const LOADING: AtomLogState = { status: 'loading', rows: [], total: null, canLoa
 /** Events that may add log rows; a burst is read once, this long after its first event. */
 const NEWER_DELAY_MS = 1000
 
-function mockLog(nodeId: string): AtomLogState {
-  const rows = nodeId ? mockAtomLog.filter((r) => r.nodeId === nodeId) : mockAtomLog
-  return { status: 'ready', rows, total: rows.length, canLoadOlder: false, loadingOlder: false, dropped: 0, error: null }
-}
-
-/** The Atom log, newest window first. Served app: GET /api/atoms/log (the window from
- *  /api/ops/info's last seq; a node filter reads that node's rows on the server), kept live by
- *  `atom.updated`; on a failed first read it is an error, never sample rows. Vite dev / tests:
- *  the sample rows, synchronously. */
+/** The Atom log, newest window first: GET /api/atoms/log (the window from /api/ops/info's last seq; a node filter
+ *  reads that node's rows on the server), kept live by `atom.updated`. A failed first read is an error, never sample
+ *  rows. `loadOlder()` reads the window below the loaded rows (the pager asks for it when a page is past them). */
 export function useAtomLog(nodeId: string): AtomLog {
-  const [state, setState] = useState<AtomLogState>(() => (LIVE ? LOADING : mockLog(nodeId)))
+  const [state, setState] = useState<AtomLogState>(LOADING)
   const [reloads, setReloads] = useState(0)
   const stateRef = useRef(state)
   const gen = useRef(0) // bumped by every full load: an answer for an older one is dropped
@@ -73,10 +67,6 @@ export function useAtomLog(nodeId: string): AtomLog {
   }, [])
 
   useEffect(() => {
-    if (!LIVE) {
-      setState(mockLog(nodeId))
-      return
-    }
     const my = ++gen.current
     const current = (): boolean => mounted.current && my === gen.current
     setState(LOADING)
@@ -133,7 +123,7 @@ export function useAtomLog(nodeId: string): AtomLog {
 
   const loadOlder = useCallback((): void => {
     const s = stateRef.current
-    if (!LIVE || s.status !== 'ready' || !s.canLoadOlder || s.loadingOlder) return
+    if (s.status !== 'ready' || !s.canLoadOlder || s.loadingOlder) return
     const my = gen.current
     const current = (): boolean => mounted.current && my === gen.current
     setState((prev) => ({ ...prev, loadingOlder: true }))

@@ -2,10 +2,13 @@ import '../styles/logs.css'
 import '../styles/usage.css'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Icon } from '../components/ui/Icon'
+import { Pagination } from '../components/ui/Pagination'
 import { ProgressBar } from '../components/ui/ProgressBar'
+import { pageSlice, usePagedList } from '../hooks/usePagedList'
+import type { PagedList } from '../hooks/usePagedList'
 import { pageTransition } from '../motion/transitions'
 import { useAtomLog, useConnectors, useDiagnostics, useHealth, useUsage } from '../hooks/useLogs'
 import type { Connectors, DiagnosticsState, Health, Usage } from '../hooks/useLogs'
@@ -23,15 +26,16 @@ import {
   sumTokens,
   tokensText,
   untilText,
+  usageLinks,
   usdNote,
 } from '../api/logs'
-import type { ConnectorProvider, ConnectorsStatus, UsageProvider, UsageReport, UsageSums } from '../api/logs'
+import type { ConnectorProvider, ConnectorsStatus, UsageAtom, UsageProvider, UsageReport, UsageSums } from '../api/logs'
 import {
   ATOM_LOG_STATUSES,
   CHECK_ABOUT,
   DIAGNOSTICS_FILES,
   DIAGNOSTICS_NEVER,
-  LOG_WINDOW,
+  LOG_PAGE_SIZES,
   MAX_TRIES,
   NO_CHECK,
   NO_FILTERS,
@@ -48,7 +52,6 @@ import {
   hasFilters,
   healthHeadline,
   nodeIds,
-  pageLog,
   sortChecks,
   splitTicks,
   stateTone,
@@ -205,9 +208,12 @@ function AtomLogPanel(): ReactElement {
   const [nodeId, setNodeId] = useState('')
   const log = useAtomLog(nodeId)
   const [filters, setFilters] = useState<LogFilters>(NO_FILTERS)
-  const [page, setPage] = useState(0)
   const [open, setOpen] = useState<number | null>(null)
   const [knownNodes, setKnownNodes] = useState<string[]>([])
+  // a page past the loaded rows that the pager asked for: the window below is read until the page is covered (or nothing older is left)
+  const [want, setWant] = useState<number | null>(null)
+  const asked = useRef(false)
+  const caption = useRef<HTMLTableCaptionElement>(null)
 
   // the node menu keeps every node seen in the whole log, also while one of them is chosen
   useEffect(() => {
@@ -219,28 +225,88 @@ function AtomLogPanel(): ReactElement {
   }, [nodeId, log.rows])
 
   const shown = useMemo(() => filterLog(log.rows, filters), [log.rows, filters])
-  const paged = useMemo(() => pageLog(shown, page), [shown, page])
+  const newest = useMemo(() => [...shown].sort((a, b) => b.seq - a.seq), [shown])
   const checks = useMemo(() => withValue(checkOptions(log.rows), filters.check), [log.rows, filters.check])
   const nodes = withValue(knownNodes, nodeId)
   const filtered = hasFilters(filters) || nodeId !== ''
 
+  // The pager counts the whole log when nothing filters it, else the loaded matches (filters look at the loaded rows).
+  // Pages past the loaded rows stay pageable while older rows exist: that is what makes Next read the window below.
+  const loaded = newest.length
+  const known = !filtered && log.canLoadOlder && log.total !== null
+  const total = known ? Math.max(log.total as number, loaded) : loaded
+  const reach = known ? total : loaded + (log.canLoadOlder ? LOG_PAGE_SIZES[0] : 0)
+  const list = usePagedList({
+    total: log.status === 'ready' ? reach : null,
+    defaultSize: LOG_PAGE_SIZES[0],
+    sizes: LOG_PAGE_SIZES,
+    mode: 'state',
+    resetOn: [filters, nodeId],
+  })
+  const { page, size, setPage: setListPage, setSize: setListSize } = list
+  const rows = pageSlice(newest, list)
+
+  const { loadOlder, canLoadOlder, loadingOlder, error } = log
+  useEffect(() => {
+    if (want === null || log.status !== 'ready') return
+    const end = (): void => {
+      asked.current = false
+      setWant(null)
+    }
+    if (loaded > (want - 1) * size) {
+      end()
+      setListPage(want)
+    } else if (!canLoadOlder) {
+      end()
+      setListPage(Math.max(1, Math.ceil(loaded / size)))
+    } else if (loadingOlder) {
+      // the window is on its way
+    } else if (asked.current && error) {
+      end() // the read failed: the rows stay, the error is on screen, the page does not move
+    } else {
+      asked.current = true
+      loadOlder()
+    }
+  }, [want, loaded, size, log.status, canLoadOlder, loadingOlder, error, loadOlder, setListPage])
+
+  // a page turn, a new page size or a new filter: the row that was open belongs to the old view
+  useEffect(() => {
+    setOpen(null)
+  }, [page, size])
+
+  const view: PagedList = {
+    ...list,
+    total,
+    first: loaded === 0 ? 0 : list.first,
+    last: Math.min(list.last, loaded),
+    setPage: (to) => {
+      if (to === page) return
+      if (loaded > (to - 1) * size) {
+        setWant(null)
+        setListPage(to)
+      } else {
+        setWant(to)
+      }
+    },
+    setSize: (n) => {
+      setWant(null)
+      setListSize(n)
+    },
+  }
+
   const setFilter = (patch: Partial<LogFilters>): void => {
     setFilters((f) => ({ ...f, ...patch }))
-    setPage(0)
+    setWant(null)
     setOpen(null)
   }
   const chooseNode = (id: string): void => {
     setNodeId(id)
-    setPage(0)
+    setWant(null)
     setOpen(null)
   }
   const clearAll = (): void => {
     setFilters(NO_FILTERS)
     chooseNode('')
-  }
-  const turn = (to: number): void => {
-    setPage(to)
-    setOpen(null)
   }
   const toggle = (seq: number): void => setOpen((o) => (o === seq ? null : seq))
 
@@ -368,7 +434,9 @@ function AtomLogPanel(): ReactElement {
         <>
           <div className="logs-table-wrap">
             <table className="logs-table">
-              <caption className="sr-only">Atom log, newest first</caption>
+              <caption ref={caption} tabIndex={-1} className="sr-only">
+                Atom log, newest first
+              </caption>
               <thead>
                 <tr>
                   <th scope="col" className="logs-c-seq">
@@ -388,7 +456,7 @@ function AtomLogPanel(): ReactElement {
                 </tr>
               </thead>
               <tbody>
-                {paged.rows.map((r) => {
+                {rows.map((r) => {
                   const isOpen = open === r.seq
                   return (
                     <Fragment key={r.seq}>
@@ -450,50 +518,16 @@ function AtomLogPanel(): ReactElement {
             </table>
           </div>
 
-          <div className="logs-pager">
-            <span className="logs-count" aria-live="polite">
-              Rows {count(paged.first)}–{count(paged.last)} of {count(paged.count)}
-              {hasFilters(filters) ? ' that match' : ''}, newest first
-            </span>
-            <div className="logs-pager-btns">
-              <button type="button" className="btn ghost" disabled={paged.page <= 0} onClick={() => turn(paged.page - 1)}>
-                Newer
-              </button>
-              <span className="logs-pageno">
-                Page {paged.page + 1} of {paged.pages}
-              </span>
-              <button
-                type="button"
-                className="btn ghost"
-                disabled={paged.page >= paged.pages - 1}
-                onClick={() => turn(paged.page + 1)}
-              >
-                Older
-              </button>
-            </div>
-          </div>
+          <Pagination list={view} label="Atom log rows" busy={loadingOlder || want !== null} headingRef={caption} />
         </>
       )}
 
-      {log.status === 'ready' && log.rows.length > 0 && (log.canLoadOlder || log.dropped > 0) && (
-        <div className="logs-loaded">
-          {log.dropped > 0 ? (
-            <span>
-              The newest {count(log.rows.length)} rows of this node are loaded; {count(log.dropped)} older ones are not.
-            </span>
-          ) : (
-            <span>
-              {count(log.rows.length)}
-              {log.total !== null ? ` of ${count(log.total)}` : ''} rows of the log are loaded. Filters look at the
-              loaded rows.
-            </span>
-          )}
-          {log.canLoadOlder && (
-            <button type="button" className="btn" onClick={log.loadOlder} disabled={log.loadingOlder}>
-              {log.loadingOlder ? 'Loading older rows…' : `Load ${count(LOG_WINDOW)} older rows`}
-            </button>
-          )}
-        </div>
+      {log.status === 'ready' && log.rows.length > 0 && (log.dropped > 0 || (filtered && log.canLoadOlder)) && (
+        <p className="logs-count">
+          {log.dropped > 0
+            ? `The newest ${count(log.rows.length)} rows of this node are loaded; ${count(log.dropped)} older ones are not.`
+            : `Filters look at the ${count(log.rows.length)} loaded rows${log.total !== null ? ` (of ${count(log.total)})` : ''}. Next shows older ones.`}
+        </p>
       )}
     </div>
   )
@@ -867,6 +901,18 @@ function UsageTable({
   )
 }
 
+/** "Team" and "Node" of a usage row: in-app routes (api/logs.ts usageLinks), never the server's own old-console paths. */
+function UsageLinks({ atom }: { atom: UsageAtom }): ReactElement {
+  const links = usageLinks(atom)
+  return (
+    <>
+      {links.team && <Link to={links.team}>Team</Link>}
+      {links.team && links.node && ' · '}
+      {links.node && <Link to={links.node}>Node</Link>}
+    </>
+  )
+}
+
 function UsagePanel(): ReactElement {
   const usage: Usage = useUsage()
   const report = usage.report
@@ -1015,9 +1061,7 @@ function UsagePanel(): ReactElement {
                       <td className="r">{money(a.usd)}</td>
                       <td className="r">{tokensText(sumTokens(a.tokensIn, a.tokensOut))}</td>
                       <td className="usage-links">
-                        {a.teamHref && <a href={a.teamHref}>Team</a>}
-                        {a.teamHref && a.nodeHref && ' · '}
-                        {a.nodeHref && <a href={a.nodeHref}>Node</a>}
+                        <UsageLinks atom={a} />
                       </td>
                     </tr>
                   ))}

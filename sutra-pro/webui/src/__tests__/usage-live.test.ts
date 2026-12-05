@@ -51,10 +51,10 @@ describe('mapUsage', () => {
     expect(r.functions[0]).toMatchObject({ dept: 'growth', fn: 'adaptation' })
     expect(r.purposes[0]).toMatchObject({ key: 'agent_turn' })
   })
-  it('keeps only server-built same-origin links on an atom (drops an off-origin href)', () => {
+  it("maps an atom's ids and carries none of the server's old-console hrefs", () => {
     const a = mapUsage(USAGE).atoms[0]
-    expect(a.teamHref).toBe('/d/growth/?tab=workflows')
-    expect(a.nodeHref).toBeNull()
+    expect(a).toMatchObject({ atomId: 'j2-x:W-1.a2', dept: 'growth', fn: 'adaptation', nodeId: 'growth.adaptation' })
+    expect(Object.keys(a).filter((k) => /href/i.test(k))).toEqual([])
   })
   it('clamps an odd period to the default', () => {
     expect(asPeriod('nonsense')).toBe('7d')

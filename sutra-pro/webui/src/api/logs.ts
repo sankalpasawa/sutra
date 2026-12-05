@@ -16,9 +16,11 @@
  *
  *  Newest first over a forward-only log (the old console's way, ui/static/js/console_view.js:17-18):
  *  read the newest LOG_WINDOW seqs (the last seq comes from /api/ops/info's `atom_log`), show them
- *  newest first, and read the window below on request. A node filter goes to the server (it must
+ *  newest first, and read the window below when the pager asks for a page past the loaded rows. A node filter goes to the server (it must
  *  cover the whole log) and keeps the newest LOG_KEEP rows of that node. */
 import { api, ApiError } from './client'
+import { agentOrgRoute, isTeamId, teamRoute } from '../lib/routes'
+import type { TeamAgent } from '../lib/routes'
 
 // ---------------------------------------------------------------- wire shapes
 
@@ -92,8 +94,8 @@ export interface AtomLogEntry {
 export const LOG_FETCH = 500
 /** Seqs in the first window and in each "load older" step (console_view.js:49). */
 export const LOG_WINDOW = 1000
-/** Rows on one page of the table (console_view.js:50). */
-export const LOG_PAGE_SIZE = 25
+/** The page sizes of the table (25 by default; the pager's "Rows" menu). */
+export const LOG_PAGE_SIZES: readonly number[] = [25, 50, 100]
 /** The most rows a whole read keeps: a node filter keeps its newest this many (console_view.js:52). */
 export const LOG_KEEP = 5000
 /** Close attempts an atom may use (MAX_ATTEMPTS, sutra_app/library/atom.py:45). */
@@ -224,35 +226,6 @@ export function filterLog(rows: AtomLogEntry[], f: LogFilters): AtomLogEntry[] {
     }
     return true
   })
-}
-
-export interface LogPage {
-  /** this page's rows, newest first */
-  rows: AtomLogEntry[]
-  /** the page shown (0 is the newest), kept inside the range */
-  page: number
-  pages: number
-  /** 1-based positions of the first and last row shown, 0 when there are none */
-  first: number
-  last: number
-  count: number
-}
-
-/** One page of rows, newest first; page 0 holds the newest. */
-export function pageLog(rows: AtomLogEntry[], page: number, size: number = LOG_PAGE_SIZE): LogPage {
-  const per = size > 0 ? Math.floor(size) : LOG_PAGE_SIZE
-  const newest = [...rows].sort((a, b) => b.seq - a.seq)
-  const pages = Math.max(1, Math.ceil(newest.length / per))
-  const at = Math.min(Math.max(0, Math.floor(page) || 0), pages - 1)
-  const shown = newest.slice(at * per, (at + 1) * per)
-  return {
-    rows: shown,
-    page: at,
-    pages,
-    first: shown.length ? at * per + 1 : 0,
-    last: at * per + shown.length,
-    count: newest.length,
-  }
 }
 
 /** The check names in the rows, sorted, then NO_CHECK when a row ran none. */
@@ -789,9 +762,6 @@ export interface UsageAtom extends UsageSums {
   dept: string | null
   fn: string | null
   nodeId: string | null
-  /** a path on this origin the server built, or null */
-  teamHref: string | null
-  nodeHref: string | null
 }
 
 export interface UsageReport {
@@ -809,9 +779,6 @@ export interface UsageReport {
 
 const list = (v: unknown): Record<string, unknown>[] =>
   Array.isArray(v) ? v.filter(isObj) : []
-/** A server-built path on this origin, or null (the server sends only such paths; anything else is dropped). */
-const originPath = (v: unknown): string | null =>
-  typeof v === 'string' && /^\/(?![/\\])[^\u0000-\u001f"'<>`]*$/.test(v) ? v : null
 const strList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
 
@@ -846,10 +813,22 @@ export function mapUsage(raw: unknown): UsageReport {
       dept: text(a.dept),
       fn: text(a.fn),
       nodeId: text(a.node_id),
-      teamHref: originPath(a.team_href),
-      nodeHref: originPath(a.node_href),
       ...sumsOf(a),
     })),
+  }
+}
+
+/** The five engine functions a usage row can name (the server's FN_TABS, sutra_app/ops/api.py:54). */
+const ENGINE_FUNCTIONS: readonly TeamAgent[] = ['identity', 'adaptation', 'priority', 'coordination', 'audit']
+
+/** Where a row of "the ten atoms that cost most" opens, as in-app routes (lib/routes.ts): its team page (on the function's
+ *  panel when `fn` is an engine function) and its node in the Agent Org. The server's own `team_href` / `node_href` point at
+ *  the old console and are never read. No team id, no team link; no engine function or no node id, no node link. */
+export function usageLinks(a: { dept: string | null; fn: string | null; nodeId: string | null }): { team: string | null; node: string | null } {
+  const fn = ENGINE_FUNCTIONS.find((f) => f === a.fn)
+  return {
+    team: isTeamId(a.dept) ? teamRoute(a.dept, { agent: fn }) : null,
+    node: fn && a.nodeId ? agentOrgRoute({ node: a.nodeId }) : null,
   }
 }
 
