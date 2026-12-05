@@ -1,0 +1,274 @@
+"""The engine source of the session feed (S-BE2, design 7): the calls of one engine agent, read from its run folder's `calls.jsonl` and `agent_live.json`.
+
+Every test names the line of `session_feed/engine.py` that, broken, turns it red. Content is sanitised (`/work/x`, `model-x`); credentials are built at run time
+(`"ghp_" + "a" * 36`), so no file of the repository holds a string that looks like a real one.
+"""
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+from orchestrator.test_agent_sessions import active, go
+from orchestrator.test_tasks import TEnv, ev, tenv  # noqa: F401  (tenv is a fixture)
+
+from sutra_app.orchestrator.redact import Redactor
+from sutra_app.orchestrator.session_feed import engine
+from sutra_app.orchestrator.session_feed.clean import STRING_CAP
+from sutra_app.orchestrator.session_feed.cursor import PAGE_EVENTS_MAX
+
+FIXTURES = Path(__file__).parent / "fixtures" / "session_feed"
+CALLS = FIXTURES / "calls-engine.jsonl"
+LIVE = FIXTURES / "agent_live.json"
+GOLDEN = Path(__file__).resolve().parents[2] / "webui" / "src" / "__tests__" / "fixtures" / "session" / "page-engine.json"
+ENV_SECRET = "fixture-env-secret-value-0001"
+
+
+@pytest.fixture
+def scrub():
+    return Redactor(environ={"FIXTURE_API_TOKEN": ENV_SECRET}).scrub
+
+
+def call(i: int, fn: str = "W-3", **over) -> bytes:
+    rec = {"id": i, "fn": fn, "step": 3, "cycle": 0, "t": f"10:00:{i % 60:02d}", "seconds": 1.5, "model": "model-x", "provider": "prov-x", "usd": 0.01, "tokens": None,
+           "chars": {"prompt": 5, "reply": 5}, "inputs": [], "reply": None, "reason": None, "system": "sys", "prompt": f"prompt {i}", "raw": f"reply {i}", **over}
+    return (json.dumps(rec, ensure_ascii=False) + "\n").encode()
+
+
+def offsets(lines: list[bytes]) -> list[tuple[int, int]]:
+    out, pos = [], 0
+    for data in lines:
+        out.append((pos, pos + len(data)))
+        pos += len(data)
+    return out
+
+
+def ids(page: dict) -> list[int]:
+    return [e["raw"]["id"] for e in page["events"]]
+
+
+class Rig:
+    """One live run of the demo team with a step session `W-3` and the function session `identity`, and a `calls.jsonl` in its run folder."""
+
+    def __init__(self, t: TEnv, scrub) -> None:
+        self.t, self.scrub = t, scrub
+        self.task = t.started(title="Cafe page")
+        self.run_dir = t.run_dir(self.task)
+        go(t, self.task, ev("step", step="W-3", name="Footer", status="running"), ev("step", step="W-4", name="Menu", status="running"),
+           ev("node", fn="identity", status="running", detail="reading", calls=1, seconds=0.1), ev("say", id=1, who="identity", text="Reading the brief", next="adaptation"))
+        node = lambda ref: t.one("SELECT id FROM graph_nodes WHERE task_id = ? AND step_ref = ?", self.task, ref)         # noqa: E731
+        self.w3, self.w4, self.identity = active(t, node("W-3")), active(t, node("W-4")), active(t, "web.identity")
+        self.calls = self.run_dir / "calls.jsonl"
+
+    def page(self, sid: str, **kw) -> dict:
+        return engine.page_of_engine(self.t.db, self.t.store, sid, scrub=self.scrub, **kw)
+
+    def write(self, data: bytes) -> None:
+        self.calls.write_bytes(data)
+
+    def append(self, data: bytes) -> None:
+        with open(self.calls, "ab") as fh:
+            fh.write(data)
+
+    def live(self, agents: dict | None) -> None:
+        body = {"schema": "agent-live/1", "at": 1796463000.5, "agents": agents or {}}
+        (self.run_dir / "agent_live.json").write_text(json.dumps(body), encoding="utf-8")
+
+
+@pytest.fixture
+def rig(tenv, scrub):  # noqa: F811
+    return Rig(tenv, scrub)
+
+
+# ---- which rows ------------------------------------------------------------------------------------------------------------------------
+
+def test_only_the_agents_own_rows_are_returned(rig):
+    shutil.copy(CALLS, rig.calls)
+    assert ids(rig.page(rig.w3)) == [3, 6]            # row 5 is the auditor's and carries `{"fn": "W-3"}` inside its `inputs`: the line passes the cheap test, the parsed row does not
+    assert ids(rig.page(rig.w4)) == [2]
+    assert ids(rig.page(rig.identity)) == [1, 4]
+    page = rig.page(rig.w3)
+    assert (page["source"], page["reason"], page["skipped"], page["provider_session_id"], page["resume"]) == ("engine", "", {}, None, None)
+    assert {e["kind"] for e in page["events"]} == {"call"}
+
+
+def test_a_step_session_maps_to_its_W_n_rows_and_a_function_session_to_its_function(rig):
+    shutil.copy(CALLS, rig.calls)
+    step, function = rig.page(rig.w3), rig.page(rig.identity)
+    assert step["agent"] == {"name": "W-3", "kind": "step", "run_id": rig.t.row(rig.task).run_id, "task_id": rig.task}
+    assert function["agent"] == {"name": "identity", "kind": "function", "run_id": rig.t.row(rig.task).run_id, "task_id": rig.task}
+    assert ids(step) == [3, 6] and ids(function) == [1, 4]
+
+
+def test_a_function_session_of_an_older_run_reads_that_runs_folder(rig):
+    shutil.copy(CALLS, rig.calls)
+    old_identity = rig.identity
+    rig.t.projector.mark_ended(rig.task, "done", "ok")
+    second = rig.t.new(text="Now the menu page", title="Menu page").id
+    rig.t.run(rig.t.service.start_ready())
+    go(rig.t, second, ev("run.started", pid=rig.t.row(second).pid, schema="events/1", mock=True, seed="none"), ev("node", fn="identity", status="running", detail="again", calls=1, seconds=0.1))
+    (rig.t.run_dir(second) / "calls.jsonl").write_bytes(call(77, "identity"))
+    new_identity = active(rig.t, "web.identity")
+    assert new_identity != old_identity
+    assert ids(rig.page(old_identity)) == [1, 4]                      # the archived session of the first run reads the first run's folder
+    assert ids(rig.page(new_identity)) == [77]
+    assert rig.page(old_identity)["agent"]["run_id"] == rig.t.row(rig.task).run_id
+
+
+def test_no_run_and_no_calls_are_pages_with_a_reason_not_errors(rig, tenv):  # noqa: F811
+    waiting = tenv.new(text="queued only", title="Not started").id           # a step node of a task that has no run folder yet
+    node = tenv.one("SELECT id FROM graph_nodes WHERE task_id = ?", waiting)
+    sid = tenv.one("SELECT chat_session_id FROM graph_nodes WHERE id = ?", node)
+    page = rig.page(sid)
+    assert (page["source"], page["reason"], page["events"], page["live_call"], page["live"]) == ("none", "no_run", [], None, False)
+    assert rig.page("cs_000000000fff")["reason"] == "no_run"                  # not an agent's session at all: nothing to read (the route has already refused an unknown id)
+    page = rig.page(rig.w3)                                                   # a run with no calls.jsonl yet
+    assert (page["source"], page["reason"], page["events"]) == ("none", "no_calls", [])
+    rig.write(call(1, "identity"))                                            # the file exists, but W-3 has no row in it
+    page = rig.page(rig.w3)
+    assert (page["source"], page["reason"], page["events"], page["prev_before"]) == ("engine", "no_calls", [], None)
+    assert rig.page(rig.w3, q="anything")["reason"] == ""                    # a search that finds nothing is not "no calls"
+    rig.write(b"")
+    assert rig.page(rig.w3)["reason"] == "no_calls"
+
+
+# ---- cleaned like a Claude record --------------------------------------------------------------------------------------------------------
+
+def test_rows_are_cleaned_like_claude_records(rig):
+    token = "ghp_" + "a" * 36
+    rig.write(call(1, prompt=f"use {token} and {ENV_SECRET}", raw="r" * (STRING_CAP + 5000), system="s", tools={"calls": [{"n": 1, "name": "Bash", "input": {"command": f"echo {ENV_SECRET}"}, "ok": True}]})
+              + call(2, prompt="short"))
+    page = rig.page(rig.w3)
+    wire = json.dumps(page, ensure_ascii=False)
+    assert token not in wire and ENV_SECRET not in wire and "aaaa" not in wire
+    first, second = page["events"]
+    assert first["raw"]["prompt"] == "use [redacted] and [redacted]" and first["raw"]["tools"]["calls"][0]["input"]["command"] == "echo [redacted]"
+    assert first["raw"]["raw"] == "r" * STRING_CAP + "…[cut 5000 chars]" and first["cut"] is True
+    assert second["cut"] is False and first["ts"] == "10:00:01" and first["kind"] == "call"
+
+
+def test_q_matches_the_redacted_text(rig):
+    rig.write(call(1, prompt=f"holds {ENV_SECRET}") + call(2, prompt="A Needle here") + call(3))
+    assert ids(rig.page(rig.w3, q=ENV_SECRET)) == []
+    assert ids(rig.page(rig.w3, q="[redacted]")) == [1]
+    assert ids(rig.page(rig.w3, q="needle")) == [2]
+    assert ids(rig.page(rig.w3, q="needle", after=0)) == [2]
+
+
+# ---- the live call -----------------------------------------------------------------------------------------------------------------------
+
+def test_live_call_only_while_listed_in_agent_live(rig):
+    shutil.copy(CALLS, rig.calls)
+    assert rig.page(rig.w3)["live_call"] is None and rig.page(rig.w3)["live"] is False
+    shutil.copy(LIVE, rig.run_dir / "agent_live.json")
+    page = rig.page(rig.w3)
+    assert page["live"] is True and page["live_call"] == {"call": 7, "since": 1796462999.1, "step": 3, "text": "Drafting the footer with the opening hours", "tool": "Read", "tools": 2}
+    other = rig.page(rig.w4)                                                  # another agent of the same run is not listed: it is not working now
+    assert other["live"] is False and other["live_call"] is None
+    rig.live({"W-3": {"call": 8, "since": 1.0, "step": 3, "text": f"secret {ENV_SECRET}", "tool": "", "tools": 0}, "W-4": {"call": 9, "since": 2.0, "step": 4, "text": "menu", "tool": "", "tools": 0}})
+    assert rig.page(rig.w3)["live_call"]["text"] == "secret [redacted]" and rig.page(rig.w4)["live_call"]["text"] == "menu"
+    rig.live({})                                                              # the call ended: its row is in calls.jsonl, the entry is gone
+    assert rig.page(rig.w3)["live_call"] is None and rig.page(rig.w3)["live"] is False
+    rig.live({"W-3": {"call": 8, "text": "left behind", "tools": 1}})
+    rig.t.projector.mark_ended(rig.task, "crashed", "killed")                  # a killed run leaves its last entries behind: the run is over, so nothing is live
+    assert rig.page(rig.w3)["live_call"] is None and rig.page(rig.w3)["live"] is False
+    (rig.run_dir / "agent_live.json").write_text("not json", encoding="utf-8")
+    assert rig.page(rig.w3)["live_call"] is None
+
+
+def test_a_live_call_is_shown_before_the_first_row_is_written(rig):
+    rig.live({"W-3": {"call": 1, "since": 1.0, "step": 3, "text": "first words", "tool": "", "tools": 0}})
+    page = rig.page(rig.w3)                                                   # calls.jsonl does not exist: the row is written when the call ENDS
+    assert (page["source"], page["reason"], page["events"], page["live"], page["live_call"]["text"]) == ("engine", "no_calls", [], True, "first words")
+
+
+# ---- the guards --------------------------------------------------------------------------------------------------------------------------
+
+def test_symlinked_calls_jsonl_is_refused(rig, tmp_path):
+    outside = tmp_path / "outside.jsonl"
+    outside.write_bytes(call(1))
+    rig.calls.symlink_to(outside)
+    page = rig.page(rig.w3)
+    assert (page["source"], page["reason"], page["events"]) == ("none", "file_missing", [])
+    rig.calls.unlink()
+    (rig.run_dir / "decoy.jsonl").write_bytes(call(2))
+    rig.calls.symlink_to(rig.run_dir / "decoy.jsonl")                        # a link to a file inside the folder is refused too: only a regular file is read
+    page = rig.page(rig.w3)
+    assert (page["source"], page["reason"], page["events"]) == ("none", "file_missing", [])
+    assert engine.jsonl_of_engine(rig.t.db, rig.t.store, rig.w3, scrub=rig.scrub).source == "none"
+    rig.calls.unlink()
+    rig.write(call(3))
+    (rig.run_dir / "agent_live.json").symlink_to(LIVE)                       # a linked live file shows nothing
+    page = rig.page(rig.w3)
+    assert ids(page) == [3] and page["live_call"] is None
+
+
+# ---- the byte cursor ---------------------------------------------------------------------------------------------------------------------
+
+def test_cursor_is_a_byte_offset_into_calls_jsonl_and_paging_matches_claude_semantics(rig):
+    lines = [call(i, "W-3" if i % 2 else "W-4") for i in range(1, 31)]
+    rig.write(b"".join(lines))
+    mine = [i for i in range(1, 31) if i % 2]                                  # the agent's rows: 1, 3, ..., 29
+    page = rig.page(rig.w3, limit=4)
+    assert ids(page) == [23, 25, 27, 29]
+    assert [(e["off"], e["end"]) for e in page["events"]] == [offsets(lines)[i - 1] for i in (23, 25, 27, 29)]       # offsets are those of the whole file, other agents' lines included
+    size = sum(map(len, lines))
+    assert (page["size"], page["next_after"], page["prev_before"], page["reset"]) == (size, size, offsets(lines)[22][0], False)
+    older = rig.page(rig.w3, before=page["prev_before"], limit=4)
+    assert ids(older) == [15, 17, 19, 21] and older["next_after"] == page["prev_before"] and older["meta"] is None
+    rig.append(call(31) + call(32, "W-4") + call(33))
+    newer = rig.page(rig.w3, after=page["next_after"])
+    assert ids(newer) == [31, 33] and newer["meta"] is None and newer["next_after"] == size + len(call(31)) * 3
+    assert rig.page(rig.w3, after=newer["next_after"])["events"] == [] and rig.page(rig.w3, after=newer["next_after"])["next_after"] == newer["next_after"]
+    seen, cursor_ = [], 0                                                      # tailing from the start in pages of 3 yields each row exactly once
+    for _ in range(20):
+        step = rig.page(rig.w3, after=cursor_, limit=3)
+        seen += ids(step)
+        cursor_ = step["next_after"]
+    assert seen == mine + [31, 33]
+    oldest = page
+    for _ in range(10):                                                        # paging back reaches the start and says so
+        if oldest["prev_before"] is None:
+            break
+        oldest = rig.page(rig.w3, before=oldest["prev_before"], limit=4)
+    assert ids(oldest) == [1, 3, 5] and oldest["prev_before"] is None
+    gone = rig.page(rig.w3, after=size + 10_000, limit=2)
+    assert gone["reset"] is True and ids(gone) == [31, 33] and gone["next_after"] == rig.calls.stat().st_size
+
+
+def test_a_partial_last_line_is_withheld_until_it_has_its_newline(rig):
+    done = [call(1), call(2)]
+    torn = call(3)
+    rig.write(b"".join(done) + torn[:30])
+    page = rig.page(rig.w3)
+    assert ids(page) == [1, 2] and page["next_after"] == sum(map(len, done))
+    assert rig.page(rig.w3, after=page["next_after"])["events"] == []
+    rig.append(torn[30:])
+    assert ids(rig.page(rig.w3, after=page["next_after"])) == [3]
+
+
+def test_meta_comes_from_the_rows_read_and_never_adds_a_cost_up(rig):
+    shutil.copy(CALLS, rig.calls)
+    assert rig.page(rig.identity)["meta"] == {"model": "model-x", "version": None, "cwd": None, "started_at": "10:00:01", "last_at": "10:00:07", "usd": None}
+    assert rig.page(rig.w3)["meta"]["started_at"] is None and rig.page(rig.w3)["meta"]["last_at"] == "10:00:11"      # the page does not start at byte 0: the first time is not known
+    assert rig.page(rig.identity, after=0)["meta"] is None
+
+
+def test_a_page_is_bounded(rig, monkeypatch):
+    rig.write(b"".join(call(i, prompt="p" * 1000) for i in range(1, 11)))
+    monkeypatch.setattr(engine.cursor, "PAGE_BYTES", 2600)
+    tail = rig.page(rig.w3, limit=10)
+    assert 1 <= len(tail["events"]) < 10 and tail["truncated"] is True
+    assert len(rig.page(rig.w3, limit=500)["events"]) <= PAGE_EVENTS_MAX
+
+
+# ---- the whole page ----------------------------------------------------------------------------------------------------------------------
+
+def test_the_download_is_one_redacted_row_per_line_of_the_agent(rig, monkeypatch):
+    shutil.copy(CALLS, rig.calls)
+    whole = engine.jsonl_of_engine(rig.t.db, rig.t.store, rig.identity, scrub=rig.scrub)
+    rows = [json.loads(r) for r in whole.data.decode().splitlines()]
+    assert whole.source == "engine" and not whole.truncated and [r["id"] for r in rows] == [1, 4] and ENV_SECRET not in whole.data.decode()
+    monkeypatch.setattr(engine.session_feed, "JSONL_BYTES", 600)
+    cut = engine.jsonl_of_engine(rig.t.db, rig.t.store, rig.identity, scrub=rig.scrub)
+    assert cut.truncated is True and 0 < len(cut.data) <= 600 and cut.data.endswith(b"\n")
+    assert engine.jsonl_of_engine(rig.t.db, rig.t.store, "cs_000000000fff", scrub=rig.scrub).reason == "no_run"
