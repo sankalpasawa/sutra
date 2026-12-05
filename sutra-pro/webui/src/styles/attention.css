@@ -38,7 +38,8 @@
   gap: 8px;
 }
 .att-empty-badge {
-  font-size: 10.5px;
+  /* 11px is the floor (layout audit R15 minFontPx, the same size as .badge-dot in layout.css): 10.5px here was the one finding the empty-state audit made */
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
