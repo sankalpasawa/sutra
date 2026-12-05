@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
 import { ApiError } from '../api/client'
 import { AUTO_LABEL, AUTO_VALUE, fetchOutputSettings, labelOf, optionsFor, pinOutput } from '../api/output'
 import type { OutputTypeRow } from '../api/output'
@@ -28,15 +27,9 @@ import '../styles/start-home.css'
  *      started, so the select locks, says so, and re-reads GET /api/engine/settings?dept to show
  *      what the run is really making instead of putting a guess back.
  *
- *  LIVE reads GET /api/engine/settings[?dept] (settings.py:177-182; `dept` is optional, so the
- *  org-level read returns the same `output_types` with the global `effective.output`); !LIVE shows
- *  a small sample synchronously (RULE 1), opening no network. */
-const MOCK_TYPES: OutputTypeRow[] = [
-  { name: 'website', label: 'Website', form: 'site', pin: true },
-  { name: 'report', label: 'Report', form: 'doc', pin: true },
-  { name: 'slides', label: 'Slides', form: 'deck', pin: true },
-]
-
+ *  Reads GET /api/engine/settings[?dept] (settings.py:177-182; `dept` is optional, so the
+ *  org-level read returns the same `output_types` with the global `effective.output`); until it
+ *  answers the list is just "Let the team decide", never a sample of types. */
 const STARTED = 'The team has started; choose before the first message.'
 const FAILED = 'That did not work. Try again.'
 /** No project is picked (D517): what the brief will carry, said plainly. */
@@ -67,7 +60,7 @@ export function OutputPick({
   /** D517: called with the owner's own choice when no project is picked, so the parent can send it. */
   onPick?: (next: string) => void
 }): ReactElement {
-  const [types, setTypes] = useState<OutputTypeRow[]>(() => (LIVE ? [] : MOCK_TYPES))
+  const [types, setTypes] = useState<OutputTypeRow[]>([])
   const [note, setNote] = useState('')
   const [locked, setLocked] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -125,10 +118,6 @@ export function OutputPick({
   // Read the output types (and the stored current output) for the scope. A dept change re-reads —
   // and, when a choice was held with no project picked, stores it against the team just picked.
   useEffect(() => {
-    if (!LIVE) {
-      setTypes(MOCK_TYPES)
-      return
-    }
     const run = (runRef.current += 1)
     const ok = (): boolean => aliveRef.current && runRef.current === run
     setNote('')
@@ -159,10 +148,6 @@ export function OutputPick({
 
   async function choose(next: string): Promise<void> {
     if (busy || locked || next === value) return
-    if (!LIVE) {
-      onChange(next)
-      return
-    }
     if (!dept.trim()) {
       // no team yet: hold it, and the dept effect above stores it as soon as a project is picked.
       heldRef.current = next
@@ -176,7 +161,7 @@ export function OutputPick({
   }
 
   const sent = picked !== null && picked !== AUTO_VALUE && picked !== '' ? picked : null
-  const hint = note || (LIVE && !dept.trim() ? (sent !== null ? sentNote(labelOf(sent, types)) : NOT_SENT) : '')
+  const hint = note || (!dept.trim() ? (sent !== null ? sentNote(labelOf(sent, types)) : NOT_SENT) : '')
 
   // The pick is ONE 36px control (label + select; the label never wraps). The hint is a sibling line of the
   // composer's toolbar (`.tb-note`: a full-width row of its own), never inside the control.

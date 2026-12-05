@@ -1,26 +1,94 @@
-import { renderHook } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import { toProjectDetail, useProjectDetail } from '../hooks/useProjectDetail'
 import type { ProjectSnapshot } from '../api/project'
+import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
+import { AUDIT, DEPT, MESSAGES, PID, projectPageRoutes, projectSnapshot } from '../test/fixtures/project/wire'
 
-/* No config mock here, so LIVE is false (the dev boot token): the hook returns the mock snapshot
- * SYNCHRONOUSLY, and the pure mapper is exercised directly. The served (LIVE) path is covered by
- * project-work.test.tsx. */
+vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 
-describe('useProjectDetail — mock mode (vite dev / tests)', () => {
-  it('returns a ready, fully-shaped project synchronously, with no network', () => {
-    const fetchSpy = vi.fn()
-    vi.stubGlobal('fetch', fetchSpy)
-    const { result } = renderHook(() => useProjectDetail('prj_0000000a1b2c'))
-    expect(result.current.state.status).toBe('ready')
+// The one path is the network: the hook starts `loading` and ends `ready`, `missing` (404) or `error`, never a sample.
+let net: Harness | undefined
+afterEach(() => net?.restore())
+
+describe('useProjectDetail — reads the server', () => {
+  it('is loading first, then ready with the project, its audit, its hand-offs and its files', async () => {
+    net = routeFetch(projectPageRoutes())
+    const { result } = renderHook(() => useProjectDetail(PID))
+    expect(result.current.state.status).toBe('loading')
+    await waitFor(() => expect(result.current.state.status).toBe('ready'))
     if (result.current.state.status !== 'ready') throw new Error('not ready')
     const { snapshot, audit, messages, detail } = result.current.state.data
-    expect(snapshot.project.id).toBe('prj_0000000a1b2c')
-    expect(snapshot.nodes.length).toBeGreaterThan(0)
-    expect(audit.length).toBeGreaterThan(0)
-    expect(messages.length).toBeGreaterThan(0)
-    expect(detail.name).toBe('Inbox digest agent')
-    expect(fetchSpy).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
+    expect(snapshot.project.id).toBe(PID)
+    expect(audit).toEqual(AUDIT)
+    expect(messages).toEqual(MESSAGES)
+    expect(detail.name).toBe('Launch notes site')
+    expect(detail.deptId).toBe(DEPT)
+    await waitFor(() => expect(net!.calls().map((c) => c.url)).toContain(`/api/teams/${DEPT}/files`))
+    expect(net.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(
+      [
+        `GET /api/projects/${PID}`,
+        `GET /api/projects/${PID}/audit?after=0&limit=500`,
+        `GET /api/projects/${PID}/messages?after=0&limit=500`,
+        `GET /api/teams/${DEPT}/files`,
+      ].sort(),
+    )
+    expect(net.streams()).toEqual(['/api/events?topics=project%2Cnode%2Ctask'])
+    expect(net.unmatched()).toEqual([])
+  })
+
+  it('refetches the three reads when the server says the project changed', async () => {
+    let reads = 0
+    net = routeFetch({ ...projectPageRoutes(), [`GET /api/projects/${PID}`]: () => (reads += 1, projectSnapshot()) })
+    const { result } = renderHook(() => useProjectDetail(PID))
+    await waitFor(() => expect(result.current.state.status).toBe('ready'))
+    expect(reads).toBe(1)
+    net.emit('project.updated', {})
+    await waitFor(() => expect(reads).toBe(2))
+    net.emit('chat.message', {}) // not an event that changes the page
+    net.emit('project.updated', {})
+    await waitFor(() => expect(reads).toBe(3))
+  })
+
+  it('a 404 on the project is `missing`, never a sample project', async () => {
+    net = routeFetch({ ...projectPageRoutes(), [`GET /api/projects/${PID}`]: errorEnvelope(404, 'not_found', 'no such project') })
+    const { result } = renderHook(() => useProjectDetail(PID))
+    await waitFor(() => expect(result.current.state.status).toBe('missing'))
+  })
+
+  it('another failure is `error` with the server sentence', async () => {
+    net = routeFetch({ ...projectPageRoutes(), [`GET /api/projects/${PID}`]: errorEnvelope(500, 'internal', 'the store is locked') })
+    const { result } = renderHook(() => useProjectDetail(PID))
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'error', message: 'the store is locked' }))
+  })
+
+  it('no id is `missing` and asks for nothing', async () => {
+    net = routeFetch({})
+    const { result } = renderHook(() => useProjectDetail(undefined))
+    await waitFor(() => expect(result.current.state.status).toBe('missing'))
+    expect(net.calls()).toEqual([])
+  })
+
+  it('when the file list cannot be read the page still loads, and says why', async () => {
+    net = routeFetch({ ...projectPageRoutes(), [`GET /api/teams/${DEPT}/files`]: errorEnvelope(500, 'internal', 'files are locked') })
+    const { result } = renderHook(() => useProjectDetail(PID))
+    await waitFor(() => {
+      if (result.current.state.status !== 'ready') throw new Error('not ready')
+      expect(result.current.state.data.filesError).toBe('files are locked')
+    })
+  })
+
+  it('moving to another project shows loading, never the last project', async () => {
+    const other = 'prj_0000000b2c3d'
+    net = routeFetch({
+      ...projectPageRoutes(),
+      [`GET /api/projects/${other}`]: () => new Promise<never>(() => {}),
+      [`GET /api/projects/${other}/audit?after=0&limit=500`]: [],
+      [`GET /api/projects/${other}/messages?after=0&limit=500`]: [],
+    })
+    const { result, rerender } = renderHook(({ id }) => useProjectDetail(id), { initialProps: { id: PID } })
+    await waitFor(() => expect(result.current.state.status).toBe('ready'))
+    rerender({ id: other })
+    expect(result.current.state.status).toBe('loading')
   })
 })
 

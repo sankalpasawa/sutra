@@ -33,7 +33,8 @@ describe('StartScreen composer', () => {
 
     // the pick landed on the chip, and it landed without a request
     expect(screen.getByRole('button', { name: /people & hr/i })).toBeInTheDocument()
-    expect(fetchSpy).not.toHaveBeenCalled()
+    // the one read the output pick makes (GET /api/engine/settings); nothing else, and no write
+    expect((fetchSpy.mock.calls as unknown[][]).map((c) => c[0])).toEqual(['/api/engine/settings'])
     vi.unstubAllGlobals()
   })
 

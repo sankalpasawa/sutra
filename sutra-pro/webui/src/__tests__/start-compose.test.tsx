@@ -20,7 +20,8 @@ describe('StartScreen composer attachments (!LIVE)', () => {
     const file = new File(['hello'], 'brief.pdf', { type: 'application/pdf' })
     fireEvent.change(input, { target: { files: [file] } })
     expect(screen.getByText('brief.pdf')).toBeInTheDocument()
-    expect(fetchSpy).not.toHaveBeenCalled()
+    // the one read the output pick makes (GET /api/engine/settings); nothing else, and no write
+    expect((fetchSpy.mock.calls as unknown[][]).map((c) => c[0])).toEqual(['/api/engine/settings'])
     fireEvent.click(screen.getByRole('button', { name: 'Remove brief.pdf' }))
     expect(screen.queryByText('brief.pdf')).not.toBeInTheDocument()
     vi.unstubAllGlobals()

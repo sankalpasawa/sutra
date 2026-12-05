@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AtomState, ChatThread, ProjectDetail, ProjectFile, StatusTone } from '../api/types'
 import { ApiError } from '../api/client'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import { fetchFiles } from '../api/projectContext'
 import { toProjectFiles } from '../screens/project/projectFiles'
-import { mockProjectContext } from './useProjectContext'
 import {
   deptOf,
   fetchProjectAudit,
   fetchProjectMessages,
   fetchProjectSnapshot,
-  mockProjectAudit,
-  mockProjectMessages,
-  mockProjectSnapshot,
   nodeName,
   type AuditRow,
   type NodeMessage,
@@ -41,8 +36,6 @@ export type ProjectDetailState =
 
 export interface UseProjectDetail {
   state: ProjectDetailState
-  /** Whether the invalidation stream is being watched (served app) — drives the "Live" line. */
-  live: 'live' | 'offline'
   /** Re-read the snapshot, audit and messages now (after a control write). */
   reload: () => void
 }
@@ -170,19 +163,11 @@ function build(
   return { snapshot, audit, messages, detail: toProjectDetail(snapshot, messages, files), filesError }
 }
 
-/** The Files tab's rows in vite dev / the unit tests: the very rows the context mock
- *  carries, so the tree and the panel agree. Behind !LIVE only — never served. */
-const mockFiles = (): ProjectFile[] => toProjectFiles(mockProjectContext().files.files)
-
-/** One project's page. Served app: reads GET /api/projects/{id} + /audit + /messages and
- *  refetches all three, coalesced, on the SSE invalidation events; a project that does not exist
- *  is 'missing' (never a sample). Vite dev / tests: the mock, synchronously. */
+/** One project's page: reads GET /api/projects/{id} + /audit + /messages and refetches all three,
+ *  coalesced, on the SSE invalidation events; a project that does not exist (404) is 'missing',
+ *  never a sample. Loading first, then the data, or an honest missing / error state. */
 export function useProjectDetail(id: string | undefined): UseProjectDetail {
-  const [state, setState] = useState<ProjectDetailState>(() =>
-    LIVE
-      ? { status: 'loading' }
-      : { status: 'ready', data: build(mockProjectSnapshot(id), mockProjectAudit(), mockProjectMessages(), mockFiles()) },
-  )
+  const [state, setState] = useState<ProjectDetailState>({ status: 'loading' })
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((t) => t + 1), [])
   const terminalRef = useRef(false)
@@ -193,10 +178,6 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
   const filesOfRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
-    if (!LIVE) {
-      setState({ status: 'ready', data: build(mockProjectSnapshot(id), mockProjectAudit(), mockProjectMessages(), mockFiles()) })
-      return
-    }
     if (!id) {
       setState({ status: 'missing' })
       return
@@ -205,6 +186,8 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
       filesRef.current = []
       filesErrorRef.current = null
       filesOfRef.current = id
+      // another project: never show the last one's page while this one loads
+      setState({ status: 'loading' })
     }
     let alive = true
     let coalesce: ReturnType<typeof setTimeout> | null = null
@@ -286,5 +269,5 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
     }
   }, [id, tick])
 
-  return { state, live: LIVE ? 'live' : 'offline', reload }
+  return { state, reload }
 }

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { LIVE } from '../api/config'
 import { fetchNodeChatSessions } from '../api/chat'
 import { useProjectDetail, type ProjectData } from '../hooks/useProjectDetail'
 import { DUR, EASE_OUT, pageTransition } from '../motion/transitions'
@@ -26,7 +25,7 @@ type Tab = (typeof TABS)[number]
  *  SSE project/node/task events; a project that does not exist says so, never a sample. */
 export function ProjectScreen(): ReactElement {
   const { id } = useParams()
-  const { state, live, reload } = useProjectDetail(id)
+  const { state, reload } = useProjectDetail(id)
 
   if (state.status === 'loading') {
     return (
@@ -48,16 +47,14 @@ export function ProjectScreen(): ReactElement {
       </div>
     )
   }
-  return <ProjectView key={state.data.snapshot.project.id} data={state.data} live={live} reload={reload} />
+  return <ProjectView key={state.data.snapshot.project.id} data={state.data} reload={reload} />
 }
 
 function ProjectView({
   data,
-  live,
   reload,
 }: {
   data: ProjectData
-  live: 'live' | 'offline'
   reload: () => void
 }): ReactElement {
   const { snapshot, audit, messages, detail, filesError } = data
@@ -70,7 +67,7 @@ function ProjectView({
   // dropped. (Same resolution the page always did.)
   const [chatSid, setChatSid] = useState<string | undefined>(undefined)
   useEffect(() => {
-    if (!LIVE || !detail.deptId) {
+    if (!detail.deptId) {
       setChatSid(undefined)
       return
     }
@@ -99,7 +96,6 @@ function ProjectView({
       <ProjectHeader
         snapshot={snapshot}
         reload={reload}
-        live={live}
         chatOpen={chatOpen}
         onToggleChat={() => setChatOpen((o) => !o)}
         onAgentView={() => setAgentViewOpen(true)}
@@ -141,13 +137,10 @@ function ProjectView({
           )}
         </motion.div>
 
-        {/* the live snapshot hangs an open question/approval on `asha` (api/live.ts mapProjectSnapshot),
-            so the decision card only reaches the chat if we hand that thread over when there is one.
-            Passing detail.chat unconditionally made the card live-dead: it drew only against the mock. */}
         {chatOpen && (
           <ChatPanel
             key="chat"
-            thread={detail.asha ?? detail.chat}
+            thread={detail.chat}
             sid={chatSid}
             deptId={detail.deptId}
             onClose={() => setChatOpen(false)}

@@ -35,7 +35,8 @@ describe('Start org conversation (no backend / !LIVE)', () => {
     atStart()
     expect(screen.getByRole('complementary', { name: /chat with company/i })).toBeInTheDocument()
     expect(screen.getByText(orgChatFallback()[0].text)).toBeInTheDocument()
-    expect(fetchSpy).not.toHaveBeenCalled()
+    // the one read the output pick makes (GET /api/engine/settings); nothing else, and no write
+    expect((fetchSpy.mock.calls as unknown[][]).map((c) => c[0])).toEqual(['/api/engine/settings'])
   })
 
   it('appends the owner line locally and clears the box, with no POST', () => {
@@ -46,7 +47,8 @@ describe('Start org conversation (no backend / !LIVE)', () => {
 
     expect(screen.getByText('ship the landing page')).toBeInTheDocument()
     expect((box as HTMLTextAreaElement).value).toBe('')
-    expect(fetchSpy).not.toHaveBeenCalled()
+    // the one read the output pick makes (GET /api/engine/settings); nothing else, and no write
+    expect((fetchSpy.mock.calls as unknown[][]).map((c) => c[0])).toEqual(['/api/engine/settings'])
   })
 
   it('keeps the brief composer and the conversation apart', () => {
