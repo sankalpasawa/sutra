@@ -1,12 +1,22 @@
 # Continuous integration for sutra-pro, which lives in the sutra/sutra-pro folder of the Sutra repository (D98).
 #
-# OWNER DIRECTION (2026-12-04): the `test` legs (the sharded pytest + node gate) and the `evidence` job that depended on
-# them were REMOVED so this workflow is green and the stable migration release can ship. The backend `test` suite is NOT
-# run here any more — the engine's J2-vendoring migration left it red (a 149-test fix list is tracked separately), and the
-# owner chose to ship the new React UI migration first and fix the suite afterward. This is a deliberate, reversible removal
-# of the test gate, not a passing suite: run the full gate locally with `scripts/gate.sh` before trusting a change.
-# `desktop` (the Electron window's node tests) and `package` (builds the wheel, checks it, installs and runs it) still run on
-# every push and pull request, and release.py gates on this workflow being green on the release commit.
+# WHAT THIS GATE IS (owner decision, 2026-12-05): a REDUCED backend smoke gate, not the full suite.
+#   `backend-smoke` runs scripts/backend_smoke.sh: tests/test_*.py, tests/contracts, tests/library (minus three red files),
+#   tests/orchestrator and tests/ui/test_legacy_ui_frozen.py, unsharded, on ubuntu-latest (about 5,800 tests). A new test file in
+#   one of those folders joins the gate by itself; what is left out, and why, is written at the top of that script.
+#   `desktop` (the Electron window's node tests, three systems) and `package` (builds the wheel, checks it, installs and runs it)
+#   run beside it. release.py gates on this whole workflow being green on the release commit.
+#
+# WHAT IT DOES NOT COVER, with the real numbers (measured 2026-12-05): the full backend suite is NOT 149 red tests. It is 62
+#   failures in 16 files: 29 in tests/engine, 17 in tests/library (three files, left out here), 15 stale tests of this workflow
+#   (rewritten with this change) and 1 in tests/e2e. tests/engine is slow rather than red: about 18 minutes and one hang. It is
+#   tracked separately and runs only where scripts/gate.sh runs. The sharded test legs and the `evidence` job that sealed signed
+#   evidence from them were removed on 2026-12-04 so the stable migration release could ship; they stay out of this file.
+#
+# WHAT RESTORES THE FULL GATE: fix the 29 engine failures and make tests/engine finish (it must not hang), fix the three library
+#   files and the one e2e test, delete the RED_FILES list in scripts/backend_smoke.sh, then bring back the sharded `test` job
+#   running scripts/gate.sh (and the `evidence` job the release gate reads, sutra-pro-release-gate.yml). Until then, run
+#   `scripts/gate.sh` locally before trusting a change to the engine.
 #
 # `desktop` runs the node tests of the Electron window (sutra-pro/desktop) on three systems. Electron itself is not downloaded
 # (npm ci --ignore-scripts). `package` builds the sdist and the wheel the way a release does, looks inside the wheel, installs
@@ -20,11 +30,6 @@ on:
   pull_request:
     paths: ["sutra-pro/**", ".github/workflows/sutra-pro-ci.yml"]
   workflow_dispatch:
-    inputs:
-      slow:
-        description: "Also run the slow suites (SUTRA_SLOW=1) — no-op now the test job is removed"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -39,6 +44,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  backend-smoke:
+    name: backend-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # a hung test fails after three minutes with its stack (the local limit is ten), and the run names the failed tests and the
+      # slowest ones. A failed test is retried twice, visibly (RERUN in the log), so a load-dependent test on a busy runner does
+      # not block a release; a test that fails all three times fails the job.
+      PYTEST_ADDOPTS: "--timeout=180 -rfE --durations=15 --reruns 2 --reruns-delay 3"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # srt, bundled in sutra_app/vendor/srt (D462), needs Node 22.12 or newer
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Create the virtual environment
+        run: uv venv .venv --python 3.11
+
+      - name: Install the project and its dev tools
+        run: uv pip install -e ".[dev]"
+
+      - name: Backend smoke gate
+        run: scripts/backend_smoke.sh
+
   desktop:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
