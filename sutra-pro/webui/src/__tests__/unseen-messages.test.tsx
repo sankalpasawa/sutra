@@ -110,8 +110,9 @@ describe('OrgNodeCard', () => {
     expect(addressOf(nodes, 'bakery')).toBe('')
   })
 
-  it('a team card offers the agent view, Show in graph and Open chat with that node’s id', () => {
+  it('a team card offers Open team page, Show in graph and Open chat with that node’s id', () => {
     const shown: string[] = []
+    const teams: string[] = []
     const chats: string[] = []
     let closed = 0
     render(
@@ -122,23 +123,26 @@ describe('OrgNodeCard', () => {
         onClose={() => (closed += 1)}
         onShowInGraph={(id) => shown.push(id)}
         onOpenChat={(id) => chats.push(id)}
+        onOpenTeam={(id) => teams.push(id)}
       />,
     )
-    expect(screen.getByRole('link', { name: 'Open agent view' })).toHaveAttribute('href', '/d/bakery/?view=detail')
+    expect(screen.queryByRole('link', { name: 'Open agent view' })).toBeNull() // no anchor to the old page any more
     expect(screen.getByText('added by task: Bakery site')).toBeInTheDocument()
     expect(screen.getByText('A menu and a booking page')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open team page' }))
     fireEvent.click(screen.getByRole('button', { name: 'Show in graph' }))
     fireEvent.click(screen.getByRole('button', { name: 'Open chat' }))
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(teams).toEqual(['bakery'])
     expect(shown).toEqual(['bakery'])
     expect(chats).toEqual(['bakery'])
     expect(closed).toBe(1)
   })
 
-  it('a division has no agent view, shows its address, and still opens its chat', () => {
+  it('a division has no team page, shows its address, and still opens its chat', () => {
     const chats: string[] = []
-    render(<OrgNodeCard node={nodes[2]} nodes={nodes} onClose={() => {}} onShowInGraph={() => {}} onOpenChat={(id) => chats.push(id)} />)
-    expect(screen.queryByRole('link', { name: 'Open agent view' })).toBeNull()
+    render(<OrgNodeCard node={nodes[2]} nodes={nodes} onClose={() => {}} onShowInGraph={() => {}} onOpenChat={(id) => chats.push(id)} onOpenTeam={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Open team page' })).toBeNull()
     expect(screen.getByText('Bakery site > Menu')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open chat' }))
     expect(chats).toEqual(['menu'])

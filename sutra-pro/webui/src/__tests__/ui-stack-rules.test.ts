@@ -24,9 +24,6 @@ const RULES: { id: RuleId; test: RegExp; fix: string }[] = [
 
 /** Offences that existed when the gate was added, each owned by the work that removes it. */
 const KNOWN: Record<string, RuleId[]> = {
-  'api/orgTeams.ts': ['legacy-route'], //                       team cards link to /d/<team>/ — replaced by the native /team/<id> page
-  'components/org/OrgNodeCard.tsx': ['legacy-route', 'plain-anchor'], // 'Open agent view'
-  'components/node/NodeDrawer.tsx': ['legacy-route', 'plain-anchor'], // 'Go to tab' links
   'data/usageMock.ts': ['legacy-route'], //                      mock data — deleted by the mock-elimination work
   'data/workMock.ts': ['legacy-route'], //                       mock data — deleted by the mock-elimination work
 }

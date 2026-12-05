@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { LIVE } from '../../api/config'
 import { subscribeEvents } from '../../api/events'
 import { fetchMessages, mockMessages, mapMessages, postMessage } from '../../api/node'
 import type { AtomView, MessageView, NodeView } from '../../api/node'
 import { useNode } from '../../hooks/useNode'
+import { teamRoute } from '../../lib/routes'
 import { Icon } from '../ui/Icon'
 import { Pill } from '../ui/Pill'
 import { Avatar, AGENT_COLOR } from '../ui/Avatar'
@@ -243,12 +245,12 @@ function DetailsTab({ node }: { node: NodeView }): ReactElement {
         </Section>
       )}
 
-      {/* A function's work lives on a tab of the team page. */}
-      {node.goTab && node.deptId && (
+      {/* A function's work lives in its agent panel on the team page. */}
+      {node.goAgent && node.deptId && (
         <p className="nd-gotab">
-          <a className="linkbtn" href={`/d/${encodeURIComponent(node.deptId)}/?view=detail&tab=${encodeURIComponent(node.goTab.tab)}`}>
-            {node.goTab.label}
-          </a>
+          <Link className="linkbtn" to={teamRoute(node.deptId, { agent: node.goAgent.fn })}>
+            {node.goAgent.label}
+          </Link>
         </p>
       )}
     </div>

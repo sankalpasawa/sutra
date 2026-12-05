@@ -202,10 +202,10 @@ export interface NodeView {
   atomsTotal: number
   liveTask: { title: string; status: string; outcome: string } | null
   archivedChats: number
-  /** The team this node belongs to (its own id for a team), for the team panel + go-to-tab links. */
+  /** The team this node belongs to (its own id for a team), for the team panel + the go-to-agent link. */
   deptId: string | null
-  /** A function node's Go-to-tab link: which tab of the team page holds its work. */
-  goTab: { tab: string; label: string } | null
+  /** A function node's link to its agent panel on the team page (`/team/<dept>?agent=<fn>`). */
+  goAgent: { fn: FunctionName; label: string } | null
 }
 
 export interface MessageView {
@@ -276,15 +276,6 @@ const ATOM_TONE: Record<AtomDisplay, StatusTone> = {
   verify_failed: 'amber',
   refused: 'neutral',
   abandoned: 'neutral',
-}
-
-/** FN_TAB (fnode_view.js): the team-page tab that holds each function's work. */
-const FN_TAB: Record<FunctionName, string> = {
-  identity: 'charter',
-  adaptation: 'workflows',
-  priority: 'conflicts',
-  coordination: 'timeline',
-  audit: 'audit',
 }
 
 const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -494,7 +485,7 @@ export function mapNode(detail: NodeDetailWire): NodeView {
     liveTask: live ? { title: clean(live.title), status: clean(live.status), outcome: clean(live.outcome) } : null,
     archivedChats: Array.isArray(detail.archived_chats) ? detail.archived_chats.length : 0,
     deptId: node.kind === 'department' ? clean(node.id) || null : clean(node.dept_id) || null,
-    goTab: isFunction && fn ? { tab: FN_TAB[fn], label: `Go to the ${FUNCTION_NAMES[fn]} tab` } : null,
+    goAgent: isFunction && fn ? { fn, label: `Go to the ${FUNCTION_NAMES[fn]} agent` } : null,
   }
 }
 

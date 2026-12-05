@@ -1,6 +1,6 @@
 /** OrgNodeCard — the small card for a clicked org-chart node (ports orgchart_view.paintCard). It shows
  *  the node's name, its address for a deep division, its purpose and, when the selected change touched it,
- *  the change tag; and the node actions: Open agent view (a team), Show in graph, Open chat. */
+ *  the change tag; and the node actions: Open team page (a team, inside the app), Show in graph, Open chat. */
 import type { ReactElement } from 'react'
 import { Icon } from '../ui/Icon'
 import type { ChartNodeOut, NodeMark } from '../../api/graph'
@@ -26,6 +26,7 @@ export function OrgNodeCard({
   onClose,
   onShowInGraph,
   onOpenChat,
+  onOpenTeam,
 }: {
   node: ChartNodeOut
   nodes: ChartNodeOut[]
@@ -33,6 +34,8 @@ export function OrgNodeCard({
   onClose: () => void
   onShowInGraph: (id: string) => void
   onOpenChat: (id: string) => void
+  /** Open the team's own page (/team/<id>). */
+  onOpenTeam: (id: string) => void
 }): ReactElement {
   const address = addressOf(nodes, node.id)
   const name = (node.name ?? '').trim() || node.id
@@ -49,9 +52,9 @@ export function OrgNodeCard({
       {mark && <p className="octag">{mark.tag}</p>}
       <div className="ocacts">
         {node.kind === 'department' && (
-          <a className="ocbtn" href={`/d/${encodeURIComponent(node.id)}/?view=detail`}>
-            Open agent view
-          </a>
+          <button type="button" className="ocbtn" onClick={() => onOpenTeam(node.id)}>
+            Open team page
+          </button>
         )}
         <button type="button" className="ocbtn" onClick={() => onShowInGraph(node.id)}>
           Show in graph

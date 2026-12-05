@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapTeamCards, mapTeamRows, teamTone, TEAM_WORDS } from '../api/orgTeams'
+import { mapTeamRows, teamTone, TEAM_WORDS } from '../api/orgTeams'
 import type { DepartmentWire, TeamTone } from '../api/orgTeams'
 
 /** teamTone ports the old rail's stateOf (sutra_app/ui/static/js/project_rail.js, cases of tests/ui/js/project_rail.test.js).
@@ -37,22 +37,21 @@ describe('teamTone', () => {
   })
 })
 
-describe('the rows and the cards of one team can never disagree', () => {
+describe('the rows every list of teams reads', () => {
   const departments = TABLE.map(([name, d], i) => dept({ ...d, id: `team-${i}`, name }))
   const needs = [{ dept_id: 'team-0' }]
 
-  it('mapTeamRows and mapTeamCards give every team the same tone and the same words', () => {
+  it('every team gets the tone and the words of its table row, and the same ones on every read', () => {
     const rows = mapTeamRows(departments, needs)
-    const cards = mapTeamCards(departments, needs)
-    expect(rows.map((r) => [r.id, r.tone, r.word])).toEqual(cards.map((c) => [c.id, c.tone, c.word]))
     expect(rows.map((r) => r.tone)).toEqual(['needs', 'needs', 'problem', 'making', 'making', 'making', 'problem', 'done', 'done', 'done', 'idle', 'idle', 'idle'])
+    expect(rows.map((r) => r.word)).toEqual(rows.map((r) => TEAM_WORDS[r.tone]))
   })
 
   it('a row is named by the owner\'s name for the team, not its id, and carries its chat session', () => {
     const rows = mapTeamRows([dept({ node_status: 'idle', session_id: 'cs_dept_web-design' }), dept({ id: 'unnamed', name: '' })], [])
     expect(rows).toEqual([
-      { id: 'web-design', name: 'sutra-pulse', tone: 'idle', word: 'Not started yet', sessionId: 'cs_dept_web-design' },
-      { id: 'unnamed', name: 'unnamed', tone: 'idle', word: 'Not started yet', sessionId: null },
+      { id: 'web-design', name: 'sutra-pulse', tone: 'idle', word: 'Not started yet', sessionId: 'cs_dept_web-design', purpose: '', functions: [] },
+      { id: 'unnamed', name: 'unnamed', tone: 'idle', word: 'Not started yet', sessionId: null, purpose: '', functions: [] },
     ])
   })
 

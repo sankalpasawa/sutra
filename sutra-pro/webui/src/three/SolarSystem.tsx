@@ -4,18 +4,21 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import { DoubleSide, type Group } from 'three'
 import { useReducedMotion } from 'framer-motion'
-import type { Project, ProjectStatus } from '../api/types'
+import type { TeamRow, TeamTone } from '../api/orgTeams'
 
-const STATUS_COLOR: Record<ProjectStatus, string> = {
-  running: '#3e8e5e',
-  attention: '#d9822b',
+/** One colour per team tone (the same five tones as the sidebar dot and the Agent Org cards). */
+const TONE_COLOR: Record<TeamTone, string> = {
+  needs: '#d9822b',
+  making: '#e0b341',
+  problem: '#c4553f',
+  done: '#3e8e5e',
   idle: '#b8b3a9',
 }
 
-/** Orbits for the projects, innermost first, spaced to stay within the camera's reach. */
-function orbitsFor(projects: Project[]): Array<Project & { radius: number; size: number; speed: number }> {
-  const step = projects.length > 8 ? 26 / projects.length : 2.2
-  return projects.map((p, i) => ({ ...p, radius: 3.4 + i * step, size: 0.5, speed: Math.max(0.04, 0.26 - i * 0.035) }))
+/** Orbits for the teams, innermost first, spaced to stay within the camera's reach. */
+function orbitsFor(teams: TeamRow[]): Array<TeamRow & { radius: number; size: number; speed: number }> {
+  const step = teams.length > 8 ? 26 / teams.length : 2.2
+  return teams.map((p, i) => ({ ...p, radius: 3.4 + i * step, size: 0.5, speed: Math.max(0.04, 0.26 - i * 0.035) }))
 }
 
 function OrbitRing({ radius }: { radius: number }): ReactElement {
@@ -63,11 +66,11 @@ function Planet({
   )
 }
 
-/** The Map / solar-system: the projects orbiting Sutra Pro, color = status. Under
+/** The Map / solar-system: the teams (the owner's projects) orbiting Sutra Pro, colour = the team's tone. Under
  *  reduced motion the orbits hold still. Default export for React.lazy splitting. */
-export default function SolarSystem({ projects }: { projects: Project[] }): ReactElement {
+export default function SolarSystem({ teams }: { teams: TeamRow[] }): ReactElement {
   const still = useReducedMotion() ?? false
-  const planets = orbitsFor(projects)
+  const planets = orbitsFor(teams)
   return (
     <Canvas camera={{ position: [0, 9, 15], fov: 50 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
       <ambientLight intensity={0.55} />
@@ -88,7 +91,7 @@ export default function SolarSystem({ projects }: { projects: Project[] }): Reac
           radius={p.radius}
           size={p.size}
           speed={p.speed}
-          color={STATUS_COLOR[p.status]}
+          color={TONE_COLOR[p.tone]}
           label={p.name}
           still={still}
           seed={(i * 2.1) % (Math.PI * 2)}

@@ -2,9 +2,7 @@ import { render, screen, renderHook, waitFor, act } from '@testing-library/react
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MOCK_WORKFLOW } from '../api/graph'
 import { WorkflowGraph } from '../three/WorkflowGraph'
-import { useOrgTeams } from '../hooks/useOrgTeams'
 import { useTeamRules } from '../hooks/useTeamRules'
-import { MOCK_DEPARTMENTS, MOCK_NEEDS } from '../api/orgTeams'
 import { mockRules } from '../api/teamRules'
 
 // LIVE path for the hooks (fetch stubbed below).
@@ -23,28 +21,6 @@ describe('WorkflowGraph (SVG)', () => {
     render(<WorkflowGraph wire={MOCK_WORKFLOW} mode="graph" view="list" selectedId={null} onSelect={() => {}} />)
     expect(screen.getByRole('tree')).toBeInTheDocument()
     expect(screen.getByText('Draft the landing copy')).toBeInTheDocument()
-  })
-})
-
-describe('useOrgTeams', () => {
-  afterEach(() => vi.unstubAllGlobals())
-  it('fills the team cards from the live reads', async () => {
-    vi.stubGlobal('fetch', (url: string) => {
-      const path = String(url).split('?')[0]
-      if (path === '/api/departments') return Promise.resolve(json(200, MOCK_DEPARTMENTS))
-      if (path === '/api/needs-you') return Promise.resolve(json(200, MOCK_NEEDS))
-      return Promise.resolve(json(500, {}))
-    })
-    const { result } = renderHook(() => useOrgTeams())
-    expect(result.current.status).toBe('loading')
-    await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(result.current.teams[0].name).toBe('Growth')
-  })
-  it('shows the honest empty state on a failed first load — never the sample teams', async () => {
-    vi.stubGlobal('fetch', () => Promise.resolve(json(500, { error: { code: 'x', message: 'down' } })))
-    const { result } = renderHook(() => useOrgTeams())
-    await waitFor(() => expect(result.current.status).toBe('error'))
-    expect(result.current.teams).toEqual([])
   })
 })
 
