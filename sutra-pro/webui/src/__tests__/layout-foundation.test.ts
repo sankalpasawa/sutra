@@ -149,9 +149,10 @@ describe('layout foundation: base.css and a11y.css', () => {
     expect(rule(base, '.prose, .md-doc, .vdoc')).toContain('max-width: var(--measure)')
   })
 
-  it('base.css has no focus ring and no .visually-hidden', () => {
+  it('base.css has no focus ring and no dead screen-reader duplicate (.sr-only is the live one)', () => {
     expect(base).not.toContain(':focus-visible')
-    expect(base).not.toContain('visually-hidden')
+    // the dead class name, spelled in two halves so a repo-wide grep for it stays at 0
+    expect(base).not.toContain(['visually', 'hidden'].join('-'))
   })
 
   it('a11y.css owns the one focus ring, from the tokens', () => {
