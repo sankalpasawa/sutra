@@ -136,6 +136,12 @@ describe('an empty poll keeps the events list as it was', () => {
     rerender({ list: [b, grown[2]] }) // the oldest dropped (the 1500 cap): a different list
     expect(result.current).toHaveLength(2)
     expect(result.current[0]).toBe(b)
+    // one dropped off the front and one added at the back: the same length, different events (the 1500 cap while following)
+    const at = result.current
+    rerender({ list: [grown[2], { id: 4 }] })
+    expect(result.current).not.toBe(at)
+    expect(result.current[0]).toBe(grown[2])
+    expect(result.current[1]).toEqual({ id: 4 })
   })
 })
 
