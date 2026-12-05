@@ -4,3 +4,16 @@ import { configure } from '@testing-library/react'
 // findBy* and waitFor give up after 1s by default. A lazy chunk (a Three.js scene, a screen) imported while 200+ test files run in parallel
 // takes longer than that without anything being wrong, so the default turned green tests red under load. A real failure still fails at 5s.
 configure({ asyncUtilTimeout: 5000 })
+
+// The app holds ONE shared /api/events connection per document (api/events.ts) and closes it a second after the last subscriber leaves.
+// Between two tests that second has not passed, so the next test would reuse the previous test's stream instead of opening its own.
+// Loaded lazily and only with a DOM: the `@vitest-environment node` files (layout scripts, bundle check) have no document for api/config to read.
+afterEach(async () => {
+  if (typeof document === 'undefined') return
+  const events = await import('../api/events')
+  try {
+    events.resetSharedStream()
+  } catch {
+    // A file that replaces the module with `vi.mock('../api/events', ...)` has no shared stream (vitest throws on a name the factory lacks).
+  }
+})
