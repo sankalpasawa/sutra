@@ -6,8 +6,6 @@ import {
   mockAttentionItems,
   mockProjects,
   mockProviders,
-  mockSkills,
-  mockTemplates,
   mockUsage,
 } from './mock'
 import type {
@@ -17,8 +15,6 @@ import type {
   Project,
   ProjectDetail,
   ProviderStatus,
-  Skill,
-  Template,
   Usage,
 } from '../api/types'
 
@@ -50,10 +46,6 @@ export const getAppInfo = (): Promise<AppInfo> => liveOrMock(live.fetchAppInfo, 
  *  not exist rejects with ApiError(404) and the page says so — never a sample project.
  *  (Vite dev / tests read the mock synchronously in useProjectDetail.) */
 export const getProjectDetail = (id: string): Promise<ProjectDetail> => live.fetchProjectDetail(id)
-
-/** The app-wide library (templates + skills): the vault's library section. */
-export const getLibrary = (): Promise<{ templates: Template[]; skills: Skill[] }> =>
-  liveOrMock(live.fetchLibrary, { templates: mockTemplates, skills: mockSkills }, '/api/vault/tree (library)')
 
 /** The org chart as the Agent Org graph (GET /api/chart). */
 export const getOrgChart = (): Promise<GraphData> => liveOrMock(live.fetchOrgChart, agentOrgGraph, '/api/chart')
