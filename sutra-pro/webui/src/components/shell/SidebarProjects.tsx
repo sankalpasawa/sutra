@@ -1,10 +1,10 @@
 import '../../styles/sidebar-sections.css'
 import '../../styles/sidebar-projects.css'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import type { KeyboardEvent, ReactElement } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
 import { Icon } from '../ui/Icon'
+import { Fold } from '../ui/Fold'
 import { StatusDot } from './StatusDot'
 import type { Project } from '../../api/types'
 import {
@@ -15,12 +15,15 @@ import {
   filterGrouped,
   findWords,
   groupProjects,
+  nameMatches,
   sectionOfTeam,
 } from '../../api/sections'
-import type { GroupedProjects, SectionEntry } from '../../api/sections'
+import type { GroupedProjects, SectionEntry, SectionsDoc } from '../../api/sections'
 import { sectionsStore, useSectionsStore } from '../../hooks/useSections'
 import { useFind } from '../../hooks/useFind'
 import type { FindTeam, FindChat } from '../../api/find'
+import type { TeamRow } from '../../api/orgTeams'
+import type { TeamListStatus } from '../../hooks/useTeamList'
 import {
   TEAM_NAME_CHARS,
   cleanTeamName,
@@ -31,28 +34,58 @@ import {
   renameTeam,
   teamNameProblem,
 } from '../../api/teams'
-import { LIVE } from '../../api/config'
-import { DUR, EASE_OUT } from '../../motion/transitions'
+import { projectRoute, teamRoute } from '../../lib/routes'
 
 /** How a name box was left: Enter keeps the name, Escape drops it, leaving the box keeps a typed name. */
 type Finish = 'enter' | 'escape' | 'blur'
 
-/** The projects part of the sidebar, as the old rail draws it (project_rail.js, team_find.js):
+/** The two groups that are not one of the owner's sections. */
+const ALL = 'all'
+const PLANS = 'plans'
+/** The sidebar is navigation, not a paged list: a group shows at most this many rows, then a link to Work. */
+export const ROW_CAP = 30
+
+/** The group that holds what the route shows, or null when that is not known yet (the team or the sections are still being
+ *  read) or the route shows no team or plan of the sidebar. Derived, never saved: it only opens a group, for this visit. */
+function groupOfRoute(pathname: string, doc: SectionsDoc, teams: TeamRow[], plans: Project[], ready: boolean): string | null {
+  const team = /^\/team\/([^/]+)/.exec(pathname)
+  if (team) {
+    const id = decodeURIComponent(team[1])
+    return ready && teams.some((t) => t.id === id) ? (sectionOfTeam(doc, id) ?? ALL) : null
+  }
+  const plan = /^\/project\/([^/]+)/.exec(pathname)
+  return plan && plans.some((p) => p.id === decodeURIComponent(plan[1])) ? PLANS : null
+}
+
+/** The projects part of the sidebar. A "project" is a TEAM (a department, page `/team/<id>`): the rows come from the one
+ *  shared team list, never from the plans (`prj_…`), so rename, delete and the owner's sections all speak team ids.
  *
  *    [Find a project]             filters the sidebar live AND searches the whole org (name/purpose/transcripts)
  *    MY SECTIONS  +               the owner's own groups (GET/PUT /api/sections): + names a new one
- *      v Clients  ...             each folds open and shut (kept on the server); ... renames or deletes the section
+ *      > Clients (2)  ...         every group starts CLOSED; ... renames or deletes the section
  *          * a project  ...       each project's own ... menu: Open, Rename, Move to section, Delete
- *      v All projects             every project in no section
- */
-export function SidebarProjects({ projects, reload }: { projects: Project[]; reload?: () => void }): ReactElement {
+ *      > All projects (3)         every project in no section
+ *      > Multi-team plans (1)     the orchestrator's plans (only when there is one): a plan is not a team, so no menu
+ *
+ *  A group opens only on the owner's click, on a search that matches it, or to show the page that is open (a reveal: kept in
+ *  this visit only, never written to the sections document). A section the owner left open on purpose stays open. */
+export function SidebarProjects({
+  teams,
+  teamsStatus,
+  reload,
+  plans,
+}: {
+  teams: TeamRow[]
+  teamsStatus: TeamListStatus
+  reload?: () => void
+  plans: Project[]
+}): ReactElement {
   const snap = useSectionsStore()
   const find = useFind()
   const navigate = useNavigate()
   const location = useLocation()
   const [adding, setAdding] = useState(false)
   const [renaming, setRenaming] = useState('')
-  const [allShut, setAllShut] = useState(false)
   const [reveal, setReveal] = useState<{ id: string; focus: boolean } | null>(null)
   const [fresh, setFresh] = useState('')
   // a new section the owner is making FOR a project: the project moves into it once it is made (project_rail.js addfor)
@@ -63,12 +96,30 @@ export function SidebarProjects({ projects, reload }: { projects: Project[]; rel
   const heads = useRef(new Map<string, HTMLElement>())
   const addButton = useRef<HTMLButtonElement>(null)
 
+  // the groups opened in this visit (a reveal or a click); a section's own saved fold is `collapsed`
+  const routeGroup = groupOfRoute(location.pathname, snap.doc, teams, plans, snap.status === 'ready' && teamsStatus === 'ready')
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(routeGroup ? [routeGroup] : []))
+  const open = (key: string): void => setOpened((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
+  const shut = (key: string): void =>
+    setOpened((prev) => {
+      if (!prev.has(key)) return prev
+      const next = new Set(prev)
+      next.delete(key)
+      return next
+    })
+  // the page that is open is shown on arrival and when the route (or where the team is filed) changes; a re-render never
+  // undoes the owner's own close
+  useEffect(() => {
+    if (routeGroup) open(routeGroup)
+  }, [routeGroup])
+
   const query = find.query
   const words = useMemo(() => findWords(query), [query])
   const finding = words.length > 0
-  const grouped = useMemo(() => groupProjects(snap.doc, projects), [snap.doc, projects])
+  const grouped = useMemo(() => groupProjects(snap.doc, teams), [snap.doc, teams])
   const shown = useMemo(() => filterGrouped(grouped, words), [grouped, words])
-  const nothing = finding && shown.sections.length === 0 && shown.rest.length === 0
+  const shownPlans = useMemo(() => (finding ? plans.filter((p) => nameMatches(p.name, words)) : plans), [plans, finding, words])
+  const nothing = finding && shown.sections.length === 0 && shown.rest.length === 0 && shownPlans.length === 0
 
   // the projects already shown in the sidebar, so the cross-org panel only adds what the sidebar does not hold
   const visibleIds = useMemo(() => {
@@ -130,7 +181,10 @@ export function SidebarProjects({ projects, reload }: { projects: Project[]; rel
     }
     void sectionsStore.add(name).then((out) => {
       if (out.ok) {
-        if (forTeam) sectionsStore.move(forTeam, out.id) // the project this section was made for goes into it
+        if (forTeam) {
+          sectionsStore.move(forTeam, out.id) // the project this section was made for goes into it
+          open(out.id) // and the section that now holds it is shown (this visit only)
+        }
         find.clear() // the new section is never hidden by an old search
         setFresh(out.id)
         setReveal({ id: out.id, focus: how !== 'blur' && !forTeam })
@@ -151,48 +205,52 @@ export function SidebarProjects({ projects, reload }: { projects: Project[]; rel
     addButton.current?.focus()
   }
 
-  /* ---- the per-project menu's actions ---- */
+  /** A section's own head was clicked. A section opened only for this visit closes without a save; one the owner left open
+   *  on purpose (`collapsed: false`) is folded shut the saved way. */
+  function toggleSection(section: SectionEntry): void {
+    if (opened.has(section.id)) {
+      shut(section.id)
+      if (!section.collapsed) sectionsStore.toggle(section.id)
+    } else {
+      sectionsStore.toggle(section.id)
+    }
+  }
 
-  function finishRenamingTeam(project: Project, name: string | null, how: Finish): void {
+  const toggleLocal = (key: string): void => (opened.has(key) ? shut(key) : open(key))
+
+  /* ---- the per-project menu's actions (every id here is a TEAM id: PATCH/DELETE /api/teams/<id>) ---- */
+
+  function finishRenamingTeam(team: TeamRow, name: string | null, how: Finish): void {
     setRenamingTeam('')
     const clean = cleanTeamName(name)
-    if (name === null || clean === '' || clean === project.name) return
+    if (name === null || clean === '' || clean === team.name) return
     const problem = teamNameProblem(clean)
     if (problem) {
       setProjectError(problem)
       return
     }
     setProjectError('')
-    if (!LIVE) {
-      // no server to keep it: the list is read-only here; show nothing and let the mock stand
-      reload?.()
-      return
-    }
-    void renameTeam(project.id, clean).then(
+    void renameTeam(team.id, clean).then(
       () => reload?.(),
       (err: unknown) => setProjectError(renameErrorWords(err)),
     )
     void how
   }
 
-  function deleteProject(project: Project): void {
+  function deleteProject(team: TeamRow): void {
     setProjectError('')
     const ask = typeof window !== 'undefined' ? window.confirm : null
-    if (ask && !ask(deleteQuestion(project.name))) return
-    const after = (): void => {
-      // no empty entry left in its section, then refresh the list; leave its page if it is the one open
-      if (sectionOfTeam(snap.doc, project.id) !== null) sectionsStore.move(project.id, null)
-      reload?.()
-      if (location.pathname === `/project/${project.id}`) navigate('/')
-    }
-    if (!LIVE) {
-      after()
-      return
-    }
-    void hideTeam(project.id).then(
+    if (ask && !ask(deleteQuestion(team.name))) return
+    void hideTeam(team.id).then(
       (hidden) => {
-        if (hidden) after()
-        else setProjectError('That project could not be deleted.')
+        if (!hidden) {
+          setProjectError('That project could not be deleted.')
+          return
+        }
+        // no empty entry left in its section, then refresh the list; leave its page if it is the one open
+        if (sectionOfTeam(snap.doc, team.id) !== null) sectionsStore.move(team.id, null)
+        reload?.()
+        if (location.pathname === teamRoute(team.id)) navigate('/')
       },
       (err: unknown) => setProjectError(deleteErrorWords(err)),
     )
@@ -202,23 +260,28 @@ export function SidebarProjects({ projects, reload }: { projects: Project[]; rel
     sections: snap.doc.sections,
     sectionOf: (id: string) => sectionOfTeam(snap.doc, id),
     renamingTeam,
-    onOpen: (p: Project) => navigate(`/project/${p.id}`),
-    onStartRename: (p: Project) => {
+    onOpen: (t: TeamRow) => navigate(teamRoute(t.id)),
+    onStartRename: (t: TeamRow) => {
       setProjectError('')
       setAdding(false)
       setRenaming('')
-      setRenamingTeam(p.id)
+      setRenamingTeam(t.id)
     },
     onFinishRename: finishRenamingTeam,
-    onMove: (p: Project, sectionId: string | null) => sectionsStore.move(p.id, sectionId),
-    onNewSectionFor: (p: Project) => {
+    onMove: (t: TeamRow, sectionId: string | null) => {
+      sectionsStore.move(t.id, sectionId)
+      open(sectionId ?? ALL) // where it went is shown (this visit only)
+    },
+    onNewSectionFor: (t: TeamRow) => {
       setProjectError('')
       setRenaming('')
-      setPendingTeam(p.id)
+      setPendingTeam(t.id)
       setAdding(true)
     },
     onDelete: deleteProject,
   }
+
+  const ready = teamsStatus === 'ready'
 
   return (
     <div className="sb-projects" aria-busy={snap.saving || undefined}>
@@ -289,14 +352,22 @@ export function SidebarProjects({ projects, reload }: { projects: Project[]; rel
           </button>
         </p>
       )}
+      {teamsStatus === 'error' && (
+        <p className="sb-note">
+          Your projects could not be loaded.{' '}
+          <button type="button" className="sb-link" onClick={() => reload?.()}>
+            Try again
+          </button>
+        </p>
+      )}
       {adding && <NameBox initial="" label="Name of the new section" onDone={finishAdding} />}
 
       <p className={nothing && !showOrgPanel ? 'sb-none' : 'sr-only'} role="status">
-        {finding ? foundText(shown) : ''}
+        {finding ? foundText(shown, shownPlans.length) : ''}
       </p>
 
       {shown.sections.map(({ section, projects: rows }) => {
-        const open = finding || !section.collapsed
+        const isOpen = finding || opened.has(section.id) || !section.collapsed
         return (
           <div
             key={section.id}
@@ -313,23 +384,14 @@ export function SidebarProjects({ projects, reload }: { projects: Project[]; rel
               />
             ) : (
               <div className="sb-secrow">
-                {finding ? (
-                  <div className="sb-sectoggle sb-static" tabIndex={-1} ref={register(section.id)}>
-                    <Icon name="chevron" size={14} className="sb-caret" />
-                    <span className="sb-secname">{section.name}</span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="sb-sectoggle"
-                    aria-expanded={open}
-                    ref={register(section.id)}
-                    onClick={() => sectionsStore.toggle(section.id)}
-                  >
-                    <Icon name="chevron" size={14} className="sb-caret" />
-                    <span className="sb-secname">{section.name}</span>
-                  </button>
-                )}
+                <GroupHead
+                  name={section.name}
+                  count={rows.length}
+                  open={isOpen}
+                  fixed={finding}
+                  headRef={register(section.id)}
+                  onToggle={() => toggleSection(section)}
+                />
                 <SectionMenu
                   name={section.name}
                   onRename={() => {
@@ -340,8 +402,8 @@ export function SidebarProjects({ projects, reload }: { projects: Project[]; rel
                 />
               </div>
             )}
-            <Fold open={open}>
-              {rows.length > 0 ? <Rows projects={rows} {...rowProps} /> : <p className="sb-empty">No projects in this section.</p>}
+            <Fold open={isOpen}>
+              {rows.length > 0 ? <Rows teams={rows} {...rowProps} /> : <p className="sb-empty">No projects in this section.</p>}
             </Fold>
           </div>
         )
@@ -350,30 +412,103 @@ export function SidebarProjects({ projects, reload }: { projects: Project[]; rel
       {(!finding || shown.rest.length > 0) && (
         <div className="sb-sec sb-all">
           <div className="sb-secrow">
-            {finding ? (
-              <div className="sb-sectoggle sb-static">
-                <Icon name="chevron" size={14} className="sb-caret" />
-                <span className="sb-secname">All projects</span>
-              </div>
-            ) : (
-              <button type="button" className="sb-sectoggle" aria-expanded={!allShut} onClick={() => setAllShut((s) => !s)}>
-                <Icon name="chevron" size={14} className="sb-caret" />
-                <span className="sb-secname">All projects</span>
-              </button>
-            )}
+            <GroupHead
+              name="All projects"
+              count={ready ? shown.rest.length : null}
+              open={finding || opened.has(ALL)}
+              fixed={finding}
+              onToggle={() => toggleLocal(ALL)}
+            />
           </div>
-          <Fold open={finding || !allShut}>
+          <Fold open={finding || opened.has(ALL)}>
             {shown.rest.length > 0 ? (
-              <Rows projects={shown.rest} {...rowProps} />
+              <Rows teams={shown.rest} {...rowProps} />
             ) : (
-              <p className="sb-empty">{projects.length > 0 ? 'Every project is in a section.' : 'Your projects show here.'}</p>
+              ready && <p className="sb-empty">{teams.length > 0 ? 'Every project is in a section.' : 'No projects yet. Start one with New project.'}</p>
             )}
+          </Fold>
+        </div>
+      )}
+
+      {shownPlans.length > 0 && (
+        <div className="sb-sec sb-plans">
+          <div className="sb-secrow">
+            <GroupHead
+              name="Multi-team plans"
+              count={shownPlans.length}
+              open={finding || opened.has(PLANS)}
+              fixed={finding}
+              onToggle={() => toggleLocal(PLANS)}
+            />
+          </div>
+          <Fold open={finding || opened.has(PLANS)}>
+            <div className="sidebar-projects">
+              {shownPlans.slice(0, ROW_CAP).map((p) => (
+                <NavLink key={p.id} to={projectRoute(p.id)} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
+                  <StatusDot status={p.status} />
+                  <span className="label">{p.name}</span>
+                </NavLink>
+              ))}
+              <MoreInWork total={shownPlans.length} />
+            </div>
           </Fold>
         </div>
       )}
 
       {showOrgPanel && <OrgFindPanel status={find.status} error={find.error} teams={extraTeams} chats={chats} truncated={find.result?.truncated === true} onOpen={(route) => navigate(route)} />}
     </div>
+  )
+}
+
+/** A group's head: the caret, its name and how many it holds. While a search is on it is plain text (the search opens what
+ *  matches). The count is for the eye (aria-hidden), so the button's name stays the group's own name. */
+function GroupHead({
+  name,
+  count,
+  open,
+  fixed,
+  headRef,
+  onToggle,
+}: {
+  name: string
+  count: number | null
+  open: boolean
+  fixed: boolean
+  headRef?: (el: HTMLElement | null) => void
+  onToggle: () => void
+}): ReactElement {
+  const body = (
+    <>
+      <Icon name="chevron" size={14} className="sb-caret" />
+      <span className="sb-secname">{name}</span>
+      {count !== null && (
+        <span className="sb-count" aria-hidden="true">
+          ({count})
+        </span>
+      )}
+    </>
+  )
+  if (fixed) {
+    return (
+      <div className="sb-sectoggle sb-static" tabIndex={-1} ref={headRef}>
+        {body}
+      </div>
+    )
+  }
+  return (
+    <button type="button" className="sb-sectoggle" aria-expanded={open} ref={headRef} onClick={onToggle}>
+      {body}
+    </button>
+  )
+}
+
+/** "See all N in Work": a group shows at most ROW_CAP rows; the rest are in Work. */
+function MoreInWork({ total }: { total: number }): ReactElement | null {
+  if (total <= ROW_CAP) return null
+  return (
+    <NavLink to="/work" className="sb-more-work">
+      See all {total} in Work
+    </NavLink>
   )
 }
 
@@ -442,9 +577,9 @@ function OrgFindPanel({
 }
 
 /** What the find box found, for the status line ("Nothing found." is the only part shown on screen). */
-function foundText(shown: GroupedProjects<Project>): string {
+function foundText(shown: GroupedProjects<TeamRow>, plans: number): string {
   const sections = shown.sections.length
-  const projects = shown.sections.reduce((n, g) => n + g.projects.length, 0) + shown.rest.length
+  const projects = shown.sections.reduce((n, g) => n + g.projects.length, 0) + shown.rest.length + plans
   if (sections === 0 && projects === 0) return 'Nothing found.'
   const parts: string[] = []
   if (sections > 0) parts.push(`${sections} ${sections === 1 ? 'section' : 'sections'}`)
@@ -456,38 +591,39 @@ interface RowProps {
   sections: SectionEntry[]
   sectionOf: (id: string) => string | null
   renamingTeam: string
-  onOpen: (p: Project) => void
-  onStartRename: (p: Project) => void
-  onFinishRename: (p: Project, name: string | null, how: Finish) => void
-  onMove: (p: Project, sectionId: string | null) => void
-  onNewSectionFor: (p: Project) => void
-  onDelete: (p: Project) => void
+  onOpen: (t: TeamRow) => void
+  onStartRename: (t: TeamRow) => void
+  onFinishRename: (t: TeamRow, name: string | null, how: Finish) => void
+  onMove: (t: TeamRow, sectionId: string | null) => void
+  onNewSectionFor: (t: TeamRow) => void
+  onDelete: (t: TeamRow) => void
 }
 
-function Rows({ projects, ...row }: { projects: Project[] } & RowProps): ReactElement {
+function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement {
   return (
     <div className="sidebar-projects">
-      {projects.map((p) =>
-        row.renamingTeam === p.id ? (
-          <div className="projrow projrow-renaming" key={p.id}>
-            <StatusDot status={p.status} />
+      {teams.slice(0, ROW_CAP).map((t) =>
+        row.renamingTeam === t.id ? (
+          <div className="projrow projrow-renaming" key={t.id}>
+            <StatusDot tone={t.tone} word={t.word} />
             <NameBox
-              initial={p.name}
-              label={`New name for ${p.name}`}
+              initial={t.name}
+              label={`New name for ${t.name}`}
               maxLength={TEAM_NAME_CHARS}
-              onDone={(name, how) => row.onFinishRename(p, name, how)}
+              onDone={(name, how) => row.onFinishRename(t, name, how)}
             />
           </div>
         ) : (
-          <div className="projrow-wrap" key={p.id}>
-            <NavLink to={`/project/${p.id}`} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
-              <StatusDot status={p.status} />
-              <span className="label">{p.name}</span>
+          <div className="projrow-wrap" key={t.id}>
+            <NavLink to={teamRoute(t.id)} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
+              <StatusDot tone={t.tone} word={t.word} />
+              <span className="label">{t.name}</span>
             </NavLink>
-            <ProjectMenu project={p} {...row} />
+            <ProjectMenu project={t} {...row} />
           </div>
         ),
       )}
+      <MoreInWork total={teams.length} />
     </div>
   )
 }
@@ -503,13 +639,13 @@ function ProjectMenu({
   onMove,
   onNewSectionFor,
   onDelete,
-}: { project: Project } & Omit<RowProps, 'renamingTeam' | 'onFinishRename'>): ReactElement {
+}: { project: TeamRow } & Omit<RowProps, 'renamingTeam' | 'onFinishRename'>): ReactElement {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const inSection = sectionOf(project.id)
-  const working = project.status === 'running'
+  const working = project.tone === 'making'
 
   useEffect(() => {
     if (!open) return
@@ -612,26 +748,6 @@ function ProjectMenu({
         </div>
       )}
     </div>
-  )
-}
-
-/** A section's body: glides open and shut. */
-function Fold({ open, children }: { open: boolean; children: ReactNode }): ReactElement {
-  return (
-    <AnimatePresence initial={false}>
-      {open && (
-        <motion.div
-          key="fold"
-          className="sb-fold"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: DUR.fast, ease: EASE_OUT }}
-        >
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
   )
 }
 

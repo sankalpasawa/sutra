@@ -4,8 +4,8 @@
  *  The contract (sutra_app/orchestrator/api/teams.py, mounted under /api/teams):
  *    PATCH  /api/teams/{dept_id}  {name}  -> DepartmentOut   teams.py:68-71   (needs the X-Sutra-Token)
  *    DELETE /api/teams/{dept_id}          -> {"hidden":true} teams.py:73-79   (needs the X-Sutra-Token)
- *  The list itself is GET /api/projects; neither write emits a project event, so the sidebar re-reads
- *  the list itself afterwards (hooks/useProjects.ts reload).
+ *  The list itself is GET /api/departments (the shared team list); neither write emits a stream event of its own, so the
+ *  sidebar re-reads the list itself afterwards (hooks/useTeamList.ts reload).
  *
  *  No run is started and no model is called: every answer is a stub. */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -18,12 +18,10 @@ vi.mock('../api/config', async (importOriginal) => ({
   LIVE: true,
 }))
 
-/** GET /api/projects rows (ProjectOut). These ids are team ids (engine/spec.py DEPT_ID_RE), which is
+/** GET /api/departments rows (DepartmentOut). These ids are team ids (engine/spec.py DEPT_ID_RE), which is
  *  what /api/teams/{dept_id} takes. */
-const PROJECTS = [
-  { id: 'cafe-site', title: 'Cafe site', status: 'idle', paused: false, created_at: '2026-12-01T09:00:00Z' },
-  { id: 'inbox-digest', title: 'Inbox digest agent', status: 'running', paused: false, created_at: '2026-11-30T09:00:00Z' },
-]
+const dept = (id: string, name: string, node_status: string) => ({ id, name, purpose: '', node_status, live_task_id: null, last_status: null, session_id: null, functions: [] })
+const PROJECTS = [dept('cafe-site', 'Cafe site', 'idle'), dept('inbox-digest', 'Inbox digest agent', 'running')]
 
 interface Call {
   path: string
@@ -48,7 +46,8 @@ function serve(opts: Options = {}) {
       const method = init.method ?? 'GET'
       const body: unknown = init.body ? JSON.parse(String(init.body)) : undefined
       server.calls.push({ path, method, body, token: new Headers(init.headers).get('X-Sutra-Token') })
-      if (path === '/api/projects') return reply(200, server.rows)
+      if (path === '/api/departments') return reply(200, server.rows)
+      if (path === '/api/projects') return reply(200, [])
       if (path === '/api/needs-you') return reply(200, [])
       if (path === '/api/sections' && method === 'GET') return reply(200, { version: 1, sections: [] })
       if (path === '/api/sections' && method === 'PUT') return reply(200, body)
@@ -57,7 +56,7 @@ function serve(opts: Options = {}) {
         if (opts.patch) return reply(opts.patch.status, opts.patch.body)
         const name = (body as { name: string }).name
         const row = server.rows.find((r) => r.id === team[1])
-        if (row) row.title = name // the server keeps it, so the re-read shows the new name
+        if (row) row.name = name // the server keeps it, so the re-read shows the new name
         return reply(200, { id: team[1], name, purpose: '', node_status: 'idle', live_task_id: null })
       }
       if (team && method === 'DELETE') {
@@ -87,7 +86,14 @@ function renderSidebar(entry = '/') {
 }
 
 const writes = (calls: Call[]): Call[] => calls.filter((c) => c.path.startsWith('/api/teams/'))
-const projectReads = (calls: Call[]): Call[] => calls.filter((c) => c.path === '/api/projects')
+const projectReads = (calls: Call[]): Call[] => calls.filter((c) => c.path === '/api/departments')
+
+/** The rows live in "All projects", which starts closed (and opens by itself for the team whose page is open). */
+async function showRows(): Promise<void> {
+  const all = await screen.findByRole('button', { name: 'All projects' })
+  if (all.getAttribute('aria-expanded') === 'false') fireEvent.click(all)
+  await screen.findByText('Cafe site')
+}
 
 async function openMenu(name: string): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole('button', { name: `More for ${name}` }))
@@ -105,6 +111,10 @@ async function rename(from: string, to: string): Promise<void> {
   })
 }
 
+beforeEach(() => {
+  // framer-motion measures a fold's `height: auto` and puts the scroll back; jsdom has no scrollTo
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+})
 afterEach(async () => {
   await act(() => sectionsStore.settled())
   vi.unstubAllGlobals()
@@ -115,7 +125,7 @@ describe('rename a project from its "..." menu', () => {
   it('PATCHes /api/teams/{id} with {name} and the token, then re-reads the list and shows the new name', async () => {
     const server = serve()
     renderSidebar()
-    await screen.findByText('Cafe site')
+    await showRows()
     const readsBefore = projectReads(server.calls).length
 
     await rename('Cafe site', '  Bakery  site  ')
@@ -136,7 +146,7 @@ describe('rename a project from its "..." menu', () => {
   it("a refused rename shows the server's own sentence and keeps the old name", async () => {
     const server = serve({ patch: { status: 409, body: { error: { code: 'conflict', message: 'That project is working. Stop it first.' } } } })
     renderSidebar()
-    await screen.findByText('Cafe site')
+    await showRows()
 
     await rename('Cafe site', 'Bakery site')
 
@@ -148,7 +158,7 @@ describe('rename a project from its "..." menu', () => {
   it('a name the server would refuse is never sent, and the sidebar says why', async () => {
     const server = serve()
     renderSidebar()
-    await screen.findByText('Cafe site')
+    await showRows()
 
     await rename('Cafe site', 'x'.repeat(81))
 
@@ -159,7 +169,7 @@ describe('rename a project from its "..." menu', () => {
   it('the same name, or an empty one, sends nothing', async () => {
     const server = serve()
     renderSidebar()
-    await screen.findByText('Cafe site')
+    await showRows()
 
     await rename('Cafe site', 'Cafe site')
     await rename('Cafe site', '   ')
@@ -174,7 +184,7 @@ describe('delete (hide) a project from its "..." menu', () => {
     const server = serve()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderSidebar()
-    await screen.findByText('Cafe site')
+    await showRows()
 
     fireEvent.click(within(await openMenu('Cafe site')).getByRole('menuitem', { name: /Delete/ }))
 
@@ -194,7 +204,7 @@ describe('delete (hide) a project from its "..." menu', () => {
     const server = serve()
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     renderSidebar()
-    await screen.findByText('Cafe site')
+    await showRows()
 
     fireEvent.click(within(await openMenu('Cafe site')).getByRole('menuitem', { name: /Delete/ }))
 
@@ -205,9 +215,9 @@ describe('delete (hide) a project from its "..." menu', () => {
   it('deleting the project whose page is open leaves that page', async () => {
     serve()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    renderSidebar('/project/cafe-site')
-    await screen.findByText('Cafe site')
-    expect(screen.getByTestId('loc').textContent).toBe('/project/cafe-site')
+    renderSidebar('/team/cafe-site')
+    await showRows()
+    expect(screen.getByTestId('loc').textContent).toBe('/team/cafe-site')
 
     fireEvent.click(within(await openMenu('Cafe site')).getByRole('menuitem', { name: /Delete/ }))
 
@@ -218,7 +228,7 @@ describe('delete (hide) a project from its "..." menu', () => {
     const server = serve({ del: { status: 409, body: { error: { code: 'conflict', message: 'That project is working. Stop it first, then delete it.' } } } })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderSidebar()
-    await screen.findByText('Cafe site')
+    await showRows()
 
     fireEvent.click(within(await openMenu('Cafe site')).getByRole('menuitem', { name: /Delete/ }))
 
@@ -231,7 +241,7 @@ describe('delete (hide) a project from its "..." menu', () => {
     serve({ del: { status: 200, body: {} } })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderSidebar()
-    await screen.findByText('Cafe site')
+    await showRows()
 
     fireEvent.click(within(await openMenu('Cafe site')).getByRole('menuitem', { name: /Delete/ }))
 
@@ -242,6 +252,7 @@ describe('delete (hide) a project from its "..." menu', () => {
   it('a working project cannot be deleted at all', async () => {
     const server = serve()
     renderSidebar()
+    await showRows()
     const menu = await openMenu('Inbox digest agent')
     expect(within(menu).getByRole('menuitem', { name: /Delete/ })).toBeDisabled()
     expect(writes(server.calls)).toEqual([])

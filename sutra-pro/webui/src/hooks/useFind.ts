@@ -3,6 +3,7 @@ import { LIVE } from '../api/config'
 import { fetchFind, findErrorWords, isFindable } from '../api/find'
 import type { FindResult } from '../api/find'
 import { mockProjects } from '../data/mock'
+import { teamRoute } from '../lib/routes'
 
 /** The find box debounces by this before it asks the server (team_find.js:22 DEBOUNCE_MS). */
 export const FIND_DEBOUNCE_MS = 220
@@ -28,7 +29,7 @@ function mockFind(query: string): FindResult {
   const teams = mockProjects
     .filter((p) => words.every((w) => p.name.toLowerCase().includes(w)))
     .slice(0, 20)
-    .map((p) => ({ teamId: p.id, label: p.name, why: 'matched on name', route: `/project/${encodeURIComponent(p.id)}` }))
+    .map((p) => ({ teamId: p.id, label: p.name, why: 'matched on name', route: teamRoute(p.id) }))
   return { teams, chats: [], truncated: false, empty: teams.length === 0 }
 }
 

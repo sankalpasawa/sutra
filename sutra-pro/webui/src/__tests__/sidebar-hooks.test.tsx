@@ -18,7 +18,7 @@ describe('useFind (vite dev / tests)', () => {
     expect(result.current.active).toBe(true)
     expect(result.current.status).toBe('ready')
     expect(result.current.result?.teams.length).toBeGreaterThan(0)
-    expect(result.current.result?.teams.every((t) => t.route?.startsWith('/project/'))).toBe(true)
+    expect(result.current.result?.teams.every((t) => t.route?.startsWith('/team/'))).toBe(true)
   })
 
   it('clear() empties the box and goes back to idle', () => {

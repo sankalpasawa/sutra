@@ -6,11 +6,11 @@ import { sectionsStore } from '../hooks/useSections'
 // the served app: every read and write goes to the server (stubbed below), never to the mock
 vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
 
-/** GET /api/projects rows (ProjectOut, sutra_app/orchestrator/models.py:787-803): live ids are prj_<12 hex>. */
-const PROJECTS = [
-  { id: 'prj_0a1b2c3d4e5f', title: 'Inbox digest agent', status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' },
-  { id: 'prj_aa11bb22cc33', title: 'Café website', status: 'awaiting_approval', paused: false, created_at: '2026-11-30T09:00:00Z' },
-]
+/** GET /api/departments rows (DepartmentOut): the teams, which are the sidebar's projects. Ids are department ids. */
+const dept = (id: string, name: string) => ({ id, name, purpose: '', node_status: 'idle', live_task_id: null, last_status: null, session_id: null, functions: [] })
+const TEAMS = [dept('web-development', 'Café website'), dept('prd', 'Inbox digest agent'), dept('hiring', 'Hiring plan')]
+/** GET /api/projects rows (ProjectOut, sutra_app/orchestrator/models.py:787-803): the multi-team plans, ids prj_<12 hex>. */
+const PLANS = [{ id: 'prj_0a1b2c3d4e5f', title: 'Launch plan', status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' }]
 /** GET /api/sections once the owner made two (sections.py:8-14): the teams are department ids. */
 const DOC = {
   version: 1,
@@ -36,7 +36,8 @@ function serve(opts: { putStatus?: number; failRead?: boolean } = {}) {
       const method = init.method ?? 'GET'
       const body: unknown = init.body ? JSON.parse(String(init.body)) : undefined
       server.calls.push({ path, method, body, token: new Headers(init.headers).get('X-Sutra-Token') })
-      if (path === '/api/projects') return reply(200, PROJECTS)
+      if (path === '/api/departments') return reply(200, TEAMS)
+      if (path === '/api/projects') return reply(200, PLANS)
       if (path === '/api/needs-you') return reply(200, [])
       if (path === '/api/sections' && method === 'GET') return server.failRead ? reply(500, {}) : reply(200, server.doc)
       if (path === '/api/sections' && method === 'PUT') {
@@ -72,10 +73,15 @@ async function addSection(name: string): Promise<void> {
   })
 }
 
+beforeEach(() => {
+  // framer-motion measures a fold's `height: auto` and puts the scroll back; jsdom has no scrollTo
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+})
 afterEach(async () => {
   // the last save's answer lands while the sidebar is still on screen
   await act(() => sectionsStore.settled())
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('Sidebar sections (served app)', () => {
@@ -87,11 +93,19 @@ describe('Sidebar sections (served app)', () => {
     expect(screen.getByRole('button', { name: 'Internal' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('People & HR')).not.toBeInTheDocument()
 
-    // a live project's id (prj_…) is never one of a section's teams (department ids): both sit under All projects
-    const all = screen.getByRole('button', { name: 'All projects' }).closest('.sb-sec') as HTMLElement
-    expect(await within(all).findByText('Inbox digest agent')).toBeInTheDocument()
-    expect(within(all).getByText('Café website')).toBeInTheDocument()
-    expect(screen.getByText('No projects in this section.')).toBeInTheDocument()
+    // the teams a section lists sit under it, in the sidebar's own order; the team in none is under All projects (closed)
+    const clients = screen.getByRole('button', { name: 'Clients' }).closest('.sb-sec') as HTMLElement
+    expect(await within(clients).findByText('Café website')).toBeInTheDocument()
+    expect(within(clients).getByText('Inbox digest agent')).toBeInTheDocument()
+    const all = screen.getByRole('button', { name: 'All projects' })
+    expect(all).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Hiring plan')).not.toBeInTheDocument()
+    fireEvent.click(all)
+    expect(await screen.findByText('Hiring plan')).toBeInTheDocument()
+
+    // a plan (prj_…) is never one of a section's teams: it has its own closed group
+    expect(screen.getByRole('button', { name: 'Multi-team plans' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Launch plan')).not.toBeInTheDocument()
   })
 
   it('names a new section: PUTs the WHOLE document with the token, then shows it', async () => {
@@ -107,12 +121,12 @@ describe('Sidebar sections (served app)', () => {
     expect(put.token).toBeTruthy()
     expect(put.body).toEqual({
       version: 1,
-      sections: [...DOC.sections, { id: expect.stringMatching(/^sec_[a-z0-9]{6}$/), name: 'Research', teams: [], collapsed: false }],
+      sections: [...DOC.sections, { id: expect.stringMatching(/^sec_[a-z0-9]{6}$/), name: 'Research', teams: [], collapsed: true }],
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('folding a section saves the whole document with it open', async () => {
+  it('opening a folded section saves the whole document with it open', async () => {
     const server = serve()
     renderSidebar()
     fireEvent.click(await screen.findByRole('button', { name: 'Internal' }))
@@ -154,7 +168,7 @@ describe('Sidebar sections (served app)', () => {
     expect(puts(server.calls)).toEqual([])
   })
 
-  it('the find box filters the live projects', async () => {
+  it('the find box filters the live teams', async () => {
     serve()
     renderSidebar()
     await screen.findByText('Inbox digest agent')

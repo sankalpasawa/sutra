@@ -131,15 +131,6 @@
 .navrow.active .icon {
   color: var(--blue-ink);
 }
-.badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--badge);
-  color: var(--badge-fg);
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
 
 .sechead {
   display: flex;
@@ -209,6 +200,12 @@
 }
 .dot.idle {
   background: var(--dot-idle);
+}
+.dot.bad {
+  background: var(--red);
+}
+.dot.done {
+  background: var(--blue);
 }
 
 .sidebar-foot {

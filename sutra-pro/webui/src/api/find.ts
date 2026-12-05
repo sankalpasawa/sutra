@@ -8,6 +8,7 @@
  *  the same, so the box asks only for a real query. `teams` is at most 20 rows (team_find.py:46 LIMIT); `messages` is at
  *  most 8 (insight.py:26 MESSAGE_HITS). Nothing from the wire is trusted: ids that are not ids never become a route. */
 import { ApiError, api } from './client'
+import { isPlanId, isTeamId, routeOfRef } from '../lib/routes'
 
 /* ---------------- the wire ---------------- */
 
@@ -42,7 +43,7 @@ export interface FindOut {
 /* ---------------- what the find box draws ---------------- */
 
 export interface FindTeam {
-  /** The team the row belongs to; its page is /project/<teamId>. */
+  /** The team the row belongs to; its page is /team/<teamId> (a plan id would open /project/<id>). */
   teamId: string
   /** The team's address, "Bakery site › Menu", else its name (team_find.py:42). */
   label: string
@@ -76,8 +77,6 @@ export const FIND_MIN_CHARS = 2
 /** team_find.py:53 MAX_WORDS — only the first five words count. */
 export const FIND_MAX_WORDS = 5
 
-/** engine/spec.py:36 — a team id, so it can become a route; a division's node id is not routed on its own. */
-const ID_RE = /^[a-z][a-z0-9-]{1,39}$/
 /** The reason words the old box shows for each matched field (team_find.js:30). */
 const FIELD_WORDS: Readonly<Record<string, string>> = { name: 'name', purpose: 'purpose', task: 'a task', outcome: "a task's result" }
 
@@ -121,7 +120,7 @@ export function mapFindResult(raw: unknown): FindResult {
       teamId,
       label: line(row.address) || line(row.team_name) || teamId,
       why: whyWords(row as unknown as FoundOut),
-      route: ID_RE.test(teamId) ? `/project/${encodeURIComponent(teamId)}` : null,
+      route: isTeamId(teamId) || isPlanId(teamId) ? routeOfRef({ projectId: teamId, deptId: teamId }) : null,
     }
   })
   const chats: FindChat[] = messagesRaw.filter(isObj).map((row): FindChat => {
