@@ -15,7 +15,7 @@ from sutra_app.orchestrator.atoms import AtomStore
 from sutra_app.orchestrator.chats import ChatStore
 from sutra_app.orchestrator.errors import NotFound
 from sutra_app.orchestrator.models import RunAtom
-from sutra_app.orchestrator.usage import NO_KEY, UsageStore, parse_since
+from sutra_app.orchestrator.usage import MAX_ROWS, NO_KEY, UsageStore, parse_since
 
 RUN = "j2-20261104-100001-aaaa"
 NODE = "web.adaptation"
@@ -745,3 +745,39 @@ def test_every_provider_row_keeps_its_atom_and_the_node_of_a_chat_agent_call_is_
     usage.record(uin(node_id="root", session_id="cs_org", fn="chat_agent", purpose="chat_plan", atom_id="a-0000000009-01", call_ref="r:q"))
     assert world.sql("SELECT count(*) FROM usage_ledger WHERE provider != 'stub' AND atom_id IS NULL").fetchone()[0] == 0
     assert world.sql("SELECT node_id, session_id FROM usage_ledger").fetchone()[:] == ("root", "cs_org")
+
+
+# ---- the newest rows of a long ledger (GET /api/usage?newest=true) ---------------------------------------------------------------------
+
+def _long_ledger(usage, count=120):
+    for n in range(1, count + 1):
+        usage.record(uin(call_ref=f"r:{n}", usd=0.01, tokens_in=1, tokens_out=1))
+
+
+def test_newest_rows_are_the_last_limit_oldest_first_and_the_totals_still_count_every_row(usage):
+    _long_ledger(usage)
+    rows, totals = usage.rows(limit=50, newest=True)
+    assert [r.id for r in rows] == list(range(71, 121))                          # the last 50, in id order so a client can append
+    assert (totals.calls, totals.tokens_in, totals.tokens_out) == (120, 120, 120) and totals.usd == pytest.approx(1.2)
+
+
+def test_without_newest_the_first_limit_rows_come_back_as_before(usage):
+    _long_ledger(usage)
+    rows, totals = usage.rows(limit=50)
+    assert [r.id for r in rows] == list(range(1, 51)) and totals.calls == 120
+    assert [r.id for r in usage.rows(limit=50, newest=False)[0]] == list(range(1, 51))
+
+
+def test_newest_rows_stay_above_after_and_inside_the_filter(usage):
+    _long_ledger(usage)
+    usage.record(uin(call_ref="r:stub", provider="stub", how="stub", usd=None))
+    assert [r.id for r in usage.rows(limit=5, newest=True, after=116)[0]] == [117, 118, 119, 120]      # the stub row (id 121) is left out
+    assert [r.id for r in usage.rows(limit=5, newest=True, after=118, include_stub=True)[0]] == [119, 120, 121]
+    assert usage.rows(limit=5, newest=True, after=500)[0] == []
+    assert [r.id for r in usage.rows(limit=3, newest=True, after=10)[0]] == [118, 119, 120]
+
+
+def test_newest_rows_are_capped_at_max_rows(usage):
+    _long_ledger(usage, MAX_ROWS + 20)
+    rows, totals = usage.rows(limit=MAX_ROWS + 100, newest=True)
+    assert len(rows) == MAX_ROWS and rows[0].id == 21 and rows[-1].id == MAX_ROWS + 20 and totals.calls == MAX_ROWS + 20
