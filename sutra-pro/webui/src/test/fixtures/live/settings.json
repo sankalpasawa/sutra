@@ -156,7 +156,7 @@
       "why": ""
     }
   },
-  "/api/usage?include_stub=0": {
+  "/api/usage?include_stub=0&newest=true&limit=50": {
     "rows": [
       {
         "provider": "claude",

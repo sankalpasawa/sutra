@@ -82,7 +82,7 @@ const ROUTE_URLS: RouteCase[] = [
       '/api/engine/settings',
       '/api/appearance',
       '/api/ops/update-setting',
-      '/api/usage?include_stub=0',
+      '/api/usage?include_stub=0&newest=true&limit=50',
       '/api/health',
       '/api/config',
     ],

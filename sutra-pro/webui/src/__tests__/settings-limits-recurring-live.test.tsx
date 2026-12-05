@@ -54,7 +54,7 @@ const task = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 function fakeServer(over: Record<string, Handler> = {}) {
   const routes: Record<string, Handler> = {
     'GET /api/connectors/status': () => [200, { mode: 'live', providers: [] }],
-    'GET /api/usage?include_stub=0': () => [200, { rows: [], totals: { calls: 0 } }],
+    'GET /api/usage?include_stub=0&newest=true&limit=50': () => [200, { rows: [], totals: { calls: 0 } }],
     'GET /api/health': () => [200, { version: '0.13.0', schema: 12 }],
     'GET /api/config': () => [200, { data_dir: '~/.sutra-pro', connector: 'auto', engine: 'process', offline: false }],
     'GET /api/departments': () => [200, [{ id: 'atlas', name: 'Atlas', node_status: 'idle' }]],

@@ -97,7 +97,7 @@ function fakeServer(over: Record<string, Handler> = {}) {
         ],
       },
     ],
-    'GET /api/usage?include_stub=0': () => [200, { rows: [], totals: { calls: 0 } }],
+    'GET /api/usage?include_stub=0&newest=true&limit=50': () => [200, { rows: [], totals: { calls: 0 } }],
     'GET /api/health': () => [200, { version: '0.12.0', schema: 12 }],
     'GET /api/config': () => [200, { data_dir: '~/.sutra-pro', connector: 'auto', engine: 'process', offline: false }],
     'GET /api/ops/update-setting': () => [200, { auto: false, last_check: null }],

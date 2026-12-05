@@ -78,7 +78,7 @@ function fakeServer(over: Record<string, Handler> = {}) {
       200,
       { mode: 'live', providers: [{ name: 'claude', installed: true, version: '2.2.0', signed_in: true, detail: 'Signed in', health: { state: 'ok' }, today: { calls: 1, tokens: 10, usd: 0.1 } }] },
     ],
-    'GET /api/usage?include_stub=0': () => [200, { rows: [], totals: { calls: 0 } }],
+    'GET /api/usage?include_stub=0&newest=true&limit=50': () => [200, { rows: [], totals: { calls: 0 } }],
     'GET /api/health': () => [200, { version: '0.7.0', schema: 12 }],
     'GET /api/config': () => [200, { data_dir: '~/.sutra-pro', connector: 'auto', engine: 'process', offline: false }],
     'GET /api/departments': () => [200, [{ id: 'atlas', name: 'Atlas', node_status: 'idle' }]],
