@@ -3,19 +3,25 @@ import '../styles/new-project-drop.css'
 // The Budget chip's own look (.bchip*) lives beside the Settings screen's styles, where the chip was
 // first used; this form mounts the same component, so it asks for the same sheet (as StartScreen does).
 import '../styles/settings-extras.css'
+// What a file chip says beside its name (size, kind tile) and the lead above a suggested name.
+import '../styles/new-project-chips.css'
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, DragEvent, KeyboardEvent, ReactElement } from 'react'
-import { useNavigate } from 'react-router-dom'
+import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent, ReactElement } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { BudgetChip } from '../components/ui/BudgetChip'
 import {
   ACCESS_WORDS,
   BRIEF_CHARS,
   FOLDER_CHARS,
+  KIND_TILE,
   NAME_CHARS,
   canCreate,
   checkFiles,
+  cleanName as cleanProjectName,
   desktopFolderPicker,
+  fileKind,
+  fileSize,
   filesOf,
   hasFiles,
   isWindows,
@@ -34,6 +40,13 @@ const withStop = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`)
  *  dollar budget the owner actually sees is the Budget chip, which POST /api/projects carries since D516. */
 const CREDIT_BUDGET_SHOWN = false
 
+/** The lead the old box printed above a name it did not invent (create_project.js:114): the box was
+ *  opened from a card that already had a name in mind (an org-chart change, an org-chat card), and
+ *  the name is a suggestion, not a decision. The name rides in on `?name=` so any card can open the
+ *  box with one: `navigate('/new?name=' + encodeURIComponent(suggested))`. */
+export const SUGGESTED_NAME_PARAM = 'name'
+export const SUGGESTED_NAME_LEAD = 'Sutra suggests this name for the new project. Change it if you like.'
+
 /** New project (deck screen 07; named projects D426, D427; project files D451; the first request D326).
  *  The owner names the project (Create stays disabled until they do), may choose a folder of their own
  *  (answering what the team may do in it), may add files, may say what to make first and may set what that
@@ -41,7 +54,10 @@ const CREDIT_BUDGET_SHOWN = false
  *  is sent). Create makes the project with no model call; only a written first request starts work. */
 export function NewProjectScreen(): ReactElement {
   const { state, create, sendStart, dismissError, reset } = useNewProject()
-  const [name, setName] = useState('')
+  const [params] = useSearchParams()
+  /** The name the card that opened the box had in mind, '' when it opened plain. */
+  const suggested = cleanProjectName(params.get(SUGGESTED_NAME_PARAM) ?? '').slice(0, NAME_CHARS)
+  const [name, setName] = useState(suggested)
   const [folder, setFolder] = useState('')
   const [access, setAccess] = useState<Access | null>(null)
   const [editingFolder, setEditingFolder] = useState(false)
@@ -53,10 +69,14 @@ export function NewProjectScreen(): ReactElement {
   const [usd, setUsd] = useState<number | null>(null)
   /** Bumped after a send, so a new form draws the chip fresh on the team default. */
   const [budgetSeq, setBudgetSeq] = useState(0)
+  /** The suggestion's lead stays while the owner edits the name, and goes with the form it was for. */
+  const [suggestLead, setSuggestLead] = useState(suggested !== '')
   const [files, setFiles] = useState<File[]>([])
   /** True while a drag carrying files is over the box, so it can say it will take them. */
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const nameField = useRef<HTMLInputElement>(null)
+  const folderField = useRef<HTMLButtonElement>(null)
   const trustFirst = useRef<HTMLButtonElement>(null)
   const budgetChip = useRef<HTMLButtonElement>(null)
   const budgetInput = useRef<HTMLInputElement>(null)
@@ -85,8 +105,29 @@ export function NewProjectScreen(): ReactElement {
     if (budgetOpen && hasBrief) budgetInput.current?.focus()
   }, [budgetOpen, hasBrief])
 
+  /** A refusal puts the focus on the field it is about, as the old box re-rendered onto it
+   *  (create_project.js:230 — `render(errorField === "folder" ? "cpfolder" : "cpname")`), with the
+   *  caret at the end of the name so the owner types on from there. Anything the server did not
+   *  pin to a field is the name's: that is the one field it always has. */
+  useEffect(() => {
+    if (!error) return
+    if (error.field === 'folder') {
+      folderField.current?.focus()
+      return
+    }
+    const field = nameField.current
+    if (!field) return
+    field.focus()
+    try {
+      field.setSelectionRange(field.value.length, field.value.length)
+    } catch {
+      /* not a field that takes a caret */
+    }
+  }, [error])
+
   function clearForm(): void {
     setName('')
+    setSuggestLead(false)
     setFolder('')
     setAccess(null)
     setEditingFolder(false)
@@ -220,6 +261,13 @@ export function NewProjectScreen(): ReactElement {
     navigate(-1)
   }
 
+  /** A click on the backdrop — the frame around the form, never the form itself — closes the box,
+   *  as the old wrapper did (create_project.js:234: `if (e.target === el) close()`). Nothing is
+   *  created, and a click that landed on any control inside the form is that control's. */
+  function onBackdropClick(e: MouseEvent<HTMLDivElement>): void {
+    if (e.target === e.currentTarget) close()
+  }
+
   /** The focusable things of the box, in order (create_project.js:277-281, with the brief as well). */
   function focusables(): HTMLElement[] {
     const root = box.current
@@ -264,6 +312,7 @@ export function NewProjectScreen(): ReactElement {
       aria-modal="true"
       aria-label="Create project"
       onKeyDown={onBoxKeyDown}
+      onClick={onBackdropClick}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
@@ -276,10 +325,16 @@ export function NewProjectScreen(): ReactElement {
           submit()
         }}
       >
+        {suggestLead && (
+          <p className="npf-lead" id="npf-lead">
+            {SUGGESTED_NAME_LEAD}
+          </p>
+        )}
         <label htmlFor="npf-name" className="sr-only">
           Project name
         </label>
         <input
+          ref={nameField}
           id="npf-name"
           className="npf-name"
           value={name}
@@ -291,7 +346,7 @@ export function NewProjectScreen(): ReactElement {
           readOnly={busy}
           aria-required="true"
           aria-invalid={error?.field === 'name' ? true : undefined}
-          aria-describedby={error?.field === 'name' ? 'npf-name-err' : undefined}
+          aria-describedby={error?.field === 'name' ? 'npf-name-err' : suggestLead ? 'npf-lead' : undefined}
           onChange={(e) => {
             setName(e.target.value)
             if (error?.field === 'name') dismissError()
@@ -362,6 +417,7 @@ export function NewProjectScreen(): ReactElement {
         ) : (
           <div className="npf-where">
             <button
+              ref={folderField}
               type="button"
               className="np-folder"
               disabled={busy}
@@ -430,6 +486,12 @@ export function NewProjectScreen(): ReactElement {
                 >
                   <Icon name="attach" size={13} />
                   <span className="fc-name">{f.name}</span>
+                  {/* the old chip's own two marks (attach_bar.js:59-61): what the file weighs, and a
+                      tile for what it is. The tile is decoration — the name already says it. */}
+                  <small className="fc-size">{`(${fileSize(f.size)})`}</small>
+                  <span className="fc-tile" aria-hidden="true">
+                    {KIND_TILE[fileKind(f.name)]}
+                  </span>
                   <button
                     type="button"
                     aria-label={`Remove ${f.name}`}

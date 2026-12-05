@@ -17,6 +17,26 @@ describe('StartScreen composer', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
+  /** RULE 1: the scope chip writes PUT /api/sections in the served app only. Outside it (vite dev,
+   *  these tests) the sections document is the mock, held in the page — nothing is sent anywhere.
+   *  The write itself is proved against the live path in start-scope-live.test.tsx. */
+  it('opens no connection when the scope is chosen outside the served app', () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+    render(
+      <MemoryRouter>
+        <StartScreen />
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /all projects/i }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'People & HR' }))
+
+    // the pick landed on the chip, and it landed without a request
+    expect(screen.getByRole('button', { name: /people & hr/i })).toBeInTheDocument()
+    expect(fetchSpy).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
   it('disables submit until there is a brief', () => {
     render(
       <MemoryRouter>

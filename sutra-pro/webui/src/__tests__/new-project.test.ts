@@ -9,7 +9,10 @@ import {
   cleanName,
   createTeam,
   desktopFolderPicker,
+  KIND_TILE,
+  fileKind,
   fileLine,
+  fileSize,
   filesOf,
   firstProjectId,
   hasFiles,
@@ -389,5 +392,43 @@ describe('the calls (fetch stubbed; no server is reached)', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
     const err = await startFirstRequest({ client_id: 'abcdefgh12', text: 'x' }).catch((e: unknown) => e)
     expect(err).toMatchObject({ status: 0, code: 'network', message: FAILED })
+  })
+})
+
+/* ---------------- what a chip says about a file (attach_bar.js:42-50) ---------------- */
+
+describe('fileSize — AttachBar.size', () => {
+  it('counts bytes whole and KB/MB to one decimal, stepping at 1024', () => {
+    expect(fileSize(0)).toBe('0 B')
+    expect(fileSize(500)).toBe('500 B')
+    expect(fileSize(1023)).toBe('1023 B')
+    expect(fileSize(1024)).toBe('1.0 KB')
+    expect(fileSize(2048)).toBe('2.0 KB')
+    expect(fileSize(1024 * 1024 - 1)).toBe('1024.0 KB')
+    expect(fileSize(1024 * 1024)).toBe('1.0 MB')
+    expect(fileSize(1_572_864)).toBe('1.5 MB')
+    expect(fileSize(20 * 1024 * 1024)).toBe('20.0 MB') // the ceiling stays in MB
+  })
+
+  it('rounds a part of a byte and reads anything that is not a size as nothing', () => {
+    expect(fileSize(0.4)).toBe('0 B')
+    expect(fileSize(-5)).toBe('0 B')
+    expect(fileSize(Number.NaN)).toBe('0 B')
+    expect(fileSize(Number.POSITIVE_INFINITY)).toBe('0 B')
+  })
+})
+
+describe('fileKind and its tile — AttachBar.kindOf, TILE', () => {
+  it('reads the kind off the name: image, pdf, else text', () => {
+    for (const name of ['shot.png', 'shot.PNG', 'shot.jpg', 'shot.jpeg', 'a.gif', 'a.webp']) expect(fileKind(name)).toBe('image')
+    expect(fileKind('deck.pdf')).toBe('pdf')
+    expect(fileKind('deck.PDF')).toBe('pdf')
+    for (const name of ['brief.md', 'notes.docx', 'rows.csv', 'Makefile', 'x.pdf.txt']) expect(fileKind(name)).toBe('text')
+  })
+
+  it('gives each kind its three letters', () => {
+    expect(KIND_TILE[fileKind('shot.png')]).toBe('IMG')
+    expect(KIND_TILE[fileKind('deck.pdf')]).toBe('PDF')
+    expect(KIND_TILE[fileKind('brief.md')]).toBe('TXT')
   })
 })
