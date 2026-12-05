@@ -11,7 +11,7 @@ import shutil
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from orchestrator.test_session_feed_engine import ENV_SECRET, FIXTURES, GOLDEN, Rig
+from orchestrator.test_session_feed_engine import ENV_SECRET, FIXTURES, GOLDEN, Rig, utc  # noqa: F401  (utc is a fixture)
 from orchestrator.test_tasks import tenv  # noqa: F401  (tenv is a fixture)
 
 from sutra_app import main
@@ -132,8 +132,9 @@ def test_a_claude_chat_is_served_from_its_file_and_the_route_is_the_library_page
     assert start["events"] == [] and start["prev_before"] is None
 
 
-def test_golden_claude_page_and_engine_page_match_the_checked_in_json(env):
+def test_golden_claude_page_and_engine_page_match_the_checked_in_json(env, utc):  # noqa: F811
     shutil.copy(FIXTURES / "calls-engine.jsonl", env.calls)
+    env.stamp()
     shutil.copy(FIXTURES / "agent_live.json", env.run_dir / "agent_live.json")
     wire = json.dumps(env.client.get(url(env.w3, "limit=200")).json(), indent=2, ensure_ascii=False) + "\n"
     if os.environ.get("UPDATE_GOLDEN") == "1":

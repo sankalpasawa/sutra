@@ -8,7 +8,7 @@ import { ClampText } from '../ui/ClampText'
 import { Icon } from '../ui/Icon'
 import { OrphanCard, ToolCard } from './ToolCard'
 import { ThinkingRow } from './ThinkingRow'
-import { fmtClock, fmtCost, fmtCount, fmtDuration } from './format'
+import { clockLabel, fmtCost, fmtCount, fmtDuration } from './format'
 import { buildConversation } from './sessionModel'
 import type { AssistantEntry, Block, Entry, Turn } from './sessionModel'
 
@@ -210,7 +210,7 @@ function DrillCard({ sid, call }: { sid: string; call: number }): ReactElement {
 function TurnView({ turn, sid }: { turn: Turn; sid: string | null }): ReactElement {
   const footer = footerText(turn)
   const other = otherCount(turn)
-  const time = turn.user ? fmtClock(turn.user.ts) : ''
+  const time = turn.user ? clockLabel(turn.user.ts) : ''
   return (
     <section className="as-turn" data-turn={turn.id}>
       {turn.systemPrompt && <SystemPrompt text={turn.systemPrompt} />}

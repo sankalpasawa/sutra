@@ -39,6 +39,21 @@ export function event(i: number, raw: Record<string, unknown>, over: Partial<Tra
   return { off: i * 100, end: i * 100 + 100, kind, ts: `2026-12-01T10:00:${String(i % 60).padStart(2, '0')}.000Z`, raw, cut: false, ...over }
 }
 
+/** One engine call row as the server sends it. The engine writes `raw.t` as its local clock `HH:MM:SS` with no date; the server turns that into the real
+ *  ISO time `ts` (the date of `calls.jsonl`), or sends `ts: null` when it cannot. Pass `ts: undefined` for the default (an ISO time that matches `t`). */
+export function engineCall(i: number, fn: string, over: { t?: string; ts?: string | null; raw?: Record<string, unknown> } = {}): TranscriptEvent {
+  const t = over.t ?? `10:00:${String(i % 60).padStart(2, '0')}`
+  const ts = over.ts === undefined ? `2026-12-01T${t}.000Z` : over.ts
+  return {
+    off: i * 100,
+    end: i * 100 + 100,
+    kind: 'call',
+    ts,
+    raw: { id: i, fn, step: 1, cycle: 0, t, seconds: 1.5, model: 'model-x', provider: 'prov-x', usd: 0.01, system: 'sys', prompt: `prompt of call ${i}`, raw: `reply of call ${i}`, ...over.raw },
+    cut: false,
+  }
+}
+
 export const userPrompt = (i: number, text: string): TranscriptEvent =>
   event(i, { type: 'user', uuid: `u${i}`, message: { role: 'user', content: text } })
 

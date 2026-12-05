@@ -6,7 +6,7 @@ them. A range is `[start, end)` in Unicode code points, which is what a Python s
 """
 import re
 
-__all__ = ["SNIPPET_MAX", "plain", "term_ranges", "snippet", "quote_around", "title_of", "word_count", "scrub_secrets", "REDACTED"]
+__all__ = ["SNIPPET_MAX", "plain", "term_ranges", "snippet", "quote_around", "title_of", "word_count", "scrub_secrets", "is_secret_key", "REDACTED"]
 
 SNIPPET_MAX = 140
 REDACTED = "[redacted]"
@@ -85,26 +85,65 @@ def word_count(text: str) -> int:
 
 # ---- secrets in free text -----------------------------------------------------------------------------------------------------------------
 # The app's `Redactor` removes the secret VALUES it knows (the environment, the .env file). A transcript is free text from a tool that may have printed
-# anything, so a rendered transcript also loses what has the SHAPE of a credential. Defence in depth, not a promise: what looks like prose stays.
+# anything, so a rendered transcript also loses what has the SHAPE of a credential. Defence in depth, not a promise: this is a deny-list of shapes, each
+# with a test, and a shape that is not listed is NOT removed (a password that is a plain word in a plain sentence stays).
+_WORDS = r"(?i:passw(?:or)?ds?|secrets?|token|api[_-]?keys?|private[_-]?keys?|credentials?|authorization)"
+_NAME_CHARS = r"[A-Za-z0-9_.-]"
+# `(?![a-z])` after the word: `tokens`, `tokenizer`, `secretary` and `passwordless` are not the name of a secret; `AuthToken` and `DB_PASSWORD_HASH` are.
+_SENSITIVE_KEY = re.compile(_WORDS + r"(?![a-z])")
+_NAME_VALUE = re.compile(
+    r"(" + _WORDS + r"(?![a-z])" + _NAME_CHARS + r"{0,40})"      # 1: the name from its credential word on (what comes before it is left as it is anyway)
+    r"""(\\?["']?\s*[:=]\s*\\?["']?)"""                                                                     # 2: the separator
+    r"""([^\s"'\\]{6,})""")                                                                                 # 3: the value
+_PLACEHOLDER = re.compile(r"^(?:\$[({A-Za-z_]|<|\{\{|%)")
+_CALL = re.compile(r"^[A-Za-z_][\w.]*[(\[]")
 _SECRET_SHAPES = (
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S),
     re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{8,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{40,}"),
+    re.compile(r"\bnpm_[A-Za-z0-9]{30,}"),
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"),                      # a JWT: three base64url parts, the first two open `{"`
+    re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+"),
+    re.compile(r"https://(?:discord|discordapp)\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+"),
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{20,}"),
-    re.compile(r"(?i)\b(?:api[_-]?key|secret|token|passw(?:or)?d|authorization)\b(\s*[:=]\s*)['\"]?[^\s'\"]{8,}"),
+)
+# shapes that keep what comes before the secret (group 1) and replace the rest
+_KEEP_PREFIX = (
+    (re.compile(r"""(?i)(\bauthorization\\?["']?\s*[:=]\s*\\?["']?(?:bearer|basic|token|digest)\s+)[^\s"'\\]{4,}"""), r"\1" + REDACTED),
+    (re.compile(r"""(?i)\b([a-z][a-z0-9+.-]{0,19}://)[^\s/@:"'\\]+:[^\s/@"'\\]+@"""), r"\1" + REDACTED + "@"),                      # scheme://user:password@host
+    (re.compile(r"""(?<!\S)((?:-u|--user)(?:\s+|=))(['"]?)[^\s'":]+:[^\s'"]+\2"""), r"\1" + REDACTED),                      # curl -u user:password
 )
 
 
+def is_secret_key(name: str) -> bool:
+    """Whether a field or variable NAME says its value is a credential (`password`, `DATABASE_PASSWORD`, `clientSecret`, `_authToken`; not `max_tokens`)."""
+    return bool(_SENSITIVE_KEY.search(name or ""))
+
+
+def _name_value(m: "re.Match[str]") -> str:
+    """`NAME=value` where NAME is a credential's name: the value goes, the name and the separator stay. Left alone: after a bare colon a value that is only
+    letters and shorter than 12 (prose such as "the token: expired."), a variable reference or placeholder (`$TOKEN`, `<token>`), a call or a lookup (`get_token()`, `os.environ['X']`)."""
+    name, sep, value = m.group(1), m.group(2), m.group(3)
+    quoted = "'" in sep or '"' in sep
+    if ":" in sep and "=" not in sep and not quoted and len(value) < 12 and value.rstrip(".,;)!?").isalpha():
+        return m.group(0)
+    if _PLACEHOLDER.match(value) or value == REDACTED or _CALL.match(value):
+        return m.group(0)
+    return name + sep + REDACTED
+
+
 def scrub_secrets(text: str) -> str:
-    """`text` with everything that has the shape of a credential replaced by `[redacted]` (a `key=value` pair keeps its key and its separator)."""
+    """`text` with everything that has the shape of a credential replaced by `[redacted]` (a `NAME=value` pair keeps its name and its separator)."""
     out = text or ""
+    for shape, repl in _KEEP_PREFIX:
+        out = shape.sub(repl, out)
     for shape in _SECRET_SHAPES:
-        if shape.groups:
-            out = shape.sub(lambda m: m.group(0)[:m.start(1) - m.start(0)] + m.group(1) + REDACTED, out)
-        else:
-            out = shape.sub(REDACTED, out)
-    return out
+        out = shape.sub(REDACTED, out)
+    return _NAME_VALUE.sub(_name_value, out)
+
+

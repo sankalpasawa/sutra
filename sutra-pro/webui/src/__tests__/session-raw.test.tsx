@@ -317,6 +317,7 @@ describe('raw mode: following a live session', () => {
     h = routeFetch({
       [tailUrl(GOLDEN_SID)]: page({ live: true, events: first, next_after: 800 }),
       [`GET ${URL_BASE}?after=800&limit=100`]: page({ live: true, events: [userPrompt(8, 'brand new')], next_after: 900 }),
+      [`GET ${URL_BASE}?after=900&limit=100`]: page({ live: true, events: [], next_after: 900 }),
     })
   }
 
@@ -353,9 +354,23 @@ describe('raw mode: following a live session', () => {
   it('following polls newer events with after= exactly, once a second', async () => {
     liveSession()
     render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    const urls = (): string[] => h!.calls().map((c) => c.url)
+    const tail = `${URL_BASE}?limit=100`
+    const first = `${URL_BASE}?after=800&limit=100`
+    const second = `${URL_BASE}?after=900&limit=100`
     await flush(0)
-    await flush(1000)
-    expect(h!.calls().map((c) => c.url).slice(0, 2)).toEqual([`${URL_BASE}?limit=100`, `${URL_BASE}?after=800&limit=100`])
+    expect(urls()).toEqual([tail])
+    await flush(999) // t = 999 ms: the second has not passed, so nothing more was asked
+    expect(urls()).toEqual([tail])
+    await flush(1) // t = 1000 ms: exactly one read of what is newer
+    expect(urls()).toEqual([tail, first])
+    await flush(999) // t = 1999 ms
+    expect(urls()).toEqual([tail, first])
+    await flush(1) // t = 2000 ms: one more, from where the last one ended
+    expect(urls()).toEqual([tail, first, second])
+    await flush(2000) // two more seconds, two more reads, never faster
+    expect(urls()).toEqual([tail, first, second, second, second])
+    expect(h!.unmatched()).toEqual([])
     expect(h!.streams()).toEqual([]) // no EventSource for the session
   })
 })

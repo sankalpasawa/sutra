@@ -13,13 +13,12 @@ from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import AppError, validation_error
 from sutra_app.orchestrator.session_feed.claude import Resolved, meta_of, resolve
 from sutra_app.orchestrator.session_feed.clean import clean_event, is_withheld, parse_line
-from sutra_app.orchestrator.session_feed.cursor import PAGE_EVENTS_MAX, FileSource, read_page, split_lines
+from sutra_app.orchestrator.session_feed.cursor import PAGE_EVENTS_MAX, FileSource, iter_lines, read_page
 
 __all__ = ["page_of_claude", "page_of_resolved", "jsonl_of_claude", "jsonl_of_resolved", "check_query", "Jsonl", "JSONL_BYTES", "Q_MAX"]
 
 JSONL_BYTES = 6_000_000        # the most a `session.jsonl` download carries; a longer file is cut and says so
 Q_MAX = 200
-_CHUNK = 4_000_000
 
 
 def _envelope(found: Resolved, *, live: bool) -> dict:
@@ -100,22 +99,13 @@ def jsonl_of_resolved(found: Resolved, *, scrub: Callable[[Any], Any] | None = N
         return Jsonl("none", "file_missing", b"", False)
     out: list[bytes] = []
     total = 0
-    pos = 0
-    while pos < source.size:
-        buf = source.read(pos, _CHUNK)
-        lines, rest = split_lines(buf, pos, drop_first_partial=False)
-        if rest == pos:
-            if len(buf) < _CHUNK:
-                break                                            # an unfinished last line: not served yet
-            rest = pos + len(buf)                                # a line longer than the window: skipped
-        for line in lines:
-            parsed = parse_line(line.data)
-            if parsed.blank or is_withheld(parsed):
-                continue
-            row = json.dumps(clean_event(line.off, line.end, parsed, scrub)["raw"], ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
-            if total + len(row) > JSONL_BYTES:
-                return Jsonl("claude", "", b"".join(out), True)
-            out.append(row)
-            total += len(row)
-        pos = rest
+    for line in iter_lines(source):
+        parsed = parse_line(line.data, line.oversize)
+        if parsed.blank or is_withheld(parsed):
+            continue
+        row = json.dumps(clean_event(line.off, line.end, parsed, scrub)["raw"], ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+        if total + len(row) > JSONL_BYTES:
+            return Jsonl("claude", "", b"".join(out), True)
+        out.append(row)
+        total += len(row)
     return Jsonl("claude", "", b"".join(out), False)

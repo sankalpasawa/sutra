@@ -9,7 +9,7 @@ import { ConversationView } from './ConversationView'
 import { RawView, matchTotal, rawLine, withheldText } from './RawView'
 import { SessionHeader } from './SessionHeader'
 import type { SessionMode, SessionState } from './SessionHeader'
-import { fmtCost, fmtDuration, fmtStarted, resumeCommand } from './format'
+import { fmtCost, fmtDuration, resumeCommand, startedLabel } from './format'
 import { buildConversation } from './sessionModel'
 import type { Turn } from './sessionModel'
 import '../../styles/session.css'
@@ -45,7 +45,7 @@ function metaParts(feed: SessionFeed, turns: Turn[]): string[] {
   const parts: string[] = []
   const first = feed.events[0]?.ts ?? null
   const started = feed.meta?.started_at ?? first
-  if (started) parts.push(`Started ${fmtStarted(started)}`)
+  if (started || feed.events.length > 0) parts.push(startedLabel(started))
   const from = feed.meta?.started_at ? Date.parse(feed.meta.started_at) : NaN
   const to = feed.meta?.last_at ? Date.parse(feed.meta.last_at) : NaN
   if (Number.isFinite(from) && Number.isFinite(to) && to >= from) parts.push(fmtDuration(to - from))
