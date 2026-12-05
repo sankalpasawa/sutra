@@ -1,0 +1,182 @@
+/*
+ * Layout primitives (F1-LAYOUT). Plain classes, no @layer. Imported LAST in
+ * main.tsx so they win equal-specificity ties against the screen sheets.
+ * Tokens come from tokens.css (--space-*, --control-h*, --badge-*, ...).
+ *
+ *   toolbar      .tb  .tb-end  .tb-note
+ *   control      .ctl  .ctl-sm  .ctl-icon   (+ .lbl inside)
+ *   icon         .icon  .ic-row  .ic-lines
+ *   badge        .badge-anchor  .badge-dot
+ *   cards        .cards  .card  .card-title  .card-foot
+ *   text         .trunc  .nowrap  .clamp-2  .clamp-3  .clamp-5
+ */
+
+/* Toolbar: one wrapping row; children may shrink; hints take their own row. */
+.tb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.tb > * {
+  min-width: 0;
+}
+/* The primary action stays right, on the last row when the toolbar wraps. */
+.tb-end {
+  margin-inline-start: auto;
+}
+/* A hint or error line inside a toolbar takes its own row. */
+.tb-note {
+  flex: 1 0 100%;
+  order: 99;
+  margin: 0;
+}
+
+/* Control: one height, one baseline, a label never wraps word by word. */
+.ctl {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: 0 var(--control-pad-x);
+  white-space: nowrap;
+  line-height: 1;
+}
+.ctl-sm {
+  height: var(--control-h-sm);
+}
+.ctl-icon {
+  width: var(--control-h);
+  padding: 0;
+  justify-content: center;
+}
+.ctl .lbl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Buttons, pills and chips inside a toolbar take the control height. The
+   global .btn is untouched: control height applies ONLY under .tb. */
+.tb .btn,
+.tb .bchippill,
+.tb .ctx-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding-inline: var(--control-pad-x);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+/* Icons: never squeezed by a flex row, sit on the text baseline. */
+.icon {
+  flex: none;
+  vertical-align: -0.125em;
+}
+/* Icon + one line of label, on one centre line. */
+.ic-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/* Icon + text that may wrap: the icon sits on the FIRST line, not the block
+   centre. Icon writes --ic (its px size) inline. */
+.ic-lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: start;
+}
+.ic-lines > .icon {
+  margin-top: calc((1lh - var(--ic, 16px)) / 2);
+}
+
+/* Badge on an icon corner: anchored to the glyph, never over it. */
+.badge-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.badge-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  transform: translate(35%, -35%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--badge-size);
+  height: var(--badge-size);
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--badge);
+  color: var(--badge-fg);
+  box-shadow: 0 0 0 2px var(--badge-ring);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Cards: equal-height grid cells, title reserves two lines, footer pinned. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 260px), 1fr));
+  gap: var(--space-4);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.card-title {
+  min-height: calc(2 * 1.3em);
+  line-height: 1.3;
+}
+.card-foot {
+  margin-top: auto;
+}
+
+/* Text: truncate to one line, never wrap, or clamp to N lines. */
+.trunc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.clamp-2,
+.clamp-3,
+.clamp-5 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.clamp-2 {
+  -webkit-line-clamp: 2;
+}
+.clamp-3 {
+  -webkit-line-clamp: 3;
+}
+.clamp-5 {
+  -webkit-line-clamp: 5;
+}
+/* ClampText's Show more / Show less button: a quiet text link. */
+.clamp-toggle {
+  margin-top: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+.clamp-toggle:hover {
+  text-decoration: underline;
+}

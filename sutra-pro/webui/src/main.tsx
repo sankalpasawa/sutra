@@ -19,6 +19,7 @@ import './styles/settings.css'
 import './styles/project-extras.css'
 import './styles/start-extras.css'
 import './styles/a11y.css'
+import './styles/layout.css'
 
 initTheme()
 
