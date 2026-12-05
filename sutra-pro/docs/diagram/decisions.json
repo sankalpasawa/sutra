@@ -2433,5 +2433,10 @@
   "id": "D516",
   "label": "a new project's first request can carry the Budget chip's dollars",
   "anchor": null
+ },
+ {
+  "id": "D520",
+  "label": "a built schedule that sends is asked as recurring",
+  "anchor": null
  }
 ]
