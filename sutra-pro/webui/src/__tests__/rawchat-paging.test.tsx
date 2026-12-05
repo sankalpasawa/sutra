@@ -100,6 +100,28 @@ describe('the call list pages with the shared pager', () => {
     expect(h.unmatched()).toEqual([])
   })
 
+  it('picking another run from page 2 starts that run at page 1', async () => {
+    const h = await openRaw(
+      {
+        ...BASE,
+        'GET /api/runlist?dept=web': { live: 'r1', runs: [{ id: 'r1', title: 'Launch', status: 'done' }, { id: 'r2', title: 'Older', status: 'done' }] },
+        [P1]: callsPage(rows(1, 50), { total: 130 }),
+        [P2]: callsPage(rows(51, 50), { total: 130, offset: 50 }),
+        'GET /api/calls?dept=web&run=r2&offset=0&limit=50': callsPage(rows(200, 2), { run: 'r2' }),
+      },
+      '/raw?team=web&run=r1',
+    )
+    await screen.findByText('#1')
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
+    await screen.findByText('#51')
+    await waitFor(() => expect(within(screen.getByLabelText('Run')).getByRole('option', { name: 'Older' })).toBeInTheDocument())
+
+    fireEvent.change(screen.getByLabelText('Run'), { target: { value: 'r2' } })
+    await screen.findByText('#200')
+    expect(calls(h)).toEqual([P1, P2, 'GET /api/calls?dept=web&run=r2&offset=0&limit=50'])
+    expect(h.unmatched()).toEqual([])
+  })
+
   it('a picked call stays picked only while it is on the page shown: a page turn that drops it clears the selection', async () => {
     await openRaw(
       {
