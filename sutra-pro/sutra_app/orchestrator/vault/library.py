@@ -11,8 +11,10 @@ an `origin`:
     unverified   not the seed's and no `made_by.run`: nothing proves an agent wrote it                                       hidden, counted
     pack         a packaged practice pack: a pick for a team's standing rules, not agent output                              hidden
 
-Hidden notes stay in the corpus: they are still readable by path and `[[name]]` still resolves to them (the over-filtering guard), and they keep their graph edges. Only the
-LISTS (the Vault tree, the Vault search, the Library page) leave them out, through `in_vault`. Anything that cannot be proven is `unverified`, never guessed visible.
+Only an `agent` item names its maker (`made_by`): a built-in example is made by nobody on this machine, so its seed's `made_by` is dropped (None), as a mock's and an unverified one's never show.
+
+Hidden notes stay in the corpus: they are still readable by path and `[[name]]` still resolves to them (the over-filtering guard). The LISTS (the Vault tree, the Vault search, the
+Library page) and the Vault GRAPH (and the typed relations of `links`) leave them out, all through `in_vault`. Anything that cannot be proven is `unverified`, never guessed visible.
 """
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -78,7 +80,7 @@ def classify_version(key: SeedKey, meta: Any, seed: Mapping[SeedKey, tuple[str |
     if (isinstance(meta, dict) and meta.get("mock") is True) or (equals_seed and seeded is not None and seeded[1]):
         return MOCK, made_by, True
     if equals_seed:
-        return STARTER, made_by, False
+        return STARTER, None, False                                                     # the seed's own `made_by` names a run on the author's machine: nobody made a built-in example here
     return (AGENT if made_by is not None else UNVERIFIED), made_by, False
 
 
@@ -131,7 +133,8 @@ def _matches(note: Note, needle: str, kind: str) -> bool:
 
 def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: str = "", offset: int = 0, limit: int = PAGE_DEFAULT) -> dict[str, Any]:
     """One page of the Library. `kind` is `template` or `skill`; `origins` narrows templates (a skill is listed only when an agent made it, so it has no choice to make).
-    `total` is after `origins` and `q`; `counts` ignore both and say what the whole library holds, hidden items included. The order is total and stable: origin rank
+    `total` is after `origins` and `q`; `counts` ignore both and say what the whole library holds, hidden items included; `truncated` says template versions beyond the
+    listing cap were left out (so `counts` and `total` are short of what is on disk). The order is total and stable: origin rank
     (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip."""
     pool = corpus.skills if kind == "skill" else corpus.templates
     counts = {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0}
@@ -142,4 +145,5 @@ def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: 
     wanted = {AGENT} if kind == "skill" else set(origins)
     needle = (q or "").strip().lower()
     shown = sorted((n for n in pool if n.origin in wanted and (not needle or _matches(n, needle, kind))), key=_sort_key)
-    return {"kind": kind, "items": [_item(n, kind) for n in shown[offset:offset + limit]], "total": len(shown), "offset": offset, "limit": limit, "counts": counts}
+    return {"kind": kind, "items": [_item(n, kind) for n in shown[offset:offset + limit]], "total": len(shown), "offset": offset, "limit": limit, "counts": counts,
+            "truncated": corpus.library_truncated}

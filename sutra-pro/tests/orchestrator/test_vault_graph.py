@@ -4,7 +4,7 @@ never a node and an unresolved link is never an edge."""
 import os
 
 import pytest
-from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, seed_org, set_team_pack
+from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, make_transcript, seed_org
 
 from sutra_app.orchestrator.vault import graph as G
 from sutra_app.orchestrator.vault.service import VaultService
@@ -73,13 +73,13 @@ def test_the_local_graph_is_bounded(world, monkeypatch):
 
 def test_nodes_of_a_department_share_its_group_and_a_stable_colour(world):
     db, settings = world
-    set_team_pack(db, "web", "product-build")
+    make_library_version(settings.data_dir, "prd", "problem", "made", 1, name="Made by an agent", section="Problem")
     g = svc(world).graph(None, "global")
     by = {n["id"]: n for n in g["nodes"]}
     web_nodes = [n for i, n in by.items() if i.startswith("departments/web") or i.startswith("run:web") or i.startswith("agent:web")]
     assert web_nodes and {n["group"] for n in web_nodes} == {"web"} and len({n["color"] for n in web_nodes}) == 1
     assert by[f"{SALES}/quote.md"]["group"] == "sales" and by[f"{SALES}/quote.md"]["color"] != by[f"{WEB}/prd.md"]["color"]
-    assert by["library/skills/product-build.md"]["group"] == "library" and by["library/skills/product-build.md"]["color"] == G.PALETTE
+    assert by["library/prd/problem/made/v1.md"]["group"] == "library" and by["library/prd/problem/made/v1.md"]["color"] == G.PALETTE
     assert by[f"{WEB}/prd.md"]["color"] == 0 and by[f"{SALES}/quote.md"]["color"] == 1, "a department's colour is its place in the chart"
     again = svc(world).graph(None, "global")
     assert {n["id"]: n["color"] for n in again["nodes"]} == {i: n["color"] for i, n in by.items()}, "stable across calls"
@@ -89,7 +89,8 @@ def test_the_global_graph_has_every_note_its_runs_and_builders_and_no_dangling_e
     g = svc(world).graph(None, "global")
     assert g["scope"] == "global" and g["center"] is None and g["clustered"] is False and g["expand"] is None
     notes = {i for i in ids(g) if i.endswith(".md")}
-    assert {f"{WEB}/prd.md", f"{WEB}/hld.md", f"{WEB}/artifacts/plan.md", f"{SALES}/quote.md", "library/prd/generic.md"} <= notes and f"{WEB}/gone.md" not in notes
+    assert {f"{WEB}/prd.md", f"{WEB}/hld.md", f"{WEB}/artifacts/plan.md", f"{SALES}/quote.md"} <= notes and f"{WEB}/gone.md" not in notes
+    assert "library/prd/generic.md" not in notes, "a built-in template is no node (the tree, the search and the Library hide it)"
     assert f"{WEB}/artifacts/plan.md" in ids(g), "a note with no link at all is still a node"
     assert {f"run:web/{RUN}", f"agent:web/{RUN}/W-1", f"agent:web/{RUN}/W-2"} <= ids(g) and f"run:sales/{RUN2}" in ids(g)
     assert all(e["source"] in ids(g) and e["target"] in ids(g) for e in g["edges"]) and len(g["edges"]) == len(pairs(g)), "no dangling and no duplicated edge"

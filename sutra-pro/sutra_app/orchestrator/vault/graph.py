@@ -8,10 +8,12 @@ LOCAL: the note plus its neighbours, `depth` hops out (default 1, at most 3): ou
 them. Bounded by `LOCAL_MAX_NODES`. GLOBAL: every note, with its runs and builders, bounded by V6; above `GRAPH_CLUSTER_ABOVE` notes it is clustered to one
 super-node per department (DV3) and `expand=<group>` answers that group's notes, with the other groups it links to still as super-nodes.
 
-A transcript is never a graph node (DV5), a struck row is never one, and an unresolved link is no edge.
+A transcript is never a graph node (DV5), a struck row is never one, and an unresolved link is no edge. A note the Vault's lists hide (`library.in_vault`: a mock demo, a
+built-in or unproven template, a packaged practice pack) is never a node either, and no edge reaches it: the graph shows what the tree, the search and the Library show.
 """
 from typing import Any
 
+from sutra_app.orchestrator.vault.library import in_vault
 from sutra_app.orchestrator.vault.links import Edge, LinkIndex
 from sutra_app.orchestrator.vault.model import REF_AGENT, Corpus, Note, agent_ref, run_ref, split_ref
 
@@ -35,7 +37,8 @@ def _color(corpus: Corpus, group: str) -> int:
 
 
 def _eligible(n: Note | None) -> bool:
-    return n is not None and not n.missing and n.kind != "transcript"
+    """Whether a note may be a node of the global graph or an end of an edge: there, not a transcript, and one the Vault's lists show (`in_vault`, the one predicate they share)."""
+    return n is not None and not n.missing and n.kind != "transcript" and in_vault(n)
 
 
 def _note_node(corpus: Corpus, n: Note) -> dict[str, Any]:
@@ -105,6 +108,8 @@ def local_graph(corpus: Corpus, index: LinkIndex, path: str, depth: int = 1) -> 
     """The graph of one note: it and everything within `depth` hops (1 to 3). Links among the nodes it shows are drawn too."""
     center = corpus.note(path)
     depth = max(1, min(int(depth), LOCAL_MAX_DEPTH))
+    if not in_vault(center):                                          # a hidden note opens by path but is not drawn, and nothing is drawn around it
+        return {"scope": "local", "center": center.id, "depth": depth, "nodes": [], "edges": [], "truncated": False, "clustered": False}
     nodes: dict[str, dict[str, Any]] = {center.id: _note_node(corpus, center)}
     edges: dict[tuple[str, str, str], dict[str, Any]] = {}
     frontier = [center.id]

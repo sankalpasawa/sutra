@@ -31,10 +31,9 @@ from sutra_app.orchestrator.vault.stats import StatCache
 from sutra_app.orchestrator.vault.text import plain, quote_around, snippet, word_count
 from sutra_app.orchestrator.vault.tree import build_tree, filing_of
 
-__all__ = ["VaultService", "Snapshot", "SEARCH_DOC_CAP", "SEARCH_REC_CAP", "LINKED_FROM_CAP", "CACHE_TTL_S", "TRANSCRIPTS_SHOWN"]
+__all__ = ["VaultService", "Snapshot", "SEARCH_DOC_CAP", "LINKED_FROM_CAP", "CACHE_TTL_S", "TRANSCRIPTS_SHOWN"]
 
 SEARCH_DOC_CAP = 20
-SEARCH_REC_CAP = 10
 LINKED_FROM_CAP = 10                  # `doc.linked_from`; the whole list is `links.backlinks`
 TRANSCRIPTS_SHOWN = 20                # the transcripts a run block of `links` lists
 CACHE_TTL_S = 5.0                     # the old tree cache's backstop: an edit nobody signalled shows within this long
@@ -165,7 +164,7 @@ class VaultService:
         return _FOLDED.get(note.handle, load, "") if note.source == "file" and note.handle else load("")
 
     def search(self, q: Any, offset: int = 0, limit: int = SEARCH_DOC_CAP) -> dict[str, Any]:
-        """`documents` is one page (`offset`, `limit`) of the ordered hits; `counts.documents` is the whole number and `truncated` says more follow this page."""
+        """`documents` and `records` are each one page (the same `offset`, `limit`) of their ordered hits; `counts` are the whole numbers and `truncated` says more of either follow this page."""
         term = (q or "").strip() if isinstance(q, str) else ""
         if not term:
             return {"query": "", "documents": [], "records": [], "counts": {}, "truncated": False}
@@ -200,8 +199,9 @@ class VaultService:
                 matched = [w for w, v in (("title", r.title), ("id", r.id)) if tl in v.lower()]
                 if matched:
                     records.append({"kind": "run", "ref": r.ref, "title": r.title, "matched_on": matched})
-        return {"query": term, "documents": documents, "records": records[:SEARCH_REC_CAP], "counts": {"documents": len(ordered), "records": len(records)},
-                "truncated": offset + len(documents) < len(ordered)}
+        page = records[offset:offset + limit]
+        return {"query": term, "documents": documents, "records": page, "counts": {"documents": len(ordered), "records": len(records)},
+                "truncated": offset + len(documents) < len(ordered) or offset + len(page) < len(records)}
 
     # ---- library
     def library(self, kind: str = "template", origin: str | None = None, q: str = "", offset: int = 0, limit: int = LIB.PAGE_DEFAULT) -> dict[str, Any]:
@@ -257,12 +257,23 @@ class VaultService:
         return {"path": note.id, "title": note.title, "label": note.label, "name": note.stem, "kind": note.kind, "filing": filing_of(snap.corpus, note)}
 
     # ---- links
+    @staticmethod
+    def _hidden_relation(corpus: Corpus, edge: L.Edge, other: str) -> bool:
+        """Whether a typed relation (`followed`, `extends`, `refs`) has a hidden note (`LIB.in_vault`) at its other end: it is no row of `links`, as it is no edge of the graph. A
+        `[[wikilink]]` someone wrote is not a relation the data made up, and it still resolves to a hidden note, so it stays."""
+        if edge.kind != "typed" or edge.target_type != "note":
+            return False
+        far = corpus.note(other)
+        return far is not None and not LIB.in_vault(far)
+
     def links(self, path: Any) -> dict[str, Any]:
         snap = self.snapshot()
         note = self._note(snap, path)
         corpus, index = snap.corpus, snap.index
+        out_edges = [e for e in index.out_of(note.id) if not self._hidden_relation(corpus, e, e.target)]
+        in_edges = [e for e in index.into(note.id) if not self._hidden_relation(corpus, e, e.source)]
         outgoing = []
-        for e in index.out_of(note.id)[:L.LINKS_CAP]:
+        for e in out_edges[:L.LINKS_CAP]:
             target = corpus.note(e.target) if e.target_type == "note" and e.resolved else None
             node = G.ref_node(corpus, e.target) if e.target_type != "note" else None
             row: dict[str, Any] = {"target": e.target, "type": e.target_type, "title": target.label if target is not None else (node["label"] if node else e.target),
@@ -275,7 +286,7 @@ class VaultService:
                 row["detail"] = e.detail
             outgoing.append(row)
         backs = []
-        for e in index.into(note.id):
+        for e in in_edges:
             src = corpus.note(e.source)
             if src is None or src.missing:
                 continue
@@ -294,7 +305,7 @@ class VaultService:
             run_block = {"dept": run.dept, "id": run.id, "ref": run.ref, "title": run.title, "status": run.status, "task_id": run.task_id, "agents": list(run.agents),
                          "transcripts": [{"path": t.id, "title": t.title, "mtime": t.mtime} for t in transcripts[:TRANSCRIPTS_SHOWN]]}
         return {"path": note.id, "title": note.label, "outgoing": outgoing, "backlinks": backlinks, "run": run_block,
-                "counts": {"outgoing": len(outgoing), "backlinks": len(backlinks)}, "truncated": len(index.out_of(note.id)) > L.LINKS_CAP or len(index.into(note.id)) > L.LINKS_CAP}
+                "counts": {"outgoing": len(outgoing), "backlinks": len(backlinks)}, "truncated": len(out_edges) > L.LINKS_CAP or len(in_edges) > L.LINKS_CAP}
 
     # ---- graph
     def graph(self, path: Any = None, scope: str = "local", depth: int = 1, expand: str | None = None) -> dict[str, Any]:

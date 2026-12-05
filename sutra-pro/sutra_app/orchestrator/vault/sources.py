@@ -39,8 +39,8 @@ from sutra_app.orchestrator.vault.text import title_of
 __all__ = ["TREE_MAX_DOC_ROWS", "build_corpus", "read_note", "note_title_text", "LINKABLE_KINDS", "SKILL_PREFIX", "GENERIC_SUFFIX", "OWNER_GROUPS"]
 
 TREE_MAX_DOC_ROWS = 4000              # the old module's cap, mirrored: more file-backed notes than this are folded (the newest are kept)
-RUN_FILES_CAP = 500                   # documents read from one run folder
-LIBRARY_VERSIONS_CAP = 2000           # template versions listed
+RUN_WALK_FACTOR = 4                   # one run folder is listed (stat only) up to this many times the cap; the newest `cap` of those are kept
+LIBRARY_VERSIONS_CAP = 2000           # template versions listed; more are left out and the corpus says so (`truncated`)
 RUN_DEPTH = 4                         # folders below `artifacts/` that are walked
 SKILL_PREFIX = "library/skills/"
 GENERIC_SUFFIX = "/generic.md"
@@ -212,7 +212,10 @@ class _Builder:
                             vdir = os.path.join(lib, artifact, section, slug, version)
                             spec_path = os.path.join(vdir, "spec.json")
                             note_id = f"library/{artifact}/{section}/{slug}/{version}.md"
-                            if not match or count >= LIBRARY_VERSIONS_CAP or not valid_note_id(note_id) or not os.path.isfile(spec_path) or os.path.islink(spec_path):
+                            if not match or not valid_note_id(note_id) or not os.path.isfile(spec_path) or os.path.islink(spec_path):
+                                continue
+                            if count >= LIBRARY_VERSIONS_CAP:                    # a version that would be listed but for the cap: the left-out is said, never silent
+                                c.truncated = c.library_truncated = True
                                 continue
                             spec = read_json(spec_path, lib)
                             if not isinstance(spec, dict):
@@ -325,15 +328,28 @@ class _Builder:
 
     def _run_files(self, run_real: str) -> list[tuple[str, str, int, int]]:
         """`(rel, absolute, mtime, size)` of the run's `.md` documents: the top level, then `artifacts/**`. No link is followed and no dot-name or credential name
-        is listed (the old module's prune: machine state is not a document)."""
+        is listed (the old module's prune: machine state is not a document). A run is never cut silently: it is listed up to `RUN_WALK_FACTOR` times the corpus cap (a stat
+        each, nothing read), then the newest `self.cap` are kept, as the whole corpus keeps them, and `corpus.truncated` says so whenever either step left a file out."""
         out: list[tuple[str, str, int, int]] = []
+        limit = self.cap * RUN_WALK_FACTOR
 
-        def add(rel: str, full: str) -> None:
+        def add(rel: str, full: str) -> bool:
+            """False once the walk must stop: the limit is reached and one more file exists (`newest` then says it, for `limit` is more than `cap`)."""
+            if len(out) >= limit:
+                return False
             try:
                 st = os.stat(full, follow_symlinks=False)
             except OSError:
-                return
+                return True
             out.append((rel, full, int(st.st_mtime), st.st_size))
+            return True
+
+        def newest() -> list[tuple[str, str, int, int]]:
+            if len(out) > self.cap:
+                self.corpus.truncated = True
+                out.sort(key=lambda f: (-f[2], f[0]))
+                del out[self.cap:]
+            return out
 
         try:
             with os.scandir(run_real) as it:
@@ -342,7 +358,8 @@ class _Builder:
             return out
         for e in top:
             if e.is_file(follow_symlinks=False) and not e.name.startswith(".") and not is_secret_name(e.name) and e.name.lower().endswith(".md"):
-                add(e.name, e.path)
+                if not add(e.name, e.path):
+                    return newest()
         art = os.path.join(run_real, "artifacts")
         if os.path.isdir(art) and not os.path.islink(art):
             for dirpath, dirnames, filenames in os.walk(art, followlinks=False):
@@ -352,10 +369,9 @@ class _Builder:
                     full = os.path.join(dirpath, name)
                     if name.startswith(".") or is_secret_name(name) or not name.lower().endswith(".md") or os.path.islink(full):
                         continue
-                    if len(out) >= RUN_FILES_CAP:
-                        return out
-                    add(os.path.relpath(full, run_real).replace(os.sep, "/"), full)
-        return out
+                    if not add(os.path.relpath(full, run_real).replace(os.sep, "/"), full):
+                        return newest()
+        return newest()
 
     def _run(self, dept: Dept, run: Run, run_rel: str) -> None:
         rows_doc = read_json(os.path.join(run.dir, "artifacts.json"), run.dir)
@@ -381,7 +397,10 @@ class _Builder:
             run.docs.append(note)
             listed.add(rel)
         for rel, row in rows.items():                                   # the engine listed it, the disk lacks it: a struck row, never readable
-            if rel not in listed and valid_note_id(f"{run_rel}/{rel}") and f"{run_rel}/{rel}".lower() not in self.keys and _rel_ok(rel) and len(run.docs) < RUN_FILES_CAP:
+            if rel not in listed and valid_note_id(f"{run_rel}/{rel}") and f"{run_rel}/{rel}".lower() not in self.keys and _rel_ok(rel):
+                if len(run.docs) >= self.cap:
+                    self.corpus.truncated = True
+                    break
                 run.docs.append(Note(id=f"{run_rel}/{rel}", kind="artifact", title=rel.rsplit("/", 1)[-1][:-3], mtime=None, dept=dept.ref, run=run.id, rel=rel, missing=True,
                                      type=row.get("type") if row.get("kind") == "type" and isinstance(row.get("type"), str) else None, source="file", root=run.dir))
         titles: dict[str, int] = {}

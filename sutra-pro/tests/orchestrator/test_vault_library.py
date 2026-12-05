@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from orchestrator.test_projects_adopt import BASE, make_app
-from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, seed_org
+from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, seed_org, set_team_pack
 
 from sutra_app.orchestrator.vault import library as LIB
 from sutra_app.orchestrator.vault import service as service_module
@@ -89,7 +89,8 @@ def synthetic(data, tmp_path, monkeypatch):
 def test_the_two_packaged_practice_packs_are_no_skills_but_stay_in_the_corpus(lib):
     client, _data, _ = lib
     answer = body(get(client, "/api/vault/library?kind=skill"))
-    assert answer == {"kind": "skill", "items": [], "total": 0, "offset": 0, "limit": 24, "counts": {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0}}
+    assert answer == {"kind": "skill", "items": [], "total": 0, "offset": 0, "limit": 24, "counts": {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0},
+                      "truncated": False}
     packs = client.app.state.vault.corpus().skills
     assert sorted(n.id for n in packs) == ["library/skills/money-movement.md", "library/skills/product-build.md"] and {n.origin for n in packs} == {"pack"}, "not vacuous: they exist"
     assert "never enforces" in body(get(client, "/api/vault/doc?path=library/skills/money-movement.md"))["content"], "and still open by path"
@@ -210,6 +211,22 @@ def test_search_is_paged_with_the_whole_count_on_every_page_and_truncated_while_
     refused(get(client, "/api/vault/search?q=report&offset=-1"))
 
 
+def test_the_records_of_a_search_are_paged_like_the_documents_and_truncated_says_while_more_of_either_follow(lib):
+    client, data, _ = lib
+    db = client.app.state.services.db
+    for i in range(12):
+        add_task(db, f"t-n{i:02d}", "web", f"j2-20261201-1000{i:02d}-{i}", f"needle job {i:02d}", created_at=NOW + i)
+        make_run(data, "web", f"j2-20261201-1000{i:02d}-{i}", {})
+    whole = body(get(client, "/api/vault/search?q=needle&limit=50"))
+    refs = [r["ref"] for r in whole["records"]]
+    assert whole["documents"] == [] and whole["counts"] == {"documents": 0, "records": 12} and len(refs) == len(set(refs)) == 12 and whole["truncated"] is False
+    pages = [body(get(client, f"/api/vault/search?q=needle&offset={o}&limit=5")) for o in (0, 5, 10)]
+    assert [len(p["records"]) for p in pages] == [5, 5, 2] and [p["truncated"] for p in pages] == [True, True, False], "twelve records, five to a page"
+    assert [p["counts"] for p in pages] == [{"documents": 0, "records": 12}] * 3
+    assert [r["ref"] for p in pages for r in p["records"]] == refs, "the pages put together are the list: none lost, none twice"
+    assert body(get(client, "/api/vault/search?q=needle&offset=12&limit=5"))["records"] == []
+
+
 # ---- the shape of one item -----------------------------------------------------------------------------------------------------------------------
 def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     client, data, _ = lib
@@ -221,6 +238,71 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
                     "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "artifact": "prd", "type_label": item["type_label"],
                     "section": "Problem", "version": 2, "template_kind": "specialised", "business": "Corner Shop"}
     assert isinstance(item["mtime"], int) and item["type_label"]
+
+
+# ---- k: the graph and the links show what the lists show (review 4, 5) ----------------------------------------------------------------------------
+def hidden_world(client, data):
+    """The shipped seed library as an install holds it, one template an agent made (it extends the PRD generic), a team that follows a practice pack, and a run whose PRD links the generic by name."""
+    install_seed(data)
+    made = make_library_version(data, "prd", "problem", "made", 1, name="Made by an agent", section="Problem", extends="PRD/generic")
+    assert made.is_dir()
+    make_run(data, "web", RUN, {"prd.md": "# PRD\n\nSee [[PRD generic template]].\n"}, artifacts=[{"file": "prd.md", "type": "prd", "kind": "type"}],
+             templates=[{"artifact": "prd", "section": "Users", "kind": "generic", "template": "PRD/1 \u00b7 Users", "version": 1}])
+    set_team_pack(client.app.state.services.db, "web", "product-build")
+    return f"departments/web/runs/{RUN}/prd.md", "library/prd/problem/made/v1.md"
+
+
+def test_the_global_graph_draws_only_the_notes_the_tree_the_search_and_the_library_show(lib):
+    client, data, _ = lib
+    prd, made = hidden_world(client, data)
+    corpus = client.app.state.vault.corpus()
+    hidden = {n.id for n in corpus.notes.values() if n.origin in ("mock", "pack", "base", "starter")}
+    assert len(hidden) > 100 and "library/skills/product-build.md" in hidden and any(n.mock for n in corpus.templates), "not vacuous: the seed holds 26 mock demos, built-ins and two packs"
+    graph = body(get(client, "/api/vault/graph?scope=global"))
+    drawn = {n["id"] for n in graph["nodes"]}
+    assert not drawn & hidden, "no mock demo, no built-in template, no practice pack"
+    assert {i for i in drawn if i.startswith("library/")} == {made}, "the one template an agent made is drawn"
+    assert prd in drawn and all(e["source"] in drawn and e["target"] in drawn for e in graph["edges"]), "and no edge reaches a note that is not drawn"
+    assert not [e for e in graph["edges"] if e["relation"] in ("followed",)] and (prd, "library/prd/generic.md", "extends") not in {(e["source"], e["target"], e["relation"]) for e in graph["edges"]}
+
+
+def test_the_local_graph_of_a_note_draws_no_hidden_neighbour_and_a_hidden_note_has_no_graph(lib):
+    client, data, _ = lib
+    prd, made = hidden_world(client, data)
+    local = body(get(client, f"/api/vault/graph?scope=local&path={prd}&depth=3"))
+    assert {n["id"] for n in local["nodes"]} == {prd, f"run:web/{RUN}"} and {(e["source"], e["target"], e["relation"]) for e in local["edges"]} == {(prd, f"run:web/{RUN}", "produced_by")}
+    own = body(get(client, f"/api/vault/graph?scope=local&path={made}&depth=3"))
+    assert {n["id"] for n in own["nodes"]} == {made}, "the agent's template stays alone: its generic and the run that used it are hidden or not linked"
+    for path in ("library/skills/product-build.md", "library/prd/generic.md", next(n.id for n in client.app.state.vault.corpus().templates if n.mock)):
+        assert body(get(client, f"/api/vault/doc?path={path}"))["path"] == path, "still readable by path"
+        empty = body(get(client, f"/api/vault/graph?scope=local&path={path}&depth=3"))
+        assert (empty["center"], empty["nodes"], empty["edges"], empty["truncated"]) == (path, [], [], False), path
+
+
+def test_links_list_no_typed_relation_to_a_hidden_note_and_keep_the_wikilink_somebody_wrote(lib):
+    client, data, _ = lib
+    prd, made = hidden_world(client, data)
+    outgoing = body(get(client, f"/api/vault/links?path={prd}"))["outgoing"]
+    assert sorted((o["relation"], o["target"]) for o in outgoing) == [("produced_by", f"run:web/{RUN}"), ("wikilink", "library/prd/generic.md")], "no `followed` pack and no `extends` generic"
+    assert body(get(client, f"/api/vault/links?path={made}"))["outgoing"] == [], "an agent's template does not list the built-in generic it extends"
+    into_generic = body(get(client, "/api/vault/links?path=library/prd/generic.md"))
+    assert sorted((b["source"], b["relation"]) for b in into_generic["backlinks"]) == sorted([(made, "extends"), (prd, "extends"), (prd, "wikilink")]), "of what extends the generic, only the visible: the demos and examples are left out"
+    assert sum(1 for r in client.app.state.vault.corpus().relations if r.relation == "extends" and r.target == "library/prd/generic.md") > 3, "not vacuous: many hidden templates extend it"
+    assert into_generic["counts"] == {"outgoing": 0, "backlinks": 3}
+
+
+# ---- l: a built-in example names no maker (review 6) ----------------------------------------------------------------------------------------------
+def test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run(lib):
+    client, data, _ = lib
+    hidden_world(client, data)
+    answer = body(get(client, "/api/vault/library?kind=template&origin=base,starter,agent&limit=100"))
+    by_origin: dict[str, list] = {}
+    for item in answer["items"]:
+        by_origin.setdefault(item["origin"], []).append(item["made_by"])
+    assert len(by_origin["starter"]) == 81 and set(map(repr, by_origin["starter"])) == {"None"}, "81 built-in examples, none with a maker"
+    assert by_origin["base"] == [None] * 9 and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}]
+    rule = LIB.classify_version(("prd", "problem", "x", 1), {"made_by": {"run": "r1"}, "sha": "a" * 64}, {("prd", "problem", "x", 1): ("a" * 64, False)})
+    assert rule == ("starter", None, False)
 
 
 # ---- j: the cost is paid once per derived state ------------------------------------------------------------------------------------------------

@@ -130,7 +130,8 @@ class Corpus:
     skills: list[Note] = field(default_factory=list)
     owner: list[Note] = field(default_factory=list)
     transcripts: list[TranscriptGroup] = field(default_factory=list)
-    truncated: bool = False
+    truncated: bool = False                                          # documents or template versions were left out (a cap): what the tree's `truncated` says
+    library_truncated: bool = False                                  # template versions were left out: the part of `truncated` the Library's own `truncated` says
     generated_at: int = 0
 
     def run(self, dept: str, run_id: str) -> Run | None:
