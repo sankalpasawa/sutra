@@ -6,7 +6,7 @@
 //   npm run test:layout:live                         the same, but refuses to run without LAYOUT_BASE
 //
 // Env: LAYOUT_WIDTHS (default 1280,1024,768)  LAYOUT_THEMES (dark,light)  LAYOUT_ROUTES (comma list of hash routes)
-//      LAYOUT_OUT (report dir, default webui/.layout)  CHROME_PATH  LAYOUT_REQUIRE=1 (no Chrome / no fixtures is a failure, not a skip)  LAYOUT_STRICT=0 (unmapped fixture reads are not findings)
+//      LAYOUT_OUT (report dir, default webui/.layout)  CHROME_PATH  LAYOUT_REQUIRE=1 (no Chrome / no fixtures is a failure, not a skip)  LAYOUT_STRICT=0 (unmapped fixture reads are not findings)  LAYOUT_BASELINE (another baseline file: the selftest uses it)
 // Exit: 0 pass or skipped, 1 findings beyond the baseline, 2 harness error.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import config from './config.mjs'
 import { auditPage, findChrome, launchChrome, openAuditTab, screenshot } from './cdp.mjs'
 import { startFixtureServer } from './fixture-server.mjs'
+import { validateBaseline } from './baseline.mjs'
 import { applyBaseline, judge } from './rules.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -83,7 +84,12 @@ async function main() {
   const themes = list(process.env.LAYOUT_THEMES, config.themes)
   const routes = list(process.env.LAYOUT_ROUTES, config.routes)
   const strict = process.env.LAYOUT_STRICT !== '0'
-  const baseline = JSON.parse(readFileSync(join(here, 'baseline.json'), 'utf8'))
+  const baseline = JSON.parse(readFileSync(process.env.LAYOUT_BASELINE ? resolve(process.env.LAYOUT_BASELINE) : join(here, 'baseline.json'), 'utf8'))
+  const malformed = validateBaseline(baseline)
+  if (malformed.length) {
+    console.error(`baseline.json is malformed:\n  ${malformed.join('\n  ')}`)
+    return 2
+  }
 
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(join(outDir, 'shots'), { recursive: true })

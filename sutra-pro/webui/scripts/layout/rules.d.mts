@@ -19,6 +19,7 @@ export interface PageRecords {
     sel: string
     box: Box
     children: { sel: string; centreX: number }[]
+    glyphs: { sel: string; centreX: number }[]
     badges: { sel: string; box: Box; glyph: Box | null }[]
   }[]
   toolbars: { sel: string; kind: 'declared' | 'generic'; heights: number[] }[]
@@ -29,6 +30,7 @@ export interface PageRecords {
   }[]
   bubbles: { sel: string; text: string; hasMedia: boolean; paints: boolean }[]
   messages: { sel: string; hasHead: boolean; rest: string; hasMedia: boolean }[]
+  smallText: { sel: string; text: string; fontSize: number }[]
   longText: { sel: string; lines: number; maxLines: number; dataClamped: string | null; expanded: boolean }[]
   textNodes: { sel: string; text: string }[]
 }
@@ -55,6 +57,7 @@ export interface LayoutConfig {
     minViewportHeight: number
     cardHeight: number
     cardSlotTop: number
+    minFontPx: number
   }
   [key: string]: unknown
 }

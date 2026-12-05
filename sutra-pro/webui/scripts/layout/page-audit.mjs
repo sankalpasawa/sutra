@@ -41,6 +41,16 @@ export function collect(cfg) {
     }
     return false
   }
+  // the right edge of `el` as a reader can see it: an ancestor that clips (overflow hidden/clip, or a scroller) cuts the box off
+  // at its own edge, so a graph panned past the pane is not "past the viewport" while the pane itself fits
+  const visibleRight = (el, right) => {
+    let r = right
+    for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowX
+      if (o === 'hidden' || o === 'clip' || o === 'auto' || o === 'scroll') r = Math.min(r, p.getBoundingClientRect().right)
+    }
+    return r
+  }
   const ownText = (el) =>
     Array.from(el.childNodes)
       .filter((n) => n.nodeType === 3)
@@ -59,6 +69,13 @@ export function collect(cfg) {
     }
     return tops.length
   }
+  // a badge, a tooltip, a dot: pinned over its parent, not part of the row's text, so never "the label"
+  const outOfFlow = (el) => {
+    const p = getComputedStyle(el).position
+    return p === 'absolute' || p === 'fixed'
+  }
+  // a caption: a <label> that wraps no control. It sits beside the controls it names and is not one of them.
+  const isCaption = (el) => el.matches('label') && !el.querySelector('input, select, textarea, button')
   const isFlexRow = (cs) => (cs.display === 'flex' || cs.display === 'inline-flex') && cs.flexDirection.startsWith('row')
 
   const rec = {
@@ -75,6 +92,7 @@ export function collect(cfg) {
     bubbles: [],
     messages: [],
     longText: [],
+    smallText: [],
     textNodes: [],
   }
 
@@ -88,7 +106,8 @@ export function collect(cfg) {
       rec.clip.push({ sel: sel(el), overflowX: cs.overflowX, textOverflow: cs.textOverflow, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })
     }
     // R3: a box that pokes out of the viewport (prefilter only; the rule applies the tolerance)
-    if (r.right > vw) rec.boxes.push({ sel: sel(el), right: round(r.right), position: cs.position, inHScroller: inHScroller(el) })
+    const right = r.right > vw ? visibleRight(el, r.right) : r.right
+    if (right > vw) rec.boxes.push({ sel: sel(el), right: round(right), position: cs.position, inHScroller: inHScroller(el) })
 
     // R4/R5: text that wraps (an element with 2+ lines of its OWN text; inline boxes have no column of their own)
     const own = ownText(el)
@@ -97,6 +116,13 @@ export function collect(cfg) {
       if (lines >= 2) {
         rec.labels.push({ sel: sel(el), text: own.slice(0, 80), chars: own.length, words: own.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14 })
       }
+    }
+
+    // R15: text too small to read. An element with its own text node, not inside svg (svg text scales with its viewBox),
+    // not sr-only (the filter above), not font-size:0 (a hiding trick)
+    if (own && !el.closest('svg')) {
+      const fontSize = parseFloat(cs.fontSize)
+      if (fontSize > 0) rec.smallText.push({ sel: sel(el), text: own.slice(0, 40), fontSize: round(fontSize) })
     }
 
     // R6: icon and label in one single-line flex row
@@ -111,7 +137,7 @@ export function collect(cfg) {
             range.selectNodeContents(n)
             const rr = range.getBoundingClientRect()
             if (rr.width > 0) tr = rr
-          } else if (n.nodeType === 1 && n !== svg && (n.textContent || '').trim() && visible(n)) {
+          } else if (n.nodeType === 1 && n !== svg && (n.textContent || '').trim() && visible(n) && !outOfFlow(n)) {
             tr = n.getBoundingClientRect()
           }
           if (tr) break
@@ -125,7 +151,7 @@ export function collect(cfg) {
 
     // R8 (generic): any other flex row with several controls
     if (isFlexRow(cs) && !el.matches(cfg.toolbar.container)) {
-      const ctl = Array.from(el.children).filter((c) => visible(c) && (c.matches(cfg.toolbar.genericControl) || c.matches(cfg.toolbar.control)))
+      const ctl = Array.from(el.children).filter((c) => visible(c) && !isCaption(c) && (c.matches(cfg.toolbar.genericControl) || c.matches(cfg.toolbar.control)))
       if (ctl.length >= cfg.toolbar.minGenericControls) {
         rec.toolbars.push({ sel: sel(el), kind: 'generic', heights: ctl.map((c) => round(c.getBoundingClientRect().height)) })
       }
@@ -150,10 +176,19 @@ export function collect(cfg) {
         const cr = c.getBoundingClientRect()
         return { sel: sel(c), centreX: round(cr.left + cr.width / 2) }
       }),
+      // every glyph in the rail, however deep: the owner's bug was one icon shifted inside an aligned row
+      glyphs: Array.from(rail.querySelectorAll('svg'))
+        .filter((g) => visible(g) && !srOnly(g) && !g.closest(cfg.rail.badge))
+        .map((g) => {
+          const gr = g.getBoundingClientRect()
+          return { sel: sel(g.parentElement ?? g), centreX: round(gr.left + gr.width / 2) }
+        }),
       badges: Array.from(rail.querySelectorAll(cfg.rail.badge))
         .filter(visible)
         .map((b) => {
-          const owner = children.find((c) => c.contains(b))
+          // the glyph the badge belongs to is the one in its own anchor, not the first svg of whatever rail child holds it
+          const anchor = b.closest(cfg.rail.anchor)
+          const owner = anchor ?? children.find((c) => c.contains(b))
           const glyph = owner ? owner.querySelector('svg') : null
           return { sel: sel(b), box: box(b.getBoundingClientRect()), glyph: glyph ? box(glyph.getBoundingClientRect()) : null }
         }),
