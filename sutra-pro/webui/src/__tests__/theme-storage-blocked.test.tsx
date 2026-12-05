@@ -81,6 +81,32 @@ describe('the theme store with storage blocked', () => {
     expect(theme.effectiveTheme()).toBe('dark')
   })
 
+  it('storage that fails once and then works: the next saved pick replaces the held one, and storage is read again', async () => {
+    osIsDark(false)
+    const saved = new Map<string, string>()
+    let writes = 0
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => saved.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          writes += 1
+          if (writes === 1) throw new DOMException('quota', 'QuotaExceededError')
+          saved.set(k, v)
+        },
+        removeItem: (k: string) => void saved.delete(k),
+      },
+    })
+    const theme = await import('../lib/theme')
+    theme.setTheme('dark') // not saved: held in memory
+    expect(theme.getTheme()).toBe('dark')
+    theme.setTheme('light') // saved
+    expect(saved.get('sutra:theme')).toBe('light')
+    expect(theme.getTheme()).toBe('light')
+    saved.set('sutra:theme', 'dark') // another window wrote it: storage is the truth again
+    expect(theme.getTheme()).toBe('dark')
+  })
+
   it('the button the owner presses: its label and icon flip on every click', async () => {
     osIsDark(false)
     const { ThemeToggle } = await import('../components/shell/ThemeToggle')
