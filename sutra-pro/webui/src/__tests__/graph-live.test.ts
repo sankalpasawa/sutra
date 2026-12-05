@@ -1,8 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import {
-  fetchChartNotes,
-  fetchOrgChartGraph,
-  fetchWorkflowGraph,
   mapChartNotes,
   mapOrgChartView,
   mapWorkflowGraph,
@@ -10,6 +7,7 @@ import {
   type GraphViewOut,
 } from '../api/graph'
 import { useOrgChart } from '../hooks/useOrgChart'
+import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { CHART_FIXTURE, WORKFLOW_FIXTURE } from '../test/fixtures/org/graph'
 
 /* ---------------- pure mappers ---------------- */
@@ -108,64 +106,22 @@ describe('mapChartNotes', () => {
   })
 })
 
-/* ---------------- fetchers ---------------- */
-
-const json = (status: number, body: unknown): Response =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-
-describe('fetchers hit the right read-only routes and map the response', () => {
-  let calls: Array<{ method: string; path: string }> = []
-  const serve = (bodies: Record<string, [number, unknown]>): void => {
-    calls = []
-    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
-      const path = String(url).split('?')[0]
-      calls.push({ method: init.method ?? 'GET', path })
-      const entry = bodies[path]
-      return Promise.resolve(entry ? json(entry[0], entry[1]) : json(500, { error: { code: 'x', message: 'unexpected' } }))
-    })
-  }
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('GET /api/graph → the workflow view', async () => {
-    serve({ '/api/graph': [200, WORKFLOW_FIXTURE] })
-    const out = await fetchWorkflowGraph()
-    expect(calls).toEqual([{ method: 'GET', path: '/api/graph' }])
-    expect(out.data.nodes.find((n) => n.id === 'growth.priority')?.color).toBe('#3e8e5e') // running
-    expect(out.info['growth.audit'].state).toBe('waiting_on_you')
-  })
-
-  it('GET /api/chart → the org-chart view', async () => {
-    serve({ '/api/chart': [200, { version: 1, nodes: CHART_FIXTURE }] })
-    const out = await fetchOrgChartGraph()
-    expect(calls).toEqual([{ method: 'GET', path: '/api/chart' }])
-    expect(out.data.nodes.map((n) => n.id)).toEqual(['root', 'growth', 'brand', 'ops'])
-    expect(out.data.edges).toContainEqual({ source: 'root', target: 'growth', kind: 'relation' })
-  })
-
-  it('GET /api/chart/notes → the drift line', async () => {
-    serve({ '/api/chart/notes': [200, { notes: [{ kind: 'overlap' }, { kind: 'quiet' }], total: 2 }] })
-    expect(await fetchChartNotes()).toBe('1 overlapping team · 1 team nobody uses')
-    expect(calls).toEqual([{ method: 'GET', path: '/api/chart/notes' }])
-  })
-})
-
 /* ---------------- the hook (LIVE) ---------------- */
 
 describe('useOrgChart in the served app', () => {
-  const serve = (bodies: Record<string, [number, unknown]>): void => {
-    vi.stubGlobal('fetch', (url: string) => {
-      const path = String(url).split('?')[0]
-      const entry = bodies[path]
-      return Promise.resolve(entry ? json(entry[0], entry[1]) : json(500, { error: { code: 'x', message: 'unexpected' } }))
-    })
-  }
-  afterEach(() => vi.unstubAllGlobals())
+  let net: Harness
+  afterEach(() => {
+    const stray = net.unmatched()
+    net.restore()
+    expect(stray).toEqual([])
+  })
 
-  it('starts loading, then fills both views + the drift line from the live reads', async () => {
-    serve({
-      '/api/graph': [200, WORKFLOW_FIXTURE],
-      '/api/chart': [200, { version: 1, nodes: CHART_FIXTURE }],
-      '/api/chart/notes': [200, { notes: [{ kind: 'overlap' }], total: 1 }],
+  it('starts loading, then reads the four exact routes and fills both views + the drift line', async () => {
+    net = routeFetch({
+      'GET /api/graph?level=chart': WORKFLOW_FIXTURE,
+      'GET /api/chart': { version: 1, nodes: CHART_FIXTURE },
+      'GET /api/chart/notes': { notes: [{ kind: 'overlap' }], total: 1 },
+      'GET /api/chart/changes?limit=50&newest=true': [],
     })
     const { result } = renderHook(() => useOrgChart())
     expect(result.current.status).toBe('loading')
@@ -173,13 +129,31 @@ describe('useOrgChart in the served app', () => {
     expect(result.current.workflow.data.nodes.some((n) => n.id === 'growth.priority')).toBe(true)
     expect(result.current.chart.data.nodes.some((n) => n.id === 'growth')).toBe(true)
     expect(result.current.changeLine).toBe('1 overlapping team')
+    expect(net.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual([
+      'GET /api/chart',
+      'GET /api/chart/changes?limit=50&newest=true',
+      'GET /api/chart/notes',
+      'GET /api/graph?level=chart',
+    ])
   })
 
-  it('shows the honest error state — never the mock — when a core read fails', async () => {
-    serve({
-      '/api/graph': [500, { error: { code: 'internal', message: 'down' } }],
-      '/api/chart': [200, { version: 1, nodes: CHART_FIXTURE }],
-      '/api/chart/notes': [200, { notes: [], total: 0 }],
+  it('the detail level and a team filter ride the graph read as ?level=full&dept=', async () => {
+    net = routeFetch({
+      'GET /api/graph?level=full&dept=growth%20team': WORKFLOW_FIXTURE,
+      'GET /api/chart': { version: 1, nodes: CHART_FIXTURE },
+      'GET /api/chart/notes': { notes: [], total: 0 },
+      'GET /api/chart/changes?limit=50&newest=true': [],
+    })
+    const { result } = renderHook(() => useOrgChart({ level: 'full', deptFilter: 'growth team' }))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+  })
+
+  it('shows the honest error state, never the mock, when a core read fails', async () => {
+    net = routeFetch({
+      'GET /api/graph?level=chart': () => errorEnvelope(500, 'internal', 'down'),
+      'GET /api/chart': { version: 1, nodes: CHART_FIXTURE },
+      'GET /api/chart/notes': { notes: [], total: 0 },
+      'GET /api/chart/changes?limit=50&newest=true': [],
     })
     const { result } = renderHook(() => useOrgChart())
     await waitFor(() => expect(result.current.status).toBe('error'))

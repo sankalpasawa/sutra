@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   changeLogRows,
   chartToWire,
-  fetchChartChanges,
-  fetchChartNotesFull,
   fetchFind,
   findLit,
   marksOf,
@@ -71,7 +69,7 @@ describe('findLit', () => {
   })
 })
 
-describe('chart fetchers hit the right routes', () => {
+describe('fetchFind hits the right route', () => {
   let calls: Array<{ method: string; path: string }> = []
   const serve = (bodies: Record<string, [number, unknown]>): void => {
     calls = []
@@ -84,18 +82,6 @@ describe('chart fetchers hit the right routes', () => {
   }
   afterEach(() => vi.unstubAllGlobals())
 
-  it('GET /api/chart/changes?limit=50&newest=true', async () => {
-    serve({ '/api/chart/changes': [200, CHANGES_FIXTURE] })
-    const rows = await fetchChartChanges()
-    expect(calls).toEqual([{ method: 'GET', path: '/api/chart/changes' }])
-    expect(rows.map((c) => c.seq)).toEqual([1, 2]) // the fetcher returns the wire order; the panel sorts
-  })
-  it('GET /api/chart/notes returns the structured notes', async () => {
-    serve({ '/api/chart/notes': [200, { notes: [{ kind: 'overlap', nodes: [{ id: 'a', label: 'A' }], words: 'A looks like B', say: 'merge A into B' }], total: 1 }] })
-    const out = await fetchChartNotesFull()
-    expect(calls).toEqual([{ method: 'GET', path: '/api/chart/notes' }])
-    expect(out.notes?.[0].say).toBe('merge A into B')
-  })
   it('GET /api/find?q= only when the query is long enough', async () => {
     serve({ '/api/find': [200, { teams: [{ node_id: 'web' }], counts: {}, messages: [] }] })
     const out = await fetchFind('web')

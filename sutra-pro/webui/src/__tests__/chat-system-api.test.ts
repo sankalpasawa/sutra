@@ -1,7 +1,4 @@
 import {
-  archiveChat,
-  unarchiveChat,
-  canArchive,
   choiceForSelect,
   fetchChats,
   fetchProviders,
@@ -51,14 +48,6 @@ describe('chat system api — exact wire shapes', () => {
     const rows = await searchChats('   ')
     expect(rows).toEqual([])
     expect(calls).toHaveLength(0)
-  })
-
-  it('archive / unarchive POST the mark (chat_v2.py:141-159)', async () => {
-    next = json(200, { session_id: 'cs_a', archived: true })
-    await archiveChat('cs_a')
-    next = json(200, { session_id: 'cs_a', archived: false })
-    await unarchiveChat('cs_a')
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/chats/cs_a/archive', 'POST /api/chats/cs_a/unarchive'])
   })
 
   it('putChoice PUTs the provider/model/effort and returns the effective triple (chat_v2.py:186-224)', async () => {
@@ -144,13 +133,6 @@ describe('pure helpers', () => {
     expect(searchScopeOf({ kind: 'department', node_id: 'dpt_x' }, 'dpt_x')).toBe('dept:dpt_x')
     expect(searchScopeOf({ kind: 'function', node_id: 'fn_a' })).toBe('node:fn_a')
     expect(searchScopeOf({ kind: 'org', node_id: 'org' })).toBe('all')
-  })
-
-  it('canArchive refuses the org chat, legacy imports and filed chats', () => {
-    expect(canArchive({ kind: 'department', filed_under: null })).toBe(true)
-    expect(canArchive({ kind: 'org', filed_under: null })).toBe(false)
-    expect(canArchive({ kind: 'legacy', filed_under: null })).toBe(false)
-    expect(canArchive({ kind: 'department', filed_under: 'dpt_y' })).toBe(false)
   })
 
   it('fileToContentB64 strips the data: URL prefix', async () => {

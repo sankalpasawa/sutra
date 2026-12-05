@@ -1,5 +1,5 @@
 import { renderHook, act, waitFor } from '@testing-library/react'
-import { mapChatMessage, fetchChatHistory, fetchChatSession, sendChatMessage } from '../api/chat'
+import { fetchChatHistory, fetchChatSession, sendChatMessage } from '../api/chat'
 import type { ChatMessageOut, ChatSessionOut, SendResult } from '../api/chat'
 
 // A controllable event stream: the hook registers a handler; the test fires events into it.
@@ -69,21 +69,6 @@ const msg = (over: Partial<ChatMessageOut>): ChatMessageOut => ({
   text: 'Build it',
   at: 't1',
   ...over,
-})
-
-/* ---------------- pure mappers ---------------- */
-
-describe('mapChatMessage', () => {
-  it('maps a stored message faithfully, keying the id with m-', () => {
-    expect(mapChatMessage(msg({ id: 42, role: 'agent', who: 'sutra', text: 'Done', at: 't9' }))).toEqual({
-      id: 'm-42',
-      role: 'agent',
-      who: 'sutra',
-      text: 'Done',
-      kind: 'text',
-      at: 't9',
-    })
-  })
 })
 
 /* ---------------- reads + the write (stubbed fetch) ---------------- */

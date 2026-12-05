@@ -99,13 +99,6 @@ export interface ThreadMessage {
   error?: string
 }
 
-/* ---------------- mappers (pure) ---------------- */
-
-/** A stored message → the UI shape. Faithful: no field invented. */
-export function mapChatMessage(m: ChatMessageOut): ThreadMessage {
-  return { id: `m-${m.id}`, role: m.role, who: m.who, text: m.text, kind: m.kind, at: m.at }
-}
-
 /* ---------------- reads ---------------- */
 
 const enc = encodeURIComponent
@@ -323,22 +316,6 @@ export async function searchChats(q: string, scope = 'all', includeArchived = fa
   return out.results ?? []
 }
 
-/* ---------------- archive / unarchive (chat_search.js archiveButton, chat_v2.py:141-159) ---------------- */
-
-/** POST /api/chats/{sid}/archive — a mark, never a delete (chat_v2.py:141-149). */
-export function archiveChat(sid: string): Promise<{ session_id: string; archived: boolean }> {
-  return api.post(`/api/chats/${enc(sid)}/archive`)
-}
-/** POST /api/chats/{sid}/unarchive (chat_v2.py:151-159). */
-export function unarchiveChat(sid: string): Promise<{ session_id: string; archived: boolean }> {
-  return api.post(`/api/chats/${enc(sid)}/unarchive`)
-}
-/** Whether the app lets this chat be archived (chat_search.js archiveButton): never the org chat,
- *  a legacy import, or one already filed under another node. */
-export function canArchive(s: Pick<ChatSessionOut, 'kind' | 'filed_under'>): boolean {
-  return s.kind !== 'org' && s.kind !== 'legacy' && !s.filed_under
-}
-
 /* ---------------- attachments (chat_search.js checkFile, chat_v2.py:226-238) ---------------- */
 
 /** GET /api/chats/{sid}/attachments response (chat_v2.py:226-238; chat_models.py:27-33 AttachmentRef). */
@@ -356,11 +333,6 @@ export interface AttachmentLimits {
   max_bytes: number
 }
 export const ATTACHMENT_DEFAULTS: AttachmentLimits = { max_files: 10, max_bytes: 20 * 1024 * 1024 }
-
-/** GET /api/chats/attachment-limits — the server's own lists, so the UI cannot drift (D440). */
-export function fetchAttachmentLimits(): Promise<AttachmentLimits & Record<string, unknown>> {
-  return api.get(`/api/chats/attachment-limits`)
-}
 
 /** POST /api/chats/{sid}/attachments {name, content_b64} -> AttachmentRef (chat_v2.py:226-238).
  *  The file is base64'd client-side; the store keys it by its sha256 content hash. */

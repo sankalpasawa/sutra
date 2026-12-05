@@ -289,37 +289,6 @@ export function mapChartNotes(out: ChartNotesOut): string {
 
 /* ---------------- fetchers (reads → no token) ---------------- */
 
-/** GET /api/graph — the live workflow graph. */
-export async function fetchWorkflowGraph(): Promise<OrgView> {
-  const view = await api.get<GraphViewOut>('/api/graph')
-  return mapWorkflowGraph(view ?? {})
-}
-
-/** GET /api/chart — the live org chart. */
-export async function fetchOrgChartGraph(): Promise<OrgView> {
-  const chart = await api.get<ChartViewOut>('/api/chart')
-  return mapOrgChartView(Array.isArray(chart?.nodes) ? chart.nodes : [])
-}
-
-/** GET /api/chart/notes — the one-line drift summary (best-effort; '' when clean). */
-export async function fetchChartNotes(): Promise<string> {
-  const out = await api.get<ChartNotesOut>('/api/chart/notes')
-  return mapChartNotes(out ?? {})
-}
-
-/** GET /api/chart/notes — the full structured notes, for the drift-notes panel (node buttons + 'Say to…'). */
-export async function fetchChartNotesFull(): Promise<ChartNotesOut> {
-  const out = await api.get<ChartNotesOut>('/api/chart/notes')
-  return out ?? {}
-}
-
-/** GET /api/chart/changes?limit=&newest=true — the newest `limit` changes (oldest-first on the wire;
- *  the change log renders them newest-first). insight/chart.py:67. */
-export async function fetchChartChanges(limit = 50): Promise<ChartChangeOut[]> {
-  const rows = await api.get<ChartChangeOut[]>(`/api/chart/changes?limit=${limit}&newest=true`)
-  return Array.isArray(rows) ? rows : []
-}
-
 /** GET /api/find?q= — teams/divisions and chat messages that match (insight.py:63). A query under two
  *  characters never reaches the server (returns the empty answer). */
 export async function fetchFind(q: string): Promise<FindOut> {

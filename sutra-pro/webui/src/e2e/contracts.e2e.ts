@@ -8,13 +8,14 @@
  *  Run: `E2E_BASE=http://127.0.0.1:8781 npm run test:e2e` (the beta), or :8782 for the release. */
 import { E2E_ON } from './setup'
 
-import { ApiError } from '../api/client'
+import { ApiError, api } from '../api/client'
 import { fetchFileContent, fetchFiles } from '../api/projectContext'
 import { fetchAppearance } from '../api/appearance'
 import { fetchNeedsYou, fetchHeadsUp } from '../api/attention'
-import { fetchChats, fetchChatHistory, fetchChatSession, fetchAttachmentLimits } from '../api/chat'
+import { fetchChats, fetchChatHistory, fetchChatSession } from '../api/chat'
 import { fetchEngineSettings, fetchUsdBudget } from '../api/engineSettings'
-import { fetchWorkflowGraph, fetchOrgChartGraph, fetchChartNotes } from '../api/graph'
+import { mapChartNotes, mapOrgChartView, mapWorkflowGraph } from '../api/graph'
+import type { ChartNotesOut, ChartViewOut, GraphViewOut } from '../api/graph'
 import { fetchProjects, fetchVaultTree, fetchUsage, fetchAppInfo } from '../api/live'
 import { fetchOpsInfo, fetchDoctor, fetchConnectors } from '../api/logs'
 import { fetchSkills } from '../api/libraryItems'
@@ -45,13 +46,20 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
   { feature: 'Start · run budget default', call: () => fetchUsdBudget('') },
   { feature: 'Sidebar · projects', call: () => fetchProjects() },
   { feature: 'Sidebar · sections', call: () => fetchSectionsDoc() },
-  { feature: 'Agent Org · workflow graph', call: () => fetchWorkflowGraph() },
-  { feature: 'Agent Org · org chart', call: () => fetchOrgChartGraph() },
-  { feature: 'Agent Org · chart drift notes', call: () => fetchChartNotes() },
+  // The Agent Org reads, at the exact routes useOrgChart issues (hooks/useOrgChart.ts), through the app's own mappers.
+  { feature: 'Agent Org · workflow graph', call: async () => mapWorkflowGraph((await api.get<GraphViewOut>('/api/graph?level=chart')) ?? {}) },
+  {
+    feature: 'Agent Org · org chart',
+    call: async () => {
+      const chart = await api.get<ChartViewOut>('/api/chart')
+      return mapOrgChartView(Array.isArray(chart?.nodes) ? chart.nodes : [])
+    },
+  },
+  { feature: 'Agent Org · chart drift notes', call: async () => mapChartNotes((await api.get<ChartNotesOut>('/api/chart/notes')) ?? {}) },
+  { feature: 'Agent Org · chart change log', call: () => api.get<unknown[]>('/api/chart/changes?limit=50&newest=true') },
   { feature: 'Chat · session list', call: () => fetchChats() },
   { feature: 'Chat · history (org)', call: () => fetchChatHistory(ORG) },
   { feature: 'Chat · session state (org)', call: () => fetchChatSession(ORG) },
-  { feature: 'Chat · attachment limits', call: () => fetchAttachmentLimits() },
   { feature: 'Work · list', call: () => fetchWorkPage({ q: '', tag: '', status: '' }, 1, 50) },
   { feature: 'Work · count', call: () => fetchWorkCount({ q: '', tag: '', status: '' }) },
   { feature: 'Work · tag vocabulary', call: () => fetchWorkTags() },
