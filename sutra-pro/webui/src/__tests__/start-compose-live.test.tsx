@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { StartScreen } from '../screens/StartScreen'
 
 // The served app (LIVE), fetch stubbed: a picked-project brief must go to POST /api/say?dept.
@@ -7,6 +7,10 @@ vi.mock('../api/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/config')>()),
   LIVE: true,
 }))
+
+function Where() {
+  return <div data-testid="loc">{useLocation().pathname}</div>
+}
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -17,7 +21,7 @@ describe('StartScreen submit routing (served app)', () => {
     calls = []
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
       calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : undefined })
-      if (url === '/api/projects' && (init.method ?? 'GET') === 'GET') return Promise.resolve(json(200, []))
+      if (url === '/api/departments' && (init.method ?? 'GET') === 'GET') return Promise.resolve(json(200, []))
       if (url.startsWith('/api/engine/settings')) return Promise.resolve(json(200, { output_types: [] }))
       if (url === '/api/teams/last' && (init.method ?? 'GET') === 'GET') return Promise.resolve(json(200, { dept: '' }))
       if (url.startsWith('/api/say')) return Promise.resolve(json(200, { ok: true }))
@@ -47,8 +51,8 @@ describe('StartScreen submit routing (served app)', () => {
     // make GET /api/projects return a project so the picker can offer it
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
       calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : undefined })
-      if (url === '/api/projects' && (init.method ?? 'GET') === 'GET')
-        return Promise.resolve(json(200, [{ id: 'landing', title: 'Landing page', status: 'idle' }]))
+      if (url === '/api/departments' && (init.method ?? 'GET') === 'GET')
+        return Promise.resolve(json(200, [{ id: 'landing', name: 'Landing page', node_status: 'idle' }]))
       if (url.startsWith('/api/engine/settings')) return Promise.resolve(json(200, { output_types: [] }))
       if (url.startsWith('/api/say')) return Promise.resolve(json(200, { ok: true }))
       return Promise.resolve(json(200, {}))
@@ -56,6 +60,7 @@ describe('StartScreen submit routing (served app)', () => {
     render(
       <MemoryRouter>
         <StartScreen />
+        <Where />
       </MemoryRouter>,
     )
     fireEvent.click(await screen.findByRole('button', { name: /pick a project/i }))
@@ -68,5 +73,27 @@ describe('StartScreen submit routing (served app)', () => {
       expect(say?.url).toBe('/api/say?dept=landing')
       expect(say?.body).toEqual({ text: 'ship it' })
     })
+    // then the TEAM's own page opens (a team id never goes to the plan route)
+    await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/team/landing'))
+  })
+
+  it('the picker lists the TEAMS (GET /api/departments by name) and the heading names the one chosen', async () => {
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      calls.push({ url, method: init.method ?? 'GET', body: undefined })
+      if (url === '/api/departments') return Promise.resolve(json(200, [{ id: 'web-design', name: 'sutra-pulse', node_status: 'idle' }]))
+      if (url.startsWith('/api/engine/settings')) return Promise.resolve(json(200, { output_types: [] }))
+      return Promise.resolve(json(200, {}))
+    })
+    render(
+      <MemoryRouter>
+        <StartScreen />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('heading', { name: 'What should we make next?' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /pick a project/i }))
+    fireEvent.click(within(screen.getByRole('menu', { name: /where this goes/i })).getByRole('menuitemradio', { name: 'sutra-pulse' }))
+    expect(screen.getByText(/What should we make in/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /sutra-pulse/ })).toBeInTheDocument()
+    expect(calls.filter((c) => c.url === '/api/projects' && c.method === 'GET')).toEqual([]) // the plans are not the picker's source
   })
 })

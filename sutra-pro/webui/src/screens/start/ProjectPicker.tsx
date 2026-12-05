@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/ui/Icon'
-import type { Project } from '../../api/types'
+import type { TeamRow } from '../../api/orgTeams'
 
-/** The start heading's project picker (old project_pick.js, R1.8–R1.10). With no project the heading
+/** The start heading's project picker (old project_pick.js, R1.8–R1.10). A project is a TEAM: the rows are the shared team list
+ *  (useTeamList), and a picked id is a team id, which is what POST /api/say?dept= takes. With no project the heading
  *  is plain "What should we make next?" and a prompt goes to the org chat; with one picked it reads
  *  "What should we make in <Project>?" and the prompt routes to that project. The underlined name
  *  opens the list: every project, "Project files and memory" (opens the picked project), and
@@ -12,29 +13,29 @@ export const NEW_PROJECT = '+new'
 export const PROJECT_FILES = '+files'
 
 /** Pure: the pick as shown — the picked id while it is in the list, else '' (none / deleted since). */
-export function pickOf(projects: Project[], pick: string): string {
+export function pickOf(teams: TeamRow[], pick: string): string {
   const id = (pick ?? '').trim()
-  return id && projects.some((p) => p.id === id) ? id : ''
+  return id && teams.some((t) => t.id === id) ? id : ''
 }
 
 export function ProjectPicker({
-  projects,
+  teams,
   pick,
   onPick,
   onNew,
   onFiles,
 }: {
-  projects: Project[]
+  teams: TeamRow[]
   pick: string
-  /** a project id to route to, or '' for the org (no project). */
+  /** a team id to route to, or '' for the org (no project). */
   onPick: (id: string) => void
   onNew: () => void
   onFiles: (id: string) => void
 }): ReactElement {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLSpanElement>(null)
-  const id = pickOf(projects, pick)
-  const current = projects.find((p) => p.id === id)
+  const id = pickOf(teams, pick)
+  const current = teams.find((t) => t.id === id)
 
   useEffect(() => {
     if (!open) return
@@ -51,7 +52,7 @@ export function ProjectPicker({
     return (
       <div className="start-headwrap">
         <h1 className="bric start-heading">What should we make next?</h1>
-        {projects.length > 0 && (
+        {teams.length > 0 && (
           <span className="pp-wrap" ref={wrapRef}>
             <button
               type="button"
@@ -64,7 +65,7 @@ export function ProjectPicker({
             </button>
             {open && (
               <Menu
-                projects={projects}
+                teams={teams}
                 id=""
                 onChoose={(v) => {
                   setOpen(false)
@@ -95,7 +96,7 @@ export function ProjectPicker({
         </button>
         {open && (
           <Menu
-            projects={projects}
+            teams={teams}
             id={id}
             onChoose={(v) => {
               setOpen(false)
@@ -111,19 +112,19 @@ export function ProjectPicker({
   )
 }
 
-function Menu({ projects, id, onChoose }: { projects: Project[]; id: string; onChoose: (value: string) => void }): ReactElement {
+function Menu({ teams, id, onChoose }: { teams: TeamRow[]; id: string; onChoose: (value: string) => void }): ReactElement {
   return (
     <div className="pp-menu" role="menu" aria-label="Where this goes">
-      {projects.map((p) => (
+      {teams.map((t) => (
         <button
-          key={p.id}
+          key={t.id}
           type="button"
           role="menuitemradio"
-          aria-checked={p.id === id}
-          className={p.id === id ? 'pp-item on' : 'pp-item'}
-          onClick={() => onChoose(p.id)}
+          aria-checked={t.id === id}
+          className={t.id === id ? 'pp-item on' : 'pp-item'}
+          onClick={() => onChoose(t.id)}
         >
-          {p.name || p.id}
+          {t.name || t.id}
         </button>
       ))}
       {id && (

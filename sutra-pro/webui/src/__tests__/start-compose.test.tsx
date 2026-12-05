@@ -1,10 +1,9 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { StartScreen } from '../screens/StartScreen'
 
-/** vite dev / tests (!LIVE): the composer attaches files with no network (RULE 1), and the project
- *  picker routes to a project page without touching the backend. */
-describe('StartScreen composer attachments + project picker (!LIVE)', () => {
+/** vite dev / tests (!LIVE): the composer attaches files with no network (RULE 1), and no sample project is offered. */
+describe('StartScreen composer attachments (!LIVE)', () => {
   function renderScreen(): void {
     render(
       <MemoryRouter>
@@ -27,16 +26,10 @@ describe('StartScreen composer attachments + project picker (!LIVE)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows the project picker and switches the heading when a project is chosen', () => {
+  it('offers no sample project: with no team read, there is no picker to open (the picker is proven live in start-compose-live)', () => {
     renderScreen()
-    // the default prompt and the "or pick a project" control
     expect(screen.getByRole('heading', { name: 'What should we make next?' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /pick a project/i }))
-    const menu = screen.getByRole('menu', { name: /where this goes/i })
-    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Q3 pricing website' }))
-    // the heading now names the project
-    expect(screen.getByRole('button', { name: /Q3 pricing website/ })).toBeInTheDocument()
-    expect(screen.getByText(/What should we make in/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /pick a project/i })).not.toBeInTheDocument()
   })
 
   it('keeps the output-type pick and the scope menu on the composer', () => {

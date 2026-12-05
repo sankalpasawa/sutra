@@ -43,8 +43,8 @@ beforeEach(() => {
       if (method === 'PUT') kept = body as typeof kept
       return Promise.resolve(json(200, kept))
     }
-    if (url === '/api/projects' && method === 'GET')
-      return Promise.resolve(json(200, [{ id: 'landing', title: 'Landing page', status: 'idle' }]))
+    if (url === '/api/departments' && method === 'GET')
+      return Promise.resolve(json(200, [{ id: 'landing', name: 'Landing page', node_status: 'idle' }]))
     if (url.startsWith('/api/engine/settings')) return Promise.resolve(json(200, { output_types: [] }))
     if (url === '/api/teams/last') return Promise.resolve(json(200, { dept: method === 'PUT' ? (body as { dept: string }).dept : '' }))
     return Promise.resolve(json(200, {}))

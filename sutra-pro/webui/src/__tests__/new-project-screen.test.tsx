@@ -286,6 +286,7 @@ describe('NewProjectScreen (vite dev / tests: no backend)', () => {
     fireEvent.change(briefBox(), { target: { value: 'A landing page' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
     fireEvent.click(screen.getByRole('button', { name: 'Open the project' }))
-    expect(screen.getByText(/^project page /)).toBeInTheDocument()
+    // the plan route (lib/routes projectRoute), with the id the first request made, whole
+    expect(screen.getByText('project page gmail-slack')).toBeInTheDocument()
   })
 })

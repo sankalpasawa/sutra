@@ -74,7 +74,7 @@ beforeEach(() => {
     if (method === 'GET' && url.includes('/messages'))
       return Promise.resolve(json(200, { messages: history, next_after: history.at(-1)?.id ?? 0 }))
     if (method === 'GET' && /\/api\/chats\/[^/?]+$/.test(url)) return Promise.resolve(json(200, session))
-    if (url === '/api/projects' && method === 'GET') return Promise.resolve(json(200, []))
+    if (url === '/api/departments' && method === 'GET') return Promise.resolve(json(200, []))
     if (url.startsWith('/api/engine/settings')) return Promise.resolve(json(200, { output_types: [] }))
     return Promise.resolve(json(200, {}))
   })

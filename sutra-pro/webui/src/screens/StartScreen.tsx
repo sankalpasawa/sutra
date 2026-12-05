@@ -11,7 +11,8 @@ import { sendToProjectWithBudget } from '../api/runBudget'
 import { BudgetChip } from '../components/ui/BudgetChip'
 import { sectionsStore, useSectionsStore } from '../hooks/useSections'
 import { sectionOfTeam, toSections } from '../api/sections'
-import { useProjects } from '../hooks/useProjects'
+import { useTeamList } from '../hooks/useTeamList'
+import { teamRoute } from '../lib/routes'
 import { useAttachments } from '../hooks/useAttachments'
 import { OutputPick } from '../components/OutputPick'
 import { AttachButton, AttachmentChips } from '../components/ComposerAttachments'
@@ -68,7 +69,7 @@ export function StartScreen(): ReactElement {
   const [error, setError] = useState('')
   const navigate = useNavigate()
   const { doc: sectionsDoc } = useSectionsStore()
-  const { projects } = useProjects()
+  const { teams } = useTeamList()
   const attach = useAttachments(pick)
   const dropRef = useRef<HTMLFormElement>(null)
 
@@ -109,12 +110,12 @@ export function StartScreen(): ReactElement {
     const brief = text.trim()
     const refs = attach.refs()
     setError('')
-    const pickedName = projects.find((p) => p.id === pick)?.name ?? pick
+    const pickedName = teams.find((t) => t.id === pick)?.name ?? pick
 
     if (pick) {
       // a prompt for a named project goes straight to it (POST /api/say?dept), then its page opens.
       if (!LIVE) {
-        navigate(`/project/${pick}`)
+        navigate(teamRoute(pick))
         return
       }
       setSending(true)
@@ -124,7 +125,7 @@ export function StartScreen(): ReactElement {
         attach.reset()
         setText('')
         resetBudget()
-        navigate(`/project/${pick}`)
+        navigate(teamRoute(pick))
       } catch (err) {
         const status = err instanceof ApiError ? err.status : undefined
         setError(projectSendRefusal(status, pickedName))
@@ -186,11 +187,11 @@ export function StartScreen(): ReactElement {
       <Welcome />
 
       <ProjectPicker
-        projects={projects}
+        teams={teams}
         pick={pick}
         onPick={choosePick}
         onNew={() => choosePick('')}
-        onFiles={(id) => navigate(`/project/${id}`)}
+        onFiles={(id) => navigate(teamRoute(id))}
       />
 
       <form

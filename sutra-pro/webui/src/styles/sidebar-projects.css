@@ -231,3 +231,68 @@
   color: var(--red);
   font-size: 13px;
 }
+
+/* a group's count: for the eye, after its name */
+.sb-count {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* "See all N in Work": a group shows at most 30 rows (the sidebar is navigation, not a paged list) */
+.sb-more-work {
+  display: block;
+  min-width: 0;
+  padding: 6px 10px 6px 26px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-more-work:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* The collapsed rail (the Vault's sidebar, or the owner's own collapse): ONE icon grid. Every child of the rail is as wide as
+   the rail and centres its glyph, so the brand button, New project, each nav icon, the attention badge and the footer icons
+   share one x-centre (audit rule R7). The projects part has no place in 68px: it is hidden, not squeezed. */
+nav.sidebar.collapsed {
+  width: var(--sidebar-w-collapsed);
+  flex-basis: var(--sidebar-w-collapsed);
+}
+.sidebar.collapsed .sb-projects {
+  display: none;
+}
+.sidebar.collapsed .brand {
+  justify-content: center;
+  padding-inline: 0;
+}
+.sidebar.collapsed .navrow,
+.sidebar.collapsed .newbtn {
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+}
+.sidebar.collapsed .sidebar-foot {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: 0;
+}
+.sidebar.collapsed .sidebar-foot .footlink {
+  flex: none;
+  justify-content: center;
+  width: var(--control-h);
+  padding-inline: 0;
+}
+@media (max-width: 760px) {
+  .sidebar .sb-projects {
+    display: none;
+  }
+}

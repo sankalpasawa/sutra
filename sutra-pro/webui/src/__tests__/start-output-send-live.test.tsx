@@ -47,7 +47,7 @@ function stub(opts: { projects?: unknown[]; effective?: string } = {}): void {
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET'
     calls.push({ method, url, body: init.body ? JSON.parse(String(init.body)) : undefined })
-    if (url === '/api/projects' && method === 'GET') return Promise.resolve(json(200, opts.projects ?? []))
+    if (url === '/api/departments' && method === 'GET') return Promise.resolve(json(200, opts.projects ?? []))
     if (url.startsWith('/api/engine/settings')) {
       // the org-level read has no `next_run`; a team's read does (settings.py:180)
       const scoped = url.includes('?dept=')
@@ -207,7 +207,7 @@ describe('StartScreen — the pick rides the brief on both send paths', () => {
 
   // mutation: delete `setPicked(null)` from StartScreen.choosePick -> the pick made for the org brief is sent after the project pick is dropped again and this goes red
   it('a pick made for the org brief is dropped when a project is picked and does not come back with it', async () => {
-    stub({ projects: [{ id: 'landing', title: 'Landing page', status: 'idle' }] })
+    stub({ projects: [{ id: 'landing', name: 'Landing page', node_status: 'idle' }] })
     renderScreen()
     fireEvent.change(await picker(), { target: { value: 'website' } })
     fireEvent.click(await screen.findByRole('button', { name: /pick a project/i }))
@@ -226,7 +226,7 @@ describe('StartScreen — the pick rides the brief on both send paths', () => {
 
   // mutation: in StartScreen.submit send a picked project's brief with `sendOrgMessage(brief, refs, usd, picked)` -> the second POST is /api/chats/cs_org/messages with `output` and this goes red
   it('a picked project is unchanged: the type is pinned on its team and /api/say carries no output', async () => {
-    stub({ projects: [{ id: 'landing', title: 'Landing page', status: 'idle' }] })
+    stub({ projects: [{ id: 'landing', name: 'Landing page', node_status: 'idle' }] })
     renderScreen()
     fireEvent.click(await screen.findByRole('button', { name: /pick a project/i }))
     fireEvent.click(within(screen.getByRole('menu', { name: /where this goes/i })).getByRole('menuitemradio', { name: 'Landing page' }))

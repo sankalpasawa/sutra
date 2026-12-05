@@ -3,7 +3,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { Sidebar } from '../components/shell/Sidebar'
 import { StartScreen } from '../screens/StartScreen'
 
-/** Vite dev / tests: the sidebar runs on the mock (three projects, the "People & HR" section) and sends nothing. */
+/** Vite dev / tests: the sidebar runs on the mock sections document (the "People & HR" section, folded shut) and reads no team;
+ *  the find box and the team rows are proven against the served app in sidebar-teams.test.tsx. Nothing is sent. */
 function renderSidebar(withStart = false) {
   return render(
     <MemoryRouter>
@@ -28,38 +29,6 @@ const submit = (box: HTMLElement): void => {
   fireEvent.submit(form)
 }
 
-describe('Sidebar find box', () => {
-  it('filters the projects live as you type, says when nothing matches, and Escape clears it', () => {
-    renderSidebar()
-    fireEvent.change(findBox(), { target: { value: 'PRICING' } })
-    expect(screen.getByText('Q3 pricing website')).toBeInTheDocument()
-    expect(screen.queryByText('Gmail to Slack digest agent')).not.toBeInTheDocument()
-    expect(screen.queryByText('Onboarding flow spec')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Found 1 project.')
-
-    fireEvent.change(findBox(), { target: { value: 'zzz' } })
-    expect(screen.getByRole('status')).toHaveTextContent('Nothing found.')
-    expect(screen.queryByText('Q3 pricing website')).not.toBeInTheDocument()
-
-    fireEvent.keyDown(findBox(), { key: 'Escape' })
-    expect(findBox()).toHaveValue('')
-    expect(screen.getByText('Gmail to Slack digest agent')).toBeInTheDocument()
-    expect(screen.getByText('Q3 pricing website')).toBeInTheDocument()
-  })
-
-  it('matches every word anywhere in the name, and finds a section by its own name', () => {
-    renderSidebar()
-    fireEvent.change(findBox(), { target: { value: 'slack gmail' } })
-    expect(screen.getByText('Gmail to Slack digest agent')).toBeInTheDocument()
-    expect(screen.queryByText('People & HR')).not.toBeInTheDocument()
-
-    fireEvent.change(findBox(), { target: { value: 'people' } })
-    expect(screen.getByText('People & HR')).toBeInTheDocument()
-    expect(screen.queryByText('All projects')).not.toBeInTheDocument()
-    expect(screen.queryByText('Gmail to Slack digest agent')).not.toBeInTheDocument()
-  })
-})
-
 describe('Sidebar sections', () => {
   it('names a new section, shows it (focused) and the Start screen offers it too', async () => {
     renderSidebar(true)
@@ -71,12 +40,12 @@ describe('Sidebar sections', () => {
     submit(box)
 
     const head = await screen.findByRole('button', { name: 'Clients' })
-    expect(head).toHaveAttribute('aria-expanded', 'true')
+    expect(head).toHaveAttribute('aria-expanded', 'false') // a new section starts folded shut, like every group
     await waitFor(() => expect(head).toHaveFocus())
     expect(findBox()).toHaveValue('') // an old search never hides the new section
     expect(screen.queryByRole('textbox', { name: 'Name of the new section' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /all projects/i, expanded: false }))
+    fireEvent.click(screen.getByTitle('Where this project lives'))
     const menu = screen.getByRole('menu', { name: /where this project lives/i })
     expect(within(menu).getByRole('menuitemradio', { name: 'Clients' })).toBeInTheDocument()
   })
@@ -103,14 +72,16 @@ describe('Sidebar sections', () => {
     expect(screen.queryByRole('textbox', { name: 'Name of the new section' })).not.toBeInTheDocument()
   })
 
-  it('folds a section shut and open again', async () => {
+  it('opens a section (folded shut at first) and folds it shut again', async () => {
     renderSidebar()
-    fireEvent.click(screen.getByRole('button', { name: 'People & HR' }))
     expect(screen.getByRole('button', { name: 'People & HR' })).toHaveAttribute('aria-expanded', 'false')
-    await waitFor(() => expect(screen.queryByText('No projects in this section.')).not.toBeInTheDocument())
+    expect(screen.queryByText('No projects in this section.')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'People & HR' }))
     expect(screen.getByRole('button', { name: 'People & HR' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('No projects in this section.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'People & HR' }))
+    expect(screen.getByRole('button', { name: 'People & HR' })).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(screen.queryByText('No projects in this section.')).not.toBeInTheDocument())
   })
 
   it('renames and deletes a section from its menu', () => {

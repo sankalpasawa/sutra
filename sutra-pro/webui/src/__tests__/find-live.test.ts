@@ -55,9 +55,19 @@ describe('whyWords', () => {
 describe('mapFindResult', () => {
   const res = mapFindResult(answer)
   it('maps teams to routable rows, titled by address, with the reason; a non-id team is not routed', () => {
-    expect(res.teams[0]).toEqual({ teamId: 'bakery-site', label: 'Bakery site', why: 'matched on name, purpose · a menu and a booking page', route: '/project/bakery-site' })
+    expect(res.teams[0]).toEqual({ teamId: 'bakery-site', label: 'Bakery site', why: 'matched on name, purpose · a menu and a booking page', route: '/team/bakery-site' })
     expect(res.teams[1].label).toBe('Bakery site › Menu')
     expect(res.teams[2].route).toBeNull() // "BAD ID" is not a department id, so it never becomes a link
+  })
+  it('routes a team hit to its team page, and a plan id to its plan page (never a team id to /project/)', () => {
+    const rows = mapFindResult({
+      teams: [
+        { team_id: 'web-design', team_name: 'sutra-pulse', matched_on: ['name'] },
+        { team_id: 'prj_0123456789ab', team_name: 'Landing', matched_on: ['name'] },
+      ],
+      messages: [],
+    })
+    expect(rows.teams.map((t) => t.route)).toEqual(['/team/web-design', '/project/prj_0123456789ab'])
   })
   it('maps the chat hits and marks an archived one older', () => {
     expect(res.chats[0]).toEqual({ sessionId: 'cs_0123456789ab', title: 'Menu chat', snippet: 'the summer menu', older: true })

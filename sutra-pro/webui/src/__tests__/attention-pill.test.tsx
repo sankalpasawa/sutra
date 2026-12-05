@@ -35,11 +35,12 @@ describe('the sidebar attention pill', () => {
       </MemoryRouter>,
     )
     const badge = await waitFor(() => {
-      const el = document.querySelector('.navrow .badge')
+      const el = document.querySelector('.navrow .badge-anchor .badge-dot')
       if (!el) throw new Error('no badge yet')
       return el
     })
     expect(badge).toHaveTextContent('3')
+    expect(badge).toHaveAttribute('aria-label', '3 waiting')
     expect(f.mock.calls.some((c) => String(c[0]).startsWith('/api/needs-you'))).toBe(true)
   })
 
@@ -51,6 +52,6 @@ describe('the sidebar attention pill', () => {
       </MemoryRouter>,
     )
     await waitFor(() => expect(screen.getByText('Attention')).toBeInTheDocument())
-    expect(document.querySelector('.navrow .badge')).toBeNull()
+    expect(document.querySelector('.navrow .badge-dot')).toBeNull()
   })
 })

@@ -91,9 +91,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sb-fold {
-  overflow: hidden;
-}
 .sb-empty {
   padding: 2px 12px 6px 32px;
   font-size: 12.5px;

@@ -248,7 +248,7 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
 
 const MOCK_DOC: SectionsDoc = {
   version: SECTIONS_VERSION,
-  sections: mockSections.map((s) => ({ id: s.id, name: s.name, teams: [], collapsed: false })),
+  sections: mockSections.map((s) => ({ id: s.id, name: s.name, teams: [], collapsed: true })),
 }
 
 /** The one sections document of the page: the sidebar edits it, the Start screen's scope menu reads it. */
