@@ -7,6 +7,7 @@
 .lc {
   width: 340px;
   flex: 0 0 340px;
+  min-width: 0;
   border-left: 1px solid var(--line);
   background: var(--surface-2);
   display: flex;
@@ -265,6 +266,24 @@
   gap: 12px;
   outline: none;
 }
+/* a flex child holds text: it may shrink below its content, so a long line wraps instead of widening the column */
+.lc-scroll > * {
+  min-width: 0;
+}
+.lc-earlier {
+  align-self: center;
+  flex: none;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lc-earlier:hover {
+  background: var(--hover);
+}
 .lc-empty,
 .lc-note {
   font-size: 13px;
@@ -477,6 +496,9 @@
 .lc-dots {
   display: inline-flex;
   gap: 3px;
+}
+.lc-working {
+  padding: 4px 0;
 }
 .lc-dots span {
   width: 5px;
@@ -834,6 +856,8 @@
   display: flex;
   height: 100%;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
 }
 .lc-page .lc {
   flex: 1;

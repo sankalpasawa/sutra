@@ -1,4 +1,5 @@
-import { summarizeTools, foldLine, foldLineFromView, fromStoredBlocks, activitySummary } from '../components/chat/blocks'
+import { summarizeTools, foldLine, foldLineFromView, activitySummary } from '../components/chat/blocks'
+import { fromStoredBlocks } from '../components/chat/messageModel'
 import type { ChatBlock } from '../api/chat'
 
 const tb = (over: Partial<ChatBlock>): ChatBlock => ({ type: 'tool_use', kind: 'read', name: 'read', text: '', ...over })

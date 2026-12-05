@@ -13,6 +13,8 @@
  *                                                (agent.py:78-93; ChatPost models.py:565-585; Accepted 587-589; Delivery 592-595)
  */
 import { api } from './client'
+import { parseCard } from './chatCards'
+import type { ChatCard } from './chatCards'
 
 /* ---------------- wire shapes (subset the chat column reads) ---------------- */
 
@@ -48,6 +50,11 @@ export interface ChatSessionOut {
   /** The org conversation's progress phase (models.py:218 — the org chat only; left out
    *  for every other session). The Home org thread renders it as a progress strip. */
   phase?: 'reading' | 'planning' | 'building' | 'working' | 'ready' | null
+  /** The four fields below are on the wire already (models.py:211-224). */
+  provider_session_id?: string | null
+  connector?: string
+  model?: string
+  run_id?: string | null
   live?: { generation_id?: string; seq?: number; state?: string; attempt_no?: number } | null
 }
 
@@ -108,6 +115,30 @@ export function fetchChatHistory(sid: string, after = 0, limit = 200): Promise<M
   return api.get<MessagePage>(`/api/chats/${enc(sid)}/messages?after=${after}&limit=${limit}`)
 }
 
+/** Messages per page of the history read (the server's own limit is 500). */
+export const TAIL_PAGE = 200
+/** The newest messages kept of a long history. */
+export const TAIL_KEEP = 300
+/** Pages read at most (20 x 200 = 4000 messages; a chat longer than that shows the newest of its first 4000: the route has no `before`). */
+export const TAIL_MAX_PAGES = 20
+
+/** GET /api/chats/{sid}/messages, paged to the END: `after=0` is the OLDEST page, so the newest messages are on the
+ *  last one. Reads `after=<next_after>` until a page is shorter than the limit (at most TAIL_MAX_PAGES pages), then
+ *  keeps the newest TAIL_KEEP. The view windows these client-side behind one "Show earlier messages" button. */
+export async function fetchChatTail(sid: string): Promise<MessagePage> {
+  const all: ChatMessageOut[] = []
+  let after = 0
+  let next = 0
+  for (let page = 0; page < TAIL_MAX_PAGES; page += 1) {
+    const got = await fetchChatHistory(sid, after, TAIL_PAGE)
+    all.push(...got.messages)
+    next = got.next_after
+    if (got.messages.length < TAIL_PAGE || got.next_after <= after) break
+    after = got.next_after
+  }
+  return { messages: all.slice(-TAIL_KEEP), next_after: next }
+}
+
 /** GET /api/chats/{sid} — the session's state (writable, status, a live turn when one streams). */
 export function fetchChatSession(sid: string): Promise<ChatSessionOut> {
   return api.get<ChatSessionOut>(`/api/chats/${enc(sid)}`)
@@ -166,6 +197,7 @@ export interface ChatMessageFull extends ChatMessageOut {
   mode?: 'ask' | null
   client_id?: string | null
   attachments?: Array<Record<string, unknown>>
+  /** the stored ChatCard (models.py `ChatCard` union) of a `kind: "card"` message; read it with `parseCard`. */
   card?: unknown
   pause?: string | null
   answered_by?: number | null
@@ -457,6 +489,8 @@ export function mapChatMessageFull(m: ChatMessageFull): ThreadMessage & {
   ordered?: boolean
   attachments?: Array<Record<string, unknown>>
   state?: ChatMessageOut['state']
+  card?: ChatCard | null
+  pause?: string | null
 } {
   return {
     id: `m-${m.id}`,
@@ -473,5 +507,7 @@ export function mapChatMessageFull(m: ChatMessageFull): ThreadMessage & {
     ordered: m.ordered,
     attachments: m.attachments,
     state: m.state,
+    card: m.card == null ? null : parseCard(m.card),
+    pause: m.pause,
   }
 }

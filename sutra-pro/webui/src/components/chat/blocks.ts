@@ -1,13 +1,18 @@
 /** blocks.ts — the view model of a settled turn's typed blocks: the tool-call fold (chat_fold.js)
  *  and the activity timeline (chat_live_activity.js). Data in, data out — the components render it;
  *  nothing here produces markup. Migration of sutra_app/ui/static/js/chat_fold.js + chat_live_activity.js.
+ *  The block view type and the pairing of stored blocks live in messageModel.ts.
  */
 import type { ChatBlock } from '../../api/chat'
+import type { BlockView } from './messageModel'
 
 export const TOOL_KINDS = ['read', 'edit', 'run', 'search', 'web', 'other'] as const
 export type ToolKind = (typeof TOOL_KINDS)[number]
 
 const isKind = (k: string): k is ToolKind => (TOOL_KINDS as readonly string[]).includes(k)
+
+/** Any kind string as one of the six kinds ('other' for what is not one). */
+export const toolKind = (k: unknown): ToolKind => (typeof k === 'string' && isKind(k) ? k : 'other')
 
 export interface ToolSummary {
   calls: number
@@ -40,80 +45,15 @@ export function foldLine(blocks: ChatBlock[] | undefined): string {
   return `${s.calls} tool call${s.calls === 1 ? '' : 's'}: ${parts.join(', ')}`
 }
 
-/** One block of a turn as a card/row renders it: a tool call paired with its result, or thinking/text. */
-export interface ViewBlock {
-  id: string
-  type: 'text' | 'thinking' | 'tool_use'
-  kind: ToolKind
-  name: string
-  title: string
-  target: string
-  status: 'open' | 'ok' | 'error' | 'interrupted'
-  text: string
-  isError: boolean
-  truncated: boolean
-  output: string
-}
-
 const STATUS_WORD: Record<string, string> = { open: 'Running', ok: 'Done', error: 'Failed', interrupted: 'Interrupted, may have partly run' }
 const KIND_WORD: Record<ToolKind, string> = { read: 'Read', edit: 'Edit', run: 'Run', search: 'Search', web: 'Web', other: 'Tool' }
 
 export const statusWord = (status: string): string => STATUS_WORD[status] ?? STATUS_WORD.ok
 export const kindWord = (kind: string): string => KIND_WORD[isKind(kind) ? kind : 'other']
 
-/** The stored blocks of a settled message as the view's blocks: a tool_use + its following
- *  tool_result become ONE block; consecutive text blocks are merged (chat_live_activity.js fromStored).
- *  `failed` means the turn ended badly, so a tool with no result is 'interrupted', not 'ok'. */
-export function fromStoredBlocks(blocks: ChatBlock[] | undefined, opts: { failed?: boolean } = {}): ViewBlock[] {
-  const list = blocks ?? []
-  const out: ViewBlock[] = []
-  let lastTool: ViewBlock | null = null
-  const resultSeen: boolean[] = []
-  list.forEach((b, i) => {
-    const id = `s${i}`
-    if (b.type === 'tool_result') {
-      if (lastTool !== null) {
-        lastTool.status = b.is_error === true ? 'error' : 'ok'
-        lastTool.isError = b.is_error === true
-        lastTool.output = b.text ?? ''
-        lastTool.truncated = b.truncated === true
-        resultSeen[out.indexOf(lastTool)] = true
-        lastTool = null
-        return
-      }
-      out.push({ id, type: 'tool_use', kind: isKind(b.kind) ? b.kind : 'other', name: b.name ?? '', title: b.name || 'Tool result', target: '', status: b.is_error === true ? 'error' : 'ok', text: '', isError: b.is_error === true, truncated: b.truncated === true, output: b.text ?? '' })
-      resultSeen[out.length - 1] = true
-      return
-    }
-    if (b.type === 'tool_use') {
-      const block: ViewBlock = { id, type: 'tool_use', kind: isKind(b.kind) ? b.kind : 'other', name: b.name ?? '', title: b.text ?? '', target: '', status: 'ok', text: '', isError: false, truncated: b.truncated === true, output: '' }
-      out.push(block)
-      resultSeen[out.length - 1] = false
-      lastTool = block
-      return
-    }
-    if (b.type === 'thinking') {
-      out.push({ id, type: 'thinking', kind: 'other', name: '', title: '', target: '', status: 'ok', text: '', isError: false, truncated: false, output: '' })
-      resultSeen[out.length - 1] = true
-      return
-    }
-    const prev = out[out.length - 1]
-    if (b.type === 'text' && prev && prev.type === 'text') {
-      prev.text += b.text ?? ''
-      return
-    }
-    out.push({ id, type: 'text', kind: 'other', name: '', title: '', target: '', status: 'ok', text: b.text ?? '', isError: false, truncated: b.truncated === true, output: '' })
-    resultSeen[out.length - 1] = true
-  })
-  out.forEach((b, i) => {
-    if (b.type === 'tool_use' && resultSeen[i] !== true && opts.failed === true) b.status = 'interrupted'
-  })
-  return out
-}
-
 /** "12 tool calls: 8 read, 3 run, 1 failed" computed from already-paired view blocks (the live turn
  *  and settled fold both have ViewBlocks, not raw ChatBlocks). */
-export function foldLineFromView(view: ViewBlock[]): string {
+export function foldLineFromView(view: BlockView[]): string {
   const kinds = { read: 0, edit: 0, run: 0, search: 0, web: 0, other: 0 } as Record<ToolKind, number>
   let calls = 0
   let failed = 0
@@ -130,7 +70,7 @@ export function foldLineFromView(view: ViewBlock[]): string {
 }
 
 /** The one-line activity summary of a turn: "3 tool calls, 1 failed" ("" when none). */
-export function activitySummary(view: ViewBlock[]): string {
+export function activitySummary(view: BlockView[]): string {
   let tools = 0
   let failed = 0
   let interrupted = 0

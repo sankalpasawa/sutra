@@ -1,0 +1,90 @@
+/* chat-cards.css — a card message in a chat (components/chat/ChatCardView.tsx): a read-only summary with at most one link.
+   Colours and sizes are the shared tokens, so light and dark both follow. Every flex or grid child that holds text has
+   min-width:0 and long words wrap, so a card never widens the chat column. */
+
+.cc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 9px 11px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cc-title {
+  font-weight: 700;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cc-text {
+  min-width: 0;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.cc-text .md {
+  white-space: normal;
+}
+.cc-meta {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cc-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.cc-list {
+  margin: 0;
+  padding-left: 18px;
+  min-width: 0;
+  color: var(--ink-soft);
+}
+.cc-list li {
+  overflow-wrap: anywhere;
+}
+.cc-files {
+  list-style: none;
+  padding-left: 0;
+}
+.cc-files code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.cc-rows {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.cc-rows dt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.cc-rows dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+}
+.cc-link {
+  align-self: flex-start;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--link);
+  text-decoration: underline;
+}
+.cc-other {
+  color: var(--muted);
+  font-size: 12px;
+  background: transparent;
+  border-style: dashed;
+}
