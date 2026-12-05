@@ -104,6 +104,27 @@ describe('"How it was made": the parts', () => {
   })
 })
 
+describe('the team log: "Worked for 12m"', () => {
+  const stream = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: 100 + i, t: `09:${String(i * 2).padStart(2, '0')}`, who: i % 2 ? 'dev' : 'mira', text: `finished step ${i + 1}.` }))
+
+  it('lists the newest step first, six at a time, and opens the earlier ones on request', async () => {
+    const state = withParts([], { status: 'waiting', outcome: 'Done', studio: { schema: 'studio/1', parts: [], stream: stream(9), qsec: null, done: 0, total: 0 } })
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: state, [ARTS]: EMPTY_ARTS })
+    mount()
+    expect(await screen.findByText('Worked for 16m')).toBeInTheDocument()
+    expect(screen.getByText('· 9 steps')).toBeInTheDocument()
+    const log = screen.getByRole('region', { name: 'What the team did' })
+    const rows = () => within(log).getAllByRole('listitem').map((li) => li.querySelector('.team-talk-text')?.textContent?.replace(/\s+/g, ' ').trim())
+    expect(rows()).toHaveLength(6)
+    expect(rows()[0]).toMatch(/^Mira finished step 9\./)
+    expect(rows()[5]).toMatch(/^Dev finished step 4 → Mira/)
+    fireEvent.click(screen.getByRole('button', { name: 'Show 3 earlier steps' }))
+    expect(rows()).toHaveLength(9)
+    expect(rows()[8]).toMatch(/^Mira finished step 1 → Dev/)
+  })
+})
+
 describe('opening a part or a thing the team made', () => {
   it('a part opens its record: GET /api/record?dept=&sec=', async () => {
     h = routeFetch({
