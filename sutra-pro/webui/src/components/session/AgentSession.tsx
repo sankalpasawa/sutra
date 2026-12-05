@@ -8,6 +8,7 @@ import { CopyButton } from '../ui/CopyButton'
 import { ConversationView } from './ConversationView'
 import { RawView, matchTotal, rawLine, withheldText } from './RawView'
 import { SessionHeader } from './SessionHeader'
+import { useStableList } from './stableList'
 import type { SessionMode, SessionState } from './SessionHeader'
 import { fmtCost, fmtDuration, fmtStarted, resumeCommand } from './format'
 import { buildConversation } from './sessionModel'
@@ -94,7 +95,9 @@ export function AgentSession({
   onClose,
 }: AgentSessionProps): ReactElement {
   const feed = useSessionFeed({ sessionId, nodeId, deptId, agent, runId }, { refreshKey })
-  const { events, status } = feed
+  const { status } = feed
+  // a poll that found nothing new still builds a new array: keep the list (and everything keyed on it) as it was
+  const events = useStableList(feed.events)
 
   // ---- mode: the host's when it passes onModeChange, else ours
   const [ownMode, setOwnMode] = useState<SessionMode>(modeProp ?? 'conversation')
@@ -114,7 +117,8 @@ export function AgentSession({
   const [needle, setNeedle] = useState('')
   const [active, setActive] = useState(0)
   const matches = useMemo(() => (mode === 'raw' ? matchTotal(events, needle) : 0), [mode, events, needle])
-  const allLines = (): string => events.map(rawLine).join('\n')
+  // what "Copy all" copies: made when the loaded events change (in the Raw view), not on every render
+  const allLines = useMemo(() => (mode === 'raw' ? events.map(rawLine).join('\n') : ''), [mode, events])
 
   // ---- scroll: follow the newest event until the reader moves up
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -288,7 +292,7 @@ export function AgentSession({
           <button type="button" className="as-btn" aria-pressed={wrap} onClick={() => setWrap((w) => !w)}>
             Wrap
           </button>
-          <CopyButton label="loaded events" value={allLines()} text="Copy all" className="as-btn" ariaLabel="Copy all loaded events, one JSON per line" />
+          <CopyButton label="loaded events" value={allLines} text="Copy all" className="as-btn" ariaLabel="Copy all loaded events, one JSON per line" />
           {sid !== null && (
             <a className="as-btn as-btn-link" href={transcriptDownloadHref(sid)} download="session.jsonl">
               Download
