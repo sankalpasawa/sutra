@@ -53,9 +53,14 @@ def make_run(data_dir, dept: str, run_id: str, docs: dict[str, str] | None = Non
     return run
 
 
+_DEFAULT_MADE_BY = {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}
+
+
 def make_library_version(data_dir, artifact: str, section_slug: str, slug: str, version: int, *, name: str, section: str, fields: list[dict] | None = None,
-                         extends: str | None = None, kind: str = "specialised", used_by: int = 0) -> Path:
-    """A template version `<data>/library/<artifact>/<section slug>/<slug>/v<N>/{spec,meta}.json`."""
+                         extends: str | None = None, kind: str = "specialised", used_by: int = 0, sha: str | None = None, made_by: dict | None = _DEFAULT_MADE_BY,
+                         mock: bool | None = None) -> Path:
+    """A template version `<data>/library/<artifact>/<section slug>/<slug>/v<N>/{spec,meta}.json`. By default it is made by a run here (`made_by`), carries no content stamp
+    and is not mock: pass `sha=` to stamp it, `made_by=None` for a version no run claims, `mock=True` for a demo one."""
     vdir = Path(data_dir) / "library" / artifact / section_slug / slug / f"v{version}"
     vdir.mkdir(parents=True, exist_ok=True)
     spec = {"schema": "template-library/1", "name": name, "artifact": artifact, "section": section, "version": version, "description": f"{name} for {section}.",
@@ -63,8 +68,14 @@ def make_library_version(data_dir, artifact: str, section_slug: str, slug: str, 
     if extends:
         spec["extends"] = extends
     (vdir / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
-    (vdir / "meta.json").write_text(json.dumps({"name": name, "version": version, "created": "2026-11-03T16:11:11", "used_by": [{"run": "j2-x"}] * used_by,
-                                                "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}}), encoding="utf-8")
+    meta: dict = {"name": name, "version": version, "created": "2026-11-03T16:11:11", "used_by": [{"run": "j2-x"}] * used_by}
+    if made_by is not None:
+        meta["made_by"] = made_by
+    if sha is not None:
+        meta["sha"] = sha
+    if mock is not None:
+        meta["mock"] = mock
+    (vdir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return vdir
 
 

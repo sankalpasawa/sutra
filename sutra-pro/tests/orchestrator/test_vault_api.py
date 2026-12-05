@@ -83,8 +83,8 @@ def test_the_flag_is_read_from_the_settings_on_every_request_and_off_says_how_to
 def test_every_route_is_a_read_and_nothing_can_write_through_the_vault(vault):
     client, services, tmp = vault
     routes = routes_under(client.app, "/api/vault")
-    assert sorted(r.path for r in routes) == sorted(f"/api/vault/{x}" for x in ("tree", "doc", "search", "resolve", "filing", "links", "graph"))
-    assert all(r.methods <= {"GET", "HEAD"} for r in routes), "seven reads, and no other method"
+    assert sorted(r.path for r in routes) == sorted(f"/api/vault/{x}" for x in ("tree", "doc", "search", "library", "resolve", "filing", "links", "graph"))
+    assert all(r.methods <= {"GET", "HEAD"} for r in routes), "eight reads, and no other method"
     before = sorted(str(p) for p in tmp.rglob("*") if p.is_file() and "claude" not in p.parts)
     counts = {t: services.db.conn().execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("tasks", "meta", "chat_messages", "atoms")}
     for url in ("tree", f"doc?path={BASE_PATH}/prd.md", "search?q=checkout", f"links?path={BASE_PATH}/prd.md", f"graph?path={BASE_PATH}/prd.md", "graph?scope=global"):
@@ -106,7 +106,7 @@ def test_the_tree_is_department_run_document_with_the_old_contracts_keys(vault):
     run = web["runs"][0]
     assert (run["id"], run["title"], run["status"], run["count"]) == (RUN, "Build the checkout page", "done", 3)
     assert {"path", "title", "mtime", "missing"} <= set(run["docs"][0]) and {d["path"] for d in run["docs"]} == {f"{BASE_PATH}/{x}.md" for x in ("prd", "hld", "lld")}
-    assert tree["truncated"] is False and tree["doc_rows"] >= 4 and tree["library"]["skills"], "the practice packs are skills"
+    assert tree["truncated"] is False and tree["doc_rows"] >= 4 and tree["library"]["skills"] == [], "a practice pack is not agent output, so it is no listed skill"
     assert tree["departments"][0]["runs"][0]["docs"][0]["type"] in ("prd", "hld", "lld")
 
 
@@ -265,7 +265,8 @@ def test_templates_skills_and_the_owners_notes_are_notes_too(vault):
     tree = body(get(client, "tree"))
     mine = [r for r in tree["library"]["templates"] if r["path"] == "library/prd/problem/checkout-problem/v1.md"]
     assert len(mine) == 1 and mine[0]["template_kind"] == "specialised" and mine[0]["artifact"] == "prd" and mine[0]["section"] == "Problem", "(the app's own seed library is listed beside it)"
-    assert any(r["template_kind"] == "generic" for r in tree["library"]["templates"])
+    assert not any(r["template_kind"] == "generic" for r in tree["library"]["templates"]) and {r["origin"] for r in tree["library"]["templates"]} == {"agent"}, "the built-ins are not listed"
+    assert body(get(client, "doc?path=library/prd/generic.md"))["frontmatter"]["template_kind"] == "generic", "and still open by path"
     assert [r["path"] for r in tree["notes"]] == ["notes/about-you.md"]
     assert "I run a small shop." in body(get(client, "doc?path=notes/about-you.md"))["content"]
     assert "# Checkout problem" in body(get(client, "doc?path=library/prd/problem/checkout-problem/v1.md"))["content"]

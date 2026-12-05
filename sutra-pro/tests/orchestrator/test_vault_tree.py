@@ -83,8 +83,8 @@ def test_the_library_the_owners_notes_and_the_transcripts_are_groups_of_their_ow
     projects = tmp_path / "projects"
     make_transcript(projects, os.path.realpath(run), "sess-1")
     tree = svc(world, projects_dir=projects).tree()
-    assert any(r["path"] == "library/prd/problem/x/v1.md" for r in tree["library"]["templates"]) and [r["path"] for r in tree["library"]["skills"]] == [
-        "library/skills/money-movement.md", "library/skills/product-build.md"]
+    assert [(r["path"], r["origin"]) for r in tree["library"]["templates"]] == [("library/prd/problem/x/v1.md", "agent")] and tree["library"]["skills"] == [], \
+        "only what an agent made is listed: not the 9 generics, not the packaged packs"
     assert [r["path"] for r in tree["notes"]] == ["notes/work.md"]
     assert tree["transcripts"] == [{"run": RUN, "dept": "web", "title": "Build it", "count": 1, "docs": [tree["transcripts"][0]["docs"][0]]}]
     assert tree["transcripts"][0]["docs"][0]["path"] == f"transcripts/{RUN}/sess-1.md" and tree["transcripts"][0]["docs"][0]["kind"] == "transcript"

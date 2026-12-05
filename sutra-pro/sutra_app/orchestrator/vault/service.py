@@ -1,8 +1,9 @@
-"""`VaultService`: the seven reads behind `/api/vault/*`, the facade the routes call (design section 5). Read-only: it reads SQLite and the folders and writes nothing.
+"""`VaultService`: the eight reads behind `/api/vault/*`, the facade the routes call (design section 5). Read-only: it reads SQLite and the folders and writes nothing.
 
     tree      the department > run > document tree, with `unfiled`, `library`, `notes` and `transcripts`            (the old `/tree`)
     doc       one note: its text, its filing, its frontmatter and the first of its backlinks                         (the old `/doc`, now with the content)
-    search    notes by title, then by body, newest first, with server-built plain-text snippets                      (the old `/search`)
+    search    notes by title, then by body, newest first, with server-built plain-text snippets, paged             (the old `/search`)
+    library   the templates or skills an agent made or that are built in, with their `origin`, paged                  (NEW)
     resolve   a path, a `[[name]]`, a department or a run id to a TYPED target, collisions listed                    (the old `/resolve`)
     filing    where a note is filed: department, run, builder                                                        (the old `/charter`, re-pointed, DV2)
     links     a note's outgoing links and its backlinks, with the typed relations                                    (NEW)
@@ -21,6 +22,7 @@ from typing import Any
 from sutra_app.engine.spec import is_run_id
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault import graph as G
+from sutra_app.orchestrator.vault import library as LIB
 from sutra_app.orchestrator.vault import links as L
 from sutra_app.orchestrator.vault import sources
 from sutra_app.orchestrator.vault.guards import valid_note_id
@@ -162,7 +164,8 @@ class VaultService:
             return plain(got[0]).lower() if got else ""
         return _FOLDED.get(note.handle, load, "") if note.source == "file" and note.handle else load("")
 
-    def search(self, q: Any) -> dict[str, Any]:
+    def search(self, q: Any, offset: int = 0, limit: int = SEARCH_DOC_CAP) -> dict[str, Any]:
+        """`documents` is one page (`offset`, `limit`) of the ordered hits; `counts.documents` is the whole number and `truncated` says more follow this page."""
         term = (q or "").strip() if isinstance(q, str) else ""
         if not term:
             return {"query": "", "documents": [], "records": [], "counts": {}, "truncated": False}
@@ -173,7 +176,7 @@ class VaultService:
         title_hits: list[tuple[int, str, Note]] = []
         body_hits: list[tuple[int, str, Note]] = []
         for n in corpus.notes.values():
-            if n.missing or n.kind not in sources.LINKABLE_KINDS:
+            if n.missing or n.kind not in sources.LINKABLE_KINDS or not LIB.in_vault(n):          # a built-in, a mock or an unproven library note is not a hit (it still opens by path)
                 continue
             if tl in n.title.lower():
                 title_hits.append((n.mtime or 0, n.id, n))
@@ -181,7 +184,7 @@ class VaultService:
                 body_hits.append((n.mtime or 0, n.id, n))
         ordered = [n for _, _, n in sorted(title_hits, key=lambda t: (-t[0], t[1]))] + [n for _, _, n in sorted(body_hits, key=lambda t: (-t[0], t[1]))]
         documents = []
-        for n in ordered[:SEARCH_DOC_CAP]:
+        for n in ordered[offset:offset + limit]:
             got = sources.read_note(n, snap.today)
             in_title = tl in n.title.lower()
             filing = filing_of(corpus, n)
@@ -198,7 +201,12 @@ class VaultService:
                 if matched:
                     records.append({"kind": "run", "ref": r.ref, "title": r.title, "matched_on": matched})
         return {"query": term, "documents": documents, "records": records[:SEARCH_REC_CAP], "counts": {"documents": len(ordered), "records": len(records)},
-                "truncated": len(ordered) > SEARCH_DOC_CAP or len(records) > SEARCH_REC_CAP}
+                "truncated": offset + len(documents) < len(ordered)}
+
+    # ---- library
+    def library(self, kind: str = "template", origin: str | None = None, q: str = "", offset: int = 0, limit: int = LIB.PAGE_DEFAULT) -> dict[str, Any]:
+        """One page of the Library: the templates or the skills the server can prove an agent made, or that are built in (`library.py`). `origin` is the raw comma list."""
+        return LIB.library_page(self.corpus(), kind, LIB.parse_origins(origin), q, offset, limit)
 
     # ---- resolve
     def resolve(self, ref: Any, source: Any = None) -> dict[str, Any]:
