@@ -31,7 +31,7 @@ __all__ = [
     "GraphView", "FnStats", "FnMeta", "FnDetailMeta", "UsageTotals", "ChatSessionOut", "ChatMessageOut", "ChatOption",
     "ChatCard", "ChartChangeCard", "TaskCard", "ApprovalCard", "ChoiceCard", "NeedsYouCard", "DoneCard", "DoneReceipt", "DoneReport", "AtomCard", "CardRow",
     "DeliverableCard", "DeliverableChanges", "ChangedFile", "DELIVERABLE_TEXT_MAX", "DELIVERABLE_FILES_MAX", "AnswerCard", "AnswerSource",
-    "ChatChoice", "ChatPost", "Accepted", "Delivery", "TaskOut", "RunRef", "FunctionChip", "DepartmentOut", "DeptRow", "AtomOut",
+    "ChatChoice", "ChatPost", "OutputPick", "known_output", "Accepted", "Delivery", "TaskOut", "RunRef", "FunctionChip", "DepartmentOut", "DeptRow", "AtomOut",
     "AtomLogRow", "UsageOut", "NeedsYouOut", "NodeDetail", "TaskSettings", "UpstreamRef", "InputFile", "FileRef", "RunSpec", "RunEvent", "RUN_EVENT_TYPES",
     "RUN_EVENT_VARIANTS", "EventParseError", "parse_event", "RunStarted", "RunSay", "RunNode", "RunStep", "RunAtom", "RunUsage",
     "RunHeartbeat", "RunEnded", "ChangeContext", "NodeInit", "ResumeInfo", "TASK_STATUSES", "LIVE_STATUSES", "TERMINAL_STATUSES",
@@ -562,6 +562,20 @@ class FileRef(Value):
     name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
+OutputPick = Annotated[str, StringConstraints(pattern=rf"^(auto|{OUTPUT_NAME_RE})$")]      # the shape of J2_OUTPUT (`TaskSettings.J2_OUTPUT`); whether the name is a type is `known_output`
+
+
+def known_output(value: str | None) -> str | None:
+    """D517: an output type the owner may pick for a request is `auto` or a type of the engine's own list that is marked `pin` (the list the Start screen's picker shows, `GET /api/engine/settings`
+    `output_types`); any other name raises, which the wire answers as a 422. The engine is read here, where it is used, as `commands._output_type` does for the team's own pick."""
+    if value is None or value == "auto":
+        return value
+    from sutra_app.engine.api.settings import output_types
+    if value not in {t["name"] for t in output_types() if t["pin"]}:
+        raise ValueError("not an output type that can be picked")
+    return value
+
+
 class ChatPost(Value):
     text: Annotated[str, StringConstraints(min_length=1, max_length=8000)]
     choice: ChatChoice | None = None
@@ -575,6 +589,9 @@ class ChatPost(Value):
     usd_budget: Annotated[float, Field(ge=1, le=10_000, allow_inf_nan=False)] | None = None
     # D451: stored files that go with this message: a team's chat gives them to the run it starts (`inputs/attached/`), the org chat's planner reads them and gives them to each task it makes
     files: Annotated[list[FileRef], Field(max_length=10)] = []
+    # D517: the Start screen's "What should we make?" for a new request in the org chat, kept with the owner's line the way the budget is and given to EVERY task the request makes as J2_OUTPUT.
+    # None: nothing is pinned, the planner chooses as before. Not `set_output`: that refuses once a team has a message, and the planner posts this line in the transaction that makes the task.
+    output: OutputPick | None = None
 
     @field_validator("usd_budget")
     @classmethod
@@ -582,6 +599,11 @@ class ChatPost(Value):
         if value is not None and round(value, 2) != value:
             raise ValueError("dollars, at most two decimals")
         return value
+
+    @field_validator("output")
+    @classmethod
+    def _a_type_that_exists(cls, value: str | None) -> str | None:
+        return known_output(value)
 
 
 class Accepted(Value):

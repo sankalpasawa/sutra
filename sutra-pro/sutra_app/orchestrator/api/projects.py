@@ -9,8 +9,8 @@
     POST /api/nodes/{id}/stop     {}         -> {stopped: bool}                that node's task through the stop ladder; 404 for a node that does not exist
 
     GET  /api/projects            ?status=&limit=&offset=&client_id=  -> ProjectOut[]                  (MAN-5: the projects, newest first)
-    POST /api/projects            {client_id, text, budget?, usd_budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate:false}; a repeated client_id -> 200 {duplicate:true}   (MAN-13, D326;
-                                  `usd_budget` D516: the Budget chip's dollars for this one request, as `POST /api/say` takes them)
+    POST /api/projects            {client_id, text, budget?, usd_budget?, output?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate:false}; a repeated client_id -> 200 {duplicate:true}   (MAN-13, D326;
+                                  `usd_budget` D516: the Budget chip's dollars for this one request, as `POST /api/say` takes them; `output` D517: the output type the owner picked, given to every step of the project as J2_OUTPUT)
     GET  /api/projects/{id}/messages ?after=&limit=         -> node-message/1[] in seq order (MAN-6; 1, 2, 3 ... per project with no gap, D297)
     GET  /api/projects/{id}/audit    ?after=&limit=         -> the audit rows of the project
     GET  /api/projects/{id}       -> snapshot: project, nodes, edges, caps, spend, open approvals, last_message_seq
@@ -34,6 +34,7 @@ from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AlreadyDecided, AppError, NotFound
 from sutra_app.orchestrator.ids import ORG_SESSION_ID, IdFactory
 from sutra_app.orchestrator.killswitch import REASON_MAX, NodeControl
+from sutra_app.orchestrator.models import OutputPick, known_output
 
 __all__ = ["build_router", "ReasonBody", "EmptyBody", "PauseBody"]
 
@@ -71,6 +72,8 @@ class StartBody(BaseModel):
     # D516: the Budget chip's dollars (API price) for THIS request, the same field and the same limits as `ChatPost.usd_budget` (D423) and
     # `POST /api/say`. Absent or None: the team's own budget, exactly as before.
     usd_budget: float | None = Field(None, ge=1, le=10_000, allow_inf_nan=False)
+    # D517: the output type the owner picked on the Start screen, the same field and the same check as `ChatPost.output`. Absent or None: nothing is pinned, the planner chooses, exactly as before.
+    output: OutputPick | None = None
     failure_policy: Literal["stop_branch", "stop_all"] = "stop_branch"
     decide_for_me: bool = False
 
@@ -80,6 +83,11 @@ class StartBody(BaseModel):
         if value is not None and round(value, 2) != value:
             raise ValueError("dollars, at most two decimals")
         return value
+
+    @field_validator("output")
+    @classmethod
+    def _a_type_that_exists(cls, value: str | None) -> str | None:
+        return known_output(value)
 
 
 class PauseBody(BaseModel):
@@ -163,7 +171,7 @@ def build_router() -> APIRouter:
             return _json(request, {"duplicate": True, "message_id": found, "client_id": body.client_id})
         try:
             accepted = await runner.post_user_message(ORG_SESSION_ID, body.text, None, budget=body.budget, decide_for_me=body.decide_for_me, failure_policy=body.failure_policy,
-                                                      client_id=body.client_id, usd_budget=body.usd_budget)      # D516: the dollars go the way `budget` goes — kept with the owner's line, read back for the project's ceiling
+                                                      client_id=body.client_id, usd_budget=body.usd_budget, output=body.output)      # D517: `output` goes the way the dollars go. D516: the dollars go the way `budget` goes — kept with the owner's line, read back for the project's ceiling
         except AlreadyDecided:                                                      # the same send, caught while its first request was storing the line
             return _json(request, {"duplicate": True, "message_id": await run_blocking(runner.line_of, body.client_id), "client_id": body.client_id})
         return _json(request, {**accepted.model_dump(mode="json"), "duplicate": False, "client_id": body.client_id}, 202)

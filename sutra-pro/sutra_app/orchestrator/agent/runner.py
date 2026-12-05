@@ -131,13 +131,14 @@ class TurnRunner:
     # =================================================================================================================
 
     async def post_user_message(self, session_id: str, text: str, choice: ChatChoice | None = None, *, budget: int | None = None, decide_for_me: bool = False,
-                                 failure_policy: str | None = None, client_id: str | None = None, usd_budget: float | None = None, files: Sequence[dict] = ()) -> Accepted:
+                                 failure_policy: str | None = None, client_id: str | None = None, usd_budget: float | None = None, files: Sequence[dict] = (),
+                                 output: str | None = None) -> Accepted:
         """Store the owner's line (state `pending`), queue the turn and return at once. A click on a card button (`choice`) is stored
         as the owner's line with the option's label. Raises 503 `provider_unavailable` / `cli_missing` before anything is stored when
         a model is needed and none is usable, 429 `too_many_pending`, 409 `already_decided` for a card answered before, 422 `validation`.
         `budget` (D252): the home screen's Budget field, kept with the owner's line; every task this request makes runs with it as J2_BUDGET.
         `failure_policy` and `client_id` come only from `POST /api/projects` (MAN-13, D310 c, D326): the first is kept with the line for the project it may become, the second makes a repeated send find the
-        same line (`AlreadyDecided`). `usd_budget` (D423): the same as `budget` for the dollar budget (API price), as J2_USD_BUDGET.
+        same line (`AlreadyDecided`). `usd_budget` (D423): the same as `budget` for the dollar budget (API price), as J2_USD_BUDGET. `output` (D517): the same again for the output type the owner picked, as J2_OUTPUT of every task.
         `files` (D451): [{id, name}] of files in the attachment store that came with a NEW request: the planner is shown their digest and every task the request makes is given them
         (`inputs/attached/`); a file that is gone is a 404 before anything is stored, and a card's answer takes none."""
         if session_id != ORG:
@@ -153,7 +154,7 @@ class TurnRunner:
             self._preflight()                                   # only a request that may call a model needs one
         self._room()
         message_id = await run_blocking(self._store_user_line, resolved.label if resolved is not None else body, choice, budget, decide_for_me, failure_policy, client_id,
-                                        usd_budget, snapshot)
+                                        usd_budget, snapshot, output)
         turn = "queued" if (self._active is not None or self._waiting) else "started"
         self._enqueue(_Item(message_id, resolved.pick if resolved is not None else None))
         return Accepted(message_id=message_id, turn=turn)
@@ -266,7 +267,8 @@ class TurnRunner:
         return _Resolved(_Pick(kind, node_id=None if kind == "none" else option["id"], origin=int(origin.group(1))), option["label"])
 
     def _store_user_line(self, text: str, choice: ChatChoice | None, budget: int | None = None, decide_for_me: bool = False,
-                         failure_policy: str | None = None, client_id: str | None = None, usd_budget: float | None = None, input_files: Sequence[dict] = ()) -> int:
+                         failure_policy: str | None = None, client_id: str | None = None, usd_budget: float | None = None, input_files: Sequence[dict] = (),
+                         output: str | None = None) -> int:
         with self.db.tx() as tx:
             src = f"choice:{choice.message_id}" if choice is not None else f"{PROJECT_SRC}{client_id}" if client_id else None
             posted = self._post(tx, kind="text", text=text, role="user", who="user", state="pending", src_ref=src)
@@ -276,6 +278,8 @@ class TurnRunner:
                 tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.budget', ?) WHERE id = ?", (int(budget), posted.id))
             if usd_budget is not None:      # D423: the dollar budget, the same way
                 tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.usd_budget', ?) WHERE id = ?", (float(usd_budget), posted.id))
+            if output is not None:      # D517: the output type, the same way; read back by _output_of
+                tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.output', ?) WHERE id = ?", (output, posted.id))
             if input_files:      # D451: the files that came with the request: the snapshot for the tasks it makes, and the receipt the owner's line shows (what the planner and the team are given)
                 from sutra_app.orchestrator.tasks import _receipt_of
                 tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.input_files', json(?), '$.attachments', json(?)) WHERE id = ?",
@@ -310,6 +314,11 @@ class TurnRunner:
         """D423: the dollar budget the owner gave with the request line `message_id` (None: the team's own)."""
         row = self.db.conn().execute("SELECT json_extract(meta_json, '$.usd_budget') AS b FROM chat_messages WHERE id = ?", (message_id,)).fetchone()
         return float(row["b"]) if row is not None and row["b"] is not None else None
+
+    def _output_of(self, message_id: int) -> str | None:
+        """D517: the output type the owner picked with the request line `message_id` (None: nothing pinned, the planner chooses)."""
+        row = self.db.conn().execute("SELECT json_extract(meta_json, '$.output') AS o FROM chat_messages WHERE id = ?", (message_id,)).fetchone()
+        return str(row["o"]) if row is not None and row["o"] is not None else None
 
     def _budget_of(self, message_id: int) -> int | None:
         """D252: the Budget the owner gave with the request line `message_id` (None: the team's own budget)."""
@@ -699,9 +708,11 @@ class TurnRunner:
         made: dict[str, str] = {}
         budget = self._budget_of(request.message_id)
         usd = self._usd_budget_of(request.message_id)
+        output = self._output_of(request.message_id)
         files = self._files_of(request.message_id)            # D451: every task the request makes is given the files that came with it
         settings = {**({"J2_BUDGET": str(budget)} if budget is not None else {}),      # D252: every task of the request runs with the owner's Budget
-                    **({"J2_USD_BUDGET": f"{usd:g}"} if usd is not None else {})} or None      # D423: and with its dollar budget
+                    **({"J2_USD_BUDGET": f"{usd:g}"} if usd is not None else {}),      # D423: and with its dollar budget
+                    **({"J2_OUTPUT": output} if output is not None else {})} or None      # D517: and with the output type the owner picked, the same for every step
         if self.projects is not None and self._decide_for_me_of(request.message_id):
             settings = {**(settings or {}), "J2_DECIDE_FOR_ME": "1"}               # Decide for me reaches the workers as their own switch (D294)
         for index, draft in enumerate(drafts, start=1):
