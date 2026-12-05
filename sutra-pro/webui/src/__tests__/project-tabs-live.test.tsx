@@ -145,12 +145,12 @@ const CTX = {
   sizes: { chat_stable: 100, chat_context: 0, run_block: 0 },
 }
 
-function reads(over: Partial<{ snap: ProjectSnapshot; files: Response; content: Response }> = {}): Answer {
+function reads(over: Partial<{ snap: ProjectSnapshot; files: Response; content: Response; audit: AuditRow[]; messages: NodeMessage[] }> = {}): Answer {
   const snap = over.snap ?? SNAP
   return (c) => {
     if (c.method === 'GET' && c.url === `/api/projects/${PID}`) return json(200, snap)
-    if (c.method === 'GET' && c.url.startsWith(`/api/projects/${PID}/audit`)) return json(200, AUDIT)
-    if (c.method === 'GET' && c.url.startsWith(`/api/projects/${PID}/messages`)) return json(200, MESSAGES)
+    if (c.method === 'GET' && c.url.startsWith(`/api/projects/${PID}/audit`)) return json(200, over.audit ?? AUDIT)
+    if (c.method === 'GET' && c.url.startsWith(`/api/projects/${PID}/messages`)) return json(200, over.messages ?? MESSAGES)
     if (c.method === 'GET' && c.url === contentPath('pf_000000000001')) return over.content ?? json(200, CONTENT)
     if (c.method === 'GET' && c.url === `/api/teams/${DEPT}/files`) return over.files ?? json(200, FILES)
     if (c.method === 'GET' && c.url === `/api/teams/${DEPT}/instructions`) return json(200, INSTR)
@@ -284,6 +284,38 @@ describe('the Result tab', () => {
     expect(brief.textContent).not.toContain('*italic*')
     expect(document.querySelector('iframe')).toBeNull()
   })
+  it('pages the files it changed 12 a page: "1–12 of 30", then the next 12, never all 30 at once', async () => {
+    const changes = Array.from({ length: 30 }, (_, i) => `out/file-${String(i + 1).padStart(2, '0')}.md`)
+    const messages: NodeMessage[] = [{ ...MESSAGES[0], body: { ...(MESSAGES[0].body as object), changes } } as NodeMessage]
+    answer = reads({ messages })
+    renderScreen()
+    await screen.findAllByText('Build the digest')
+    openTab('Result')
+
+    const heading = await screen.findByRole('heading', { name: 'Files it changed in your folder' })
+    const section = heading.parentElement as HTMLElement
+    await waitFor(() => expect(within(section).getAllByRole('listitem')).toHaveLength(12))
+    expect(within(section).getByText('out/file-01.md')).toBeInTheDocument()
+    expect(within(section).queryByText('out/file-13.md')).toBeNull()
+    expect(within(section).getByText('1–12 of 30')).toBeInTheDocument()
+    fireEvent.click(within(section).getByRole('button', { name: 'Next' }))
+    expect(await within(section).findByText('out/file-13.md')).toBeInTheDocument()
+    expect(within(section).queryByText('out/file-01.md')).toBeNull()
+    expect(within(section).getByText('13–24 of 30')).toBeInTheDocument()
+    fireEvent.click(within(section).getByRole('button', { name: 'Next' }))
+    expect(await within(section).findByText('25–30 of 30')).toBeInTheDocument()
+    expect(within(section).getAllByRole('listitem')).toHaveLength(6)
+  })
+
+  it('a short list of changed files has no pager', async () => {
+    answer = reads()
+    renderScreen()
+    await screen.findAllByText('Build the digest')
+    openTab('Result')
+    const heading = await screen.findByRole('heading', { name: 'Files it changed in your folder' })
+    expect(within(heading.parentElement as HTMLElement).queryByRole('button', { name: 'Next' })).toBeNull()
+    expect(within(heading.parentElement as HTMLElement).queryByText(/ of \d+$/)).toBeNull()
+  })
 })
 
 describe('the How-it-was-made tab', () => {
@@ -307,6 +339,35 @@ describe('the How-it-was-made tab', () => {
     // the hand-off log, naming the step that handed its work on
     const log = screen.getByRole('heading', { name: 'What the steps said to each other' })
     expect(within(log.parentElement as HTMLElement).getByText('Read Gmail')).toBeInTheDocument()
+  })
+
+  it('pages what Sutra decided 12 a page: "1–12 of 30" and the next page, while "What happened" keeps its own pager', async () => {
+    const audit: AuditRow[] = Array.from({ length: 30 }, (_, i) => ({
+      seq: i + 1,
+      at: '2026-11-02T09:04:00Z',
+      project_id: PID,
+      node_id: 'nd_000000000003',
+      action: 'gate.decided',
+      decision: 'allow',
+      reason: `decided_by rule:decide_for_me: read_only: reason number ${i + 1}`,
+    }))
+    answer = reads({ audit })
+    renderScreen()
+    await screen.findAllByText('Build the digest')
+    openTab('How it was made')
+
+    const heading = await screen.findByRole('heading', { name: 'Sutra decided for you' })
+    const section = heading.parentElement as HTMLElement
+    await waitFor(() => expect(within(section).getAllByRole('listitem')).toHaveLength(12))
+    expect(within(section).getByText(/reason number 1$/)).toBeInTheDocument()
+    expect(within(section).queryByText(/reason number 13$/)).toBeNull()
+    expect(within(section).getByText('1–12 of 30')).toBeInTheDocument()
+    fireEvent.click(within(section).getByRole('button', { name: 'Next' }))
+    expect(await within(section).findByText(/reason number 13$/)).toBeInTheDocument()
+    expect(within(section).getByText('13–24 of 30')).toBeInTheDocument()
+    // the audit timeline below is its own list: its 30 rows fit its 25-row page 1
+    const happened = (screen.getByRole('heading', { name: 'What happened' }).parentElement as HTMLElement)
+    expect(within(happened).getByText('1–25 of 30')).toBeInTheDocument()
   })
 
   it('says nothing happened yet rather than inventing a row', async () => {

@@ -4,21 +4,28 @@ import { Pagination } from '../../components/ui/Pagination'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { ACTION_WORDS, clean, clock, reasonWords, toolWords, word } from './projectText'
 
-/** What Sutra answered for the owner while Decide for me was on (project_view.js `decidedHtml`). */
+/** The rows of "Sutra decided for you" on one page. */
+export const DECIDED_PER_PAGE = 12
+
+/** What Sutra answered for the owner while Decide for me was on (project_view.js `decidedHtml`), a page at a time ("1–12 of 30"). */
 function Decided({ audit }: { audit: AuditRow[] }): ReactElement | null {
-  const rows = decidedList(audit)
+  const rows = useMemo(() => decidedList(audit), [audit])
+  const pager = usePagedList({ total: rows.length, defaultSize: DECIDED_PER_PAGE, mode: 'state' })
   if (rows.length === 0) return null
   return (
     <section className="pw-decided-sec" aria-labelledby="pw-decided-h">
-      <h2 id="pw-decided-h">Sutra decided for you</h2>
+      <h2 id="pw-decided-h" tabIndex={-1} data-paged-heading>
+        Sutra decided for you
+      </h2>
       <ul className="pw-timeline">
-        {rows.map((r) => (
+        {pageSlice(rows, pager).map((r) => (
           <li key={r.seq}>
             <b>{r.decision === 'no' ? 'Said no' : 'Said yes'}</b> {r.why}
             {clock(r.at) && <span className="pw-note"> {clock(r.at)}</span>}
           </li>
         ))}
       </ul>
+      <Pagination list={pager} label="Decisions" />
       <p className="pw-note">
         Sutra never raises credits, never allows a change to your computer’s settings and never answers a question about
         your computer for you.

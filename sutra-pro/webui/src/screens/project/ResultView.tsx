@@ -1,9 +1,15 @@
+import { useMemo } from 'react'
 import type { ReactElement } from 'react'
 import { Pill } from '../../components/ui/Pill'
 import type { PillTone } from '../../components/ui/Pill'
 import type { NodeMessage, ProjectSnapshot } from '../../api/project'
 import { changedFiles, clean, sentence, STATUS_WORDS, stopWords, textOf, verdictPrefix, word } from './projectText'
 import { TextBody } from '../../components/ui/FileBody'
+import { Pagination } from '../../components/ui/Pagination'
+import { pageSlice, usePagedList } from '../../hooks/usePagedList'
+
+/** The files of "Files it changed in your folder" on one page. */
+export const CHANGED_PER_PAGE = 12
 
 const TONE: Record<string, PillTone> = {
   planning: 'building',
@@ -38,7 +44,8 @@ export function ResultView({
     const said = (verdictPrefix(m.body) + textOf(m.body)).trim()
     if (said) summary = said
   }
-  const files = changedFiles(messages ?? [])
+  const files = useMemo(() => changedFiles(messages ?? []), [messages])
+  const pager = usePagedList({ total: files.length, defaultSize: CHANGED_PER_PAGE, mode: 'state' })
   const request = (snapshot.request ?? '').trim()
   const done = ['done', 'done_with_open_items', 'stopped', 'failed'].includes(p.status)
 
@@ -73,15 +80,20 @@ export function ResultView({
       )}
 
       <section className="pw-result-sec" aria-labelledby="pw-changed-h">
-        <h3 id="pw-changed-h">Files it changed in your folder</h3>
+        <h3 id="pw-changed-h" tabIndex={-1} data-paged-heading>
+          Files it changed in your folder
+        </h3>
         {files.length > 0 ? (
-          <ul className="pw-files">
-            {files.map((f) => (
-              <li key={f} className="pw-file">
-                {f}
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="pw-files">
+              {pageSlice(files, pager).map((f) => (
+                <li key={f} className="pw-file">
+                  {f}
+                </li>
+              ))}
+            </ul>
+            <Pagination list={pager} label="Files" />
+          </>
         ) : (
           <p className="pw-note">No files changed in your folder yet.</p>
         )}
