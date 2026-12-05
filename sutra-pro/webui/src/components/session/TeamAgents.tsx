@@ -93,7 +93,7 @@ export function TeamAgents({ deptId, runId, onClose }: { deptId: string; runId?:
           ))}
         </ul>
       )}
-      {open && <AgentSessionPanel agent={open} onClose={() => setOpen(null)} />}
+      {open && <AgentSessionPanel agent={open} deptId={deptId} runId={runId} onClose={() => setOpen(null)} />}
     </section>
   )
 }

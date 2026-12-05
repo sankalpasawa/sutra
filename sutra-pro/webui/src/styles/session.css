@@ -238,6 +238,10 @@
   background: var(--red-bg);
   color: var(--red);
 }
+.as-state-stopped {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
 .as-controls {
   display: flex;
   align-items: center;

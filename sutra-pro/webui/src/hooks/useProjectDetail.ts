@@ -52,6 +52,8 @@ const REFRESH_ON = new Set([
 ])
 const COALESCE_MS = 400
 const SLOW_MS = 20000
+/** The most rows the server gives in one read of /audit or /messages (nodes_store.py clamps `limit` to 500). */
+export const READ_PAGE = 500
 const TERMINAL = new Set(['done', 'done_with_open_items', 'stopped', 'failed'])
 
 const PROJECT_STATUS: Record<string, [string, StatusTone]> = {
@@ -153,6 +155,28 @@ function buildThread(request: string, messages: NodeMessage[], names: Map<string
   }
 }
 
+/** Every row of a list that grows by `seq`, read from where `have` stops: the server returns the LOWEST rows
+ *  above `after`, so one read of 500 loses the newest of a longer list. It reads `after=<last seq>` until a read
+ *  comes back short. A read that fails keeps the rows got so far (the next refresh goes on from there). */
+async function readRest<T extends { seq: number }>(
+  have: T[],
+  read: (after: number, limit: number) => Promise<T[]>,
+): Promise<T[]> {
+  let rows = have
+  for (;;) {
+    const after = rows.length > 0 ? rows[rows.length - 1].seq : 0
+    let got: T[]
+    try {
+      got = await read(after, READ_PAGE)
+    } catch {
+      return rows
+    }
+    if (!Array.isArray(got) || got.length === 0 || got[got.length - 1].seq <= after) return rows
+    rows = rows.concat(got)
+    if (got.length < READ_PAGE) return rows
+  }
+}
+
 function build(
   snapshot: ProjectSnapshot,
   audit: AuditRow[],
@@ -163,9 +187,9 @@ function build(
   return { snapshot, audit, messages, detail: toProjectDetail(snapshot, messages, files), filesError }
 }
 
-/** One project's page: reads GET /api/projects/{id} + /audit + /messages and refetches all three,
- *  coalesced, on the SSE invalidation events; a project that does not exist (404) is 'missing',
- *  never a sample. Loading first, then the data, or an honest missing / error state. */
+/** One project's page: reads GET /api/projects/{id} + /audit + /messages (every row, 500 at a time;
+ *  a refresh reads only the rows after the last one it has) and refetches, coalesced, on the SSE
+ *  invalidation events; a project that does not exist (404) is 'missing', never a sample. Loading first, then the data, or an honest missing / error state. */
 export function useProjectDetail(id: string | undefined): UseProjectDetail {
   const [state, setState] = useState<ProjectDetailState>({ status: 'loading' })
   const [tick, setTick] = useState(0)
@@ -176,6 +200,9 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
   const filesRef = useRef<ProjectFile[]>([])
   const filesErrorRef = useRef<string | null>(null)
   const filesOfRef = useRef<string | undefined>(undefined)
+  // the audit rows and messages read so far (both only ever grow), so a refresh reads only what is new
+  const auditRef = useRef<AuditRow[]>([])
+  const messagesRef = useRef<NodeMessage[]>([])
 
   useEffect(() => {
     if (!id) {
@@ -186,6 +213,8 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
       filesRef.current = []
       filesErrorRef.current = null
       filesOfRef.current = id
+      auditRef.current = []
+      messagesRef.current = []
       // another project: never show the last one's page while this one loads
       setState({ status: 'loading' })
     }
@@ -195,14 +224,17 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
     const load = (): void => {
       Promise.all([
         fetchProjectSnapshot(id),
-        fetchProjectAudit(id, 0, 500).catch((): AuditRow[] => []),
-        fetchProjectMessages(id, 0, 500).catch((): NodeMessage[] => []),
+        readRest(auditRef.current, (after, limit) => fetchProjectAudit(id, after, limit)),
+        readRest(messagesRef.current, (after, limit) => fetchProjectMessages(id, after, limit)),
       ])
-        .then(([snapshot, audit, messages]) => {
+        .then(([snapshot, readAudit, readMessages]) => {
           if (!alive) return
           terminalRef.current = TERMINAL.has(snapshot.project.status) && !snapshot.project.paused
-          const rows = Array.isArray(audit) ? audit : []
-          const log = Array.isArray(messages) ? messages : []
+          // two reads in flight read from the same start: the longer one holds the other's rows
+          if (readAudit.length > auditRef.current.length) auditRef.current = readAudit
+          if (readMessages.length > messagesRef.current.length) messagesRef.current = readMessages
+          const rows = auditRef.current
+          const log = messagesRef.current
           // the page is shown at once, with the files already known (none, the first time)
           setState({ status: 'ready', data: build(snapshot, rows, log, filesRef.current, filesErrorRef.current) })
           // then the project's own files, for the Files tab's tree: the dept is the team the

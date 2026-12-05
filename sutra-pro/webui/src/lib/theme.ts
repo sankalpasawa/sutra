@@ -15,11 +15,16 @@ const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 const parse = (v: string | null): Theme => (v === 'light' || v === 'dark' ? v : 'system')
 
+/** The pick when storage could not keep it (a private window, blocked site data): held for this page so the toggle still switches both
+ *  ways, and `getTheme()`, `effectiveTheme()` and `useTheme()` say what `data-theme` shows. `null` while storage works. */
+let held: Theme | null = null
+
 export function getTheme(): Theme {
+  if (held !== null) return held
   try {
     return parse(localStorage.getItem(THEME_KEY))
   } catch {
-    return 'system' // storage unavailable
+    return 'system' // storage unavailable and nothing picked yet
   }
 }
 
@@ -27,8 +32,9 @@ export function setTheme(theme: Theme): void {
   try {
     if (theme === 'system') localStorage.removeItem(THEME_KEY)
     else localStorage.setItem(THEME_KEY, theme)
+    held = null
   } catch {
-    /* storage unavailable */
+    held = theme // storage unavailable: keep the pick in memory for this page
   }
   apply(theme)
   emit()
@@ -74,6 +80,7 @@ function emit(): void {
 function attach(): () => void {
   const onStorage = (e: StorageEvent): void => {
     if (e.key !== null && e.key !== THEME_KEY) return // key === null: storage.clear()
+    held = null // storage works (it just said so), and it is the source of truth again
     apply(parse(e.newValue))
     emit()
   }

@@ -56,6 +56,7 @@ const SHAPES: Array<{ row: string; m: ChatMessageFull; drawn: boolean }> = [
   { row: '13a', m: wire({ id: 13, text: '' }), drawn: false },
   { row: '13b', m: wire({ id: 14, text: '', state: 'error' }), drawn: true },
   { row: '14', m: wire({ id: 15, text: 'old try', superseded: true }), drawn: false },
+  { row: '13c', m: wire({ id: 17, text: '  \n\t ' }), drawn: false },
   { row: 'no-type card', m: cardMsg(16, { kind: 'mystery' }), drawn: false },
 ]
 
@@ -104,6 +105,18 @@ describe('the stored shapes: nothing hollow is drawn', () => {
     await screen.findByText('a.txt')
     expect(root.querySelector('.lc-msg-body')).toBeNull()
     expect(root.querySelector('.lc-plain')).toBeNull()
+  })
+
+  it('a file name longer than the bubble keeps its full name as the tooltip and is the cut-off span of its chip', async () => {
+    const long = 'Q3_2026_quarterly_board_report_final_v3_reviewed_by_legal_and_finance_2026_12_04.pdf'
+    const root = await mount([userWire({ id: 1, text: 'see the report', attachments: [{ name: long }] })])
+    await screen.findByText(long)
+    const chip = root.querySelector('.lc-msg-files li')!
+    expect(chip.getAttribute('title')).toBe(long)
+    expect(chip.querySelector('svg')).not.toBeNull()
+    const name = chip.querySelector('.lc-msg-file')!
+    expect(name.textContent).toBe(long)
+    expect(chip.children).toHaveLength(2) // the icon and the name: nothing else shares the chip's line
   })
 
   it('a long user line is clamped behind "Show more"', async () => {

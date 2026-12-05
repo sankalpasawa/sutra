@@ -7,7 +7,7 @@ export default {
   themeKey: 'sutra:theme',
 
   /** Hash routes of the webui (src/App.tsx). */
-  routes: ['/', '/attention', '/agent-org', '/work', '/recipes', '/library', '/vault', '/raw', '/settings', '/logs', '/new', '/chat/cs_org'],
+  routes: ['/', '/attention', '/agent-org', '/work', '/recipes', '/library', '/vault', '/raw', '/settings', '/logs', '/new', '/chat/cs_org', '/chat/cs_org_files'],
   widths: [1280, 1024, 768],
   themes: ['dark', 'light'],
   /** Viewport height. R9 only judges stages when the viewport is at least `minViewportHeight` tall. */

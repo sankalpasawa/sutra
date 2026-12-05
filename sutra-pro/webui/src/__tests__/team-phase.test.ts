@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
 import { mapStateRead, mapTeamState } from '../api/teamRun'
 import type { ChatRow } from '../api/teamRun'
-import { finishedLine, freshlyDone, needsYou, partNote, phase, planGroups, statusTone, talk, titleOf, workedWords } from '../screens/team/phase'
+import { chipLabel, finishedLine, freshlyDone, needsYou, partNote, phase, planGroups, statusTone, talk, titleOf, workedWords } from '../screens/team/phase'
 import { plain } from '../screens/team/persona'
 
 const st = (over: Record<string, unknown> = {}) => mapTeamState({ ...fixture, ...over })
@@ -62,6 +62,41 @@ describe('titleOf(): the page title', () => {
     const title = titleOf(st(), [{ id: '1', who: 'user', text, toUser: false, pause: false }])
     expect(title.length).toBeLessThanOrEqual(48)
     expect(title.endsWith('…')).toBe(true)
+  })
+  it('the cut is at the LAST space within the first 46 characters, so a title is 47 characters at most with its ellipsis', () => {
+    const a = 'a'.repeat(20)
+    const b = 'b'.repeat(29)
+    // spaces at 20 and 50: the one at 50 is too far out to cut at (a limit of 51 would cut there and give a 51-character title)
+    const far = `${a} ${b} ${'c'.repeat(10)}`
+    expect(far[50]).toBe(' ')
+    expect(chipLabel(far)).toBe(`${a}…`)
+    // a space at 46 is the last place that may be cut at
+    const at46 = `${'d'.repeat(46)} ${'e'.repeat(10)}`
+    expect(at46[46]).toBe(' ')
+    expect(chipLabel(at46)).toBe(`${'d'.repeat(46)}…`)
+    expect(chipLabel(at46)).toHaveLength(47)
+    // a space at 47 is one too far: the cut falls back to the space before it
+    const at47 = `${'f'.repeat(10)} ${'g'.repeat(36)} ${'h'.repeat(10)}`
+    expect(at47[47]).toBe(' ')
+    expect(chipLabel(at47)).toBe(`${'f'.repeat(10)}…`)
+  })
+  it('a request of exactly 48 characters is kept whole, and one of 49 is cut', () => {
+    const w48 = `${'x'.repeat(23)} ${'y'.repeat(24)}`
+    expect(w48).toHaveLength(48)
+    expect(chipLabel(w48)).toBe(w48)
+    const w49 = `${'x'.repeat(23)} ${'y'.repeat(25)}`
+    expect(w49).toHaveLength(49)
+    expect(chipLabel(w49)).toBe(`${'x'.repeat(23)}…`)
+  })
+  it('a first word longer than the limit is cut hard at 47 characters, never left whole or with its last letter dropped', () => {
+    const word = 'p'.repeat(60)
+    const out = chipLabel(word)
+    expect(out).toBe(`${'p'.repeat(47)}…`)
+    expect(out).toHaveLength(48)
+  })
+  it('only the first sentence is used', () => {
+    expect(chipLabel('Make a shop. Then add a blog.')).toBe('Make a shop')
+    expect(chipLabel('Goal: a shop for seeds')).toBe('Goal')
   })
   it('is "Your project" before anyone has spoken', () => {
     expect(titleOf(st(), [])).toBe('Your project')

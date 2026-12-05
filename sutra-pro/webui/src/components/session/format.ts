@@ -1,21 +1,29 @@
 /** format.ts — the small words and numbers the session view prints. Pure. */
 
-/** 1,234 -> "1.2k"; under 1,000 as is. */
+/** 1,234 -> "1.2k"; under 1,000 as is. A figure that rounds up to the next unit is written in that unit: 9,999 is "10k" and 999,999
+ *  is "1.0m", never "10.0k" or "1000k". */
 export function fmtCount(n: number | null): string {
   if (n === null) return ''
   if (n < 1000) return String(n)
-  return n < 10_000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`
+  const tenthsOfK = Math.round(n / 100) // 1,234 -> 12 (1.2k)
+  if (tenthsOfK < 100) return `${(tenthsOfK / 10).toFixed(1)}k`
+  const k = Math.round(n / 1000)
+  if (k < 1000) return `${k}k`
+  const tenthsOfM = Math.round(n / 100_000)
+  return tenthsOfM < 100 ? `${(tenthsOfM / 10).toFixed(1)}m` : `${Math.round(n / 1_000_000)}m`
 }
 
-/** 41_000 -> "41 s", 125_000 -> "2 m 5 s", 800 -> "<1 s", 1_200 -> "1.2 s". */
+/** 41_000 -> "41 s", 125_000 -> "2 m 5 s", 800 -> "<1 s", 1_200 -> "1.2 s". The seconds are rounded BEFORE they are split into
+ *  minutes and hours, so a call of 59.6 s is "1 m", 119.7 s is "2 m" and 3,599.7 s is "1 h 0 m", never "60 s" or "59 m 60 s". */
 export function fmtDuration(ms: number | null): string {
   if (ms === null) return ''
   if (ms < 1000) return '<1 s'
-  const s = ms / 1000
-  if (s < 10) return `${s.toFixed(1)} s`
-  if (s < 60) return `${Math.round(s)} s`
-  const m = Math.floor(s / 60)
-  const rest = Math.round(s - m * 60)
+  const tenths = Math.round(ms / 100) // tenths of a second
+  if (tenths < 100) return `${(tenths / 10).toFixed(1)} s`
+  const total = Math.round(ms / 1000) // whole seconds, rounded once
+  if (total < 60) return `${total} s`
+  const m = Math.floor(total / 60)
+  const rest = total - m * 60
   if (m < 60) return rest === 0 ? `${m} m` : `${m} m ${rest} s`
   const h = Math.floor(m / 60)
   return `${h} h ${m - h * 60} m`

@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { AppearanceGroup } from '../screens/settings/AppearanceGroup'
 import { ThemeToggle } from '../components/shell/ThemeToggle'
-import { THEME_KEY, setTheme, subscribeTheme, useTheme } from '../lib/theme'
+import { THEME_KEY, effectiveTheme, setTheme, subscribeTheme, useTheme } from '../lib/theme'
 import indexHtml from '../../index.html?raw'
 
 const html = document.documentElement
@@ -148,6 +148,18 @@ describe('System mode follows the OS', () => {
       expect(screen.getByText('light:light')).toBeInTheDocument()
       os.flip(true) // an explicit pick wins over the OS
       expect(screen.getByText('light:light')).toBeInTheDocument()
+      // ...and the store itself says so (the text above is stale DOM: nothing re-renders for an OS flip while a theme is picked)
+      expect(effectiveTheme()).toBe('light')
+
+      // a pick made WHILE the OS is dark is drawn as picked, not as the OS
+      act(() => setTheme('system'))
+      expect(screen.getByText('system:dark')).toBeInTheDocument()
+      act(() => setTheme('light'))
+      expect(screen.getByText('light:light')).toBeInTheDocument()
+      act(() => setTheme('dark'))
+      os.flip(false)
+      expect(effectiveTheme()).toBe('dark')
+      expect(screen.getByText('dark:dark')).toBeInTheDocument()
     } finally {
       os.restore()
     }

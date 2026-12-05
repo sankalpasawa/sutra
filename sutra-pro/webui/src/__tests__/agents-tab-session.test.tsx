@@ -40,6 +40,8 @@ afterEach(() => {
 async function mount(): Promise<void> {
   h = routeFetch({
     'GET /api/teams/web-design/agents': AGENTS,
+    // the open panel reads its own row again (in the run of the row)
+    'GET /api/teams/web-design/agents?run=run-1': AGENTS,
     [tailUrl('cs_audit')]: { ...GOLDEN, session_id: 'cs_audit' },
     [tailUrl('cs_writer')]: { ...GOLDEN, session_id: 'cs_writer' },
   })

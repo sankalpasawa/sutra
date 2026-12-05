@@ -8,6 +8,7 @@ import { CopyButton } from '../ui/CopyButton'
 import { ConversationView } from './ConversationView'
 import { RawView, matchTotal, rawLine, withheldText } from './RawView'
 import { SessionHeader } from './SessionHeader'
+import { useStableList } from './stableList'
 import type { SessionMode, SessionState } from './SessionHeader'
 import { fmtCost, fmtDuration, resumeCommand, startedLabel } from './format'
 import { buildConversation } from './sessionModel'
@@ -30,13 +31,22 @@ export interface AgentSessionProps {
   onModeChange?: (mode: SessionMode) => void
   /** density only */
   variant?: 'column' | 'panel' | 'inline'
+  /** the state of the agent's row (`TeamAgent.state`) when the host has one: a session opened by its id knows nothing else about the
+   *  agent, so the header would call a failed or stopped agent "Done" */
+  agentState?: string
   /** a host bumps it to read now */
   refreshKey?: string | number
   /** renders the close button when given */
   onClose?: () => void
 }
 
-const FAILED_STATES = new Set(['failed', 'cancelled', 'expired'])
+/** The header state of a session that is not live, from its agent's row state: a failed agent failed, a cancelled or expired one was
+ *  stopped, anything else is done. */
+export function endedState(rowState: string | undefined): SessionState {
+  if (rowState === 'failed') return 'failed'
+  if (rowState === 'cancelled' || rowState === 'expired') return 'stopped'
+  return 'done'
+}
 
 const numberWord = (n: number): string => n.toLocaleString('en-US')
 
@@ -80,11 +90,14 @@ export function AgentSession({
   mode: modeProp,
   onModeChange,
   variant = 'column',
+  agentState,
   refreshKey,
   onClose,
 }: AgentSessionProps): ReactElement {
   const feed = useSessionFeed({ sessionId, nodeId, deptId, agent, runId }, { refreshKey })
-  const { events, status } = feed
+  const { status } = feed
+  // a poll that found nothing new still builds a new array: keep the list (and everything keyed on it) as it was
+  const events = useStableList(feed.events)
 
   // ---- mode: the host's when it passes onModeChange, else ours
   const [ownMode, setOwnMode] = useState<SessionMode>(modeProp ?? 'conversation')
@@ -104,7 +117,8 @@ export function AgentSession({
   const [needle, setNeedle] = useState('')
   const [active, setActive] = useState(0)
   const matches = useMemo(() => (mode === 'raw' ? matchTotal(events, needle) : 0), [mode, events, needle])
-  const allLines = (): string => events.map(rawLine).join('\n')
+  // what "Copy all" copies: made when the loaded events change (in the Raw view), not on every render
+  const allLines = useMemo(() => (mode === 'raw' ? events.map(rawLine).join('\n') : ''), [mode, events])
 
   // ---- scroll: follow the newest event until the reader moves up
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -169,7 +183,7 @@ export function AgentSession({
   const model = resolvedAgent?.effective?.model || feed.meta?.model || turns.find((t) => t.footer.model)?.footer.model || ''
   const role = resolvedAgent?.kind || feed.agent?.kind || ''
   const chip = [role, model].filter(Boolean).join(' · ')
-  const state: SessionState | null = !ready ? null : feed.live ? 'running' : FAILED_STATES.has(resolvedAgent?.state ?? '') ? 'failed' : 'done'
+  const state: SessionState | null = !ready ? null : feed.live ? 'running' : endedState(resolvedAgent?.state ?? agentState)
   const resume = feed.resume ? resumeCommand(feed.resume.cwd, feed.resume.session_id) : null
   const sid = feed.resolved?.sid ?? null
 
@@ -278,7 +292,7 @@ export function AgentSession({
           <button type="button" className="as-btn" aria-pressed={wrap} onClick={() => setWrap((w) => !w)}>
             Wrap
           </button>
-          <CopyButton label="loaded events" value={allLines()} text="Copy all" className="as-btn" ariaLabel="Copy all loaded events, one JSON per line" />
+          <CopyButton label="loaded events" value={allLines} text="Copy all" className="as-btn" ariaLabel="Copy all loaded events, one JSON per line" />
           {sid !== null && (
             <a className="as-btn as-btn-link" href={transcriptDownloadHref(sid)} download="session.jsonl">
               Download

@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactElement } from 'react'
 import type { TeamAgent } from '../../api/chat'
 import { AgentSession } from './AgentSession'
 import { fmtCost, fmtCount, fmtStarted } from './format'
+import { agentStateWords, useLiveAgentRow } from './liveAgentRow'
 import '../../styles/session.css'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -20,8 +21,21 @@ function Fact({ label, value }: { label: string; value: string }): ReactElement 
 }
 
 /** A 640 px dialog for one agent of a team: the facts of its row on the left, its session (conversation or raw) on the right.
- *  Esc closes it, Tab stays inside, and focus goes back to what opened it. */
-export function AgentSessionPanel({ agent, onClose }: { agent: TeamAgent; onClose: () => void }): ReactElement {
+ *  Esc closes it, Tab stays inside, and focus goes back to what opened it. `agent` is the row as the opener drew it; given the team
+ *  (`deptId`, and `runId` when the row is of a pinned run) the dialog reads the row again every 10 s, so state, calls, tokens, cost
+ *  and last activity follow the session next to them, and the header says Failed or Stopped for an agent that ended so. */
+export function AgentSessionPanel({
+  agent: opened,
+  deptId,
+  runId,
+  onClose,
+}: {
+  agent: TeamAgent
+  deptId?: string
+  runId?: string
+  onClose: () => void
+}): ReactElement {
+  const agent = useLiveAgentRow(opened, deptId, runId)
   const panelRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -77,7 +91,7 @@ export function AgentSessionPanel({ agent, onClose }: { agent: TeamAgent; onClos
           </h2>
           <dl className="as-facts-list">
             <Fact label="Role" value={agent.kind === 'step' ? 'Step' : 'Function'} />
-            <Fact label="State" value={agent.state} />
+            <Fact label="State" value={agentStateWords(agent.state ?? '')} />
             <Fact label="Model" value={model} />
             <Fact label="Calls" value={calls} />
             <Fact label="Tokens" value={tokens} />
@@ -86,7 +100,7 @@ export function AgentSessionPanel({ agent, onClose }: { agent: TeamAgent; onClos
           </dl>
         </div>
         <div className="as-dialog-main">
-          <AgentSession sessionId={agent.session_id} variant="panel" onClose={onClose} />
+          <AgentSession sessionId={agent.session_id} agentState={agent.state} variant="panel" onClose={onClose} />
         </div>
       </aside>
     </div>

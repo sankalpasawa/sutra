@@ -29,7 +29,7 @@ export function TeamSessions({ deptId, name, onClose }: { deptId: string; name: 
     if (!agent) dialogRef.current?.focus()
   }, [agent])
 
-  if (agent) return <AgentSessionPanel agent={agent} onClose={() => setAgent(null)} />
+  if (agent) return <AgentSessionPanel agent={agent} deptId={deptId} onClose={() => setAgent(null)} />
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {

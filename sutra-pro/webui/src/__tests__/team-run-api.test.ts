@@ -132,7 +132,9 @@ describe('useTeamRun: the cadence', () => {
     expect(urls()).toEqual(['GET /api/state?dept=web-design&since=0&run=j2-1'])
   })
 
-  it('beats every 2 s while running and every 15 s when it is not', async () => {
+  it('beats every 2 s while running and every 15 s when it is not (the numbers themselves, in milliseconds)', async () => {
+    expect(HEARTBEAT_RUNNING_MS).toBe(2000)
+    expect(HEARTBEAT_IDLE_MS).toBe(15000)
     h = routeFetch({
       'GET /api/state?dept=web-design&since=0': { ...fixture, status: 'waiting' },
       'GET /api/state?dept=web-design&since=6': { ...fixture, status: 'waiting', chat: [] },
@@ -141,8 +143,32 @@ describe('useTeamRun: the cadence', () => {
     await flush()
     await flush(HEARTBEAT_RUNNING_MS)
     expect(urls()).toHaveLength(1) // not yet: waiting waits 15 s
-    await flush(HEARTBEAT_IDLE_MS - HEARTBEAT_RUNNING_MS)
+    await flush(15000 - 2000 - 1)
+    expect(urls()).toHaveLength(1) // 14,999 ms after the first read: still quiet
+    await flush(1)
+    expect(urls()).toHaveLength(2) // at 15,000 ms exactly
+    await flush(14999)
     expect(urls()).toHaveLength(2)
+    await flush(1)
+    expect(urls()).toHaveLength(3)
+  })
+
+  it('a running run beats at 2,000 ms exactly, not a moment before', async () => {
+    h = routeFetch({
+      'GET /api/state?dept=web-design&since=0': fixture,
+      'GET /api/state?dept=web-design&since=6': { ...fixture, chat: [] },
+    })
+    renderHook(() => useTeamRun('web-design'))
+    await flush()
+    expect(urls()).toHaveLength(1)
+    await flush(1999)
+    expect(urls()).toHaveLength(1)
+    await flush(1)
+    expect(urls()).toHaveLength(2)
+    await flush(1999)
+    expect(urls()).toHaveLength(2)
+    await flush(1)
+    expect(urls()).toHaveLength(3)
   })
 
   it('reads again, once, a moment after a stream frame', async () => {

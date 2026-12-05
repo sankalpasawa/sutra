@@ -40,6 +40,8 @@ const ROWS: TeamAgent[] = [
   row({ agent: 'W-3', label: 'W-3 Builder', kind: 'step', title: 'Build the hero', session_id: 'cs_cccccccccccc', state: 'done' }),
 ]
 const LIST = 'GET /api/teams/d_1/agents'
+// an open dialog reads its own row again, in the run of the row
+const ROW = 'GET /api/teams/d_1/agents?run=j2-1'
 
 let h: Harness | null = null
 afterEach(() => {
@@ -77,7 +79,7 @@ describe('TeamAgents', () => {
   })
 
   it('a row opens that agent\'s session', async () => {
-    h = routeFetch({ [LIST]: ROWS })
+    h = routeFetch({ [LIST]: ROWS, [ROW]: ROWS })
     render(<TeamAgents deptId="d_1" />)
     fireEvent.click(await screen.findByRole('button', { name: /W-3 Builder/ }))
     const dialog = await screen.findByRole('dialog', { name: 'W-3 Builder session' })
