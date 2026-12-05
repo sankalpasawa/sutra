@@ -15,13 +15,18 @@ const isNotePath = (id: string): boolean => /\.md$/i.test(id)
  *  with frontmatter chips and [[wikilinks]], and a right pane with the local graph (Three.js), outgoing links and backlinks.
  *  "Open graph" shows the whole corpus. The selected note is the address (`/vault?note=<path>`): a link, a backlink, a graph click,
  *  a search hit and a [[wikilink]] all set it, and with none nothing is open (D536). Data is /api/vault/* only (user-facing name
- *  "Vault", never "Obsidian"). */
+ *  "Vault", never "Obsidian").
+ *
+ *  It sits in the app's main pane beside the shared sidebar, which is the 68px icon rail here (D534). Width budget at 1280px:
+ *  68 rail + 264 tree + the reader + 320 links; below that the links pane lays over the reader and "Links and graph" shows it. */
 export function VaultScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const noteId = params.get('note') ?? ''
   const tree = useVaultTree()
   const note = useVaultNote(noteId)
   const [globalOpen, setGlobalOpen] = useState(false)
+  // the links pane sits beside the reader on a wide page and over it on a narrow one (styles/vault.css); this is the narrow case's switch
+  const [linksOpen, setLinksOpen] = useState(false)
   const globalGraph = useVaultGlobalGraph(globalOpen)
   const [notice, setNotice] = useState('')
 
@@ -61,10 +66,18 @@ export function VaultScreen(): ReactElement {
   )
 
   return (
-    <div className="vault">
+    <div className={`vault${linksOpen ? ' links-open' : ''}`}>
       <VaultTree state={tree} selectedId={noteId} onSelect={openNote} />
       <NoteReader id={noteId} state={note} notice={notice} onOpenGraph={() => setGlobalOpen(true)} onWikilink={followLink} />
       <LinksPane state={note} onSelect={openNote} />
+      <button
+        type="button"
+        className="vlinks-toggle"
+        aria-expanded={linksOpen}
+        onClick={() => setLinksOpen((o) => !o)}
+      >
+        {linksOpen ? 'Hide links' : 'Links and graph'}
+      </button>
       {globalOpen && (
         <GlobalGraphOverlay
           state={globalGraph}

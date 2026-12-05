@@ -475,9 +475,48 @@
   color: var(--muted-2);
 }
 
-@media (max-width: 1080px) {
+/* Width budget (D534): at 1280px the page is 68 (icon rail) + 264 tree + reader + 320 links. Below 1280px the links pane no
+   longer fits beside the reader: it lays over the reader's right edge and the "Links and graph" button shows or hides it. */
+.vlinks-toggle {
+  display: none;
+}
+@media (max-width: 1279px) {
   .vlinks {
-    display: none;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    max-width: 100%;
+    box-shadow: var(--shadow-lg);
+    visibility: hidden;
+  }
+  .vault.links-open .vlinks {
+    visibility: visible;
+  }
+  .vlinks-toggle {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 6;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 13px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+  }
+  .vlinks-toggle:hover {
+    background: var(--surface-2);
   }
 }
 @media (max-width: 820px) {
