@@ -3,11 +3,11 @@ import '../styles/new-project-drop.css'
 // The Budget chip's own look (.bchip*) lives beside the Settings screen's styles, where the chip was
 // first used; this form mounts the same component, so it asks for the same sheet (as StartScreen does).
 import '../styles/settings-extras.css'
-// What a file chip says beside its name (size, kind tile) and the lead above a suggested name.
+// What a file chip says beside its name (size, kind tile).
 import '../styles/new-project-chips.css'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent, ReactElement } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
 import { BudgetChip } from '../components/ui/BudgetChip'
 import {
@@ -18,14 +18,12 @@ import {
   NAME_CHARS,
   canCreate,
   checkFiles,
-  cleanName as cleanProjectName,
   desktopFolderPicker,
   fileKind,
   fileSize,
   filesOf,
   hasFiles,
   isWindows,
-  parseBudget,
   savedIn,
 } from '../api/newProject'
 import type { Access } from '../api/newProject'
@@ -36,17 +34,6 @@ const STEP_WORDS = { project: 'Making the project…', files: 'Adding files…',
 
 const withStop = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`)
 
-/** D423: no credits on the owner's screens. The credits control (StartBody.budget, work credits) stays off; the
- *  dollar budget the owner actually sees is the Budget chip, which POST /api/projects carries since D516. */
-const CREDIT_BUDGET_SHOWN = false
-
-/** The lead the old box printed above a name it did not invent (create_project.js:114): the box was
- *  opened from a card that already had a name in mind (an org-chart change, an org-chat card), and
- *  the name is a suggestion, not a decision. The name rides in on `?name=` so any card can open the
- *  box with one: `navigate('/new?name=' + encodeURIComponent(suggested))`. */
-export const SUGGESTED_NAME_PARAM = 'name'
-export const SUGGESTED_NAME_LEAD = 'Sutra suggests this name for the new project. Change it if you like.'
-
 /** New project (deck screen 07; named projects D426, D427; project files D451; the first request D326).
  *  The owner names the project (Create stays disabled until they do), may choose a folder of their own
  *  (answering what the team may do in it), may add files, may say what to make first and may set what that
@@ -54,23 +41,18 @@ export const SUGGESTED_NAME_LEAD = 'Sutra suggests this name for the new project
  *  is sent). Create makes the project with no model call; only a written first request starts work. */
 export function NewProjectScreen(): ReactElement {
   const { state, create, sendStart, dismissError, reset } = useNewProject()
-  const [params] = useSearchParams()
-  /** The name the card that opened the box had in mind, '' when it opened plain. */
-  const suggested = cleanProjectName(params.get(SUGGESTED_NAME_PARAM) ?? '').slice(0, NAME_CHARS)
-  const [name, setName] = useState(suggested)
+  const [name, setName] = useState('')
   const [folder, setFolder] = useState('')
   const [access, setAccess] = useState<Access | null>(null)
+  /** The trust question re-opened on a folder that already has an answer, so the owner can flip it in one click. */
+  const [changingAccess, setChangingAccess] = useState(false)
   const [editingFolder, setEditingFolder] = useState(false)
   const [draft, setDraft] = useState('')
   const [brief, setBrief] = useState('')
-  const [budget, setBudget] = useState('')
-  const [budgetOpen, setBudgetOpen] = useState(false)
   /** D516: the Budget chip's dollars for the first request; null = the team's own (nothing sent). */
   const [usd, setUsd] = useState<number | null>(null)
   /** Bumped after a send, so a new form draws the chip fresh on the team default. */
   const [budgetSeq, setBudgetSeq] = useState(0)
-  /** The suggestion's lead stays while the owner edits the name, and goes with the form it was for. */
-  const [suggestLead, setSuggestLead] = useState(suggested !== '')
   const [files, setFiles] = useState<File[]>([])
   /** True while a drag carrying files is over the box, so it can say it will take them. */
   const [dragging, setDragging] = useState(false)
@@ -78,8 +60,6 @@ export function NewProjectScreen(): ReactElement {
   const nameField = useRef<HTMLInputElement>(null)
   const folderField = useRef<HTMLButtonElement>(null)
   const trustFirst = useRef<HTMLButtonElement>(null)
-  const budgetChip = useRef<HTMLButtonElement>(null)
-  const budgetInput = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLDivElement>(null)
   /** Who had the focus when the box opened, so closing gives it back (create_project.js:152-158).
    *  Read during the first render: the name field takes the focus on mount, after this. */
@@ -91,19 +71,14 @@ export function NewProjectScreen(): ReactElement {
   const busy = state.phase === 'working'
   const error = state.phase === 'editing' ? state.error : null
   const problems = checkFiles(files)
-  const budgetCheck = parseBudget(budget)
   const hasBrief = brief.trim().length > 0
-  const asking = Boolean(folder) && !access
-  const ready = canCreate({ name, folder, access, editingFolder, brief, budget, busy })
+  const asking = Boolean(folder) && (!access || changingAccess)
+  const ready = canCreate({ name, folder, access, editingFolder, brief, busy })
 
   // the trust question takes the focus when it opens, as in the old box (create_project.js:173-174)
   useEffect(() => {
     if (asking) trustFirst.current?.focus()
   }, [asking, folder])
-
-  useEffect(() => {
-    if (budgetOpen && hasBrief) budgetInput.current?.focus()
-  }, [budgetOpen, hasBrief])
 
   /** A refusal puts the focus on the field it is about, as the old box re-rendered onto it
    *  (create_project.js:230 — `render(errorField === "folder" ? "cpfolder" : "cpname")`), with the
@@ -127,14 +102,11 @@ export function NewProjectScreen(): ReactElement {
 
   function clearForm(): void {
     setName('')
-    setSuggestLead(false)
     setFolder('')
     setAccess(null)
     setEditingFolder(false)
     setDraft('')
     setBrief('')
-    setBudget('')
-    setBudgetOpen(false)
     setUsd(null)
     setBudgetSeq((n) => n + 1)
     setFiles([])
@@ -225,11 +197,10 @@ export function NewProjectScreen(): ReactElement {
     addFiles(filesOf(e.dataTransfer) ?? [])
   }
 
-  function closeBudget(e: KeyboardEvent<HTMLInputElement>): void {
-    if (e.key !== 'Enter' && e.key !== 'Escape') return
-    e.preventDefault()
-    setBudgetOpen(false)
-    budgetChip.current?.focus()
+  /** An answer to the trust question, the first one or a changed one: the question closes either way. */
+  function answerAccess(next: Access): void {
+    setAccess(next)
+    setChangingAccess(false)
   }
 
   function submit(): void {
@@ -239,7 +210,6 @@ export function NewProjectScreen(): ReactElement {
       folder,
       access,
       brief,
-      budget: CREDIT_BUDGET_SHOWN && hasBrief && budgetCheck.ok ? budgetCheck.value : null,
       // D516: the chip's dollars ride the first request, and only when the owner set an amount and wrote one
       usd: hasBrief ? usd : null,
       files: files.filter((_, i) => !problems[i]),
@@ -301,7 +271,6 @@ export function NewProjectScreen(): ReactElement {
   }
 
   const example = win ? 'C:\\Users\\you\\Documents\\my-project' : '~/Documents/my-project'
-  const budgetWords = !budget.trim() ? 'default' : budgetCheck.ok ? `${(budgetCheck.value ?? 0).toLocaleString('en-US')} credits` : 'check it'
   const goWords = state.phase === 'working' ? STEP_WORDS[state.step] : hasBrief ? 'Create and start' : 'Create project'
 
   return (
@@ -310,7 +279,7 @@ export function NewProjectScreen(): ReactElement {
       ref={box}
       role="dialog"
       aria-modal="true"
-      aria-label="Create project"
+      aria-labelledby="npf-title"
       onKeyDown={onBoxKeyDown}
       onClick={onBackdropClick}
       onDragOver={onDragOver}
@@ -325,11 +294,9 @@ export function NewProjectScreen(): ReactElement {
           submit()
         }}
       >
-        {suggestLead && (
-          <p className="npf-lead" id="npf-lead">
-            {SUGGESTED_NAME_LEAD}
-          </p>
-        )}
+        <h1 id="npf-title" className="bric npf-title">
+          Create project
+        </h1>
         <label htmlFor="npf-name" className="sr-only">
           Project name
         </label>
@@ -346,7 +313,7 @@ export function NewProjectScreen(): ReactElement {
           readOnly={busy}
           aria-required="true"
           aria-invalid={error?.field === 'name' ? true : undefined}
-          aria-describedby={error?.field === 'name' ? 'npf-name-err' : suggestLead ? 'npf-lead' : undefined}
+          aria-describedby={error?.field === 'name' ? 'npf-name-err' : undefined}
           onChange={(e) => {
             setName(e.target.value)
             if (error?.field === 'name') dismissError()
@@ -403,13 +370,27 @@ export function NewProjectScreen(): ReactElement {
               Allow Sutra Pro&apos;s team to read and edit files in <code>{folder}</code>?
             </p>
             <div className="npf-acts">
-              <button ref={trustFirst} type="button" className="btn primary" onClick={() => setAccess('edit')}>
+              {/* the answer given so far is pressed (the old box's aria-pressed pair, create_project.js:74-77);
+                  before any answer neither is, and Read and edit leads as the usual choice */}
+              <button
+                ref={trustFirst}
+                type="button"
+                className={`btn${(access ?? 'edit') === 'edit' ? ' primary' : ''}`}
+                aria-pressed={access === 'edit'}
+                onClick={() => answerAccess('edit')}
+              >
                 {ACCESS_WORDS.edit}
               </button>
-              <button type="button" className="btn" onClick={() => setAccess('read')}>
+              <button
+                type="button"
+                className={`btn${access === 'read' ? ' primary' : ''}`}
+                aria-pressed={access === 'read'}
+                onClick={() => answerAccess('read')}
+              >
                 {ACCESS_WORDS.read}
               </button>
-              <button type="button" className="btn ghost" onClick={dropFolder}>
+              {/* a changed mind keeps the folder and its answer; with no answer yet, Cancel drops the folder */}
+              <button type="button" className="btn ghost" onClick={access ? () => setChangingAccess(false) : dropFolder}>
                 Cancel
               </button>
             </div>
@@ -440,6 +421,17 @@ export function NewProjectScreen(): ReactElement {
               )}
               <Icon name="chevron" size={14} />
             </button>
+            {folder && access && (
+              <button
+                type="button"
+                className="btn ghost npf-small"
+                disabled={busy}
+                aria-label={`Change access, now ${ACCESS_WORDS[access]}`}
+                onClick={() => setChangingAccess(true)}
+              >
+                Change access
+              </button>
+            )}
             {folder && (
               <button
                 type="button"
@@ -524,21 +516,6 @@ export function NewProjectScreen(): ReactElement {
             >
               <Icon name="attach" size={16} />
             </button>
-            {CREDIT_BUDGET_SHOWN && (
-              <button
-                ref={budgetChip}
-                type="button"
-                className={`budget-chip npf-budget-chip${budget.trim() ? (budgetCheck.ok ? ' npf-budget-set' : ' npf-budget-bad') : ''}`}
-                disabled={!hasBrief || busy}
-                aria-expanded={budgetOpen && hasBrief}
-                aria-controls="npf-budget"
-                aria-describedby="npf-budget-why"
-                onClick={() => setBudgetOpen((o) => !o)}
-              >
-                Budget: {budgetWords}
-                <Icon name="chevron" size={13} />
-              </button>
-            )}
             {/* D423, D516: what the first request may spend, in dollars (API price). The default is every
                 team's effective budget; an amount the owner picks rides with this one request as
                 `usd_budget`, and nothing is sent when they leave it alone. */}
@@ -552,48 +529,7 @@ export function NewProjectScreen(): ReactElement {
               {goWords}
             </button>
           </div>
-
-          {CREDIT_BUDGET_SHOWN && (
-          <div className="npf-budget" id="npf-budget" hidden={!budgetOpen || !hasBrief}>
-            <label htmlFor="npf-budget-in">Work credits for each run</label>
-            <input
-              ref={budgetInput}
-              id="npf-budget-in"
-              type="text"
-              inputMode="numeric"
-              value={budget}
-              placeholder="default"
-              autoComplete="off"
-              readOnly={busy}
-              aria-invalid={budgetCheck.ok ? undefined : true}
-              aria-describedby="npf-budget-help"
-              onChange={(e) => setBudget(e.target.value)}
-              onKeyDown={closeBudget}
-            />
-            {budget.trim() !== '' && (
-              <button type="button" className="btn ghost npf-small" disabled={busy} onClick={() => setBudget('')}>
-                Use the default
-              </button>
-            )}
-            <p id="npf-budget-help" className={budgetCheck.ok ? 'npf-hint' : 'npf-err'}>
-              {budgetCheck.ok
-                ? 'Each run your first request starts may use up to this many credits, 1 to 100,000. Empty uses the default.'
-                : budgetCheck.problem}
-            </p>
-          </div>
-          )}
         </div>
-        {CREDIT_BUDGET_SHOWN && (
-          <span id="npf-budget-why" className="sr-only">
-            {hasBrief ? 'Work credits for each run of your first request.' : 'Write what to make first to give it a budget.'}
-          </span>
-        )}
-
-        {CREDIT_BUDGET_SHOWN && hasBrief && !budgetCheck.ok && !budgetOpen && (
-          <p className="npf-err" role="alert">
-            {budgetCheck.problem}
-          </p>
-        )}
         {dragging && (
           <p className="npf-hint npf-drop" role="status">
             Drop the files here

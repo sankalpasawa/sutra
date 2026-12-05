@@ -19,7 +19,6 @@ import {
   mapStartAccepted,
   mapTeamMade,
   newClientId,
-  parseBudget,
   readBase64,
   refusalOf,
   savedIn,
@@ -36,7 +35,6 @@ const form = (over: Partial<FormInput> = {}): FormInput => ({
   access: null,
   editingFolder: false,
   brief: '',
-  budget: '',
   ...over,
 })
 
@@ -56,33 +54,12 @@ describe('canCreate (D426: Create stays disabled until a name is typed)', () => 
     expect(canCreate(form({ editingFolder: true }))).toBe(false)
   })
 
-  it('checks the budget only when there is a first request to carry it', () => {
-    expect(canCreate(form({ brief: 'A landing page', budget: '0' }))).toBe(false)
-    expect(canCreate(form({ brief: 'A landing page', budget: '250' }))).toBe(true)
-    expect(canCreate(form({ brief: '', budget: 'lots' }))).toBe(true) // nothing is sent without a request
+  // mutation: `brief.length > BRIEF_CHARS` -> `brief.length > BRIEF_CHARS + 1` (the 8001-character case goes green)
+  it('takes a first request of up to 8000 characters, and not while busy', () => {
+    expect(canCreate(form({ brief: 'x'.repeat(8000) }))).toBe(true)
+    expect(canCreate(form({ brief: 'x'.repeat(8001) }))).toBe(false)
+    expect(canCreate(form({ brief: '' }))).toBe(true)
     expect(canCreate(form({ busy: true }))).toBe(false)
-  })
-})
-
-describe('parseBudget (StartBody.budget: 1..100000 work credits)', () => {
-  it('reads empty as the default: nothing is sent', () => {
-    expect(parseBudget('')).toEqual({ ok: true, value: null })
-    expect(parseBudget('   ')).toEqual({ ok: true, value: null })
-  })
-
-  it('takes a whole number, plain or with thousands commas', () => {
-    expect(parseBudget('250')).toEqual({ ok: true, value: 250 })
-    expect(parseBudget(' 1 ')).toEqual({ ok: true, value: 1 })
-    expect(parseBudget('2,500')).toEqual({ ok: true, value: 2500 })
-    expect(parseBudget('100000')).toEqual({ ok: true, value: 100000 })
-  })
-
-  it('refuses anything else with one sentence', () => {
-    for (const bad of ['0', '100001', '1.5', '-3', 'abc', '1,00', '1e3', '$20']) {
-      const r = parseBudget(bad)
-      expect(r.ok).toBe(false)
-      if (!r.ok) expect(r.problem).toMatch(/1 to 100,000/)
-    }
   })
 })
 
@@ -106,17 +83,19 @@ describe('teamBody (POST /api/teams, as the old box builds it)', () => {
 
 describe('startBody (POST /api/projects: StartBody)', () => {
   it('is null with no first request', () => {
-    expect(startBody('  \n', 250, 'abcdefgh12')).toBeNull()
+    expect(startBody('  \n', 'abcdefgh12', 12.5)).toBeNull()
   })
 
-  it('carries the trimmed words, the client_id, and a budget only when one was given', () => {
-    expect(startBody('  A landing page \n', null, 'abcdefgh12')).toEqual({ client_id: 'abcdefgh12', text: 'A landing page' })
-    expect(startBody('A landing page', 250, 'abcdefgh12')).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', budget: 250 })
+  // mutation: spread `usd_budget: usd` into the body unconditionally -> the first expectation gains `usd_budget: null`
+  it('carries the trimmed words, the client_id, and the dollars only when the owner set an amount', () => {
+    expect(startBody('  A landing page \n', 'abcdefgh12')).toEqual({ client_id: 'abcdefgh12', text: 'A landing page' })
+    expect(startBody('A landing page', 'abcdefgh12', null)).toEqual({ client_id: 'abcdefgh12', text: 'A landing page' })
+    expect(startBody('A landing page', 'abcdefgh12', 12.5)).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', usd_budget: 12.5 })
   })
 
-  it('never sends a name, a folder or a dollar budget: StartBody is closed', () => {
-    const keys = Object.keys(startBody('x', 5, 'abcdefgh12') ?? {})
-    expect(keys.sort()).toEqual(['budget', 'client_id', 'text'])
+  // mutation: add `budget` (work credits) to the body again -> the exact key list differs
+  it('never sends a name, a folder or work credits: StartBody is closed', () => {
+    expect(Object.keys(startBody('x', 'abcdefgh12', 5) ?? {}).sort()).toEqual(['client_id', 'text', 'usd_budget'])
   })
 
   it('makes client_ids the server accepts', () => {
@@ -382,10 +361,10 @@ describe('the calls (fetch stubbed; no server is reached)', () => {
 
   it('POST /api/projects sends the StartBody and reads the 202', async () => {
     answer = () => json(202, { message_id: 3, turn: 'started', duplicate: false, client_id: 'abcdefgh12' })
-    const accepted = await startFirstRequest({ client_id: 'abcdefgh12', text: 'A landing page', budget: 250 })
+    const accepted = await startFirstRequest({ client_id: 'abcdefgh12', text: 'A landing page', usd_budget: 12.5 })
     expect(accepted).toEqual({ duplicate: false, turn: 'started' })
     expect(calls[0].url).toBe('/api/projects')
-    expect(JSON.parse(String(calls[0].init.body))).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', budget: 250 })
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', usd_budget: 12.5 })
   })
 
   it('a failed connection is the plain sentence', async () => {

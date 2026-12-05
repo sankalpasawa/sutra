@@ -2,7 +2,6 @@
  *  (sutra_app/ui/static/js/create_project.js, sutra_app/ui/static/js/attach_bar.js).
  *
  *    the backdrop closes the box            create_project.js:234 (`if (e.target === el) close()`)
- *    the lead above a suggested name        create_project.js:114
  *    a file chip's size and kind tile       attach_bar.js:42-50, :57-66
  *    Windows separators and example path    create_project.js (state.win), newProject.ts isWindows
  *    where the project's files can be read  the box's own sentence
@@ -11,7 +10,7 @@
  */
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { NewProjectScreen, SUGGESTED_NAME_LEAD } from '../screens/NewProjectScreen'
+import { NewProjectScreen } from '../screens/NewProjectScreen'
 
 const nameBox = (): HTMLElement => screen.getByRole('textbox', { name: 'Project name' })
 const theBox = (): HTMLElement => screen.getByRole('dialog', { name: 'Create project' })
@@ -76,39 +75,6 @@ describe('the backdrop', () => {
     // the frame there has no form to leave, and a click on it must not navigate away
     fireEvent.click(screen.getByText('Project made').closest('.np') as HTMLElement)
     expect(screen.queryByText('the page behind the box')).not.toBeInTheDocument()
-  })
-})
-
-/* ---------------- the lead above a name the box did not invent ---------------- */
-
-describe('a suggested name', () => {
-  it('fills the name in and says it is a suggestion (opened from a card: /new?name=)', () => {
-    renderInApp('/new?name=Caf%C3%A9%20site')
-    expect(nameBox()).toHaveValue('Café site')
-    expect(screen.getByText(SUGGESTED_NAME_LEAD)).toBeInTheDocument()
-    expect(SUGGESTED_NAME_LEAD).toBe('Sutra suggests this name for the new project. Change it if you like.')
-    // the field points at the lead, so a screen reader reads it with the name
-    expect(nameBox()).toHaveAttribute('aria-describedby', 'npf-lead')
-    // and Create is ready at once: the suggestion is a name
-    expect(screen.getByRole('button', { name: 'Create project' })).toBeEnabled()
-  })
-
-  it('keeps the lead while the owner renames it, and drops it with the form it was for', () => {
-    renderInApp('/new?name=Pulse')
-    fireEvent.change(nameBox(), { target: { value: 'Pulse two' } })
-    expect(screen.getByText(SUGGESTED_NAME_LEAD)).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
-    fireEvent.click(screen.getByRole('button', { name: 'New project' }))
-    expect(nameBox()).toHaveValue('')
-    expect(screen.queryByText(SUGGESTED_NAME_LEAD)).not.toBeInTheDocument()
-  })
-
-  it('says nothing about a suggestion when the box opens plain', () => {
-    renderInApp()
-    expect(nameBox()).toHaveValue('')
-    expect(screen.queryByText(SUGGESTED_NAME_LEAD)).not.toBeInTheDocument()
-    expect(nameBox()).not.toHaveAttribute('aria-describedby')
   })
 })
 
