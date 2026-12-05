@@ -1,7 +1,7 @@
 import { render, screen, renderHook, waitFor, act } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MOCK_WORKFLOW } from '../api/graph'
-import { WorkflowGraph } from '../three/WorkflowGraph'
+import { WorkflowGraphPane } from '../components/graph/WorkflowGraphPane'
 import { useTeamRules } from '../hooks/useTeamRules'
 import { mockRules } from '../api/teamRules'
 
@@ -10,16 +10,19 @@ vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<t
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-describe('WorkflowGraph (SVG)', () => {
+describe('WorkflowGraphPane (jsdom has no WebGL: the 2D fallback)', () => {
   it('draws a box per node with a spoken aria-label and a Fit control', () => {
-    render(<WorkflowGraph wire={MOCK_WORKFLOW} mode="graph" view="graph" selectedId={null} onSelect={() => {}} />)
+    render(<WorkflowGraphPane wire={MOCK_WORKFLOW} mode="graph" view="graph" selectedId={null} onSelect={() => {}} />)
     expect(screen.getByRole('button', { name: 'Fit' })).toBeInTheDocument()
     // the function node speaks its persona + state
     expect(screen.getByRole('button', { name: /Audit, Quality Reviewer, waiting on you\./ })).toBeInTheDocument()
   })
-  it('the List view shows the same nodes as a tree of rows', () => {
-    render(<WorkflowGraph wire={MOCK_WORKFLOW} mode="graph" view="list" selectedId={null} onSelect={() => {}} />)
+  it('the List view is the same nodes as a COLLAPSED tree: the root shows, the step under it only once something selects it', () => {
+    const { rerender } = render(<WorkflowGraphPane wire={MOCK_WORKFLOW} mode="graph" view="list" selectedId={null} onSelect={() => {}} />)
     expect(screen.getByRole('tree')).toBeInTheDocument()
+    expect(screen.getByText('Sutra Pro')).toBeInTheDocument()
+    expect(screen.queryByText('Draft the landing copy')).toBeNull()
+    rerender(<WorkflowGraphPane wire={MOCK_WORKFLOW} mode="graph" view="list" selectedId="growth-step-a" onSelect={() => {}} />)
     expect(screen.getByText('Draft the landing copy')).toBeInTheDocument()
   })
 })

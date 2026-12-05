@@ -9,6 +9,15 @@
   flex-wrap: wrap;
 }
 
+/* Every segmented control in the bar is one height, and a label never wraps. */
+.org-controls .seg button {
+  box-sizing: border-box;
+  height: var(--control-h-sm);
+  padding: 0 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 /* The change-log / drift line under the subtitle. */
 .org-drift {
   margin-top: 4px;
