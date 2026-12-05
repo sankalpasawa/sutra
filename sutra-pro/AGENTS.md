@@ -60,10 +60,30 @@ session, Linux) say that you could not install one, and why. Do not hunt for a w
 - **Tests.** `scripts/gate.sh` runs every Python and desktop test; run it in the foreground (the SIGINT test fails when pytest is a shell background job; a harness's own
   background mode is fine). Do not run `scripts/live_smoke.py`: it spends the owner's model quota. Say what you did not verify.
 
+## The UI is React + Three.js: never native HTML
+
+The whole Sutra Pro interface is one React 18 + TypeScript app in [webui/](webui/README.md). This is the owner's standing rule, given more than once: a screen,
+panel, drawer, dialog, list, form or chat built any other way is wrong, however quick it looks, and gets thrown away.
+
+| Do | Never |
+|---|---|
+| Build every screen and every piece of it as a React component under `webui/src` (screens, components, hooks) | Add or extend a page in `sutra_app/ui/pages`, a script, style or library in `sutra_app/ui/static`, or any server-rendered HTML, inline-HTML string, `innerHTML`, `dangerouslySetInnerHTML` or hand-written DOM code |
+| Draw graph and spatial views with **Three.js through react-three-fiber / drei**, in `webui/src/three/`: the Agent Org workflow graph and org chart, the Map, the Vault local and global graph, plan and step flow graphs. Lazy-load them, wrap each in `WebGLBoundary` with a 2D or List fallback, honour `prefers-reduced-motion` | Ship a graph as SVG or HTML only, or put Three.js into ordinary chrome (forms, tables, chat, settings): those are plain React |
+| Link inside the app with React Router routes (HashRouter: `#/team/<id>`, `<Link to>` / `navigate`) | Link, redirect or `window.open` to a server page (`/d/<team>/`, `/console`, `/?pane=...`): that opens the old UI in another theme |
+| Read the real `/api/*` routes and the SSE stream. Fixtures belong in tests | Keep mock or sample data in production source; `LIVE` is the only runtime path |
+| Take colours, sizes and type from `webui/src/styles/tokens.css`, in both themes, inside the one shared shell | Hard-code colours, add a second shell, or give a screen its own theme |
+| Render markdown with `webui/src/components/chat/markdown.tsx` | Parse or print markdown by hand |
+
+The old server-rendered UI (`sutra_app/ui/pages`, `sutra_app/ui/static`) is frozen legacy that stays only until the React app has replaced it: it gets no features and
+nothing links to it. Two gates fail the build on a breach, and each can only shrink: `webui/src/__tests__/ui-stack-rules.test.ts` (no DOM-string injection, no
+`.html`/`.js` under `webui/src`, no link out of the app; its `KNOWN` list is the debt, delete an entry when you fix it) and `tests/ui/test_legacy_ui_frozen.py` (no new file
+under `sutra_app/ui`; `tests/ui/legacy_ui_files.txt` is the frozen list). If a gate blocks you, the answer is to build it in React, not to extend a list.
+
 ## Where things are
 
 | Need | Look |
 |---|---|
+| the web UI: its stack rules, layout, design tokens, tests | [webui/README.md](webui/README.md) |
 | the release steps and what each workflow does | [docs/RELEASE.md](docs/RELEASE.md), [docs/RELEASE-macos.md](docs/RELEASE-macos.md), [docs/RELEASE-windows.md](docs/RELEASE-windows.md) |
 | the desktop app, how it is packaged and tested | [desktop/README.md](desktop/README.md) |
 | the design and every decision | [docs/DESIGN.md](docs/DESIGN.md), [docs/DECISIONS.md](docs/DECISIONS.md) |
