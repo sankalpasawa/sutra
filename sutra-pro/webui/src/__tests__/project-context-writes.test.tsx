@@ -491,7 +491,7 @@ describe('the brief’s Markdown download', () => {
     },
   }
 
-  // mutation: change the heading marker '## ' to '# ' (or the slug regex) in downloadDoc -> the Blob text / the filename differs
+  // mutation: change the heading marker '## ' to '# ', or drop the slug's `.replace(/^-+|-+$/g, '')`, in downloadDoc -> the Blob text / the filename differs
   it('saves "# title / byline / ## heading / body" as <project-slug>.md, as text/markdown', async () => {
     answer = serve(() => undefined)
     const saved = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
