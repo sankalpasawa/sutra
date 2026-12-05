@@ -11,7 +11,7 @@ import type { ProjectContextState } from '../../hooks/useProjectContext'
  *  the file's own markup runs nothing and cannot reach the app).
  *
  *  Its text is the server's own: GET /api/teams/{dept}/files/{fid}/content (D515,
- *  sutra_app/orchestrator/api/project_context.py:127). The row it came from decides
+ *  sutra_app/orchestrator/api/project_context.py:129). The row it came from decides
  *  whether to ask at all — an image or a PDF is kept for reference and has no text,
  *  so nothing is requested and the reason is said in plain words. A refusal shows the
  *  server's own sentence and a "Try again"; a file longer than the cap shows its

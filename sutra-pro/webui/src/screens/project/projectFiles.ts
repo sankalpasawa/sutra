@@ -1,12 +1,12 @@
 /** The Files tab's real files, and the text of one of them.
  *
  *  The rows come from the project's own file list — GET /api/teams/{dept}/files
- *  (sutra_app/orchestrator/api/project_context.py:123, FilesOut in
+ *  (sutra_app/orchestrator/api/project_context.py:125, FilesOut in
  *  sutra_app/orchestrator/project_files.py) — mapped here into the tree's
  *  `ProjectFile` shape. Nothing is invented: a project with no file shows none.
  *
  *  A file's TEXT is the server's own: GET /api/teams/{dept}/files/{fid}/content
- *  (D515, project_context.py:127 → ProjectFiles.content). The client names the row,
+ *  (D515, project_context.py:129 → ProjectFiles.content). The client names the row,
  *  never a path; the server builds the path from the row, keeps it inside the store,
  *  refuses a dot-name, a credential-shaped name and bytes that are not text, and caps
  *  what it hands back. `fileView` turns that answer into what the viewer shows — or,

@@ -3,23 +3,23 @@
  *  `/api/teams/{dept}` — a project IS a team (D426). Reads need no token; writes go
  *  through `api.*` which attaches X-Sutra-Token.
  *
- *  Backend: sutra_app/orchestrator/api/project_context.py
- *    files        get_files            L123   FilesOut      (project_files.py FileOut/FilesOut L61-L84)
- *    file text    get_file_content     L127   FileContentOut (project_files.py FileContentOut; D515) — the owner's viewer reads ONE file's own text.
+ *  Backend: sutra_app/orchestrator/api/project_context.py (L = the line of the route decorator `@router.<verb>(...)`)
+ *    files        get_files            L125   FilesOut      (project_files.py FileOut L66, TotalsOut L92, FilesOut L98)
+ *    file text    get_file_content     L129   FileContentOut (project_files.py FileContentOut L78; D515) — the owner's viewer reads ONE file's own text.
  *                                             404 `not_found` (not this project's row, a dot-name, a credential-shaped name, bytes that are gone or
  *                                             that escape the store), 422 `validation` (an image/PDF kept for reference, or bytes that are not text).
- *    add file     post_file            L127   201 FileOut   (body UploadIn {name, content_b64})
- *    patch file   patch_file           L143   FileOut       (body {enabled?, name?})
- *    remove file  delete_file          L147   204
- *    remove all   delete_files         L152   204
- *    instructions get_instructions     L169   InstructionsOut (project_memory.py L55)
- *    save instr   put_instructions     L173   InstructionsOut (body {text, rev?}; 409 busy when rev stale)
- *    memory       get_memory           L179   MemoryOut      (project_memory.py L71; entries newest first)
- *    mem on/off   put_memory_settings  L183   MemoryOut      (body {enabled})
- *    replace mem  put_memory           L187   MemoryOut      (body {entries:[{n?,text,on}], rev?})
- *    add line     post_memory          L192   201 EntryOut   (body {text})
- *    delete line  delete_memory        L196   MemoryOut      (path n >= 1)
- *    context      get_context          L202   preview        (project_delivery.py preview L37-L52)
+ *    add file     post_file            L137   201 FileOut   (body UploadIn {name, content_b64})
+ *    patch file   patch_file           L153   FileOut       (body {enabled?, name?})
+ *    remove file  delete_file          L157   204
+ *    remove all   delete_files         L162   204
+ *    instructions get_instructions     L179   InstructionsOut (project_memory.py L55)
+ *    save instr   put_instructions     L183   InstructionsOut (body {text, rev?}; 409 busy when rev stale: project_memory.py Stale L48)
+ *    memory       get_memory           L189   MemoryOut      (project_memory.py L71; entries newest first)
+ *    mem on/off   put_memory_settings  L193   MemoryOut      (body {enabled})
+ *    replace mem  put_memory           L197   MemoryOut      (body {entries:[{n?,text,on}], rev?})
+ *    add line     post_memory          L202   201 EntryOut   (body {text}; project_memory.py EntryOut L62)
+ *    delete line  delete_memory        L206   MemoryOut      (path n >= 1)
+ *    context      get_context          L212   preview        (project_delivery.py preview L37-L52)
  *
  *  The project route carries a `prj_` run id, but these routes key on the team's
  *  dept slug (DEPT_ID_RE, e.g. "pulse") — see api/projectContext resolveDept. */

@@ -58,7 +58,7 @@ function summaryLine(state: ProjectContextState): string {
   return `${fileWord} · ${memWord}`
 }
 
-/** The project's real files (GET /api/teams/{dept}/files — project_context.py:123,
+/** The project's real files (GET /api/teams/{dept}/files — project_context.py:125,
  *  mapped in useProjectDetail). A row OPENS the file in the viewer beside it, which
  *  reads its text from GET /api/teams/{dept}/files/{fid}/content (D515). */
 function FileTree({
