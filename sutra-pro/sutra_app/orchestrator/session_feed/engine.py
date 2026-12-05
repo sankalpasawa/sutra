@@ -13,6 +13,7 @@ Guards (read only throughout; the client names only the chat session id):
 | G7 | the run folder comes from `tasks.store.run_dir_of` (a SELECT), `calls.jsonl` and `agent_live.json` are opened by `safe_child(<real run folder>, name)` and refused when the name is a link |
 | G6 | the same byte caps as a Claude file: 8 MB per tailing request, 12 MB scanned by `q`, 200 events and 1.5 MB per page, 6 MB for a download |
 | G9 | a session with nothing to read is a page with a `reason`, never an error |
+| G10 | `?call=N` (D549): the call's `tools.session` must be a plain id (no `/`, no `..`), its `tools.cwd` a relative folder whose real path lies inside the run folder; the file is then found by `claude.locate` under the projects folder (G3 to G5) |
 
 `live_call` and `live` are true only while the agent is listed in `agent_live.json` AND its run is live: a run that was killed leaves its last entries behind.
 """
@@ -27,14 +28,18 @@ from typing import Any
 from sutra_app.orchestrator import session_feed
 from sutra_app.orchestrator.agent_sessions import agent_of
 from sutra_app.orchestrator.db import Database
+from sutra_app.orchestrator.errors import NotFound
 from sutra_app.orchestrator.session_feed import cursor
+from sutra_app.orchestrator.session_feed.claude import Resolved, locate
 from sutra_app.orchestrator.session_feed.clean import STRING_CAP, Parsed, clean_event, scrub_value, texts_of
 from sutra_app.orchestrator.session_feed.cursor import FileSource, Line, Page, split_lines
-from sutra_app.orchestrator.vault.guards import safe_child
+from sutra_app.orchestrator.vault.guards import inside, safe_child
+from sutra_app.orchestrator.vault.transcripts import SESSION_ID, default_projects_dir, encode_cwd
 
-__all__ = ["Engine", "resolve", "page_of_engine", "jsonl_of_engine", "CALLS_FILE", "LIVE_READ_BYTES"]
+__all__ = ["Engine", "resolve", "page_of_engine", "jsonl_of_engine", "page_of_call", "jsonl_of_call", "CALLS_FILE", "LIVE_READ_BYTES", "CALL_SCAN_BYTES"]
 
 CALLS_FILE = "calls.jsonl"
+CALL_SCAN_BYTES = 48_000_000          # the most of `calls.jsonl` looked through to find one call's row (`?call=`); a row is found by its id, so a run's rows are read once
 LIVE_READ_BYTES = 1_000_000           # `agent_live.json` is at most 64 agents of 20,000 characters; a larger file is not ours
 _PLAIN_NAME = re.compile(r"^[A-Za-z0-9_.:\- ]{1,80}$")       # an agent name the raw-line prefilter can match byte for byte (the engine writes ASCII names)
 
@@ -269,3 +274,90 @@ def jsonl_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callabl
             total += len(row)
         pos = rest
     return session_feed.Jsonl("engine", "", b"".join(out), False)
+
+
+# ---- one call's persisted Claude session (D549) -----------------------------------------------------------------------------------------------
+
+def _row_of_call(path: str, agent: str, call: int) -> tuple[dict | None, bool]:
+    """`(the parsed row of call `call` of `agent`, whether the whole file was looked through)`. A row starts `{"id": <n>,`: only a line that does is parsed."""
+    pre = re.compile(rb'^\{\s*"id"\s*:\s*' + str(call).encode("ascii") + rb"\s*,")
+    source = FileSource(path)
+    pos = 0
+    chunk = cursor.TAIL_BYTES
+    while pos < source.size and pos < CALL_SCAN_BYTES:
+        buf = source.read(pos, chunk)
+        lines, rest = split_lines(buf, pos, drop_first_partial=False)
+        if rest == pos:
+            if len(buf) < chunk:
+                return None, True                                # an unfinished last line: not a row yet
+            rest = pos + len(buf)                                # a line longer than the window: skipped
+        for line in lines:
+            if not pre.match(line.data):
+                continue
+            try:
+                row = json.loads(line.data.decode("utf-8", errors="replace"))
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(row, dict) and row.get("id") == call and row.get("fn") == agent:
+                return row, True
+        pos = rest
+    return None, pos >= source.size
+
+
+def _plain_id(value: Any) -> bool:
+    return isinstance(value, str) and bool(SESSION_ID.match(value)) and ".." not in value
+
+
+def _locate_call(found: Engine, call: int, projects_dir: str | os.PathLike | None) -> Resolved:
+    """The Claude file of call `call` of the engine agent `found`, as a `Resolved` (`path` None with a `reason` when there is none). Raises NotFound for a call
+    the agent never made. The builder's folder is the row's `tools.cwd` under the run folder, and the CLI keys its session folder by that real path."""
+    assert found.run_real is not None and found.agent is not None
+    session_id = found.session_id
+    path, why = _file(found.run_real, CALLS_FILE)
+    if path is None:
+        return Resolved(session_id, None, None, None, why)
+    try:
+        row, whole = _row_of_call(path, found.agent["name"], call)
+    except OSError:
+        return Resolved(session_id, None, None, None, "file_missing")
+    if row is None:
+        if whole:
+            raise NotFound("that call")
+        return Resolved(session_id, None, None, None, "file_missing")
+    tools = row.get("tools") if isinstance(row.get("tools"), dict) else {}
+    uuid, cwd = tools.get("session"), tools.get("cwd")
+    if not _plain_id(uuid):
+        return Resolved(session_id, None, None, None, "file_missing")     # the call kept no session, or names one that is not an id (a path is never followed)
+    if not isinstance(cwd, str) or not cwd or os.path.isabs(cwd) or "\x00" in cwd:
+        return Resolved(session_id, uuid, None, None, "file_missing")
+    try:
+        cwd_real = os.path.realpath(os.path.join(found.run_real, cwd))
+    except (OSError, ValueError):
+        return Resolved(session_id, uuid, None, None, "file_missing")
+    if not inside(cwd_real, found.run_real):                    # the builder's folder is inside its run folder, or the call is not read
+        return Resolved(session_id, uuid, None, None, "file_missing")
+    where = default_projects_dir() if projects_dir is None else projects_dir
+    hit = locate(where, uuid, encode_cwd(cwd_real))
+    return Resolved(session_id, uuid, None, hit, "" if hit else "file_missing")
+
+
+def page_of_call(db: Database, store: Any, session_id: str, call: int, *, projects_dir: str | os.PathLike | None = None,
+                 scrub: Callable[[Any], Any] | None = None, after: int | None = None, before: int | None = None, limit: int = 100, q: str = "") -> dict:
+    """One page of the Claude record that engine call `call` of the agent of chat session `session_id` kept (D549): the same page as a Claude chat, with
+    `agent` set. A call that kept no session, or whose file is gone, is a page with `source: "none"` and a `reason`; a call the agent never made is NotFound."""
+    session_feed.check_query(after=after, before=before, limit=limit, q=q)
+    found = resolve(db, store, session_id)
+    if found.run_real is None or found.agent is None:
+        return _envelope(found, source="none", reason=found.reason or "no_run", live=False, live_call=None)
+    out = session_feed.page_of_resolved(_locate_call(found, call, projects_dir), scrub=scrub, after=after, before=before, limit=limit, q=q or "")
+    out["agent"] = found.agent
+    return out
+
+
+def jsonl_of_call(db: Database, store: Any, session_id: str, call: int, *, projects_dir: str | os.PathLike | None = None,
+                  scrub: Callable[[Any], Any] | None = None) -> "session_feed.Jsonl":
+    """`page_of_call` as the download `session.jsonl`."""
+    found = resolve(db, store, session_id)
+    if found.run_real is None or found.agent is None:
+        return session_feed.Jsonl("none", found.reason or "no_run", b"", False)
+    return session_feed.jsonl_of_resolved(_locate_call(found, call, projects_dir), scrub=scrub)

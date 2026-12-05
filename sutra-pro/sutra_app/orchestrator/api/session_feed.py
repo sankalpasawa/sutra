@@ -1,13 +1,15 @@
 """The session feed route (S-BE2, D544): a chat session's exact Claude record, or an engine agent's calls, one guarded read. No token (a read), no write.
 
-    GET /api/chats/{sid}/transcript[?after=<byte>|before=<byte>][&limit=1..200][&q=<text, 200 at most>][&format=json|jsonl]
+    GET /api/chats/{sid}/transcript[?after=<byte>|before=<byte>][&limit=1..200][&q=<text, 200 at most>][&format=json|jsonl][&call=<engine call id>]
         -> {session_id, source: claude|engine|none, reason, agent, live, provider_session_id, resume, events: [{off, end, kind, ts, raw, cut}], next_after,
             prev_before, size, reset, skipped, meta, live_call, truncated}
 
 `after` is a byte offset: the events that start at or after it (tailing); `before` the events that end at or before it (an earlier page); neither is the newest
 `limit`; both is 422 `validation`. An unknown session is 404 `not_found`. A session with nothing to read (no turn yet, not Claude, no file, no run, no calls) is a
 200 page with `source: "none"` and a `reason`. A Claude chat is read from its JSONL file (`session_feed.page_of_claude`); a function or step chat of the engine from
-its run's `calls.jsonl` and `agent_live.json` (`session_feed.engine`). `format=jsonl` is the redacted record as the attachment `session.jsonl` (at most 6 MB,
+its run's `calls.jsonl` and `agent_live.json` (`session_feed.engine`). `call=N` (D549, an engine agent's session only; on a chat session it is 422 `validation`) reads the Claude session that call N of the agent kept (a builder tools
+call; `calls.jsonl` row `tools.session`), as a page of the same shape with `source: "claude"` and `agent` set; a call that kept none is `source: "none"`, a call the
+agent never made is 404 `not_found`. `format=jsonl` is the redacted record as the attachment `session.jsonl` (at most 6 MB,
 `X-Truncated: 1` when cut). The client names only the chat session id, never a path, a uuid or a folder.
 
 A module of its own, mounted last in `main.ROUTERS`, so the byte-pinned OpenAPI document of `chat` and `chat_v2` is untouched.
@@ -25,7 +27,7 @@ from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AppError, NotFound, validation_error
 from sutra_app.orchestrator.session_feed import Jsonl, Q_MAX, jsonl_of_claude, page_of_claude
 from sutra_app.orchestrator.session_feed.cursor import PAGE_EVENTS_MAX
-from sutra_app.orchestrator.session_feed.engine import jsonl_of_engine, page_of_engine
+from sutra_app.orchestrator.session_feed.engine import jsonl_of_call, jsonl_of_engine, page_of_call, page_of_engine
 from sutra_app.orchestrator.vault.transcripts import default_projects_dir
 
 __all__ = ["build_router"]
@@ -54,7 +56,8 @@ def build_router() -> APIRouter:
     @router.get("/chats/{sid}/transcript", summary="A chat session's exact record, one page at a time")
     async def transcript(request: Request, sid: str = Path(pattern=ID_PATTERN), after: int | None = Query(None, ge=0, le=OFFSET_MAX),
                          before: int | None = Query(None, ge=0, le=OFFSET_MAX), limit: int = Query(100, ge=1, le=PAGE_EVENTS_MAX),
-                         q: str = Query("", max_length=Q_MAX), format: Literal["json", "jsonl"] = Query("json")) -> Response:
+                         q: str = Query("", max_length=Q_MAX), format: Literal["json", "jsonl"] = Query("json"),
+                         call: int | None = Query(None, ge=0, le=OFFSET_MAX)) -> Response:
         if after is not None and before is not None:
             raise validation_error([violation("query", "invalid", "give after or before, not both")])
         services = services_of(request)
@@ -63,7 +66,13 @@ def build_router() -> APIRouter:
 
         def read() -> Jsonl | dict:
             engine = _kind_of(db, sid) in ENGINE_KINDS
+            if call is not None and not engine:                                  # D549: a call is an engine agent's; a chat session has none
+                raise validation_error([violation("query.call", "invalid", "call is for an engine agent's session")])
             store = _need(request, "tasks").store if engine else None
+            if call is not None:
+                if format == "jsonl":
+                    return jsonl_of_call(db, store, sid, call, projects_dir=default_projects_dir(), scrub=scrub)
+                return page_of_call(db, store, sid, call, projects_dir=default_projects_dir(), scrub=scrub, after=after, before=before, limit=limit, q=q)
             if format == "jsonl":
                 if engine:
                     return jsonl_of_engine(db, store, sid, scrub=scrub)

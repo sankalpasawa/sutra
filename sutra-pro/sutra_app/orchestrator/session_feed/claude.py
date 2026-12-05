@@ -25,7 +25,7 @@ from sutra_app.orchestrator.session_feed.cursor import HEAD_BYTES, FileSource, s
 from sutra_app.orchestrator.vault.guards import inside, is_secret_name
 from sutra_app.orchestrator.vault.transcripts import SESSION_ID, default_projects_dir
 
-__all__ = ["Resolved", "resolve", "meta_of"]
+__all__ = ["Resolved", "resolve", "meta_of", "locate"]
 
 
 @dataclass(frozen=True)
@@ -91,6 +91,11 @@ def _locate(projects_dir: str | os.PathLike, uuid: str, slug: str) -> str | None
         if hit is not None:
             return hit
     return None
+
+
+def locate(projects_dir: str | os.PathLike, uuid: str, slug: str) -> str | None:
+    """The real path of `<uuid>.jsonl` under `projects_dir` (G3, G4, G5): the folder named `slug` first, else the direct children; None when there is none."""
+    return _locate(projects_dir, uuid, slug)
 
 
 def resolve(db: Database, session_id: str, projects_dir: str | os.PathLike | None = None) -> Resolved:
