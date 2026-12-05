@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { LIVE } from '../api/config'
 import { fetchFileContent, type FileContent } from '../api/projectContext'
 
 export type FileContentState =
@@ -14,33 +13,13 @@ export interface UseFileContent {
   reload: () => void
 }
 
-/** The text of the mock project's brief, used outside the served app. Kept the same words
- *  as `mockProjectContext`'s brief.md, so the mock app and the unit tests read one file. */
-export const MOCK_FILE_TEXT = 'A landing page for Pulse.\n\n- One screen\n- The warm palette\n- British English'
-
-/** Vite dev / tests (no backend): what the content endpoint would answer, at once. */
-export function mockFileContent(file: { id: string; name: string }): FileContent {
-  return {
-    id: file.id,
-    name: file.name,
-    kind: 'text',
-    size: MOCK_FILE_TEXT.length,
-    text: MOCK_FILE_TEXT,
-    chars: MOCK_FILE_TEXT.length,
-    truncated: false,
-    maxBytes: 1_000_000,
-  }
-}
-
 /** One project file's own text (D515, GET /api/teams/{dept}/files/{fid}/content).
  *
- *  Served app (LIVE): a read, so it costs no model quota and needs no token. `idle` until
+ *  A read, so it costs no model quota and needs no token. `idle` until
  *  there is a project team and a file to read; then loading, then ready, or error with the
  *  server's own sentence — an image or a PDF is refused in words (422), and a row that is
  *  not this project's, a dot-name or a credential-shaped name is the same plain 404 as a
  *  missing file. Nothing is ever invented in its place.
- *
- *  Vite dev / tests: the mock, synchronously, and no network is opened.
  *
  *  Pass `enabled: false` for a row whose text the server would refuse anyway (an image, a
  *  PDF, a row that is gone) — the call is not made and the state stays `idle`. */
@@ -58,10 +37,6 @@ export function useFileContent(
   useEffect(() => {
     if (!id || !enabled) {
       setState({ status: 'idle' })
-      return
-    }
-    if (!LIVE) {
-      setState({ status: 'ready', data: mockFileContent({ id, name }) })
       return
     }
     if (!dept) {

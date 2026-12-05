@@ -5,9 +5,8 @@
  * every field here exists on the wire, and every endpoint is one the old project page
  * already called (project_page.js).
  *
- * LIVE reads the real endpoints through the shared `api` client; a 404 rejects with
- * ApiError(404) so the page says the project is gone (never a sample). The mock below is
- * returned only behind !LIVE (vite dev / tests), synchronously, in the same shape. */
+ * Every read goes through the shared `api` client; a 404 rejects with ApiError(404) so the
+ * page says the project is gone (never a sample project). */
 import { api } from './client'
 
 const enc = encodeURIComponent
@@ -344,105 +343,4 @@ export function decidedList(rows: AuditRow[] | undefined): DecidedRow[] {
         .replace(/^[:\s]+/, '')
         .replace(/^[a-z0-9_]+:\s*/, ''),
     }))
-}
-
-/* ---------------- the mock (behind !LIVE only — never reaches the served app) ---------------- */
-
-/** A realistic multi-agent snapshot, shaped exactly like projects.py `snapshot()`, so the vite-dev
- *  app and the unit tests have something true to render. The served app never sees it. */
-export function mockProjectSnapshot(id?: string): ProjectSnapshot {
-  const pid = id && /^prj_[0-9a-f]{12}$/.test(id) ? id : 'prj_0000000a1b2c'
-  return {
-    project: {
-      id: pid,
-      request_id: 'req-12',
-      title: 'Inbox digest agent',
-      status: 'running',
-      failure_policy: 'stop_branch',
-      decide_for_me: false,
-      paused: false,
-      review_loops: 0,
-      caps: { plan: [{ ref: 'a1', dept: 'pulse' }] },
-      budget_credits: 4000,
-      budget_usd: 20,
-      created_at: '2026-11-02T09:00:00Z',
-      ended_at: null,
-      stop_reason: '',
-    },
-    nodes: [
-      { id: 'nd_000000000001', project_id: pid, role: 'planner', runtime: 'inline', state: 'done', attempt: 1, created_at: '2026-11-02T09:00:05Z' },
-      { id: 'nd_000000000002', project_id: pid, task_id: 'tsk_000000000002', role: 'worker', runtime: 'engine', plan_ref: 'a1', title: 'Read Gmail (read-only)', state: 'done', attempt: 1, calls: 6, usd: 0.82, minutes: 3.4, depends_on: [], scope: ['digest/'], created_at: '2026-11-02T09:01:00Z' },
-      { id: 'nd_000000000003', project_id: pid, task_id: 'tsk_000000000003', role: 'worker', runtime: 'engine', plan_ref: 'a2', title: 'Build the digest', state: 'running', attempt: 2, calls: 9, usd: 1.41, minutes: 5.1, depends_on: ['nd_000000000002'], scope: ['digest/'], created_at: '2026-11-02T09:05:00Z' },
-      { id: 'nd_000000000004', project_id: pid, task_id: 'tsk_000000000004', role: 'worker', runtime: 'engine', plan_ref: 'a3', title: 'Send it on Slack', state: 'queued', attempt: 1, calls: null, usd: null, minutes: null, depends_on: ['nd_000000000003'], scope: ['digest/send.py'], created_at: '2026-11-02T09:05:02Z' },
-      { id: 'nd_000000000005', project_id: pid, task_id: 'tsk_000000000005', role: 'reviewer', runtime: 'engine', plan_ref: 'rev', title: 'Check against the brief', state: 'planned', attempt: 1, calls: null, usd: null, minutes: null, depends_on: ['nd_000000000004'], created_at: '2026-11-02T09:05:03Z' },
-    ],
-    edges: [
-      { from: 'nd_000000000002', to: 'nd_000000000003', kind: 'depends_on' },
-      { from: 'nd_000000000003', to: 'nd_000000000004', kind: 'depends_on' },
-      { from: 'nd_000000000004', to: 'nd_000000000005', kind: 'depends_on' },
-      { from: 'nd_000000000002', to: 'nd_000000000004', kind: 'conflict' },
-    ],
-    caps: { plan: [{ ref: 'a1', dept: 'pulse' }], conflict_edges: [] },
-    spend: { calls: 15, usd: 2.23, unpriced: 0 },
-    approvals: [],
-    cards: [
-      {
-        type: 'node_approval',
-        project_id: pid,
-        approval_id: 'ap_0000000000a1',
-        kind: 'tier',
-        tier: 3,
-        node_id: 'nd_000000000004',
-        question: 'Send it on Slack asks to use the Slack app. Allow it?',
-        options: ['allow_once', 'allow_project', 'deny'],
-        expires_at: '2026-11-03T09:00:00Z',
-        item: '',
-      },
-    ],
-    system_cards: [
-      {
-        type: 'system_permission',
-        project_id: pid,
-        approval_id: 'ap_0000000000b2',
-        item: 'automation',
-        label: 'Your computer must allow Sutra to control other apps.',
-        level: 'write',
-        steps: ['Open System Settings → Privacy & Security → Automation.', 'Turn on Sutra Pro.'],
-        platform: 'macos',
-        options: ['check_again', 'skip'],
-        affects: ['Send it on Slack'],
-      },
-    ],
-    questions: [
-      {
-        node_id: 'nd_000000000003',
-        message_id: 42,
-        session_id: 'cs_0000000003de',
-        text: 'Keep working on the digest, or take it as it is?',
-        options: ['Keep working', 'Take it as it is'],
-      },
-    ],
-    request:
-      'Build an agent that reads my Gmail and sends me a short Slack digest every morning.\n\nOnly the lead gets it. Keep it to five lines.',
-    last_message_seq: 3,
-  }
-}
-
-export function mockProjectAudit(): AuditRow[] {
-  return [
-    { seq: 1, at: '2026-11-02T09:00:05Z', action: 'project.created', actor: 'owner', node_id: null, reason: '', decision: 'n/a' },
-    { seq: 2, at: '2026-11-02T09:00:30Z', action: 'plan.accepted', actor: 'owner', node_id: null, reason: '', decision: 'yes' },
-    { seq: 3, at: '2026-11-02T09:01:00Z', action: 'node.spawned', actor: 'conductor', node_id: 'nd_000000000002', reason: '', decision: 'n/a' },
-    { seq: 4, at: '2026-11-02T09:04:30Z', action: 'node.done', actor: 'conductor', node_id: 'nd_000000000002', reason: '', decision: 'n/a' },
-    { seq: 5, at: '2026-11-02T09:04:40Z', action: 'tool.used', actor: 'worker', node_id: 'nd_000000000002', reason: 'read brief.md, 3 times', decision: 'n/a' },
-    { seq: 6, at: '2026-11-02T09:05:00Z', action: 'node.rework', actor: 'reviewer', node_id: 'nd_000000000003', reason: 'the digest was too long', decision: 'n/a' },
-  ]
-}
-
-export function mockProjectMessages(): NodeMessage[] {
-  return [
-    { v: 1, seq: 1, at: '2026-11-02T09:04:35Z', from: { node_id: 'nd_000000000002' }, to: { node_id: 'nd_000000000003' }, kind: 'handoff', body: { node_id: 'nd_000000000002', status: 'done', files: [{ path: 'digest/reader.py' }], changes: ['digest/reader.py'] } },
-    { v: 2, seq: 2, at: '2026-11-02T09:06:00Z', from: { node_id: 'nd_000000000005' }, to: { node_id: 'nd_000000000003' }, kind: 'verdict', body: { verdict: 'changes', summary: 'Trim the digest to five lines.' } },
-    { v: 3, seq: 3, at: '2026-11-02T09:06:05Z', from: { node_id: 'nd_000000000003' }, to: { node_id: 'nd_000000000004' }, kind: 'gate_request', body: 'asked to go ahead' },
-  ]
 }

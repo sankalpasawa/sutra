@@ -183,7 +183,7 @@ describe('the header’s project controls', () => {
   const header = (snapshot: ProjectSnapshot, reload: () => void): void => {
     render(
       <MemoryRouter>
-        <ProjectHeader snapshot={snapshot} reload={reload} live="live" />
+        <ProjectHeader snapshot={snapshot} reload={reload} />
       </MemoryRouter>,
     )
   }

@@ -133,7 +133,7 @@ async function expectPrefilledEditor(from: string): Promise<void> {
 
 describe('"Save as a recipe" on a finished project (ProjectHeader)', () => {
   it('POSTs /api/projects/{id}/save-as-recipe {} and opens the editor on the draft', async () => {
-    withRecipes(<ProjectHeader snapshot={snapshot()} reload={vi.fn()} live="offline" />, `/project/${PROJECT}`)
+    withRecipes(<ProjectHeader snapshot={snapshot()} reload={vi.fn()} />, `/project/${PROJECT}`)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Save as a recipe' }))
 
@@ -143,7 +143,7 @@ describe('"Save as a recipe" on a finished project (ProjectHeader)', () => {
   })
 
   it('is the only write the press makes: nothing is saved and no run is started', async () => {
-    withRecipes(<ProjectHeader snapshot={snapshot()} reload={vi.fn()} live="offline" />, `/project/${PROJECT}`)
+    withRecipes(<ProjectHeader snapshot={snapshot()} reload={vi.fn()} />, `/project/${PROJECT}`)
     fireEvent.click(await screen.findByRole('button', { name: 'Save as a recipe' }))
     await expectPrefilledEditor('this project')
 
@@ -153,7 +153,7 @@ describe('"Save as a recipe" on a finished project (ProjectHeader)', () => {
   it('is not offered while the project is still running', async () => {
     const live = snapshot()
     live.project.status = 'running'
-    withRecipes(<ProjectHeader snapshot={live} reload={vi.fn()} live="live" />, `/project/${PROJECT}`)
+    withRecipes(<ProjectHeader snapshot={live} reload={vi.fn()} />, `/project/${PROJECT}`)
 
     expect(await screen.findByRole('button', { name: 'Stop everything' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save as a recipe' })).toBeNull()

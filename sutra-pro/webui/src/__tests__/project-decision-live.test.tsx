@@ -2,11 +2,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ProjectScreen } from '../screens/ProjectScreen'
 
-/** The served app's path. A project's open question/approval arrives on the snapshot and the
- *  mapper hangs it on `asha` (api/live.ts mapProjectSnapshot). The chat column must be handed
- *  THAT thread, or the decision card is drawn only against the mock and the owner can never
- *  answer a live question from the project page — which is exactly the regression this pins.
- *  Break it by passing `detail.chat` again in ProjectScreen and this test goes red. */
+/** The served app's path. A project's open question/approval arrives on the snapshot (`questions`) and the project
+ *  body's waiting card draws it with the team's options; answering posts to the real question route. */
 vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
 
 const SNAP = {

@@ -29,14 +29,12 @@ const STATUS_TONE: Record<string, PillTone> = {
 export function ProjectHeader({
   snapshot,
   reload,
-  live,
   onToggleChat,
   chatOpen,
   onAgentView,
 }: {
   snapshot: ProjectSnapshot
   reload: () => void
-  live: 'live' | 'offline'
   onToggleChat?: () => void
   chatOpen?: boolean
   /** opens the Agent view panel (every message and call of the plan) */
@@ -90,7 +88,7 @@ export function ProjectHeader({
           </span>
           {!live_over && (
             <span className="ph-live" role="status">
-              {live === 'live' ? 'Live' : ''}
+              Live
             </span>
           )}
         </div>
