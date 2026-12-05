@@ -107,7 +107,7 @@ export type IntakeAction =
   | { type: 'snapshot'; snap: LiveSnapshot }
   | { type: 'snapshot.none'; lastReplyId: number | null; lastAttemptNo: number | null }
   | { type: 'unsupported'; version: number | null }
-  | { type: 'partial'; sid: string; messageId: number | null; delta: string; cumulative: boolean; reset: boolean; done: boolean }
+  | { type: 'partial'; sid: string; messageId: number | null; delta: string; cumulative: boolean; reset: boolean; done: boolean; who?: string; tool?: string }
 
 const storedOrder = (v: unknown): string[] =>
   Array.isArray(v) ? v.slice(0, LIMITS.blocks * 4).filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 40)) : []
@@ -372,5 +372,20 @@ export function fromPartial(raw: unknown, opts: { sid: string; cumulative?: bool
   const delta = str(d.delta, LIMITS.text)
   const done = d.done === true
   if (delta === '' && d.reset !== true && !done) return []
-  return [{ type: 'partial', sid: opts.sid, messageId: int(d.message_id), delta, cumulative: opts.cumulative === true, reset: d.reset === true, done }]
+  // an agent chat's partial also names the agent (`who`) and what it is doing (`tool`, runs.py live_partials): keep both.
+  const who = str(d.who, LIMITS.short)
+  const tool = str(d.tool, LIMITS.short)
+  return [
+    {
+      type: 'partial',
+      sid: opts.sid,
+      messageId: int(d.message_id),
+      delta,
+      cumulative: opts.cumulative === true,
+      reset: d.reset === true,
+      done,
+      ...(who !== '' ? { who } : {}),
+      ...(tool !== '' ? { tool } : {}),
+    },
+  ]
 }

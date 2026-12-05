@@ -21,7 +21,7 @@ import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import { ApiError } from '../api/client'
 import {
-  fetchChatHistory,
+  fetchChatTail,
   fetchChatSession,
   fetchChatTurn,
   mapChatMessageFull,
@@ -37,22 +37,11 @@ import type { ChatBlock, ChatMessageFull, ChatSessionOut, DirectPost, Effort, Pr
 import type { ThreadMessage } from '../api/chat'
 import { createLiveIntake, fromPartial } from '../components/chat/liveIntake'
 import type { IntakeAction, LiveEvent } from '../components/chat/liveIntake'
+import { toolKind } from '../components/chat/blocks'
+import type { BlockView } from '../components/chat/messageModel'
 
 export type ChatStatus = 'loading' | 'ready' | 'error'
 
-/** One block of the turn that is streaming right now (the live view's own shape). */
-export interface LiveBlockView {
-  id: string
-  type: 'text' | 'thinking' | 'tool_use' | 'tool_result'
-  kind: string
-  name: string
-  title: string
-  target: string
-  status: 'open' | 'ok' | 'error' | 'interrupted'
-  text: string
-  isError: boolean
-  truncated: boolean
-}
 export interface LiveTurnView {
   generationId: string
   messageId: number | null
@@ -60,7 +49,9 @@ export interface LiveTurnView {
   attempt: number
   provider: string
   model: string
-  blocks: LiveBlockView[]
+  blocks: BlockView[]
+  /** the agent whose turn this is, when a `chat.partial` named it (an agent's chat). */
+  who?: string
   idleMs: number
   idleLimitS: number | null
   replyId: number | null
@@ -122,6 +113,9 @@ const TERMINAL_TYPES = new Set(['turn.done', 'turn.stopped', 'turn.failed'])
 
 /* ---------------- the live-turn reducer (pure; exported for tests) ---------------- */
 
+/** A wire block type as the view's three: a tool result is part of its tool call. */
+const blockTypeOf = (v: unknown): BlockView['type'] => (v === 'thinking' ? 'thinking' : v === 'tool_use' || v === 'tool_result' ? 'tool_use' : 'text')
+
 function emptyTurn(gen: string, messageId: number | null): LiveTurnView {
   return { generationId: gen, messageId, state: 'accepted', attempt: 1, provider: '', model: '', blocks: [], idleMs: 0, idleLimitS: null, replyId: null }
 }
@@ -143,7 +137,7 @@ function applyEvent(state: LiveTurnView, ev: LiveEvent): LiveTurnView {
       return { ...state, state: 'running', blocks: [] }
     case 'block.start': {
       if (ev.blockId === null || findIdx(ev.blockId) >= 0) return state
-      const next: LiveBlockView = { id: ev.blockId, type: (p.blockType as LiveBlockView['type']) || 'text', kind: (p.kind as string) || 'other', name: (p.name as string) || '', title: '', target: '', status: 'open', text: '', isError: false, truncated: false }
+      const next: BlockView = { id: ev.blockId, type: blockTypeOf(p.blockType), kind: toolKind(p.kind), name: (p.name as string) || '', title: '', target: '', status: 'open', text: '', isError: false, truncated: false, output: '' }
       return { ...state, blocks: [...blocks, next] }
     }
     case 'block.update': {
@@ -165,7 +159,7 @@ function applyEvent(state: LiveTurnView, ev: LiveEvent): LiveTurnView {
       if (i < 0) return state
       const copy = blocks.slice()
       const text = typeof p.text === 'string' && p.text !== '' && copy[i].text === '' ? (p.text as string) : copy[i].text
-      copy[i] = { ...copy[i], status: (p.status as LiveBlockView['status']) || 'ok', isError: p.isError === true, truncated: p.truncated === true, text }
+      copy[i] = { ...copy[i], status: (p.status as BlockView['status']) || 'ok', isError: p.isError === true, truncated: p.truncated === true, text }
       return { ...state, blocks: copy }
     }
     case 'heartbeat':
@@ -203,15 +197,16 @@ export function applyLiveAction(state: LiveTurnView | null, action: IntakeAction
         replyId: null,
         blocks: s.blocks.map((b) => ({
           id: b.id,
-          type: (b.type as LiveBlockView['type']) || 'text',
-          kind: b.kind || 'other',
+          type: blockTypeOf(b.type),
+          kind: toolKind(b.kind),
           name: b.name,
           title: b.title,
           target: b.target,
-          status: (b.status as LiveBlockView['status']) || 'open',
+          status: (b.status as BlockView['status']) || 'open',
           text: b.text,
           isError: b.isError,
           truncated: b.truncated,
+          output: '',
         })),
       }
     }
@@ -222,13 +217,18 @@ export function applyLiveAction(state: LiveTurnView | null, action: IntakeAction
       return applyEvent(base, ev)
     }
     case 'partial': {
-      // the flag-off direct path: a cumulative text (reset+full) or incremental delta into one text block.
-      if (action.done && action.delta === '') return state
+      // the flag-off direct path and an agent's chat: a cumulative text (reset+full) or incremental delta into one
+      // text block, plus the tool the agent is on (`tool`) as a row. The end of the turn (done, nothing left to say)
+      // clears the live turn: the settled line arrives from the store.
+      if (action.done && action.delta === '') return null
       const base = state ?? emptyTurn('partial', action.messageId)
-      const existing = base.blocks[0]
+      const existing = base.blocks.find((b) => b.id === 'partial')
       const text = action.cumulative || action.reset ? action.delta : (existing?.text ?? '') + action.delta
-      const block: LiveBlockView = { id: 'partial', type: 'text', kind: 'other', name: '', title: '', target: '', status: action.done ? 'ok' : 'open', text, isError: false, truncated: false }
-      return { ...base, state: action.done ? 'done' : 'running', blocks: [block] }
+      const blocks: BlockView[] = []
+      if (text !== '' || !action.tool)
+        blocks.push({ id: 'partial', type: 'text', kind: 'other', name: '', title: '', target: '', status: action.done ? 'ok' : 'open', text, isError: false, truncated: false, output: '' })
+      if (action.tool) blocks.push({ id: 'partial-tool', type: 'tool_use', kind: 'other', name: '', title: action.tool, target: '', status: action.done ? 'ok' : 'open', text: '', isError: false, truncated: false, output: '' })
+      return { ...base, state: action.done ? 'done' : 'running', blocks, ...(action.who ? { who: action.who } : {}) }
     }
     default:
       return state
@@ -269,7 +269,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   }, [live, fallback.length, fallback[0]?.id])
 
   const reloadHistory = useCallback((targetSid: string, alive: () => boolean) => {
-    fetchChatHistory(targetSid)
+    fetchChatTail(targetSid)
       .then((page) => {
         if (!alive()) return
         setStored((page.messages as ChatMessageFull[]).map(mapChatMessageFull))

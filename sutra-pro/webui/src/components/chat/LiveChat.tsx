@@ -12,10 +12,13 @@ import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
 import type { ThreadMessage } from '../../api/chat'
 import { ORG_PHASE_LABEL } from '../../api/orgChat'
 import { Avatar, AGENT_COLOR } from '../ui/Avatar'
+import { ClampText } from '../ui/ClampText'
 import { Icon } from '../ui/Icon'
 import { Markdown } from './markdown'
-import { fromStoredBlocks, foldLineFromView, kindWord, statusWord } from './blocks'
-import type { ViewBlock } from './blocks'
+import { foldLineFromView, kindWord, statusWord } from './blocks'
+import { isBlank, liveParts, messageParts } from './messageModel'
+import type { BlockView, Part } from './messageModel'
+import { ChatCardView } from './ChatCardView'
 import { Composer } from './Composer'
 import { ProviderPill } from './ProviderPill'
 import { ChatSearchBox } from './ChatSearchBox'
@@ -34,7 +37,7 @@ function whoColor(who: string): string {
 }
 
 /* ---------------- the settled tool-call fold ---------------- */
-function ToolFold({ view }: { view: ViewBlock[] }): ReactElement | null {
+function ToolFold({ view }: { view: BlockView[] }): ReactElement | null {
   const tools = view.filter((b) => b.type === 'tool_use')
   const [open, setOpen] = useState(false)
   if (tools.length === 0) return null
@@ -61,14 +64,86 @@ function ToolFold({ view }: { view: ViewBlock[] }): ReactElement | null {
   )
 }
 
+/* ---------------- one part of a message ---------------- */
+/** A part of a message that sits in the body bubble (files and notices sit below it). */
+function BodyPart({ part, user }: { part: Part; user: boolean }): ReactElement | null {
+  switch (part.t) {
+    case 'text':
+      if (part.streaming) return <Markdown text={part.text} streaming />
+      return user ? (
+        <ClampText text={part.text} className="lc-plain">
+          {part.text}
+        </ClampText>
+      ) : (
+        <ClampText text={part.text}>
+          <Markdown text={part.text} />
+        </ClampText>
+      )
+    case 'thinking':
+      return <div className="lc-think">{part.open ? 'Thinking…' : 'Thought for a moment'}</div>
+    case 'tools':
+      return part.live ? (
+        <>
+          {part.blocks.map((b) => (
+            <div key={b.id} className={`lc-tool st-${b.status} kind-${b.kind}`}>
+              <span className="lc-tool-title">{b.title || kindWord(b.kind)}</span>
+              {b.target && <span className="lc-tool-target">{b.target}</span>}
+              <span className="lc-tool-st">{statusWord(b.status)}</span>
+            </div>
+          ))}
+        </>
+      ) : (
+        <ToolFold view={part.blocks} />
+      )
+    case 'card':
+      return <ChatCardView card={part.card} />
+    default:
+      return null
+  }
+}
+
+const inBody = (p: Part): boolean => p.t !== 'files' && p.t !== 'notice'
+
+/** The notices and the file list that sit under the body bubble. */
+function Tail({ parts, onRetry }: { parts: Part[]; onRetry?: () => void }): ReactElement {
+  const names = parts.flatMap((p) => (p.t === 'files' ? p.names : []))
+  return (
+    <>
+      {names.length > 0 && (
+        <ul className="lc-msg-files">
+          {names.map((n, i) => (
+            <li key={i}>
+              <Icon name="file" size={12} /> {n}
+            </li>
+          ))}
+        </ul>
+      )}
+      {parts.map((p, i) =>
+        p.t === 'notice' ? (
+          <div key={i} className={`lc-sendstate${p.tone === 'bad' ? ' bad' : ''}`}>
+            <span>{p.text}</span>
+            {p.retry && onRetry && (
+              <button type="button" className="linkbtn" onClick={onRetry}>
+                Try again
+              </button>
+            )}
+          </div>
+        ) : null,
+      )}
+    </>
+  )
+}
+
 /* ---------------- one stored message ---------------- */
-function MessageView({ m, who, onRetrySend, hit = false }: { m: FullMessage; who: string; onRetrySend: (id: string) => void; hit?: boolean }): ReactElement {
+/** Draws what `messageParts` says and nothing else: a message with nothing to show is not drawn (null),
+ *  so there is never a head with no body under it. */
+function MessageView({ m, who, onRetrySend, hit = false }: { m: FullMessage; who: string; onRetrySend: (id: string) => void; hit?: boolean }): ReactElement | null {
+  const parts = messageParts(m)
+  if (isBlank(parts)) return null
   const role = m.role
   const author = role === 'user' ? 'You' : m.who && m.who !== 'user' && m.who !== 'sutra' ? m.who : who
-  const failed = m.kind === 'error'
-  const view = role === 'user' ? [] : fromStoredBlocks(m.blocks, { failed })
-  const attachments = m.attachments
   const via = m.via
+  const body = parts.filter(inBody)
 
   return (
     <div
@@ -80,35 +155,14 @@ function MessageView({ m, who, onRetrySend, hit = false }: { m: FullMessage; who
         <span className="lc-msg-who">{author}</span>
         {via?.provider && role !== 'user' && <span className="lc-via">{via.model || via.provider}</span>}
       </div>
-      <div className="lc-msg-body">
-        {role === 'user' ? (
-          <span className="lc-plain">{m.text}</span>
-        ) : (
-          <>
-            {view.some((b) => b.type === 'tool_use') && <ToolFold view={view} />}
-            {view.some((b) => b.type === 'thinking') && <div className="lc-think">Thought for a moment</div>}
-            <Markdown text={m.text} />
-          </>
-        )}
-      </div>
-      {attachments && attachments.length > 0 && (
-        <ul className="lc-msg-files">
-          {attachments.map((a, i) => (
-            <li key={i}>
-              <Icon name="file" size={12} /> {String(a.name ?? 'file')}
-            </li>
+      {body.length > 0 && (
+        <div className="lc-msg-body">
+          {body.map((p, i) => (
+            <BodyPart key={i} part={p} user={role === 'user'} />
           ))}
-        </ul>
-      )}
-      {m.send === 'pending' && <div className="lc-sendstate">Sending…</div>}
-      {m.send === 'failed' && (
-        <div className="lc-sendstate bad">
-          <span>{m.error ?? 'Not sent.'}</span>
-          <button type="button" className="linkbtn" onClick={() => onRetrySend(m.id)}>
-            Try again
-          </button>
         </div>
       )}
+      <Tail parts={parts} onRetry={() => onRetrySend(m.id)} />
     </div>
   )
 }
@@ -125,33 +179,32 @@ function LiveTurn({ turn, who, onStop, onRetry }: { turn: LiveTurnView; who: str
     stopped: 'Stopped',
     failed: '',
   }
-  const tools = turn.blocks.filter((b) => b.type === 'tool_use') as unknown as ViewBlock[]
+  const tools = turn.blocks.filter((b) => b.type === 'tool_use')
   const toolSummary = tools.length > 0 ? foldLineFromView(tools) : ''
+  const parts = liveParts(turn.blocks)
+  // the model has said and done nothing yet: one bubble with a working indicator, never a bare head.
+  const working = turn.state === 'running' && isBlank(parts)
   return (
     <div className="lc-msg lc-agent lc-live" aria-live="polite">
       <div className="lc-msg-head">
-        <span className="lc-msg-who">{who}</span>
+        <span className="lc-msg-who">{turn.who || who}</span>
         {turn.provider && <span className="lc-via">{turn.model || turn.provider}</span>}
       </div>
-      <div className="lc-msg-body">
-        {tools.length > 0 && <div className="lc-activity">{toolSummary}</div>}
-        {turn.blocks.map((b) => {
-          if (b.type === 'text') return <Markdown key={b.id} text={b.text} streaming />
-          if (b.type === 'thinking')
-            return (
-              <div key={b.id} className="lc-think">
-                {b.status === 'open' ? 'Thinking…' : 'Thought for a moment'}
-              </div>
-            )
-          return (
-            <div key={b.id} className={`lc-tool st-${b.status} kind-${b.kind}`}>
-              <span className="lc-tool-title">{b.title || kindWord(b.kind)}</span>
-              {b.target && <span className="lc-tool-target">{b.target}</span>}
-              <span className="lc-tool-st">{statusWord(b.status)}</span>
-            </div>
-          )
-        })}
-      </div>
+      {(toolSummary !== '' || !isBlank(parts) || working) && (
+        <div className="lc-msg-body">
+          {toolSummary !== '' && <div className="lc-activity">{toolSummary}</div>}
+          {parts.map((p, i) => (
+            <BodyPart key={i} part={p} user={false} />
+          ))}
+          {working && (
+            <span className="lc-dots lc-working" role="img" aria-label="Working">
+              <span />
+              <span />
+              <span />
+            </span>
+          )}
+        </div>
+      )}
       {turn.state !== 'running' && turn.state !== 'done' && stateLabel[turn.state] !== '' && (
         <div className="lc-turn-state" role="status">
           <span className="lc-dots" aria-hidden="true">
@@ -181,6 +234,9 @@ function LiveTurn({ turn, who, onStop, onRetry }: { turn: LiveTurnView; who: str
     </div>
   )
 }
+
+/** How many of the newest messages a chat shows; "Show earlier messages" adds this many more. */
+const WINDOW = 100
 
 /* ---------------- the component ---------------- */
 export interface LiveChatProps {
@@ -215,6 +271,10 @@ export function LiveChat(props: LiveChatProps): ReactElement {
   const prevCount = useRef(chat.messages.length)
   const [hit, setHit] = useState(hitKey)
   const hitDone = useRef('')
+  // the newest WINDOW messages are drawn; one button shows WINDOW more (a client-side window over the loaded tail).
+  const [shown, setShown] = useState(WINDOW)
+  const grow = useRef<number | null>(null)
+  useEffect(() => setShown(WINDOW), [sid])
 
   useEffect(() => {
     if (panel === 'model' && !chat.providers) chat.loadProviders()
@@ -253,6 +313,25 @@ export function LiveChat(props: LiveChatProps): ReactElement {
     // jsdom and any browser that refuses scrollIntoView still land near the line.
     el.scrollTop = Math.max(0, node.offsetTop - Math.floor(el.clientHeight / 3))
   }, [hit, chat.messages])
+
+  // a search hit older than the window opens the window to it.
+  const hitAt = hit === '' ? -1 : chat.messages.findIndex((m) => m.id === hit)
+  const count = Math.max(shown, hitAt >= 0 ? chat.messages.length - hitAt : 0)
+  const hidden = Math.max(0, chat.messages.length - count)
+  const visible = hidden > 0 ? chat.messages.slice(hidden) : chat.messages
+
+  // after earlier messages are drawn above, keep the reader on the line they were reading.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el || grow.current === null) return
+    el.scrollTop += el.scrollHeight - grow.current
+    grow.current = null
+  }, [count])
+
+  const showEarlier = (): void => {
+    grow.current = scrollRef.current?.scrollHeight ?? null
+    setShown(count + WINDOW)
+  }
 
   const onScroll = (): void => {
     const el = scrollRef.current
@@ -333,7 +412,12 @@ export function LiveChat(props: LiveChatProps): ReactElement {
             {chat.status === 'ready' && chat.messages.length === 0 && !chat.live && (
               <div className="lc-empty">No messages yet.</div>
             )}
-            {chat.messages.map((m) => (
+            {hidden > 0 && (
+              <button type="button" className="lc-earlier" onClick={showEarlier}>
+                Show earlier messages
+              </button>
+            )}
+            {visible.map((m) => (
               <MessageView key={m.id} m={m} who={who} onRetrySend={chat.retrySend} hit={hit !== '' && m.id === hit} />
             ))}
             {chat.live && chat.live.state !== 'done' && <LiveTurn turn={chat.live} who={who} onStop={chat.stop} onRetry={chat.retryTurn} />}

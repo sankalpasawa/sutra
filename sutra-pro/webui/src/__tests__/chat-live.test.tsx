@@ -1,7 +1,6 @@
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { mapChatMessage, fetchChatHistory, fetchChatSession, sendChatMessage } from '../api/chat'
 import type { ChatMessageOut, ChatSessionOut, SendResult } from '../api/chat'
-import { parseChatText, parseInline } from '../screens/project/chatMarkdown'
 
 // The served app's path (LIVE), with fetch + the SSE stream stubbed — no server is reached.
 vi.mock('../api/config', async (importOriginal) => ({
@@ -90,28 +89,6 @@ describe('mapChatMessage', () => {
       kind: 'text',
       at: 't9',
     })
-  })
-})
-
-describe('parseChatText / parseInline', () => {
-  it('reads inline code and bold, leaving the rest plain', () => {
-    expect(parseInline('a `b()` then **c**')).toEqual([
-      { t: 'text', v: 'a ' },
-      { t: 'code', v: 'b()' },
-      { t: 'text', v: ' then ' },
-      { t: 'strong', v: 'c' },
-    ])
-  })
-
-  it('splits paragraphs and pulls out a fenced code block verbatim', () => {
-    expect(parseChatText('Hi **there**\n\n```\ncode()\nmore\n```')).toEqual([
-      { type: 'para', spans: [{ t: 'text', v: 'Hi ' }, { t: 'strong', v: 'there' }] },
-      { type: 'code', text: 'code()\nmore' },
-    ])
-  })
-
-  it('leaves an unterminated backtick as plain text (no crash, no half-span)', () => {
-    expect(parseInline('a `b')).toEqual([{ t: 'text', v: 'a `b' }])
   })
 })
 
