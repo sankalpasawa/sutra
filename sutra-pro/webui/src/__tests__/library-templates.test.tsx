@@ -1,0 +1,174 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { libraryPage, templateRows, wireTemplate } from '../test/fixtures/library'
+import { errorEnvelope } from '../test/liveHarness'
+import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
+
+/** The Templates tab: 24 a page from the server, the search and the origin choice in the address, honest origin badges and counts. */
+
+afterEach(() => {
+  vi.useRealTimers()
+  teardownLibrary()
+})
+
+const T = (qs: string) => `GET /api/vault/library?kind=template${qs}`
+const cards = () => document.querySelectorAll('.grid-tpl > .lib-card')
+const count = () => screen.getByText(/ of \d+$/).textContent
+
+describe('Templates tab: the request', () => {
+  it('asks EXACTLY the first page and never reads the vault tree or a vault note', async () => {
+    const { net } = await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 24), 90, 0, 24) })
+    await screen.findByText('Template 1')
+    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&offset=0&limit=24' }])
+    expect(net.calls().some((c) => c.url.startsWith('/api/vault/tree') || c.url.startsWith('/api/vault/doc'))).toBe(false)
+    expect(cards()).toHaveLength(24)
+    expect(count()).toBe('1–24 of 90')
+  })
+
+  it('typing waits 300 ms, then asks the search URL and puts the text in the address', async () => {
+    const { net } = await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 3), 3, 0, 24),
+      [T('&q=prd&offset=0&limit=24')]: libraryPage('template', [wireTemplate(7, { title: 'PRD base' })], 1, 0, 24),
+    })
+    await screen.findByText('Template 1')
+    vi.useFakeTimers()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search templates' }), { target: { value: 'prd' } })
+    act(() => {
+      vi.advanceTimersByTime(299)
+    })
+    expect(net.calls()).toHaveLength(1)
+    expect(where()).toBe('/library')
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    vi.useRealTimers()
+    await screen.findByText('PRD base')
+    expect(where()).toBe('/library?tab=templates&q=prd')
+    expect(net.calls().map((c) => c.url)).toEqual([
+      '/api/vault/library?kind=template&offset=0&limit=24',
+      '/api/vault/library?kind=template&q=prd&offset=0&limit=24',
+    ])
+  })
+
+  it('"Built-in" asks origin=base,starter and "Made by agents" asks origin=agent, with the counts in the choice', async () => {
+    const { net } = await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 3), 90, 0, 24, { agent: 2 }),
+      [T('&origin=base%2Cstarter&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 90, 0, 24, { agent: 2 }),
+      [T('&origin=agent&offset=0&limit=24')]: libraryPage('template', [wireTemplate(5, { origin: 'agent', made_by: { run: 'j2-2026-1205-abc' }, title: 'Mine' })], 2, 0, 24, { agent: 2 }),
+    })
+    await screen.findByText('Template 1')
+    const group = screen.getByRole('radiogroup', { name: 'Which templates' })
+    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['All (92)', 'Built-in (90)', 'Made by agents (2)'])
+
+    fireEvent.click(within(group).getByRole('radio', { name: /^Built-in/ }))
+    await waitFor(() => expect(where()).toBe('/library?tab=templates&origin=builtin'))
+    await waitFor(() => expect(net.calls().at(-1)?.url).toBe('/api/vault/library?kind=template&origin=base%2Cstarter&offset=0&limit=24'))
+
+    fireEvent.click(within(group).getByRole('radio', { name: /^Made by agents/ }))
+    await screen.findByText('Mine')
+    expect(where()).toBe('/library?tab=templates&origin=agent')
+    expect(net.calls().at(-1)?.url).toBe('/api/vault/library?kind=template&origin=agent&offset=0&limit=24')
+  })
+
+  it('page 2 asks offset=24 and reads "25–48 of 90"; the page is in the address; a tab switch drops it', async () => {
+    const { net } = await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 24), 90, 0, 24),
+      [T('&offset=24&limit=24')]: libraryPage('template', templateRows(25, 24), 90, 24, 24),
+      'GET /api/vault/library?kind=skill&offset=0&limit=12': libraryPage('skill', [], 0, 0, 12),
+    })
+    await screen.findByText('Template 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
+    await screen.findByText('Template 25')
+    expect(count()).toBe('25–48 of 90')
+    expect(where()).toBe('/library?page=2')
+    expect(net.calls().at(-1)).toEqual({ method: 'GET', url: '/api/vault/library?kind=template&offset=24&limit=24' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Skills' }))
+    await screen.findByText('No skills yet.')
+    expect(where()).toBe('/library?tab=skills')
+  })
+
+  it('a deep link to page 3 at 12 a page asks offset=24&limit=12', async () => {
+    const { net } = await mountLibrary('/library?tab=templates&page=3&size=12', {
+      [T('&offset=24&limit=12')]: libraryPage('template', templateRows(25, 12), 40, 24, 12),
+    })
+    await screen.findByText('Template 25')
+    expect(count()).toBe('25–36 of 40')
+    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&offset=24&limit=12' }])
+  })
+})
+
+describe('Templates tab: what a card says', () => {
+  it('shows the origin badge of each origin and "Run <id>" only for an agent template', async () => {
+    await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage(
+        'template',
+        [
+          wireTemplate(1, { origin: 'base', title: 'PRD generic', template_kind: 'generic', path: 'library/prd/generic.md' }),
+          wireTemplate(2, { origin: 'starter', title: 'Studio PRD' }),
+          wireTemplate(3, { origin: 'agent', title: 'Agent made', made_by: { run: 'j2-20261105-aaaa', workflow: 'build' } }),
+        ],
+        3,
+        0,
+        24,
+      ),
+    })
+    await screen.findByText('Agent made')
+    const byTitle = (t: string): HTMLElement => screen.getByText(t).closest('.lib-card') as HTMLElement
+    expect(within(byTitle('PRD generic')).getByText('Built-in')).toHaveClass('origin-base')
+    expect(within(byTitle('Studio PRD')).getByText('Built-in example')).toHaveClass('origin-starter')
+    expect(within(byTitle('Agent made')).getByText('Made by an agent')).toHaveClass('origin-agent')
+    const run = within(byTitle('Agent made')).getByText('Run j2-20261105-aaaa')
+    expect(run).toHaveAttribute('title', 'Run j2-20261105-aaaa · workflow build')
+    expect(within(byTitle('PRD generic')).queryByText(/^Run /)).toBeNull()
+    expect(within(byTitle('Studio PRD')).queryByText(/^Run /)).toBeNull()
+  })
+
+  it('says how many templates are not shown, from the counts', async () => {
+    await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 2, 0, 24, { hidden_mock: 26, unverified: 3 }) })
+    expect(await screen.findByText('26 templates made by test runs are not shown.')).toBeInTheDocument()
+    expect(screen.getByText('3 templates with no recorded maker are not shown.')).toBeInTheDocument()
+  })
+
+  it('shows no note when nothing is hidden', async () => {
+    await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 2, 0, 24, { hidden_mock: 0, unverified: 0 }) })
+    await screen.findByText('Template 1')
+    expect(screen.queryByText(/are not shown|is not shown/)).toBeNull()
+  })
+
+  it('"How the library works" is closed on mount', async () => {
+    await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 2, 0, 24) })
+    await screen.findByText('Template 1')
+    const head = screen.getByRole('button', { name: 'How the library works' })
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(/Reuse\./)).toBeNull()
+    fireEvent.click(head)
+    expect(head).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(/Reuse\./)).toBeInTheDocument()
+  })
+})
+
+describe('Templates tab: empty and failed', () => {
+  it('says there are none, with the exact copy', async () => {
+    await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', [], 0, 0, 24, { base: 0, starter: 0, hidden_mock: 0 }) })
+    expect(await screen.findByText('No templates yet. Built-in templates ship with Sutra; the ones your agents make appear here.')).toBeInTheDocument()
+    expect(cards()).toHaveLength(0)
+  })
+
+  it('says nothing matches the search, with the exact copy', async () => {
+    await mountLibrary('/library?tab=templates&q=zzz', { [T('&q=zzz&offset=0&limit=24')]: libraryPage('template', [], 0, 0, 24) })
+    expect(await screen.findByText('No templates match “zzz”. Try a shorter word, or clear the search.')).toBeInTheDocument()
+  })
+
+  it('a failed read says so and "Try again" asks the IDENTICAL url again', async () => {
+    let answer: 'fail' | 'ok' = 'fail'
+    const { net } = await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: () => (answer === 'fail' ? errorEnvelope(500, 'internal', 'boom') : libraryPage('template', templateRows(1, 2), 2, 0, 24)),
+    })
+    expect(await screen.findByText('The library could not load right now.')).toBeInTheDocument()
+    expect(cards()).toHaveLength(0)
+    answer = 'ok'
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByText('Template 1')
+    const urls = net.calls().map((c) => c.url)
+    expect(urls).toEqual(['/api/vault/library?kind=template&offset=0&limit=24', '/api/vault/library?kind=template&offset=0&limit=24'])
+  })
+})

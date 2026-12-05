@@ -20,11 +20,6 @@ export function LibraryScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const tab = addressOf(params).tab
   const team = params.get('team') ?? ''
-  const teams = useTeams()
-  const activeDept = team || teams.teams[0]?.id || ''
-  const needsTeam = tab === 'catalog' || tab === 'rules'
-  const q = queryOf(params)
-  const onSearch = useCommitSearch()
   const tabRefs = useRef<Partial<Record<LibraryTab, HTMLButtonElement | null>>>({})
 
   // An address that names a tab that does not exist is the Templates tab, and the address says so.
@@ -53,8 +48,6 @@ export function LibraryScreen(): ReactElement {
     pick(LIBRARY_TABS[to].key, true)
   }
 
-  const pickTeam = (id: string): void => setParams(libraryParams({ ...addressOf(params), team: id }), { replace: true })
-
   return (
     <div className="lib">
       <div className="topbar lib-top">
@@ -65,7 +58,6 @@ export function LibraryScreen(): ReactElement {
             <strong> finished artifacts</strong> they produce, and the <strong>standing rules</strong> you give each team.
           </div>
         </div>
-        {needsTeam && teams.teams.length > 0 && <TeamPicker teams={teams.teams} value={activeDept} onChange={pickTeam} />}
       </div>
 
       <div className="lib-tabs" role="tablist" aria-label="Library sections" onKeyDown={onTabKey}>
@@ -92,29 +84,38 @@ export function LibraryScreen(): ReactElement {
       <div className="lib-panel" role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`}>
         {tab === 'templates' && <TemplatesTab />}
         {tab === 'skills' && <SkillsTab />}
-        {tab === 'catalog' && (
-          <>
-            <LibrarySearch label="catalog" value={q} onCommit={onSearch} />
-            <div className="lib-section-scroll">
-              <CatalogView dept={activeDept} query={q} />
-            </div>
-          </>
-        )}
-        {tab === 'rules' && (
-          <>
-            <LibrarySearch label="rules" value={q} onCommit={onSearch} />
-            <div className="lib-section-scroll">
-              {teams.status === 'error' ? (
-                <div className="rl-state" role="alert">
-                  Teams could not load right now.
-                </div>
-              ) : (
-                <RulesEditor deptId={activeDept || null} query={q} />
-              )}
-            </div>
-          </>
-        )}
+        {(tab === 'catalog' || tab === 'rules') && <TeamPanel tab={tab} />}
       </div>
     </div>
+  )
+}
+
+/** The two tabs that are about one team: a search and the team choice side by side, then the catalog or the rules. The teams are read
+ *  (GET /api/departments) only here, so the Templates and Skills tabs ask nothing but their own page. */
+function TeamPanel({ tab }: { tab: 'catalog' | 'rules' }): ReactElement {
+  const [params, setParams] = useSearchParams()
+  const teams = useTeams()
+  const onSearch = useCommitSearch()
+  const q = queryOf(params)
+  const activeDept = params.get('team') || teams.teams[0]?.id || ''
+  const pickTeam = (id: string): void => setParams(libraryParams({ ...addressOf(params), team: id }), { replace: true })
+  return (
+    <>
+      <div className="lib-toolbar">
+        <LibrarySearch label={tab} value={q} onCommit={onSearch} />
+        {teams.teams.length > 0 && <TeamPicker teams={teams.teams} value={activeDept} onChange={pickTeam} />}
+      </div>
+      <div className="lib-section-scroll">
+        {tab === 'catalog' ? (
+          <CatalogView dept={activeDept} query={q} />
+        ) : teams.status === 'error' ? (
+          <div className="rl-state" role="alert">
+            Teams could not load right now.
+          </div>
+        ) : (
+          <RulesEditor deptId={activeDept || null} query={q} />
+        )}
+      </div>
+    </>
   )
 }

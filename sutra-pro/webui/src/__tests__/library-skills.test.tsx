@@ -1,0 +1,89 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { DEPARTMENTS, PACKS, libraryPage, teamRules, wireSkill } from '../test/fixtures/library'
+import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
+
+/** The Skills tab lists a skill only when the server proved an agent wrote it. Today the server lists none. */
+
+afterEach(teardownLibrary)
+
+const S = 'GET /api/vault/library?kind=skill&offset=0&limit=12'
+
+describe('Skills tab', () => {
+  it('shows the exact empty state when the server lists no skill, and no skill card', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [], 0, 0, 12) })
+    expect(await screen.findByText('No skills yet.')).toBeInTheDocument()
+    expect(screen.getByText('A skill appears here when an agent writes one. Nothing is shown that an agent did not make.')).toBeInTheDocument()
+    expect(document.querySelectorAll('.lib-card')).toHaveLength(0)
+    expect(screen.queryByText('Money movement')).toBeNull()
+    expect(screen.queryByText('Product build')).toBeNull()
+  })
+
+  it('the Rules shortcut switches to the Rules tab', async () => {
+    await mountLibrary('/library?tab=skills&team=web', {
+      [S]: libraryPage('skill', [], 0, 0, 12),
+      'GET /api/departments': DEPARTMENTS,
+      'GET /api/packs': PACKS,
+      'GET /api/departments/web/rules': teamRules([]),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Practice packs you can pick for a team are under Rules' }))
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
+    expect(where()).toBe('/library?tab=rules&team=web')
+    await screen.findByText('Standing rules')
+  })
+
+  it('a skill with 14 rules shows 4 and "+10 more rules", which opens the rest', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [wireSkill(1, 14)], 1, 0, 12, { agent: 1 }) })
+    await screen.findByText('Skill 1')
+    const card = screen.getByText('Skill 1').closest('.lib-card') as HTMLElement
+    expect(card.querySelectorAll(':scope > .rules > .rule')).toHaveLength(4)
+    const more = within(card).getByRole('button', { name: '+10 more rules' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect(within(card).queryByText(/Rule number 5\b/)).toBeNull()
+    fireEvent.click(more)
+    expect(within(card).getByText(/Rule number 5\b/)).toBeInTheDocument()
+    expect(within(card).getByText(/Rule number 12\b/)).toBeInTheDocument()
+    expect(within(card).getByText('2 more not listed here.')).toBeInTheDocument()
+    expect(within(card).getByText('2 functions')).toBeInTheDocument()
+  })
+
+  it('a skill with 4 rules has no "more" row; the maker is the run, and the rule words are the three tags', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [wireSkill(2, 4)], 1, 0, 12) })
+    await screen.findByText('Skill 2')
+    const card = screen.getByText('Skill 2').closest('.lib-card') as HTMLElement
+    expect(within(card).queryByRole('button')).toBeNull()
+    expect([...card.querySelectorAll('.rule-tag')].map((t) => t.textContent)).toEqual(['always', 'ask', 'never', 'always'])
+    expect(within(card).getByText('Run j2-2026-skill-2')).toBeInTheDocument()
+  })
+
+  it('never shows a skill the server did not mark as made by an agent', async () => {
+    await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage('skill', [wireSkill(3, 2, { origin: 'base' }), wireSkill(4, 2, { origin: undefined })], 2, 0, 12),
+    })
+    await waitFor(() => expect(screen.queryByText('Loading skills…')).toBeNull())
+    expect(document.querySelectorAll('.lib-card')).toHaveLength(0)
+    expect(screen.queryByText('Skill 3')).toBeNull()
+    expect(screen.queryByText('Skill 4')).toBeNull()
+  })
+
+  it('searches skills with the skill URL, 12 a page, and says when nothing matches', async () => {
+    const { net } = await mountLibrary('/library?tab=skills&q=audit', {
+      'GET /api/vault/library?kind=skill&q=audit&offset=0&limit=12': libraryPage('skill', [], 0, 0, 12),
+    })
+    expect(await screen.findByText('No skills match “audit”. Try a shorter word, or clear the search.')).toBeInTheDocument()
+    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=skill&q=audit&offset=0&limit=12' }])
+  })
+
+  it('pages 12 a page', async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => wireSkill(i + 1, 1))
+    const { net } = await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage('skill', rows, 30, 0, 12),
+      'GET /api/vault/library?kind=skill&offset=12&limit=12': libraryPage('skill', [wireSkill(13, 1)], 30, 12, 12),
+    })
+    await screen.findByText('Skill 1')
+    expect(screen.getByText('1–12 of 30')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
+    await screen.findByText('Skill 13')
+    expect(screen.getByText('13–24 of 30')).toBeInTheDocument()
+    expect(net.calls().at(-1)?.url).toBe('/api/vault/library?kind=skill&offset=12&limit=12')
+  })
+})

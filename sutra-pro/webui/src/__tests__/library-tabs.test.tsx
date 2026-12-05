@@ -1,51 +1,72 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { LibraryScreen } from '../screens/LibraryScreen'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { DEPARTMENTS, libraryPage, templateRows } from '../test/fixtures/library'
+import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
 
-/** The Library shell: the three sections (Templates & Skills, Catalog, Rules) in mock mode (no
- *  backend) — the owner can reach each, and the catalog / rules read their team-scoped mock. */
-describe('LibraryScreen sections', () => {
-  it('opens on Templates & Skills and keeps that view working', () => {
-    render(
-      <MemoryRouter>
-        <LibraryScreen />
-      </MemoryRouter>,
-    )
-    expect(screen.getByRole('tab', { name: 'Templates & Skills' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('Templates')).toBeInTheDocument()
-    expect(screen.getByRole('searchbox', { name: /search templates/i })).toBeInTheDocument()
+/** The Library has four tabs that live in the address: Templates, Skills, Catalog, Rules. Every URL is an exact match in the harness table. */
+
+afterEach(teardownLibrary)
+
+const T0 = 'GET /api/vault/library?kind=template&offset=0&limit=24'
+const S0 = 'GET /api/vault/library?kind=skill&offset=0&limit=12'
+const table = () => ({
+  [T0]: libraryPage('template', templateRows(1, 3), 3, 0, 24),
+  [S0]: libraryPage('skill', [], 0, 0, 12, { agent: 0 }),
+  'GET /api/departments': DEPARTMENTS,
+})
+
+describe('Library tabs', () => {
+  it('lists exactly four tabs in order, Templates selected, one panel', async () => {
+    await mountLibrary('/library', table())
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((t) => t.textContent)).toEqual(['Templates', 'Skills', 'Catalog', 'Rules'])
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
+    expect(screen.getByRole('searchbox', { name: 'Search templates' })).toBeInTheDocument()
+    expect(screen.queryByRole('searchbox', { name: 'Search skills' })).toBeNull()
   })
 
-  it('switches to the Catalog and shows a team’s finished work (mock)', () => {
-    render(
-      <MemoryRouter>
-        <LibraryScreen />
-      </MemoryRouter>,
-    )
-    fireEvent.click(screen.getByRole('tab', { name: 'Catalog' }))
-    // the shared library line and at least one finished artifact card
-    expect(screen.getByText('Shared library')).toBeInTheDocument()
-    expect(screen.getByText('CSV tidy tool')).toBeInTheDocument()
-
-    // open the program artifact and reach its Human-readable shelf
-    fireEvent.click(screen.getByRole('button', { name: /CSV tidy tool/i }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Human-readable' }))
-    expect(screen.getByRole('button', { name: 'main.py' })).toBeInTheDocument()
+  it('/library?tab=skills selects Skills and asks the skill URL', async () => {
+    const { net } = await mountLibrary('/library?tab=skills', table())
+    await screen.findByText('No skills yet.')
+    expect(screen.getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'true')
+    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=skill&offset=0&limit=12' }])
   })
 
-  it('switches to Rules and lists the standing rules with Add + Remove (mock)', () => {
-    render(
-      <MemoryRouter>
-        <LibraryScreen />
-      </MemoryRouter>,
-    )
-    fireEvent.click(screen.getByRole('tab', { name: 'Rules' }))
-    expect(screen.getByText('Standing rules')).toBeInTheDocument()
-    const list = screen.getByRole('list', { hidden: false })
-    expect(within(list).getAllByText('Remove').length).toBeGreaterThan(0)
-    // adding a rule updates the list in the mock
-    fireEvent.change(screen.getByLabelText('The rule'), { target: { value: 'Never skip a backup' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(screen.getByText('Never skip a backup')).toBeInTheDocument()
+  it('an unknown tab renders Templates and replaces the address', async () => {
+    await mountLibrary('/library?tab=bogus', table())
+    await screen.findByText('Template 1')
+    expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(where()).toBe('/library?tab=templates'))
+  })
+
+  it('switching to Skills clears the search, the origin and the page, and keeps the team', async () => {
+    const { net } = await mountLibrary('/library?tab=templates&team=web&q=prd&origin=agent&size=12', {
+      ...table(),
+      'GET /api/vault/library?kind=template&origin=agent&q=prd&offset=0&limit=12': libraryPage('template', [], 0, 0, 12),
+    })
+    await screen.findByText(/No templates match/)
+    fireEvent.click(screen.getByRole('tab', { name: 'Skills' }))
+    await screen.findByText('No skills yet.')
+    expect(where()).toBe('/library?tab=skills&team=web')
+    expect(net.calls().map((c) => c.url)).toEqual([
+      '/api/vault/library?kind=template&origin=agent&q=prd&offset=0&limit=12',
+      '/api/vault/library?kind=skill&offset=0&limit=12',
+    ])
+  })
+
+  it('arrow keys, Home and End move between the tabs and focus follows', async () => {
+    await mountLibrary('/library', table())
+    const list = screen.getByRole('tablist', { name: 'Library sections' })
+    fireEvent.keyDown(list, { key: 'ArrowRight' })
+    await screen.findByText('No skills yet.')
+    expect(screen.getByRole('tab', { name: 'Skills' })).toHaveFocus()
+    fireEvent.keyDown(list, { key: 'End' })
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(list, { key: 'ArrowRight' })
+    expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(list, { key: 'ArrowLeft' })
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(list, { key: 'Home' })
+    expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true')
   })
 })

@@ -39,6 +39,17 @@
 .lib-search-inline {
   margin: 16px 32px 0;
 }
+.lib-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin: 16px 32px 0;
+}
+.lib-toolbar .lib-search-inline {
+  margin: 0;
+}
 
 /* team picker */
 .lp-team {
@@ -572,6 +583,10 @@
 @media (max-width: 720px) {
   .cat-body.has-pane {
     grid-template-columns: 1fr;
+  }
+  .lib-toolbar {
+    margin-left: 16px;
+    margin-right: 16px;
   }
   .lib-tabs,
   .lib-section-scroll,
