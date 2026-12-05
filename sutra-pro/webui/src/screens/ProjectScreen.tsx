@@ -128,7 +128,7 @@ function ProjectView({
         >
           {tab === 'The work' && <WorkView projectId={projectId} snapshot={snapshot} reload={reload} />}
           {tab === 'Result' && <ResultView snapshot={snapshot} messages={messages} />}
-          {tab === 'Files' && <GeneralView detail={detail} filesError={filesError} />}
+          {tab === 'Files' && <GeneralView detail={detail} snapshot={snapshot} filesError={filesError} />}
           {tab === 'How it was made' && (
             <div className="pw-history">
               <AuditTimeline audit={audit} project={snapshot.project} />
