@@ -48,7 +48,7 @@ describe('the Budget chip on the Start composer (served app)', () => {
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
       const method = init.method ?? 'GET'
       calls.push({ method, url, body: init.body ? JSON.parse(String(init.body)) : undefined })
-      if (url === '/api/projects' && method === 'GET') return Promise.resolve(json(200, projects))
+      if (url === '/api/departments' && method === 'GET') return Promise.resolve(json(200, projects))
       // the chip's default: every team's effective dollar budget
       if (url.startsWith('/api/engine/settings')) return Promise.resolve(json(200, { output_types: [], effective: { usd_budget: 20 } }))
       if (url === '/api/teams/last' && method === 'GET') return Promise.resolve(json(200, { dept: '' }))
@@ -97,7 +97,7 @@ describe('the Budget chip on the Start composer (served app)', () => {
   })
 
   it('puts them on a picked project’s request', async () => {
-    stub([{ id: 'landing', title: 'Landing page', status: 'idle' }])
+    stub([{ id: 'landing', name: 'Landing page', node_status: 'idle' }])
     renderScreen()
     fireEvent.click(await screen.findByRole('button', { name: /pick a project/i }))
     const menu = screen.getByRole('menu', { name: /where this goes/i })
@@ -117,7 +117,7 @@ describe('the Budget chip on the Start composer (served app)', () => {
   })
 
   it('sends no budget at all when the owner leaves the default alone', async () => {
-    stub([{ id: 'landing', title: 'Landing page', status: 'idle' }])
+    stub([{ id: 'landing', name: 'Landing page', node_status: 'idle' }])
     renderScreen()
     fireEvent.click(await screen.findByRole('button', { name: /pick a project/i }))
     const menu = screen.getByRole('menu', { name: /where this goes/i })

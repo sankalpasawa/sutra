@@ -8,6 +8,7 @@ import '../styles/new-project-chips.css'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { projectRoute } from '../lib/routes'
 import { Icon } from '../components/ui/Icon'
 import { BudgetChip } from '../components/ui/BudgetChip'
 import {
@@ -118,7 +119,7 @@ export function NewProjectScreen(): ReactElement {
         result={state.result}
         sending={state.sending}
         onSend={sendStart}
-        onOpen={(id) => navigate(`/project/${encodeURIComponent(id)}`)}
+        onOpen={(id) => navigate(projectRoute(id))}
         onOrg={() => navigate('/agent-org')}
         onNew={() => {
           reset()
