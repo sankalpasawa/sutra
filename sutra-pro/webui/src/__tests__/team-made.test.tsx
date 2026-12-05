@@ -1,0 +1,218 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import fixture from '../test/fixtures/teamState.web-design.json'
+import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
+import { TeamScreen } from '../screens/TeamScreen'
+
+vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
+
+const DEPT = { id: 'web-design', name: 'sutra-pulse' }
+const STATE = 'GET /api/state?dept=web-design&since=0'
+const ARTS = 'GET /api/artifacts?dept=web-design'
+const EMPTY_ARTS = { deliverables: [], records: [] }
+
+const part = (o: Record<string, unknown>) => ({ sec: 's', name: 'Part', doc: 'site', kind: 'writer', person: 'mira', st: 'next', fixing: false, fixes: 0, workflows: ['W-1'], ...o })
+const withParts = (parts: unknown[], over: Record<string, unknown> = {}) => ({
+  ...fixture,
+  studio: { schema: 'studio/1', parts, stream: [], qsec: null, done: parts.filter((p) => (p as { st: string }).st === 'done').length, total: parts.length },
+  ...over,
+})
+const THREE = [
+  part({ sec: 'hero', name: 'Hero copy', person: 'mira', st: 'doing', workflows: ['W-1'] }),
+  part({ sec: 'menu', name: 'Menu', person: 'dev', st: 'done', workflows: ['W-2'] }),
+  part({ sec: 'contact', name: 'Contact form', person: 'dev', st: 'ask', workflows: ['W-3'] }),
+]
+
+let h: Harness | null = null
+afterEach(() => {
+  cleanup()
+  h?.restore()
+  h = null
+})
+
+const mount = () =>
+  render(
+    <MemoryRouter initialEntries={['/team/web-design']}>
+      <Routes>
+        <Route path="/team/:deptId" element={<TeamScreen />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+const urls = (): string[] => h!.calls().map((c) => `${c.method} ${c.url}`)
+const main = (): HTMLElement => screen.getByRole('tabpanel')
+
+describe('"How it was made": the parts', () => {
+  it('draws a card per part with the teammate on it: doing, done and waiting on an answer', async () => {
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: withParts(THREE), [ARTS]: EMPTY_ARTS })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+    const cards = within(main()).getAllByRole('button')
+    expect(cards.map((c) => c.className.replace('team-part ', '').replace(/ .*/, ''))).toEqual(['doing', 'done', 'ask'])
+    expect(within(main()).getByText('Mira is writing this')).toBeInTheDocument()
+    expect(within(main()).getByTitle('Dev finished this')).toBeInTheDocument()
+    expect(within(main()).getByText('Parked on your answer')).toBeInTheDocument()
+    // numbered 01, 02, 03 in plan order
+    expect(cards.map((c) => c.querySelector('.team-part-n')?.textContent)).toEqual(['01', '02', '03'])
+    // the plan rail lists the same parts and counts the done ones
+    expect(screen.getByText('1/3')).toBeInTheDocument()
+    expect(screen.queryByText('Reading what you asked for')).not.toBeInTheDocument()
+  })
+
+  it('a running plan with no parts yet shows the placeholder cards', async () => {
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
+    const { container } = mount()
+    await screen.findByText('Reading what you asked for')
+    expect(container.querySelectorAll('.team-skeleton .team-part')).toHaveLength(3)
+  })
+
+  it('past the first step the placeholder says planning', async () => {
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: { ...fixture, step: 3 }, [ARTS]: EMPTY_ARTS })
+    mount()
+    expect(await screen.findByText('Splitting the work into parts')).toBeInTheDocument()
+    expect(screen.getByText('Asha is planning this')).toBeInTheDocument()
+  })
+
+  it('an idle team that has spoken but has no parts shows NO placeholders, only "No parts yet."', async () => {
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: { ...fixture, status: 'waiting' }, [ARTS]: EMPTY_ARTS })
+    const { container } = mount()
+    await screen.findByRole('heading', { level: 1 })
+    expect(container.querySelectorAll('.team-skeleton')).toHaveLength(0)
+    expect(within(main()).getByText('No parts yet.')).toBeInTheDocument()
+  })
+
+  it('a question waiting on the owner shows the placeholder that waits on the answer', async () => {
+    const waiting = { ...fixture, status: 'waiting', paused: { kind: 'fact', msg: '6', questions: [{ question: 'Which colours?', options: [] }] } }
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: waiting, [ARTS]: EMPTY_ARTS })
+    mount()
+    expect(await screen.findByText('The plan comes right after your answer')).toBeInTheDocument()
+  })
+
+  it('a ready run: "What you got" links the files by /file/<md>?dept=', async () => {
+    const ready = withParts([part({ sec: 'a', name: 'Problem', st: 'done', doc: 'prd' })], {
+      status: 'waiting',
+      outcome: 'Done',
+      docset: ['prd'],
+      docset_files: [{ md: 'prd.md', label: 'Product requirements', kind: 'prd' }],
+    })
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: ready, [ARTS]: EMPTY_ARTS })
+    mount()
+    const link = await screen.findByRole('link', { name: 'The Product requirements (markdown)' })
+    expect(link).toHaveAttribute('href', '/file/prd.md?dept=web-design')
+    expect(screen.getByRole('heading', { name: 'What you got' })).toBeInTheDocument()
+    expect(screen.getByText('Your website is ready')).toBeInTheDocument()
+  })
+})
+
+describe('the team log: "Worked for 12m"', () => {
+  const stream = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: 100 + i, t: `09:${String(i * 2).padStart(2, '0')}`, who: i % 2 ? 'dev' : 'mira', text: `finished step ${i + 1}.` }))
+
+  it('lists the newest step first, six at a time, and opens the earlier ones on request', async () => {
+    const state = withParts([], { status: 'waiting', outcome: 'Done', studio: { schema: 'studio/1', parts: [], stream: stream(9), qsec: null, done: 0, total: 0 } })
+    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: state, [ARTS]: EMPTY_ARTS })
+    mount()
+    expect(await screen.findByText('Worked for 16m')).toBeInTheDocument()
+    expect(screen.getByText('· 9 steps')).toBeInTheDocument()
+    const log = screen.getByRole('region', { name: 'What the team did' })
+    const rows = () => within(log).getAllByRole('listitem').map((li) => li.querySelector('.team-talk-text')?.textContent?.replace(/\s+/g, ' ').trim())
+    expect(rows()).toHaveLength(6)
+    expect(rows()[0]).toMatch(/^Mira finished step 9\./)
+    expect(rows()[5]).toMatch(/^Dev finished step 4 → Mira/)
+    fireEvent.click(screen.getByRole('button', { name: 'Show 3 earlier steps' }))
+    expect(rows()).toHaveLength(9)
+    expect(rows()[8]).toMatch(/^Mira finished step 1 → Dev/)
+  })
+})
+
+describe('opening a part or a thing the team made', () => {
+  it('a part opens its record: GET /api/record?dept=&sec=', async () => {
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: EMPTY_ARTS,
+      'GET /api/record?dept=web-design&sec=hero': {
+        goal: 'Say what the bakery sells.',
+        method: 'Mira drafts it.',
+        output: [{ text: 'A headline', met: true }],
+        check: [{ text: 'Reads well on a phone', met: false }],
+        checked: true,
+        history: [{ name: 'Hero copy', fix: false, status: 'done' }],
+      },
+    })
+    mount()
+    fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /Hero copy/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Hero copy' })
+    expect(await within(drawer).findByText('Say what the bakery sells.')).toBeInTheDocument()
+    expect(within(drawer).getByText('Reads well on a phone')).toBeInTheDocument()
+    expect(urls()).toContain('GET /api/record?dept=web-design&sec=hero')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Hero copy' })).not.toBeInTheDocument()
+  })
+
+  it('a part the engine has no record of says so (404 no such part)', async () => {
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: EMPTY_ARTS,
+      'GET /api/record?dept=web-design&sec=menu': () => errorEnvelope(404, 'not_found', 'no such part'),
+    })
+    mount()
+    fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /Menu/ }))
+    expect(await screen.findByText('This part has no record.')).toBeInTheDocument()
+  })
+
+  it('a thing the team made opens its record: GET /api/record?dept=&art=', async () => {
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: {
+        deliverables: [{ name: 'site', label: 'Website', form: 'page', file: 'site/v1/index.html', version: 1 }],
+        records: [{ name: 'receipts' }, { name: 'audits' }],
+      },
+      'GET /api/record?dept=web-design&art=site': {
+        goal: 'A bakery site.',
+        method: [{ sec: 'hero', name: 'Hero copy', person: 'mira', st: 'doing' }],
+        output: { file: 'site/v1/index.html', version: 1 },
+        check: { parts_done: 1, parts: 3, items_met: 0, items: 0 },
+      },
+    })
+    mount()
+    expect(await screen.findByText('version 1 · index.html')).toBeInTheDocument()
+    expect(screen.getByText('2 files: screenshots, checks and the team\'s notes')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Website/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Website' })
+    expect(await within(drawer).findByText('A bakery site.')).toBeInTheDocument()
+    expect(within(drawer).getByText('1 of 3 parts done and checked so far.')).toBeInTheDocument()
+    expect(urls()).toContain('GET /api/record?dept=web-design&art=site')
+  })
+})
+
+describe('what the team made is read when the tab opens and when the run changes, not on every render', () => {
+  it('reads /api/artifacts once on open, once more after the run moved, and not for a frame that changed nothing', async () => {
+    let reads = 0
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: fixture,
+      'GET /api/state?dept=web-design&since=6': () => (reads++ === 0 ? { ...fixture, chat: [] } : { ...fixture, chat: [{ id: 7, who: 'identity', text: 'Planning.', t: '09:02:00' }], total: 7 }),
+      'GET /api/state?dept=web-design&since=7': { ...fixture, chat: [], total: 7 },
+      [ARTS]: EMPTY_ARTS,
+    })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+    expect(urls().filter((u) => u === ARTS)).toHaveLength(1)
+    // a frame that changes nothing: the state is read again, the list is not
+    await act(async () => {
+      h!.emit('task.updated', {})
+      await new Promise((r) => setTimeout(r, 450))
+    })
+    await waitFor(() => expect(urls().filter((u) => u.startsWith('GET /api/state')).length).toBe(2))
+    expect(urls().filter((u) => u === ARTS)).toHaveLength(1)
+    // a frame after which the run holds one more message: the list is read again
+    await act(async () => {
+      h!.emit('task.updated', {})
+      await new Promise((r) => setTimeout(r, 450))
+    })
+    await waitFor(() => expect(urls().filter((u) => u === ARTS)).toHaveLength(2))
+  })
+})

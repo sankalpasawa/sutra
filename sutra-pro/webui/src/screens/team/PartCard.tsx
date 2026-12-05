@@ -1,0 +1,85 @@
+import type { ReactElement } from 'react'
+import type { StudioPart } from '../../api/teamRun'
+import { TeamAvatar } from './TeamAvatar'
+import { PERSONAS } from './persona'
+
+/** The three pencil lines of a part that is not made yet. */
+const Lines = (): ReactElement => (
+  <span className="team-lines" aria-hidden="true">
+    <i />
+    <i />
+    <i />
+  </span>
+)
+
+/** One block of the output: the person on it tagged, its number and name, three lines until it is made, and a note. `waiting` is
+ *  whether the run is running or waits on an answer, which decides what "next" says. Opens the part's record. */
+export function PartCard({
+  part,
+  index,
+  waiting,
+  onOpen,
+}: {
+  part: StudioPart
+  index: number
+  waiting: boolean
+  onOpen: (sec: string) => void
+}): ReactElement {
+  const who = PERSONAS[part.person]
+  const working = part.st === 'doing' || part.st === 'fix'
+  const note = part.st === 'next' ? (waiting ? `${who.name} next` : 'Not made in this run') : part.st === 'bad' ? "Couldn't be made" : ''
+  return (
+    <button type="button" className={`team-part ${part.st}`} data-who={part.person} onClick={() => onOpen(part.sec)}>
+      {working && (
+        <span className="team-tag">
+          <TeamAvatar who={part.person} size={20} />
+          <span className="trunc">{`${who.name} is ${part.fixing || part.st === 'fix' ? 'fixing' : who.verb} this`}</span>
+        </span>
+      )}
+      {part.st === 'ask' && (
+        <span className="team-tag">
+          <TeamAvatar who={part.person} size={20} />
+          <span className="trunc">Parked on your answer</span>
+        </span>
+      )}
+      {part.st === 'done' && (
+        <span className="team-ok" title={`${who.name} finished this`}>
+          ✓
+        </span>
+      )}
+      <span className="team-part-n" aria-hidden="true">
+        {String(index).padStart(2, '0')}
+      </span>
+      <b className="team-part-name">{part.name}</b>
+      <Lines />
+      {note && <small className="team-part-note">{note}</small>}
+    </button>
+  )
+}
+
+/** The placeholder of a plan that is not written yet: what Asha is doing with the request, and two blank cards after it. Shown only
+ *  while the run is running or waits on an answer. */
+export function PartSkeleton({ running, planning }: { running: boolean; planning: boolean }): ReactElement {
+  const asha = PERSONAS.asha
+  return (
+    <div className="team-parts team-skeleton">
+      <div className={`team-part ${running ? 'doing' : 'ask'}`} data-who="asha">
+        <span className="team-tag">
+          <TeamAvatar who="asha" size={20} />
+          <span className="trunc">{running ? `${asha.name} is ${planning ? 'planning' : 'reading'} this` : 'Waits on your answer'}</span>
+        </span>
+        <b className="team-part-name">{!running ? 'The plan comes right after your answer' : planning ? 'Splitting the work into parts' : 'Reading what you asked for'}</b>
+        <Lines />
+        <small className="team-part-note">The plan shows up here, part by part, with who makes each one.</small>
+      </div>
+      <div className="team-part next" aria-hidden="true">
+        <b className="team-part-name">&nbsp;</b>
+        <Lines />
+      </div>
+      <div className="team-part next" aria-hidden="true">
+        <b className="team-part-name">&nbsp;</b>
+        <Lines />
+      </div>
+    </div>
+  )
+}
