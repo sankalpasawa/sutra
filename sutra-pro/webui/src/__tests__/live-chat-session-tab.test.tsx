@@ -26,6 +26,8 @@ function table(sid: string, kind: 'department' | 'function'): RouteTable {
     [`GET /api/chats/${sid}/messages?after=0&limit=200`]: { messages: [], next_after: 0 },
     [tailUrl(sid)]: asSession(sid),
     [AFTER(sid)]: { ...asSession(sid), events: [], next_after: GOLDEN.next_after },
+    // an open agent panel reads its own row again (no row of this session in the list: the snapshot stays)
+    ...(kind === 'function' ? { 'GET /api/teams/web-design/agents?run=run-1': [] } : {}),
   }
 }
 

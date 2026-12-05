@@ -26,7 +26,7 @@ afterEach(() => {
   else delete (navigator as unknown as Record<string, unknown>).clipboard
 })
 
-const region = (): HTMLElement => screen.getByRole('status')
+const region = (): HTMLElement => document.querySelector('[aria-live="polite"]') as HTMLElement
 const press = async (): Promise<void> => {
   await act(async () => {
     fireEvent.click(screen.getByRole('button'))
@@ -38,6 +38,7 @@ describe('CopyButton says what happened to a screen reader', () => {
     clipboard(() => Promise.resolve())
     render(<CopyButton label="Event 12" value="abc" />)
     expect(region()).toHaveAttribute('aria-live', 'polite')
+    expect(region()).toHaveAttribute('aria-atomic', 'true')
     expect(region().textContent).toBe('')
     expect(region()).toHaveClass('sr-only')
     expect(screen.getByRole('button')).toHaveAccessibleName('Copy the event 12')

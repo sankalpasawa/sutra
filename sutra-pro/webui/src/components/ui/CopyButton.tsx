@@ -48,7 +48,7 @@ export function CopyButton({
       </button>
       {/* the button's name (aria-label) hides its visible words from a screen reader, so the result is said here: a failed copy is
           never silent. The region is in the page before it has anything to say, which is what makes a reader announce a change. */}
-      <span className="sr-only" role="status" aria-live="polite">
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
         {said === 'ok' ? 'Copied' : said === 'fail' ? 'Copy failed' : ''}
       </span>
     </>
