@@ -35,6 +35,19 @@ export default {
     { selector: '.lc-msg-body', maxLines: 14 },
   ],
 
+  /** R16: elements that are MEANT to scroll sideways. Any other visible element with `overflow-x: auto|scroll` whose content is wider than
+   *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names
+   *  the component and why its sideways scroll is the design; add one only with that reason, never to silence a finding. */
+  hscrollers: [
+    { selector: 'pre, .md-pre, .msg-code, .as-pre, .rc-pre, .pcx-pre, .tr-text', reason: 'code and plain-text blocks keep their line breaks and scroll sideways rather than wrap' },
+    { selector: '.md-tw, .tr-table-wrap, .logs-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, the logs table)' },
+    { selector: '.lc-switch', reason: 'the chat switcher is one row of tabs (flex:none, nowrap) that scrolls sideways in a narrow pane' },
+    { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
+    { selector: '.orgcards', reason: 'the Agent Org team strip is ONE horizontal row of team cards by design (workflow-graph.css)' },
+    { selector: '.pw-graph', reason: 'the step graph is wider than a narrow pane and scrolls inside its own box' },
+    { selector: '.sg-index', reason: 'the settings index becomes one sideways row of links under 900px' },
+  ],
+
   /** Thresholds the rules judge with (CSS px unless stated). */
   thresholds: {
     pageScrollTolerance: 1, //          R1
@@ -50,6 +63,7 @@ export default {
     cardHeight: 1, //                   R10
     cardSlotTop: 1, //                  R10
     minFontPx: 11, //                   R15
+    hscrollTolerance: 1, //             R16
   },
 
   /** Page settling before the DOM is measured. */

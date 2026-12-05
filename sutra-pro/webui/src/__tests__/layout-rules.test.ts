@@ -1,5 +1,6 @@
 import { applyBaseline, judge, junkOf, RULE_IDS, rawMarkdownOf } from '../../scripts/layout/rules.mjs'
 import type { Finding, PageRecords } from '../../scripts/layout/rules.mjs'
+import config from '../../scripts/layout/config.mjs'
 
 /** The pure rules of the layout audit (scripts/layout/rules.mjs). Each rule gets one violating and one compliant
  *  hand-made record; selftest.mjs proves the same rules against a real browser. */
@@ -20,6 +21,7 @@ const empty = (over: Partial<PageRecords> = {}): PageRecords => ({
   longText: [],
   smallText: [],
   textNodes: [],
+  hscrollers: [],
   ...over,
 })
 const rulesOf = (r: PageRecords): string[] => judge(r).map((f) => f.rule)
@@ -27,7 +29,7 @@ const box = (left: number, top: number, right: number, bottom: number) => ({ lef
 const label = (over: Partial<PageRecords['labels'][number]> = {}) => ({ sel: 'span.lbl', text: 'Add files', chars: 9, words: 2, lines: 1, width: 80, fontSize: 14, ...over })
 
 describe('the rules cover every id the brief names, and an empty page is clean', () => {
-  it('lists R1-R15 exactly', () => {
+  it('lists R1-R16 exactly', () => {
     expect(RULE_IDS).toEqual([
       'page-hscroll',
       'clipped-x',
@@ -44,6 +46,7 @@ describe('the rules cover every id the brief names, and an empty page is clean',
       'junk-text',
       'unclamped-long-text',
       'min-font',
+      'unexpected-hscroll',
     ])
   })
   it('finds nothing on a page with nothing wrong', () => {
@@ -283,6 +286,31 @@ describe('R15 min-font', () => {
     expect(rulesOf(empty({ smallText: [{ ...tiny, fontSize: 11 }] }))).toEqual([])
     expect(rulesOf(empty({ smallText: [{ ...tiny, fontSize: 12.5 }] }))).toEqual([])
     expect(rulesOf(empty({ smallText: [{ ...tiny, fontSize: 10.9 }] }))).toEqual(['min-font'])
+  })
+})
+
+describe('R16 unexpected-hscroll', () => {
+  const chips = { sel: 'div.chat-chips', scrollWidth: 640, clientWidth: 300, allowedBy: null }
+  it('flags a visible element that scrolls sideways and is not on the allow-list', () => {
+    expect(judge(empty({ hscrollers: [chips] }))).toEqual([
+      { rule: 'unexpected-hscroll', selector: 'div.chat-chips', detail: 'scrolls sideways: scrollWidth 640 > clientWidth 300', severity: 'error' },
+    ])
+  })
+  it('lets an element the allow-list names through (a code block, a table wrapper, the tab strip)', () => {
+    expect(rulesOf(empty({ hscrollers: [{ ...chips, sel: 'pre.md-pre', allowedBy: 'pre, .md-pre' }] }))).toEqual([])
+  })
+  it('lets content that fits, or is one pixel over (rounding), through', () => {
+    expect(rulesOf(empty({ hscrollers: [{ ...chips, scrollWidth: 300 }] }))).toEqual([])
+    expect(rulesOf(empty({ hscrollers: [{ ...chips, scrollWidth: 301 }] }))).toEqual([])
+    expect(rulesOf(empty({ hscrollers: [{ ...chips, scrollWidth: 302 }] }))).toEqual(['unexpected-hscroll'])
+  })
+  it('the allow-list names a reason for every entry and has no catch-all selector', () => {
+    expect(config.hscrollers.length).toBeGreaterThan(0)
+    const broad = ['*', 'div', 'span', 'section', 'ul', 'ol', 'li', 'main', 'body', 'html', 'a', 'button']
+    for (const a of config.hscrollers) {
+      expect(a.reason.trim().length, a.selector).toBeGreaterThan(20)
+      for (const part of a.selector.split(',').map((x) => x.trim())) expect(broad, a.selector).not.toContain(part)
+    }
   })
 })
 

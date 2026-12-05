@@ -20,6 +20,7 @@ export const RULE_IDS = [
   'junk-text',
   'unclamped-long-text',
   'min-font',
+  'unexpected-hscroll',
 ]
 
 const finding = (rule, selector, detail, severity = 'error') => ({ rule, selector, detail, severity })
@@ -171,6 +172,13 @@ const RULE_FUNCTIONS = {
     rec.smallText
       .filter((t) => t.fontSize < cfg.thresholds.minFontPx)
       .map((t) => finding('min-font', t.sel, `${t.fontSize}px < ${cfg.thresholds.minFontPx}px: "${t.text}"`)),
+
+  // R16: a visible element scrolls sideways (overflow-x auto|scroll, content wider than its box) and is not one config.mjs `hscrollers`
+  // lists as meant to. The collector marks the listed ones (`allowedBy`), so the audit's other rules can stay silent about them.
+  'unexpected-hscroll': (rec, cfg) =>
+    rec.hscrollers
+      .filter((h) => h.allowedBy === null && h.scrollWidth - h.clientWidth > cfg.thresholds.hscrollTolerance)
+      .map((h) => finding('unexpected-hscroll', h.sel, `scrolls sideways: scrollWidth ${h.scrollWidth} > clientWidth ${h.clientWidth}`)),
 }
 
 /** Every finding of every rule over one page's records. */
