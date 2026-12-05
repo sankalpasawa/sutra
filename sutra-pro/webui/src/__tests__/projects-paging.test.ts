@@ -70,6 +70,15 @@ describe('fetchProjects reads every page', () => {
     expect(reads()).toEqual(['GET /api/projects', 'GET /api/projects?limit=200&offset=50'])
   })
 
+  it('the third read\'s offset counts the rows READ (250), not the rows kept (249) after a repeat', async () => {
+    const all = plans(400)
+    const second = [all[49], ...all.slice(50, 249)] // 200 rows, the first of them one the first page already gave
+    h = routeFetch({ 'GET /api/projects': all.slice(0, 50), 'GET /api/projects?limit=200&offset=50': second, 'GET /api/projects?limit=200&offset=250': all.slice(250, 400) })
+    const got = await fetchProjects()
+    expect(reads()).toEqual(['GET /api/projects', 'GET /api/projects?limit=200&offset=50', 'GET /api/projects?limit=200&offset=250'])
+    expect(got).toHaveLength(399) // 50 + 199 + 150: one repeat dropped
+  })
+
   it('a failed later page rejects: the caller keeps the list it had', async () => {
     h = routeFetch({ 'GET /api/projects': plans(50), 'GET /api/projects?limit=200&offset=50': () => new Response('{}', { status: 500 }) })
     await expect(fetchProjects()).rejects.toThrow()
