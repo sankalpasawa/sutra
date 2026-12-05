@@ -62,6 +62,10 @@ const expanded = (): string[] =>
     .filter((el) => el.getAttribute('aria-expanded') === 'true')
     .map((el) => el.getAttribute('data-node') ?? '')
 const node = (key: string): HTMLElement => document.querySelector<HTMLElement>(`[data-node="${key}"]`)!
+/** The note and the tree load independently (GET /api/vault/doc and GET /api/vault/tree), so the reader can show the note before the tree has
+ *  opened its ancestors, most often when the machine is busy. Wait for the tree; never read it the moment the reader's heading appears. */
+const opened = (keys: string[]): Promise<void> => waitFor(() => expect(expanded().sort()).toEqual([...keys].sort()))
+const treeDrawn = (): Promise<void> => waitFor(() => expect(items().length).toBeGreaterThan(0))
 const calls = (): string[] => h!.calls().map((c) => `${c.method} ${c.url}`)
 
 describe('Vault tree: closed, nothing selected', () => {
@@ -95,7 +99,7 @@ describe('Vault tree: a selection opens exactly its ancestors', () => {
     mount(`/vault?note=${enc(REPORT_PATH)}`)
     await screen.findByRole('heading', { level: 1, name: 'J2 run report' })
 
-    expect(expanded()).toEqual(['d:web', 'r:web/r1'])
+    await opened(['d:web', 'r:web/r1'])
     expect(node('d:ops').getAttribute('aria-expanded')).toBe('false')
     expect(node('r:web/r2').getAttribute('aria-expanded')).toBe('false')
     expect(node('lib').getAttribute('aria-expanded')).toBe('false')
@@ -115,13 +119,14 @@ describe('Vault tree: a selection opens exactly its ancestors', () => {
     })
     mount(`/vault?note=${enc(REPORT_PATH)}`)
     await screen.findByRole('heading', { level: 1, name: 'J2 run report' })
+    await opened(['d:web', 'r:web/r1'])
     expect(node('d:ops').getAttribute('aria-expanded')).toBe('false')
 
     fireEvent.click(await screen.findByRole('button', { name: /Ops note/ }))
     await screen.findByRole('heading', { level: 1, name: 'Ops note' })
 
     expect(screen.getByTestId('where').textContent).toBe(`?note=${enc(ops)}`)
-    expect(expanded().sort()).toEqual(['d:ops', 'd:web', 'r:ops/o1', 'r:web/r1'])
+    await opened(['d:ops', 'd:web', 'r:ops/o1', 'r:web/r1'])
     expect(node('r:web/r2').getAttribute('aria-expanded')).toBe('false')
     expect(node('lib').getAttribute('aria-expanded')).toBe('false')
     expect(node('tr').getAttribute('aria-expanded')).toBe('false')
@@ -132,6 +137,7 @@ describe('Vault tree: a selection opens exactly its ancestors', () => {
     h = routeFetch({ [TREE_URL]: TREE, ...reportRoutes() })
     mount(`/vault?note=${enc(REPORT_PATH)}`)
     await screen.findByRole('heading', { level: 1, name: 'J2 run report' })
+    await opened(['d:web', 'r:web/r1'])
     expect(node('r:web/r1').getAttribute('aria-expanded')).toBe('true')
 
     fireEvent.click(node('r:web/r1'))
@@ -156,6 +162,7 @@ describe('Vault tree: a selection opens exactly its ancestors', () => {
     })
     mount(`/vault?note=${enc(generic)}`)
     await screen.findByRole('heading', { level: 1, name: 'Other generic' })
+    await treeDrawn() // an empty list before the tree is drawn would pass this check for the wrong reason
 
     expect(expanded()).toEqual([])
     expect(document.querySelector('[aria-current="true"]')).toBeNull()
@@ -166,7 +173,7 @@ describe('Vault tree: a selection opens exactly its ancestors', () => {
     h = routeFetch({ [TREE_URL]: TREE, ...reportRoutes() })
     mount(`/vault?note=${enc(REPORT_PATH)}`)
     await screen.findByRole('heading', { level: 1, name: 'J2 run report' })
-    expect(expanded().length).toBe(2)
+    await opened(['d:web', 'r:web/r1'])
     expect(screen.queryByRole('button', { name: /expand all/i })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
