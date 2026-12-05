@@ -179,7 +179,7 @@ from the old records.
 
 ## 8. Where to look next
 
-- The console at `/console` ("Usage and log" in the menu): what the week cost, by team and function; the append-only Atom log; health and a
+- Logs (the link at the top of Settings) and Settings > Usage & cost: what the week cost, by team and function; the append-only Atom log; health and a
   diagnostics download. See [OPERATIONS.md](OPERATIONS.md).
 - Settings (menu): Appearance, Connectors (test and sign in, per connector) and Engine (the J2 flags; a few are locked and change
   only with `sutra-pro config set`). See [ENVIRONMENT.md](ENVIRONMENT.md).

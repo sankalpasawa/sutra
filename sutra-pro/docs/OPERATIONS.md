@@ -157,7 +157,7 @@ compacts the database (`VACUUM`) while holding the instance lock.
 
 ## 7. The usage and cost console
 
-Open `/console` (menu: Owner, "Usage and log"). Three parts:
+Open Logs & diagnostics (the button at the top of Settings; the route `#/logs`; the old `/console` address redirects there), and Settings > Usage & cost. Three parts:
 
 - **Usage and cost**: a period (today, 7 days, 30 days, all; UTC dates) and a stub toggle. Tiles for calls, Claude cost in USD and Codex tokens; a bar per day; a table by team and
   function; a table by purpose (what the calls were for, in plain words: agents at work, planning and judging workflows, questions to agents, and so on; it follows the period and the stub toggle);

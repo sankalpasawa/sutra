@@ -11,8 +11,8 @@ Sutra Pro is a local web app for one owner. The owner talks to one chat. The cha
 (teams), reuses a team that fits or adds, rearranges or merges teams, and hands the work to a department. Each department does its
 work with the J2 prototype's loop (Identity, Adaptation, Priority, Coordination, Audit), where each of the five functions is an agentic
 graph node with a goal, constraints, context and a work atom whose `verify` check is the teeth. Every model call goes through a connector
-layer with a Claude connector and a Codex connector (CLI first, on the owner's own logins). The app serves the J2 page for each team
-and adds a home page, a workflow graph and an org chart in the same design language. It runs on `127.0.0.1` and pushes nothing anywhere.
+layer with a Claude connector and a Codex connector (CLI first, on the owner's own logins). The app serves one React + TypeScript web app (`webui/`, at `/webui/`; Three.js for the graph views): a start page with the org chat, a team page, the Agent Org
+workflow graph and org chart, the work, library and vault views, and Settings, all in one design language. It runs on `127.0.0.1` and pushes nothing anywhere.
 
 ## 2. The five tiers as built
 
@@ -20,7 +20,7 @@ Source of the tiers: the owner's draw.io page 3, redrawn in `docs/diagram/gen.py
 
 | Tier | What it does | Modules as built (packages) |
 |---|---|---|
-| Experience | Home (start page, org chat, rail), the J2 page per team at `/d/{dept}/`, graph, org chart, node drawer, Settings | `sutra_app/ui/` : `boot.py`, `routes.py`, `pages/` (home, J2 page port, graph layout), `static/js/` (`sutra_ctx`, `sutra_events`, `graph_*`, `orgchart_view`, `fnode_view`, `node_panel`, `chat_view`, `settings_view`, `home`, `dept_ext`) (UI-0 to UI-9) |
+| Experience | Start (new request + org chat), Attention, Agent Org (workflow graph and org chart, Three.js), Work, Recipes, Library, Vault, Raw chat, Logs, the team and project pages, node drawer, Settings | `webui/src/` : `screens/`, `components/`, `hooks/`, `api/` (one module per route family), `three/` (react-three-fiber scenes), `styles/tokens.css`; served at `/webui/` by `sutra_app/main.py`. The old server-rendered pages (`sutra_app/ui/pages`, `static/js`, `/d/{dept}/`) are frozen legacy that only redirect to the React routes (`sutra_app/legacy_redirect.py`); `sutra_app/ui/boot.py` and `routes.py` still serve the boot block and the data routes (UI-0 to UI-9, then the React migration) |
 | Orchestration | Chat agent (decide, change, assign), org chart store and rules, tasks and run launcher, watcher and projector, event bus and SSE, stores, the HTTP API, the app shell | `sutra_app/orchestrator/` : `agent/` (chat agent, `demo.py`), `chart.py`, `chart_rules.py`, `departments.py`, `nodes.py`, `graph.py`, `chats.py`, `atoms.py`, `usage.py`, `tasks.py`, `runs.py`, `projector.py`, `events.py`, `redact.py`, `api/`; `sutra_app/main.py`, `__main__.py`; `sutra_app/ops/` (doctor, lock, logging, config, browser) (ORCH-1 to ORCH-8, GAP-OPS-1, GAP-DEMO) |
 | Department runtime | One process per run: J2's loop run by the five functions, its workflow builders and validators, the 30 views, the function-node layer, the run-event stream | `sutra_app/engine/` : `j2*.py` (vendored, P1-P11), `views.py`, `api/` (FastAPI adapter), `host/` (loop, heartbeat, inbox, publisher), `fnodes/` (layer, declare, registry of 14 checks, checks, evidence), `rehydrate.py`, `features.py`, `spec.py`, `events.py`, `port.py` (E0 to E8, GAP-W1, GAP-TUNE, GAP-E1B) |
 | Connector layer | `ModelConnector` base, `ClaudeConnector`, `CodexConnector`, `StubConnector`, router with policy, health, transcript carry-over and usage rows, ports for the engine and the orchestrator, tools (MCP) | `sutra_app/connectors/` : `base.py`, `claude.py`, `codex.py`, `stub.py`, `router.py`, `policy.py` (`policy.default.json`), `health.py`, `transcript.py`, `usage.py`, `engine_port.py`, `orchestrator_port.py`, `factory.py`, `api.py`, `tools/` (CN-1 to CN-9) |
@@ -35,7 +35,7 @@ next only through files, the closed library models, or the one model seam `make_
 
 | Owner rule | Decisions | Implemented by | Proved by |
 |---|---|---|---|
-| New app, no relation to the old sutra-ui; its design is the J2 prototype's | D1, D4, D6, D13, D89, D90 | `sutra_app/engine/` (vendored J2), `sutra_app/ui/pages/j2_ui.html` (the port) | `tests/engine/test_engine_vendor.py`, `tests/ui/test_port_edits.py` |
+| New app, no relation to the old sutra-ui; its design is the J2 prototype's | D1, D4, D6, D13, D89, D90 | `sutra_app/engine/` (vendored J2), `webui/src/` (the React app; the J2 page port `sutra_app/ui/pages/j2_ui.html` is frozen legacy) | `tests/engine/test_engine_vendor.py`, `tests/ui/test_port_edits.py` |
 | ONE global org chart; tasks reuse, add to or rearrange it, never one per workflow | D26, D42, D43, D44, D67, D68, D70 | `library/org_chart.py`, `orchestrator/chart.py`, `chart_rules.py`, `agent/planner.py` | `tests/library/test_lib_org_chart.py`, `tests/orchestrator/test_chart_store.py` |
 | Five function nodes: goal, constraints, context, work atom, `verify` is the teeth | D49 to D66 | `engine/fnodes/`, `library/node.py`, `atom.py`, `functions.py`, `orchestrator/atoms.py` | `tests/engine/test_engine_fn_*.py`, `tests/library/test_lib_atom*.py` |
 | Connector layer with a Claude and a Codex connector, CLI first | D7, D17, D27 to D38 | `sutra_app/connectors/` | `tests/connectors/` (fake CLIs, stub) |
