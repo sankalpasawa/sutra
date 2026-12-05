@@ -63,11 +63,6 @@ export interface RulesPayload {
 
 /* ---------------- UI shapes ---------------- */
 
-export interface Team {
-  id: string
-  name: string
-}
-
 export interface Rule {
   tag: RuleTag
   text: string
@@ -125,13 +120,6 @@ export const clean = (v: unknown): string =>
     .trim()
 
 const isTag = (v: unknown): v is RuleTag => v === 'always' || v === 'ask' || v === 'never'
-
-export function mapTeams(raw: unknown): Team[] {
-  return (Array.isArray(raw) ? raw : [])
-    .filter(isObj)
-    .filter((r) => typeof r.id === 'string' && r.id)
-    .map((r) => ({ id: str(r.id), name: clean(r.name) || str(r.id) }))
-}
 
 function mapPack(raw: unknown): Pack | null {
   if (!isObj(raw) || !raw.id) return null
@@ -203,11 +191,6 @@ export function currentFromError(err: unknown): TeamRules | null {
 }
 
 /* ---------------- calls ---------------- */
-
-/** GET /api/departments (read). */
-export async function fetchTeams(): Promise<Team[]> {
-  return mapTeams(await api.get<unknown>('/api/departments'))
-}
 
 /** GET /api/packs (read). */
 export async function fetchPacks(): Promise<Pack[]> {

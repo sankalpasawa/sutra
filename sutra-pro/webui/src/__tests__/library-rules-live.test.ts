@@ -9,10 +9,8 @@ import {
   errorWords,
   fetchPacks,
   fetchTeamRules,
-  fetchTeams,
   mapPacks,
   mapTeamRules,
-  mapTeams,
   packBody,
   removeRuleBody,
   saveTeamRules,
@@ -34,14 +32,7 @@ const RULES = {
   max_chars: 300,
 }
 
-describe('mapTeams / mapPacks / mapTeamRules', () => {
-  it('maps teams to id + display name, dropping a row with no id', () => {
-    expect(mapTeams([{ id: 'web', name: 'Web' }, { name: 'no id' }, { id: 'ops', name: '' }])).toEqual([
-      { id: 'web', name: 'Web' },
-      { id: 'ops', name: 'ops' },
-    ])
-  })
-
+describe('mapPacks / mapTeamRules', () => {
   it('reads rules, dropping an unknown tag, and keeps the rev and the pick', () => {
     const r = mapTeamRules(RULES)
     expect(r.rules).toEqual([
@@ -115,14 +106,12 @@ describe('the routes (fetch stubbed)', () => {
     return { url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined }
   }
 
-  it('reads teams, packs and a team’s rules at their routes', async () => {
-    const f = stubFetch(200, [{ id: 'web', name: 'Web' }])
-    await fetchTeams()
-    stubFetch(200, [RULES.pack])
+  it('reads the packs and a team’s rules at their routes', async () => {
+    const f = stubFetch(200, [RULES.pack])
     await fetchPacks()
     const f3 = stubFetch(200, RULES)
     const r = await fetchTeamRules('web')
-    expect(f.mock.calls[0][0]).toBe('/api/departments')
+    expect(f.mock.calls[0][0]).toBe('/api/packs')
     expect(call(f3).url).toBe('/api/departments/web/rules')
     expect(r.rev).toBe('rev123')
   })
