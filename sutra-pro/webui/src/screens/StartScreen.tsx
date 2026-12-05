@@ -237,7 +237,9 @@ export function StartScreen(): ReactElement {
           </p>
         )}
 
-        <div className="composer-tools">
+        {/* One wrapping toolbar of equal 36px controls (styles/layout.css `.tb` / `.ctl`): at a narrow width it
+            takes a second row instead of squeezing a label, and the output pick's hint is its own full-width line. */}
+        <div className="composer-tools tb">
           <AttachButton onPick={attach.addFiles} />
 
           <OutputPick
@@ -269,14 +271,14 @@ export function StartScreen(): ReactElement {
           <div className="scope-wrap">
             <button
               type="button"
-              className="ctx-chip"
+              className="ctx-chip ctl"
               aria-haspopup="menu"
               aria-expanded={scopeOpen}
               title="Where this project lives"
               onClick={() => setScopeOpen((o) => !o)}
             >
               <Icon name="folder" size={14} />
-              {scope}
+              <span className="lbl">{scope}</span>
               <Icon name="chevron" size={14} />
             </button>
             {scopeOpen && (
@@ -306,8 +308,7 @@ export function StartScreen(): ReactElement {
             )}
           </div>
 
-          <span className="spacer" />
-          <button type="submit" className="btn primary icon-only" aria-label="Start" disabled={!canSend}>
+          <button type="submit" className="btn primary ctl ctl-icon tb-end" aria-label="Start" disabled={!canSend}>
             <Icon name="send" size={16} />
           </button>
         </div>

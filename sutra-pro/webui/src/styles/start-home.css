@@ -91,32 +91,40 @@
 }
 
 /* ---- output pick ---- */
+/* The pick is ONE `.ctl` (36px, layout.css): label + select in a single bordered control. The hint under it is a
+   `.tb-note` line of the composer toolbar, not part of the control. */
 .outpick {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 .outpick-label {
   font-size: 13px;
   color: var(--muted);
 }
 .outpick-sel {
+  min-width: 0;
+  max-width: 100%;
   font: inherit;
   font-size: 13px;
-  padding: 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--ink);
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 .outpick-sel:disabled {
   opacity: 0.6;
   cursor: default;
 }
+/* A refusal is amber; the plain hint that follows it in this sheet is muted, so the later rule must stay after. */
 .outpick-note {
   font-size: 12px;
   color: var(--amber);
+}
+.outpick-note-info {
+  color: var(--muted);
 }
 
 /* ---- composer attachment states + notes ---- */
