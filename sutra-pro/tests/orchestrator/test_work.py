@@ -210,6 +210,29 @@ def test_the_list_is_filtered_and_paged_by_the_database_and_its_limit_is_a_page(
     assert [i["title"] for i in work.items(limit=3)] and len(work.items(limit=3)) == 3 and len(work.items(limit=3, offset=3)) == 3 and len(work.items(limit=3, offset=6)) == 1
     assert len(work.items(q="100% real")) == 7 and work.items(q="100%x") == [] and len(work.items(q="menu_v2")) == 7 and work.items(q="menu_v3") == []        # % and _ are letters, not patterns
     assert len(work.items(q="NOTE number 3")) == 1
+    # review W1: two rows that match ONLY if `%` or `_` were read as a pattern ("100 percent" fits `100%`, "menuXv2" fits `menu_v2`); with the escaping gone the counts below are 8, not 7
+    for i, title in enumerate(("About the 100 percent plan", "The menuXv2 page")):
+        rig.sql("UPDATE tasks SET created_at = ? WHERE id = ?", T0 - 100 - i, rig.t.new("web", title).id)
+    assert len(work.items(q="100%")) == 7 and work.count(q="100%") == 7 and len(work.items(q="menu_v2")) == 7 and work.count(q="menu_v2") == 7
+    assert [i["title"] for i in work.items(q="100 percent")] == ["About the 100 percent plan"] and [i["title"] for i in work.items(q="menuXv2")] == ["The menuXv2 page"]
+
+
+def test_the_search_ignores_case_for_every_letter_not_only_ascii_ones(rig):                                              # review 1: SQLite lower() and LIKE fold ASCII only
+    titles = ("\u00c9cole menu site", "ecole plain", "Z\u00fcrich caf\u00e9", "\u00dcn\u00efcode", "Stra\u00dfe plan", "\u0130stanbul trip")
+    for i, title in enumerate(titles):
+        rig.sql("UPDATE tasks SET created_at = ? WHERE id = ?", T0 - i, rig.t.new("web", title).id)
+    work = service(rig)
+    titled = lambda q: [i["title"] for i in work.items(q=q)]                                                                # noqa: E731
+    for typed in ("\u00c9cole", "\u00e9cole", "\u00c9COLE", "\u00e9COLE"):
+        assert titled(typed) == ["\u00c9cole menu site"] and work.count(q=typed) == 1, typed
+    for typed in ("\u00dcn\u00ef", "\u00fcn\u00ef", "\u00dcN\u00cf"):
+        assert titled(typed) == ["\u00dcn\u00efcode"] and work.count(q=typed) == 1, typed
+    assert titled("Z\u00dcRICH") == ["Z\u00fcrich caf\u00e9"] and titled("CAF\u00c9") == ["Z\u00fcrich caf\u00e9"] and titled("ecole") == ["ecole plain"]
+    assert titled("STRASSE") == ["Stra\u00dfe plan"] and titled("stra\u00dfe") == ["Stra\u00dfe plan"]                          # the full case fold: a sharp s is "ss"
+    assert titled("\u00e9cole menu") == ["\u00c9cole menu site"] and work.count(q="\u00e9cole zzz") == 0                  # every word must match, in any case
+    rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], title="\u00c9cole portal", request_id="req-7")                                       # a project is found by the same rule (its title is folded in the other query)
+    with_projects = service(rig, projects=True)
+    assert sorted(i["title"] for i in with_projects.items(q="\u00e9COLE")) == ["\u00c9cole menu site", "\u00c9cole portal"] and with_projects.count(q="\u00e9COLE") == 2
 
 
 def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_off_it_is_the_file_as_it_was(tmp_path):          # architect ruling (DV-2b)

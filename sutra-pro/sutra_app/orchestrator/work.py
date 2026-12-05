@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Callable
 from typing import Any
 
@@ -35,6 +36,12 @@ STATUS_WORDS = {
     "done_with_open_items": "Done, with some things left open", "stopped": "Stopped", "crashed": "Did not finish", "cancelled": "Cancelled",
     "planning": "Planning", "awaiting_approval": "Waiting for your answer", "reviewing": "Being checked", "failed": "Could not finish",
 }
+
+
+def fold(text: Any) -> str:
+    """The text with its case folded for every letter, not only ASCII ones (`Ecole`, `ecole`, `ECOLE` and a stored `\u00c9cole` all meet; a sharp s is `ss`). SQLite's own `lower()` and `LIKE` fold ASCII only,
+    so the search registers this on its connection as `fold` and compares folded text with folded text."""
+    return unicodedata.normalize("NFC", text).casefold() if isinstance(text, str) else ""
 
 
 def clean_tags(raw: Any, redact: Callable[[str], str] | None = None) -> list[str]:
@@ -69,17 +76,23 @@ class WorkService:
 
     # ---- the list -----------------------------------------------------------------------------------------------------------------
 
+    def _conn(self) -> sqlite3.Connection:
+        """This thread's connection with the `fold` function the search's `LIKE` reads (registered again on each call: cheap, and a thread's connection is made by the database, not here)."""
+        conn = self.db.conn()
+        conn.create_function("fold", 1, fold, deterministic=True)
+        return conn
+
     def _filters(self, tag: str, q: str, status: str) -> tuple[str, tuple[str, list[Any]], tuple[str, list[Any]] | None]:
         """The ONE place the list's filters are written (`items` and `count` both read it): `(prefix, tasks, projects)`. `prefix` is the `WITH RECURSIVE chain` that finds every attempt of a project's
         step (empty with the nodes off); `tasks` and `projects` are each `(" AND ..." conditions, arguments)` to append after `WHERE 1 = 1` on `tasks t` and on `projects p` (`projects` is None
         with the nodes off). `tag` keeps items with that tag, `q` items whose title or request holds the words (every word, any case), `status` one raw status; a task that is any attempt of a
         project's step is left out of `tasks` (the whole chain of a retried step, not only its current task)."""
         tag = " ".join(tag.lower().split())
-        words = [w for w in re.split(r"\s+", q.strip().lower()) if w][:8]
+        words = [w for w in re.split(r"\s+", fold(q.strip())) if w][:8]
 
         def like(column: str) -> tuple[str, list[str]]:
             escaped = [w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") for w in words]
-            return " AND ".join(f"lower({column}) LIKE ? ESCAPE '\\'" for _ in words), [f"%{w}%" for w in escaped]
+            return " AND ".join(f"fold({column}) LIKE ? ESCAPE '\\'" for _ in words), [f"%{w}%" for w in escaped]
 
         def tagged(kind: str, column: str) -> tuple[str, list[str]]:
             if not tag:
@@ -118,7 +131,7 @@ class WorkService:
         """Everything Sutra did, newest first: each `{kind, id, title, status, status_word, team, created_at, ended_at, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name).
         The filters are `_filters`'; a task that is any attempt of a project's step is not listed on its own: it is under its project. The filtering and the paging are done by the database; only
         the page's own tags are read afterwards."""
-        conn = self.db.conn()
+        conn = self._conn()
         prefix, (task_where, task_args), project_filter = self._filters(tag, q, status)
         want = max(0, int(offset)) + max(1, min(int(limit), LIMIT_MAX))
         rows: list[dict[str, Any]] = []
@@ -147,7 +160,7 @@ class WorkService:
 
     def count(self, *, tag: str = "", q: str = "", status: str = "") -> int:
         """How many items `items` would list over all its pages for the same filters (the same `_filters`, the same chain exclusion, tasks and, with the nodes on, projects). No paging."""
-        conn = self.db.conn()
+        conn = self._conn()
         prefix, (task_where, task_args), project_filter = self._filters(tag, q, status)
         total = int(conn.execute(prefix + "SELECT count(*) FROM tasks t WHERE 1 = 1" + task_where, task_args).fetchone()[0])
         if project_filter is not None:
