@@ -10,11 +10,6 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 

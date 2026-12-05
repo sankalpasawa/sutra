@@ -21,11 +21,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { StartScreen } from '../screens/StartScreen'
 import { usdBudgetBody } from '../api/runBudget'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 

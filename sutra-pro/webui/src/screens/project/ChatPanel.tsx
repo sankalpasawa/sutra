@@ -9,7 +9,7 @@ import type { ChatThread } from '../../api/types'
 import type { ThreadMessage } from '../../api/chat'
 import { LiveChat } from '../../components/chat/LiveChat'
 import { chatHitHref } from '../../components/chat/hitlink'
-import { answerDecision } from '../../data/source'
+import { answerDecision } from '../../api/live'
 import { useNavigate } from 'react-router-dom'
 
 type AnswerState = 'idle' | 'sending' | 'sent' | 'failed'

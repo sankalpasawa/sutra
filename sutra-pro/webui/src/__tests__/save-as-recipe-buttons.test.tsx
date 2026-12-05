@@ -18,11 +18,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 vi.mock('../api/events', () => ({ subscribeEvents: () => vi.fn() }))
 
 import { saveAsRecipe as fromRecipes } from '../api/recipes'

@@ -10,7 +10,6 @@ import type { ProjectSnapshot } from '../api/project'
  * Pause / Continue / Stop everything. Each click must send the exact method + URL + body and then ask
  * the page to re-read ONCE. fetch is stubbed; nothing reaches a server and nothing starts or advances
  * a run. Every test names, in the comment above it, the one-line change that turns it red. */
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
 
 interface Call {
   method: string

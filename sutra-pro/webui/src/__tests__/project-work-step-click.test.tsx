@@ -3,10 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { ReactElement } from 'react'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
 vi.mock('../api/events', () => ({ subscribeEvents: () => vi.fn() }))
 
 const stage = vi.hoisted(() => ({ reduced: false }))

@@ -5,9 +5,6 @@ import { StartScreen } from '../screens/StartScreen'
 import { routeFetch, type Harness } from '../test/liveHarness'
 import { startReads } from '../test/startKit'
 
-// the served app: `fetch` is answered by exact `METHOD /path?query` keys; a URL outside the table fails the test (afterEach)
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 let net: Harness
 beforeEach(() => {
   net = routeFetch(startReads({ 'GET /api/projects': [] }))

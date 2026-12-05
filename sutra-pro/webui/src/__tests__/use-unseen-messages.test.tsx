@@ -1,12 +1,10 @@
 /** useUnseenMessages: the dots come from GET /api/chats and the `chat.message` stream, and from nothing else.
  *  With the server silent or failing there are no dots (never a made-up one). Exact URLs; no write endpoint is touched. */
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 import { sessionWire } from '../test/fixtures/chatWire'
-
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 
 import { useUnseenMessages } from '../hooks/useUnseenMessages'
 

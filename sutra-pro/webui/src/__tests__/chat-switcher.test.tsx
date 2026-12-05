@@ -7,11 +7,6 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 let handler: ((e: { type: string; data: unknown }) => void) | null = null
 const unsub = vi.fn()
 vi.mock('../api/events', () => ({

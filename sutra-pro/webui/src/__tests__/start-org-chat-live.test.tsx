@@ -13,11 +13,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 const unsub = vi.fn()
 vi.mock('../api/events', () => ({
   subscribeEvents: () => unsub,

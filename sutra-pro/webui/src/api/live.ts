@@ -4,18 +4,12 @@ import { crumbParts } from './vaultCrumb'
 import { prepareNoteBody } from '../lib/noteBody'
 import type {
   AppInfo,
-  AtomState,
   AttentionItem,
   AttentionKind,
-  Decision,
   DecisionTarget,
   GraphData,
   Project,
-  ProjectDetail,
   ProjectStatus,
-  StatusTone,
-  WorkAtom,
-  WorkPhase,
   ProviderStatus,
   Usage,
   VaultChip,
@@ -485,183 +479,7 @@ export async function fetchAppInfo(): Promise<AppInfo> {
   }
 }
 
-/* ---------------- project page (GET /api/projects/{id}, SUTRA_NODES_V1) ----------------
- * `snapshot()` (sutra_app/orchestrator/projects.py): the project row, its nodes (planner /
- * worker / reviewer steps), spend, open approvals and the open questions a step's own
- * engine asked. `/messages` is the inter-step hand-off log (node-message/1), not a chat.
- * Mapped faithfully: no invented agents, files or documents. */
-interface LiveNode {
-  id: string
-  role?: string
-  title?: string
-  state?: string
-  failure_reason?: string
-}
-interface LiveStepQuestion {
-  message_id: number
-  text?: string
-  options?: string[]
-}
-interface LiveApproval {
-  id: string
-  status?: string
-  request?: Record<string, unknown>
-}
-export interface LiveProjectSnapshot {
-  project: { id: string; title?: string; status: string; paused?: boolean; budget_usd?: number | null }
-  nodes?: LiveNode[]
-  spend?: { calls?: number; usd?: number | null }
-  approvals?: LiveApproval[]
-  questions?: LiveStepQuestion[]
-  request?: string
-  /** The frozen cap table (projects.py snapshot: top-level `caps` = project.caps). `plan` lists the
-   *  project's steps, each with the `dept` it runs in; a single-team project (D426) has one dept. */
-  caps?: { plan?: Array<{ dept?: string }> }
-}
-
-/** The project's team/dept id, from the first plan step that names one. Undefined before the plan
- *  is frozen (a new project still planning) — callers then show an honest empty/error state. */
-function deptOf(s: LiveProjectSnapshot): string | undefined {
-  return (s.caps?.plan ?? []).map((p) => p.dept).find((d): d is string => Boolean(d))
-}
-export interface LiveNodeMessage {
-  seq: number
-  kind?: string
-  from?: { node_id?: string }
-  to?: { node_id?: string }
-}
-
-/** The backend's 8 project statuses → the page's label and pill tone. */
-const PROJECT_STATUS: Record<string, [string, StatusTone]> = {
-  planning: ['Planning', 'building'],
-  awaiting_approval: ['Waiting for you', 'waiting'],
-  running: ['Building', 'building'],
-  reviewing: ['Checking the work', 'building'],
-  done: ['Done', 'done'],
-  done_with_open_items: ['Done, with open items', 'done'],
-  stopped: ['Stopped', 'waiting'],
-  failed: ['Failed', 'waiting'],
-}
-const STEP_WORKING = new Set(['leased', 'running', 'handing_off'])
-const STEP_ENDED = new Set(['failed', 'cancelled', 'expired'])
-
-const stepState = (state?: string): AtomState =>
-  state === 'done' ? 'done' : STEP_WORKING.has(state ?? '') ? 'working' : 'todo'
-
-function handoffLine(m: LiveNodeMessage, names: Map<string, string>): string {
-  const from = names.get(m.from?.node_id ?? '') ?? 'A step'
-  const to = names.get(m.to?.node_id ?? '') ?? 'the next step'
-  switch (m.kind) {
-    case 'handoff':
-      return `${from} handed its work to ${to}`
-    case 'verdict':
-      return `${from} checked the work`
-    case 'gate_request':
-      return `${from} asked to go ahead`
-    case 'gate_decision':
-      return `${from} got the go-ahead answer`
-    default:
-      return `${from}: ${m.kind ?? 'update'}`
-  }
-}
-
-function approvalTitle(a: LiveApproval): string {
-  const r = a.request ?? {}
-  const what = String(r.what ?? r.summary ?? r.action ?? r.label ?? '').trim()
-  return what ? `A step asks your permission: ${what}` : 'A step needs your permission to go on.'
-}
-
-/** Pure: the backend snapshot (+ its hand-off log) → the project page's shape. */
-export function mapProjectSnapshot(s: LiveProjectSnapshot, messages: LiveNodeMessage[] = []): ProjectDetail {
-  const p = s.project
-  const [status, statusTone]: [string, StatusTone] = p.paused
-    ? ['Paused', 'waiting']
-    : (PROJECT_STATUS[p.status] ?? [p.status.replace(/_/g, ' '), 'building'])
-  const steps = (s.nodes ?? []).filter((n) => n.role !== 'planner')
-  const names = new Map(steps.map((n, i) => [n.id, n.title?.trim() || `Step ${i + 1}`] as [string, string]))
-  const atom = (n: LiveNode, i: number): WorkAtom => {
-    const ended = STEP_ENDED.has(n.state ?? '') ? ` (${n.state}${n.failure_reason ? `: ${n.failure_reason}` : ''})` : ''
-    return {
-      n: String(i + 1).padStart(2, '0'),
-      title: `${names.get(n.id) ?? `Step ${i + 1}`}${ended}`,
-      worker: n.role === 'reviewer' ? 'Audit' : 'Builder',
-      state: stepState(n.state),
-    }
-  }
-  const builders = steps.filter((n) => n.role !== 'reviewer')
-  const checkers = steps.filter((n) => n.role === 'reviewer')
-  const work: WorkPhase[] = [
-    { label: 'Build', atoms: builders.map((n, i) => atom(n, i)) },
-    { label: 'Check', atoms: checkers.map((n, i) => atom(n, builders.length + i)) },
-  ].filter((ph) => ph.atoms.length > 0)
-
-  const request = (s.request ?? '').trim()
-  const name = p.title?.trim() || 'Untitled project'
-  const question = (s.questions ?? [])[0]
-  const approval = (s.approvals ?? []).find((a) => (a.status ?? 'open') === 'open')
-  let decision: Decision | undefined
-  if (question) {
-    decision = {
-      title: question.text?.trim() || 'The team has a question for you',
-      options: (question.options ?? []).map((o) => ({ title: o, detail: '' })),
-      answer: { kind: 'question', projectId: p.id, id: String(question.message_id) },
-    }
-  } else if (approval) {
-    decision = {
-      title: approvalTitle(approval),
-      options: [
-        { title: 'Allow once', detail: 'Just this time.' },
-        { title: 'Allow for this project', detail: 'For the rest of this project.' },
-        { title: 'Deny', detail: 'The step does not get it.' },
-      ],
-      answer: { kind: 'approval', projectId: p.id, id: approval.id },
-    }
-  }
-
-  return {
-    id: p.id,
-    deptId: deptOf(s),
-    name,
-    breadcrumb: name,
-    type: 'agent',
-    status,
-    statusTone,
-    partsDone: steps.filter((n) => n.state === 'done').length,
-    partsTotal: steps.length,
-    spent: Number(s.spend?.usd ?? 0),
-    budget: Number(p.budget_usd ?? 0),
-    agents: [],
-    files: [],
-    doc: {
-      id: 'request',
-      title: 'Your request',
-      version: '',
-      byline: 'What you asked for — the team works from this.',
-      sections: request
-        ? [{ heading: 'The brief', body: request.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean) }]
-        : [],
-    },
-    work,
-    chat: {
-      who: 'Identity',
-      blurb: 'Keeps the team on your brief',
-      messages: request ? [{ id: 'request', role: 'user', text: request }] : [],
-      log: messages.slice(-12).map((m) => ({ id: `seq-${m.seq}`, text: handoffLine(m, names) })),
-    },
-    asha: decision ? { who: 'Asha', blurb: 'Waiting for you', messages: [], log: [], decision } : undefined,
-  }
-}
-
-/** GET /api/projects/{id} (+ its hand-off log). Rejects with ApiError(404) for a
- *  project that does not exist; the log is best-effort. */
-export async function fetchProjectDetail(id: string): Promise<ProjectDetail> {
-  const path = `/api/projects/${encodeURIComponent(id)}`
-  const [snapshot, messages] = await Promise.all([
-    api.get<LiveProjectSnapshot>(path),
-    api.get<LiveNodeMessage[]>(`${path}/messages?limit=100`).catch((): LiveNodeMessage[] => []),
-  ])
-  return mapProjectSnapshot(snapshot, Array.isArray(messages) ? messages : [])
-}
+/* ---------------- the owner's answer to a project's open question or approval ---------------- */
 
 /** POST the owner's answer (write → token attached): a step's question takes the
  *  1-based option; an approval takes allow_once / allow_project / deny. */

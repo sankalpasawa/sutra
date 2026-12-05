@@ -15,7 +15,6 @@ import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 const COLD = { timeout: 15000 }
 const stub = vi.hoisted(() => ({ fail: false, reduce: false }))
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 vi.mock('@react-three/fiber', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@react-three/fiber')>()
   return {

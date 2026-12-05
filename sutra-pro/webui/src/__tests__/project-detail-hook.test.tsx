@@ -4,8 +4,6 @@ import type { ProjectSnapshot } from '../api/project'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { AUDIT, DEPT, MESSAGES, PID, projectPageRoutes, projectSnapshot } from '../test/fixtures/project/wire'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 // The one path is the network: the hook starts `loading` and ends `ready`, `missing` (404) or `error`, never a sample.
 let net: Harness | undefined
 afterEach(() => net?.restore())

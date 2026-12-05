@@ -18,11 +18,6 @@ import { outputBody } from '../api/output'
 import { createProject } from '../api/live'
 import { sendOrgMessage } from '../api/orgChat'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 

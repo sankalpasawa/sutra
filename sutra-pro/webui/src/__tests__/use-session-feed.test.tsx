@@ -1,18 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
-// The served app unless a test turns it off.
-const cfg = vi.hoisted(() => ({ live: true }))
-vi.mock('../api/config', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../api/config')>()
-  return {
-    ...real,
-    get LIVE() {
-      return cfg.live
-    },
-  }
-})
-
 import { MAX_EVENTS, useSessionFeed } from '../hooks/useSessionFeed'
 import type { SessionTarget, TranscriptEvent } from '../api/sessionFeed'
 
@@ -75,7 +63,6 @@ function mount(target: SessionTarget = { sessionId: 'cs_abc' }, refreshKey?: str
 }
 
 beforeEach(() => {
-  cfg.live = true
   vi.useFakeTimers()
 })
 afterEach(() => {
@@ -417,17 +404,6 @@ describe('useSessionFeed: lifecycle', () => {
     unmount()
     await tick(10_000)
     expect(calls).toEqual([`${T()}?limit=100`])
-  })
-
-  it('makes no request and says "offline" when the app is not running', async () => {
-    cfg.live = false
-    const calls = serve({})
-    const { result } = mount()
-    await tick(10_000)
-    expect(calls).toEqual([])
-    expect(result.current.status).toBe('empty')
-    expect(result.current.reason).toBe('offline')
-    expect(result.current.events).toEqual([])
   })
 })
 

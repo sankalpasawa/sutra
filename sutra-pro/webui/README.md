@@ -11,7 +11,8 @@ It talks to the **existing** backend — the `/api/*` routes and the SSE stream 
    through react-three-fiber and drei, in `src/three/`. Each is lazy-loaded, sits inside `WebGLBoundary` with a 2D or List fallback, and honours
    `prefers-reduced-motion`. Every flat screen is plain React: Three.js is not for forms, tables, chat or settings.
 3. **Links stay inside the app.** Use React Router (`<Link to>` / `navigate`, HashRouter). Never link to the old server pages (`/d/<team>/`, `/console`).
-4. **No mock or sample data in production source.** `LIVE` is the only runtime path; fixtures live in tests; a failed read shows an honest empty or error state.
+4. **No mock or sample data in production source.** The network is the only runtime path; fixtures live in tests; a failed read shows an honest empty or error state.
+   Enforced by `src/__tests__/no-sample-data.guard.test.ts` and by `npm run build` (`scripts/check-bundle.mjs` fails the build when a sample string is found in `dist/`).
 5. **One shell, one theme source.** Tokens come from `src/styles/tokens.css`; light and dark; no per-screen colours.
 6. **Fluid motion** on every navigation (route, tab, panel, drawer) via Framer Motion, never an instant swap.
 
@@ -21,8 +22,8 @@ debt and can only shrink) and `../tests/ui/test_legacy_ui_frozen.py` (no new fil
 
 ## State
 
-Shipped: the stable Sutra Pro app is this UI (since 0.11.0). Mock and sample modules from the scaffold still exist in `src/data/` and in some hooks behind
-`!LIVE`; the served app never reaches them and they are scheduled for deletion (rule 4). The ADR-023 "render-only kit" does not govern this UI.
+Shipped: the stable Sutra Pro app is this UI (since 0.11.0). It has one runtime path, the network: no mock or sample module exists in `src/`, and the build
+scans the bundle for sample strings. The ADR-023 "render-only kit" does not govern this UI.
 
 ## Run it (dev)
 
@@ -35,12 +36,14 @@ npm run dev
 Opens Vite on `http://localhost:5273` and proxies `/api` and `/ui` to a running Sutra Pro server (the first free port from 8780). Point it elsewhere with
 `SUTRA_API_TARGET`, e.g. `SUTRA_API_TARGET=http://127.0.0.1:8781 npm run dev`.
 
+`npm run dev` needs a running backend; writes need the served token, so use the beta `/webui/` on 8781.
+
 ### Scripts
 
 | | |
 |--|--|
 | `npm run dev` | Vite dev server (proxies `/api` + `/ui` to the backend) |
-| `npm run build` | typecheck (`tsc --noEmit`, tests included) then `vite build` → `dist/` |
+| `npm run build` | typecheck (`tsc --noEmit`, tests included), `vite build` → `dist/`, then the bundle scan (`scripts/check-bundle.mjs`: fails when a string from `scripts/sample-sentinels.json` is in `dist/`) |
 | `npm run typecheck` | types only |
 | `npm test` | Vitest (jsdom): unit and component tests, the stack gate |
 | `E2E_BASE=http://127.0.0.1:8781 npm run test:e2e` | the end-to-end gate: the app's own api modules and screens against a REAL running server, reads only (skips without `E2E_BASE`) |
@@ -54,7 +57,7 @@ webui/
   vitest.e2e.config.ts  # the e2e gate
   src/
     boot.ts             # reads the injected token/version
-    api/                # typed client (X-Sutra-Token, error envelope, tab-heal), one module per backend area, SSE (events.ts), LIVE switch (config.ts)
+    api/                # typed client (X-Sutra-Token, error envelope, tab-heal), one module per backend area, SSE (events.ts), boot block (config.ts)
     hooks/              # data hooks (live reads + SSE refetch)
     screens/            # one component per route (Start, Project, Attention, Agent Org, Vault, Library, Work, Recipes, Logs, Settings, Raw chat, ...)
     components/         # chat/ (the live chat engine), node/ (node drawer), org/, shell/ (sidebar, layouts), ui/ (Icon, Pill, ...), common/
@@ -62,7 +65,6 @@ webui/
     motion/             # Framer Motion tokens and AnimatedOutlet
     styles/             # tokens (light + dark), base, shell, per-screen css
     lib/theme.ts        # light/dark (data-theme + localStorage)
-    data/               # scaffold-era mock/sample modules (scheduled for deletion)
     e2e/                # the e2e gate
     test/               # test setup
     __tests__/          # unit and component tests
@@ -84,8 +86,8 @@ families blue/green/amber/red, terracotta accent `#9A4A2F`. All values are CSS c
 
 ## Live data
 
-`src/api/config.ts` `LIVE` is on when the server injected a real boot token (the app is served by FastAPI) or is forced in dev with `VITE_SUTRA_LIVE=1`.
-In the served app every screen reads its real endpoint: while loading it shows a loading state, on failure an honest error or empty state, never sample data.
+Every screen reads its real endpoint: while loading it shows a loading state, on failure an honest error or empty state, never sample data. There is no
+mock mode and no switch: `src/api/config.ts` only holds the boot block (`BOOT`) and the SSE event names.
 
 - `src/api/client.ts` — typed fetch client: the `X-Sutra-Token` header, the server's `{error: {code, message, details}}` envelope as `ApiError`, and tab-heal
   (after a server restart the launch token dies; the client re-reads the boot block and replays the write once).

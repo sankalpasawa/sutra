@@ -7,8 +7,6 @@ import { routeFetch, type Harness } from '../test/liveHarness'
 import { TeamAgents } from '../components/session/TeamAgents'
 import { TeamScreen } from '../screens/TeamScreen'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 // replaced IN THIS TEST ONLY: it records which session the dialog or the panel asks for
 vi.mock('../components/session/AgentSession', () => ({
   AgentSession: (p: { sessionId?: string; deptId?: string; agent?: string }) => (

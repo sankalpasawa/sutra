@@ -6,8 +6,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 import { fetchChatTail } from '../api/chat'
 import { LiveChat } from '../components/chat/LiveChat'
 import type { ChatMessageFull } from '../api/chat'

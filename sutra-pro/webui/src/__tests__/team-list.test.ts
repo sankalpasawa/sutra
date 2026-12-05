@@ -52,10 +52,9 @@ function stubFetch(): void {
   })
 }
 
-/** A fresh module (so a fresh store) with LIVE on or off, as the served app and vite dev / tests are. */
-async function load(live: boolean) {
+/** A fresh module, so a fresh store (the store lives for the life of the module). */
+async function load() {
   vi.resetModules()
-  vi.doMock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: live }))
   return (await import('../hooks/useTeamList')).useTeamList
 }
 
@@ -70,14 +69,13 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.doUnmock('../api/config')
 })
 
 const READ_PAIR = ['GET /api/departments', 'GET /api/needs-you']
 
 describe('useTeamList', () => {
   it('reads exactly the two lists once, and names each team the way the owner does', async () => {
-    const useTeamList = await load(true)
+    const useTeamList = await load()
     const { result } = renderHook(() => useTeamList())
     expect(result.current.status).toBe('loading')
     await waitFor(() => expect(result.current.status).toBe('ready'))
@@ -89,7 +87,7 @@ describe('useTeamList', () => {
   })
 
   it('two parts of the page showing the team list make two reads in all, not four', async () => {
-    const useTeamList = await load(true)
+    const useTeamList = await load()
     const first = renderHook(() => useTeamList())
     const second = renderHook(() => useTeamList())
     await waitFor(() => expect(first.result.current.status).toBe('ready'))
@@ -99,7 +97,7 @@ describe('useTeamList', () => {
   })
 
   it('follows the stream: its topics, and a needs_you.changed frame reads both lists once more', async () => {
-    const useTeamList = await load(true)
+    const useTeamList = await load()
     const { result } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('ready'))
     expect(FakeEventSource.opened.map((s) => s.url)).toEqual(['/api/events?topics=node%2Cneeds_you%2Ctask%2Cchart%2Cserver'])
@@ -113,7 +111,7 @@ describe('useTeamList', () => {
   })
 
   it('frames that arrive while a read is out make ONE more read after it (that read may predate them)', async () => {
-    const useTeamList = await load(true)
+    const useTeamList = await load()
     const { result } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('ready'))
 
@@ -143,7 +141,7 @@ describe('useTeamList', () => {
   })
 
   it('a stream frame about something else reads nothing', async () => {
-    const useTeamList = await load(true)
+    const useTeamList = await load()
     const { result } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('ready'))
     await act(async () => {
@@ -153,7 +151,7 @@ describe('useTeamList', () => {
   })
 
   it('a refresh that fails keeps the last good list', async () => {
-    const useTeamList = await load(true)
+    const useTeamList = await load()
     const { result } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('ready'))
     const good = result.current.teams
@@ -169,7 +167,7 @@ describe('useTeamList', () => {
 
   it('a first read that fails is an error with no team (never a sample one), and reload() tries again', async () => {
     failing = true
-    const useTeamList = await load(true)
+    const useTeamList = await load()
     const { result } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('error'))
     expect(result.current.teams).toEqual([])
@@ -183,23 +181,10 @@ describe('useTeamList', () => {
   })
 
   it('stops listening to the stream when nothing shows the list any more', async () => {
-    const useTeamList = await load(true)
+    const useTeamList = await load()
     const { result, unmount } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('ready'))
     unmount()
     expect(FakeEventSource.opened.map((s) => s.closed)).toEqual([true])
-  })
-
-  it('outside the served app it stays loading, empty, and makes no request', async () => {
-    const useTeamList = await load(false)
-    const { result } = renderHook(() => useTeamList())
-    await act(async () => {
-      result.current.reload()
-      await Promise.resolve()
-    })
-    expect(result.current.status).toBe('loading')
-    expect(result.current.teams).toEqual([])
-    expect(calls).toEqual([])
-    expect(FakeEventSource.opened).toEqual([])
   })
 })

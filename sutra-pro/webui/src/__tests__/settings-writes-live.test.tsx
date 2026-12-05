@@ -24,9 +24,6 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { SettingsScreen } from '../screens/SettingsScreen'
 
-// The served app: LIVE on, so every group reads and writes the fake backend below instead of showing sample data.
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Handler = (body: any) => [number, unknown]
 interface Call {

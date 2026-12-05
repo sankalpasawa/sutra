@@ -3,12 +3,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ProjectScreen } from '../screens/ProjectScreen'
 import type { ProjectSnapshot } from '../api/project'
 
-// The served app (LIVE), fetch stubbed: every call answered here and recorded. No server, no quota.
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 interface Call {
   method: string
   url: string

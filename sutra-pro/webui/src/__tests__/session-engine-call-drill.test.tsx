@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
-// The served app unless a test turns it off.
-vi.mock('../api/config', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../api/config')>()
-  return { ...real, LIVE: true }
-})
-
 import { AgentSession } from '../components/session/AgentSession'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'

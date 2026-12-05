@@ -1,11 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
 import { bootServed, errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { TeamScreen } from '../screens/TeamScreen'
-
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 
 const DEPT = { id: 'web-design', name: 'sutra-pulse', purpose: '', node_status: 'running' }
 const STATE = 'GET /api/state?dept=web-design&since=0'

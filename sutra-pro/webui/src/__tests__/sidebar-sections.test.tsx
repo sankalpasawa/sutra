@@ -6,9 +6,6 @@ import { sectionsStore } from '../hooks/useSections'
 import { routeFetch, type Harness, type FetchInit } from '../test/liveHarness'
 import { tableFor } from '../test/liveFixtures'
 
-// the served app, `fetch` answered by exact `METHOD /path?query` keys: a read or write outside the table fails the test (afterEach)
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 /** The sidebar on the sections document the server holds (one section, "People & HR", folded shut, no team in it) and no team;
  *  the find box and the team rows are proven in sidebar-teams.test.tsx. PUT /api/sections is answered with the document it was
  *  sent, as the server does. */

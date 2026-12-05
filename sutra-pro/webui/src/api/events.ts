@@ -1,4 +1,4 @@
-import { EVENT_TYPES, LIVE } from './config'
+import { EVENT_TYPES } from './config'
 
 export interface SutraEvent {
   type: string
@@ -11,12 +11,12 @@ type Handler = (event: SutraEvent) => void
  *  Reads need no token (loopback), so EventSource — which can't set headers —
  *  works directly. The server names each frame `event: <type>`, so we register a
  *  listener per known type and forward it; EventSource auto-reconnects and resumes
- *  via Last-Event-ID. A no-op (returns immediately) when not in live mode, so the
- *  mock UI opens no connection.
+ *  via Last-Event-ID. A no-op (returns immediately) where there is no EventSource
+ *  (a test environment without one).
  *
  *  `topics` filters server-side (the part of the event name before the dot). */
 export function subscribeEvents(onEvent: Handler, topics?: string[]): () => void {
-  if (!LIVE || typeof EventSource === 'undefined') return () => {}
+  if (typeof EventSource === 'undefined') return () => {}
 
   const qs = topics && topics.length > 0 ? `?topics=${encodeURIComponent(topics.join(','))}` : ''
   let es: EventSource

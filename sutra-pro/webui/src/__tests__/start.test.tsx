@@ -5,9 +5,6 @@ import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { userWire, wire } from '../test/fixtures/chatWire'
 import { startReads } from '../test/startKit'
 
-// the served app: `fetch` is answered by exact `METHOD /path?query` keys, and a URL outside the table fails the test (afterEach)
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 let net: Harness
 
 async function mount(extra: RouteTable = {}): Promise<void> {

@@ -2,18 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 
-// The served app unless a test turns it off.
-const cfg = vi.hoisted(() => ({ live: true }))
-vi.mock('../api/config', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../api/config')>()
-  return {
-    ...real,
-    get LIVE() {
-      return cfg.live
-    },
-  }
-})
-
 import sessionCss from '../styles/session.css?raw'
 import engineEvents from './fixtures/session/engine-calls.events.json'
 import { AgentSession } from '../components/session/AgentSession'
@@ -28,7 +16,6 @@ let h: Harness | null = null
 let errors: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
-  cfg.live = true
   errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -518,16 +505,6 @@ describe('what is shown when there is nothing to show (never a blank panel)', ()
     const { container } = mount(<AgentSession deptId="web" agent="audit" runId="run-1" />)
     await screen.findByText('Checked')
     expect(container.querySelector('.as-header .as-state-failed')).toHaveTextContent('Failed')
-  })
-
-  it('outside the served app: the sentence, no fetch, no sample data', () => {
-    cfg.live = false
-    h = routeFetch({})
-    const { container } = mount()
-    expect(screen.getByText('The session appears when the app is running.')).toBeInTheDocument()
-    expect(h.calls()).toEqual([])
-    expect(h.unmatched()).toEqual([])
-    expect(container.querySelector('[data-turn]')).toBeNull()
   })
 })
 

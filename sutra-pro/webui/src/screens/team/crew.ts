@@ -28,7 +28,7 @@ export const STEP_WORDS: Record<number, string> = {
   7: 'Checking the result',
   8: 'Checking it is ready to use',
 }
-const LIVE_WHAT_CHARS = 120
+const WHAT_CHARS = 120
 
 export interface CrewLine {
   key: PersonKey
@@ -50,7 +50,7 @@ export function liveWork(s: TeamState): Array<{ key: string; person: PersonKey |
     return {
       key: e.key,
       person: part ? part.person : (FUNCTION_PERSON[e.key] ?? ''),
-      what: plain(e.tool || part?.name || STEP_WORDS[e.step || s.step] || '').slice(0, LIVE_WHAT_CHARS),
+      what: plain(e.tool || part?.name || STEP_WORDS[e.step || s.step] || '').slice(0, WHAT_CHARS),
     }
   })
 }

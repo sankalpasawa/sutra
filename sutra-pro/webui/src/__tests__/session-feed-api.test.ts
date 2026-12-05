@@ -197,10 +197,9 @@ describe('resolveSessionTarget', () => {
 })
 
 describe('reasonCopy', () => {
-  it('words the server codes and "offline", and lets a sentence through', () => {
+  it('words the server codes and lets a sentence through', () => {
     expect(reasonCopy('no_turn_yet')).toBe('This chat has not started a Claude session yet.')
     expect(reasonCopy('file_missing')).toBe('The session file could not be found on this computer.')
-    expect(reasonCopy('offline')).toBe('The session appears when the app is running.')
     expect(reasonCopy('That agent has not started yet.')).toBe('That agent has not started yet.')
   })
 })

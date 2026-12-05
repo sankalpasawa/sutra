@@ -8,8 +8,6 @@ import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 import { sessionWire } from '../test/fixtures/chatWire'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 import { StartScreen } from '../screens/StartScreen'
 
 let h: Harness

@@ -14,8 +14,6 @@ import {
 } from '../api/teamRun'
 import { COALESCE_MS, HEARTBEAT_IDLE_MS, HEARTBEAT_RUNNING_MS, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 let h: Harness | null = null
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {

@@ -2,12 +2,6 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { mapChatMessage, fetchChatHistory, fetchChatSession, sendChatMessage } from '../api/chat'
 import type { ChatMessageOut, ChatSessionOut, SendResult } from '../api/chat'
 
-// The served app's path (LIVE), with fetch + the SSE stream stubbed — no server is reached.
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 // A controllable event stream: the hook registers a handler; the test fires events into it.
 let eventHandler: ((e: { type: string; data: unknown }) => void) | null = null
 const unsub = vi.fn()

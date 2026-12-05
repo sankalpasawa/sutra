@@ -2,12 +2,10 @@
  *  Every fetch is the harness stub: an exact "METHOD /path?query" table that throws on any other URL. */
 import { cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { TeamCards } from '../components/org/TeamCards'
 import { routeFetch, type Harness } from '../test/liveHarness'
 import { DEPARTMENTS_FIXTURE, NEEDS_FIXTURE } from '../test/fixtures/orgTeams'
-
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 
 function Where(): JSX.Element {
   const l = useLocation()

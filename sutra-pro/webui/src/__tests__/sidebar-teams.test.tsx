@@ -9,9 +9,6 @@ import { HashRouter, MemoryRouter, Route, Routes, useLocation } from 'react-rout
 import { routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 
-// the served app: LIVE is on, so every read and write goes through the stubbed fetch, never to a mock
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 interface Dept {
   id: string
   name: string

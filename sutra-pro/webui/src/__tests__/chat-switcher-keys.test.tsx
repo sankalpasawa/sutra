@@ -14,11 +14,6 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 vi.mock('../api/events', () => ({ subscribeEvents: () => vi.fn() }))
 
 import { ChatSwitcher, nextIndex } from '../components/chat/ChatSwitcher'

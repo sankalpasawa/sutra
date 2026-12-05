@@ -7,10 +7,6 @@ import type { AuditRow, NodeMessage, ProjectSnapshot } from '../api/project'
  * here and recorded, nothing reaches a server and nothing starts or advances a run. Covers the
  * header's failure policy and Decide-for-me, the refetch an SSE event triggers, and the Result /
  * Files / How-it-was-made tabs — including opening a file of the project. */
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
 
 interface Call {
   method: string

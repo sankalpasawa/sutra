@@ -17,11 +17,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { mapNeedsYou, nameAndApprove, namedAdd } from '../api/attention'
 import { AttentionScreen } from '../screens/AttentionScreen'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 

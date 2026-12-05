@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import { fetchArtifacts, fetchDepartment, fetchTeamState } from '../api/teamRun'
 import type { ArtifactList, ChatRow, TeamState } from '../api/teamRun'
@@ -38,7 +37,7 @@ export interface UseTeamRun {
 /** The run of one team, read from `GET /api/state?dept=<d>&since=<n>[&run=<r>]`. `since` is the number of chat rows already held:
  *  the first read asks for 0 and every later read only for the rows after those, which the hook adds to its own copy. A copy that
  *  no longer adds up to the run's `total` (the run started over) is dropped and read again whole. Re-read on the stream frames above
- *  and on a heartbeat. Outside the served app nothing is read (never a sample): the page stays on `loading`. */
+ *  and on a heartbeat. It never shows a sample: until the first read lands the page stays on `loading`. */
 export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
   const [read, setRead] = useState<TeamRunRead>({ status: 'loading' })
   const [tick, setTick] = useState(0)
@@ -46,7 +45,6 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
 
   useEffect(() => {
     setRead({ status: 'loading' })
-    if (!LIVE) return
     let alive = true
     let held: ChatRow[] = []
     let inflight = false
@@ -147,7 +145,6 @@ export function useTeamDept(deptId: string | undefined): { read: TeamDeptRead; r
       return
     }
     setRead({ status: 'loading' })
-    if (!LIVE) return
     let alive = true
     fetchDepartment(deptId)
       .then((dept) => alive && setRead({ status: 'ready', dept }))
@@ -175,7 +172,6 @@ export interface ArtifactsRead {
 export function useArtifacts(deptId: string, runId: string | undefined, key: string): ArtifactsRead {
   const [read, setRead] = useState<ArtifactsRead>({ list: null, failed: false })
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     fetchArtifacts(deptId, runId)
       .then((list) => alive && setRead({ list, failed: false }))

@@ -13,12 +13,6 @@ import {
 } from '../api/attention'
 import { AttentionScreen } from '../screens/AttentionScreen'
 
-// The served app (LIVE), with fetch stubbed: every call is answered here and recorded.
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 /* ------------------------------- pure mappers ------------------------------ */
 
 describe('mapNeedsYou', () => {
