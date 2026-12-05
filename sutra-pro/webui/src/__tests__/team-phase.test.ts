@@ -71,6 +71,7 @@ describe('titleOf(): the page title', () => {
 describe('statusTone(): the dot', () => {
   it.each([
     ['failed', { status: 'waiting', error: 'x' }, 'bad'],
+    ['failed while a question is open: failed wins', { status: 'waiting', error: 'x', paused: ASK }, 'bad'],
     ['asking', { status: 'waiting', paused: ASK }, 'ask'],
     ['working', { status: 'running' }, 'on'],
     ['ready', { status: 'waiting', outcome: 'Done' }, 'done'],
@@ -134,6 +135,14 @@ describe('the team stream', () => {
     ])
     expect(workedWords(lines, true)).toBe('Working')
     expect(workedWords(lines, false)).toBe('Worked for 12m')
+  })
+
+  it('counts across midnight', () => {
+    const night = [
+      { id: 1, t: '23:55', who: 'mira', text: 'finished a.' },
+      { id: 2, t: '00:05', who: 'dev', text: 'finished b.' },
+    ]
+    expect(workedWords(talk(st({ studio: { parts: [], stream: night, done: 0, total: 0 } })), false)).toBe('Worked for 10m')
   })
 })
 

@@ -4,7 +4,7 @@
  *  Routes (all reads, no token; every one answers for `?dept=`, and for a saved run `&run=`):
  *    GET /api/departments/{id}                       sutra_app/orchestrator/api/departments.py -> DepartmentOut | 404 not_found
  *    GET /api/state?dept=&since=[&run=]              sutra_app/engine/api/state.py -> engine/views.py:342 `state`: the run's snapshot
- *        (engine/j2.py:4944 `snapshot`): status, step, steps, goal, paused, outcome, studio (engine/j2_studio.py `build`), chat[since:]
+ *        (engine/j2.py:4944 `snapshot`): status, step, goal, paused, outcome, studio (engine/j2_studio.py `build`), chat[since:]
  *        and `total` (the chat rows the run holds). 404 {error:"no such run"} when the team has no run yet.
  *    GET /api/artifacts?dept=[&run=]                 engine/views.py:680 -> engine/j2_artifacts.py:222 `listing`: {deliverables, records}
  *    GET /api/record?dept=&sec=|&art=[&run=]         engine/views.py:776 -> j2_studio.record / deliverable_record; 404 {error:"no such part"}
@@ -89,11 +89,9 @@ export interface TeamState {
   /** running | waiting | idle | saved ... as the engine says it. */
   status: string
   step: number
-  runId: string
   /** The saved run's name when the page shows a saved run, else ''. */
   saved: string
   siteName: string
-  output: string
   outputLabel: string
   docset: string[]
   doc: boolean
@@ -103,7 +101,6 @@ export interface TeamState {
   outcome: string
   error: string
   paused: PausedAsk | null
-  decideForMe: boolean
   parts: StudioPart[]
   stream: StreamLine[]
   partsDone: number
@@ -178,20 +175,17 @@ export function mapTeamState(raw: unknown): TeamState {
   return {
     status: str(r.status),
     step: num(r.step),
-    runId: str(r.run_id),
     saved: str(r.saved),
     siteName: str(goal.site_name),
-    output: str(r.output),
     outputLabel: str(r.output_label),
     docset: list(r.docset).map(str).filter(Boolean),
-    doc: r.doc === true || (r.doc !== undefined && r.doc !== null && r.doc !== false && r.doc !== ''),
+    doc: !!r.doc,
     docsetFiles: list(r.docset_files).map(mapDocFile).filter((d): d is DocFile => d !== null),
     files: list(r.files).map(str).filter(Boolean),
     versions: num(r.versions),
     outcome: str(r.outcome),
     error: str(r.error),
     paused: mapPaused(r.paused),
-    decideForMe: r.decide_for_me === true,
     parts,
     stream: list(studio.stream).map(mapStream).filter((s): s is StreamLine => s !== null),
     partsDone: num(studio.done),

@@ -70,7 +70,7 @@ describe('the wire: exact URLs', () => {
     const { state, rows } = mapStateRead(fixture)
     expect(rows).toHaveLength(6)
     expect(rows[1]).toMatchObject({ who: 'user', text: 'Take the decisions for me.' })
-    expect(state).toMatchObject({ status: 'running', step: 1, total: 6, partsTotal: 0, siteName: '', saved: '', decideForMe: true })
+    expect(state).toMatchObject({ status: 'running', step: 1, total: 6, partsTotal: 0, siteName: '', saved: '' })
     expect(mapArtifacts({ deliverables: [{ name: 'a', file: 'x/a.html', form: 'page' }, { nope: 1 }], records: [1, 2] })).toEqual({
       deliverables: [{ name: 'a', label: 'a', form: 'page', file: 'x/a.html', version: null }],
       records: 2,

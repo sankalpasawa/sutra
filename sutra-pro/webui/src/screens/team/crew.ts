@@ -3,7 +3,8 @@
  *  The line of a person, first match wins:
  *    1. what they are doing now, from `state.live` (an agent working this moment), only while the run is running
  *    2. their own last line of the team stream ("Mira finished hero copy")
- *    3. the run's step, only on the person whose step it is, only while running and past the first step ("Planning" is Asha's)
+ *    3. the run's step in plain words (STEP_WORDS), only on the person whose step it is and only while running; the first step
+       (reading the request) has no words, so it stays "Waiting for their turn" as on the owner's screen
  *    4. "Waiting for their turn", while the run is running or waiting
  *  then the open question overrides Asha ("Has a question for you" / "Needs your OK") and a part that waits on an answer overrides
  *  its maker ("Parked on your answer"). Pure; the backstage roles (Planner, Budget lead, ...) never get a line. */
@@ -62,7 +63,7 @@ export function crew(s: TeamState, chat: ChatRow[]): Record<PersonKey, CrewLine>
   for (const k of CREW) {
     const mine = live.find((l) => l.person === k && l.what)
     const said = [...lines].reverse().find((x) => x.who === k)
-    const step = running && s.step > 1 && STEP_PERSON[s.step] === k ? (STEP_WORDS[s.step] ?? '') : ''
+    const step = running && STEP_PERSON[s.step] === k ? (STEP_WORDS[s.step] ?? '') : ''
     out[k] = {
       key: k,
       line: mine ? mine.what : said ? `${PERSONAS[k].name} ${said.text}` : step || (running || s.status === 'waiting' ? WAITING : ''),
