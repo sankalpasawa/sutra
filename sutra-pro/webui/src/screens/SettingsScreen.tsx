@@ -4,7 +4,6 @@ import type { ReactElement } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useSettings, useTeams } from '../hooks/useSettings'
-import { getTheme, type Theme } from '../lib/theme'
 import { GROUPS, groupDomId, type GroupId } from './settings/parts'
 import { ConnectorsGroup } from './settings/ConnectorsGroup'
 import { ModelsGroup } from './settings/ModelsGroup'
@@ -28,7 +27,6 @@ const JUMP_HOLD_MS = 900
 export function SettingsScreen(): ReactElement {
   const { providers, usage, appInfo, failed } = useSettings()
   const teams = useTeams()
-  const [theme, setThemeState] = useState<Theme>(() => getTheme())
   const [params, setParams] = useSearchParams()
   const asked = params.get('group')
   const [active, setActive] = useState<GroupId>(isGroup(asked) ? asked : GROUPS[0].id)
@@ -132,7 +130,7 @@ export function SettingsScreen(): ReactElement {
 
             <EngineGroup teams={teams.state} dataDir={appInfo?.dataDir ?? ''} />
 
-            <AppearanceGroup theme={theme} onTheme={setThemeState} />
+            <AppearanceGroup />
 
             <AboutGroup appInfo={appInfo} failed={failed.appInfo} />
           </div>

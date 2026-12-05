@@ -24,7 +24,7 @@ describe('<ConnectorsGroup> (mock mode)', () => {
 
 describe('<AppearanceGroup> (mock mode)', () => {
   it('offers the theme and team-avatar styles and previews five faces', () => {
-    render(<AppearanceGroup theme="system" onTheme={() => {}} />)
+    render(<AppearanceGroup />)
     expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument()
     const avatars = screen.getByRole('group', { name: 'Team avatars' })
     expect(within(avatars).getByRole('button', { name: 'Classic' })).toHaveAttribute('aria-pressed', 'true')

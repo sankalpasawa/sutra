@@ -3,7 +3,7 @@ import { AVATAR_LABEL, AVATAR_STYLES, saveAppearance } from '../../api/appearanc
 import type { AvatarStyle } from '../../api/appearance'
 import { failureWords } from '../../api/settings'
 import { useAppearance, useWriter } from '../../hooks/useSettings'
-import { setTheme, type Theme } from '../../lib/theme'
+import { setTheme, useTheme, type Theme } from '../../lib/theme'
 import { Group, LoadState, WriteLine } from './parts'
 
 const THEMES: { key: Theme; label: string }[] = [
@@ -71,7 +71,8 @@ function Face({ style, person, size = 40 }: { style: AvatarStyle; person: (typeo
 /** Appearance: the app theme and the team avatar style (classic faces, or the illustrated portraits Home and the team
  *  page draw). GET/PUT /api/appearance. The choice is kept by the server for this app profile, so it survives a
  *  restart; a small preview shows each style, like Home. */
-export function AppearanceGroup({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme) => void }): ReactElement {
+export function AppearanceGroup(): ReactElement {
+  const { theme } = useTheme()
   const res = useAppearance()
   const w = useWriter()
   const data = res.state.status === 'ready' ? res.state.data : null
@@ -105,10 +106,7 @@ export function AppearanceGroup({ theme, onTheme }: { theme: Theme; onTheme: (t:
             type="button"
             className={`set-seg-btn ${theme === t.key ? 'on' : ''}`}
             aria-pressed={theme === t.key}
-            onClick={() => {
-              setTheme(t.key)
-              onTheme(t.key)
-            }}
+            onClick={() => setTheme(t.key)}
           >
             {t.label}
           </button>
