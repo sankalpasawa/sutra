@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
+import { bootServed, errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 
 /** Every way out of the Attention screen lands on the right route: a plan id (`prj_` + 12 hex) opens `/project/<id>`, a team id
  *  opens `/team/<id>`. A plan id never goes to a team route and a team id never to a plan route. */
@@ -121,6 +121,19 @@ describe('Attention: every way out goes to the right route', () => {
     expect(net.calls().filter((c) => c.method === 'POST')).toEqual([
       { method: 'POST', url: '/api/chart/changes/chg-9/decision', body: { approve: true, names: { a: 'Pulse' } } },
     ])
+  })
+
+  it('"Open the project" after a file could not be added opens /team/web-design', async () => {
+    await mount([NAMED_APPROVAL], [], {
+      'POST /api/chart/changes/chg-9/decision': { ids_by_ref: { a: 'web-design' } },
+      'POST /api/teams/web-design/files': () => errorEnvelope(413, 'too_big', 'Files can be up to 20 MB'),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Name it…' }))
+    const picker = document.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(picker, { target: { files: [new File(['hi'], 'brief.md', { type: 'text/markdown' })] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the project' }))
+    await waitFor(() => expect(where()).toBe('/team/web-design'))
   })
 
   it('naming a project: ids_by_ref {a: <plan id>} opens /project/<plan id>', async () => {

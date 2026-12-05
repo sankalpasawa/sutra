@@ -177,6 +177,8 @@ describe('"Save as recipe" on a finished run (Attention)', () => {
   it('POSTs the finished run’s project and opens the editor, named after that run', async () => {
     withRecipes(<AttentionScreen />, '/attention')
 
+    // "Finished lately" is closed until opened
+    fireEvent.click(await screen.findByRole('button', { name: 'Finished lately (1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Save as recipe' }))
 
     await waitFor(() => expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toBeTruthy())
@@ -197,6 +199,8 @@ describe('"Save as recipe" on a finished run (Attention)', () => {
     })
     withRecipes(<AttentionScreen />, '/attention')
 
+    // "Finished lately" is closed until opened
+    fireEvent.click(await screen.findByRole('button', { name: 'Finished lately (1)' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Save as recipe' }))
 
     expect(await screen.findByText('that project was not found')).toBeInTheDocument()
