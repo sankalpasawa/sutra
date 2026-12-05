@@ -1,6 +1,8 @@
 """The Work routes (Devin parity DV-2; SUTRA_WORK_V1). Mounted by `create_app` only while the flag is on, so with it off none of these paths exists (404 from the framework, before any token check).
 
     GET  /api/work           ?tag=&q=&status=&limit=&offset=   -> [{kind, id, title, status, status_word, team, created_at, ended_at, tags, link}]  (newest first)
+                                                                   a task's row also has `dept` (its team's id, beside `team`, its name)
+    GET  /api/work/count     ?tag=&q=&status=                   -> {total}  how many rows /api/work holds over all its pages for the same filters (limit and offset are not read: a count has no page)
     GET  /api/work/tags                                         -> [{tag, count}]
     PUT  /api/work/{kind}/{id}/tags   {tags: [word]}            -> {tags}            kind is task or project; the whole set is replaced (token)
     GET  /api/projects/{id}/summary                             -> "How did it go?": what a project cost and where it got stuck, by code (needs SUTRA_NODES_V1 too)
@@ -48,6 +50,11 @@ def build_router() -> APIRouter:
                    limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=100000)) -> RedactedJSONResponse:
         service = _service(request)
         return _json(request, await run_blocking(lambda: service.items(tag=tag, q=q, status=status, limit=limit, offset=offset)))
+
+    @router.get("/api/work/count", summary="How many items the list holds for these filters, over all its pages")
+    async def work_count(request: Request, tag: str = Query("", max_length=40), q: str = Query("", max_length=200), status: str = Query("", max_length=30)) -> RedactedJSONResponse:
+        service = _service(request)
+        return _json(request, {"total": await run_blocking(lambda: service.count(tag=tag, q=q, status=status))})
 
     @router.get("/api/work/tags", summary="Every tag in use and how many items have it")
     async def tags(request: Request) -> RedactedJSONResponse:
