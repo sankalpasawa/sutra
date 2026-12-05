@@ -22,8 +22,8 @@ const JUMP_HOLD_MS = 900
 
 /** Settings &amp; logs — every setting of Sutra Pro on this machine, in groups: connectors, models, the working folder,
  *  usage, limits, notifications, recurring work, notes, the engine, appearance and the app itself. Each group reads its
- *  own /api/* route and writes through it (see api/settings.ts, api/engineSettings.ts); in vite dev / tests the groups
- *  show sample data and save nothing. The index on the left jumps to a group; /settings?group=<id> opens at one. */
+ *  own /api/* route and writes through it (see api/settings.ts, api/engineSettings.ts); a read that fails says so, never
+ *  sample data. The index on the left jumps to a group; /settings?group=<id> opens at one. */
 export function SettingsScreen(): ReactElement {
   const { providers, usage, appInfo, failed } = useSettings()
   const teams = useTeams()

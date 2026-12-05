@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
-import { getAppInfo, getProviders, getUsage } from '../data/source'
-import { mockAppInfo, mockProviders, mockUsage } from '../data/mock'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { fetchAppInfo, fetchProviders, fetchUsage } from '../api/live'
+import { useTeamList } from './useTeamList'
 import type { AppInfo, ProviderStatus, Usage } from '../api/types'
 import {
   fetchAttentionPrefs,
@@ -10,38 +9,15 @@ import {
   fetchModels,
   fetchNotes,
   fetchRecurring,
-  fetchTeams,
   fetchWorkdir,
-  groupModels,
-  mapAttentionPrefs,
-  mapConnector,
-  mapLimits,
-  mapNotes,
-  mapRecurring,
-  mapTeams,
-  mapWorkdir,
 } from '../api/settings'
 import type { AttentionPrefs, ConnectorDetail, LimitsState, ModelsData, NotesData, RecurringTask, Team, Workdir } from '../api/settings'
 import { fetchEngineSettings } from '../api/engineSettings'
 import type { EngineSettings } from '../api/engineSettings'
-import { fetchAppearance, mapAppearanceObject } from '../api/appearance'
+import { fetchAppearance } from '../api/appearance'
 import type { Appearance } from '../api/appearance'
-import { fetchUpdateSetting, mapSetting } from '../api/updates'
+import { fetchUpdateSetting } from '../api/updates'
 import type { UpdateSetting } from '../api/updates'
-import {
-  mockAppearance,
-  mockAttention,
-  mockConnectors,
-  mockEngineSettings,
-  mockLimits,
-  mockModels,
-  mockNotes,
-  mockPolicy,
-  mockRecurring,
-  mockTeams,
-  mockUpdateSetting,
-  mockWorkdir,
-} from '../data/settingsMock'
 
 /* ------------------------------------------------------------------ one live read */
 
@@ -55,16 +31,12 @@ export interface LiveData<T> {
   reload: () => Promise<void>
 }
 
-/** One settings read. In the served app (LIVE): loading, then the server's answer, or an error with nothing shown —
- *  never sample data. In vite dev / tests: the mock, synchronously. `key` names what is read (the Engine group's
- *  scope): a new key reads again. */
-export function useLiveData<T>(load: () => Promise<T>, mock: () => T, key = ''): LiveData<T> {
-  const [state, setState] = useState<Loaded<T>>(() => (LIVE ? { status: 'loading' } : { status: 'ready', data: mock() }))
+/** One settings read: loading, then the server's answer, or an error with nothing shown — never sample data. `key` names
+ *  what is read (the Engine group's scope): a new key reads again. */
+export function useLiveData<T>(load: () => Promise<T>, key = ''): LiveData<T> {
+  const [state, setState] = useState<Loaded<T>>({ status: 'loading' })
   const loadRef = useRef(load)
   loadRef.current = load
-  const mockRef = useRef(mock)
-  mockRef.current = mock
-  const firstKey = useRef(key)
   const alive = useRef(true)
 
   useEffect(() => {
@@ -75,10 +47,6 @@ export function useLiveData<T>(load: () => Promise<T>, mock: () => T, key = ''):
   }, [])
 
   useEffect(() => {
-    if (!LIVE) {
-      if (key !== firstKey.current) setState({ status: 'ready', data: mockRef.current() })
-      return
-    }
     let current = true
     setState({ status: 'loading' })
     loadRef
@@ -96,7 +64,6 @@ export function useLiveData<T>(load: () => Promise<T>, mock: () => T, key = ''):
 
   const replace = useCallback((data: T) => setState({ status: 'ready', data }), [])
   const reload = useCallback(async () => {
-    if (!LIVE) return
     try {
       const data = await loadRef.current()
       if (alive.current) setState({ status: 'ready', data })
@@ -120,14 +87,12 @@ export interface WriteNote {
 export interface Writer {
   busy: boolean
   note: WriteNote | null
-  /** Run one write: busy while it runs, then `done`'s sentence, or `refused`'s for the error. Outside the served app
-   *  nothing is sent and the line says so. Resolves true when the write went through. */
+  /** Run one write: busy while it runs, then `done`'s sentence, or `refused`'s for the error. Resolves true when the write
+   *  went through. */
   run: <T>(op: () => Promise<T>, done: (answer: T) => string, refused: (err: unknown) => string, target?: string) => Promise<boolean>
   /** Show a line without a request (a refusal checked before sending). */
   say: (tone: WriteNote['tone'], text: string, target?: string) => void
 }
-
-export const PREVIEW_ONLY = 'Nothing was saved: this preview runs without the Sutra Pro server.'
 
 export function useWriter(): Writer {
   const [busy, setBusy] = useState(false)
@@ -142,10 +107,6 @@ export function useWriter(): Writer {
 
   const run = useCallback(
     async <T>(op: () => Promise<T>, done: (answer: T) => string, refused: (err: unknown) => string, target?: string): Promise<boolean> => {
-      if (!LIVE) {
-        setNote({ tone: 'info', text: PREVIEW_ONLY, target })
-        return false
-      }
       setBusy(true)
       setNote(null)
       try {
@@ -168,44 +129,42 @@ export function useWriter(): Writer {
 /* ------------------------------------------------------------------ the groups' reads */
 
 /** GET /api/connectors/policy + /api/connectors/models. */
-export const useModels = (): LiveData<ModelsData> =>
-  useLiveData(fetchModels, () => ({ policy: JSON.parse(JSON.stringify(mockPolicy)), models: groupModels(mockModels) }))
+export const useModels = (): LiveData<ModelsData> => useLiveData(fetchModels)
 
 /** GET /api/connectors/workdir. */
-export const useWorkdir = (): LiveData<Workdir> => useLiveData(fetchWorkdir, () => mapWorkdir(mockWorkdir))
+export const useWorkdir = (): LiveData<Workdir> => useLiveData(fetchWorkdir)
 
 /** GET /api/limits. */
-export const useLimits = (): LiveData<LimitsState> => useLiveData(fetchLimits, () => mapLimits(mockLimits))
+export const useLimits = (): LiveData<LimitsState> => useLiveData(fetchLimits)
 
 /** GET /api/ops/attention. */
-export const useAttentionPrefs = (): LiveData<AttentionPrefs> => useLiveData(fetchAttentionPrefs, () => mapAttentionPrefs(mockAttention))
+export const useAttentionPrefs = (): LiveData<AttentionPrefs> => useLiveData(fetchAttentionPrefs)
 
 /** GET /api/recurring. */
-export const useRecurring = (): LiveData<RecurringTask[]> => useLiveData(fetchRecurring, () => mapRecurring(mockRecurring))
+export const useRecurring = (): LiveData<RecurringTask[]> => useLiveData(fetchRecurring)
 
-/** GET /api/departments: the teams a standing task or a team's engine settings can belong to. */
-export const useTeams = (): LiveData<Team[]> => useLiveData(fetchTeams, () => mapTeams(mockTeams))
+/** The teams a standing task or a team's engine settings can belong to: id and name from the one shared team list
+ *  (hooks/useTeamList.ts: GET /api/departments), so the page does not read it a second time. */
+export function useTeams(): { state: Loaded<Team[]> } {
+  const { status, teams } = useTeamList()
+  const rows = useMemo(() => teams.map((t) => ({ id: t.id, name: t.name })), [teams])
+  return { state: status === 'ready' ? { status: 'ready', data: rows } : status === 'error' ? { status: 'error' } : { status: 'loading' } }
+}
 
 /** GET /api/notes. */
-export const useNotes = (): LiveData<NotesData> => useLiveData(fetchNotes, () => mapNotes(mockNotes))
+export const useNotes = (): LiveData<NotesData> => useLiveData(fetchNotes)
 
 /** GET /api/engine/settings[?dept=scope]; '' is every team. */
-export const useEngineSettings = (scope: string): LiveData<EngineSettings> =>
-  useLiveData(
-    () => fetchEngineSettings(scope),
-    () => mockEngineSettings(scope),
-    scope,
-  )
+export const useEngineSettings = (scope: string): LiveData<EngineSettings> => useLiveData(() => fetchEngineSettings(scope), scope)
 
 /** GET /api/connectors/status: the Connectors group's richer provider detail (quota windows + plan + health). */
-export const useConnectors = (): LiveData<ConnectorDetail[]> => useLiveData(fetchConnectors, () => mockConnectors.map(mapConnector))
+export const useConnectors = (): LiveData<ConnectorDetail[]> => useLiveData(fetchConnectors)
 
 /** GET /api/appearance: the team avatar style (classic | illustrated). */
-export const useAppearance = (): LiveData<Appearance> =>
-  useLiveData(async () => ({ avatars: await fetchAppearance() }), () => mapAppearanceObject(mockAppearance))
+export const useAppearance = (): LiveData<Appearance> => useLiveData(async () => ({ avatars: await fetchAppearance() }))
 
 /** GET /api/ops/update-setting: whether the app checks for updates by itself, and the last check. */
-export const useUpdateSetting = (): LiveData<UpdateSetting> => useLiveData(fetchUpdateSetting, () => mapSetting(mockUpdateSetting))
+export const useUpdateSetting = (): LiveData<UpdateSetting> => useLiveData(fetchUpdateSetting)
 
 /* ------------------------------------------------------------------ connectors, usage, about */
 
@@ -220,12 +179,12 @@ export interface SettingsData {
 const settled = <T>(s: Loaded<T>): T | null => (s.status === 'ready' ? s.data : null)
 
 /** Settings & logs data: providers (install + sign-in + today), usage totals and rows, and the app's own
- *  version/data location — the real /api/connectors/status, /api/usage, /api/health + /api/config in the served app,
- *  the mock (synchronously) in vite dev / tests. A failed read is said, never filled in. */
+ *  version/data location — the real /api/connectors/status, /api/usage, /api/health + /api/config. A failed read is
+ *  said, never filled in. */
 export function useSettings(): SettingsData {
-  const providers = useLiveData(getProviders, () => mockProviders)
-  const usage = useLiveData(getUsage, () => mockUsage)
-  const appInfo = useLiveData(getAppInfo, () => mockAppInfo)
+  const providers = useLiveData(fetchProviders)
+  const usage = useLiveData(fetchUsage)
+  const appInfo = useLiveData(fetchAppInfo)
   return {
     providers: settled(providers.state),
     usage: settled(usage.state),

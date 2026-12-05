@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { LIVE } from '../api/config'
 import {
   appearanceErrorWords,
   applyAvatarStyle,
@@ -19,10 +18,9 @@ export interface AppearanceView {
   error: string
 }
 
-/** The team avatar style of this app profile (GET/PUT /api/appearance). Served app: starts from the boot block (so the
- *  first paint is already right), confirms with the server, and writes the owner's choice through; applied to
- *  <html data-avatars> on every change, where the avatar CSS reads it. Vite dev / tests: starts from the boot default and
- *  keeps the choice in memory, applied the same way — nothing is sent. */
+/** The team avatar style of this app profile (GET/PUT /api/appearance). Starts from the boot block (so the first paint is
+ *  already right), confirms with the server, and writes the owner's choice through; applied to <html data-avatars> on
+ *  every change, where the avatar CSS reads it. */
 export function useAppearance(): AppearanceView {
   const [style, setStyle] = useState<AvatarStyle>(() => bootAvatarStyle())
   const [saving, setSaving] = useState(false)
@@ -37,7 +35,6 @@ export function useAppearance(): AppearanceView {
 
   // confirm with the server once (it is the truth across ports); a failure keeps the boot style
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     fetchAppearance()
       .then((kept) => {
@@ -57,7 +54,6 @@ export function useAppearance(): AppearanceView {
       setStyle((before) => {
         if (next === before) return before
         applyAvatarStyle(next)
-        if (!LIVE) return next
         setSaving(true)
         saveAppearance(next)
           .then((kept) => {

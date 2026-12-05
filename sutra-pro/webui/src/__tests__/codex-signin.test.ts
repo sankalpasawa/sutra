@@ -1,8 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
 
-// The hook makes real calls only in the served app (LIVE); force it on for this test.
-vi.mock('../api/config', async (orig) => ({ ...(await orig<typeof import('../api/config')>()), LIVE: true }))
-
 import { POLL_MS, useCodexSignIn } from '../hooks/useCodexSignIn'
 
 /** A fetch stub that answers by URL + method: POST starts the sign-in, GET polls, DELETE cancels. */

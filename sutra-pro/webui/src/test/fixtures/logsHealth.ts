@@ -1,11 +1,7 @@
-/** Sample data for the Health tab in vite dev and tests ONLY (LIVE is false). The served app
- *  never reads this file's values: it shows the real doctor and facts, or an error state. The
- *  answers are wire-shaped and go through the same mappers as the live ones. The Atom log has no
- *  sample: it is read from the server or it is an error. */
-import { mapDoctor, mapOpsInfo } from '../api/logs'
-import type { DoctorReport, OpsInfo } from '../api/logs'
+/** Wire-shaped answers of GET /api/ops/info and GET /api/ops/doctor (sutra_app/ops), for the live harness. Test-only: the app maps
+ *  them with mapOpsInfo / mapDoctor (api/logs.ts), exactly as it maps the server's. */
 
-export const mockOpsInfo: OpsInfo = mapOpsInfo({
+export const OPS_INFO_WIRE = {
   app: 'Sutra Pro',
   version: '0.0.0-dev',
   schema: 41,
@@ -26,9 +22,9 @@ export const mockOpsInfo: OpsInfo = mapOpsInfo({
   usage_rows: 214,
   python: '3.12.7',
   platform: 'macOS-15.1-arm64',
-})
+}
 
-export const mockDoctor: DoctorReport = mapDoctor({
+export const DOCTOR_WIRE = {
   ok: false,
   summary: { ok: 10, warn: 2, fail: 1, skip: 1 },
   checks: [
@@ -57,4 +53,4 @@ export const mockDoctor: DoctorReport = mapDoctor({
   cached: false,
   age_s: 0,
   ttl_s: 30,
-})
+}

@@ -24,11 +24,6 @@ export interface LiveAppearance {
   version?: number
   avatars?: string
 }
-/** The appearance object (Settings shape) from a raw server reply. */
-export function mapAppearanceObject(raw: unknown): Appearance {
-  return { avatars: mapAppearance(raw) }
-}
-
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 /** One of the two known styles, else the default (avatars.js valid()). */

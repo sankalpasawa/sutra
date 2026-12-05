@@ -651,11 +651,6 @@ export interface LiveRecurring {
   last_run?: LiveRun | null
   never_fired_on_schedule?: boolean
 }
-/** `DepartmentOut` (orchestrator/models.py:635), the fields a team select needs. */
-export interface LiveDepartment {
-  id?: string
-  name?: string
-}
 
 const RESULTS: RunResult[] = ['skipped', 'working', 'held', 'waiting', 'done', 'open_items', 'crashed', 'stopped']
 const TRIGGERS = ['schedule', 'catch_up', 'manual'] as const
@@ -688,12 +683,6 @@ export function mapRecurring(rows: LiveRecurring[]): RecurringTask[] {
       lastRun: isObj(r.last_run) ? mapRun(r.last_run) : null,
       neverFiredOnSchedule: r.never_fired_on_schedule === true,
     }))
-}
-
-export function mapTeams(rows: LiveDepartment[]): Team[] {
-  return (Array.isArray(rows) ? rows : [])
-    .filter((d) => isObj(d) && clean(d.id))
-    .map((d) => ({ id: clean(d.id), name: clean(d.name) || clean(d.id) }))
 }
 
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] // Date.getDay() order
@@ -801,7 +790,6 @@ const recPath = (id: string): string => {
 }
 
 export const fetchRecurring = async (): Promise<RecurringTask[]> => mapRecurring(await api.get<LiveRecurring[]>(RECURRING_PATH))
-export const fetchTeams = async (): Promise<Team[]> => mapTeams(await api.get<LiveDepartment[]>('/api/departments'))
 
 export async function createRecurring(body: RecurringBody): Promise<RecurringTask> {
   const [made] = mapRecurring([await api.post<LiveRecurring>(RECURRING_PATH, body)])

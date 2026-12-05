@@ -6,12 +6,9 @@
  *  start()  POST /api/connectors/codex/sign-in  → {id, url, code, expires_in}, then polls GET …/{id} every POLL_MS.
  *  cancel() DELETE …/{id} and back to idle.
  *
- *  In the served app (LIVE) it makes the real calls; outside it (vite dev / tests) it does nothing but say so (no
- *  device sign-in without the Sutra Pro server) — exactly the preview rule of useWriter. The caller shows `phase`,
- *  `start`, `code`/`url`, and the terminal `reason`; when `phase` reaches 'signed_in' it should reload the connectors. */
+ *  The caller shows `phase`, `start`, `code`/`url`, and the terminal `reason`; when `phase` reaches 'signed_in' it should
+ *  reload the connectors. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
-import { PREVIEW_ONLY } from './useSettings'
 import { cancelCodexSignIn, failureWords, pollCodexSignIn, SIGN_IN_REFUSED, startCodexSignIn } from '../api/settings'
 import type { SignInStart } from '../api/settings'
 
@@ -90,11 +87,6 @@ export function useCodexSignIn(onSignedIn?: () => void): CodexSignIn {
   )
 
   const begin = useCallback(() => {
-    if (!LIVE) {
-      setPhase('idle')
-      setNote(PREVIEW_ONLY)
-      return
-    }
     stopTimer()
     setBusy(true)
     setPhase('starting')
@@ -123,7 +115,7 @@ export function useCodexSignIn(onSignedIn?: () => void): CodexSignIn {
     setPhase('idle')
     setStart(null)
     setNote('')
-    if (LIVE && id) void cancelCodexSignIn(id).catch(() => undefined)
+    if (id) void cancelCodexSignIn(id).catch(() => undefined)
   }, [start, stopTimer])
 
   const reset = useCallback(() => {

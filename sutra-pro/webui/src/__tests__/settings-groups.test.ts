@@ -16,7 +16,6 @@ import {
   mapLimits,
   mapNotes,
   mapRecurring,
-  mapTeams,
   mapWorkdir,
   modelRows,
   nextWords,
@@ -336,10 +335,6 @@ describe('the Recurring work group', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ teamName: 'Atlas', enabled: false, nextDueAt: '', neverFiredOnSchedule: true })
     expect(rows[0].lastRun).toMatchObject({ trigger: 'catch_up', result: 'crashed' })
-    expect(mapTeams([{ id: 'atlas', name: 'Atlas' }, { id: 'loose' }, { name: 'no id' }])).toEqual([
-      { id: 'atlas', name: 'Atlas' },
-      { id: 'loose', name: 'loose' },
-    ])
   })
 
   it('tells a run in words: started, skipped and why, held by a limit, folded', () => {

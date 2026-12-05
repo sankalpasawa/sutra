@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
-import { LIVE } from '../../api/config'
 import { Pill } from '../../components/ui/Pill'
 import {
   DEFAULT_DRAFT,
@@ -11,7 +10,6 @@ import {
   createRecurring,
   failureWords,
   fetchRecurringRuns,
-  mapRun,
   nextWords,
   removeRecurring,
   runRecurringNow,
@@ -20,7 +18,6 @@ import {
   setRecurringEnabled,
 } from '../../api/settings'
 import type { Every, RecurringDraft, RecurringRun, RecurringTask, Team } from '../../api/settings'
-import { mockRuns } from '../../data/settingsMock'
 import { useRecurring, useWriter } from '../../hooks/useSettings'
 import type { Loaded } from '../../hooks/useSettings'
 import { Group, LoadState, WriteLine } from './parts'
@@ -90,10 +87,6 @@ export function RecurringGroup({ teams }: { teams: Loaded<Team[]> }): ReactEleme
         delete next[r.id]
         return next
       })
-      return
-    }
-    if (!LIVE) {
-      setOpen((o) => ({ ...o, [r.id]: mockRuns.map(mapRun) }))
       return
     }
     setOpen((o) => ({ ...o, [r.id]: 'loading' }))

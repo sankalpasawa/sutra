@@ -1,15 +1,13 @@
-/** Sample usage + connectors data for the Logs screen's Usage tab in vite dev and tests ONLY
- *  (LIVE is false). The served app never reads this: it shows the real report, or an honest
- *  empty/error state. Wire-shaped and run through the same mappers (api/logs.ts). */
-import { mapConnectors, mapUsage } from '../api/logs'
-import type { ConnectorsStatus, UsagePeriod, UsageReport } from '../api/logs'
+/** Wire-shaped answers of GET /api/ops/usage?period=&include_stub= and GET /api/connectors/status, for the live harness (the Logs
+ *  screen's Usage tab). Test-only: the app maps them with mapUsage / mapConnectors (api/logs.ts), exactly as it maps the server's. */
+import type { UsagePeriod } from '../../api/logs'
 
 const DAYS = ['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
 
 /** The number of days a period spans, for scaling the sample so each period reads differently. */
 const SPAN: Record<UsagePeriod, number> = { today: 1, '7d': 7, '30d': 30, all: 42 }
 
-export function mockUsage(period: UsagePeriod, includeStub: boolean): UsageReport {
+export function usageWire(period: UsagePeriod, includeStub: boolean) {
   const span = SPAN[period]
   const days = DAYS.slice(-Math.min(span, DAYS.length)).map((key, i) => ({
     key,
@@ -19,7 +17,7 @@ export function mockUsage(period: UsagePeriod, includeStub: boolean): UsageRepor
     tokens_out: 28000 + i * 5200,
   }))
   const totalCalls = days.reduce((n, d) => n + d.calls, 0) + (includeStub ? 12 : 0)
-  return mapUsage({
+  return {
     period,
     since: period === 'all' ? null : `${DAYS[DAYS.length - Math.min(span, DAYS.length)]}T00:00:00Z`,
     include_stub: includeStub,
@@ -53,10 +51,10 @@ export function mockUsage(period: UsagePeriod, includeStub: boolean): UsageRepor
       { atom_id: 'j2-20261203:W-1.a2', dept: 'growth', fn: 'adaptation', node_id: 'growth.adaptation', calls: 9, usd: 0.84, tokens_in: 190000, tokens_out: 42000, team_href: '/d/growth/?tab=workflows', node_href: '/?pane=graph&node=growth.adaptation' },
       { atom_id: 'j2-20261203:W-1.a3', dept: 'growth', fn: 'audit', node_id: 'growth.audit', calls: 6, usd: 0.51, tokens_in: 120000, tokens_out: 30000, team_href: '/d/growth/?tab=audit', node_href: null },
     ],
-  })
+  }
 }
 
-export const mockConnectors: ConnectorsStatus = mapConnectors({
+export const CONNECTORS_WIRE = {
   mode: 'auto',
   policy: { version: 3, source: 'default', error: null },
   providers: [
@@ -93,4 +91,4 @@ export const mockConnectors: ConnectorsStatus = mapConnectors({
       today: { calls: 37, tokens: 506000, usd: null },
     },
   ],
-})
+}

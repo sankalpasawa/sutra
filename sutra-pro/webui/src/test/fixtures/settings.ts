@@ -1,9 +1,7 @@
-/** Sample answers for the Settings groups, shaped exactly like the backend's (see api/settings.ts and
- *  api/engineSettings.ts). Used ONLY outside the served app (vite dev / tests, `!LIVE`): the hooks in
- *  hooks/useSettings.ts return them synchronously there and never in the live app. */
+/** Wire-shaped answers for the Settings groups, shaped exactly like the backend's (see api/settings.ts and api/engineSettings.ts),
+ *  for the live harness (`../liveHarness`; `../openSettings` serves them). Test-only: the app reads them over the network. */
 import type {
   LiveAttention,
-  LiveDepartment,
   LiveLimits,
   LiveModelInfo,
   LiveNotes,
@@ -12,14 +10,14 @@ import type {
   LiveRecurring,
   LiveRun,
   LiveWorkdir,
-} from '../api/settings'
-import type { EngineSettings, EngineValue } from '../api/engineSettings'
-import type { LiveAppearance } from '../api/appearance'
-import type { LiveSetting } from '../api/updates'
-import type { LivePill } from '../api/chatModel'
+} from '../../api/settings'
+import type { EngineSettings, EngineValue } from '../../api/engineSettings'
+import type { LiveAppearance } from '../../api/appearance'
+import type { LiveSetting } from '../../api/updates'
+import type { LivePill } from '../../api/chatModel'
 
 /** connectors/policy.default.json, as GET /api/connectors/policy answers it. */
-export const mockPolicy: LivePolicy = {
+export const wirePolicy: LivePolicy = {
   version: 1,
   providers: {
     claude: { enabled: true, model: 'sonnet', max_concurrency: 4, sandbox: null },
@@ -49,7 +47,7 @@ export const mockPolicy: LivePolicy = {
 const ALL_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /** GET /api/connectors/models: Claude's own table (connectors/model_catalog.py) and one Codex model. */
-export const mockModels: LiveModelInfo[] = [
+export const wireModels: LiveModelInfo[] = [
   { provider: 'claude', slug: 'best', label: 'Best available', note: 'the newest model this account can run', group: 'main', efforts: ALL_EFFORTS },
   { provider: 'claude', slug: 'opus', label: 'Opus', note: 'most capable, slowest, highest cost', group: 'main', efforts: ALL_EFFORTS },
   { provider: 'claude', slug: 'sonnet', label: 'Sonnet', note: 'balanced default for most work', group: 'main', efforts: ALL_EFFORTS },
@@ -58,7 +56,7 @@ export const mockModels: LiveModelInfo[] = [
   { provider: 'codex', slug: 'gpt-5.6-luna', label: 'gpt-5.6-luna', note: '', group: 'main', efforts: ['low', 'medium', 'high', 'xhigh'] },
 ]
 
-export const mockWorkdir: LiveWorkdir = {
+export const wireWorkdir: LiveWorkdir = {
   path: '~/Documents/my-project',
   usable: true,
   problem: null,
@@ -78,7 +76,7 @@ export const mockWorkdir: LiveWorkdir = {
   instructions: { file: 'CLAUDE.md', chars: 1840 },
 }
 
-export const mockLimits: LiveLimits = {
+export const wireLimits: LiveLimits = {
   spend: {
     limit: 50,
     spent: 12.4,
@@ -92,7 +90,7 @@ export const mockLimits: LiveLimits = {
   guard: { enabled: false, level: 'ok', holding: false, top: null, line: '', windows: [] },
 }
 
-export const mockAttention: LiveAttention = {
+export const wireAttention: LiveAttention = {
   quiet_hours: { start: '21:00', end: '08:00' },
   nudges_per_hour: 3,
   default_nudges_per_hour: 3,
@@ -100,12 +98,13 @@ export const mockAttention: LiveAttention = {
   quiet_now: false,
 }
 
-export const mockTeams: LiveDepartment[] = [{ id: 'pulse', name: 'Pulse' }]
+/** GET /api/departments (the fields the Settings team selects read). */
+export const wireTeams = [{ id: 'pulse', name: 'Pulse' }]
 
 /** GET /api/connectors/status providers, with quota windows and the plan line (so the Connectors group's meters and
  *  plan line render outside the served app). A clock-relative reset keeps the "resets in …" line plausible in dev. */
 const NOW_S = Math.floor(Date.now() / 1000)
-export const mockConnectors: LiveProvider[] = [
+export const wireConnectors: LiveProvider[] = [
   {
     name: 'claude',
     installed: true,
@@ -143,10 +142,10 @@ export const mockConnectors: LiveProvider[] = [
 ]
 
 /** GET /api/appearance. */
-export const mockAppearance: LiveAppearance = { version: 1, avatars: 'classic' }
+export const wireAppearance: LiveAppearance = { version: 1, avatars: 'classic' }
 
 /** GET /api/ops/update-setting (a desktop build that is up to date, auto-check on). */
-export const mockUpdateSetting: LiveSetting = {
+export const wireUpdateSetting: LiveSetting = {
   auto: true,
   chosen: false,
   default: true,
@@ -157,7 +156,7 @@ export const mockUpdateSetting: LiveSetting = {
 }
 
 /** GET /api/chats/{sid}/providers: the pills the per-chat model + effort picker draws. */
-export const mockChatPills: LivePill[] = [
+export const wireChatPills: LivePill[] = [
   {
     name: 'claude',
     ready: true,
@@ -187,7 +186,7 @@ export const mockChatPills: LivePill[] = [
   },
 ]
 
-export const mockRuns: LiveRun[] = [
+export const wireRuns: LiveRun[] = [
   { id: 2, due_at: '2026-11-30T09:00:00Z', at: '2026-11-30T09:00:12Z', trigger: 'schedule', result: 'done', task_id: null, folded: 0, reason: '' },
   {
     id: 1,
@@ -201,7 +200,7 @@ export const mockRuns: LiveRun[] = [
   },
 ]
 
-export const mockRecurring: LiveRecurring[] = [
+export const wireRecurring: LiveRecurring[] = [
   {
     id: 'rec_0a1b2c3d4e5f',
     dept_id: 'pulse',
@@ -213,12 +212,12 @@ export const mockRecurring: LiveRecurring[] = [
     paused_reason: '',
     next_due_at: '2026-12-07T09:00:00Z',
     created_at: '2026-11-16T10:00:00Z',
-    last_run: mockRuns[0],
+    last_run: wireRuns[0],
     never_fired_on_schedule: false,
   },
 ]
 
-export const mockNotes: LiveNotes = {
+export const wireNotes: LiveNotes = {
   notes: [
     { id: 1, group: 'work', text: 'Pulse serves five team mailboxes.', expires: null, expired: false },
     { id: 2, group: 'preferences', text: 'Plain words, no jargon.', expires: null, expired: false },
@@ -294,7 +293,7 @@ const ENGINE_LOCKED = [
 ]
 
 /** GET /api/engine/settings[?dept=]: the all-teams file sets a $30 budget; a team's own file is empty. */
-export function mockEngineSettings(scope: string): EngineSettings {
+export function wireEngineSettings(scope: string): EngineSettings {
   const global: Record<string, EngineValue> = { usd_budget: 30 }
   const effective = { ...ENGINE_DEFAULTS, ...global }
   return {
