@@ -161,7 +161,7 @@ const MOCK: AttentionData = {
  *  served app (LIVE) it reads GET /api/needs-you (+ /api/heads-up, best-effort) and
  *  shows an empty / error state on failure — NEVER the mock. In vite dev / tests it
  *  returns the mock synchronously. Only AttentionScreen reads this; the sidebar /
- *  ribbon / project-header count stays on useNeedsYouCount, untouched. */
+ *  project-header count stays on useNeedsYouCount, untouched. */
 export function useAttention(): UseAttention {
   const [state, setState] = useState<AttentionState>(() =>
     LIVE ? { status: 'loading' } : { status: 'ready', data: MOCK },

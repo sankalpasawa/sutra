@@ -57,7 +57,7 @@ webui/
     api/                # typed client (X-Sutra-Token, error envelope, tab-heal), one module per backend area, SSE (events.ts), LIVE switch (config.ts)
     hooks/              # data hooks (live reads + SSE refetch)
     screens/            # one component per route (Start, Project, Attention, Agent Org, Vault, Library, Work, Recipes, Logs, Settings, Raw chat, ...)
-    components/         # chat/ (the live chat engine), node/ (node drawer), org/, shell/ (sidebar, ribbon, layouts), ui/ (Icon, Pill, ...), common/
+    components/         # chat/ (the live chat engine), node/ (node drawer), org/, shell/ (sidebar, layouts), ui/ (Icon, Pill, ...), common/
     three/              # Three.js graph and spatial views + their fallbacks (WebGLBoundary)
     motion/             # Framer Motion tokens and AnimatedOutlet
     styles/             # tokens (light + dark), base, shell, per-screen css

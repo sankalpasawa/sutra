@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getAttention } from '../data/source'
 
-/** The live count for the attention badge (sidebar, ribbon, project header).
+/** The live count for the attention badge (sidebar, project header).
  *  Reads GET /api/needs-you through the source seam: 0 until an agent run raises
  *  something — never a hardcoded number. Matches useAttention's fetch-on-mount. */
 export function useNeedsYouCount(): number {

@@ -8,11 +8,8 @@ export interface NavItem {
   badge?: 'attention'
 }
 
-/** The primary destinations, shared by the full sidebar and the compact ribbon.
- *  NOTE (design question for the founder): the deck's project/home sidebars
- *  (screens 00/03) list Attention + Agent Org; the Library page (10) also shows
- *  Library and the Vault ribbon (11) shows Vault. We surface Library + Vault in
- *  the nav too for a coherent, navigable app; confirm placement. */
+/** The primary destinations: the one list the sidebar draws, in its full form and in its 68px icon rail (the Vault page
+ *  opens it as the rail). Nothing else draws a second copy of this list. */
 export const primaryNav: NavItem[] = [
   { to: '/attention', label: 'Attention', icon: 'bell', badge: 'attention' },
   { to: '/agent-org', label: 'Agent Org', icon: 'org' },

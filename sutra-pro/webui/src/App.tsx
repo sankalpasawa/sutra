@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { StandardLayout } from './components/shell/StandardLayout'
-import { VaultLayout } from './components/shell/VaultLayout'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { StartScreen } from './screens/StartScreen'
 import { ProjectScreen } from './screens/ProjectScreen'
@@ -19,7 +18,7 @@ import { RawChatScreen } from './screens/RawChatScreen'
 import { ChatPage } from './components/chat/ChatPage'
 
 /** Each screen is wrapped so one render error shows a recoverable message instead
- *  of black-screening the whole app — the shell (sidebar/ribbon) stays usable. */
+ *  of black-screening the whole app — the shell (the sidebar) stays usable. */
 const guard = (el: ReactElement): ReactElement => <RouteErrorBoundary>{el}</RouteErrorBoundary>
 
 export default function App(): ReactElement {
@@ -39,8 +38,6 @@ export default function App(): ReactElement {
         <Route path="recipes" element={guard(<RecipesScreen />)} />
         <Route path="raw" element={guard(<RawChatScreen />)} />
         <Route path="chat/:sid" element={guard(<ChatPage />)} />
-      </Route>
-      <Route element={<VaultLayout />}>
         <Route path="vault" element={guard(<VaultScreen />)} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

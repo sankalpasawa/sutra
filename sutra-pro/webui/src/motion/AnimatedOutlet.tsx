@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { DUR, EASE_OUT } from './transitions'
 
 /** Drop-in for <Outlet/> that fades each routed screen in while the shell
- *  (sidebar / ribbon) stays put. Keyed on pathname: a route change remounts the
+ *  (the sidebar) stays put. Keyed on pathname: a route change remounts the
  *  wrapper, which plays its enter. We deliberately use enter-only (no
  *  AnimatePresence "wait" exit) because "wait" can stall and blank the app when
  *  the user navigates faster than an exit completes — reliability over a leave
