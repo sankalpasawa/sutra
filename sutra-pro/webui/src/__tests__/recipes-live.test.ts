@@ -21,6 +21,8 @@ import {
   updateRecipe,
 } from '../api/recipes'
 import type { LiveRecipe } from '../api/recipes'
+import { errorEnvelope, jsonResponse, routeFetch } from '../test/liveHarness'
+import type { Harness } from '../test/liveHarness'
 
 const RID = 'rcp_0123456789ab'
 
@@ -191,72 +193,97 @@ describe('newClientId', () => {
   })
 })
 
-describe('the routes (fetch stubbed: nothing reaches a server)', () => {
-  afterEach(() => vi.unstubAllGlobals())
+describe('the routes (fetch served by the live harness: exact URLs, nothing reaches a server)', () => {
+  let h: Harness | null = null
+  afterEach(() => {
+    h?.restore()
+    h = null
+  })
 
-  function stubFetch(status = 200, body: unknown = {}) {
-    const f = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body })
-    vi.stubGlobal('fetch', f)
-    return f
-  }
-  const sent = (f: ReturnType<typeof vi.fn>, i = 0) => {
-    const [url, init] = f.mock.calls[i] as [string, RequestInit & { headers: Record<string, string> }]
-    return { url, method: init.method, token: init.headers['X-Sutra-Token'], body: JSON.parse(String(init.body)) }
-  }
+  /** Every write is recorded with the launch token its request carried. */
+  const tokens: unknown[] = []
+  beforeEach(() => {
+    tokens.length = 0
+  })
+  const answer =
+    (body: unknown, status = 200) =>
+    (init: { headers?: HeadersInit }) => {
+      tokens.push((init.headers as Record<string, string> | undefined)?.['X-Sutra-Token'])
+      return jsonResponse(body, status)
+    }
+  const writes = (harness: Harness) => harness.calls().filter((c) => c.method !== 'GET')
 
   it('reads the list, and the put-away list with archived=1', async () => {
-    const f = stubFetch(200, ROWS)
+    h = routeFetch({ 'GET /api/recipes': ROWS, 'GET /api/recipes?archived=1': ROWS })
     expect((await fetchRecipes(false)).own).toHaveLength(2)
-    expect(f.mock.calls[0][0]).toBe('/api/recipes')
     await fetchRecipes(true)
-    expect(f.mock.calls[1][0]).toBe('/api/recipes?archived=1')
+    expect(h.calls()).toEqual([
+      { method: 'GET', url: '/api/recipes' },
+      { method: 'GET', url: '/api/recipes?archived=1' },
+    ])
   })
 
   it('reads one recipe or one of its versions, and asks nothing for an id of another shape', async () => {
-    const f = stubFetch(200, { id: RID, title: 'Menu', kind: 'own', status: 'active', version: 1, current_version: 1, body: {}, versions: [], updated_at: null })
+    const one = { id: RID, title: 'Menu', kind: 'own', status: 'active', version: 1, current_version: 1, body: {}, versions: [], updated_at: null }
+    h = routeFetch({ [`GET /api/recipes/${RID}`]: one, [`GET /api/recipes/${RID}?version=2`]: one })
     await fetchRecipe(RID)
     await fetchRecipe(RID, 2)
-    expect(f.mock.calls.map((c) => c[0])).toEqual([`/api/recipes/${RID}`, `/api/recipes/${RID}?version=2`])
     await expect(fetchRecipe('../x')).rejects.toMatchObject({ status: 404 })
-    expect(f).toHaveBeenCalledTimes(2)
+    expect(h.calls().map((c) => `${c.method} ${c.url}`)).toEqual([`GET /api/recipes/${RID}`, `GET /api/recipes/${RID}?version=2`])
+    expect(h.unmatched()).toEqual([])
   })
 
   it('saves a new recipe and a change with the launch token, at their own routes', async () => {
-    const f = stubFetch(201, { id: RID, version: 1 })
+    h = routeFetch({ 'POST /api/recipes': answer({ id: RID, version: 1 }, 201), [`PUT /api/recipes/${RID}`]: answer({ id: RID, version: 2 }) })
     const p = { title: 'Menu', body: normalizeBody({ procedure: ['Ask'] }), note: '' }
     expect(await createRecipe(p)).toEqual({ id: RID, version: 1 })
-    expect(sent(f)).toEqual({ url: '/api/recipes', method: 'POST', token: expect.any(String), body: p })
     await updateRecipe(RID, p)
-    expect(sent(f, 1)).toMatchObject({ url: `/api/recipes/${RID}`, method: 'PUT', body: p })
+    expect(writes(h)).toEqual([
+      { method: 'POST', url: '/api/recipes', body: p },
+      { method: 'PUT', url: `/api/recipes/${RID}`, body: p },
+    ])
+    expect(tokens).toEqual([expect.any(String), expect.any(String)])
+    expect(tokens.every((t) => typeof t === 'string' && t.length > 0)).toBe(true)
   })
 
   it('goes back, puts away, copies and reads a file, each with its exact body', async () => {
-    const f = stubFetch(200, {})
+    h = routeFetch({
+      [`POST /api/recipes/${RID}/revert`]: {},
+      [`POST /api/recipes/${RID}/archive`]: {},
+      'POST /api/recipes/starter-explain-this-folder/copy': {},
+      'POST /api/recipes/import': {},
+    })
     await revertRecipe(RID, 1)
     await archiveRecipe(RID, true)
     await copyRecipe('starter-explain-this-folder')
     await importRecipe('# Menu\n## Procedure\n- Ask')
-    expect([0, 1, 2, 3].map((i) => [sent(f, i).url, sent(f, i).body])).toEqual([
-      [`/api/recipes/${RID}/revert`, { version: 1 }],
-      [`/api/recipes/${RID}/archive`, { archived: true }],
-      ['/api/recipes/starter-explain-this-folder/copy', {}],
-      ['/api/recipes/import', { markdown: '# Menu\n## Procedure\n- Ask' }],
+    expect(writes(h).map((c) => [c.method, c.url, c.body])).toEqual([
+      ['POST', `/api/recipes/${RID}/revert`, { version: 1 }],
+      ['POST', `/api/recipes/${RID}/archive`, { archived: true }],
+      ['POST', '/api/recipes/starter-explain-this-folder/copy', {}],
+      ['POST', '/api/recipes/import', { markdown: '# Menu\n## Procedure\n- Ask' }],
     ])
   })
 
   it('wires Start to its route with the blanks and the form’s one client id', async () => {
-    const f = stubFetch(202, { message_id: 9, turn: 'queued', duplicate: false, client_id: 'form-id-0001', recipe: 'Menu' })
-    const answer = await startRecipe(RID, ['twenty'], 'form-id-0001')
-    expect(sent(f)).toMatchObject({ url: `/api/recipes/${RID}/start`, method: 'POST', body: { blanks: ['twenty'], client_id: 'form-id-0001' } })
-    expect(answer).toMatchObject({ duplicate: false, turn: 'queued' })
+    h = routeFetch({
+      [`POST /api/recipes/${RID}/start`]: { message_id: 9, turn: 'queued', duplicate: false, client_id: 'form-id-0001', recipe: 'Menu' },
+    })
+    const reply = await startRecipe(RID, ['twenty'], 'form-id-0001')
+    expect(writes(h)).toEqual([{ method: 'POST', url: `/api/recipes/${RID}/start`, body: { blanks: ['twenty'], client_id: 'form-id-0001' } }])
+    expect(reply).toMatchObject({ duplicate: false, turn: 'queued' })
   })
 
   it("rejects with the server's own sentence, or says plainly that Sutra Pro is not there", async () => {
-    stubFetch(422, { error: { code: 'validation', message: '“Words”: That line is empty.', details: {} } })
+    h = routeFetch({
+      [`POST /api/recipes/${RID}/start`]: () => errorEnvelope(422, 'validation', '“Words”: That line is empty.'),
+      [`POST /api/recipes/${RID}/copy`]: () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
     const refused = startRecipe(RID, [''], 'form-id-0001')
     await expect(refused).rejects.toBeInstanceOf(ApiError)
     await expect(refused).rejects.toMatchObject({ status: 422, message: '“Words”: That line is empty.' })
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     await expect(copyRecipe(RID)).rejects.toMatchObject({ status: 0, message: UNREACHABLE })
   })
 

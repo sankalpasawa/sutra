@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
-import { LIVE } from '../api/config'
-import { fetchRecipe, fetchRecipes, mapRecipe, mapRecipeList } from '../api/recipes'
+import { fetchRecipe, fetchRecipes } from '../api/recipes'
 import type { RecipeCard, RecipeDetail } from '../api/recipes'
-import { mockRecipe, mockRecipeRows } from '../data/recipesMock'
 
 export type RecipeListState =
   | { status: 'loading' }
@@ -12,21 +10,15 @@ export type RecipeListState =
   | { status: 'off' }
   | { status: 'error' }
 
-const mockList = (archived: boolean): RecipeListState => ({ status: 'ready', archived, ...mapRecipeList(mockRecipeRows(archived)) })
-
-/** The recipe list: the owner's (in use, or put away), then the starters. Served app: GET
- *  /api/recipes — loading, then ready; a 404 is 'off' (the switch is off), anything else 'error'
- *  with nothing shown (never sample recipes). A reload keeps what is shown until the answer comes.
- *  Vite dev / tests: the mock, synchronously. */
+/** The recipe list: the owner's (in use, or put away), then the starters. GET /api/recipes
+ *  (`?archived=1` for the put-away ones) — loading, then ready; a 404 is 'off' (the switch is off),
+ *  anything else 'error' with nothing shown (never sample recipes: there are none in the app). A
+ *  reload keeps what is shown until the answer comes. */
 export function useRecipeList(archived: boolean): RecipeListState & { reload: () => void } {
-  const [state, setState] = useState<RecipeListState>(() => (LIVE ? { status: 'loading' } : mockList(archived)))
+  const [state, setState] = useState<RecipeListState>({ status: 'loading' })
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
-    if (!LIVE) {
-      setState(mockList(archived))
-      return
-    }
     let alive = true
     setState((prev) => (prev.status === 'ready' && prev.archived === archived ? prev : { status: 'loading' }))
     fetchRecipes(archived)
@@ -53,24 +45,14 @@ export type RecipeDetailState =
   | { status: 'missing' }
   | { status: 'error' }
 
-function mockDetail(id: string | null, version: number | null): RecipeDetailState {
-  if (!id) return { status: 'idle' }
-  const raw = mockRecipe(id, version)
-  return raw ? { status: 'ready', recipe: mapRecipe(raw) } : { status: 'missing' }
-}
-
-/** One recipe with its words and its versions (`version` reads an earlier one). Served app: GET
+/** One recipe with its words and its versions (`version` reads an earlier one). GET
  *  /api/recipes/{id}[?version=n] — a 404 is 'missing', never a sample recipe; a reload of the same
- *  recipe keeps it shown until the answer comes. Vite dev / tests: the mock, synchronously. */
+ *  recipe keeps it shown until the answer comes. */
 export function useRecipeDetail(id: string | null, version: number | null): RecipeDetailState & { reload: () => void } {
-  const [state, setState] = useState<RecipeDetailState>(() => (LIVE ? (id ? { status: 'loading' } : { status: 'idle' }) : mockDetail(id, version)))
+  const [state, setState] = useState<RecipeDetailState>(id ? { status: 'loading' } : { status: 'idle' })
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
-    if (!LIVE) {
-      setState(mockDetail(id, version))
-      return
-    }
     if (!id) {
       setState({ status: 'idle' })
       return

@@ -1,12 +1,11 @@
-/** Recipes sample data for vite dev and tests ONLY (no backend). Never read in the served app:
- *  useRecipes reads the real /api/recipes there. Wire-shaped (LiveRecipe), so the same mappers
- *  run in dev as in the app. The four starters are the real ones
- *  (sutra_app/orchestrator/recipes_starter.py). */
-import type { LiveRecipe, LiveRecipeRow, RecipeBody } from '../api/recipes'
+/** Recipes fixtures for TESTS ONLY (src/test/fixtures: never imported from production source). The Recipes hook reads the
+ *  network and nothing else; a test serves these through `routeFetch`. Wire-shaped (LiveRecipe), so the same mappers run as
+ *  in the app. The four starters are the real ones (sutra_app/orchestrator/recipes_starter.py). */
+import type { LiveRecipe, LiveRecipeRow, RecipeBody } from '../../api/recipes'
 
 const NEVER_CHANGE = ['Do not change, create or delete any file in the folder.', 'Do not run anything that changes the folder.']
 
-const STARTERS: LiveRecipe[] = [
+export const STARTERS: LiveRecipe[] = [
   {
     id: 'starter-review-my-last-commits',
     title: 'Review my last commits',
@@ -100,7 +99,7 @@ const UPDATE_V2: RecipeBody = {
 
 const UPDATE_V1: RecipeBody = { ...UPDATE_V2, advice: [], specifications: [] }
 
-const OWN: Array<LiveRecipe & { bodies?: Record<number, RecipeBody> }> = [
+export const OWN: Array<LiveRecipe & { bodies?: Record<number, RecipeBody> }> = [
   {
     id: 'rcp_0a1b2c3d4e5f',
     title: 'Monthly investor update',
@@ -170,13 +169,29 @@ const toRow = (r: LiveRecipe): LiveRecipeRow => ({
 
 /** GET /api/recipes[?archived=1], as the server orders it: the owner's, then the starters (never
  *  with `archived`). */
-export function mockRecipeRows(archived: boolean): LiveRecipeRow[] {
+export function recipeRows(archived: boolean): LiveRecipeRow[] {
   const own = OWN.filter((r) => (r.status === 'archived') === archived).map(toRow)
   return archived ? own : [...own, ...STARTERS.map(toRow)]
 }
 
+/** `count` of the owner's recipes, titled `<prefix> 1` .. `<prefix> <count>`, ids `rcp_<12 hex>`; `status` as given. */
+export function manyOwnRows(count: number, prefix: string, status: 'active' | 'archived' = 'active'): LiveRecipeRow[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `rcp_${(i + 1).toString(16).padStart(12, status === 'active' ? '0' : 'a')}`,
+    title: `${prefix} ${i + 1}`,
+    kind: 'own' as const,
+    status,
+    version: 1,
+    overview: `What ${prefix} ${i + 1} does.`,
+    updated_at: '2026-11-20T10:00:00Z',
+  }))
+}
+
+/** The four starters as list rows. */
+export const starterRows = (): LiveRecipeRow[] => STARTERS.map(toRow)
+
 /** GET /api/recipes/{id}[?version=n]; null where the server answers 404. */
-export function mockRecipe(id: string, version?: number | null): LiveRecipe | null {
+export function recipeById(id: string, version?: number | null): LiveRecipe | null {
   const starter = STARTERS.find((s) => s.id === id)
   if (starter) return starter
   const own = OWN.find((r) => r.id === id)
