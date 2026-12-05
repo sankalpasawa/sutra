@@ -70,10 +70,20 @@ describe('numbered pages over the server', () => {
   })
 
   it('a page past the end clamps once the count arrives and reads the last page', async () => {
+    let release: (rows: unknown[]) => void = () => {}
+    const last = new Promise<unknown[]>((resolve) => {
+      release = resolve
+    })
     const h = await openWork(
-      { ...unfiltered, 'GET /api/work?limit=50&offset=400': [] },
+      { ...unfiltered, 'GET /api/work?limit=50&offset=400': [], 'GET /api/work?limit=50&offset=200': () => last },
       { entry: '/work?page=9' },
     )
+    // the empty answer for page 9 and the count are in, the clamped page 5 is still on its way: the screen must not call the list empty
+    await waitFor(() => expect(reads(h)).toContain('GET /api/work?limit=50&offset=200'))
+    expect(screen.queryByRole('heading', { name: 'No work yet' })).toBeNull()
+    expect(screen.queryByText(/Nothing matches/)).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Your work' })).toBeNull()
+    release(slice(200, 230))
     await waitFor(() => expect(titles()[0]).toBe('Project 201'))
     expect(titles()).toHaveLength(30)
     expect(reads(h)).toEqual([
@@ -84,7 +94,6 @@ describe('numbered pages over the server', () => {
     ])
     expect(counter()).toBe('201–230 of 230')
     await waitFor(() => expect(where()).toBe('/work?page=5'))
-    expect(screen.queryByText(/Nothing matches/)).toBeNull()
   })
 
   it('has no "Show more" and no cap note, on any page', async () => {
