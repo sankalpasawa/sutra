@@ -3,7 +3,9 @@
  *  Nothing in production source may start open. This test reads every production file and fails on:
  *    details-open    a `<details open>` (the bare attribute; `open={expr}` is a value the caller computes, e.g. a search hit)
  *    default-open    a `defaultOpen` prop or variable (the Disclosure primitive has none)
- *    state-open      `const [open, ...] = useState(true)` where the name says open / expanded / shown / visible
+ *    state-open      `const [open, ...] = useState(<truthy>)` where the name says open / expanded / shown / visible; <truthy> is
+ *                    `true`, `!0`, `!!1`, `Boolean(1)`, `Boolean(true)` or a lazy initializer returning one (`() => true`,
+ *                    `(): boolean => !0`, `() => { return true }`), with or without a type argument or a `React.` prefix
  *  A disclosure that must open does it with `reveal` (components/ui/Disclosure.tsx), which only ever opens it.
  *
  *  ALLOWED is the whole allow-list, exactly one entry: the project page's chat COLUMN (a layout column, not a disclosure).
@@ -27,7 +29,12 @@ const RULES: { id: RuleId; fix: string; find: (code: string) => string[] }[] = [
     fix: 'state that says open/expanded/shown/visible starts false; open it with `reveal` or the person\'s click',
     find: (code) => {
       const names: string[] = []
-      const re = /\bconst\s*\[\s*(\w+)\s*(?:,[^\]]*)?\]\s*=\s*useState\s*(?:<[^>]*>)?\(\s*(?:true|!0)\s*\)/g
+      const truthy = String.raw`(?:true|!0|!!1|Boolean\(\s*(?:true|1)\s*\))`
+      const lazy = String.raw`\(\s*\)\s*(?::\s*[\w<>]+\s*)?=>\s*(?:\(?\s*${truthy}\s*\)?|\{\s*return\s+${truthy}\s*;?\s*\})`
+      const re = new RegExp(
+        String.raw`\bconst\s*\[\s*(\w+)\s*(?:,[^\]]*)?\]\s*=\s*(?:React\.)?useState\s*(?:<[^>]*>)?\(\s*(?:${truthy}|${lazy})\s*\)`,
+        'g',
+      )
       for (const m of code.matchAll(re)) if (/open|expanded|shown|visible/i.test(m[1])) names.push(m[1])
       return names
     },
@@ -102,6 +109,39 @@ describe('the scanner itself (so the gate cannot go quietly blind)', () => {
     expect(seed('const [panelVisible, set] = useState( true )')).toHaveLength(1)
     expect(seed('const [Opened, set] = useState(true)')).toHaveLength(1)
     expect(seed('const [seededOpen] = useState(true)')).toHaveLength(1)
+  })
+
+  it('fails a seeded lazy initializer, in every spelling (useState(() => true) started the scope menu open and nothing noticed)', () => {
+    expect(seed('const [scopeOpen, setScopeOpen] = useState(() => true)')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = useState(() => !0)')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = useState((): boolean => true)')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = useState<boolean>(() => true)')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = useState(() => { return true })')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = useState( () => ( true ) )')).toHaveLength(1)
+  })
+
+  it('fails a seeded typed, coerced or namespaced initial value', () => {
+    expect(seed('const [open, setOpen] = useState<boolean>(true)')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = useState(Boolean(1))')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = useState(Boolean(true))')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = useState(!!1)')).toHaveLength(1)
+    expect(seed('const [open, setOpen] = React.useState(true)')).toHaveLength(1)
+  })
+
+  it('fails a seeded defaultOpen, as a prop, a key, a default value or a read', () => {
+    expect(seed('<Section defaultOpen />')).toHaveLength(1)
+    expect(seed('<Section defaultOpen={true} />')).toHaveLength(1)
+    expect(seed('const cfg = { defaultOpen: true }')).toHaveLength(1)
+    expect(seed('const [open] = useState(props.defaultOpen)')).toHaveLength(1)
+  })
+
+  it('leaves alone lazy and coerced initializers that start closed', () => {
+    expect(seed('const [open, setOpen] = useState(() => false)')).toEqual([])
+    expect(seed('const [open, setOpen] = useState(() => { return false })')).toEqual([])
+    expect(seed('const [open, setOpen] = useState(Boolean(0))')).toEqual([])
+    expect(seed('const [open, setOpen] = useState(!!0)')).toEqual([])
+    expect(seed('const [busy, setBusy] = useState(() => true)')).toEqual([])
+    expect(seed('const [open, setOpen] = useState(() => hits > 0)')).toEqual([])
   })
 
   it('leaves alone state that starts false, or whose name is not about opening', () => {

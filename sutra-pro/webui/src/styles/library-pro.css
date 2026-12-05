@@ -431,39 +431,12 @@
   border-radius: var(--radius);
   background: #fff;
 }
-.fv-text {
-  max-height: 420px;
-  overflow: auto;
-  background: var(--surface-2);
+.fv-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 12px 14px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.fv-tablewrap {
-  max-height: 420px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.fv-table {
-  border-collapse: collapse;
-  font-size: 12.5px;
-  width: 100%;
-}
-.fv-table th,
-.fv-table td {
-  border: 1px solid var(--line);
-  padding: 5px 9px;
-  text-align: left;
-  white-space: nowrap;
-}
-.fv-table th {
-  background: var(--surface-2);
-  font-weight: 600;
 }
 
 /* ---------- Rules ---------- */

@@ -15,7 +15,7 @@ import {
 import type { FileAction, RealRun, RunRecord } from '../../api/teamResult'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { teamRoute } from '../../lib/routes'
-import { TextBody } from './FileView'
+import { TextBody } from '../../components/ui/FileBody'
 import { baseName, changeLine, plural, readsInParts, resultKind, when, WORDS } from './result'
 import type { ResultKind } from './result'
 import '../../styles/team-result.css'

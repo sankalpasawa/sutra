@@ -3,7 +3,7 @@ import { Pill } from '../../components/ui/Pill'
 import type { PillTone } from '../../components/ui/Pill'
 import type { NodeMessage, ProjectSnapshot } from '../../api/project'
 import { changedFiles, clean, sentence, STATUS_WORDS, stopWords, textOf, verdictPrefix, word } from './projectText'
-import { DocFrame } from './DocFrame'
+import { TextBody } from '../../components/ui/FileBody'
 
 const TONE: Record<string, PillTone> = {
   planning: 'building',
@@ -66,7 +66,9 @@ export function ResultView({
       {request && (
         <section className="pw-result-sec" aria-labelledby="pw-brief-h">
           <h3 id="pw-brief-h">Your request</h3>
-          <DocFrame kind="markdown" content={request} title="Your request" className="pw-frame pw-frame-brief" />
+          <div className="pw-brief">
+            <TextBody kind="markdown" text={request} file="request.md" />
+          </div>
         </section>
       )}
 

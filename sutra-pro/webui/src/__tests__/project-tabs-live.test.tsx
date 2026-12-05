@@ -262,10 +262,31 @@ describe('the Result tab', () => {
     // and the changed file as its own row
     const changed = screen.getByRole('heading', { name: 'Files it changed in your folder' })
     expect(within(changed.parentElement as HTMLElement).getByText('digest/inbox.md')).toBeInTheDocument()
-    // the brief is shown in the sandboxed frame, not in the page
-    const frame = document.querySelector('iframe[title="Your request"]')
-    expect(frame?.getAttribute('sandbox')).toBe('')
-    expect(frame?.getAttribute('srcdoc')).toContain('Read my Gmail and send a short Slack digest.')
+    // the brief is the app's own markdown on the page, never a frame and never a page written by hand
+    const brief = (screen.getByRole('heading', { name: 'Your request' })).parentElement as HTMLElement
+    expect(within(brief).getByText('Read my Gmail and send a short Slack digest.')).toBeInTheDocument()
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  it('shows the brief the way the team page does: its lists, table, italics and quote are drawn, not printed', async () => {
+    const request = 'Build a landing page.\n\n1. Hero section\n2. Pricing table\n\n| Plan | Price |\n|---|---|\n| Pro | $9 |\n\nUse *italic* and [a link](https://x.y)\n\n> a quote'
+    answer = reads({ snap: { ...SNAP, request } })
+    renderScreen()
+    await screen.findAllByText('Build the digest')
+    openTab('Result')
+
+    const brief = (await screen.findByRole('heading', { name: 'Your request' })).parentElement as HTMLElement
+    expect(within(brief).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Hero section', 'Pricing table'])
+    expect(within(brief).getByRole('columnheader', { name: 'Plan' })).toBeInTheDocument()
+    expect(within(brief).getByRole('cell', { name: '$9' })).toBeInTheDocument()
+    expect(within(brief).getByText('italic').tagName).toBe('EM')
+    // markdown.tsx keeps a [label](url) as plain text on purpose (the page makes no external URL from a document)
+    expect(brief.textContent).toContain('[a link](https://x.y)')
+    expect(brief.querySelector('a')).toBeNull()
+    expect(brief.querySelector('blockquote')?.textContent).toContain('a quote')
+    expect(brief.textContent).not.toContain('|---|')
+    expect(brief.textContent).not.toContain('*italic*')
+    expect(document.querySelector('iframe')).toBeNull()
   })
 })
 
@@ -323,32 +344,28 @@ describe('the Files tab', () => {
     expect(calls.some((c) => c.url.startsWith('/api/teams/prj_'))).toBe(false)
   })
 
-  it('opens a file in the sandboxed viewer, with the text the server sends for it', async () => {
+  it('opens a file in the app\u2019s own viewer, with the text the server sends for it', async () => {
     answer = reads()
     renderScreen()
     await screen.findAllByText('Build the digest')
     openTab('Files')
     fireEvent.click(await screen.findByRole('button', { name: 'Open brief.md' }))
 
-    const frame = await waitFor(() => {
-      const el = document.querySelector('iframe[title="brief.md"]')
-      if (!el) throw new Error('the file did not open')
-      return el
-    })
-    // the file's own text, from GET /api/teams/pulse/files/{fid}/content (D515), inside an opaque sandbox
-    expect(frame.getAttribute('sandbox')).toBe('')
-    expect(frame.getAttribute('srcdoc')).toContain('One screen only.')
-    expect(frame.getAttribute('srcdoc')).toContain('<h1>The brief</h1>')
+    // the file's own text, from GET /api/teams/pulse/files/{fid}/content (D515), drawn as Markdown in React: no frame at all
+    const doc = await screen.findByRole('document', { name: 'brief.md' })
+    expect(within(doc).getByRole('heading', { name: 'The brief' })).toBeInTheDocument()
+    expect(within(doc).getByText('One screen only.')).toBeInTheDocument()
+    expect(document.querySelector('iframe')).toBeNull()
     const read = getsFor(contentPath('pf_000000000001'))
     expect(read).toHaveLength(1)
     expect(read[0]).toEqual({ method: 'GET', url: `/api/teams/${DEPT}/files/pf_000000000001/content`, body: undefined })
     // the row is marked as the open one, and the brief is no longer the pane
     expect(screen.getByRole('button', { name: 'Open brief.md' })).toHaveAttribute('aria-pressed', 'true')
-    expect(document.querySelector('iframe[title="Your request"]')).toBeNull()
+    expect(screen.queryByRole('document', { name: 'Your request' })).toBeNull()
 
     // Close goes back to the brief
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(document.querySelector('iframe[title="brief.md"]')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('document', { name: 'brief.md' })).toBeNull())
     expect(screen.getByRole('heading', { level: 1, name: 'Your request' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open brief.md' })).toHaveAttribute('aria-pressed', 'false')
   })
@@ -361,7 +378,7 @@ describe('the Files tab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open brand.pdf' }))
 
     expect(await screen.findByText(/keeps a PDF for reference/)).toBeInTheDocument()
-    expect(document.querySelector('iframe[title="brand.pdf"]')).toBeNull()
+    expect(screen.queryByRole('document', { name: 'brand.pdf' })).toBeNull()
     // the row itself says a PDF has no text, so the content route is not called at all (D515)
     expect(getsFor(contentPath('pf_000000000002'))).toHaveLength(0)
   })
@@ -374,7 +391,7 @@ describe('the Files tab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open brief.md' }))
 
     expect(await screen.findByText('that file was not found')).toBeInTheDocument()
-    expect(document.querySelector('iframe[title="brief.md"]')).toBeNull()      // never a blank frame, never invented text
+    expect(screen.queryByRole('document', { name: 'brief.md' })).toBeNull()      // never a blank page, never invented text
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(getsFor(contentPath('pf_000000000001'))).toHaveLength(2))
   })
@@ -388,7 +405,8 @@ describe('the Files tab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open brief.md' }))
 
     expect(await screen.findByText(/only its first 11 characters are shown/)).toBeInTheDocument()
-    expect(document.querySelector('iframe[title="brief.md"]')?.getAttribute('srcdoc')).toContain('<h1>The brief</h1>')
+    const doc = screen.getByRole('document', { name: 'brief.md' })
+    expect(within(doc).getByRole('heading', { name: 'The brief' })).toBeInTheDocument()
   })
 
   it('reads no team route at all while the plan names no team, and says there are no files yet', async () => {
