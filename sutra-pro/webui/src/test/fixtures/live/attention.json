@@ -1,0 +1,58 @@
+{
+  "/api/heads-up": [
+    {
+      "kind": "finished",
+      "tone": "ok",
+      "task_id": "tsk_3f9a1c2b7d10",
+      "dept_id": "ops",
+      "dept_name": "Operations",
+      "title": "Tidy the shared drive",
+      "status": "done",
+      "text": "Operations finished \"Tidy the shared drive\".",
+      "outcome": "Everything is filed and the old copies are gone.",
+      "at": "2026-12-05T08:41:00Z",
+      "since_s": 3600,
+      "retry": false
+    },
+    {
+      "kind": "problem",
+      "tone": "err",
+      "task_id": "tsk_c01d5e9f2a33",
+      "dept_id": "web-design",
+      "dept_name": "sutra-pulse",
+      "title": "Write the menu for my cafe",
+      "status": "crashed",
+      "text": "sutra-pulse stopped on its own while working on \"Write the menu for my cafe\".",
+      "outcome": "The reviewer could not open the draft.",
+      "at": "2026-12-05T07:10:00Z",
+      "since_s": 9000,
+      "retry": true
+    }
+  ],
+  "/api/limits": {
+    "spend": {
+      "limit": 80,
+      "spent": 20,
+      "pct": 0.25,
+      "level": "ok",
+      "line": "About $20 of your $80 monthly limit",
+      "unpriced_calls": 0,
+      "month": "2026-12"
+    },
+    "guard": {
+      "enabled": false,
+      "level": "none",
+      "holding": false,
+      "top": null,
+      "line": "",
+      "windows": []
+    }
+  },
+  "/api/ops/attention": {
+    "quiet_hours": null,
+    "nudges_per_hour": 2,
+    "default_nudges_per_hour": 3,
+    "max_nudges_per_hour": 10,
+    "quiet_now": false
+  }
+}

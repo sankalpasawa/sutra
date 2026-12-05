@@ -1,0 +1,121 @@
+{
+  "/api/ops/info": {
+    "app": "Sutra Pro",
+    "version": "0.13.0",
+    "schema": 41,
+    "schema_expected": 41,
+    "atom_log": {
+      "rows": 3,
+      "last_seq": 3
+    },
+    "live_tasks": 0
+  },
+  "/api/ops/doctor": {
+    "ok": true,
+    "summary": {
+      "ok": 1,
+      "warn": 0,
+      "fail": 0,
+      "skip": 0
+    },
+    "checks": [
+      {
+        "id": "python",
+        "title": "Python",
+        "status": "ok",
+        "detail": "3.12.7",
+        "fix": ""
+      }
+    ],
+    "checked_at": "2026-12-05T10:15:00Z",
+    "cached": false,
+    "age_s": 0,
+    "ttl_s": 30
+  },
+  "/api/atoms/log?after=0&limit=500": [
+    {
+      "seq": 1,
+      "atom_id": "a-5d0c2a9e11-01",
+      "node_id": "web-design.audit",
+      "status": "closed",
+      "ts": "2026-11-04T10:01:12Z",
+      "body": {
+        "kind": "atom_ledger_row",
+        "schema_version": 1,
+        "atom_id": "a-5d0c2a9e11-01",
+        "node_id": "web-design.audit",
+        "department_id": "web-design",
+        "session_id": "5d0c2a9e11",
+        "goal": "the cart total matches the line items",
+        "status": "closed",
+        "verify": {
+          "template": "named-test",
+          "exit_code": 0
+        },
+        "attempt": 1,
+        "model": "opus",
+        "effort": null,
+        "touches": [],
+        "relevance": null,
+        "relevance_source": null,
+        "reason": null,
+        "ts": 1793786472
+      }
+    },
+    {
+      "seq": 2,
+      "atom_id": "a-5d0c2a9e11-02",
+      "node_id": "web-design.audit",
+      "status": "closed",
+      "ts": "2026-11-04T10:02:12Z",
+      "body": {
+        "kind": "atom_ledger_row",
+        "schema_version": 1,
+        "atom_id": "a-5d0c2a9e11-02",
+        "node_id": "web-design.audit",
+        "department_id": "web-design",
+        "session_id": "5d0c2a9e11",
+        "goal": "the checkout test passes",
+        "status": "closed",
+        "verify": {
+          "template": "named-test",
+          "exit_code": 0
+        },
+        "attempt": 1,
+        "model": "opus",
+        "effort": null,
+        "touches": [],
+        "relevance": null,
+        "relevance_source": null,
+        "reason": null,
+        "ts": 1793786532
+      }
+    },
+    {
+      "seq": 3,
+      "atom_id": "a-5d0c2a9e11-03",
+      "node_id": "web-design.audit",
+      "status": "abandoned",
+      "ts": "2026-11-04T10:03:12Z",
+      "body": {
+        "kind": "atom_ledger_row",
+        "schema_version": 1,
+        "atom_id": "a-5d0c2a9e11-03",
+        "node_id": "web-design.audit",
+        "department_id": "web-design",
+        "session_id": "5d0c2a9e11",
+        "goal": "the refund email is drafted",
+        "status": "abandoned",
+        "verify": null,
+        "attempt": 0,
+        "model": "opus",
+        "effort": null,
+        "touches": [],
+        "relevance": null,
+        "relevance_source": null,
+        "reason": "replaced: a newer turn opened on this node",
+        "ts": 1793786592
+      }
+    }
+  ]
+}

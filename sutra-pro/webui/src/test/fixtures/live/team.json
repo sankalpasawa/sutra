@@ -1,0 +1,96 @@
+{
+  "/api/departments/web-design": {
+    "id": "web-design",
+    "name": "sutra-pulse",
+    "purpose": "Design and build the marketing site for the pilates studio: a clear home page, a class timetable that stays in step with the booking tool, a gentle pricing page, and a contact form that reaches the front desk. Keep the tone warm and plain, avoid jargon, make every page readable on a phone, and keep.",
+    "node_status": "running"
+  },
+  "/api/state?dept=web-design&since=0": {
+    "status": "running",
+    "thinking": null,
+    "step": 1,
+    "goal": {},
+    "chat": [
+      {
+        "id": 1,
+        "who": "system",
+        "t": "09:00:01",
+        "text": "A new run started."
+      },
+      {
+        "id": 2,
+        "who": "user",
+        "t": "09:00:02",
+        "text": "Take the decisions for me."
+      },
+      {
+        "id": 3,
+        "who": "identity",
+        "t": "09:00:05",
+        "to_user": true,
+        "text": "Got it. I will read what you asked for and start planning."
+      },
+      {
+        "id": 4,
+        "who": "identity",
+        "t": "09:00:09",
+        "text": "The charter is recorded.",
+        "artifact": "charter"
+      },
+      {
+        "id": 5,
+        "who": "adaptation",
+        "t": "09:00:15",
+        "text": "Proposed the workflows."
+      },
+      {
+        "id": 6,
+        "who": "priority",
+        "t": "09:00:18",
+        "text": "Pricing the proposal."
+      }
+    ],
+    "total": 6,
+    "workflows": [],
+    "sections": [],
+    "audits": [],
+    "versions": 0,
+    "outcome": "",
+    "error": null,
+    "paused": null,
+    "output": "site",
+    "output_label": "website",
+    "doc": false,
+    "docset": [],
+    "docset_files": [],
+    "files": [],
+    "decide_for_me": true,
+    "studio": {
+      "schema": "studio/1",
+      "parts": [],
+      "stream": [
+        {
+          "id": 4,
+          "t": "09:00",
+          "role": "Planner",
+          "text": "proposed the parts to make."
+        }
+      ],
+      "qsec": null,
+      "done": 0,
+      "total": 0
+    },
+    "saved": null,
+    "run_id": "j2-20261201-090000-0001",
+    "dept_id": "web-design",
+    "host": {
+      "pid": 1,
+      "alive": true
+    },
+    "live": {}
+  },
+  "/api/artifacts?dept=web-design": {
+    "deliverables": [],
+    "records": []
+  }
+}
