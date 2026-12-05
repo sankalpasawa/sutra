@@ -1,29 +1,58 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useFind } from '../hooks/useFind'
+import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { useAppearance } from '../hooks/useAppearance'
 import { readArchivedBoot } from '../hooks/useArchivedBanner'
 
-/** These hooks run in vite dev / tests (LIVE off): useFind name-matches the mock projects synchronously and useAppearance
- *  keeps the choice in memory, both applied the same way as in the served app, and nothing is sent. */
+/** useFind reads GET /api/find?q= (debounced) and says what the server answered; useAppearance (below) keeps the choice in memory
+ *  outside the served app, both applied the same way as in the served app. */
 
-describe('useFind (vite dev / tests)', () => {
-  it('is idle for a query too short to search, and reports mock matches for a real one', () => {
+const FOUND = {
+  teams: [{ team_id: 'bakery-site', team_name: 'Bakery site', node_id: 'bakery-site', kind: 'department', address: 'Bakery site', matched_on: ['name'], snippet: '' }],
+  counts: { department: 1 },
+  truncated: false,
+  messages: [],
+}
+
+describe('useFind', () => {
+  let net: Harness
+  afterEach(() => {
+    const stray = net.unmatched()
+    net.restore()
+    expect(stray).toEqual([])
+  })
+
+  it('is idle for a query too short to search (no request), and reads the server for a real one', async () => {
+    net = routeFetch({ 'GET /api/find?q=bakery': FOUND })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('a'))
     expect(result.current.status).toBe('idle')
     expect(result.current.active).toBe(false)
+    expect(net.calls()).toEqual([])
 
-    act(() => result.current.setQuery('agent'))
+    act(() => result.current.setQuery('bakery'))
     expect(result.current.active).toBe(true)
-    expect(result.current.status).toBe('ready')
-    expect(result.current.result?.teams.length).toBeGreaterThan(0)
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/find?q=bakery'])
+    expect(result.current.result?.teams.map((t) => t.teamId)).toEqual(['bakery-site'])
     expect(result.current.result?.teams.every((t) => t.route?.startsWith('/team/'))).toBe(true)
   })
 
-  it('clear() empties the box and goes back to idle', () => {
+  it('says it could not search, and shows no sample row, when GET /api/find fails', async () => {
+    net = routeFetch({ 'GET /api/find?q=bakery': () => errorEnvelope(500, 'internal', 'find is down') })
     const { result } = renderHook(() => useFind())
-    act(() => result.current.setQuery('agent'))
+    act(() => result.current.setQuery('bakery'))
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    expect(result.current.result).toBeNull()
+    expect(result.current.error).not.toBe('')
+  })
+
+  it('clear() empties the box and goes back to idle', async () => {
+    net = routeFetch({ 'GET /api/find?q=bakery': FOUND })
+    const { result } = renderHook(() => useFind())
+    act(() => result.current.setQuery('bakery'))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
     act(() => result.current.clear())
     expect(result.current.query).toBe('')
     expect(result.current.status).toBe('idle')

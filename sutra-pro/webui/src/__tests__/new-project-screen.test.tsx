@@ -1,7 +1,18 @@
 import type { ReactElement } from 'react'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
+import { routeFetch, type Harness } from '../test/liveHarness'
+
+// The served app's path, with `fetch` answered by exact `METHOD /path?query` keys (liveHarness): a read or write that is not in the
+// table fails the test (afterEach), and nothing here reaches a server.
+vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
+
+const CLIENT_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+const STARTED = 'prj_0123456789ab'
+const MADE = { team: { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'idle', functions: [] }, folder: '~/Documents/Sutra Pro/Pulse', access: 'edit' }
+
+let net: Harness
 
 function renderScreen(): ReturnType<typeof render> {
   return render(
@@ -47,11 +58,24 @@ const carrying = (...files: File[]): { dataTransfer: { types: string[]; files: F
   dataTransfer: { types: ['Files'], files },
 })
 
-describe('NewProjectScreen (vite dev / tests: no backend)', () => {
+describe('NewProjectScreen (served)', () => {
+  beforeEach(() => {
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue(CLIENT_ID)
+    net = routeFetch({
+      // the Budget chip's default, read once a first request is being written
+      'GET /api/engine/settings': { output_types: [], effective: { usd_budget: 20 } },
+      'POST /api/teams': MADE,
+      'POST /api/projects': { message_id: 4, turn: 'started', duplicate: false, client_id: CLIENT_ID },
+      [`GET /api/projects?client_id=${CLIENT_ID}`]: [{ id: STARTED, title: 'Landing page', status: 'planning' }],
+    })
+  })
   afterEach(() => {
+    const stray = net.unmatched()
+    net.restore()
+    vi.restoreAllMocks()
     delete (window as unknown as { sutraDesktop?: unknown }).sutraDesktop
     document.querySelectorAll('body > button').forEach((b) => b.remove())
-    vi.unstubAllGlobals()
+    expect(stray).toEqual([]) // every read and write the box made was one the table names
   })
 
   it('keeps Create disabled until the project has a name, and says where its work is saved', () => {
@@ -139,19 +163,21 @@ describe('NewProjectScreen (vite dev / tests: no backend)', () => {
     expect(screen.queryByText(/Not added/)).not.toBeInTheDocument()
   })
 
-  it('shows the made project at once and opens no connection', () => {
-    const fetchSpy = vi.fn()
-    vi.stubGlobal('fetch', fetchSpy)
+  it('shows the made project and sends exactly the team, then the first request', async () => {
     renderScreen()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
     fireEvent.change(briefBox(), { target: { value: 'A landing page' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
-    expect(screen.getByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('Project made')).toBeInTheDocument()
-    expect(screen.getByText(/Your first request is with the team\./)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Open the project' })).toBeInTheDocument()
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Open the project' })).toBeInTheDocument()
+    const writes = net.calls().filter((c) => c.method !== 'GET')
+    expect(writes).toEqual([
+      { method: 'POST', url: '/api/teams', body: { name: 'Pulse' } },
+      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page' } },
+    ])
 
     fireEvent.click(screen.getByRole('button', { name: 'New project' }))
     expect(nameBox()).toHaveValue('')
@@ -235,12 +261,13 @@ describe('NewProjectScreen (vite dev / tests: no backend)', () => {
 
   /* ---------------- the keys that create (create_project.js:276) ---------------- */
 
-  it('creates on Enter in the name field', () => {
+  it('creates on Enter in the name field', async () => {
     renderScreen()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
     fireEvent.keyDown(nameBox(), { key: 'Enter' })
-    expect(screen.getByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('Project made')).toBeInTheDocument()
+    expect(net.calls().filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['/api/teams'])
   })
 
   it('does not create on Enter in the name field before there is a name', () => {
@@ -249,15 +276,21 @@ describe('NewProjectScreen (vite dev / tests: no backend)', () => {
     expect(screen.queryByText('Project made')).not.toBeInTheDocument()
   })
 
-  it('creates and starts on Cmd+Enter and on Ctrl+Enter in the brief', () => {
+  it('creates and starts on Cmd+Enter and on Ctrl+Enter in the brief', async () => {
     for (const key of [{ metaKey: true }, { ctrlKey: true }]) {
       const view = renderScreen()
       fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
       fireEvent.change(briefBox(), { target: { value: 'A landing page' } })
       fireEvent.keyDown(briefBox(), { key: 'Enter', ...key })
-      expect(screen.getByText(/Your first request is with the team\./)).toBeInTheDocument()
+      expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
       view.unmount()
     }
+    expect(net.calls().filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([
+      '/api/teams',
+      '/api/projects',
+      '/api/teams',
+      '/api/projects',
+    ])
   })
 
   it('does not create on a plain Enter in the brief: that is a new line', () => {
@@ -270,23 +303,25 @@ describe('NewProjectScreen (vite dev / tests: no backend)', () => {
 
   /* ---------------- the made project can always be opened ---------------- */
 
-  it('opens the project that was made with no first request: its team in Agent Org', () => {
+  it('opens the project that was made with no first request: its team in Agent Org', async () => {
     renderInApp()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
 
-    expect(screen.getByText('Project made')).toBeInTheDocument()
+    expect(await screen.findByText('Project made')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open the project' }))
     expect(screen.getByText('Agent Org')).toBeInTheDocument()
   })
 
-  it('opens the project page once the first request made one', () => {
+  it('opens the project page once the first request made one', async () => {
     renderInApp()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
     fireEvent.change(briefBox(), { target: { value: 'A landing page' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Open the project' }))
-    // the plan route (lib/routes projectRoute), with the id the first request made, whole
-    expect(screen.getByText('project page gmail-slack')).toBeInTheDocument()
+    // the started project is found by GET /api/projects?client_id=, so the button is the one for the plan
+    await waitFor(() => expect(net.calls().map((c) => `${c.method} ${c.url}`)).toContain(`GET /api/projects?client_id=${CLIENT_ID}`))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the project' }))
+    // the plan route (lib/routes projectRoute), with the id the server's answer named, whole
+    expect(await screen.findByText(`project page ${STARTED}`)).toBeInTheDocument()
   })
 })

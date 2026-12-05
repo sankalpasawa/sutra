@@ -6,11 +6,14 @@
  *    Windows separators and example path    create_project.js (state.win), newProject.ts isWindows
  *    where the project's files can be read  the box's own sentence
  *
- *  Nothing here is LIVE, so no call leaves the page (the box creates its project from the mock).
+ *  No call leaves the page: the one test that creates a project answers POST /api/teams itself (liveHarness, exact URL).
  */
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
+import { routeFetch, type Harness } from '../test/liveHarness'
+
+let net: Harness | null = null
 
 const nameBox = (): HTMLElement => screen.getByRole('textbox', { name: 'Project name' })
 const theBox = (): HTMLElement => screen.getByRole('dialog', { name: 'Create project' })
@@ -37,6 +40,8 @@ function openerButton(): HTMLButtonElement {
 }
 
 afterEach(() => {
+  net?.restore()
+  net = null
   document.querySelectorAll('body > button').forEach((b) => b.remove())
   vi.unstubAllGlobals()
 })
@@ -67,14 +72,30 @@ describe('the backdrop', () => {
     expect(theBox()).toBeInTheDocument()
   })
 
-  it('does not close while the box is working', () => {
+  it('does not close while the box is working, nor once it shows the made project', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    net = routeFetch({
+      'POST /api/teams': async () => {
+        await gate // the server has not answered yet: the box is working
+        return { team: { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'idle', functions: [] }, folder: '~/Documents/Sutra Pro/Pulse', access: 'edit' }
+      },
+    })
     renderInApp()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
-    // the project is made at once without a backend, so the box is on its "Project made" panel:
-    // the frame there has no form to leave, and a click on it must not navigate away
-    fireEvent.click(screen.getByText('Project made').closest('.np') as HTMLElement)
+    await waitFor(() => expect(net?.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/teams']))
+    fireEvent.click(theBox()) // the frame itself, mid-flight: it must not navigate away
     expect(screen.queryByText('the page behind the box')).not.toBeInTheDocument()
+    expect(theBox()).toBeInTheDocument()
+
+    release()
+    // answered: the box is on its "Project made" panel, whose frame has no form to leave
+    fireEvent.click((await screen.findByText('Project made')).closest('.np') as HTMLElement)
+    expect(screen.queryByText('the page behind the box')).not.toBeInTheDocument()
+    expect(net.unmatched()).toEqual([])
   })
 })
 

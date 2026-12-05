@@ -1,6 +1,18 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ProjectScreen } from '../screens/ProjectScreen'
+import { routeFetch, type Harness } from '../test/liveHarness'
+
+// the header's attention badge reads GET /api/needs-you (the one read this page makes here), answered by exact URL
+let net: Harness
+beforeEach(() => {
+  net = routeFetch({ 'GET /api/needs-you': [] })
+})
+afterEach(() => {
+  const stray = net.unmatched()
+  net.restore()
+  expect(stray).toEqual([])
+})
 
 function renderProject(id = 'gmail-slack') {
   return render(

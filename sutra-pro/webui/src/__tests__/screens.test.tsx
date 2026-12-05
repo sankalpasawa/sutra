@@ -23,6 +23,8 @@ describe('LibraryScreen', () => {
 
 describe('ProjectScreen', () => {
   it('renders the header, the project tabs and the chat (mock mode)', () => {
+    // the header's attention badge reads GET /api/needs-you, answered by exact URL
+    const net = routeFetch({ 'GET /api/needs-you': [] })
     render(
       <MemoryRouter initialEntries={['/project/gmail-slack']}>
         <Routes>
@@ -35,5 +37,8 @@ describe('ProjectScreen', () => {
     expect(screen.getByRole('tab', { name: 'Result' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Files' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'How it was made' })).toBeInTheDocument()
+    const stray = net.unmatched()
+    net.restore()
+    expect(stray).toEqual([])
   })
 })
