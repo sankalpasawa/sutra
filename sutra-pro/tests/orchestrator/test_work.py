@@ -294,6 +294,7 @@ def test_with_the_switch_on_the_count_route_equals_the_pages_of_the_list_and_ign
     try:
         listed = client.get("/api/work?limit=200&offset=0").json()
         assert len(listed) == 2 and client.get("/api/work/count").json() == {"total": 2}
+        assert client.get("/api/work/count?limit=1").json() == {"total": 2} and client.get("/api/work/count?limit=1&offset=1").json() == {"total": 2}      # a limit under the total is not applied
     finally:
         client.__exit__(None, None, None)
 
