@@ -2,12 +2,16 @@ import { useCallback, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
+import { isPersonKey } from '../api/teamRun'
 import type { ChatRow, TeamState } from '../api/teamRun'
 import { ArchivedBanner } from '../components/ArchivedBanner'
+import { TeamAgents } from '../components/session/TeamAgents'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import { useArtifacts, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
 import { agentOrgRoute, teamRoute } from '../lib/routes'
 import type { TeamTab } from '../lib/routes'
+import { AgentPanel } from './team/AgentPanel'
+import { AshaChat } from './team/AshaChat'
 import { CenterTabs, resolveTab } from './team/CenterTabs'
 import { CrewRail } from './team/CrewRail'
 import { MadeTab } from './team/MadeTab'
@@ -20,10 +24,12 @@ import { crew } from './team/crew'
 import { progressOf } from './team/journey'
 import { isRunning, phase, statusTone, titleOf } from './team/phase'
 import '../styles/team.css'
+import '../styles/team-chat.css'
 
 /** The native team page, `/team/:deptId`: where a project's team is in its run, who is doing what, the plan, and how the output was
  *  made. It reads the engine's own routes (see api/teamRun.ts) and lives in the app's shell and theme; it never opens the old page.
- *  `?run=<j2-...>` shows a saved run, `?tab=` the centre tab. */
+ *  `?run=<j2-...>` shows a saved run, `?tab=` the centre tab, `?chat=1` opens Asha's chat and `?agent=<who>` an agent's Claude session
+ *  (`?agent=all` is the list of agents) in the right-hand panel. */
 export function TeamScreen(): ReactElement {
   const { deptId } = useParams()
   const { read, reload } = useTeamDept(deptId)
@@ -67,6 +73,19 @@ function TeamPage({ deptId, dept }: { deptId: string; dept: DepartmentWire }): R
   const archived = useArchivedBanner()
   const { read, reload } = useTeamRun(deptId, run)
   const name = dept.name || deptId
+  const side = sideOf(params)
+  const setQuery = (changes: Record<string, string | null>): void =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [k, v] of Object.entries(changes)) {
+          if (v === null) next.delete(k)
+          else next.set(k, v)
+        }
+        return next
+      },
+      { replace: true },
+    )
 
   if (read.status === 'loading') {
     return (
@@ -119,18 +138,22 @@ function TeamPage({ deptId, dept }: { deptId: string; dept: DepartmentWire }): R
       chat={read.chat}
       archived={archived}
       tab={tab}
-      onTab={(t) =>
-        setParams(
-          (prev) => {
-            const next = new URLSearchParams(prev)
-            next.set('tab', t)
-            return next
-          },
-          { replace: true },
-        )
-      }
+      dept={dept}
+      side={side}
+      onTab={(t) => setQuery({ tab: t })}
+      onSide={(next) => setQuery({ chat: next.chat ? '1' : null, agent: next.agent ?? null })}
+      onReload={reload}
     />
   )
+}
+
+/** What the right-hand panel shows, as the URL holds it: Asha's chat (`?chat=1`), the list of agents (`?agent=all`), or one agent's
+ *  session (`?agent=<person | function | step>`). The chat wins when both are present. */
+export type Side = { chat: boolean; agent: string | null }
+export const AGENT_ALL = 'all'
+function sideOf(params: URLSearchParams): Side {
+  const agent = params.get('agent')
+  return { chat: params.get('chat') === '1', agent: agent && /^[A-Za-z0-9_.-]{1,40}$/.test(agent) ? agent : null }
 }
 
 function TeamRunView({
@@ -140,7 +163,11 @@ function TeamRunView({
   chat,
   archived,
   tab,
+  dept,
+  side,
   onTab,
+  onSide,
+  onReload,
 }: {
   deptId: string
   run: string | undefined
@@ -148,7 +175,11 @@ function TeamRunView({
   chat: ChatRow[]
   archived: { archived: boolean; note: string }
   tab: TeamTab
+  dept: DepartmentWire
+  side: Side
   onTab: (t: TeamTab) => void
+  onSide: (next: Side) => void
+  onReload: () => void
 }): ReactElement {
   const [drawer, setDrawer] = useState<DrawerSubject | null>(null)
   const artifacts = useArtifacts(deptId, run, `${state.total}|${state.status}|${state.versions}`)
@@ -163,13 +194,35 @@ function TeamRunView({
     [artifacts.list],
   )
 
+  const openChat = side.chat
+  const openAgents = !openChat && side.agent === AGENT_ALL
+  const openAgent = !openChat && side.agent !== null && side.agent !== AGENT_ALL ? side.agent : null
+  const hasSide = openChat || side.agent !== null
+  const closeSide = useCallback(() => onSide({ chat: false, agent: null }), [onSide])
+  const openedPerson = openAgent && isPersonKey(openAgent) ? openAgent : null
+
   return (
     <div className="team">
       <ArchivedBanner archived={archived.archived} note={archived.note} />
-      <TeamHeader title={titleOf(state, chat)} phase={phase(state, chat)} tone={statusTone(state, chat)} progress={progressOf(state)} />
-      <div className="team-body">
+      <TeamHeader
+        deptId={deptId}
+        run={run}
+        title={titleOf(state, chat)}
+        phase={phase(state, chat)}
+        tone={statusTone(state, chat)}
+        progress={progressOf(state)}
+        state={state}
+        archived={archived.archived}
+        liveTaskId={typeof dept.live_task_id === 'string' ? dept.live_task_id : null}
+        chatOpen={openChat}
+        agentsOpen={openAgents}
+        onChat={() => (openChat ? closeSide() : onSide({ chat: true, agent: null }))}
+        onAgents={() => (openAgents ? closeSide() : onSide({ chat: false, agent: AGENT_ALL }))}
+        onReset={onReload}
+      />
+      <div className={`team-body${hasSide ? ' has-side' : ''}`}>
         <aside className="team-rail" aria-label="Your team and the plan">
-          <CrewRail lines={lines} />
+          <CrewRail lines={lines} open={openedPerson} onOpen={(who) => onSide({ chat: false, agent: openedPerson === who ? null : who })} />
           <PlanRail state={state} onOpenPart={openPart} />
         </aside>
         <section className="team-main" aria-label="The work">
@@ -177,6 +230,34 @@ function TeamRunView({
             <MadeTab dept={deptId} run={run} state={state} chat={chat} artifacts={artifacts} onOpenPart={openPart} onOpenArt={openArt} />
           </CenterTabs>
         </section>
+        {hasSide && (
+          <aside
+            className="team-side"
+            aria-label={openChat ? 'Chat with Asha' : openAgents ? 'The team’s agents' : 'An agent’s session'}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') closeSide()
+            }}
+          >
+            {openChat ? (
+              <AshaChat deptId={deptId} sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null} archived={archived.archived} onClose={closeSide} />
+            ) : openAgents ? (
+              <TeamAgents deptId={deptId} runId={run} onClose={closeSide} />
+            ) : (
+              openAgent && (
+                <AgentPanel
+                  key={openAgent}
+                  deptId={deptId}
+                  runId={run}
+                  param={openAgent}
+                  state={state}
+                  line={openedPerson ? lines[openedPerson] : null}
+                  onMessage={() => onSide({ chat: true, agent: null })}
+                  onClose={closeSide}
+                />
+              )
+            )}
+          </aside>
+        )}
       </div>
       {drawer && <PartDrawer dept={deptId} run={run} subject={drawer} state={state} onClose={closeDrawer} onOpenPart={openPart} />}
     </div>
