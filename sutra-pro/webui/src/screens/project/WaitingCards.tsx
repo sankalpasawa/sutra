@@ -12,6 +12,10 @@ import { useControl } from './useControl'
 
 const APPROVAL_TOKENS: ApprovalDecision[] = ['allow_once', 'allow_project', 'deny']
 const isApprovalToken = (o: string): o is ApprovalDecision => (APPROVAL_TOKENS as string[]).includes(o)
+/** The two answers a system-permission card takes; any other option is not drawn (as with approvals). */
+const SYSTEM_TOKENS = ['check_again', 'skip'] as const
+type SystemToken = (typeof SYSTEM_TOKENS)[number]
+const isSystemToken = (o: string): o is SystemToken => (SYSTEM_TOKENS as readonly string[]).includes(o)
 
 /** "Waiting for you" (project_view.js `cardsHtml`): every open approval, every permission your
  *  computer must allow, and every question a step's own team asked — each with its answers as
@@ -69,7 +73,7 @@ export function WaitingCards({
         {system.map((c) => {
           const steps = (c.steps ?? []).map(clean).filter(Boolean)
           const affects = (c.affects ?? []).map(clean).filter(Boolean)
-          const options = (c.options && c.options.length ? c.options : ['check_again', 'skip']).map(clean)
+          const options = (c.options && c.options.length ? c.options : [...SYSTEM_TOKENS]).map(clean).filter(isSystemToken)
           return (
             <div key={c.approval_id} className="pw-card" data-kind="system_permission">
               <p className="pw-q">{clean(c.label) || 'Your computer must allow something first.'}</p>
@@ -92,7 +96,7 @@ export function WaitingCards({
                       key={o}
                       type="button"
                       className="pw-opt"
-                      disabled={busy !== null || (o !== 'check_again' && o !== 'skip')}
+                      disabled={busy !== null}
                       onClick={() => run(key, act)}
                     >
                       {busy === key ? 'Sending…' : word(ANSWERS, o, o)}
@@ -120,7 +124,7 @@ export function WaitingCards({
                         type="button"
                         className="pw-opt"
                         disabled={busy !== null}
-                        onClick={() => run(key, () => answerStepQuestion(projectId, q.message_id, i + 1), reload)}
+                        onClick={() => run(key, () => answerStepQuestion(projectId, q.message_id, i + 1))}
                       >
                         {busy === key ? 'Sending…' : label}
                       </button>
