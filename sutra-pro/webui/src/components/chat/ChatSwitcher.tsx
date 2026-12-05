@@ -12,7 +12,6 @@ import { fetchChats } from '../../api/chat'
 import type { ChatSessionOut } from '../../api/chat'
 import { fetchNeedsYou } from '../../api/attention'
 import { subscribeEvents } from '../../api/events'
-import { LIVE } from '../../api/config'
 
 /** The tab a key moves focus to, or -1 for a key the strip does not handle (chat_switch.js
  *  `nextIndex`, kept exact: the arrows wrap, Home is the first tab and End the last). */
@@ -31,7 +30,6 @@ export function ChatSwitcher({ activeSid, onOpen }: { activeSid?: string; onOpen
   const strip = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     const load = (): void => {
       fetchChats()
@@ -51,7 +49,7 @@ export function ChatSwitcher({ activeSid, onOpen }: { activeSid?: string; onOpen
     }
   }, [])
 
-  if (!LIVE || sessions.length <= 1) return null
+  if (sessions.length <= 1) return null
   const order = (s: ChatSessionOut): number => (s.kind === 'org' ? 0 : s.kind === 'department' ? 1 : s.kind === 'division' ? 2 : 3)
   const tabs = sessions.slice().sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title))
   // one tab stop for the whole strip: the chat being read, or its first tab when the open chat is

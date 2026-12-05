@@ -4,8 +4,8 @@
  *  effort, an effort change keeps the model (PUT /api/chats/{sid}/choice). A pill that still runs on the other
  *  provider (`canPick === false`) shows a waiting note; a pill that is not ready shows nothing.
  *
- *  `onChoice` fires after a saved change so the host can refresh its pills. Writes go through the LIVE guard of
- *  useWriter: outside the served app nothing is sent and a line says so. */
+ *  `onChoice` fires after a saved change so the host can refresh its pills. The write goes through useWriter, which
+ *  puts the saved / refused line beside the selects. */
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { CHOICE_REFUSED, chooseModel, effortsOf } from '../../api/chatModel'

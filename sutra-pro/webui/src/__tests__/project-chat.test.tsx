@@ -13,15 +13,6 @@ function renderProject(id = 'gmail-slack') {
 }
 
 describe('ProjectScreen chat', () => {
-  it('appends the owner message when the composer is submitted, then clears it', () => {
-    renderProject()
-    const input = screen.getByRole('textbox', { name: /message identity/i }) as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'What is the status?' } })
-    fireEvent.submit(input.closest('form') as HTMLFormElement)
-    expect(screen.getByText('What is the status?')).toBeInTheDocument()
-    expect(input.value).toBe('')
-  })
-
   it('closes and reopens the chat column', () => {
     renderProject()
     expect(screen.getByLabelText(/chat with identity/i)).toBeInTheDocument()

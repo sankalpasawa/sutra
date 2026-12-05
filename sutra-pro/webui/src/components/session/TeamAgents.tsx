@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchTeamAgents } from '../../api/chat'
 import type { TeamAgent } from '../../api/chat'
-import { LIVE } from '../../api/config'
 import { Icon } from '../ui/Icon'
 import { AgentSessionPanel } from './AgentSessionPanel'
 import '../../styles/team-chat.css'
@@ -24,7 +23,6 @@ export function TeamAgents({ deptId, runId, onClose }: { deptId: string; runId?:
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     fetchTeamAgents(deptId, runId)
       .then((agents) => alive && setRead({ status: 'ready', agents: Array.isArray(agents) ? agents : [] }))
@@ -39,7 +37,6 @@ export function TeamAgents({ deptId, runId, onClose }: { deptId: string; runId?:
   }, [deptId, runId, tick])
 
   useEffect(() => {
-    if (!LIVE) return
     const t = window.setInterval(() => {
       if (!document.hidden) reload()
     }, AGENTS_REFRESH_MS)
@@ -56,9 +53,7 @@ export function TeamAgents({ deptId, runId, onClose }: { deptId: string; runId?:
           </button>
         )}
       </div>
-      {!LIVE ? (
-        <p className="team-side-state">The agents appear when the app is running.</p>
-      ) : read.status === 'loading' ? (
+      {read.status === 'loading' ? (
         <p className="team-side-state" role="status">
           Finding the agents…
         </p>

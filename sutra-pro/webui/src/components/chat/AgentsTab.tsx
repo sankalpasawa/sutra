@@ -6,7 +6,6 @@ import type { ReactElement } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { fetchTeamAgents } from '../../api/chat'
 import type { TeamAgent } from '../../api/chat'
-import { LIVE } from '../../api/config'
 import { AgentSessionPanel } from '../session/AgentSessionPanel'
 
 const money = (usd: number): string => (usd >= 0.005 ? `$${usd.toFixed(2)}` : usd > 0 ? '<$0.01' : '$0')
@@ -19,7 +18,7 @@ export function AgentsTab({ deptId, activeSid, onOpen }: { deptId?: string; acti
   const [session, setSession] = useState<TeamAgent | null>(null)
 
   useEffect(() => {
-    if (!LIVE || !deptId) {
+    if (!deptId) {
       setAgents(null)
       return
     }
@@ -39,7 +38,7 @@ export function AgentsTab({ deptId, activeSid, onOpen }: { deptId?: string; acti
     return Array.from(ids)
   }, [agents])
 
-  if (!LIVE) return <p className="lc-agents-empty">The agents appear when the app is running the team.</p>
+  if (!deptId) return <p className="lc-agents-empty">This chat is not tied to a team, so it has no agents.</p>
   if (error)
     return (
       <p className="lc-agents-empty" role="alert">

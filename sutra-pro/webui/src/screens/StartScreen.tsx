@@ -19,7 +19,7 @@ import { AttachButton, AttachmentChips } from '../components/ComposerAttachments
 import { ProjectPicker } from './start/ProjectPicker'
 import { Welcome } from './start/Welcome'
 import { LiveChat } from '../components/chat/LiveChat'
-import { ORG_SESSION_ID, orgChatFallback } from '../api/orgChat'
+import { ORG_SESSION_ID } from '../api/orgChat'
 import { AUTO_VALUE, saveLastProject } from '../api/output'
 import '../styles/start-home.css'
 import '../styles/start-live.css'
@@ -323,8 +323,7 @@ export function StartScreen(): ReactElement {
           composer opens on "Tell the team" — POST /api/chats/cs_org/messages, the staged path the
           old composer opened on too (home.js:557 `mode: "team"`, labelled "Plan with Sutra"). */}
       <div className="start-org">
-        {/* the sample thread is built only with no backend (RULE 1); the served app reads cs_org. */}
-        <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" fallback={LIVE ? undefined : orgChatFallback()} />
+        <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" />
       </div>
     </div>
   )

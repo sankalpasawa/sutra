@@ -184,17 +184,20 @@ describe('useLiveChat — the team send (served app)', () => {
     await waitFor(() => expect(result.current.canSend).toBe(false))
   })
 
-  it('with no session id: shows the handed-in thread synchronously and appends locally with no network', () => {
+  it('with no session id: shows the handed-in thread read-only; a send is refused, nothing is appended and nothing is requested', () => {
     const { result } = renderHook(() =>
       useLiveChat(undefined, [{ id: 'f1', role: 'agent', who: 'Asha', text: 'Hello', kind: 'text' }]),
     )
     expect(result.current.status).toBe('ready')
     expect(result.current.messages.map((m) => m.text)).toEqual(['Hello'])
+    expect(result.current.canSend).toBe(false)
+    expect(result.current.canAskModel).toBe(false)
 
     act(() => {
-      result.current.sendToTeam('a local note')
+      result.current.sendToTeam('a line that goes nowhere')
+      result.current.askModel('nor does this one', { ask: true })
     })
-    expect(result.current.messages.map((m) => m.text)).toEqual(['Hello', 'a local note'])
-    expect(calls.filter((c) => c.url.includes('/messages'))).toHaveLength(0)
+    expect(result.current.messages.map((m) => m.text)).toEqual(['Hello'])
+    expect(calls).toEqual([])
   })
 })

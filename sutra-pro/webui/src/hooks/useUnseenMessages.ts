@@ -12,11 +12,10 @@
  *      old UI wrote, so an upgrade keeps what was already read. Opening a node's chat writes it (markSeen).
  *
  *  Reads only. No write endpoint is touched here, and nothing is invented: `/api/chats` and the SSE stream
- *  both already exist. Vite dev / tests (!LIVE) get a small synchronous mock and open no connection.
+ *  both already exist.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import type { ChatSessionOut } from '../api/chat'
 
@@ -98,17 +97,11 @@ export interface UnseenState {
   markNodeSeen: (nodeId: string) => void
 }
 
-const MOCK_SESSION = 'cs_0000000000aa'
-const mockState = (): { latest: Record<string, number>; nodeOf: Record<string, string> } => ({
-  latest: { [MOCK_SESSION]: 4 },
-  nodeOf: { [MOCK_SESSION]: 'growth' },
-})
-
 /** The unseen-message dots for the graph views. Served app: seeds from GET /api/chats, then follows the
- *  `chat.message` stream; opening a chat clears its dot. Vite dev / tests: one mock session, no network. */
+ *  `chat.message` stream; opening a chat clears its dot. */
 export function useUnseenMessages(): UnseenState {
-  const [latest, setLatest] = useState<Record<string, number>>(() => (LIVE ? {} : mockState().latest))
-  const [nodeOf, setNodeOf] = useState<Record<string, string>>(() => (LIVE ? {} : mockState().nodeOf))
+  const [latest, setLatest] = useState<Record<string, number>>({})
+  const [nodeOf, setNodeOf] = useState<Record<string, string>>({})
   // the seen markers of this session. localStorage is the durable copy; this is what the dots read, so a
   // blocked store still clears a dot (the old UI's "seen until the page is closed").
   const [seen, setSeen] = useState<Record<string, number>>({})
@@ -122,7 +115,6 @@ export function useUnseenMessages(): UnseenState {
   }, [])
 
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     const load = (): void => {
       api

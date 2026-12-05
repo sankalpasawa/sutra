@@ -126,15 +126,3 @@ describe('useLiveChat', () => {
     expect(call).toEqual({ method: 'POST', url: `/api/chats/${SID}/steer`, body: { text: 'look here' } })
   })
 })
-
-describe('useLiveChat — mock mode (LIVE off path via no sid)', () => {
-  it('with no sid it returns the fallback and appends locally, no network', async () => {
-    const fb = [{ id: 'f1', role: 'agent' as const, who: 'Sutra', kind: 'text' as const, text: 'hi' }]
-    const { result } = renderHook(() => useLiveChat(undefined, fb))
-    expect(result.current.status).toBe('ready')
-    expect(result.current.messages[0].text).toBe('hi')
-    act(() => result.current.sendToTeam('local line'))
-    expect(result.current.messages.at(-1)?.text).toBe('local line')
-    expect(calls).toHaveLength(0)
-  })
-})

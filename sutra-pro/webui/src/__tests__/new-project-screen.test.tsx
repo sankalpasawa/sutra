@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
+import { routeFetch } from '../test/liveHarness'
 
 function renderScreen(): ReturnType<typeof render> {
   return render(
@@ -139,9 +140,8 @@ describe('NewProjectScreen (vite dev / tests: no backend)', () => {
     expect(screen.queryByText(/Not added/)).not.toBeInTheDocument()
   })
 
-  it('shows the made project at once and opens no connection', () => {
-    const fetchSpy = vi.fn()
-    vi.stubGlobal('fetch', fetchSpy)
+  it('shows the made project at once and writes nothing (its only request is the budget default read)', () => {
+    const h = routeFetch({ 'GET /api/engine/settings': { effective: { usd_budget: 20 } } })
     renderScreen()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
     fireEvent.change(briefBox(), { target: { value: 'A landing page' } })
@@ -151,7 +151,9 @@ describe('NewProjectScreen (vite dev / tests: no backend)', () => {
     expect(screen.getByText('Project made')).toBeInTheDocument()
     expect(screen.getByText(/Your first request is with the team\./)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open the project' })).toBeInTheDocument()
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(h.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/engine/settings'])
+    expect(h.unmatched()).toEqual([])
+    h.restore()
 
     fireEvent.click(screen.getByRole('button', { name: 'New project' }))
     expect(nameBox()).toHaveValue('')

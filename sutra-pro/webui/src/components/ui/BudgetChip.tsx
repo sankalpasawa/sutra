@@ -9,14 +9,11 @@
  *  out and the chip reads it itself. */
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { LIVE } from '../../api/config'
 import { budgetPresets, fetchUsdBudget, fmtUsd, parseBudget } from '../../api/engineSettings'
 
 const NOTE = 'Asks before going over · estimated at API prices, not billed.'
 const BAD = 'Dollars from $1 to $10,000'
 const SOURCE_WORDS: Record<string, string> = { team: 'team default', default: 'default', request: 'this request' }
-/** The default shown outside the served app when none is passed (matches mockEngineSettings' all-teams $30). */
-const MOCK_DEFAULT = 30
 
 export function BudgetChip({
   scope = '',
@@ -44,10 +41,6 @@ export function BudgetChip({
   useEffect(() => {
     if (defaultUsd != null) {
       setDef(defaultUsd)
-      return
-    }
-    if (!LIVE) {
-      setDef(MOCK_DEFAULT)
       return
     }
     let alive = true

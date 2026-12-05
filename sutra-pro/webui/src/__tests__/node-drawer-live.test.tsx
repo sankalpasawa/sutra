@@ -1,9 +1,9 @@
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { fetchNode, mapNode, mockNode, statsText, usageText } from '../api/node'
+import { fetchNode, mapNode, statsText, usageText } from '../api/node'
 import type { NodeDetailWire } from '../api/node'
 import { NodeDrawer } from '../components/node/NodeDrawer'
-import { routeFetch } from '../test/liveHarness'
+import { errorEnvelope, jsonResponse, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { cardMsg, cards, sessionWire } from '../test/fixtures/chatWire'
 import { page, tailUrl } from '../test/sessionKit'
@@ -104,14 +104,6 @@ describe('usageText / statsText', () => {
     expect(usageText({})).toBe('')
     expect(usageText(null)).toBe('')
     expect(statsText({ calls: 0, atoms_open: 0, atoms_closed: 0 })).toBe('0 calls, 0 s, 0 atoms open, 0 closed')
-  })
-})
-
-describe('the mock (vite dev / tests only)', () => {
-  it('is synchronous and maps to a ready function node', () => {
-    const v = mapNode(mockNode('web.identity'))
-    expect(v.isFunction).toBe(true)
-    expect(v.goal.length).toBeGreaterThan(0)
   })
 })
 
@@ -331,6 +323,22 @@ describe('NodeDrawer in the served app', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('a failed read is an honest error with Try again, never a sample node; Try again reads the same URL once more', async () => {
+    let answer: () => Response = () => errorEnvelope(500, 'internal', 'The graph could not be read.')
+    mount({ [nodeUrl('web.identity')]: () => answer() })
+    renderDrawer('web.identity')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The graph could not be read.')
+    // nothing of the old sample node ("Identity", "the charter") is drawn
+    expect(screen.queryByRole('heading', { name: /Identity/ })).toBeNull()
+    expect(screen.queryByText(/charter/)).toBeNull()
+
+    answer = () => jsonResponse(FN)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Identity · Client Lead' })).toBeInTheDocument()
+    expect(urls()).toEqual([nodeUrl('web.identity'), nodeUrl('web.identity')])
   })
 
   it('a 404 is an honest "no longer exists", never a sample node', async () => {
