@@ -127,6 +127,16 @@ describe('the agent strip is the project’s real agents', () => {
     expect(within(reviewer).getByText('Used: 3 calls, under a minute, no price yet')).toBeInTheDocument()
   })
 
+  it('every card has one "See everything it did" button, and nothing is read before it is pressed', () => {
+    render(<AgentStrip snapshot={SNAP} />)
+    const buttons = within(strip()).getAllByRole('button', { name: 'See everything it did' })
+    expect(buttons).toHaveLength(4)
+    for (const id of ['nd_000000000002', 'nd_000000000003', 'nd_000000000004', 'nd_000000000005']) {
+      expect(within(cardOf(id)).getAllByRole('button', { name: 'See everything it did' })).toHaveLength(1)
+    }
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('a step whose own engine asked a question says it waits for the owner', () => {
     const asked: ProjectSnapshot = {
       ...SNAP,
