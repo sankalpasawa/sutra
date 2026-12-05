@@ -209,6 +209,14 @@ def _mount_plugin(app: FastAPI, services: AppServices, name: str) -> bool:
     return True
 
 
+def _webui_built() -> bool:
+    """Whether the built React app exists: the test `mount_webui` makes. A missing `sutra_app.ui` is no build (the plug-in is optional)."""
+    try:
+        return (importlib.import_module("sutra_app.ui.webui").webui_dist() / "index.html").is_file()
+    except ImportError:
+        return False
+
+
 def _mount_ops_api(app: FastAPI) -> bool:
     """Include `sutra_app.ops.api.router` when GAP-CONSOLE's module exists (found without importing it, so a broken module is an error,
     not a silent skip)."""
@@ -253,6 +261,9 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
     if services.settings.vault_v1:                                                             # the Vault routes exist only with their switch on (D512): off, 404 before anything else, and the module is not imported
         app.include_router(importlib.import_module("sutra_app.orchestrator.api.vault").build_router())
     app.state.ops_api = _mount_ops_api(app)
+    if services.settings.webui and _webui_built():                                             # the React app is really served: every old page address redirects to it. BEFORE the plugin loop: routes match first-come, and `sutra_app.ui` registers `/` and `/d/...`
+        app.include_router(importlib.import_module("sutra_app.legacy_redirect").build_router(
+            work=services.settings.work_v1, recipes=services.settings.recipes_v1, projects=services.settings.nodes_v1 and getattr(services, "projects", None) is not None))
     app.state.plugins = {name: _mount_plugin(app, services, name) for name in PLUGINS}
     if services.settings.nodes_v1 and getattr(services, "projects", None) is not None and app.state.plugins.get("sutra_app.ui"):
         importlib.import_module("sutra_app.ui").mount_project_page(app, services)      # the project page exists only with the feature on (MAN-13, D326)
