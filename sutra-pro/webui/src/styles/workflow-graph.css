@@ -255,8 +255,9 @@
 }
 
 /* ---------- split layout: chart + side panel ---------- */
-/* .org-stage (graph.css) is the grid with the one minmax(0, 1fr) row; the split only adds the side column. */
-.org-stage-split {
+/* .org-stage (graph.css) is the grid with the one minmax(0, 1fr) row; the split only adds the side column. Written with both classes so it
+ * wins over .org-stage's own single column whichever sheet loads last. */
+.org-stage.org-stage-split {
   grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
 }
 .org-stage-main {
@@ -275,7 +276,7 @@
   align-content: start;
 }
 @media (max-width: 760px) {
-  .org-stage-split {
+  .org-stage.org-stage-split {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(320px, 1fr) auto;
   }

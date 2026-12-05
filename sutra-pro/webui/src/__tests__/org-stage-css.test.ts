@@ -42,7 +42,7 @@ describe('the stage', () => {
   })
 
   it('the split only adds the side column; it does not turn the stage back into a block', () => {
-    const split = decls(css('workflow-graph.css'), '.org-stage-split')
+    const split = decls(css('workflow-graph.css'), '.org-stage.org-stage-split')
     expect(split['grid-template-columns']).toBe('minmax(0, 1fr) minmax(260px, 340px)')
     expect(split).not.toHaveProperty('display')
   })

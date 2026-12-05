@@ -62,6 +62,9 @@ export function NodePlane({ node, page, selected, mark, current, unread, fresh, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, colours])
   useEffect(() => () => texture.dispose(), [texture])
+  // The Canvas draws on demand: ask for a frame once this box's texture is really on the plane (a frame drawn before it would be blank).
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate(), [texture, opacity, invalidate])
   const [x, y] = centreOf(page, node)
   const cursor = (value: string): void => {
     gl.domElement.style.cursor = value
@@ -143,6 +146,8 @@ function Edge({
 export function EdgeLayer({ layout, hot, colours }: { layout: Layout; hot: string; colours: Colours }): ReactElement {
   const shape = useArrowShape()
   const page = layout
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate(), [layout, hot, colours, invalidate]) // a frame once the lines exist (see NodePlane)
   const fadedOf = (from: string, to: string): boolean => hot !== '' && from !== hot && to !== hot
   return (
     <>
