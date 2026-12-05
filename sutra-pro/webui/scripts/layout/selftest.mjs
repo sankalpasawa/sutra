@@ -125,6 +125,11 @@ async function judgeDocument(tab, html) {
 function startStubServer() {
   const seen = { posts: 0, gets: 0 }
   const server = createServer((req, res) => {
+    if (req.url === '/api/held') {
+      // a stream that never ends, like the app's /api/events: each page of /streams opens three of them
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
+      return res.write('event: hello\ndata: {}\n\n')
+    }
     if (req.url?.startsWith('/api/')) {
       if (req.method === 'GET') seen.gets++
       else seen.posts++
@@ -135,7 +140,7 @@ function startStubServer() {
     // the route /quiet writes nothing, so a run over it can pass; every page holds one 7px button for R15
     res.end(`<!doctype html><meta charset="utf-8"><title>stub</title><p>stub page</p><button style="font-size:7px">or pick</button>
 <div style="display:flex;align-items:flex-start"><button style="height:20px;font-size:12px">a</button><button style="height:40px;font-size:12px">b</button><button style="height:30px;font-size:12px">c</button></div>
-<script>if (!location.hash.startsWith('#/quiet')) fetch('/api/stub-write', { method: 'POST', body: '{}' }).catch(function () {}); fetch('/api/stub-read').catch(function () {})</script>`)
+<script>if (location.hash.startsWith('#/streams')) for (var i = 0; i < 3; i++) new EventSource('/api/held'); if (!location.hash.startsWith('#/quiet') && !location.hash.startsWith('#/streams')) fetch('/api/stub-write', { method: 'POST', body: '{}' }).catch(function () {}); fetch('/api/stub-read').catch(function () {})</script>`)
   })
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, seen, url: `http://127.0.0.1:${server.address().port}` })))
 }
@@ -198,8 +203,15 @@ async function main() {
     // 3b. GUARD in the CLI: the run itself fails
     const cli = await runCli({ LAYOUT_BASE: stub.url, LAYOUT_ROUTES: '/,/two,/three', LAYOUT_WIDTHS: '1000', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
     check('a page that POSTs makes the run exit 1', cli.code === 1 && cli.out.includes('non-get-request'), `exit ${cli.code}`)
-    check('one invocation walks every route', ['/two', '/three'].every((r) => new RegExp(`^${r}\\s+1000\\s+dark`, 'm').test(cli.out)), cli.out.split('\n').slice(0, 8).join(' | '))
+    check('one invocation walks every route', ['/two', '/three'].every((r) => new RegExp(`^${r}\\s+live\\s+1000\\s+dark`, 'm').test(cli.out)), cli.out.split('\n').slice(0, 8).join(' | '))
     check('a page that POSTs is still blocked during the run', stub.seen.posts === 0, `server saw ${stub.seen.posts}`)
+
+    // 3c. LONG RUN: the pages hold three never-ending streams each (like the app's /api/events), Chrome allows six connections per host,
+    // so pages that share one tab hang on the fourth navigation; one tab per page walks all of them
+    const streams = Array.from({ length: 8 }, (_, i) => `/streams/${i + 1}`)
+    const long = await runCli({ LAYOUT_BASE: stub.url, LAYOUT_ROUTES: streams.join(','), LAYOUT_WIDTHS: '1000', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
+    const walked = streams.filter((r) => new RegExp(`^${r}\\s+live\\s+1000\\s+dark`, 'm').test(long.out))
+    check('eight pages that each hold three open streams are all audited (no hang on the fourth navigation)', walked.length === 8 && !long.out.includes('harness error'), `walked ${walked.length}/8, exit ${long.code}: ${long.out.split('\n').filter((l) => /error|no answer/.test(l)).join(' | ')}`)
 
     // 4. BASELINE in the CLI: an accepted finding passes, a new one fails, an accepted one that stopped firing fails
     const quiet = { LAYOUT_BASE: stub.url, LAYOUT_ROUTES: '/quiet', LAYOUT_WIDTHS: '1000', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' }
@@ -210,18 +222,19 @@ async function main() {
       return runCli({ ...quiet, LAYOUT_BASELINE: baselineFile })
     }
     const noBaseline = await withBaseline([])
-    check('a finding beyond the baseline makes the run exit 1', noBaseline.code === 1 && noBaseline.out.includes('FAIL /quiet min-font'), `exit ${noBaseline.code}`)
+    check('a finding beyond the baseline makes the run exit 1', noBaseline.code === 1 && noBaseline.out.includes('FAIL [live] /quiet min-font'), `exit ${noBaseline.code}`)
     const accepted = await withBaseline([entry])
     check('a finding the baseline accepts passes the run', accepted.code === 0 && accepted.out.includes('1 accepted'), `exit ${accepted.code}: ${accepted.out.split('\n').slice(-3).join(' | ')}`)
     const stale = await withBaseline([entry, { ...entry, rule: 'junk-text', selector: 'span.gone' }])
     check('a baseline entry that no longer fires makes the run exit 1', stale.code === 1 && stale.out.includes('STALE baseline entry /quiet junk-text span.gone'), `exit ${stale.code}`)
-    check('a warning alone does not fail a run by default', accepted.out.includes('WARN /quiet toolbar-heights'), accepted.out.split('\n').slice(-4).join(' | '))
+    check('a warning alone does not fail a run by default', accepted.out.includes('WARN [live] /quiet toolbar-heights'), accepted.out.split('\n').slice(-4).join(' | '))
     writeFileSync(baselineFile, JSON.stringify([entry]))
     const strictWarnings = await runCli({ ...quiet, LAYOUT_BASELINE: baselineFile, LAYOUT_FAIL_ON_WARNING: '1' })
     check('LAYOUT_FAIL_ON_WARNING=1 makes a warning fail the run', strictWarnings.code === 1, `exit ${strictWarnings.code}`)
     const malformed = await withBaseline([{ route: '/quiet' }])
     check('a malformed baseline is a harness error (exit 2)', malformed.code === 2 && malformed.out.includes('malformed'), `exit ${malformed.code}`)
   } finally {
+    stub.server.closeAllConnections() // the held streams of 3c
     await new Promise((done) => stub.server.close(done))
     rmSync(outDir, { recursive: true, force: true })
     await chrome.close()
