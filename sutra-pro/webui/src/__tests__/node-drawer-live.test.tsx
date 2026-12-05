@@ -286,6 +286,9 @@ describe('NodeDrawer in the served app', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
 
     expect(await screen.findByRole('textbox', { name: 'Message Web' })).toBeInTheDocument()
+    // the node variant opens on "Ask the model" (the org variant would open on "Tell the team")
+    expect(screen.getByRole('button', { name: 'Ask the model' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Tell the team' })).toHaveAttribute('aria-pressed', 'false')
     expect(h.calls().every((c) => c.method === 'GET')).toBe(true)
   })
 
