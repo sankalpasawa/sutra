@@ -33,6 +33,14 @@ describe('inline parse', () => {
     expect(parseInline('~~gone~~')[0]).toMatchObject({ k: 'del' })
   })
 
+  it('does not italicise underscores inside words (two ids, snake_case)', () => {
+    expect(parseInline('a prj_one and prj_two')).toEqual([{ k: 'text', v: 'a prj_one and prj_two' }])
+    expect(parseInline('snake_case_name')).toEqual([{ k: 'text', v: 'snake_case_name' }])
+    expect(parseInline('x__y__z')).toEqual([{ k: 'text', v: 'x__y__z' }])
+    expect(parseInline('a __init__ b')[1]).toMatchObject({ k: 'strong' })
+    expect(parseInline('say _this_ now')[1]).toMatchObject({ k: 'em' })
+  })
+
   it('keeps a backslash-escaped mark as plain text', () => {
     expect(parseInline('\\*not italic\\*')).toEqual([{ k: 'text', v: '*not italic*' }])
   })
@@ -53,6 +61,12 @@ describe('Markdown render — formatted, never HTML', () => {
     expect(container.querySelector('a')).toBeNull()
     expect(container.textContent).toContain('<img src=x onerror=alert(1)>')
     expect(container.textContent).toContain('[link](http://evil.test)')
+  })
+
+  it('needs no Router unless a project link is present (look-alikes stay text)', () => {
+    const { container } = render(<Markdown text={'ids: /p/prj_xyz and http://h/p/prj_0123456789ab'} />)
+    expect(container.querySelector('a')).toBeNull()
+    expect(container.textContent).toBe('ids: /p/prj_xyz and http://h/p/prj_0123456789ab')
   })
 
   it('holds a reshaping table tail while streaming', () => {

@@ -1,0 +1,92 @@
+/** routes.ts — the ONE place that builds an in-app route. No screen hand-builds `/project/`, `/team/`, `/d/`, `/p/`
+ *  or `?view=`; it calls a builder here and hands the string to React Router (`<Link to>` / `navigate`). The app
+ *  uses a HashRouter, so the browser URL is `/webui/#<route>`; these strings are the router's side of the hash.
+ *
+ *  Vocabulary: a PROJECT in the owner's words is a TEAM (a department, id `web-design`, page `/team/:deptId`);
+ *  a multi-team PLAN is an orchestrator project (id `prj_<12 hex>`, page `/project/:id`). The two id shapes never
+ *  mix: `GET /api/projects/<teamId>` is a 404. `routeOfRef` decides by id shape.
+ *
+ *  Pure (no React). Builders do not validate, they encode: an unknown or invalid id is the caller's job
+ *  (`isPlanId` / `isTeamId`). Query keys are alphabetical and empty or undefined params are left out, so one target is
+ *  always one string. */
+import { DEPT_ID_RE } from '../api/teams'
+
+/** `prj_` plus 12 lowercase hex digits: an orchestrator project (a multi-team plan). */
+export const PLAN_ID_RE = /^prj_[0-9a-f]{12}$/
+
+export const isPlanId = (id: unknown): id is string => typeof id === 'string' && PLAN_ID_RE.test(id)
+/** engine/spec.py:36 — a department id (a team). Plan ids contain `_`, which a team id never does. */
+export const isTeamId = (id: unknown): id is string => typeof id === 'string' && DEPT_ID_RE.test(id)
+
+type Param = string | number | null | undefined
+
+/** `?a=1&b=2` with empty values left out; '' when nothing is left. Every builder lists its keys in alphabetical order
+ *  (the tests pin the exact strings), so one target is always one string. */
+function query(params: Record<string, Param>): string {
+  const parts = Object.keys(params)
+    .filter((k) => params[k] !== undefined && params[k] !== null && String(params[k]) !== '')
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`)
+  return parts.length ? `?${parts.join('&')}` : ''
+}
+
+/** The agent panels a team page can open (`?agent=`): the five engine roles and the five named helpers. */
+export type TeamAgent = 'identity' | 'adaptation' | 'priority' | 'coordination' | 'audit' | 'asha' | 'mira' | 'kabir' | 'dev' | 'nora'
+export type TeamTab = 'result' | 'files' | 'how'
+
+export interface TeamRouteOpts {
+  agent?: TeamAgent | string
+  run?: string
+  tab?: TeamTab
+  /** Opens Asha's chat on the team page (`chat=1`). */
+  chat?: boolean
+}
+
+/** `/team/:deptId` — the native team page. */
+export function teamRoute(id: string, o: TeamRouteOpts = {}): string {
+  return `/team/${encodeURIComponent(id)}${query({ agent: o.agent, chat: o.chat ? '1' : undefined, run: o.run, tab: o.tab })}`
+}
+
+/** `/project/:prjId` — a multi-team plan (plan ids only). */
+export function projectRoute(prj: string): string {
+  return `/project/${encodeURIComponent(prj)}`
+}
+
+export interface AgentOrgRouteOpts {
+  view?: 'workflow' | 'chart'
+  /** A graph node id, e.g. `web-design.adaptation`. */
+  node?: string
+  /** A change-log sequence number. */
+  change?: number | string
+}
+
+/** `/agent-org` with an optional view, selected node and change. */
+export function agentOrgRoute(o: AgentOrgRouteOpts = {}): string {
+  return `/agent-org${query({ change: o.change, node: o.node, view: o.view })}`
+}
+
+export interface LibraryRouteOpts {
+  team?: string
+  tab?: 'templates' | 'skills' | 'catalog' | 'rules'
+  q?: string
+  origin?: string
+  page?: number
+  size?: number
+}
+
+/** `/library` with its filters. */
+export function libraryRoute(o: LibraryRouteOpts = {}): string {
+  return `/library${query({ origin: o.origin, page: o.page, q: o.q, size: o.size, tab: o.tab, team: o.team })}`
+}
+
+/** `/raw` — the raw agent output of a team, optionally of one saved run. */
+export function rawRoute(o: { team?: string; run?: string } = {}): string {
+  return `/raw${query({ run: o.run, team: o.team })}`
+}
+
+/** Where to open a thing that can be a plan, a team, or both: a plan id wins (it is the more specific page), then a
+ *  team id; '/' when neither is a valid id. */
+export function routeOfRef(ref: { projectId?: string | null; deptId?: string | null }): string {
+  if (isPlanId(ref.projectId)) return projectRoute(ref.projectId)
+  if (isTeamId(ref.deptId)) return teamRoute(ref.deptId)
+  return '/'
+}
