@@ -37,15 +37,12 @@ const FIELD_TEXT: Record<string, [string, string]> = {
   output: ['What to build', 'The kind of result a new run makes; “Let the team decide” lets the team’s planner choose it from the request.'],
   builder_timeout: ['Builder time limit (seconds)', 'A builder’s AI call that runs longer is stopped and tried once more; 0 means no limit.'],
   fixes: ['Fix pass', 'Let a run make a second pass to repair what the checks refused.'],
-  budget: ['Budget', 'Work credits one run may spend.'],
-  budget_cap: ['Budget cap', 'The most a run may spend; empty means no cap.'],
   usd_budget: [
     'Budget (API price, $)',
     'What one run may use before the team stops and asks you. API price, estimated: runs use your Claude subscription; nobody is billed this amount.',
   ],
   usd_cap: ['Budget cap (API price, $)', 'The most a run may be raised to; empty means no cap. A cap below the budget leaves no room to raise it.'],
   max_cycles: ['Most cycles', 'How many build and check rounds one run may take.'],
-  limit_add: ['Credits added on a raised limit', 'What a raised limit adds to the budget.'],
   bargain_minutes: ['Bargaining time (minutes)', 'How long the functions may bargain over a conflict.'],
   bargain_calls: ['Bargaining calls', 'How many model calls the bargaining may use.'],
   max_turns: ['Most turns', 'How many turns one run may take.'],
@@ -103,7 +100,8 @@ const NAME_SHAPE = /^[a-z][a-z0-9_]{1,40}$/ // the shape of a type name when the
 const FLAGS01 = ['fixes'] // 0 or 1 on the wire, a switch on the page
 const FLOATS = ['bargain_minutes', 'delay', 'builder_timeout', 'reviewer_wait', 'usd_budget', 'usd_cap']
 const NULLABLE = ['budget_cap', 'usd_cap'] // empty means "not set" (null)
-/** D423: the credit fields stay valid when stored, but the budget is set in dollars. */
+/** D423: the credit fields stay valid when stored (the engine still reads each: J2_BUDGET, J2_BUDGET_CAP, J2_LIMIT_ADD), but the budget is set in
+ *  dollars, so no row is drawn for them and they have no words here. */
 const HIDDEN = ['budget', 'budget_cap', 'limit_add']
 /** Sub-groups (D177, D179): layout only. A field named here that the engine does not list is not drawn. */
 export const SUBGROUPS: Array<{ id: string; title: string; note: string; fields: string[] }> = [

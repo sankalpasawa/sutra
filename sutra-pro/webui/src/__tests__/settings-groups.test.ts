@@ -457,7 +457,7 @@ describe('the Engine group', () => {
     global: { usd_budget: 30 },
     department: { max_cycles: 4 },
     effective: { ...defaults, usd_budget: 30, max_cycles: 4, auto_reuse: false },
-    editable: ['output', 'fixes', 'budget', 'usd_budget', 'usd_cap', 'max_cycles', 'rates', 'template_library', 'auto_reuse', 'reviewer', 'reviewer_wait', 'workspace'],
+    editable: ['output', 'fixes', 'budget', 'budget_cap', 'limit_add', 'usd_budget', 'usd_cap', 'max_cycles', 'rates', 'template_library', 'auto_reuse', 'reviewer', 'reviewer_wait', 'workspace'],
     locked: ['send_mode'],
     effective_flags: { template_library: true, auto_reuse: false },
     output_types: [
@@ -501,7 +501,7 @@ describe('the Engine group', () => {
   it('draws the rows: credits hidden, sub-groups apart, where each value comes from, implied switches, locked fields', () => {
     const v = engineView(settings, { max_cycles: '5' })
     const fields = v.rows.map((r) => r.field)
-    expect(fields).not.toContain('budget') // D423: the budget is set in dollars
+    for (const credit of ['budget', 'budget_cap', 'limit_add']) expect(fields).not.toContain(credit) // D423: the budget is set in dollars
     expect(fields).not.toContain('auto_reuse') // drawn in its sub-group
     expect(v.groups.map((g) => [g.id, g.rows.map((r) => r.field)])).toEqual([
       ['reuse', ['auto_reuse']],

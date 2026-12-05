@@ -2,7 +2,7 @@
  *
  *    Models         Make first (PUT /api/connectors/policy with defaults.order reordered) and the line under a first model
  *                   that cannot answer now (api/settings.ts firstModelNote, ModelsGroup.tsx)
- *    Usage & cost   GET /api/usage?include_stub=0 -> four tiles and the table of rows (api/live.ts fetchUsage, UsageGroup.tsx)
+ *    Usage & cost   GET /api/usage?include_stub=0&newest=true&limit=50 -> four tiles and the table of the newest calls (api/live.ts fetchUsage, UsageGroup.tsx)
  *    Engine         the locked fields and the "Applies to" scope, each as the page draws it
  *                   (GET/PUT /api/engine/settings[?dept=], api/engineSettings.ts)
  *
@@ -60,7 +60,7 @@ function fakeServer(over: Record<string, Handler> = {}) {
   const state: { policy: any } = { policy: JSON.parse(JSON.stringify(POLICY)) }
   const routes: Record<string, Handler> = {
     'GET /api/connectors/status': () => [200, { mode: 'live', providers: [provider('claude'), provider('codex')] }],
-    'GET /api/usage?include_stub=0': () => [200, { rows: [], totals: { calls: 0 } }],
+    'GET /api/usage?include_stub=0&newest=true&limit=50': () => [200, { rows: [], totals: { calls: 0 } }],
     'GET /api/health': () => [200, { version: '0.13.0', schema: 12 }],
     'GET /api/config': () => [200, { data_dir: '~/.sutra-pro', connector: 'auto', engine: 'process', offline: false }],
     'GET /api/departments': () => [200, [{ id: 'atlas', name: 'Atlas', node_status: 'idle' }]],
@@ -176,24 +176,25 @@ describe('Models: the line under a first model that cannot answer now', () => {
 
 /* ------------------------------------------------------------------ Usage & cost */
 
-describe('Usage & cost: GET /api/usage?include_stub=0', () => {
+describe('Usage & cost: GET /api/usage?include_stub=0&newest=true&limit=50', () => {
   const tile = (label: string): string => {
     const l = within(group('usage')).getByText(label, { selector: '.set-tile-l' })
     return l.previousElementSibling?.textContent ?? ''
   }
 
-  // mutation: live.ts fetchUsage asks '/api/usage' (no include_stub): that URL is unrouted here, so the read fails and the exact-URL expectation is red
-  it('reads the exact URL, and counts only what the server says: no offline demo (include_stub=0)', async () => {
+  // mutations: live.ts USAGE_PATH without `&newest=true` (the route then returns the OLDEST 50 calls ever made), without `&limit=`, or without include_stub:
+  // each asks a URL that is unrouted here, so the read fails and the exact-URL expectation is red
+  it('reads the exact URL: the newest 50 calls, no offline demo (include_stub=0)', async () => {
     const server = fakeServer()
     renderScreen()
     expect(await within(group('usage')).findByText('No calls yet. Usage appears here once your agents start working.')).toBeInTheDocument()
-    expect(server.calls.filter((c) => c.url.startsWith('/api/usage')).map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/usage?include_stub=0'])
+    expect(server.calls.filter((c) => c.url.startsWith('/api/usage')).map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/usage?include_stub=0&newest=true&limit=50'])
   })
 
   // mutation: UsageGroup's spent tile `money(usage?.totals.usd)` -> `num(usage?.totals.tokensIn)`
   it('shows the four tiles from the totals', async () => {
     fakeServer({
-      'GET /api/usage?include_stub=0': () => [200, { rows: [], totals: { calls: 1234, usd: 12.5, tokens_in: 150200, tokens_out: 42800 } }],
+      'GET /api/usage?include_stub=0&newest=true&limit=50': () => [200, { rows: [], totals: { calls: 1234, usd: 12.5, tokens_in: 150200, tokens_out: 42800 } }],
     })
     renderScreen()
     await within(group('usage')).findByText('No calls yet. Usage appears here once your agents start working.')
@@ -205,7 +206,7 @@ describe('Usage & cost: GET /api/usage?include_stub=0', () => {
 
   // mutation: money()'s `if (usd == null) return '—'` -> `return '$0.00'` (an unpriced call shows as free)
   it('shows a dash, not zero, for a total or a call with no price', async () => {
-    fakeServer({ 'GET /api/usage?include_stub=0': () => [200, { rows: [], totals: { calls: 3, usd: null, tokens_in: null, tokens_out: null } }] })
+    fakeServer({ 'GET /api/usage?include_stub=0&newest=true&limit=50': () => [200, { rows: [], totals: { calls: 3, usd: null, tokens_in: null, tokens_out: null } }] })
     renderScreen()
     await within(group('usage')).findByText('No calls yet. Usage appears here once your agents start working.')
     expect(tile('calls')).toBe('3')
@@ -214,10 +215,10 @@ describe('Usage & cost: GET /api/usage?include_stub=0', () => {
     expect(tile('tokens out')).toBe('—')
   })
 
-  // mutation: the Tokens cell `num((r.tokensIn ?? 0) + (r.tokensOut ?? 0))` -> `num(r.tokensIn)`
-  it('draws one row per call: provider, model, cost, tokens in plus out, and seconds', async () => {
+  // mutations: the Tokens cell `num((r.tokensIn ?? 0) + (r.tokensOut ?? 0))` -> `num(r.tokensIn)`; fetchUsage's `.reverse()` removed (the oldest call would head the list)
+  it('draws one row per call, the newest first: provider, model, cost, tokens in plus out, and seconds', async () => {
     fakeServer({
-      'GET /api/usage?include_stub=0': () => [
+      'GET /api/usage?include_stub=0&newest=true&limit=50': () => [
         200,
         {
           rows: [
@@ -233,24 +234,43 @@ describe('Usage & cost: GET /api/usage?include_stub=0', () => {
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Provider', 'Model', 'Cost', 'Tokens', 'Time'])
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
+      ['codex', 'gpt-5.6-luna', '—', '2,640', '—'], // the route sends oldest first: the last row is the newest call
       ['claude', 'sonnet', '$0.21', '15,600', '8.4s'],
-      ['codex', 'gpt-5.6-luna', '—', '2,640', '—'],
     ])
   })
 
-  // mutation: fetchUsage's `.slice(0, 50)` -> `.slice(0, 51)`
-  it('draws at most fifty rows', async () => {
+  // mutation: fetchUsage's `.slice(-USAGE_LIST_LIMIT)` -> `.slice(0, USAGE_LIST_LIMIT)` (a server that sent more than it was asked for would hide the newest calls)
+  it('draws at most fifty rows, keeping the newest if the server sent more', async () => {
     const rows = Array.from({ length: 60 }, (_, i) => ({ provider: 'claude', model: `m${i}`, usd: 0.01, tokens_in: 1, tokens_out: 1, seconds: 1 }))
-    fakeServer({ 'GET /api/usage?include_stub=0': () => [200, { rows, totals: { calls: 60, usd: 0.6, tokens_in: 60, tokens_out: 60 } }] })
+    fakeServer({ 'GET /api/usage?include_stub=0&newest=true&limit=50': () => [200, { rows, totals: { calls: 60, usd: 0.6, tokens_in: 60, tokens_out: 60 } }] })
     renderScreen()
     const table = await within(group('usage')).findByRole('table')
-    expect(within(table).getAllByRole('row')).toHaveLength(51) // header + 50
+    const bodyRows = within(table).getAllByRole('row').slice(1)
+    expect(bodyRows).toHaveLength(50)
+    expect(within(bodyRows[0]).getAllByRole('cell')[1].textContent).toBe('m59') // the newest call heads the list
+    expect(within(bodyRows[49]).getAllByRole('cell')[1].textContent).toBe('m10') // m0 to m9 are the ten oldest and are dropped
     expect(tile('calls')).toBe('60') // the totals still cover every call
+  })
+
+  // mutation: UsageGroup's `usage.totals.calls > usage.rows.length &&` line removed (the list would look complete while the tile says 1,234)
+  it('says "Showing the newest N of TOTAL" when there are more calls than rows, and says nothing when the list is whole', async () => {
+    const rows = Array.from({ length: 50 }, (_, i) => ({ provider: 'claude', model: `m${i}`, usd: 0.01, tokens_in: 1, tokens_out: 1, seconds: 1 }))
+    const answer = (calls: number): Record<string, Handler> => ({
+      'GET /api/usage?include_stub=0&newest=true&limit=50': () => [200, { rows, totals: { calls, usd: 1, tokens_in: 1, tokens_out: 1 } }],
+    })
+    fakeServer(answer(1234))
+    renderScreen()
+    expect(await within(group('usage')).findByText('Showing the newest 50 of 1,234 calls.')).toBeInTheDocument()
+    cleanup()
+    fakeServer(answer(50))
+    renderScreen()
+    await within(group('usage')).findByRole('table')
+    expect(within(group('usage')).queryByText(/Showing the newest/)).toBeNull()
   })
 
   // mutation: UsageGroup's `failed ?` branch -> `false ?` (a failed read says "No calls yet")
   it('says the read failed, with dashes in the tiles, and never an empty or sample table', async () => {
-    fakeServer({ 'GET /api/usage?include_stub=0': () => [500, {}] })
+    fakeServer({ 'GET /api/usage?include_stub=0&newest=true&limit=50': () => [500, {}] })
     renderScreen()
     expect(await within(group('usage')).findByText('Usage could not be read right now.')).toBeInTheDocument()
     expect(tile('calls')).toBe('—')

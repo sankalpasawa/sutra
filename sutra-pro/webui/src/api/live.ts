@@ -380,10 +380,17 @@ export async function fetchProviders(): Promise<ProviderStatus[]> {
   }))
 }
 
-/** GET /api/usage?include_stub=0 (read → no token). Totals + rows (snake_case → camel). The offline demo's own rows
- *  (provider `stub`) are left out of both, as in Logs (orchestrator/api/usage.py: `include_stub`, false by default). */
+/** How many calls the usage list shows: the newest this many (the totals still count every call). */
+const USAGE_LIST_LIMIT = 50
+/** The one URL of the usage read. `newest=true` makes the rows the LAST `limit` calls: without it the route returns the first 50
+ *  ever made, so the list stopped moving at the 50th call while the totals kept growing (orchestrator/api/usage.py). */
+const USAGE_PATH = `/api/usage?include_stub=0&newest=true&limit=${USAGE_LIST_LIMIT}`
+
+/** GET /api/usage?include_stub=0&newest=true&limit=50 (read → no token). Totals + rows (snake_case → camel). The rows are the newest
+ *  calls, newest first (the route sends them oldest first). The offline demo's own rows (provider `stub`) are left out of both, as in
+ *  Logs (orchestrator/api/usage.py: `include_stub`, false by default). */
 export async function fetchUsage(): Promise<Usage> {
-  const res = await api.get<{ rows?: Array<Record<string, any>>; totals?: Record<string, any> }>('/api/usage?include_stub=0')
+  const res = await api.get<{ rows?: Array<Record<string, any>>; totals?: Record<string, any> }>(USAGE_PATH)
   const t = res.totals ?? {}
   return {
     totals: {
@@ -392,16 +399,19 @@ export async function fetchUsage(): Promise<Usage> {
       tokensIn: t.tokens_in ?? null,
       tokensOut: t.tokens_out ?? null,
     },
-    rows: (res.rows ?? []).slice(0, 50).map((r) => ({
-      provider: r.provider,
-      model: r.model,
-      usd: r.usd ?? null,
-      tokensIn: r.tokens_in ?? null,
-      tokensOut: r.tokens_out ?? null,
-      seconds: typeof r.seconds === 'number' ? r.seconds : undefined,
-      how: r.how,
-      ok: r.ok,
-    })),
+    rows: (res.rows ?? [])
+      .slice(-USAGE_LIST_LIMIT)
+      .reverse()
+      .map((r) => ({
+        provider: r.provider,
+        model: r.model,
+        usd: r.usd ?? null,
+        tokensIn: r.tokens_in ?? null,
+        tokensOut: r.tokens_out ?? null,
+        seconds: typeof r.seconds === 'number' ? r.seconds : undefined,
+        how: r.how,
+        ok: r.ok,
+      })),
   }
 }
 

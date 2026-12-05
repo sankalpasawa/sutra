@@ -203,6 +203,18 @@ def test_usage_rows_and_totals_in_the_response_model_with_the_filters(client, wo
     assert [r["id"] for r in client.get("/api/usage", params={"after": 1}).json()["rows"]] == [2]
 
 
+def test_usage_newest_asks_for_the_last_limit_rows_oldest_first_and_defaults_to_the_first(client, world):
+    store = UsageStore(world.db)
+    for n in range(1, 121):
+        store.record(uin(call_ref=f"n{n}", usd=0.01))
+    newest = client.get("/api/usage", params={"newest": "true", "limit": 50, "include_stub": 0}).json()
+    assert [r["id"] for r in newest["rows"]] == list(range(71, 121)) and newest["totals"]["calls"] == 120
+    assert [r["id"] for r in client.get("/api/usage", params={"limit": 50}).json()["rows"]] == list(range(1, 51))
+    assert [r["id"] for r in client.get("/api/usage", params={"newest": "false", "limit": 2}).json()["rows"]] == [1, 2]
+    assert [r["id"] for r in client.get("/api/usage", params={"newest": 1, "limit": 2, "after": 100}).json()["rows"]] == [119, 120]
+    error_of(client.get("/api/usage", params={"newest": "maybe"}), 422, "validation")
+
+
 def test_usage_since_takes_seconds_or_an_iso_time_and_refuses_the_rest(client, world):
     UsageStore(world.db).record(uin(call_ref="1"))
     assert client.get("/api/usage", params={"since": "2026-11-04T00:00:00Z"}).json()["totals"]["calls"] == 1

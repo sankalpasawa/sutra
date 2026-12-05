@@ -4,6 +4,7 @@
     usage.record(usage_in)               # the connector router's `UsageSink`: one row per model request, returns the row id
     usage.record(usage_in, tx=tx)        # the same inside the Projector's transaction (a transaction cannot nest)
     usage.rows(task_id="tsk_...", ...)   # UsageOut[] plus totals over the same filter
+    usage.rows(newest=True, limit=50)    # the LAST 50 matching rows, still oldest first (a list that shows the latest calls)
     usage.summary("atom")                # groups by dept, fn, provider, day, atom, session (a chat session: per agent per run, D130) or purpose (D159)
     usage.summary("purpose", since=t)    # what the calls were for (agent_turn, plan, judge, agent_chat, ...); `since` (epoch seconds) is the window of every grouping
     usage.rows(session_id="cs_...")      # the filter by one chat session; `summary(..., session_id=)` takes it too
@@ -163,16 +164,21 @@ class UsageStore:
         return (" WHERE " + " AND ".join(where)) if where else "", args
 
     def rows(self, *, task_id: str | None = None, dept_id: str | None = None, fn: str | None = None, since: int | None = None,
-             include_stub: bool = False, after: int = 0, limit: int = 50, session_id: str | None = None) -> tuple[list[UsageOut], UsageTotals]:
+             include_stub: bool = False, after: int = 0, limit: int = 50, session_id: str | None = None,
+             newest: bool = False) -> tuple[list[UsageOut], UsageTotals]:
         """The matching rows in id order (ids above `after`, at most `limit`) and the totals over ALL matching rows, not just the
-        page. Stub rows are left out of both unless `include_stub`."""
+        page. Stub rows are left out of both unless `include_stub`. With `newest` the rows are the LAST `limit` such rows (still oldest
+        first, so a client can append): from `after` 0 the first `limit` rows of a longer ledger are the oldest calls ever made."""
         conn = self.db.conn()
         where, args = self._where(task_id=task_id, dept_id=dept_id, fn=fn, since=since, include_stub=include_stub, session_id=session_id)
         totals = conn.execute(
             f"SELECT count(*) AS calls, sum(usd) AS usd, sum(tokens_in) AS tin, sum(tokens_out) AS tout FROM usage_ledger{where}", args).fetchone()
-        paged = conn.execute(
-            f"SELECT {_COLUMNS} FROM usage_ledger{where}{' AND' if where else ' WHERE'} id > ? ORDER BY id LIMIT ?",
-            (*args, max(0, int(after)), max(1, min(int(limit), MAX_ROWS)))).fetchall()
+        above = f"SELECT {_COLUMNS} FROM usage_ledger{where}{' AND' if where else ' WHERE'} id > ?"
+        bound = (*args, max(0, int(after)), max(1, min(int(limit), MAX_ROWS)))
+        if newest:
+            paged = conn.execute(f"SELECT * FROM ({above} ORDER BY id DESC LIMIT ?) ORDER BY id", bound).fetchall()
+        else:
+            paged = conn.execute(f"{above} ORDER BY id LIMIT ?", bound).fetchall()
         return [_out(r) for r in paged], _totals(totals)
 
     def summary(self, by: Literal["dept", "fn", "provider", "day", "atom", "session", "purpose"], *, include_stub: bool = False, limit: int = MAX_ROWS,
