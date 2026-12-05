@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { libraryPage, templateRows, wireTemplate } from '../test/fixtures/library'
 import { errorEnvelope } from '../test/liveHarness'
-import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
+import { back, mountLibrary, teardownLibrary, trail, where } from '../test/libraryKit'
 
 /** The Templates tab: 24 a page from the server, the search and the origin choice in the address, honest origin badges and counts. */
 
@@ -48,6 +48,23 @@ describe('Templates tab: the request', () => {
       '/api/vault/library?kind=template&offset=0&limit=24',
       '/api/vault/library?kind=template&q=prd&offset=0&limit=24',
     ])
+    // the settled word REPLACES the entry: Back must not walk through every word the person typed
+    expect(trail()).toEqual(['POP /library', 'REPLACE /library?tab=templates&q=prd'])
+  })
+
+  it('a second search word replaces the entry too: one history entry for the whole search', async () => {
+    await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 3), 3, 0, 24),
+      [T('&q=prd&offset=0&limit=24')]: libraryPage('template', [wireTemplate(7, { title: 'PRD base' })], 1, 0, 24),
+      [T('&q=prds&offset=0&limit=24')]: libraryPage('template', [wireTemplate(8, { title: 'PRDs base' })], 1, 0, 24),
+    })
+    await screen.findByText('Template 1')
+    const box = screen.getByRole('searchbox', { name: 'Search templates' })
+    fireEvent.change(box, { target: { value: 'prd' } })
+    await screen.findByText('PRD base')
+    fireEvent.change(box, { target: { value: 'prds' } })
+    await screen.findByText('PRDs base')
+    expect(trail()).toEqual(['POP /library', 'REPLACE /library?tab=templates&q=prd', 'REPLACE /library?tab=templates&q=prds'])
   })
 
   it('"Built-in" asks origin=base,starter and "Made by agents" asks origin=agent, with the counts in the choice', async () => {
@@ -87,6 +104,33 @@ describe('Templates tab: the request', () => {
     expect(where()).toBe('/library?tab=skills')
   })
 
+  it('Back from an origin filter returns to the page the person was on: the other filter\'s smaller total never rewrites it', async () => {
+    const { net } = await mountLibrary('/library?tab=templates&page=3', {
+      [T('&offset=48&limit=24')]: libraryPage('template', templateRows(49, 12), 60, 48, 24),
+      [T('&origin=agent&offset=0&limit=24')]: libraryPage('template', [wireTemplate(5, { origin: 'agent', made_by: { run: 'j2-2026-1205-abc' }, title: 'Mine' })], 5, 0, 24, { agent: 5 }),
+    })
+    await screen.findByText('Template 49')
+    await countIs('49–60 of 60')
+
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Which templates' })).getByRole('radio', { name: /^Made by agents/ }))
+    await screen.findByText('Mine')
+    await countIs('1–5 of 5')
+    expect(where()).toBe('/library?tab=templates&origin=agent')
+
+    act(() => back())
+    await screen.findByText('Template 49')
+    await countIs('49–60 of 60')
+    expect(where()).toBe('/library?tab=templates&page=3')
+    // the whole history: the entry opened, ONE push for the filter, ONE pop back. A clamp against the stale total of 5 would add a REPLACE to page 1.
+    expect(trail()).toEqual(['POP /library?tab=templates&page=3', 'PUSH /library?tab=templates&origin=agent', 'POP /library?tab=templates&page=3'])
+    expect(net.calls().map((c) => c.url)).toEqual([
+      '/api/vault/library?kind=template&offset=48&limit=24',
+      '/api/vault/library?kind=template&origin=agent&offset=0&limit=24',
+      '/api/vault/library?kind=template&offset=48&limit=24',
+    ])
+    expect(net.unmatched()).toEqual([])
+  })
+
   it('a deep link to page 3 at 12 a page asks offset=24&limit=12', async () => {
     const { net } = await mountLibrary('/library?tab=templates&page=3&size=12', {
       [T('&offset=24&limit=12')]: libraryPage('template', templateRows(25, 12), 40, 24, 12),
@@ -103,8 +147,9 @@ describe('Templates tab: what a card says', () => {
       [T('&offset=0&limit=24')]: libraryPage(
         'template',
         [
-          wireTemplate(1, { origin: 'base', title: 'PRD generic', template_kind: 'generic', path: 'library/prd/generic.md' }),
-          wireTemplate(2, { origin: 'starter', title: 'Studio PRD' }),
+          // the real server sends a seed run's made_by for built-in items too (vault/library.py classify_version): the card must not name it
+          wireTemplate(1, { origin: 'base', title: 'PRD generic', template_kind: 'generic', path: 'library/prd/generic.md', made_by: { run: 'j2-20261107-032237-632e' } }),
+          wireTemplate(2, { origin: 'starter', title: 'Studio PRD', made_by: { run: 'j2-20261112-150036', workflow: 'W-30' } }),
           wireTemplate(3, { origin: 'agent', title: 'Agent made', made_by: { run: 'j2-20261105-aaaa', workflow: 'build' } }),
         ],
         3,

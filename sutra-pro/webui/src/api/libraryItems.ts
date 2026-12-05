@@ -65,6 +65,8 @@ export interface LibrarySkill {
 }
 
 export interface LibraryPage<T> {
+  /** The filter this page was counted for (`filterKeyOf`): its `total` is the pager's only while the screen still asks for that filter. */
+  filter: string
   items: T[]
   total: number
   offset: number
@@ -86,6 +88,11 @@ const NO_COUNTS: LibraryCounts = { base: 0, starter: 0, agent: 0, hiddenMock: 0,
 /** The origins a filter asks for; `all` asks for none (the server's default is every listed origin). */
 export function originsOf(filter: OriginFilter): LibraryOrigin[] {
   return filter === 'builtin' ? ['base', 'starter'] : filter === 'agent' ? ['agent'] : []
+}
+
+/** The filter a list is asked for, as one string: the origins and the search text (never the page, which is not part of what is listed). */
+export function filterKeyOf(origins: readonly LibraryOrigin[], q: string): string {
+  return `${origins.join(',')}|${q.trim()}`
 }
 
 /** The one canonical URL: `kind`, `origin`, `q`, `offset`, `limit` in that order; `origin` and `q` are left out when empty. */
@@ -161,7 +168,8 @@ export function mapTemplate(raw: WireItem): LibraryTemplate | null {
     version: `v${whole(raw.version, 1)}`,
     kind: raw.template_kind === 'generic' ? 'generic' : 'specialised',
     origin: raw.origin,
-    madeBy: madeByOf(raw.made_by),
+    // only an agent-made template names its maker: the server also sends a seed run's `made_by` for a built-in example, and that run never happened here
+    madeBy: raw.origin === 'agent' ? madeByOf(raw.made_by) : null,
     business: text(raw.business) || null,
   }
 }
@@ -185,13 +193,14 @@ export function mapSkill(raw: WireItem): LibrarySkill | null {
   }
 }
 
-function mapPage<T>(raw: WirePage, fromItem: (r: WireItem) => T | null, asked: { offset: number; limit: number }): LibraryPage<T> {
+function mapPage<T>(raw: WirePage, fromItem: (r: WireItem) => T | null, asked: { offset: number; limit: number }, filter: string): LibraryPage<T> {
   const c = raw.counts ?? {}
   const items = list(raw.items).flatMap((r) => {
     const mapped = fromItem((r ?? {}) as WireItem)
     return mapped === null ? [] : [mapped]
   })
   return {
+    filter,
     items,
     total: whole(raw.total, items.length),
     offset: whole(raw.offset, asked.offset),
@@ -209,11 +218,11 @@ function mapPage<T>(raw: WirePage, fromItem: (r: WireItem) => T | null, asked: {
 /** One page of templates. */
 export async function fetchTemplates(req: Omit<LibraryRequest, 'kind'>): Promise<LibraryPage<LibraryTemplate>> {
   const raw = await api.get<WirePage>(libraryUrl({ ...req, kind: 'template' }))
-  return mapPage(raw, mapTemplate, req)
+  return mapPage(raw, mapTemplate, req, filterKeyOf(req.origins ?? [], req.q ?? ''))
 }
 
 /** One page of skills (an agent made each one; today the server lists none). */
 export async function fetchSkills(req: Omit<LibraryRequest, 'kind' | 'origins'>): Promise<LibraryPage<LibrarySkill>> {
   const raw = await api.get<WirePage>(libraryUrl({ ...req, kind: 'skill' }))
-  return mapPage(raw, mapSkill, req)
+  return mapPage(raw, mapSkill, req, filterKeyOf([], req.q ?? ''))
 }

@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import type { ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
-import { usePagedList } from '../../hooks/usePagedList'
-import { useLibraryItems } from '../../hooks/useLibraryItems'
 import type { LibrarySkill, LibrarySkillRule } from '../../api/libraryItems'
 import { LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
 import { addressOf, libraryParams, queryOf } from './libraryParams'
+import { useLibraryPager } from './useLibraryPager'
 
 export const SKILL_SIZES = [12, 24, 48] as const
 const DEFAULT_SIZE = 12
@@ -70,13 +69,9 @@ export function SkillsTab(): ReactElement {
   const onSearch = useCommitSearch()
   const toRules = (): void => setParams(libraryParams({ tab: 'rules', team: addressOf(params).team }))
 
-  // The pager needs the total before the page is asked for, and the page answers with it: the last answer's total is the pager's.
-  const [total, setTotal] = useState<number | null>(null)
-  const list = usePagedList({ total, defaultSize: DEFAULT_SIZE, sizes: SKILL_SIZES, mode: 'url' })
+  const { list, items } = useLibraryPager('skill', { origins: [], q, defaultSize: DEFAULT_SIZE, sizes: SKILL_SIZES })
   const heading = useRef<HTMLHeadingElement>(null)
-  const items = useLibraryItems({ kind: 'skill', origins: [], q, offset: list.offset, limit: list.limit })
   const page = items.page
-  useEffect(() => setTotal(page ? page.total : null), [page])
 
   return (
     <div className="lib-tab">

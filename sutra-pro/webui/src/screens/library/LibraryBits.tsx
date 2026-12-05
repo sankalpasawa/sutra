@@ -53,7 +53,7 @@ export function LibrarySearch({
   )
 }
 
-/** Who made an item: "Run <id>" in mono, one line, the whole id in the tooltip. Nothing for a built-in (no maker is recorded). */
+/** Who made an item: "Run <id>" in mono, one line, the whole id in the tooltip. Nothing for a built-in: `mapTemplate` keeps a maker only for an agent-made template. */
 export function Maker({ by }: { by: MadeBy | null }): ReactElement | null {
   if (!by) return null
   const full = [`Run ${by.run}`, by.workflow ? `workflow ${by.workflow}` : '', by.date ?? ''].filter(Boolean).join(' · ')

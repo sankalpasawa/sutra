@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { DEPARTMENTS, libraryPage, templateRows } from '../test/fixtures/library'
-import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
+import { back, mountLibrary, teardownLibrary, trail, where } from '../test/libraryKit'
 
 /** The Library has four tabs that live in the address: Templates, Skills, Catalog, Rules. Every URL is an exact match in the harness table. */
 
@@ -39,6 +39,19 @@ describe('Library tabs', () => {
     await screen.findByText('Template 1')
     expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true')
     await waitFor(() => expect(where()).toBe('/library?tab=templates'))
+    // replaced, not pushed: Back must not land on the bad address again (a push would leave 'POP' then 'PUSH' here)
+    expect(trail()).toEqual(['POP /library?tab=bogus', 'REPLACE /library?tab=templates'])
+  })
+
+  it('switching tabs is a push: Back returns to the tab it left', async () => {
+    await mountLibrary('/library?tab=templates', table())
+    await screen.findByText('Template 1')
+    fireEvent.click(screen.getByRole('tab', { name: 'Skills' }))
+    await screen.findByText('No skills yet.')
+    expect(trail()).toEqual(['POP /library?tab=templates', 'PUSH /library?tab=skills'])
+    act(() => back())
+    await screen.findByText('Template 1')
+    expect(where()).toBe('/library?tab=templates')
   })
 
   it('switching to Skills clears the search, the origin and the page, and keeps the team', async () => {
