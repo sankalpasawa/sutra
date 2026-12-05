@@ -111,6 +111,36 @@ jobs:
         working-directory: sutra-pro/webui
         run: npm run build
 
+      # The layout audit (webui/scripts/layout): headless Chrome measures every route x 3 widths x both themes against
+      # the built app, served with recorded fixtures (GET only, no server, no model quota). Overflow, wrapped labels,
+      # misaligned icons and badges, uneven control heights and text under 11px fail the build; baseline.json is empty,
+      # so any finding, and any warning (LAYOUT_FAIL_ON_WARNING), fails. The selftest first proves each rule still fires on a deliberately broken page.
+      # ubuntu-latest has Google Chrome; LAYOUT_REQUIRE=1 turns "no Chrome" into a failure instead of a skip, and
+      # LAYOUT_NO_SANDBOX=1 because the runner's user namespaces refuse Chrome's sandbox (a throwaway profile on a CI VM).
+      - name: Layout audit selftest
+        working-directory: sutra-pro/webui
+        env:
+          LAYOUT_REQUIRE: "1"
+          LAYOUT_NO_SANDBOX: "1"
+        run: npm run test:layout:selftest
+
+      - name: Layout audit
+        working-directory: sutra-pro/webui
+        env:
+          LAYOUT_REQUIRE: "1"
+          LAYOUT_NO_SANDBOX: "1"
+          LAYOUT_FAIL_ON_WARNING: "1"
+        run: npm run test:layout
+
+      - name: Keep the layout report when the audit fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: layout-report
+          path: sutra-pro/webui/.layout
+          if-no-files-found: ignore
+          retention-days: 7
+
   desktop:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

@@ -149,7 +149,7 @@
   margin-top: 1px;
   padding: 3px 8px;
   border-radius: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -227,6 +227,12 @@ a.work-title:hover {
   font-weight: 600;
   color: var(--ink-soft);
   line-height: 1.45;
+}
+/* the tags and the Change tags button share one row: one height, from the F1 token */
+.work-foot .work-tag,
+.work-foot .work-btn {
+  box-sizing: border-box;
+  height: var(--control-h-sm);
 }
 .work-tag-btn:hover {
   border-color: var(--muted-2);

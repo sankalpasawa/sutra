@@ -105,7 +105,9 @@
   background: var(--surface);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-sm);
-  padding: 7px 10px;
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 10px;
   min-width: 132px;
   max-width: 240px;
 }
@@ -172,6 +174,11 @@
   border-bottom: 1px solid var(--line);
   color: var(--ink-soft);
   vertical-align: middle;
+}
+/* a row cell is one token (time, state, node id, check, attempt, model): it never wraps, the table scrolls sideways
+   instead (.logs-table-wrap). Only the goal cell wraps, and it is clamped to two lines. */
+.logs-row td:not(.logs-c-goal) {
+  white-space: nowrap;
 }
 .logs-table tbody tr:last-child td {
   border-bottom: 0;

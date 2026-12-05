@@ -19,7 +19,7 @@ export default {
   rawExempt: 'pre, code, textarea, input, [data-raw], script, style, noscript',
 
   /** R7: the collapsed sidebar and its badges. */
-  rail: { container: '[data-rail]', badge: '.badge-dot' },
+  rail: { container: '[data-rail]', badge: '.badge-dot', anchor: '.badge-anchor' },
   /** R8: a declared toolbar and its controls; any other flex row with >= 3 controls is a warning. */
   toolbar: { container: '.tb', control: '.ctl', genericControl: 'button, select, input, a, label', minGenericControls: 3 },
   /** R9: elements that must never collapse to nothing. */
@@ -49,6 +49,7 @@ export default {
     minViewportHeight: 600, //          R9
     cardHeight: 1, //                   R10
     cardSlotTop: 1, //                  R10
+    minFontPx: 11, //                   R15
   },
 
   /** Page settling before the DOM is measured. */

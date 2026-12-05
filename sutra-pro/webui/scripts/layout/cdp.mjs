@@ -228,8 +228,49 @@ export async function openAuditTab(wsUrl) {
   }
 }
 
+/** Navigate the tab to `url` and resolve once the navigation has landed.
+ *
+ *  Two kinds of navigation end differently, and waiting on the wrong event hangs forever:
+ *    - a new document (CDP answers with a `loaderId`) ends with `Page.loadEventFired`;
+ *    - a hash-only change on the current document (no `loaderId`) never fires a load event: it ends with
+ *      `Page.navigatedWithinDocument`.
+ *  The listeners are armed BEFORE the request, because either event can arrive before the answer does. */
+export async function navigate(session, url, { timeoutMs = 30000 } = {}) {
+  const seen = { load: false, within: false }
+  const wake = new Set()
+  const arm = (event, key) =>
+    session.on(event, () => {
+      seen[key] = true
+      for (const fn of [...wake]) fn()
+    })
+  const offs = [arm('Page.loadEventFired', 'load'), arm('Page.navigatedWithinDocument', 'within')]
+  try {
+    const nav = await session.send('Page.navigate', { url })
+    if (nav.errorText) throw new Error(`could not load ${url}: ${nav.errorText}`)
+    const key = nav.loaderId ? 'load' : 'within'
+    if (seen[key]) return
+    await new Promise((ok, fail) => {
+      const done = () => {
+        if (!seen[key]) return
+        clearTimeout(timer)
+        wake.delete(done)
+        ok()
+      }
+      const timer = setTimeout(() => {
+        wake.delete(done)
+        fail(new Error(`${url}: no ${key === 'load' ? 'load event' : 'same-document navigation'} in ${timeoutMs}ms`))
+      }, timeoutMs)
+      wake.add(done)
+    })
+  } finally {
+    for (const off of offs) off()
+  }
+}
+
 /** Load `url` at a viewport and theme, wait until it is settled, and return what the collector measured.
- *  `tab` comes from openAuditTab. Returns { records, writes } (writes = non-GET requests the page tried). */
+ *  `tab` comes from openAuditTab. Returns { records, writes } (writes = non-GET requests the page tried).
+ *  Every page starts from about:blank, so the theme script runs on a brand-new document and no screen inherits the
+ *  previous route's state; because of that one invocation can walk every route and width. */
 export async function auditPage(tab, { url, width, height, theme, config }) {
   const { session } = tab
   await tab.setTheme(config.themeKey, theme)
@@ -237,12 +278,8 @@ export async function auditPage(tab, { url, width, height, theme, config }) {
   await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   const writesBefore = tab.guard.writes.length
 
-  await session.send('Page.navigate', { url: 'about:blank' })
-  await sleep(100)
-  const loaded = session.once('Page.loadEventFired')
-  const nav = await session.send('Page.navigate', { url })
-  if (nav.errorText) throw new Error(`could not load ${url}: ${nav.errorText}`)
-  await loaded
+  await navigate(session, 'about:blank')
+  await navigate(session, url)
   await evaluate(tab.session, 'document.fonts.ready.then(() => true)', { awaitPromise: true })
   await tab.net.idle(config.settle)
   await sleep(config.settle.afterMs)

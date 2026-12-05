@@ -19,6 +19,7 @@ export const RULE_IDS = [
   'raw-markdown',
   'junk-text',
   'unclamped-long-text',
+  'min-font',
 ]
 
 const finding = (rule, selector, detail, severity = 'error') => ({ rule, selector, detail, severity })
@@ -86,6 +87,13 @@ const RULE_FUNCTIONS = {
     for (const rail of rec.rails) {
       const xs = rail.children.map((c) => c.centreX)
       if (spread(xs) > cfg.thresholds.railCentre) out.push(finding('rail', rail.sel, `x centres ${xs.join(',')}`))
+      // the icons themselves, however deep: an aligned row can still hold one shifted glyph
+      const gx = rail.glyphs.map((g) => g.centreX)
+      if (spread(gx) > cfg.thresholds.railCentre) {
+        const mid = gx.slice().sort((a, b) => a - b)[Math.floor(gx.length / 2)]
+        const off = rail.glyphs.filter((g) => Math.abs(g.centreX - mid) > cfg.thresholds.railCentre)
+        out.push(finding('rail', off[0].sel, `glyph x centres ${gx.join(',')} (off the common line: ${off.map((g) => g.sel).join(', ')})`))
+      }
       for (const b of rail.badges) {
         const inside = b.box.left >= rail.box.left && b.box.right <= rail.box.right && b.box.top >= rail.box.top && b.box.bottom <= rail.box.bottom
         if (!inside) {
@@ -157,6 +165,12 @@ const RULE_FUNCTIONS = {
     rec.longText
       .filter((l) => l.lines > l.maxLines && !(l.dataClamped === 'false' && l.expanded))
       .map((l) => finding('unclamped-long-text', l.sel, `${Math.round(l.lines)} lines > limit ${l.maxLines}`)),
+
+  // R15: no text too small to read (the 7px "or pick a project" button)
+  'min-font': (rec, cfg) =>
+    rec.smallText
+      .filter((t) => t.fontSize < cfg.thresholds.minFontPx)
+      .map((t) => finding('min-font', t.sel, `${t.fontSize}px < ${cfg.thresholds.minFontPx}px: "${t.text}"`)),
 }
 
 /** Every finding of every rule over one page's records. */

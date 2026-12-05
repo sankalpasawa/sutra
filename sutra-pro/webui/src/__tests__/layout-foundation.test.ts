@@ -118,7 +118,7 @@ describe('layout foundation: layout.css primitives', () => {
     expect(dot).toContain('position: absolute')
     expect(dot).toContain('top: 0')
     expect(dot).toContain('right: 0')
-    expect(dot).toContain('translate(35%, -35%)')
+    expect(dot).toContain('translate(60%, -60%)') // centre outside the glyph's corner: the rail audit (R7) fails a dot over the icon
     expect(dot).toContain('min-width: var(--badge-size)')
     expect(dot).toContain('0 0 0 2px var(--badge-ring)')
   })

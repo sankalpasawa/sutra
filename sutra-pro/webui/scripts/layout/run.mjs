@@ -6,8 +6,9 @@
 //   npm run test:layout:live                         the same, but refuses to run without LAYOUT_BASE
 //
 // Env: LAYOUT_WIDTHS (default 1280,1024,768)  LAYOUT_THEMES (dark,light)  LAYOUT_ROUTES (comma list of hash routes)
-//      LAYOUT_OUT (report dir, default webui/.layout)  CHROME_PATH  LAYOUT_REQUIRE=1 (no Chrome / no fixtures is a failure, not a skip)  LAYOUT_STRICT=0 (unmapped fixture reads are not findings)
-// Exit: 0 pass or skipped, 1 findings beyond the baseline, 2 harness error.
+//      LAYOUT_OUT (report dir, default webui/.layout)  CHROME_PATH  LAYOUT_REQUIRE=1 (no Chrome / no fixtures is a failure, not a skip)  LAYOUT_STRICT=0 (unmapped fixture reads are not findings)  LAYOUT_BASELINE (another baseline file: the selftest uses it)
+//      LAYOUT_FAIL_ON_WARNING=1 (a warning, e.g. mixed control heights in a flex row, fails the run too; CI sets it so warnings stay at zero)
+// Exit: 0 pass or skipped, 1 findings beyond the baseline (or a warning with LAYOUT_FAIL_ON_WARNING=1), 2 harness error.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import config from './config.mjs'
 import { auditPage, findChrome, launchChrome, openAuditTab, screenshot } from './cdp.mjs'
 import { startFixtureServer } from './fixture-server.mjs'
+import { validateBaseline } from './baseline.mjs'
 import { applyBaseline, judge } from './rules.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -83,7 +85,12 @@ async function main() {
   const themes = list(process.env.LAYOUT_THEMES, config.themes)
   const routes = list(process.env.LAYOUT_ROUTES, config.routes)
   const strict = process.env.LAYOUT_STRICT !== '0'
-  const baseline = JSON.parse(readFileSync(join(here, 'baseline.json'), 'utf8'))
+  const baseline = JSON.parse(readFileSync(process.env.LAYOUT_BASELINE ? resolve(process.env.LAYOUT_BASELINE) : join(here, 'baseline.json'), 'utf8'))
+  const malformed = validateBaseline(baseline)
+  if (malformed.length) {
+    console.error(`baseline.json is malformed:\n  ${malformed.join('\n  ')}`)
+    return 2
+  }
 
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(join(outDir, 'shots'), { recursive: true })
@@ -144,9 +151,17 @@ async function main() {
     seen.add(k)
     console.log(`  FAIL ${f.route} ${f.rule} ${f.selector}  ${f.detail}`)
   }
+  const warned = new Set()
+  for (const f of all) {
+    const k = `${f.route}|${f.rule}|${f.selector}`
+    if (f.severity !== 'warning' || warned.has(k)) continue
+    warned.add(k)
+    console.log(`  WARN ${f.route} ${f.rule} ${f.selector}  ${f.detail}`)
+  }
   for (const s of stale) console.log(`  STALE baseline entry ${s.route} ${s.rule} ${s.selector}: it no longer fires, remove it from baseline.json`)
   console.log(`layout audit: ${fresh.length} finding(s) beyond the baseline, ${accepted.length} accepted, ${stale.length} stale, ${report.summary.warnings} warning(s). report: ${join(outDir, 'report.json')}`)
-  return fresh.length > 0 || stale.length > 0 ? 1 : 0
+  const warningsFail = process.env.LAYOUT_FAIL_ON_WARNING === '1' && report.summary.warnings > 0
+  return fresh.length > 0 || stale.length > 0 || warningsFail ? 1 : 0
 }
 
 main().then(

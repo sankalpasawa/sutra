@@ -9,13 +9,13 @@
 // Exit: 0 all proven, 1 something is not proven, 2 harness error. No Chrome: skip (0), or 1 with LAYOUT_REQUIRE=1.
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from './config.mjs'
-import { auditPage, evaluate, findChrome, launchChrome, openAuditTab, setDocument } from './cdp.mjs'
+import { auditPage, evaluate, findChrome, launchChrome, navigate, openAuditTab, setDocument } from './cdp.mjs'
 import { collectExpression } from './page-audit.mjs'
 import { RULE_IDS, judge } from './rules.mjs'
 
@@ -58,6 +58,8 @@ export const BROKEN_HTML = `${HEAD}<body>
 <p>## Heading with hashes</p>
 <!-- R13 junk-text -->
 <p>[object Object]</p>
+<!-- R15 min-font: a 7px button, the "or pick a project" defect -->
+<button style="font-size:7px">or pick a project</button>
 <!-- R14 unclamped-long-text: a long question, far over its line limit, not clamped -->
 <p class="atc-q" style="width:150px">${LONG}</p>
 </body>`
@@ -87,12 +89,27 @@ export const GOOD_HTML = `${HEAD}<body>
 <!-- raw JSON, code and inputs may hold null, undefined and markdown: exempt -->
 <pre>{"x": null, "y": undefined}</pre><code>## not a heading</code><textarea>[object Object]</textarea>
 <p class="atc-q" style="width:260px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen</p>
+<button style="font-size:12px">or pick a project</button>
+<svg width="200" height="20"><text x="0" y="12" font-size="7">scaled svg text is not body text</text></svg>
+<!-- a badge pinned over its icon is not the row's label (R6), and a caption beside controls is not a control (R8) -->
+<span class="badge-anchor" style="position:relative;display:inline-flex;margin:12px"><svg width="18" height="18"></svg><span class="badge-dot" role="img" style="position:absolute;top:0;right:0;transform:translate(60%,-60%);display:inline-flex;min-width:16px;height:16px;font-size:11px;line-height:1">2</span></span>
+<div style="display:flex;align-items:center;gap:8px"><label>Name</label><input style="height:30px;box-sizing:border-box"><select style="height:30px"><option>x</option></select><button style="height:30px">go</button></div>
+<!-- a pannable graph wider than its clipping pane: cut off by the pane, not past the viewport (R3) -->
+<svg width="300" height="40" style="display:block;overflow:hidden"><rect x="900" y="0" width="200" height="20"></rect></svg>
+</body>`
+
+/** A rail whose rows are aligned but one glyph is shifted inside its row: the owner's bell. The row boxes cannot show it. */
+export const SHIFTED_GLYPH_HTML = `${HEAD}<body>
+<nav data-rail style="width:60px;height:120px">
+  <div style="width:60px;display:flex;justify-content:center"><svg width="16" height="16"></svg></div>
+  <div style="width:60px;display:flex;justify-content:flex-start"><svg width="16" height="16"></svg></div>
+</nav>
 </body>`
 
 const results = []
 const check = (name, ok, detail = '') => {
   results.push({ name, ok })
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`)
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && !ok ? '  ' + detail : ''}`)
 }
 
 async function judgeDocument(tab, html) {
@@ -112,8 +129,10 @@ function startStubServer() {
       return res.end('{}')
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-    res.end(`<!doctype html><meta charset="utf-8"><title>stub</title><p>stub page</p>
-<script>fetch('/api/stub-write', { method: 'POST', body: '{}' }).catch(function () {}); fetch('/api/stub-read').catch(function () {})</script>`)
+    // the route /quiet writes nothing, so a run over it can pass; every page holds one 7px button for R15
+    res.end(`<!doctype html><meta charset="utf-8"><title>stub</title><p>stub page</p><button style="font-size:7px">or pick</button>
+<div style="display:flex;align-items:flex-start"><button style="height:20px;font-size:12px">a</button><button style="height:40px;font-size:12px">b</button><button style="height:30px;font-size:12px">c</button></div>
+<script>if (!location.hash.startsWith('#/quiet')) fetch('/api/stub-write', { method: 'POST', body: '{}' }).catch(function () {}); fetch('/api/stub-read').catch(function () {})</script>`)
   })
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, seen, url: `http://127.0.0.1:${server.address().port}` })))
 }
@@ -146,6 +165,10 @@ async function main() {
     const fired = new Set(broken.map((f) => f.rule))
     for (const id of RULE_IDS) check(`broken document trips ${id}`, fired.has(id), fired.has(id) ? '' : '(never fired: the rule or the document is wrong)')
 
+    // 1b. the rail rule sees a glyph shifted inside an aligned row
+    const shifted = await judgeDocument(tab, SHIFTED_GLYPH_HTML)
+    check('a shifted glyph inside an aligned rail row trips rail', shifted.some((f) => f.rule === 'rail' && f.detail.startsWith('glyph')), shifted.map((f) => f.detail).join('; '))
+
     // 2. GOOD: nothing fires
     const good = await judgeDocument(tab, GOOD_HTML)
     check('good twin trips no rule', good.length === 0, good.map((f) => `${f.rule}[${f.selector}: ${f.detail}]`).join('; '))
@@ -156,12 +179,45 @@ async function main() {
     check('the read-only guard reports the page\'s POST', page.writes.length === 1 && page.writes[0].method === 'POST' && page.writes[0].url.endsWith('/api/stub-write'), JSON.stringify(page.writes))
     check('the POST never reached the server', stub.seen.posts === 0, `server saw ${stub.seen.posts}`)
     check('a GET still goes through the guard', stub.seen.gets >= 1, `server saw ${stub.seen.gets}`)
+
+    // 3a'. a hash-only change never fires a load event: the wait must end on the same-document navigation
+    let hash = ''
+    try {
+      await navigate(tab.session, `${stub.url}/webui/#/one`, { timeoutMs: 8000 })
+      await navigate(tab.session, `${stub.url}/webui/#/two`, { timeoutMs: 5000 })
+      hash = await evaluate(tab.session, 'location.hash')
+    } catch (err) {
+      hash = String(err.message)
+    }
+    check('a hash-only navigation returns instead of waiting for a load event that never comes', hash === '#/two', hash)
     tab.close()
 
     // 3b. GUARD in the CLI: the run itself fails
-    const cli = await runCli({ LAYOUT_BASE: stub.url, LAYOUT_ROUTES: '/', LAYOUT_WIDTHS: '1000', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
+    const cli = await runCli({ LAYOUT_BASE: stub.url, LAYOUT_ROUTES: '/,/two,/three', LAYOUT_WIDTHS: '1000', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
     check('a page that POSTs makes the run exit 1', cli.code === 1 && cli.out.includes('non-get-request'), `exit ${cli.code}`)
+    check('one invocation walks every route', ['/two', '/three'].every((r) => new RegExp(`^${r}\\s+1000\\s+dark`, 'm').test(cli.out)), cli.out.split('\n').slice(0, 8).join(' | '))
     check('a page that POSTs is still blocked during the run', stub.seen.posts === 0, `server saw ${stub.seen.posts}`)
+
+    // 4. BASELINE in the CLI: an accepted finding passes, a new one fails, an accepted one that stopped firing fails
+    const quiet = { LAYOUT_BASE: stub.url, LAYOUT_ROUTES: '/quiet', LAYOUT_WIDTHS: '1000', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' }
+    const entry = { route: '/quiet', rule: 'min-font', selector: 'button', reason: 'selftest: the stub page holds a 7px button', task: 'selftest' }
+    const baselineFile = join(outDir, 'baseline.json')
+    const withBaseline = (entries) => {
+      writeFileSync(baselineFile, JSON.stringify(entries))
+      return runCli({ ...quiet, LAYOUT_BASELINE: baselineFile })
+    }
+    const noBaseline = await withBaseline([])
+    check('a finding beyond the baseline makes the run exit 1', noBaseline.code === 1 && noBaseline.out.includes('FAIL /quiet min-font'), `exit ${noBaseline.code}`)
+    const accepted = await withBaseline([entry])
+    check('a finding the baseline accepts passes the run', accepted.code === 0 && accepted.out.includes('1 accepted'), `exit ${accepted.code}: ${accepted.out.split('\n').slice(-3).join(' | ')}`)
+    const stale = await withBaseline([entry, { ...entry, rule: 'junk-text', selector: 'span.gone' }])
+    check('a baseline entry that no longer fires makes the run exit 1', stale.code === 1 && stale.out.includes('STALE baseline entry /quiet junk-text span.gone'), `exit ${stale.code}`)
+    check('a warning alone does not fail a run by default', accepted.out.includes('WARN /quiet toolbar-heights'), accepted.out.split('\n').slice(-4).join(' | '))
+    writeFileSync(baselineFile, JSON.stringify([entry]))
+    const strictWarnings = await runCli({ ...quiet, LAYOUT_BASELINE: baselineFile, LAYOUT_FAIL_ON_WARNING: '1' })
+    check('LAYOUT_FAIL_ON_WARNING=1 makes a warning fail the run', strictWarnings.code === 1, `exit ${strictWarnings.code}`)
+    const malformed = await withBaseline([{ route: '/quiet' }])
+    check('a malformed baseline is a harness error (exit 2)', malformed.code === 2 && malformed.out.includes('malformed'), `exit ${malformed.code}`)
   } finally {
     await new Promise((done) => stub.server.close(done))
     rmSync(outDir, { recursive: true, force: true })

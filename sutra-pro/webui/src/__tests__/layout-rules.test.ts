@@ -18,6 +18,7 @@ const empty = (over: Partial<PageRecords> = {}): PageRecords => ({
   bubbles: [],
   messages: [],
   longText: [],
+  smallText: [],
   textNodes: [],
   ...over,
 })
@@ -26,7 +27,7 @@ const box = (left: number, top: number, right: number, bottom: number) => ({ lef
 const label = (over: Partial<PageRecords['labels'][number]> = {}) => ({ sel: 'span.lbl', text: 'Add files', chars: 9, words: 2, lines: 1, width: 80, fontSize: 14, ...over })
 
 describe('the rules cover every id the brief names, and an empty page is clean', () => {
-  it('lists R1-R14 exactly', () => {
+  it('lists R1-R15 exactly', () => {
     expect(RULE_IDS).toEqual([
       'page-hscroll',
       'clipped-x',
@@ -42,6 +43,7 @@ describe('the rules cover every id the brief names, and an empty page is clean',
       'raw-markdown',
       'junk-text',
       'unclamped-long-text',
+      'min-font',
     ])
   })
   it('finds nothing on a page with nothing wrong', () => {
@@ -133,12 +135,22 @@ describe('R7 rail', () => {
       { sel: 'a.i1', centreX: 30 },
       { sel: 'a.i2', centreX: 30 },
     ],
+    glyphs: [
+      { sel: 'a.i1', centreX: 30 },
+      { sel: 'a.i2', centreX: 30 },
+    ],
     badges: [],
     ...over,
   })
   it('flags children that do not share an x-centre', () => {
     const bad = rail({ children: [{ sel: 'a.i1', centreX: 12 }, { sel: 'a.i2', centreX: 30 }] })
     expect(judge(empty({ rails: [bad] }))).toEqual([{ rule: 'rail', selector: 'nav.rail', detail: 'x centres 12,30', severity: 'error' }])
+  })
+  it('flags one glyph shifted inside rows whose boxes are aligned (the bell)', () => {
+    const bad = rail({ glyphs: [{ sel: 'a.i1', centreX: 30 }, { sel: 'a.bell', centreX: 12 }, { sel: 'a.i3', centreX: 30 }] })
+    expect(judge(empty({ rails: [bad] }))).toEqual([
+      { rule: 'rail', selector: 'a.bell', detail: 'glyph x centres 30,12,30 (off the common line: a.bell)', severity: 'error' },
+    ])
   })
   it('flags a badge that leaves the rail', () => {
     const bad = rail({ badges: [{ sel: 'span.badge-dot', box: box(-4, 0, 4, 8), glyph: box(20, 10, 36, 26) }] })
@@ -152,6 +164,7 @@ describe('R7 rail', () => {
     const good = rail({ badges: [{ sel: 'span.badge-dot', box: box(34, 2, 42, 10), glyph: box(22, 12, 38, 28) }] })
     expect(rulesOf(empty({ rails: [good] }))).toEqual([])
     expect(rulesOf(empty({ rails: [rail({ children: [{ sel: 'a', centreX: 30 }, { sel: 'b', centreX: 31 }] })] }))).toEqual([]) // within 1px
+    expect(rulesOf(empty({ rails: [rail({ glyphs: [{ sel: 'a', centreX: 33.5 }, { sel: 'b', centreX: 34 }] })] }))).toEqual([])
   })
 })
 
@@ -258,6 +271,18 @@ describe('R14 unclamped-long-text', () => {
   it('does not accept data-clamped=false on its own, or an expanded section with no data-clamped', () => {
     expect(rulesOf(empty({ longText: [{ ...long, dataClamped: 'false', expanded: false }] }))).toEqual(['unclamped-long-text'])
     expect(rulesOf(empty({ longText: [{ ...long, dataClamped: null, expanded: true }] }))).toEqual(['unclamped-long-text'])
+  })
+})
+
+describe('R15 min-font', () => {
+  const tiny = { sel: 'button.ctx-or', text: 'or pick a project', fontSize: 7 }
+  it('flags text under 11px (the 7px "or pick a project" button)', () => {
+    expect(judge(empty({ smallText: [tiny] }))).toEqual([{ rule: 'min-font', selector: 'button.ctx-or', detail: '7px < 11px: "or pick a project"', severity: 'error' }])
+  })
+  it('lets 11px and larger through', () => {
+    expect(rulesOf(empty({ smallText: [{ ...tiny, fontSize: 11 }] }))).toEqual([])
+    expect(rulesOf(empty({ smallText: [{ ...tiny, fontSize: 12.5 }] }))).toEqual([])
+    expect(rulesOf(empty({ smallText: [{ ...tiny, fontSize: 10.9 }] }))).toEqual(['min-font'])
   })
 })
 
