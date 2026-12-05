@@ -1,7 +1,6 @@
 import { LIVE } from '../api/config'
 import * as live from '../api/live'
 import {
-  agentOrgGraph,
   mockAppInfo,
   mockAttentionItems,
   mockProjects,
@@ -11,7 +10,6 @@ import {
 import type {
   AppInfo,
   AttentionItem,
-  GraphData,
   Project,
   ProjectDetail,
   ProviderStatus,
@@ -46,9 +44,6 @@ export const getAppInfo = (): Promise<AppInfo> => liveOrMock(live.fetchAppInfo, 
  *  not exist rejects with ApiError(404) and the page says so — never a sample project.
  *  (Vite dev / tests read the mock synchronously in useProjectDetail.) */
 export const getProjectDetail = (id: string): Promise<ProjectDetail> => live.fetchProjectDetail(id)
-
-/** The org chart as the Agent Org graph (GET /api/chart). */
-export const getOrgChart = (): Promise<GraphData> => liveOrMock(live.fetchOrgChart, agentOrgGraph, '/api/chart')
 
 /** The owner's sidebar sections (GET /api/sections). */
 

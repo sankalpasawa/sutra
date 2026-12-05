@@ -611,36 +611,3 @@ export async function answerDecision(target: DecisionTarget, optionIndex: number
   const decisions = ['allow_once', 'allow_project', 'deny'] as const
   await api.post(`${path}/approvals/${encodeURIComponent(target.id)}`, { decision: decisions[optionIndex] ?? 'deny' })
 }
-
-/* ---------------- org chart (GET /api/chart) → the Agent Org graph ---------------- */
-export interface LiveChartNode {
-  id: string
-  kind?: string
-  name?: string
-  parent_id?: string | null
-}
-const CHART_COLOR: Record<string, string> = { root: '#9a4a2f', department: '#3D5A80', division: '#2C6B45' }
-const CHART_SIZE: Record<string, number> = { root: 1.6, department: 1.2, division: 0.95 }
-
-/** Pure: the org chart → a graph — every unit a node, every parent link an edge. */
-export function mapOrgChart(nodes: LiveChartNode[]): GraphData {
-  const ids = new Set(nodes.map((n) => n.id))
-  return {
-    nodes: nodes.map((n) => ({
-      id: n.id,
-      label: n.name?.trim() || n.id,
-      color: CHART_COLOR[n.kind ?? ''] ?? '#8A8D86',
-      size: CHART_SIZE[n.kind ?? ''] ?? 0.85,
-      group: n.kind,
-    })),
-    edges: nodes
-      .filter((n) => n.parent_id && ids.has(n.parent_id))
-      .map((n) => ({ source: String(n.parent_id), target: n.id, kind: 'relation' as const })),
-  }
-}
-
-/** GET /api/chart (read → no token). */
-export async function fetchOrgChart(): Promise<GraphData> {
-  const chart = await api.get<{ nodes?: LiveChartNode[] }>('/api/chart')
-  return mapOrgChart(Array.isArray(chart.nodes) ? chart.nodes : [])
-}

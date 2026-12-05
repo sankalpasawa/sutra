@@ -1,7 +1,4 @@
 import { renderHook, waitFor } from '@testing-library/react'
-// As the served app: LIVE on, so the hook reads the real routes (fetch is stubbed here).
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
-
 import { ApiError } from '../api/client'
 import {
   addRuleBody,
@@ -9,15 +6,14 @@ import {
   errorWords,
   fetchPacks,
   fetchTeamRules,
-  fetchTeams,
   mapPacks,
   mapTeamRules,
-  mapTeams,
   packBody,
   removeRuleBody,
   saveTeamRules,
 } from '../api/library'
 import { useRules } from '../hooks/useRules'
+import { routeFetch, type Harness } from '../test/liveHarness'
 
 /** GET /api/departments/{id}/rules, shaped like TeamRulesOut (standing_rules.py:79). */
 const RULES = {
@@ -34,14 +30,7 @@ const RULES = {
   max_chars: 300,
 }
 
-describe('mapTeams / mapPacks / mapTeamRules', () => {
-  it('maps teams to id + display name, dropping a row with no id', () => {
-    expect(mapTeams([{ id: 'web', name: 'Web' }, { name: 'no id' }, { id: 'ops', name: '' }])).toEqual([
-      { id: 'web', name: 'Web' },
-      { id: 'ops', name: 'ops' },
-    ])
-  })
-
+describe('mapPacks / mapTeamRules', () => {
   it('reads rules, dropping an unknown tag, and keeps the rev and the pick', () => {
     const r = mapTeamRules(RULES)
     expect(r.rules).toEqual([
@@ -115,14 +104,12 @@ describe('the routes (fetch stubbed)', () => {
     return { url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined }
   }
 
-  it('reads teams, packs and a team’s rules at their routes', async () => {
-    const f = stubFetch(200, [{ id: 'web', name: 'Web' }])
-    await fetchTeams()
-    stubFetch(200, [RULES.pack])
+  it('reads the packs and a team’s rules at their routes', async () => {
+    const f = stubFetch(200, [RULES.pack])
     await fetchPacks()
     const f3 = stubFetch(200, RULES)
     const r = await fetchTeamRules('web')
-    expect(f.mock.calls[0][0]).toBe('/api/departments')
+    expect(f.mock.calls[0][0]).toBe('/api/packs')
     expect(call(f3).url).toBe('/api/departments/web/rules')
     expect(r.rev).toBe('rev123')
   })
@@ -137,15 +124,14 @@ describe('the routes (fetch stubbed)', () => {
 })
 
 describe('useRules in the served app', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  let harness: Harness | null = null
+  afterEach(() => {
+    harness?.restore()
+    harness = null
+  })
 
-  it('loads the rules and the packs together, then shows them', async () => {
-    const f = vi.fn().mockImplementation((url: string) => ({
-      ok: true,
-      status: 200,
-      json: async () => (url.endsWith('/rules') ? RULES : [RULES.pack]),
-    }))
-    vi.stubGlobal('fetch', f)
+  it('loads the rules and the packs together (exactly these two reads), then shows them', async () => {
+    harness = routeFetch({ 'GET /api/departments/web/rules': RULES, 'GET /api/packs': [RULES.pack] })
     const { result } = renderHook(() => useRules('web'))
     expect(result.current.status).toBe('loading')
     await waitFor(() => expect(result.current.status).toBe('ready'))
@@ -153,10 +139,20 @@ describe('useRules in the served app', () => {
       expect(result.current.rules.rules).toHaveLength(2)
       expect(result.current.packs).toHaveLength(1)
     }
+    expect(harness.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/departments/web/rules', 'GET /api/packs'])
+    expect(harness.unmatched()).toEqual([])
   })
 
-  it("is 'missing' with no team picked", async () => {
+  it('shows the error state, never sample rules, when a read fails', async () => {
+    harness = routeFetch({ 'GET /api/departments/web/rules': () => new Response('{}', { status: 500 }), 'GET /api/packs': [RULES.pack] })
+    const { result } = renderHook(() => useRules('web'))
+    await waitFor(() => expect(result.current.status).toBe('error'))
+  })
+
+  it("is 'missing' with no team picked, and reads nothing", async () => {
+    harness = routeFetch({})
     const { result } = renderHook(() => useRules(null))
     await waitFor(() => expect(result.current.status).toBe('missing'))
+    expect(harness.calls()).toEqual([])
   })
 })

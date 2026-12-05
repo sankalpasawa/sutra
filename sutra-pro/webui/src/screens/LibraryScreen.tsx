@@ -2,7 +2,7 @@ import '../styles/library-pro.css'
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useTeams } from '../hooks/useTeams'
+import { useTeamList } from '../hooks/useTeamList'
 import { TeamPicker } from './library/TeamPicker'
 import { TemplatesTab } from './library/TemplatesTab'
 import { SkillsTab } from './library/SkillsTab'
@@ -91,10 +91,10 @@ export function LibraryScreen(): ReactElement {
 }
 
 /** The two tabs that are about one team: a search and the team choice side by side, then the catalog or the rules. The teams are read
- *  (GET /api/departments) only here, so the Templates and Skills tabs ask nothing but their own page. */
+ *  (the shared team list, GET /api/departments) only here, so the Templates and Skills tabs ask nothing but their own page. */
 function TeamPanel({ tab }: { tab: 'catalog' | 'rules' }): ReactElement {
   const [params, setParams] = useSearchParams()
-  const teams = useTeams()
+  const teams = useTeamList()
   const onSearch = useCommitSearch()
   const q = queryOf(params)
   const activeDept = params.get('team') || teams.teams[0]?.id || ''

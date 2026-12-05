@@ -83,20 +83,3 @@ export function removeRule(current: TeamRulesView, index: number): Promise<TeamR
   const rules = current.rules.filter((_r, i) => i !== index)
   return putRules(current.deptId, rules, current.rev)
 }
-
-/* ---------------- mock (vite dev / tests only) ---------------- */
-
-export function mockRules(deptId: string): TeamRulesOut {
-  return {
-    dept_id: ID_PATTERN.test(deptId) ? deptId : 'web',
-    rules: [
-      { tag: 'custom', text: 'Keep the hero copy under 12 words.' },
-      { tag: 'custom', text: 'Never promise a launch date we have not agreed.' },
-    ],
-    pack: { id: 'money-movement', name: 'Money movement', use_case: 'payments', fits: 'teams that move money', lines: [] },
-    declined: [],
-    rev: 'abc123def456',
-    max_rules: 12,
-    max_chars: 2000,
-  }
-}

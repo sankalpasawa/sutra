@@ -16,6 +16,7 @@ const RULES = [
 ]
 const table = (extra: Record<string, unknown> = {}) => ({
   'GET /api/departments': DEPARTMENTS,
+  'GET /api/needs-you': [],
   'GET /api/packs': PACKS,
   'GET /api/departments/web/rules': teamRules(RULES, 'money-movement'),
   ...extra,

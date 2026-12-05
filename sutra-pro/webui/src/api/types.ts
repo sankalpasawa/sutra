@@ -154,35 +154,6 @@ export interface ProjectDetail {
   asha?: ChatThread
 }
 
-/* ---------------- library (templates + skills) ---------------- */
-
-export type LibraryAction = 'reused' | 'extended' | 'created'
-export interface Template {
-  id: string
-  type: string
-  name: string
-  meta: string
-  version: string
-  /** who made it — only when the library records it (live templates do not) */
-  by?: string
-  /** how it came to be — live: 'extended' for a template specialised from its generic base */
-  action?: LibraryAction
-}
-export type SkillTag = 'always' | 'ask' | 'never'
-export interface SkillRule {
-  tag: SkillTag
-  text: string
-}
-export interface Skill {
-  id: string
-  fn: string
-  name: string
-  version: string
-  rules: SkillRule[]
-  by?: string
-  action?: LibraryAction
-}
-
 /* ---------------- graph (Three.js views) ---------------- */
 
 export interface GraphNode {

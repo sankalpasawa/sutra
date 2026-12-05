@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchTeamRows, mapTeamRows } from '../api/orgTeams'
 import { DEPARTMENTS_FIXTURE, NEEDS_FIXTURE } from '../test/fixtures/orgTeams'
-import { addRule, fetchRules, mapRules, mockRules, putRules, removeRule } from '../api/teamRules'
+import { teamRulesFixture } from '../test/fixtures/org/rules'
+import { addRule, fetchRules, mapRules, putRules, removeRule } from '../api/teamRules'
 import { mapAtom, mapNode, type NodeDetailWire } from '../api/node'
 import { noteSegments } from '../components/org/DriftNotes'
 import { addressOf } from '../components/org/OrgNodeCard'
@@ -59,13 +60,13 @@ describe('team rules', () => {
     calls = []
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
       calls.push({ method: init.method ?? 'GET', path: String(url).split('?')[0], body: init.body ? JSON.parse(String(init.body)) : undefined })
-      return Promise.resolve(json(200, mockRules('web')))
+      return Promise.resolve(json(200, teamRulesFixture('web')))
     })
   }
   afterEach(() => vi.unstubAllGlobals())
 
   it('maps the wire into a view with a fullness flag', () => {
-    const v = mapRules(mockRules('web'))
+    const v = mapRules(teamRulesFixture('web'))
     expect(v.rules).toHaveLength(2)
     expect(v.pack?.name).toBe('Money movement')
     expect(v.full).toBe(false)
@@ -87,7 +88,7 @@ describe('team rules', () => {
   })
   it('addRule appends a line, removeRule drops one — both re-save with the current rev', async () => {
     serve()
-    const current = mapRules(mockRules('web'))
+    const current = mapRules(teamRulesFixture('web'))
     await addRule(current, '  Always ship on Fridays  ')
     expect(calls[0].body).toEqual({ rules: [...current.rules, { tag: 'custom', text: 'Always ship on Fridays' }], rev: current.rev })
     serve()

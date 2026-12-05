@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import {
   EMPTY_VIEW,
-  MOCK_CHANGES,
-  MOCK_CHART,
-  MOCK_WORKFLOW,
   chartToWire,
   mapChartNotes,
   mapOrgChartView,
@@ -56,47 +52,29 @@ const REFRESH_ON = new Set(['graph.updated', 'chart.changed', 'chart.approval', 
 const POLL_MS = 2000
 const STALE_MS = 5000 // no SSE event for this long → trust the poll, show 'polling'
 
-const mockState = (): OrgChartsState => ({
-  status: 'ready',
-  workflow: mapWorkflowGraph(MOCK_WORKFLOW),
-  chart: mapOrgChartView(MOCK_CHART),
-  changeLine: '',
-  workflowWire: MOCK_WORKFLOW,
-  chartWire: chartToWire(MOCK_CHART),
-  chartNodes: MOCK_CHART,
-  changes: MOCK_CHANGES,
-  notes: { notes: [], total: 0 },
-  live: 'live',
-})
-
 /** The Agent Org's live data: the workflow graph (GET /api/graph?level=&dept=), the org chart
  *  (GET /api/chart), the change log (GET /api/chart/changes) and the drift notes (GET /api/chart/notes).
  *  It starts empty while loading and refreshes on graph/chart events, with a 2s poll as a fallback when
  *  the stream goes quiet; on a first-load error it shows the honest empty/error state — never the sample
- *  org — and a failed refresh keeps what is shown. Vite dev / tests: a synchronous mock. */
+ *  org — and a failed refresh keeps what is shown. */
 export function useOrgChart(opts: OrgChartOpts = {}): OrgChartsState {
   const level = opts.level ?? 'chart'
   const deptFilter = opts.deptFilter ?? null
-  const [state, setState] = useState<OrgChartsState>(() =>
-    LIVE
-      ? {
-          status: 'loading',
-          workflow: EMPTY_VIEW,
-          chart: EMPTY_VIEW,
-          changeLine: '',
-          workflowWire: { nodes: [], edges: [] },
-          chartWire: { nodes: [], edges: [] },
-          chartNodes: [],
-          changes: [],
-          notes: { notes: [], total: 0 },
-          live: 'polling',
-        }
-      : mockState(),
-  )
+  const [state, setState] = useState<OrgChartsState>(() => ({
+    status: 'loading',
+    workflow: EMPTY_VIEW,
+    chart: EMPTY_VIEW,
+    changeLine: '',
+    workflowWire: { nodes: [], edges: [] },
+    chartWire: { nodes: [], edges: [] },
+    chartNodes: [],
+    changes: [],
+    notes: { notes: [], total: 0 },
+    live: 'polling',
+  }))
   const lastEventAt = useRef(0)
 
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     const graphPath = `/api/graph?level=${level}${deptFilter ? `&dept=${encodeURIComponent(deptFilter)}` : ''}`
     const load = (fromPoll: boolean): void => {

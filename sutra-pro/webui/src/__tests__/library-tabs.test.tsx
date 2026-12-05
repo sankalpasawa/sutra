@@ -12,6 +12,7 @@ const table = () => ({
   [T0]: libraryPage('template', templateRows(1, 3), 3, 0, 24),
   [S0]: libraryPage('skill', [], 0, 0, 12, { agent: 0 }),
   'GET /api/departments': DEPARTMENTS,
+  'GET /api/needs-you': [],
 })
 
 describe('Library tabs', () => {

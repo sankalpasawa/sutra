@@ -14,8 +14,6 @@ import type {
   ProjectDetail,
   Project,
   Section,
-  Skill,
-  Template,
   VaultNote,
   VaultTreeDept,
 } from '../api/types'
@@ -324,44 +322,6 @@ export function projectDetail(id: string | undefined): ProjectDetail {
   return { ...gmailSlack, id: id ?? gmailSlack.id, name: base?.name ?? gmailSlack.name, breadcrumb: base?.name ?? gmailSlack.breadcrumb }
 }
 
-/* ---------------- library (deck screen 10) ---------------- */
-
-export const mockTemplates: Template[] = [
-  { id: 't1', type: 'PRD', name: 'Product brief — overview', meta: '14 fields · extends prd/overview@generic', version: 'v3', by: 'W-6 · reused 6×', action: 'extended' },
-  { id: 't2', type: 'Website', name: 'Landing hero', meta: '9 fields · extends website/hero@generic', version: 'v2', by: 'W-7 · reused 11×', action: 'reused' },
-  { id: 't3', type: 'HLD', name: 'Service architecture', meta: '18 fields · from hld/architecture@generic', version: 'v1', by: 'W-8 · new today', action: 'created' },
-  { id: 't4', type: 'PRD', name: 'Pricing page brief', meta: '11 fields · extends prd/overview@generic', version: 'v2', by: 'W-7 · reused 3×', action: 'extended' },
-]
-
-export const mockSkills: Skill[] = [
-  {
-    id: 's1',
-    fn: 'payments',
-    name: 'Money movement',
-    version: 'v2',
-    by: 'W-6 · reused 4×',
-    action: 'extended',
-    rules: [
-      { tag: 'always', text: 'confirm amount and recipient before any transfer' },
-      { tag: 'ask', text: 'the team lead before moving over the daily cap' },
-      { tag: 'never', text: 'hold funds between steps, or skip the receipt' },
-    ],
-  },
-  {
-    id: 's2',
-    fn: 'build',
-    name: 'Product build',
-    version: 'v1',
-    by: 'W-7 · reused 3×',
-    action: 'reused',
-    rules: [
-      { tag: 'always', text: 'ship a test with every change, and run it before handoff' },
-      { tag: 'ask', text: 'before adding a new dependency or service' },
-      { tag: 'never', text: 'merge with a failing check' },
-    ],
-  },
-]
-
 /* ---------------- vault (deck screen 11) ----------------
    TODO(chunk-4): replace with the read-only GET /api/vault/* projection
    (tree / doc / links / graph) from the sutra-vault-be session. */
@@ -515,35 +475,6 @@ export const vaultGlobalGraph: GraphData = {
     { source: 'brief-31', target: 'prd-overview', kind: 'relation' },
     { source: 'landing-hero', target: 'brand-notes', kind: 'relation' },
     { source: 'recon-check', target: 'money-movement', kind: 'relation' },
-  ],
-}
-
-/* ---------------- agent org (deck: the five agents) ---------------- */
-
-export const agentOrgGraph: GraphData = {
-  nodes: [
-    { id: 'asha', label: 'Asha', color: '#9a4a2f', size: 1.6 },
-    { id: 'identity', label: 'Identity', color: '#B3412E', size: 1.2 },
-    { id: 'adaptation', label: 'Adaptation', color: '#93500E', size: 1.2 },
-    { id: 'priority', label: 'Priority', color: '#3D5A80', size: 1.2 },
-    { id: 'coordination', label: 'Coordination', color: '#2B4566', size: 1.2 },
-    { id: 'audit', label: 'Audit', color: '#2C6B45', size: 1.2 },
-    { id: 'W-6', label: 'W-6', color: '#8A8D86', size: 0.8 },
-    { id: 'W-7', label: 'W-7', color: '#8A8D86', size: 0.8 },
-    { id: 'W-8', label: 'W-8', color: '#8A8D86', size: 0.8 },
-    { id: 'W-9', label: 'W-9', color: '#8A8D86', size: 0.8 },
-  ],
-  edges: [
-    { source: 'asha', target: 'identity' },
-    { source: 'asha', target: 'adaptation' },
-    { source: 'asha', target: 'priority' },
-    { source: 'asha', target: 'coordination' },
-    { source: 'asha', target: 'audit' },
-    { source: 'identity', target: 'W-6' },
-    { source: 'adaptation', target: 'W-7' },
-    { source: 'priority', target: 'W-7' },
-    { source: 'coordination', target: 'W-8' },
-    { source: 'audit', target: 'W-9' },
   ],
 }
 

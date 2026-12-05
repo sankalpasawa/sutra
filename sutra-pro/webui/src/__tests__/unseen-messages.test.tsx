@@ -7,7 +7,8 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { noteOf, rememberSeen, seenOf, unseenOf, SEEN_KEY } from '../hooks/useUnseenMessages'
-import { findChatRows, MOCK_FIND, type FindOut } from '../api/graph'
+import { findChatRows, type FindOut } from '../api/graph'
+import { FIND_FIXTURE } from '../test/fixtures/org/graph'
 import { OrgNodeCard, addressOf } from '../components/org/OrgNodeCard'
 import { DriftNotes } from '../components/org/DriftNotes'
 
@@ -89,10 +90,10 @@ describe('findChatRows', () => {
   it('never puts an id that is not a session into a link', () => {
     expect(rows[2].route).toBeNull()
   })
-  it('is empty, not sample, for a malformed answer — and maps the dev mock', () => {
+  it('is empty, not sample, for a malformed answer — and maps a real find answer', () => {
     expect(findChatRows(null)).toEqual([])
     expect(findChatRows({ teams: [] })).toEqual([])
-    expect(findChatRows(MOCK_FIND)[0].route).toBe('/chat/cs_0000000000aa')
+    expect(findChatRows(FIND_FIXTURE)[0].route).toBe('/chat/cs_0000000000aa')
   })
 })
 

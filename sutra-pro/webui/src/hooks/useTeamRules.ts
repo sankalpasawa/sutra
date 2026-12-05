@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { LIVE } from '../api/config'
-import { addRule, fetchRules, mapRules, mockRules, removeRule, type TeamRulesView } from '../api/teamRules'
+import { addRule, fetchRules, removeRule, type TeamRulesView } from '../api/teamRules'
 
 export type RulesState =
   | { status: 'loading' }
@@ -8,18 +7,12 @@ export type RulesState =
   | { status: 'error'; message: string }
 
 /** A team's standing rules, for the node drawer's team panel. Served app: GET /api/departments/{id}/rules,
- *  with add/remove wired to the PUT (no model quota). Vite dev / tests: a synchronous mock. */
+ *  with add/remove wired to the PUT (no model quota). */
 export function useTeamRules(deptId: string | null): RulesState & { add: (text: string) => void; remove: (index: number) => void; saving: boolean } {
-  const [state, setState] = useState<RulesState>(() =>
-    LIVE ? { status: 'loading' } : deptId ? { status: 'ready', rules: mapRules(mockRules(deptId)) } : { status: 'loading' },
-  )
+  const [state, setState] = useState<RulesState>({ status: 'loading' })
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (!LIVE) {
-      setState(deptId ? { status: 'ready', rules: mapRules(mockRules(deptId)) } : { status: 'loading' })
-      return
-    }
     if (!deptId) {
       setState({ status: 'loading' })
       return
@@ -43,7 +36,6 @@ export function useTeamRules(deptId: string | null): RulesState & { add: (text: 
 
   const add = useCallback(
     (text: string) => {
-      if (!LIVE) return
       setState((prev) => {
         if (prev.status === 'ready') run(addRule(prev.rules, text))
         return prev
@@ -53,7 +45,6 @@ export function useTeamRules(deptId: string | null): RulesState & { add: (text: 
   )
   const remove = useCallback(
     (index: number) => {
-      if (!LIVE) return
       setState((prev) => {
         if (prev.status === 'ready') run(removeRule(prev.rules, index))
         return prev
