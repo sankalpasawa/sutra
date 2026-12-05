@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 
-/** A text button that copies `value` to the clipboard and says so ("Copied" / "Copy failed") for a moment.
+/** A text button that copies `value` to the clipboard and says so ("Copied" / "Copy failed") for a moment, on screen and (polite live
+ *  region) to a screen reader.
  *  Moved from screens/RawChatScreen.tsx (the old copy goes with the Raw AI chat rebuild). `text` is the idle label
  *  (default "Copy"); `ariaLabel` replaces the generated "Copy the <label>" name when the visible text says more. */
 export function CopyButton({
@@ -41,8 +42,15 @@ export function CopyButton({
     }
   }
   return (
-    <button type="button" className={className} onClick={copy} aria-label={ariaLabel ?? `Copy the ${label.toLowerCase()}`}>
-      {said === 'ok' ? 'Copied' : said === 'fail' ? 'Copy failed' : text}
-    </button>
+    <>
+      <button type="button" className={className} onClick={copy} aria-label={ariaLabel ?? `Copy the ${label.toLowerCase()}`}>
+        {said === 'ok' ? 'Copied' : said === 'fail' ? 'Copy failed' : text}
+      </button>
+      {/* the button's name (aria-label) hides its visible words from a screen reader, so the result is said here: a failed copy is
+          never silent. The region is in the page before it has anything to say, which is what makes a reader announce a change. */}
+      <span className="sr-only" role="status" aria-live="polite">
+        {said === 'ok' ? 'Copied' : said === 'fail' ? 'Copy failed' : ''}
+      </span>
+    </>
   )
 }
