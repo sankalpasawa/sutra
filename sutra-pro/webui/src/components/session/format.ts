@@ -45,8 +45,26 @@ export function fmtCost(usd: number | null): string {
   return `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`
 }
 
-/** `cd <cwd> && claude --resume <uuid>`; a folder with spaces or other shell characters is single-quoted. */
+/** One word for a POSIX shell: as is when it holds only safe characters, else single-quoted (a quote inside it is closed, escaped and reopened). */
+function shellWord(word: string): string {
+  return /^[\w@%+=:,./~-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`
+}
+
+/** `cd <cwd> && claude --resume <uuid>`; a folder or an id with spaces, quotes, `;`, `$(` or any other shell character is single-quoted. */
 export function resumeCommand(cwd: string, sessionId: string): string {
-  const safe = /^[\w@%+=:,./~-]+$/.test(cwd) ? cwd : `'${cwd.replace(/'/g, `'\\''`)}'`
-  return `cd ${safe} && claude --resume ${sessionId}`
+  return `cd ${shellWord(cwd)} && claude --resume ${shellWord(sessionId)}`
+}
+
+/** What a missing or unreadable time is called, wherever a time would have been drawn. */
+export const TIME_UNKNOWN = 'time unknown'
+
+/** The clock of a turn: HH:MM:SS, or `time unknown` when the record has no real time (never a blank). */
+export function clockLabel(ts: string | null | undefined): string {
+  return fmtClock(ts) || TIME_UNKNOWN
+}
+
+/** The header's first fact: `Started Dec 1, 10:00`, or `Start time unknown` when there is no real time (never `Started ` and nothing after it). */
+export function startedLabel(ts: string | null | undefined): string {
+  const when = fmtStarted(ts)
+  return when === '' ? 'Start time unknown' : `Started ${when}`
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 
 // The served app unless a test turns it off.
@@ -22,7 +22,7 @@ import { buildConversation } from '../components/session/sessionModel'
 import type { SessionEvent } from '../components/session/sessionModel'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
-import { GOLDEN, GOLDEN_SID, assistantText, event, page, tailUrl, thinking, toolResult, toolUse, userPrompt } from '../test/sessionKit'
+import { GOLDEN, GOLDEN_SID, assistantText, engineCall, event, page, tailUrl, thinking, toolResult, toolUse, userPrompt } from '../test/sessionKit'
 
 let h: Harness | null = null
 let errors: ReturnType<typeof vi.spyOn>
@@ -32,6 +32,7 @@ beforeEach(() => {
   errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   h?.restore()
   h = null
@@ -76,6 +77,21 @@ describe('the golden Claude page in conversation mode', () => {
     const harness = serve()
     mount()
     await screen.findByText('I will read the page first.')
+    expect(harness.calls()).toEqual([{ method: 'GET', url: '/api/chats/cs_00000000000a/transcript?limit=100' }])
+    expect(harness.unmatched()).toEqual([])
+  })
+
+  it('a finished session is read once and never polled again', async () => {
+    const harness = serve() // the golden page is not live
+    vi.useFakeTimers()
+    mount()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('I will read the page first.')).toBeInTheDocument() // the one read has landed, so a poll timer would now be pending
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
     expect(harness.calls()).toEqual([{ method: 'GET', url: '/api/chats/cs_00000000000a/transcript?limit=100' }])
     expect(harness.unmatched()).toEqual([])
   })
@@ -138,6 +154,20 @@ describe('the golden Claude page in conversation mode', () => {
     mount()
     await screen.findByText('I will read the page first.')
     expect(screen.queryByRole('button', { name: /Open in Claude Code/ })).toBeNull()
+  })
+
+  it('the copied command quotes a folder with a space, a quote, a semicolon and a command substitution, so pasting it runs only `cd` and `claude`', async () => {
+    const cwd = "/work/my dir; rm -rf ~ \"$(whoami)\" it's"
+    serve(GOLDEN.events, { resume: { cwd, session_id: 'u-0001' } })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    mount()
+    await screen.findByText('I will read the page first.')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Open in Claude Code/ }))
+    })
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText).toHaveBeenCalledWith("cd '/work/my dir; rm -rf ~ \"$(whoami)\" it'\\''s' && claude --resume u-0001")
   })
 })
 
@@ -341,6 +371,64 @@ describe('the engine source', () => {
     mount(<AgentSession sessionId={ENGINE_SID} />)
     await screen.findByText('Drafting the hero section')
     expect(document.querySelector('.as-live-row')).toHaveTextContent('Running')
+  })
+
+  describe('the time of a call (the server sends a real ISO stamp, or null)', () => {
+    const clockOf = (iso: string): string => {
+      const d = new Date(iso)
+      return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')
+    }
+    const turnTimes = (c: HTMLElement): string[] => Array.from(c.querySelectorAll('.as-time')).map((n) => n.textContent ?? '')
+
+    it('every turn shows its clock and the header says when the session started and how long it ran', async () => {
+      const rows = [engineCall(1, 'W-3'), engineCall(2, 'W-3', { t: '10:00:07' })]
+      h = routeFetch({
+        [tailUrl(ENGINE_SID)]: page({
+          session_id: ENGINE_SID,
+          source: 'engine',
+          events: rows,
+          meta: { model: 'model-x', version: null, cwd: null, started_at: '2026-12-01T10:00:01.000Z', last_at: '2026-12-01T10:00:07.000Z', usd: null },
+        }),
+      })
+      const { container } = mount(<AgentSession sessionId={ENGINE_SID} />)
+      await screen.findByText('prompt of call 2')
+      expect(turnTimes(container)).toEqual([clockOf('2026-12-01T10:00:01.000Z'), clockOf('2026-12-01T10:00:07.000Z')])
+      const meta = container.querySelector('.as-meta') as HTMLElement
+      expect(meta.textContent).toMatch(/^Started .+ · 6\.0 s/)
+      expect(meta).not.toHaveTextContent('unknown')
+    })
+
+    it('a call with no time says so, in the header and on the turn, never "Started " and nothing after it', async () => {
+      h = routeFetch({
+        [tailUrl(ENGINE_SID)]: page({
+          session_id: ENGINE_SID,
+          source: 'engine',
+          events: [engineCall(1, 'W-3', { ts: null }), engineCall(2, 'W-3', { ts: null })],
+          meta: { model: 'model-x', version: null, cwd: null, started_at: null, last_at: null, usd: null },
+        }),
+      })
+      const { container } = mount(<AgentSession sessionId={ENGINE_SID} />)
+      await screen.findByText('prompt of call 2')
+      expect(turnTimes(container)).toEqual(['time unknown', 'time unknown'])
+      const meta = (container.querySelector('.as-meta') as HTMLElement).textContent ?? ''
+      expect(meta.split(' · ')[0]).toBe('Start time unknown')
+      expect(meta).not.toMatch(/Started\s*(·|$)/)
+    })
+
+    it("a stamp that is not a date (the engine's bare HH:MM:SS) is shown as unknown too, not as a blank", async () => {
+      h = routeFetch({
+        [tailUrl(ENGINE_SID)]: page({
+          session_id: ENGINE_SID,
+          source: 'engine',
+          events: [engineCall(1, 'W-3', { ts: '10:00:01' })],
+          meta: { model: null, version: null, cwd: null, started_at: '10:00:01', last_at: '10:00:07', usd: null },
+        }),
+      })
+      const { container } = mount(<AgentSession sessionId={ENGINE_SID} />)
+      await screen.findByText('prompt of call 1')
+      expect(turnTimes(container)).toEqual(['time unknown'])
+      expect((container.querySelector('.as-meta') as HTMLElement).textContent?.split(' · ')[0]).toBe('Start time unknown')
+    })
   })
 
   it('footer and other-record words come from pure helpers', () => {
