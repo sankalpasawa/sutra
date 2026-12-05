@@ -16,7 +16,6 @@ import {
   viewerFor,
 } from '../../api/catalog'
 import type { Artifact, ArtifactFile, FileKind, GroupedFiles, ProgramFacts } from '../../api/catalog'
-import { LIVE } from '../../api/config'
 import { useCatalog } from '../../hooks/useCatalog'
 import { SharedLibraryBar, ShareBox } from './SharedLibrary'
 
@@ -321,18 +320,6 @@ function useProgram(dept: string, artifact: Artifact): ProgramFacts | null {
   useEffect(() => {
     if (!artifact.isProgram) {
       setFacts(null)
-      return
-    }
-    if (!LIVE) {
-      // a small mock so the dev grouping shows an entry + a test
-      setFacts({
-        entry: ['main.py'],
-        command: 'python main.py',
-        folder: 'the project’s own folder',
-        given: [],
-        realRun: { status: 'passed', time: '2026-11-28T10:00:00Z' },
-        tests: [{ file: 'test_main.py', pass: true, time: null, evidence: '3 passed' }],
-      })
       return
     }
     let alive = true

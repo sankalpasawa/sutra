@@ -1,7 +1,4 @@
 import { renderHook, waitFor } from '@testing-library/react'
-// As the served app: LIVE on, so the hook reads the real route (fetch is stubbed here).
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
-
 import {
   artifactUrl,
   fetchArtifactText,

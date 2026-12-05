@@ -1,5 +1,4 @@
 import type { ReactElement } from 'react'
-import type { Team } from '../../api/library'
 
 /** The team whose work the Catalog, Shared library and Rules are about. The library is one for the
  *  whole app (D26), but every engine route carries the asking team, and Rules are per-team — so one
@@ -10,7 +9,7 @@ export function TeamPicker({
   onChange,
   label = 'Team',
 }: {
-  teams: Team[]
+  teams: readonly { id: string; name: string }[]
   value: string
   onChange: (deptId: string) => void
   label?: string

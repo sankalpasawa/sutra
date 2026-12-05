@@ -22,6 +22,7 @@ describe('Skills tab', () => {
     await mountLibrary('/library?tab=skills&team=web', {
       [S]: libraryPage('skill', [], 0, 0, 12),
       'GET /api/departments': DEPARTMENTS,
+      'GET /api/needs-you': [],
       'GET /api/packs': PACKS,
       'GET /api/departments/web/rules': teamRules([]),
     })

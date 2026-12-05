@@ -12,6 +12,7 @@ afterEach(() => {
 const many = (n: number): Record<string, unknown>[] => Array.from({ length: n }, (_, i) => wireArtifact(i + 1))
 const table = (artifacts: unknown[], dept = 'web') => ({
   'GET /api/departments': DEPARTMENTS,
+  'GET /api/needs-you': [],
   [`GET /api/shared-library?dept=${dept}`]: SHARED_STATUS,
   [`GET /api/catalog?dept=${dept}`]: { schema: 'library/1', artifacts },
 })
@@ -43,7 +44,7 @@ describe('Catalog paging', () => {
     expect(titles()[5]).toBe('Artifact 30')
     expect(count()).toBe('25–30 of 30')
     // the deep link asked its team and nothing else
-    expect(net.calls().map((c) => c.url).sort()).toEqual(['/api/catalog?dept=web', '/api/departments', '/api/shared-library?dept=web'])
+    expect(net.calls().map((c) => c.url).sort()).toEqual(['/api/catalog?dept=web', '/api/departments', '/api/needs-you', '/api/shared-library?dept=web'])
   })
 
   it('12 or fewer artifacts show no pager', async () => {
