@@ -182,8 +182,10 @@ export interface Usage {
   cacheCreation: number | null
 }
 
-/** The sentence an engine tool card shows where Claude's would show the tool output. */
+/** The sentence an engine tool card shows where Claude's would show the tool output, for a call that kept no Claude session. */
 export const ENGINE_OUTPUT_NOTE = 'Output is not kept for engine calls'
+/** The same card for a call that kept its Claude session (D549): the output is in that session, which the turn offers to open. */
+export const ENGINE_SESSION_NOTE = "The output is in this call's full Claude session, below"
 
 const HANDSHAKE_PROMPT = 'Continue from where you left off.'
 const HANDSHAKE_REPLY = 'No response requested.'
@@ -415,6 +417,8 @@ function buildEngineCall(b: Builder, r: Record<string, unknown>, ev: SessionEven
   const reply = str(r.raw)
   if (reply.trim() !== '') blocks.push({ kind: 'text', id: `m:${key}:reply`, text: reply })
   const toolsObj = obj(r.tools)
+  // D549: `tools.session` is the id (a string) of the Claude session the call kept; a call that kept none has null or no key
+  const kept = typeof toolsObj.session === 'string' && toolsObj.session !== ''
   const calls: unknown[] = Array.isArray(toolsObj.calls) ? toolsObj.calls : []
   calls.forEach((raw, i) => {
     const c: EngineTool = obj(raw)
@@ -430,7 +434,7 @@ function buildEngineCall(b: Builder, r: Record<string, unknown>, ev: SessionEven
       input: c.input,
       status,
       output: null,
-      note: ENGINE_OUTPUT_NOTE,
+      note: kept ? ENGINE_SESSION_NOTE : ENGINE_OUTPUT_NOTE,
       diff: diffOf({ name, input: c.input }),
       durationMs: null,
       cut: ev.cut === true,
@@ -452,7 +456,7 @@ function buildEngineCall(b: Builder, r: Record<string, unknown>, ev: SessionEven
     costUsd: num(r.usd),
   }
   const id = num(r.id)
-  t.drillCall = toolsObj.session ? id : null
+  t.drillCall = kept ? id : null
 }
 
 // ---------------------------------------------------------------- build

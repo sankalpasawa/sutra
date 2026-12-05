@@ -5,6 +5,7 @@ import {
   buildConversation,
   diffOf,
   ENGINE_OUTPUT_NOTE,
+  ENGINE_SESSION_NOTE,
   rawLabel,
   toolKind,
   toolSummary,
@@ -279,7 +280,31 @@ describe('engine source', () => {
   it('offers the drill only for a call with a Claude session behind it, and draws no cost it was not given', () => {
     expect(turns.map((t) => t.drillCall)).toEqual([null, 12])
     expect(turns[1].footer.costUsd).toBeNull()
-    expect(turns[1].entries).toEqual([])
+  })
+
+  it('shows "output is not kept" only on a tool of a call with no session; a call that kept one points at its session instead (D549)', () => {
+    expect(toolsOf(turns[0]).map((b) => b.note)).toEqual([ENGINE_OUTPUT_NOTE, ENGINE_OUTPUT_NOTE, ENGINE_OUTPUT_NOTE])
+    expect(toolsOf(turns[1]).map((b) => b.note)).toEqual([ENGINE_SESSION_NOTE])
+    expect(ENGINE_SESSION_NOTE).not.toBe(ENGINE_OUTPUT_NOTE)
+  })
+
+  it('the fixture holds the real row shape: `tools.session` is a session id string, or absent', () => {
+    const sessions = engine.map((e) => ((e.raw as { tools?: { session?: unknown } }).tools ?? {}).session)
+    expect(sessions).toEqual([undefined, '33333333-3333-4333-8333-333333333333'])
+    expect(sessions.every((s) => s === undefined || typeof s === 'string')).toBe(true)
+  })
+
+  it('a session that is not an id string (null, empty, an object no backend row holds) offers no drill and keeps the note', () => {
+    const row = (session: unknown): Turn => {
+      const ev = JSON.parse(JSON.stringify(engine[1])) as SessionEvent
+      ;(ev.raw as { tools: { session: unknown } }).tools.session = session
+      return buildConversation([ev], 'engine')[0]
+    }
+    for (const s of [null, '', { id: 's-0002' }]) {
+      const t = row(s)
+      expect(t.drillCall).toBeNull()
+      expect(toolsOf(t).map((b) => b.note)).toEqual([ENGINE_OUTPUT_NOTE])
+    }
   })
 
   it('counts a non-call event instead of drawing it', () => {

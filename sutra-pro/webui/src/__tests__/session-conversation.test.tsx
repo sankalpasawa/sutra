@@ -316,6 +316,13 @@ describe('the engine source', () => {
     expect(first).toHaveTextContent('You are Asha.')
     fireEvent.click(first.querySelector('.as-tool .as-head') as HTMLElement)
     expect(first).toHaveTextContent('Output is not kept for engine calls')
+    // the tool card of a call that kept a session: no "not kept" note, and the turn's drill card is beside it
+    const second = turnsEls(container)[1]
+    fireEvent.click(second.querySelector('.as-tool .as-head') as HTMLElement)
+    expect(second).not.toHaveTextContent('Output is not kept for engine calls')
+    expect(second).toHaveTextContent("The output is in this call's full Claude session, below")
+    expect(within(second).getAllByRole('button', { name: 'Open the full Claude session' })).toHaveLength(1)
+    expect(within(first).queryByRole('button', { name: 'Open the full Claude session' })).toBeNull()
   })
 
   it('a call with a Claude session behind it offers it, and reads that call with ?call=', async () => {
