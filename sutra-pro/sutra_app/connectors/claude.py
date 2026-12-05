@@ -435,7 +435,8 @@ class ClaudeParser(LineParser):
             return None
         res = res or {}
         sub = res.get("subtype")
-        return {"tool_calls": list(self.tool_calls), "denied": len(res.get("permission_denials") or []),
+        session = res.get("session_id") if isinstance(res.get("session_id"), str) else self.session_id
+        return {"tool_calls": list(self.tool_calls), "denied": len(res.get("permission_denials") or []), "session": session,
                 "stop": stop or ("done" if sub == "success" else "budget" if sub == "error_max_budget_usd" else sub or "no result")}
 
 
@@ -516,8 +517,10 @@ class ClaudeConnector(ModelConnector):
             if grant is not None:            # J2's builder tools (D245): only the grant's tools and rules, in its folder (J2 llm._ask_claude_cli)
                 offered = list(grant.tools)
             argv += ["--tools", ",".join(offered), "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", ""]
-            if plan.oneshot:
+            if plan.oneshot and not plan.persist:
                 argv.append("--no-session-persistence")
+            elif plan.persist:               # D549: a builder tools call keeps its session file, so its tool results and thinking can be read back
+                argv += ["--session-id", plan.provider_session_id or ""]
             elif plan.resume:
                 argv += ["--resume", plan.provider_session_id or ""]
             else:

@@ -97,6 +97,7 @@ class TurnPlan:
     folder: str = ""                             # the owner's working folder (GAP3-workdir): the child's cwd, with read-only file tools; "" none
     run_tools: Any = None                        # J2's builder tools (`engine.port.ToolGrant`, D245): the child runs in its cwd with its tools only
     oneshot: bool = True
+    persist: bool = False                        # a one-shot builder tools call that KEEPS its Claude session file (D549): `--session-id <provider_session_id>`, no `--no-session-persistence`
     max_budget_usd: Optional[float] = None       # only with Allowance.max_usd
     read_only: bool = False                      # a turn that must not write even with no folder (the Ask mode, DV-1): Codex then runs in its read-only sandbox whatever the policy says
     cum_usd: float = 0.0                         # the session's counters BEFORE this turn (delta rules, CD5)
@@ -468,6 +469,7 @@ class ModelConnector(ABC):
             prompt=prompt, ctx=ctx, system=system or "", model=self.resolve_model(model), effort=effort, kind=kind,
             timeout_s=_positive(timeout, "timeout"), idle_timeout_s=self.idle_timeout_s if partials else None,
             partials=partials, schema=schema, images=images, tools=tool_names(tools), folder=folder, run_tools=run_tools,
+            persist=run_tools is not None, provider_session_id=self.new_provider_session_id() if run_tools is not None else None,      # D549: only a builder tools call keeps its session
             max_budget_usd=self._budget_left(ctx, spent), cancel=cancel)
 
     @staticmethod

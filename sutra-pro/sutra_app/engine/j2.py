@@ -5766,7 +5766,7 @@ class J2Run:
                 else []) + ([f"{size} bytes, over J2_AGENT_MAX_BYTES ({tools['max_bytes']})"]
                             if size > tools["max_bytes"] else [])
         return {"allowed": list(tools["allow"]), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],
-                "usd": m.get("usd"), "stop": m.get("stop"), "denied": m.get("denied"), "files_written": written,
+                "usd": m.get("usd"), "stop": m.get("stop"), "denied": m.get("denied"), "session": m.get("session"), "files_written": written,
                 "removed": sorted(k[len(pre):] for k in before if mine(k) and k not in after), "outside": outside,
                 "folder_files": len(held), "folder_bytes": size, "over_limits": over}
 
