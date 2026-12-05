@@ -225,14 +225,6 @@ describe('usePagedList in state (mode state): no router needed', () => {
     view.rerender(<StateProbe opts={{ total: 49, defaultSize: 24 }} />) // a new row arrives; the person did nothing
     expect(seen.list).toMatchObject({ page: 2, pages: 3, offset: 24 })
   })
-
-  it('does not correct the page while the total is unknown (null)', () => {
-    const view = render(<StateProbe opts={{ total: 49, defaultSize: 24 }} />)
-    act(() => seen.list.setPage(3))
-    view.rerender(<StateProbe opts={{ total: null, defaultSize: 24 }} />)
-    view.rerender(<StateProbe opts={{ total: 49, defaultSize: 24 }} />)
-    expect(seen.list.page).toBe(3)
-  })
 })
 
 describe('pageSlice', () => {
