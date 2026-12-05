@@ -2438,5 +2438,100 @@
   "id": "D517",
   "label": "the Start screen's output type rides the first brief",
   "anchor": null
+ },
+ {
+  "id": "D530",
+  "label": "the UI is React + Three.js; the old UI is frozen",
+  "anchor": null
+ },
+ {
+  "id": "D531",
+  "label": "the sidebar lists teams; plans are a separate group",
+  "anchor": null
+ },
+ {
+  "id": "D532",
+  "label": "old page addresses redirect into the React app",
+  "anchor": null
+ },
+ {
+  "id": "D533",
+  "label": "one theme store, set before first paint",
+  "anchor": null
+ },
+ {
+  "id": "D534",
+  "label": "the Vault uses the app sidebar",
+  "anchor": null
+ },
+ {
+  "id": "D535",
+  "label": "the team page is native React",
+  "anchor": null
+ },
+ {
+  "id": "D536",
+  "label": "disclosures start closed",
+  "anchor": null
+ },
+ {
+  "id": "D537",
+  "label": "long lists are paged; streams are bounded",
+  "anchor": null
+ },
+ {
+  "id": "D538",
+  "label": "library items need a provable maker",
+  "anchor": null
+ },
+ {
+  "id": "D539",
+  "label": "a skill is an agent's work or not shown",
+  "anchor": null
+ },
+ {
+  "id": "D540",
+  "label": "the served bundle holds no sample data",
+  "anchor": null
+ },
+ {
+  "id": "D541",
+  "label": "one layout system and a layout audit",
+  "anchor": null
+ },
+ {
+  "id": "D542",
+  "label": "no empty bubble; cards render read-only",
+  "anchor": null
+ },
+ {
+  "id": "D543",
+  "label": "graphs are Three.js with one 2D fallback",
+  "anchor": null
+ },
+ {
+  "id": "D544",
+  "label": "a chat's exact Claude record is one guarded read",
+  "anchor": null
+ },
+ {
+  "id": "D545",
+  "label": "one AgentSession component for every Claude session",
+  "anchor": null
+ },
+ {
+  "id": "D546",
+  "label": "one chat reader",
+  "anchor": null
+ },
+ {
+  "id": "D547",
+  "label": "Work pages on the server; task rows carry dept",
+  "anchor": null
+ },
+ {
+  "id": "D549",
+  "label": "builder calls keep their Claude session",
+  "anchor": null
  }
 ]

@@ -3697,3 +3697,136 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Backward compatible: an absent field stores nothing and leaves every task's settings as they were; a test pins both halves.
 - Rejected: `set_output` / `page.next_settings` for the first brief (refused once a team has a message; the planner posts the line in the transaction that makes the task); a per-step type (the owner picks one for the brief, as with the budget); making the pick sticky per team (a third change); always sending `auto`; sending the engine's default as if it were a pick (it would override each team's own layered setting); a team page for it (designed separately).
 - Diagram: key label "the Start screen's output type rides the first brief" (key only).
+
+## D530 — The UI is React + Three.js only; the old server-rendered UI is frozen and nothing links to it
+- Sources: the owner, 2026-12-05: "make sure all designs are built and implemented in react and uses react + three.js", "so that in future you don't make the mistake of implementing this in native html". The owner's screenshots showed the sutra-pulse card opening the old light page, the Agent Org graph drawn as SVG and "Open agent view" handing the user to `/d/<team>/?view=detail` (`webui/src/api/orgTeams.ts:111`, `webui/src/components/org/OrgNodeCard.tsx:52`, `webui/src/components/node/NodeDrawer.tsx:249`). `webui/src/three/WorkflowGraph.tsx` lives in `three/` but is plain SVG with no Canvas.
+- Decided: every screen, panel, list, form and chat is a React 18 + TypeScript component under `webui/src`. Graph and spatial surfaces (the Agent Org workflow graph and org chart, the Map, the Vault graphs, the plan/step flow) are Three.js scenes in `webui/src/three/`, with ONE 2D fallback inside `WebGLBoundary`. Links stay in the app through the builders of `webui/src/lib/routes.ts`. `sutra_app/ui/pages` and `sutra_app/ui/static` are frozen: no new file, no feature. Two gates, `webui/src/__tests__/ui-stack-rules.test.ts` and `tests/ui/test_legacy_ui_frozen.py`, can only shrink.
+- Why: the owner said it more than once, and an SVG-only graph and links to `/d/<team>/` kept slipping in.
+- Rejected: extending the old page "for now"; archiving the old UI under `archive/` (that is stale code: git history and a tag are the archive).
+- Diagram: key label "the UI is React + Three.js; the old UI is frozen" (key only).
+
+## D531 — The sidebar lists teams (the owner's "projects"); orchestrator plans are a separate collapsed group
+- Sources: the owner, 2026-12-05: the new UI's sidebar said "All projects: Your projects show here" while a team existed. `GET /api/projects` returned `[]` while `GET /api/departments` returned the team; team ids sent to the plan route 404.
+- Decided: `hooks/useTeamList` (`GET /api/departments` + `GET /api/needs-you`) feeds the sidebar, the Agent Org cards, the Start picker, the Map and the team page header, with ONE tone function ported from the old rail (`project_rail.js stateOf`). Plans (`GET /api/projects`, ids `prj_*`) show as "Multi-team plans" only when one exists, with no rename/move menu. A team opens `/team/:deptId`, a plan `/project/:id`, decided by the id's shape (`routeOfRef`).
+- Why: sections, rename, delete and `is_dept_id` are all keyed by team id; the two lists are two kinds of thing with two id spaces.
+- Rejected: listing plans and teaching the owner a new word; one list mixing both ids.
+- Diagram: key label "the sidebar lists teams; plans are a separate group" (key only).
+
+## D532 — Legacy page addresses redirect to the React app while SUTRA_WEBUI is on and the app is built
+- Sources: the owner, 2026-12-05: clicking sutra-pulse in the new UI opened the old light-theme page.
+- Decided: `sutra_app/legacy_redirect.py` (outside `sutra_app/ui`, which is frozen) answers 307 with `Cache-Control: no-store` for `/`, `/d/<team>/...`, `/console`, `/work`, `/recipes` and `/p/<id>`, with `Location: /webui/#/...`. It is included in `main.py` BEFORE the plugin loop (first match wins). Invalid parameters are dropped, never echoed. With the flag off or the dist missing, today's old page is served unchanged.
+- Why: stable 0.13.0 still needs the old UI, so it cannot be deleted yet, yet a bookmark or `sutra-pro open` must not land on the light old page.
+- Rejected: 308 (cached; it would strand a later flag-off run); editing `sutra_app/ui` (frozen); deleting the old UI now. The old UI's fate: tag `legacy-ui-final`, then delete it (never archive it) in a separate PR once a stable release ships the React app default-on, the 170-feature audit shows the team page, the Library and the Raw chat implemented, `grep "/ui/\|/d/\|?pane=" webui/src desktop/src` is empty and one beta plus stable cycle shows no redirect hits.
+- Diagram: key label "old page addresses redirect into the React app" (key only).
+
+## D533 — One theme store (`sutra:theme`), one toggle, set before first paint
+- Sources: the owner, 2026-12-05: "The UI theme are not consistent." Three readers of one key had no subscription, and the old page defaults to light (`j2theme`).
+- Decided: `lib/theme.ts` is the only store, with `subscribeTheme` and `useTheme`; `ThemeToggle` is the only toggle (sidebar footer); `index.html` carries one inline script (CSP-hashed) that sets `data-theme` before first paint. The old `j2theme` key is not migrated.
+- Why: one store means a toggle cannot disagree with the page, and nothing flashes the wrong theme.
+- Rejected: a second toggle in the team header (two sources of truth); migrating `j2theme`.
+- Diagram: key label "one theme store, set before first paint" (key only).
+
+## D534 — The Vault lives in the app shell
+- Sources: the owner, 2026-12-05: the Vault used a different shell, a narrow icon rail, whose bell badge sat over the glyph and was clipped by the rail edge.
+- Decided: `/vault` renders inside `StandardLayout`; the shared Sidebar goes compact there (its existing 68px icon mode); `Ribbon` and `VaultLayout` are deleted.
+- Why: a second shell had a second icon grid and no theme toggle.
+- Rejected: keeping the Ribbon and fixing its CSS.
+- Diagram: key label "the Vault uses the app sidebar" (key only).
+
+## D535 — `/team/:deptId` is the native team page
+- Sources: the owner, 2026-12-05: clicking a team must not leave the app (the old J2 team page is what opened).
+- Decided: the old J2 team page's 25 regions become React components under `screens/team/`, reading the existing engine routes with `?dept=` (`/api/state`, `/api/artifacts`, `/api/record`, `/api/run-output*`, `/api/agent-live`, `POST /api/settings`, `/api/reset`, `/api/tasks/{id}/stop`). Asha's chat is the shared `LiveChat` on `DepartmentOut.session_id`. No new engine endpoint.
+- Why: the data is already served; only the page was in the old UI.
+- Rejected: porting the page as an iframe; a new engine endpoint.
+- Diagram: key label "the team page is native React" (key only).
+
+## D536 — Disclosures start closed: one Disclosure primitive with no default-open prop; a selection opens only its ancestors
+- Sources: the owner, 2026-12-05: "Vault data should be collapsed, not expanded by default, everywhere dropdowns should be collapsed by default." The Vault tree, the Sidebar "All projects" and the Org List opened everything.
+- Decided: `components/ui/Disclosure` plus `useDisclosureSet` / `useTreeNav`; there is no "Expand all". A guard test forbids `defaultOpen`, `<details open` and `useState(true)` on open-state names (allow-list: the project chat column).
+- Why: a type that cannot express "open by default" is stronger than a rule against it.
+- Rejected: a `defaultOpen` prop with a rule; migrating the stored `collapsed:false` of existing sections (indistinguishable from an explicit choice).
+- Diagram: key label "disclosures start closed" (key only).
+
+## D537 — Long lists are paged, not grown; transcripts and live tails are bounded streams
+- Sources: the owner, 2026-12-05: "We need paginations here instead of infinite scrolling." Lists that only grew: the Library (116 cards), the Vault (4000 rows), Work ("Show more" capped at 800) and Logs ("Load 1,000 older rows").
+- Decided: one `Pagination` plus `usePagedList` (1-based `?page=&size=`, "21-40 of 116"). The page is URL-synced only when the URL fully determines the list. Server paging where the endpoint pages, client paging where the response is whole. A chat transcript is a bounded stream with one explicit "Show earlier" button; live tails keep a ring of 500 lines.
+- Why: paging gives a place to stand and a count; a chat and a live tail need reading order and append, which page numbers break.
+- Rejected: page numbers on a chat; scroll-triggered loading.
+- Diagram: key label "long lists are paged; streams are bounded" (key only).
+
+## D538 — A library item is shown only with a provable maker
+- Sources: the owner, 2026-12-05: "If this skills are legit and created by any agent in the system, then only keep, otherwise don't keep the mocks." 107 of the 116 templates are the shipped seed and 26 are flagged `mock:true` (a stub-model run).
+- Decided: `GET /api/vault/library` classifies each item's `origin` as base / starter / agent and hides `mock` and `unverified` items (counted, never shown). `starter` means equal to the packaged seed (key AND sha).
+- Why: the server knows the seed and the run flags; the client cannot.
+- Rejected: filtering in the client; showing seed examples as agent work.
+- Diagram: key label "library items need a provable maker" (key only).
+
+## D539 — A skill is an agent's work or it is not shown; packaged practice packs are picks under Rules
+- Sources: the owner, 2026-12-05: keep a skill only if an agent in the system really created it. The two "skills" shown (Money movement, Product build) are packaged `practice_packs.json`; no code path lets an agent write a skill.
+- Decided: the Skills tab lists only `origin=agent` skills (zero today: an honest empty state with a pointer to Rules). The Vault tree stops listing packaged items; they stay readable by path, and links and the graph are unchanged.
+- Why: showing a packaged pack as a skill is the mock the owner named.
+- Rejected: hard-coding two skills; deleting the packs.
+- Diagram: key label "a skill is an agent's work or not shown" (key only).
+
+## D540 — The served bundle holds no sample data
+- Sources: the owner, 2026-12-05: no mock in the live app. 55 files and 134 sites still branch on `LIVE`; 54 mock exports sit in 14 files.
+- Decided: one runtime path: the network. `LIVE`, `isDevBoot`-for-data, `VITE_SUTRA_LIVE` and `data/source.ts liveOrMock` do not exist. Wire-shaped fixtures live only under `webui/src/test/fixtures/` and `__tests__/`. A vitest scan (`no-sample-data.guard.test.ts`) and a build-time bundle scan (`scripts/check-bundle.mjs` with `sample-sentinels.json`, part of `npm run build`) prove no sample string ships. Implemented by MOCK-OUT (a go/no-go rule); if that task is postponed this entry stays as the standing rule.
+- Why: a flag with one value is stale code, and a mock that cannot reach the app still ships in the bundle.
+- Rejected: defaulting `LIVE` on; keeping mocks for `npm run dev` (dev proxies `/api` to a real backend).
+- Diagram: key label "the served bundle holds no sample data" (key only).
+
+## D541 — One layout system: tokens, plain-class primitives and a layout audit gate
+- Sources: the owner, 2026-12-05: "Overflow of text and alignments are completely off, fix this issues." and "See how the text, icons are not aligned, we need to fix those." Labels wrapped word by word on the Start composer; the Org list name column broke "sutra-pulse" in two; icons and badges sat on no common grid.
+- Decided: spacing, control-height, icon, badge and ring tokens in `tokens.css`; `layout.css` primitives (`.tb .ctl .ic-row .ic-lines .badge-anchor .cards .clamp-N`) imported last; `Icon` snaps to 5 sizes; `overflow-wrap:break-word` for prose and `anywhere` only for tokens. A zero-dependency CDP audit (14 rules, self-proving, a baseline that can only shrink) and a junk-text unit gate.
+- Why: a check that cannot fail is not a check; the audit is proven by a page built to break each rule.
+- Rejected: Puppeteer (a dependency that proves nothing the script does not); `@layer` (the legacy sheets are unlayered and would win); reordering global CSS (unknown ties).
+- Diagram: key label "one layout system and a layout audit" (key only).
+
+## D542 — A chat message is never drawn empty; chat cards render as read-only summaries
+- Sources: the owner, 2026-12-05: the org chat showed about eight bubbles that were only the label "Sutra", and the node drawer an empty pill. 37 of 49 org-chat messages are cards with empty text, and the new UI never rendered `card`.
+- Decided: `messageParts` / `isBlank` decide: a message with no parts is not drawn. `kind:"card"` messages draw `ChatCardView` with links to native routes; an unknown card type draws a muted line. Answering stays on Attention.
+- Why: a bubble with no body tells the owner nothing and hides that something happened.
+- Rejected: interactive cards in chat (two answer paths would split the owner's decisions).
+- Diagram: key label "no empty bubble; cards render read-only" (key only).
+
+## D543 — Graph and spatial surfaces are Three.js scenes with one 2D fallback
+- Sources: the owner, 2026-12-05: react + three.js, never native HTML. `webui/src/three/WorkflowGraph.tsx` was plain SVG (no Canvas); only `SolarSystem.tsx` and `Graph3D.tsx` used Three.js.
+- Decided: the Agent Org workflow graph, the org chart and the plan/step flow are react-three-fiber scenes in `webui/src/three/`, lazy, inside `WebGLBoundary`. The SVG renderer moves to `components/graph/` and exists only as the fallback. A test mounts each graph screen and asserts the lazy scene inside `WebGLBoundary`.
+- Why: one primary renderer and one fallback keep a duplicate renderer from becoming stale code.
+- Rejected: keeping SVG as the primary renderer.
+- Diagram: key label "graphs are Three.js with one 2D fallback" (key only).
+
+## D544 — A chat session's exact Claude record is served by one guarded, cursor-paged, redacted read: `GET /api/chats/{sid}/transcript`
+- Sources: the owner, 2026-12-05: "the claude sessions exact output and its agent running / tracking raw output of claude, just like how we have in claude desktop app". Stored blocks and live events never carry tool input, long output or thinking; the exact record exists only in Claude's own file.
+- Decided: byte-offset cursors, tail-first, with `after` / `before` / `limit` / `q` / `format=jsonl`. Two sources: the Claude JSONL found by the row's uuid, and `calls.jsonl` plus `agent_live.json` for engine agents. Five-step redaction and the Vault D512 V4 guards apply. No new error code and no schema change; a new router module, so the byte-pinned OpenAPI test of `chat` / `chat_v2` stays green. `source:"none"` is a 200.
+- Why: it is the one place the exact record can be read, and it must be read under the same guards as every other file the app serves.
+- Rejected: adding it to `api/chat.py` (breaks the byte-pinned OpenAPI); a new SSE type (the 6-connection cap); serving the file path.
+- Diagram: key label "a chat's exact Claude record is one guarded read" (key only).
+
+## D545 — One AgentSession component draws every Claude session, as a conversation and as raw JSON
+- Sources: the owner, 2026-12-05: the chat should show the Claude session's exact output and the agent's running record, as Claude desktop does (requirement 7).
+- Decided: `components/session/AgentSession` (props `sessionId` / `nodeId` / `deptId+agent`, `mode`, `variant`) is mounted in the chat column, the project Agent view, the plan-step expansion, the agent cards, the node drawer, the Agent Org card, the team page, the Raw AI chat and the agents list. Live is cursor polling at 1 s (no new SSE, no new EventSource); tool cards and thinking are collapsed by default.
+- Why: one component means one behaviour to test and one place to fix.
+- Rejected: one reader per screen; a page-numbered transcript; a virtualization library.
+- Diagram: key label "one AgentSession component for every Claude session" (key only).
+
+## D546 — The node drawer's chat is the shared LiveChat; the app has one chat reader
+- Sources: the owner, 2026-12-05: the node drawer showed a very long raw bubble and an empty "sutra" pill. The drawer's own reader printed `m.text` only and carried a mock path.
+- Decided: `NodeDrawer.ChatTab` and its `api/node.ts` chat functions are deleted; the drawer's tabs are Details / Chat / Session, the Chat tab being the shared `LiveChat`.
+- Why: two readers of one thread drift, and the second was the one that drew the hollow pill.
+- Rejected: keeping both.
+- Diagram: key label "one chat reader" (key only).
+
+## D547 — The Work list is paged on the server: `GET /api/work/count`; task rows carry `dept`
+- Sources: the owner, 2026-12-05: "We need paginations here instead of infinite scrolling." Work grew by "Show more" up to 800 rows.
+- Decided: an additive count route shares the filter builder of `GET /api/work`, which stays a bare array. `dept` on a task row lets it link to `/team/<dept>`. The `link` fields stay until the old UI is retired.
+- Why: the old UI and the tests consume the array, so the array's shape cannot change.
+- Rejected: changing the bare array to an envelope; parsing `link` on the client.
+- Diagram: key label "Work pages on the server; task rows carry dept" (key only).
+
+## D549 — Engine builder calls keep their Claude session
+- Sources: the owner, 2026-12-05: the exact Claude record for engine agents. Engine agents are one-shot with no Claude file, so tool results and thinking are persisted nowhere (`sutra_app/connectors/base.py:99` `oneshot: bool = True`, `sutra_app/connectors/claude.py:519` `if plan.oneshot:` adding `--no-session-persistence`).
+- Decided: run-tools one-shot calls use `--session-id <uuid>` and not `--no-session-persistence`; `calls.jsonl` records `tools.session`; `GET /api/chats/{sid}/transcript?call=N` reads that call's session under the same guards, inside the run folder. Codex and the planner / judge / summary one-shots are unchanged. Implemented by S-ENGINE-PERSIST. It is separable: if the owner drops it, this entry is marked "not shipped" and nothing else changes.
+- Why: without the session file the exact record of an engine agent does not exist to be read.
+- Rejected: persisting every one-shot; reading outside the run folder.
+- Diagram: key label "builder calls keep their Claude session" (key only).
