@@ -25,7 +25,6 @@ const RULES: { id: RuleId; test: RegExp; fix: string }[] = [
 /** Offences that existed when the gate was added, each owned by the work that removes it. */
 const KNOWN: Record<string, RuleId[]> = {
   'data/usageMock.ts': ['legacy-route'], //                      mock data — deleted by the mock-elimination work
-  'data/workMock.ts': ['legacy-route'], //                       mock data — deleted by the mock-elimination work
 }
 
 /** Code with comments blanked (a comment may quote a legacy route to explain it; that is not an offence). */

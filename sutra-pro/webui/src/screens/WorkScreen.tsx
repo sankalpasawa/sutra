@@ -3,6 +3,7 @@ import type { FormEvent, KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
+import { Pagination } from '../components/ui/Pagination'
 import { Pill } from '../components/ui/Pill'
 import type { PillTone } from '../components/ui/Pill'
 import { useWork } from '../hooks/useWork'
@@ -345,6 +346,8 @@ function WorkRow({
 export function WorkScreenView({ view }: { view: WorkView }): ReactElement {
   const navigate = useNavigate()
   const { load, items, filter, filtered, vocabulary } = view
+  const total = view.pager.total
+  const heading = useRef<HTMLSpanElement>(null)
   const fresh = load === 'ready' && items.length === 0 && !filtered
   const finding = load === 'ready' && !fresh
   const options = statusOptions(view.statuses, filter.status)
@@ -444,9 +447,9 @@ export function WorkScreenView({ view }: { view: WorkView }): ReactElement {
             </div>
 
             <div className="work-listhd">
-              {items.length > 0 && (
-                <span>
-                  {view.more ? `The newest ${items.length}` : `${items.length} ${items.length === 1 ? 'item' : 'items'}`}
+              {total !== null && total > 0 && (
+                <span tabIndex={-1} ref={heading}>
+                  {total.toLocaleString()} {total === 1 ? 'item' : 'items'}
                 </span>
               )}
               <span className="work-live" role="status">
@@ -477,22 +480,14 @@ export function WorkScreenView({ view }: { view: WorkView }): ReactElement {
                 ))}
               </ul>
             )}
-
-            {view.more && !view.capped && (
-              <div className="work-morebar">
-                <button type="button" className="work-btn" onClick={view.showMore} disabled={view.refreshing}>
-                  Show more
-                </button>
-              </div>
-            )}
-            {view.capped && (
-              <p className="work-capnote">
-                Showing the newest {items.length}. Older work is found by its words or a tag.
-              </p>
-            )}
           </>
         )}
       </div>
+      {finding && (
+        <div className="work-pager">
+          <Pagination list={view.pager} label="Work" busy={view.refreshing} headingRef={heading} />
+        </div>
+      )}
     </div>
   )
 }

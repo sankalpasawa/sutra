@@ -1,24 +1,24 @@
+/** The Work screen as served: rows, filters, tag editing, "How did it go?" and the states of the list. The app talks to the live harness
+ *  (src/test/liveHarness.ts) by EXACT method + URL; a URL it does not know fails the test. The sample rows are gone: every row below
+ *  comes from the harness as the server would send it (src/test/fixtures/work.ts). */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { WorkScreen, WorkScreenView } from '../screens/WorkScreen'
+import { WorkScreenView } from '../screens/WorkScreen'
 import type { WorkView } from '../hooks/useWork'
+import type { PagedList } from '../hooks/usePagedList'
+import { SIX, SUMMARY, TAGS } from '../test/fixtures/work'
+import { closeWork, openWork } from '../test/openWork'
+import { jsonResponse } from '../test/liveHarness'
+import type { RouteTable } from '../test/liveHarness'
 
-function LocationProbe() {
-  return <div data-testid="loc">{useLocation().pathname}</div>
-}
+afterEach(closeWork)
 
-function renderWork() {
-  return render(
-    <MemoryRouter initialEntries={['/work']}>
-      <Routes>
-        <Route path="/work" element={<WorkScreen />} />
-        <Route path="/project/:id" element={<div>project page</div>} />
-        <Route path="/new" element={<div>new project</div>} />
-      </Routes>
-      <LocationProbe />
-    </MemoryRouter>,
-  )
-}
+/** The server over the six sample rows with no filter. */
+const six = (): RouteTable => ({
+  'GET /api/work?limit=50': SIX,
+  'GET /api/work/count': { total: 6 },
+  'GET /api/work/tags': TAGS,
+})
 
 const row = (title: string): HTMLElement => {
   const li = screen.getByText(title).closest('li')
@@ -29,10 +29,16 @@ const titles = (): string[] =>
   within(screen.getByRole('list', { name: 'Your work' }))
     .getAllByRole('listitem')
     .map((li) => li.querySelector('.work-title')?.textContent ?? '')
+const where = (): string => screen.getByTestId('loc').textContent ?? ''
 
-describe('WorkScreen (sample rows: vite dev / tests)', () => {
-  it('lists everything, newest first, with its kind, its team and the words for its state', () => {
-    renderWork()
+async function openSix(extra: RouteTable = {}): Promise<void> {
+  await openWork({ ...six(), ...extra })
+  await screen.findByRole('list', { name: 'Your work' })
+}
+
+describe('WorkScreen (the rows the server sent)', () => {
+  it('lists everything, newest first, with its kind, its team and the words for its state', async () => {
+    await openSix()
     expect(screen.getByRole('heading', { name: 'Work', level: 1 })).toBeInTheDocument()
     expect(titles()).toEqual([
       'Gmail to Slack digest agent',
@@ -49,28 +55,40 @@ describe('WorkScreen (sample rows: vite dev / tests)', () => {
     expect(within(row('Tidy the shared drive')).getByText('Did not finish')).toHaveClass('work-pill-failed')
   })
 
-  it('finds work by its words', () => {
-    renderWork()
+  it('finds work by its words: the box asks the server, after a pause, and the address keeps the words', async () => {
+    await openSix({
+      'GET /api/work?q=MENU+cafe&limit=50': [SIX[1]],
+      'GET /api/work/count?q=MENU+cafe': { total: 1 },
+    })
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find work by words' }), { target: { value: 'MENU cafe' } })
-    expect(titles()).toEqual(['Write the menu for my cafe'])
+    await waitFor(() => expect(titles()).toEqual(['Write the menu for my cafe']))
+    expect(where()).toBe('/work?q=MENU+cafe')
   })
 
-  it('filters by a tag and by a state, and clears both', () => {
-    renderWork()
+  it('filters by a tag and by a state, and clears both', async () => {
+    await openSix({
+      'GET /api/work?tag=cafe&limit=50': [SIX[1], SIX[4]],
+      'GET /api/work/count?tag=cafe': { total: 2 },
+      'GET /api/work?tag=cafe&status=done&limit=50': [SIX[1]],
+      'GET /api/work/count?tag=cafe&status=done': { total: 1 },
+    })
     const bar = screen.getByRole('group', { name: 'Show work by tag' })
     fireEvent.click(within(bar).getByRole('button', { name: /^cafe/ }))
+    await waitFor(() => expect(titles()).toEqual(['Write the menu for my cafe', 'Onboarding flow spec']))
     expect(within(bar).getByRole('button', { name: /^cafe/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(titles()).toEqual(['Write the menu for my cafe', 'Onboarding flow spec'])
+    expect(where()).toBe('/work?tag=cafe')
 
     fireEvent.change(screen.getByRole('combobox', { name: 'Show work by state' }), { target: { value: 'done' } })
-    expect(titles()).toEqual(['Write the menu for my cafe'])
+    await waitFor(() => expect(titles()).toEqual(['Write the menu for my cafe']))
+    expect(where()).toBe('/work?tag=cafe&status=done')
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
-    expect(titles()).toHaveLength(6)
+    await waitFor(() => expect(titles()).toHaveLength(6))
+    expect(where()).toBe('/work')
   })
 
-  it("tells apart the two states that share the server's words", () => {
-    renderWork()
+  it("tells apart the two states that share the server's words", async () => {
+    await openSix()
     const options = within(screen.getByRole('combobox', { name: 'Show work by state' }))
       .getAllByRole('option')
       .map((o) => o.textContent)
@@ -85,21 +103,51 @@ describe('WorkScreen (sample rows: vite dev / tests)', () => {
     ])
   })
 
-  it('a tag on a row filters the list by that tag', () => {
-    renderWork()
+  it('a tag on a row filters the list by that tag', async () => {
+    await openSix({ 'GET /api/work?tag=weekly&limit=50': [SIX[0]], 'GET /api/work/count?tag=weekly': { total: 1 } })
     fireEvent.click(within(row('Gmail to Slack digest agent')).getByRole('button', { name: 'weekly' }))
-    expect(titles()).toEqual(['Gmail to Slack digest agent'])
+    await waitFor(() => expect(where()).toBe('/work?tag=weekly'))
+    await waitFor(() => expect(titles()).toEqual(['Gmail to Slack digest agent']))
   })
 
-  it('opens a project from its row; a task has no page to open', () => {
-    renderWork()
-    expect(within(row('Quote for the wedding')).queryByRole('link')).not.toBeInTheDocument()
+  it("a task row opens its team's page and a project row its plan; the server's old link is never followed", async () => {
+    await openSix()
+    const menu = screen.getByRole('link', { name: 'Write the menu for my cafe' })
+    expect(menu).toHaveAttribute('href', '/team/web')
+    expect(screen.getByRole('link', { name: 'Tidy the shared drive' })).toHaveAttribute('href', '/team/ops')
+    expect(screen.getByRole('link', { name: 'Q3 pricing website' })).toHaveAttribute('href', '/project/prj_0a1b2c3d4e5f')
+    expect(document.querySelector('a[href^="/d/"]')).toBeNull()
+
+    fireEvent.click(menu)
+    expect(where()).toBe('/team/web')
+    expect(screen.getByText('team page')).toBeInTheDocument()
+  })
+
+  it('a project opens its plan page', async () => {
+    await openSix()
     fireEvent.click(screen.getByRole('link', { name: 'Q3 pricing website' }))
-    expect(screen.getByTestId('loc').textContent).toBe('/project/q3-pricing')
+    expect(where()).toBe('/project/prj_0a1b2c3d4e5f')
   })
 
-  it('adds tags as typed, shows them as the server keeps them, and puts them on the tag bar', async () => {
-    renderWork()
+  it('a task that names no team has no page to open', async () => {
+    const noTeam = { ...(SIX[3] as Record<string, unknown>), dept: undefined }
+    await openSix({ 'GET /api/work?limit=50': [noTeam] })
+    expect(within(row('Quote for the wedding')).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('adds tags as typed, saves them with the token, and shows them as the server keeps them', async () => {
+    let wedding: string[] = []
+    const h = await openWork({
+      'GET /api/work?limit=50': () => SIX.map((r) => (r.id === 'tsk_8b2e44d0a6c1' ? { ...r, tags: wedding } : r)),
+      'GET /api/work/count': { total: 6 },
+      'GET /api/work/tags': () => wedding.map((tag) => ({ tag, count: 1 })),
+      'PUT /api/work/task/tsk_8b2e44d0a6c1/tags': (init) => {
+        wedding = ['big day', 'wedding']
+        expect(new Headers(init.headers).get('X-Sutra-Token')).toBe('test-token')
+        return { tags: wedding }
+      },
+    })
+    await screen.findByRole('list', { name: 'Your work' })
     fireEvent.click(within(row('Quote for the wedding')).getByRole('button', { name: 'Add tags' }))
     const editor = screen.getByRole('form', { name: 'Tags for Quote for the wedding' })
     const box = within(editor).getByRole('textbox', { name: 'Add a tag' })
@@ -110,16 +158,22 @@ describe('WorkScreen (sample rows: vite dev / tests)', () => {
 
     fireEvent.click(within(editor).getByRole('button', { name: 'Save tags' }))
     await waitFor(() => expect(screen.queryByRole('form', { name: /Tags for/ })).not.toBeInTheDocument())
+    const put = h.calls().find((c) => c.method === 'PUT')
+    expect(put?.url).toBe('/api/work/task/tsk_8b2e44d0a6c1/tags')
+    expect(put?.body).toEqual({ tags: ['Wedding', 'Big Day'] }) // as typed: the server looks for the shape of a key before it lower-cases
     const tags = within(row('Quote for the wedding'))
       .getAllByRole('button', { pressed: false })
       .map((b) => b.textContent)
     expect(tags).toEqual(['big day', 'wedding'])
-    expect(within(screen.getByRole('group', { name: 'Show work by tag' })).getByRole('button', { name: /^wedding/ })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(screen.getByRole('group', { name: 'Show work by tag' })).getByRole('button', { name: /^wedding/ })).toBeInTheDocument(),
+    )
     expect(within(row('Quote for the wedding')).getByRole('button', { name: 'Change tags' })).toHaveFocus()
   })
 
-  it('offers the tags already in use, removes a tag, and cancels without saving', () => {
-    renderWork()
+  it('offers the tags already in use, removes a tag, and cancels without saving', async () => {
+    const h = await openWork(six())
+    await screen.findByRole('list', { name: 'Your work' })
     fireEvent.click(within(row('Write the menu for my cafe')).getByRole('button', { name: 'Change tags' }))
     const editor = screen.getByRole('form', { name: 'Tags for Write the menu for my cafe' })
     fireEvent.click(within(editor).getByRole('button', { name: 'Add weekly' }))
@@ -128,10 +182,11 @@ describe('WorkScreen (sample rows: vite dev / tests)', () => {
     expect(within(editor).queryByRole('button', { name: 'Remove cafe' })).not.toBeInTheDocument()
     fireEvent.click(within(editor).getByRole('button', { name: 'Cancel' }))
     expect(within(row('Write the menu for my cafe')).getByRole('button', { name: 'cafe' })).toBeInTheDocument()
+    expect(h.calls().filter((c) => c.method === 'PUT')).toEqual([])
   })
 
-  it("refuses a tag the server would refuse, in the server's words, and keeps the editor open", () => {
-    renderWork()
+  it("refuses a tag the server would refuse, in the server's words, and keeps the editor open", async () => {
+    await openSix()
     fireEvent.click(within(row('Quote for the wedding')).getByRole('button', { name: 'Add tags' }))
     const editor = screen.getByRole('form', { name: 'Tags for Quote for the wedding' })
     const box = within(editor).getByRole('textbox', { name: 'Add a tag' })
@@ -141,14 +196,24 @@ describe('WorkScreen (sample rows: vite dev / tests)', () => {
     expect(within(editor).queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument()
   })
 
-  it('asks a finished project how it went; a project still going has no such button', () => {
-    renderWork()
+  it('shows the server refusing a save, in plain words', async () => {
+    await openSix({
+      'PUT /api/work/task/tsk_8b2e44d0a6c1/tags': () => jsonResponse({ error: { code: 'invalid', message: 'no' } }, 422),
+    })
+    fireEvent.click(within(row('Quote for the wedding')).getByRole('button', { name: 'Add tags' }))
+    const editor = screen.getByRole('form', { name: 'Tags for Quote for the wedding' })
+    fireEvent.change(within(editor).getByRole('textbox', { name: 'Add a tag' }), { target: { value: 'wedding' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save tags' }))
+    expect(await within(editor).findByRole('alert')).toHaveTextContent('Sutra Pro did not keep those tags.')
+  })
+
+  it('asks a finished project how it went; a project still going has no such button', async () => {
+    await openSix({ 'GET /api/projects/prj_ffeeddccbbaa/summary': SUMMARY })
     expect(within(row('Gmail to Slack digest agent')).queryByRole('button', { name: 'How did it go?' })).not.toBeInTheDocument()
     expect(within(row('Write the menu for my cafe')).queryByRole('button', { name: 'How did it go?' })).not.toBeInTheDocument()
-    const ask = within(row('Onboarding flow spec')).getByRole('button', { name: 'How did it go?' })
-    fireEvent.click(ask)
+    fireEvent.click(within(row('Onboarding flow spec')).getByRole('button', { name: 'How did it go?' }))
     const panel = within(row('Onboarding flow spec'))
-    expect(panel.getByText('It finished, but some steps did not.')).toBeInTheDocument()
+    expect(await panel.findByText('It finished, but some steps did not.')).toBeInTheDocument()
     expect(panel.getByText('You were asked 2 questions and Sutra Pro answered 1 for you.')).toBeInTheDocument()
     expect(panel.getByText('7 credits · about $1.65 · 2 tries')).toBeInTheDocument()
     fireEvent.click(panel.getByRole('button', { name: 'Hide how it went' }))
@@ -156,12 +221,28 @@ describe('WorkScreen (sample rows: vite dev / tests)', () => {
   })
 })
 
+/** A pager over `total` rows, on page 1, every action a spy. */
+function pager(total: number | null): PagedList {
+  return {
+    page: 1,
+    size: 50,
+    pages: 1,
+    offset: 0,
+    limit: 50,
+    first: total ? 1 : 0,
+    last: total ?? 50,
+    total,
+    sizes: [50],
+    setPage: vi.fn(),
+    setSize: vi.fn(),
+  }
+}
+
 /** A WorkView in a given state, every action a spy (WorkScreenView draws exactly what it is given). */
 function view(over: Partial<WorkView> = {}): WorkView {
   return {
     load: 'ready',
     items: [],
-    more: false,
     vocabulary: [],
     statuses: [],
     refreshing: false,
@@ -169,19 +250,21 @@ function view(over: Partial<WorkView> = {}): WorkView {
     query: '',
     filter: { q: '', tag: '', status: '' },
     filtered: false,
-    shown: 50,
-    capped: false,
+    pager: pager(0),
     summaries: {},
     setQuery: vi.fn(),
     toggleTag: vi.fn(),
     setStatus: vi.fn(),
     clearFilters: vi.fn(),
-    showMore: vi.fn(),
     reload: vi.fn(),
     saveTags: vi.fn(async () => null),
     loadSummary: vi.fn(),
     ...over,
   }
+}
+
+function Probe() {
+  return <div data-testid="loc">{useLocation().pathname}</div>
 }
 
 function renderView(v: WorkView) {
@@ -191,7 +274,7 @@ function renderView(v: WorkView) {
         <Route path="/work" element={<WorkScreenView view={v} />} />
         <Route path="/new" element={<div>new project</div>} />
       </Routes>
-      <LocationProbe />
+      <Probe />
     </MemoryRouter>,
   )
 }
