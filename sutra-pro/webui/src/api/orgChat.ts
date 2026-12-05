@@ -86,9 +86,3 @@ export function sendOrgMessage(
   Object.assign(body, outputBody(output))
   return api.post<SendResult>(`/api/chats/${ORG_SESSION_ID}/messages`, body)
 }
-
-/** Answer a choice card the chat agent posted in the org thread (front_door.js fd-choose / choiceCard):
- *  POST /api/chats/cs_org/messages {text, choice:{message_id, option}}. The option is its id or label. */
-export function answerOrgChoice(messageId: number, option: string): Promise<SendResult> {
-  return api.post<SendResult>(`/api/chats/${ORG_SESSION_ID}/messages`, { text: option, choice: { message_id: messageId, option } })
-}

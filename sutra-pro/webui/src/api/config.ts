@@ -26,5 +26,3 @@ export const EVENT_TYPES = [
   'usage.recorded',
   'connector.health',
 ] as const
-
-export type SutraEventType = (typeof EVENT_TYPES)[number]

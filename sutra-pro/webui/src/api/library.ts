@@ -14,43 +14,10 @@ import { api, ApiError } from './client'
 
 export type RuleTag = 'always' | 'ask' | 'never'
 
-/** One row of GET /api/departments (models.py DepartmentOut: id + name are what we use). */
-export interface LiveTeam {
-  id: string
-  name: string
-}
-
 /** RuleOut (standing_rules.py:55). */
 export interface LiveRule {
   tag: string
   text: string
-}
-
-/** PackLineOut (standing_rules.py:60). */
-export interface LivePackLine {
-  function: string
-  tag: string
-  text: string
-}
-
-/** PackOut (standing_rules.py:66). */
-export interface LivePack {
-  id: string
-  name: string
-  use_case: string
-  fits: string
-  lines: LivePackLine[]
-}
-
-/** TeamRulesOut (standing_rules.py:79). */
-export interface LiveTeamRules {
-  dept_id: string
-  rules: LiveRule[]
-  pack: LivePack | null
-  declined: string[]
-  rev: string
-  max_rules?: number
-  max_chars?: number
 }
 
 /** PUT /api/departments/{id}/rules (RulesIn, standing_rules.py:44). A key left out stays as it is;

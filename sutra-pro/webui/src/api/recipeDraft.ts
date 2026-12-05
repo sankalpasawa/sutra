@@ -12,13 +12,6 @@
 import { formFromRecipe, normalizeBody } from './recipes'
 import type { RecipeForm } from './recipes'
 
-/** What a caller puts in the router state. `recipeDraftFrom` is the owner's words for where the
- *  draft came from ("this project" when it is left out), used in the editor's heading. */
-export interface RecipeDraftState {
-  recipeDraft: unknown
-  recipeDraftFrom?: string
-}
-
 /** A draft that arrived, ready for the editor. */
 export interface IncomingRecipeDraft {
   /** The editor's fields, filled from the server's draft. */

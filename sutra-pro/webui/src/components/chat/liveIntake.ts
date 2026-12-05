@@ -35,7 +35,6 @@ export const FRAME_TYPES = [
   'turn.stopped',
   'turn.failed',
 ] as const
-export type LiveType = (typeof FRAME_TYPES)[number]
 const TERMINAL = new Set<string>(['turn.done', 'turn.stopped', 'turn.failed'])
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)

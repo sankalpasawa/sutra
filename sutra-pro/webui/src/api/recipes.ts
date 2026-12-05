@@ -442,10 +442,6 @@ export const importRecipe = (markdown: string): Promise<RecipeImported> =>
 export const startRecipe = (id: string, blanks: string[], clientId: string): Promise<RecipeStartAnswer> =>
   send('POST', `${at(id)}/start`, { blanks, client_id: clientId })
 
-/** A project id the server can answer for save-as-recipe. Node/project ids are opaque; we only
- *  guard that one is non-empty and path-safe before building the URL. */
-export const PROJECT_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,120}$/
-
 /** POST /api/projects/{id}/save-as-recipe {} → {title, body, draft: true} (api/recipes.py:156-159).
  *  A DRAFT made by code from a finished project: its title, and the titles of its steps as the
  *  procedure. Nothing is saved — the owner opens it in the editor and saves it (this is the

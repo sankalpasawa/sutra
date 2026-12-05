@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { useEffect, useState } from 'react'
 import { checkShare, sendShare, SHARE_KIND_WORDS, statusLine } from '../../api/sharedLibrary'
-import type { ShareRef, ShareResult, ShareSeen, SharedStatus } from '../../api/sharedLibrary'
+import type { ShareRef, ShareResult, ShareSeen } from '../../api/sharedLibrary'
 import { useSharedLibrary } from '../../hooks/useSharedLibrary'
 
 /** The Shared library line (D501): synced-when + the counts, with a Sync button. Nothing shows when
@@ -29,26 +29,6 @@ export function SharedLibraryBar({ dept }: { dept: string }): ReactElement | nul
           {shared.syncing ? 'Syncing…' : 'Sync'}
         </button>
       )}
-    </div>
-  )
-}
-
-/** The refused rows of the shared library's record, shown so the owner can see what did not come
- *  across and why (the status' `items` with state "refused"). */
-export function SharedRefusedList({ status }: { status: SharedStatus }): ReactElement | null {
-  const refused = status.items.filter((i) => i.state === 'refused')
-  if (refused.length === 0) return null
-  return (
-    <div className="sl-refused">
-      <h4 className="bric">Not taken</h4>
-      <ul>
-        {refused.map((i) => (
-          <li key={i.key}>
-            <span className="sl-item-name">{i.name}</span>
-            {i.why && <span className="sl-item-why">{i.why}</span>}
-          </li>
-        ))}
-      </ul>
     </div>
   )
 }

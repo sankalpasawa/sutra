@@ -12,7 +12,6 @@ import { BOOT } from './config'
 
 export const AVATAR_STYLES = ['classic', 'illustrated'] as const
 export type AvatarStyle = (typeof AVATAR_STYLES)[number]
-export const DEFAULT_AVATAR_STYLE: AvatarStyle = 'classic'
 export const AVATAR_LABEL: Record<AvatarStyle, string> = { classic: 'Classic', illustrated: 'Illustrated' }
 
 /** The appearance as the Settings group reads it (a thin wrapper around the style). */

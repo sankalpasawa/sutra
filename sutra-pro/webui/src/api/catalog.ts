@@ -47,27 +47,6 @@ export interface LiveArtifact {
   is_program?: boolean
 }
 
-/** GET /api/catalog (views.catalog). We read the two shelves we show. */
-export interface LiveCatalog {
-  schema?: string
-  artifacts?: LiveArtifact[]
-  library_artifacts?: unknown[]
-}
-
-/** GET /api/artifact/program (views.program_view → program_facts.facts). */
-export interface LiveProgram {
-  run: string
-  type: string
-  program: {
-    entry?: string[]
-    command?: string[] | null
-    folder?: string
-    given?: string[]
-    real_run?: { status?: string; time?: string | null } | null
-    tests?: Array<{ file: string; pass?: boolean; time?: string | null; evidence?: string }>
-  } | null
-}
-
 /* ---------------- UI shapes ---------------- */
 
 export interface ArtifactFile {

@@ -163,7 +163,6 @@ const EDGE_LOOKS: Record<string, { tone: EdgeTone; verb: string; dotted: boolean
   speaks_to: { tone: 'reads', verb: 'speaks to', dotted: true },
   step: { tone: 'reads', verb: 'leads to', dotted: false },
 }
-export const TREE_LOOK = { kind: 'org', tone: 'org' as EdgeTone, dotted: false }
 export const toneColor = (tone: EdgeTone): string =>
   tone === 'org' ? 'var(--line-2)' : tone === 'reads' ? 'var(--blue)' : tone === 'makes' ? 'var(--green)' : 'var(--accent)'
 export function edgeLook(kind: string, label?: unknown): { kind: string; tone: EdgeTone; verb: string; dotted: boolean } {

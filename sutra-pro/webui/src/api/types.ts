@@ -19,11 +19,6 @@ export interface Section {
   name: string
 }
 
-export interface NavCounts {
-  /** Items waiting in Attention. */
-  attention: number
-}
-
 /* ---------------- attention (owner inbox across projects) ---------------- */
 
 /** What is waiting: a plain question, an approval gate, a decision between

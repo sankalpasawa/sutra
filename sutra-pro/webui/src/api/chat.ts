@@ -465,13 +465,6 @@ export function fetchTeamAgents(deptId: string, runId?: string): Promise<TeamAge
   return api.get<TeamAgent[]>(`/api/teams/${enc(deptId)}/agents${qs}`)
 }
 
-/** GET /api/chats?node_id=&include=archived — every session of a node (chat.py:57-64). The switcher
- *  and node drawer use this to resolve a node's team/division/function chats. */
-export function fetchNodeSessions(nodeId: string, includeArchived = false): Promise<ChatSessionOut[]> {
-  const inc = includeArchived ? '&include=archived' : ''
-  return api.get<ChatSessionOut[]>(`/api/chats?node_id=${enc(nodeId)}${inc}`)
-}
-
 /** GET /api/chats — every active chat session (chat.py:57-64; no node_id). The switcher tab strip
  *  lists the org chat and each team/division chat. `include=archived` adds the archived ones. */
 export function fetchChats(includeArchived = false): Promise<ChatSessionOut[]> {

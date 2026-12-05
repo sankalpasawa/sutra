@@ -41,19 +41,6 @@ export interface WireCallRow {
   reply_preview?: string
 }
 
-/** GET /api/calls (rawchat.call_list, engine/rawchat.py:82-104) plus the route's own run/mode/live. */
-export interface WireCallList {
-  total?: number
-  matched?: number
-  offset?: number
-  limit?: number
-  q?: string
-  calls?: unknown[]
-  run?: string
-  mode?: string
-  live?: boolean
-}
-
 /** The whole call record (j2.call_record, engine/j2.py:4404): calls.jsonl's own line. The engine
  *  writes `system`, `prompt`, `raw` (the reply text) and often `reply` (the parsed JSON) and `reason`. */
 export interface WireCallFull extends WireCallRow {
@@ -62,50 +49,6 @@ export interface WireCallFull extends WireCallRow {
   raw?: string | null
   reply?: unknown
   error?: string
-}
-
-/** One working agent (rawchat.live_tail's agents value, engine/rawchat.py:118-124). */
-export interface WireLiveAgent {
-  call?: number | string | null
-  since?: number | null
-  step?: number | null
-  text?: string
-  tool?: string
-  tools?: number
-}
-
-/** GET /api/agent-live (rawchat.live_tail, engine/rawchat.py:107-126) plus the route's run/live. */
-export interface WireLiveTail {
-  at?: number | null
-  agents?: Record<string, unknown>
-  run?: string
-  live?: boolean
-}
-
-/** One run_row (engine/runlist.py:19-43). */
-export interface WireRunRow {
-  id?: string
-  title?: string
-  status?: string
-  output?: string
-  label?: string
-  form?: string
-  when?: string
-  brief?: string
-}
-
-/** GET /api/runlist (engine/runlist.py:47-54). */
-export interface WireRunList {
-  live?: string
-  runs?: unknown[]
-}
-
-/** One DepartmentOut (orchestrator/models.py:635-643); the picker reads id + name only. */
-export interface WireDepartment {
-  id?: string
-  name?: string
-  node_status?: string
-  live_task_id?: string | null
 }
 
 // ---------------------------------------------------------------- small helpers

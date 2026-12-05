@@ -14,62 +14,6 @@ import { api } from './client'
 
 /* ---------------- wire shapes (what the server sends) ---------------- */
 
-/** One row of the status' `items` (shared_library.py STATUS_SCHEMA). */
-export interface LiveSharedItem {
-  kind: string
-  key: string
-  name: string
-  version?: number
-  author?: string | null
-  state: 'taken' | 'shared' | 'refused'
-  why?: string
-  local?: unknown
-}
-
-/** GET /api/shared-library (shared_library.py `status`). */
-export interface LiveSharedStatus {
-  schema: string
-  connected: boolean
-  repo: string
-  last_synced: string | null
-  last_ok: string | null
-  commit: string | null
-  error: string
-  items: LiveSharedItem[]
-  counts: { taken?: number; shared?: number; refused?: number }
-}
-
-/** One cleaning-check finding (shared_clean findings; the old page read `file`, `line`, `words`). */
-export interface LiveShareFinding {
-  file?: string
-  line?: number
-  words: string
-}
-
-/** POST /api/shared-library/share/check (shared_share.what → _public). A refused share is 200
- *  with `ok` false and `refusal` in plain words. */
-export interface LiveShareCheck {
-  ok?: boolean
-  kind?: string
-  key?: string
-  name?: string
-  version?: number
-  digest?: string
-  already?: number | null
-  left_out?: string[]
-  files?: Array<{ path: string; bytes?: number }>
-  findings?: LiveShareFinding[]
-  refusal?: string
-  branch?: string | null
-}
-
-/** POST /api/shared-library/share (shared_share.send → adds branch/pr/note). */
-export interface LiveShareSent extends LiveShareCheck {
-  branch?: string | null
-  pr?: string | null
-  note?: string
-}
-
 /** What names one library item for a share (shared_library.py REF_KEYS). */
 export type ShareRef =
   | { kind: 'template'; artifact: string; section: string; slug: string; version: number }

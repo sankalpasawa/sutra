@@ -594,5 +594,3 @@ export function diff(prev: { nodes?: Array<{ id?: unknown; status?: unknown }> }
   })
   return { added, removed, status }
 }
-
-export const SIZES_BY_KIND = SIZES
