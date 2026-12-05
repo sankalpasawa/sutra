@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
+import { useSearchParams } from 'react-router-dom'
 import { BOOT } from '../api/config'
 import { ApiError } from '../api/client'
 import {
-  PAGE,
+  PAGE_SIZE,
+  PAGE_SIZES,
   errorText,
   fetchAgentLive,
   fetchCall,
@@ -12,14 +13,8 @@ import {
   fetchRunList,
 } from '../api/rawchat'
 import type { CallListResult, Department, LiveAgent, RawCallFull, RunRow } from '../api/rawchat'
-import {
-  MOCK_LIVE_RUN,
-  mockCall,
-  mockCallList,
-  mockDepartments,
-  mockLiveTail,
-  mockRuns,
-} from '../data/rawchatMock'
+import { usePagedList } from './usePagedList'
+import type { PagedList } from './usePagedList'
 
 /** How often the live list + agent tail are re-read while a run is live (raw_chat.js POLL_MS). */
 const POLL_MS = 2000
@@ -40,17 +35,17 @@ export interface RawChatState {
   runsError: string | null
   /** '' means the team's current run */
   run: string
-  // the call list
+  // the call list: ONE page of it
   listStatus: ListStatus
   listError: string | null
+  /** a page turn (or a new search) is being read; the rows shown are still the old ones */
+  listBusy: boolean
   calls: CallListResult['calls']
   total: number
   matched: number
   /** the shown run is live and its process is alive */
   live: boolean
   q: string
-  canLoadMore: boolean
-  loadingMore: boolean
   // the open call / live agent
   selection: Selection
   rec: RawCallFull | null
@@ -60,65 +55,46 @@ export interface RawChatState {
 }
 
 export interface RawChat extends RawChatState {
+  /** The call list's pager: `matched` rows, 25/50/100 a page, kept in the component (not in the address). */
+  page: PagedList
   setDept: (id: string) => void
   setRun: (id: string) => void
   setQuery: (q: string) => void
-  loadMore: () => void
   selectCall: (id: number) => void
   selectLive: (name: string) => void
   clearSelection: () => void
   reload: () => void
 }
 
-const firstMockDept = mockDepartments[0]?.id ?? ''
+const NO_SELECTION = { selection: null, rec: null, recStatus: 'idle', recError: null } as const
 
-function mockState(dept: string, run: string, q: string, selection: Selection): RawChatState {
-  const list = mockCallList(q)
-  const rec = typeof selection === 'number' ? mockCall(selection) : null
-  return {
-    depts: mockDepartments,
-    deptsError: null,
-    dept: dept || firstMockDept,
-    runs: mockRuns,
-    liveRunId: MOCK_LIVE_RUN,
-    runsError: null,
-    run,
-    listStatus: 'ready',
-    listError: null,
-    calls: list.calls,
-    total: list.total,
-    matched: list.matched,
-    live: list.live,
-    q,
-    canLoadMore: false,
-    loadingMore: false,
-    selection,
-    rec,
-    recStatus: rec ? 'ready' : 'idle',
-    recError: null,
-    agents: mockLiveTail.agents,
-  }
-}
-
-const INITIAL_DEPT = LIVE ? (BOOT.dept ?? '') : firstMockDept
-
-/** The Raw AI chat debugger's data. Served app: the team picker (GET /api/departments), the run
- *  picker (GET /api/runlist), the call list (GET /api/calls, paged + searchable), one call in full
- *  (GET /api/call) and the live agent tail (GET /api/agent-live) polled while a run is live. On a
- *  failed first read each panel shows an honest empty/error state, never sample data. Vite dev /
- *  tests: the samples, synchronously. */
+/** The Raw AI chat debugger's data: the team picker (GET /api/departments), the run picker (GET /api/runlist), ONE page of
+ *  the call list (GET /api/calls, offset + limit + search), one call in full (GET /api/call) and the live agent tail
+ *  (GET /api/agent-live) polled while a run is live. `?team=<dept>&run=<run>` in the address picks the team and run (the
+ *  old `/d/<team>/raw?run=` page redirects there). A failed read shows an honest empty/error state, never sample data. */
 export function useRawChat(): RawChat {
-  const [state, setState] = useState<RawChatState>(() =>
-    LIVE
-      ? {
-          depts: [], deptsError: null, dept: INITIAL_DEPT,
-          runs: [], liveRunId: '', runsError: null, run: '',
-          listStatus: INITIAL_DEPT ? 'loading' : 'idle', listError: null, calls: [], total: 0, matched: 0, live: false,
-          q: '', canLoadMore: false, loadingMore: false,
-          selection: null, rec: null, recStatus: 'idle', recError: null, agents: [],
-        }
-      : mockState(INITIAL_DEPT, '', '', null),
-  )
+  const [params] = useSearchParams()
+  const teamParam = params.get('team') ?? ''
+  const runParam = params.get('run') ?? ''
+
+  const [state, setState] = useState<RawChatState>(() => {
+    const dept = teamParam || (BOOT.dept ?? '')
+    return {
+      depts: [], deptsError: null, dept,
+      runs: [], liveRunId: '', runsError: null, run: runParam,
+      listStatus: dept ? 'loading' : 'idle', listError: null, listBusy: false, calls: [], total: 0, matched: 0, live: false,
+      q: '', ...NO_SELECTION, agents: [],
+    }
+  })
+
+  const page = usePagedList({
+    total: state.listStatus === 'ready' ? state.matched : null,
+    defaultSize: PAGE_SIZE,
+    sizes: PAGE_SIZES,
+    mode: 'state',
+  })
+  const pageRef = useRef(page)
+  pageRef.current = page
 
   const stateRef = useRef(state)
   useEffect(() => {
@@ -126,8 +102,8 @@ export function useRawChat(): RawChat {
   }, [state])
 
   const mounted = useRef(true)
-  const listGen = useRef(0) // bumped on every fresh (offset 0) list read
-  const recGen = useRef(0) // bumped on every transcript read
+  const listGen = useRef(0) // bumped on every list read the inputs ask for
+  const recGen = useRef(0) // bumped on every transcript read and every clear
   const [reloads, setReloads] = useState(0)
 
   useEffect(() => {
@@ -139,14 +115,13 @@ export function useRawChat(): RawChat {
 
   // ---- the team list (once) ----------------------------------------------------------------
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     fetchDepartments()
       .then((depts) => {
         if (!alive) return
         setState((prev) => {
           const dept = prev.dept && depts.some((d) => d.id === prev.dept) ? prev.dept : depts[0]?.id ?? ''
-          return { ...prev, depts, deptsError: null, dept }
+          return { ...prev, depts, deptsError: null, dept, run: dept === prev.dept ? prev.run : '' }
         })
       })
       .catch((err: unknown) => {
@@ -159,7 +134,7 @@ export function useRawChat(): RawChat {
 
   // ---- the run list (per team) -------------------------------------------------------------
   useEffect(() => {
-    if (!LIVE || !state.dept) return
+    if (!state.dept) return
     let alive = true
     fetchRunList(state.dept)
       .then(({ live, runs }) => {
@@ -173,12 +148,9 @@ export function useRawChat(): RawChat {
     }
   }, [state.dept, reloads])
 
-  // ---- the call list (per team / run / query), with live polling ---------------------------
+  // ---- one page of the call list (per team / run / query / page), with live polling --------
+  const { offset, limit } = page
   useEffect(() => {
-    if (!LIVE) {
-      setState((prev) => ({ ...mockState(prev.dept, prev.run, prev.q, prev.selection) }))
-      return
-    }
     if (!state.dept) {
       setState((prev) => ({ ...prev, listStatus: 'idle', calls: [], total: 0, matched: 0, live: false }))
       return
@@ -186,28 +158,40 @@ export function useRawChat(): RawChat {
     const my = ++listGen.current
     const current = (): boolean => mounted.current && my === listGen.current
     const { dept, run, q } = state
-    setState((prev) => ({ ...prev, listStatus: prev.calls.length ? prev.listStatus : 'loading', listError: null }))
+    setState((prev) => ({
+      ...prev,
+      listStatus: prev.calls.length ? prev.listStatus : 'loading',
+      listBusy: prev.calls.length > 0,
+      listError: null,
+    }))
 
     const read = (): void => {
-      fetchCalls({ dept, run, q: q || undefined, offset: 0, limit: Math.max(PAGE, stateRef.current.calls.length) })
+      fetchCalls({ dept, run, q: q || undefined, offset, limit })
         .then((res) => {
           if (!current()) return
-          setState((prev) => ({
-            ...prev,
-            listStatus: 'ready',
-            listError: null,
-            calls: res.calls,
-            total: res.total,
-            matched: res.matched,
-            live: res.live,
-            canLoadMore: res.calls.length < res.matched,
-          }))
+          setState((prev) => {
+            // a picked call stays picked only while it is one of the rows on this page
+            const gone = typeof prev.selection === 'number' && !res.calls.some((c) => c.id === prev.selection)
+            return {
+              ...prev,
+              ...(gone ? NO_SELECTION : {}),
+              listStatus: 'ready',
+              listError: null,
+              listBusy: false,
+              calls: res.calls,
+              total: res.total,
+              matched: res.matched,
+              live: res.live,
+            }
+          })
           scheduleLive(res.live)
         })
         .catch((err: unknown) => {
           if (!current()) return
           setState((prev) =>
-            prev.calls.length ? { ...prev, listError: errorText(err, 'The calls') } : { ...prev, listStatus: 'error', listError: errorText(err, 'The calls') },
+            prev.calls.length
+              ? { ...prev, listBusy: false, listError: errorText(err, 'The calls') }
+              : { ...prev, listBusy: false, listStatus: 'error', listError: errorText(err, 'The calls') },
           )
         })
     }
@@ -224,7 +208,7 @@ export function useRawChat(): RawChat {
           .catch(() => {
             if (current()) setState((prev) => ({ ...prev, agents: [] }))
           })
-          .finally(read) // re-read the list, then reschedule from its `live`
+          .finally(read) // re-read this page of the list, then reschedule from its `live`
       }, POLL_MS)
     }
 
@@ -232,15 +216,14 @@ export function useRawChat(): RawChat {
     return () => {
       if (timer) clearTimeout(timer)
     }
-  }, [state.dept, state.run, state.q, reloads])
+  }, [state.dept, state.run, state.q, offset, limit, reloads])
 
   // ---- the open transcript -----------------------------------------------------------------
   useEffect(() => {
     const sel = state.selection
-    if (typeof sel !== 'number') return // live:<name> and null read from `agents`, not the server
-    if (!LIVE) {
-      setState((prev) => ({ ...prev, rec: mockCall(sel), recStatus: 'ready', recError: null }))
-      return
+    if (typeof sel !== 'number') {
+      recGen.current += 1 // nothing (or a live agent) is open: a call still being read must not land
+      return // live:<name> and null read from `agents`, not the server
     }
     const my = ++recGen.current
     const current = (): boolean => mounted.current && my === recGen.current
@@ -258,41 +241,39 @@ export function useRawChat(): RawChat {
   }, [state.selection, state.dept, state.run])
 
   // ---- actions -----------------------------------------------------------------------------
+  // A different team, run or search lists different rows: back to page 1 in the same batch, so no request is made for
+  // an offset that belongs to the old rows.
   const setDept = useCallback((id: string): void => {
-    setState((prev) =>
-      prev.dept === id ? prev : { ...prev, dept: id, run: '', selection: null, rec: null, recStatus: 'idle', recError: null, agents: [], calls: [], canLoadMore: false },
-    )
+    if (stateRef.current.dept === id) return
+    pageRef.current.setPage(1)
+    setState((prev) => (prev.dept === id ? prev : { ...prev, dept: id, run: '', ...NO_SELECTION, agents: [], calls: [] }))
   }, [])
 
   const setRun = useCallback((id: string): void => {
-    setState((prev) =>
-      prev.run === id ? prev : { ...prev, run: id, selection: null, rec: null, recStatus: 'idle', recError: null, agents: [], calls: [], canLoadMore: false },
-    )
+    if (stateRef.current.run === id) return
+    pageRef.current.setPage(1)
+    setState((prev) => (prev.run === id ? prev : { ...prev, run: id, ...NO_SELECTION, agents: [], calls: [] }))
   }, [])
 
   const setQuery = useCallback((q: string): void => {
+    if (stateRef.current.q === q) return
+    pageRef.current.setPage(1)
     setState((prev) => (prev.q === q ? prev : { ...prev, q }))
   }, [])
 
-  const loadMore = useCallback((): void => {
-    const s = stateRef.current
-    if (!LIVE || s.listStatus !== 'ready' || !s.canLoadMore || s.loadingMore) return
-    const my = listGen.current
-    const current = (): boolean => mounted.current && my === listGen.current
-    setState((prev) => ({ ...prev, loadingMore: true }))
-    fetchCalls({ dept: s.dept, run: s.run, q: s.q || undefined, offset: s.calls.length, limit: PAGE })
-      .then((res) => {
-        if (!current()) return
-        setState((prev) => {
-          const seen = new Set(prev.calls.map((c) => c.idText))
-          const merged = [...prev.calls, ...res.calls.filter((c) => !seen.has(c.idText))]
-          return { ...prev, calls: merged, matched: res.matched, total: res.total, canLoadMore: merged.length < res.matched, loadingMore: false }
-        })
-      })
-      .catch((err: unknown) => {
-        if (current()) setState((prev) => ({ ...prev, loadingMore: false, listError: errorText(err, 'More calls') }))
-      })
-  }, [])
+  // The address changes while the screen is open (a link to `/raw?team=…&run=…`): follow it. A bare `/raw` changes nothing.
+  const seen = useRef({ team: teamParam, run: runParam })
+  useEffect(() => {
+    if (seen.current.team === teamParam && seen.current.run === runParam) return
+    seen.current = { team: teamParam, run: runParam }
+    if (!teamParam && !runParam) return
+    pageRef.current.setPage(1)
+    setState((prev) => {
+      const dept = teamParam || prev.dept
+      if (dept === prev.dept && runParam === prev.run) return prev
+      return { ...prev, dept, run: runParam, ...NO_SELECTION, agents: [], calls: [] }
+    })
+  }, [teamParam, runParam])
 
   const selectCall = useCallback((id: number): void => {
     setState((prev) => ({ ...prev, selection: id }))
@@ -303,10 +284,10 @@ export function useRawChat(): RawChat {
   }, [])
 
   const clearSelection = useCallback((): void => {
-    setState((prev) => ({ ...prev, selection: null, rec: null, recStatus: 'idle', recError: null }))
+    setState((prev) => ({ ...prev, ...NO_SELECTION }))
   }, [])
 
   const reload = useCallback((): void => setReloads((n) => n + 1), [])
 
-  return { ...state, setDept, setRun, setQuery, loadMore, selectCall, selectLive, clearSelection, reload }
+  return { ...state, page, setDept, setRun, setQuery, selectCall, selectLive, clearSelection, reload }
 }

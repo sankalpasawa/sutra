@@ -17,8 +17,7 @@
  *    GET /api/agent-live?dept=&run=  sutra_app/engine/api/rawchat.py:36-40 -> rawchat.live_tail
  *        (engine/rawchat.py:107-126): {at, agents: {name: {call, since, step, text, tool, tools}}} + {run, live}.
  *
- *  LIVE reads these and shows an honest empty/error state on failure — never sample data. The
- *  mocks (src/data/rawchatMock.ts, !LIVE only) are wire-shaped and go through the same mappers. */
+ *  Every read shows an honest empty/error state on failure — never sample data. */
 import { api, ApiError } from './client'
 
 // ---------------------------------------------------------------- wire shapes (the engine's own)
@@ -118,8 +117,10 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 
 /** The longest search text the server takes (Q_CHARS, engine/rawchat.py:26). */
 export const Q_CHARS = 200
-/** Rows read per call-list request (keeps the server's MAX_LIMIT, engine/rawchat.py:23). */
-export const PAGE = 300
+/** Calls on one page of the call list unless the reader picks another size; the sizes they may pick (the server
+ *  answers up to MAX_LIMIT = 500 rows, engine/rawchat.py:23). */
+export const PAGE_SIZE = 50
+export const PAGE_SIZES = [25, 50, 100] as const
 
 // ---------------------------------------------------------------- who made a call (faces)
 
@@ -337,7 +338,7 @@ export function mapCallList(raw: unknown): CallListResult {
     total: num(o.total) ?? 0,
     matched: num(o.matched) ?? 0,
     offset: num(o.offset) ?? 0,
-    limit: num(o.limit) ?? PAGE,
+    limit: num(o.limit) ?? PAGE_SIZE,
     q: str(o.q),
     calls: rows.map(mapCallRow),
     run: str(o.run),

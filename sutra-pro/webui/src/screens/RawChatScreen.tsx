@@ -1,7 +1,10 @@
 import '../styles/rawchat.css'
 import type { ReactElement, ReactNode } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { AgentSession } from '../components/session/AgentSession'
+import { CopyButton } from '../components/ui/CopyButton'
 import { Icon } from '../components/ui/Icon'
+import { Pagination } from '../components/ui/Pagination'
 import { useRawChat } from '../hooks/useRawChat'
 import type { RawChat } from '../hooks/useRawChat'
 import {
@@ -14,10 +17,10 @@ import {
 import type { LiveAgent, Person, RawCall, RawCallFull } from '../api/rawchat'
 
 /** Raw AI chat (route /raw) — the debugger for a team's run: every AI call as a row (who, step,
- *  model, cost), and the one you pick rendered as a chat (SYSTEM folded, PROMPT, RAW REPLY, each
- *  copyable), with a run picker and the live tail of the agents writing right now. Reads the
- *  engine's own routes (GET /api/calls, /api/call, /api/agent-live, /api/runlist); in the served
- *  app it never shows sample data. */
+ *  model, cost) on a numbered pager, and the one you pick rendered as a chat (SYSTEM folded, PROMPT,
+ *  RAW REPLY, each copyable) or as its agent's whole Claude session, with a run picker and the live
+ *  tail of the agents writing right now. `?team=<dept>&run=<run>` picks the team and run. Reads the
+ *  engine's own routes (GET /api/calls, /api/call, /api/agent-live, /api/runlist); never sample data. */
 export function RawChatScreen(): ReactElement {
   const rc = useRawChat()
   const [draft, setDraft] = useState(rc.q)
@@ -137,50 +140,52 @@ function CallListPane({ rc }: { rc: RawChat }): ReactElement {
   const countText = rc.q ? `${rc.matched} of ${rc.total} calls` : `${rc.total} call${rc.total === 1 ? '' : 's'}`
   return (
     <nav className="rc-list" aria-label="AI calls">
-      <div className="rc-list-head">
-        <span className="rc-count" aria-live="polite">
-          {rc.listStatus === 'ready' ? countText : ''}
-        </span>
-      </div>
+      <div className="rc-scroll">
+        <div className="rc-list-head">
+          <span className="rc-count" aria-live="polite" tabIndex={-1} data-paged-heading>
+            {rc.listStatus === 'ready' ? countText : ''}
+          </span>
+        </div>
 
-      {rc.listStatus === 'ready' && rc.listError && (
-        <div className="rc-alert" role="alert">
-          <span>{rc.listError}</span>
-          <button type="button" className="btn ghost" onClick={rc.reload}>
-            Reload
-          </button>
-        </div>
-      )}
-
-      {rc.listStatus === 'loading' ? (
-        <div className="rc-skel" role="status" aria-busy="true" aria-label="Loading the calls">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div className="rc-skel-row" key={i} />
-          ))}
-        </div>
-      ) : rc.listStatus === 'error' ? (
-        <div className="rc-state" role="alert">
-          <p>{rc.listError}</p>
-          <button type="button" className="btn" onClick={rc.reload}>
-            Try again
-          </button>
-        </div>
-      ) : (
-        <div className="rc-rows">
-          {rc.agents.map((a) => (
-            <LiveRow key={`live:${a.name}`} agent={a} selected={rc.selection === `live:${a.name}`} onPick={() => rc.selectLive(a.name)} />
-          ))}
-          {rc.calls.map((c) => (
-            <CallRow key={c.idText} call={c} selected={rc.selection === c.id} onPick={() => c.id !== null && rc.selectCall(c.id)} />
-          ))}
-          {rc.calls.length === 0 && rc.agents.length === 0 && (
-            <p className="rc-empty">{rc.q ? 'No call holds that text.' : 'No AI calls in this run yet.'}</p>
-          )}
-          {rc.canLoadMore && (
-            <button type="button" className="btn ghost rc-more" onClick={rc.loadMore} disabled={rc.loadingMore}>
-              {rc.loadingMore ? 'Loading…' : `Show more (${rc.matched - rc.calls.length} left)`}
+        {rc.listStatus === 'ready' && rc.listError && (
+          <div className="rc-alert" role="alert">
+            <span>{rc.listError}</span>
+            <button type="button" className="btn ghost" onClick={rc.reload}>
+              Reload
             </button>
-          )}
+          </div>
+        )}
+
+        {rc.listStatus === 'loading' ? (
+          <div className="rc-skel" role="status" aria-busy="true" aria-label="Loading the calls">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div className="rc-skel-row" key={i} />
+            ))}
+          </div>
+        ) : rc.listStatus === 'error' ? (
+          <div className="rc-state" role="alert">
+            <p>{rc.listError}</p>
+            <button type="button" className="btn" onClick={rc.reload}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="rc-rows">
+            {rc.agents.map((a) => (
+              <LiveRow key={`live:${a.name}`} agent={a} selected={rc.selection === `live:${a.name}`} onPick={() => rc.selectLive(a.name)} />
+            ))}
+            {rc.calls.map((c) => (
+              <CallRow key={c.idText} call={c} selected={rc.selection === c.id} onPick={() => c.id !== null && rc.selectCall(c.id)} />
+            ))}
+            {rc.calls.length === 0 && rc.agents.length === 0 && (
+              <p className="rc-empty">{rc.q ? 'No call holds that text.' : 'No AI calls in this run yet.'}</p>
+            )}
+          </div>
+        )}
+      </div>
+      {rc.listStatus === 'ready' && (
+        <div className="rc-pager">
+          <Pagination list={rc.page} label="Calls" busy={rc.listBusy} />
         </div>
       )}
     </nav>
@@ -224,13 +229,35 @@ function LiveRow({ agent, selected, onPick }: { agent: LiveAgent; selected: bool
 
 // ---------------------------------------------------------------- the transcript
 
+type View = 'call' | 'session'
+
 function TranscriptPane({ rc }: { rc: RawChat }): ReactElement {
+  const [view, setView] = useState<View>('call')
   const liveName = typeof rc.selection === 'string' && rc.selection.startsWith('live:') ? rc.selection.slice(5) : ''
   const liveAgent = liveName ? rc.agents.find((a) => a.name === liveName) ?? null : null
+  const pickedRow = typeof rc.selection === 'number' ? rc.calls.find((c) => c.id === rc.selection) ?? null : null
+  // the agent whose Claude session the whole-session view shows: the writing agent, else the function that made the call
+  const agent = liveName || pickedRow?.fn || rc.rec?.fn || ''
+  const wholeSession = rc.selection !== null && view === 'session'
 
   let body: ReactNode
   if (rc.selection === null) {
     body = <p className="rc-empty rc-hint">Pick a call on the left to see the exact text the AI was sent and what it answered.</p>
+  } else if (wholeSession) {
+    body = agent ? (
+      <div className="rc-session">
+        <AgentSession
+          key={`${rc.dept}:${rc.run}:${agent}`}
+          deptId={rc.dept}
+          runId={rc.run || undefined}
+          agent={agent}
+          mode="raw"
+          variant="inline"
+        />
+      </div>
+    ) : (
+      <p className="rc-empty">This call names no agent, so there is no session to show.</p>
+    )
   } else if (liveName) {
     body = liveAgent ? (
       <LiveTranscript agent={liveAgent} needle={rc.q} />
@@ -254,35 +281,24 @@ function TranscriptPane({ rc }: { rc: RawChat }): ReactElement {
   }
 
   return (
-    <article className="rc-chat" tabIndex={-1} aria-label="The picked call">
-      <button type="button" className="btn ghost rc-back" onClick={rc.clearSelection}>
-        ← All calls
-      </button>
+    <article className={`rc-chat${wholeSession ? ' rc-chat-session' : ''}`} tabIndex={-1} aria-label="The picked call">
+      <div className="rc-chat-bar">
+        <button type="button" className="btn ghost rc-back" onClick={rc.clearSelection}>
+          ← All calls
+        </button>
+        {rc.selection !== null && (
+          <div className="rc-seg" role="group" aria-label="What to show">
+            <button type="button" className="rc-seg-btn" aria-pressed={view === 'call'} onClick={() => setView('call')}>
+              This call
+            </button>
+            <button type="button" className="rc-seg-btn" aria-pressed={view === 'session'} onClick={() => setView('session')}>
+              Whole session
+            </button>
+          </div>
+        )}
+      </div>
       {body}
     </article>
-  )
-}
-
-function CopyButton({ label, value }: { label: string; value: string }): ReactElement {
-  const [said, setSaid] = useState<'' | 'ok' | 'fail'>('')
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
-  const copy = (): void => {
-    const done = (ok: boolean): void => {
-      setSaid(ok ? 'ok' : 'fail')
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => setSaid(''), 1400)
-    }
-    try {
-      navigator.clipboard.writeText(value).then(() => done(true), () => done(false))
-    } catch {
-      done(false)
-    }
-  }
-  return (
-    <button type="button" className="rc-copy" onClick={copy} aria-label={`Copy the ${label.toLowerCase()}`}>
-      {said === 'ok' ? 'Copied' : said === 'fail' ? 'Copy failed' : 'Copy'}
-    </button>
   )
 }
 
@@ -305,7 +321,7 @@ function Turn({
     <>
       <span className="rc-label">{label}</span>
       <span className="rc-size">{fmtChars(text.length)}</span>
-      <CopyButton label={label} value={text} />
+      <CopyButton label={label} value={text} className="rc-copy" />
     </>
   )
   const pre = (
