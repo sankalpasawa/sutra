@@ -13,10 +13,11 @@ import pytest
 from orchestrator.test_graph_store import World
 
 from sutra_app.orchestrator import session_feed
+from sutra_app.orchestrator.api.deps import RedactedJSONResponse
 from sutra_app.orchestrator.chats import ChatStore
 from sutra_app.orchestrator.errors import AppError, NotFound
 from sutra_app.orchestrator.redact import Redactor
-from sutra_app.orchestrator.session_feed import cursor, jsonl_of_claude, page_of_claude
+from sutra_app.orchestrator.session_feed import clean, cursor, jsonl_of_claude, page_of_claude
 from sutra_app.orchestrator.session_feed.clean import STRING_CAP, WITHHELD
 
 FIXTURE = Path(__file__).parent / "fixtures" / "session_feed" / "chat-claude.jsonl"
@@ -196,7 +197,7 @@ def test_a_line_longer_than_the_window_is_passed_not_stuck_on(rig, monkeypatch):
         if page["next_after"] == after:
             break
         after = page["next_after"]
-    assert kinds[-1] == "user" and after == rig.path.stat().st_size and "unparsed" in kinds
+    assert kinds == ["unreadable", "user"] and after == rig.path.stat().st_size               # the long line is one visible row, then the next record; none of its text
 
 
 def test_tail_read_is_bounded(rig, monkeypatch):
@@ -323,7 +324,11 @@ def test_the_uuid_comes_from_the_row_never_the_request(world, chats, projects, s
     b.write(line(0, "of b"))
     assert texts(a.page()) == ["of a"] and texts(b.page()) == ["of b"]
     assert a.page()["provider_session_id"] == "u-aaaa"
-    for bad in ("../u-bbbb", "u-bbbb/../u-bbbb", "a b", ".env"):   # a uuid the row holds but that is not a plain id, or names a credential file
+    (a.dir / "sub").mkdir()
+    (a.dir / "sub" / "u-bbbb.jsonl").write_bytes(line(0, "a file the traversal reaches"))      # REAL files at the targets: without the shape guard (claude.py G2) these are served
+    (a.dir / "u-bbbb.jsonl").write_bytes(line(0, "a file next to it"))
+    (a.dir / ".env.jsonl").write_bytes(line(0, "a credential file name"))
+    for bad in ("../u-bbbb", "u-bbbb/../u-bbbb", "sub/u-bbbb", "./u-bbbb", "a b", ".env"):   # a uuid the row holds but that is not a plain id, or names a credential file
         world.db.conn().execute("UPDATE chat_sessions SET provider_session_id = ? WHERE id = ?", (bad, a.sid))
         assert (a.page()["source"], a.page()["reason"]) == ("none", "file_missing")
 
@@ -396,6 +401,145 @@ def test_the_download_is_one_redacted_record_per_line_and_says_when_it_is_cut(wo
     assert cut.truncated is True and 0 < len(cut.data) <= 3000 and cut.data.endswith(b"\n")
     none = jsonl_of_claude(world.db, world.session_of["sales"], projects_dir=projects, scrub=scrub)
     assert (none.source, none.reason, none.data) == ("none", "no_turn_yet", b"")
+
+
+# ---- credentials the app does not know (F-SEC 1) ----------------------------------------------------------------------------------------------
+
+def test_credentials_the_app_does_not_know_never_reach_the_page_the_raw_view_or_the_download(rig):
+    """A session that ran `Read .env` and `cat config.json`: every secret shape of the transcript, none of them known to the `Redactor`."""
+    secrets = ["Zq7vK2mPx9Rt", "wJalr" + "XUtnFEMI-K7MDENG", "live_51Habcdefgh", "Zq7vK2mPx9RtLmN4", "s3cr3tpassw0rd", "hunter2hunter2", "abcdefgh12345678"]
+    env_text = "DATABASE_PASSWORD=Zq7vK2mPx9Rt\nAWS_SECRET_ACCESS_KEY=" + secrets[1] + "\nSTRIPE_SECRET_KEY=live_51Habcdefgh\nDEBUG=1\n"
+    tool_use = {"type": "assistant", "timestamp": "2026-12-01T10:00:00.000Z", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "toolu_0001", "name": "mcp__db__query",
+         "input": {"password": "hunter2hunter2", "api_key": "abcdefgh12345678", "dsn": "postgres://admin:s3cr3tpassw0rd@db/app", "limit": 5,
+                   "env": {"GITHUB_TOKEN": "abcdefgh12345678", "max_tokens": 1000}}}]}}
+    result = {"type": "user", "timestamp": "2026-12-01T10:00:01.000Z", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "toolu_0001", "content": env_text + json.dumps({"client_secret": "Zq7vK2mPx9RtLmN4"}) + "\ncurl -u admin:s3cr3tpassw0rd x"}]}}
+    rig.write(json.dumps(tool_use).encode() + b"\n" + json.dumps(result).encode() + b"\n")
+    page = rig.page()
+    wire = json.dumps(page, ensure_ascii=False)
+    download = jsonl_of_claude(rig.db, rig.sid, projects_dir=rig.projects, scrub=rig.scrub).data.decode()
+    for secret in secrets:
+        assert secret not in wire and secret not in download, secret
+    shown = page["events"][0]["raw"]["message"]["content"][0]["input"]
+    assert shown == {"password": "[redacted]", "api_key": "[redacted]", "dsn": "postgres://[redacted]@db/app", "limit": 5,
+                     "env": {"GITHUB_TOKEN": "[redacted]", "max_tokens": 1000}}                    # by key: a dict under a credential's name; a count stays a count
+    assert page["events"][1]["raw"]["message"]["content"][0]["content"].startswith("DATABASE_PASSWORD=[redacted]\nAWS_SECRET_ACCESS_KEY=[redacted]\nSTRIPE_SECRET_KEY=[redacted]\nDEBUG=1\n")
+
+
+def test_what_has_no_credential_in_it_is_served_as_it_was(rig):
+    ordinary = {"type": "assistant", "timestamp": "2026-12-01T10:00:00.000Z", "message": {
+        "role": "assistant", "model": "m-1", "content": [{"type": "text", "text": "the token was refreshed"}], "usage": {"input_tokens": 12, "output_tokens": 7, "cache_read_input_tokens": 0}}}
+    rig.write(json.dumps(ordinary).encode() + b"\n")
+    assert rig.page()["events"][0]["raw"] == ordinary
+
+
+# ---- a record that cannot be served is a visible row, not a 500 (F-SEC 2, 4) -------------------------------------------------------------------
+
+LONE_SURROGATE = b'{"type":"user","timestamp":"2026-12-01T10:00:09.000Z","message":{"role":"user","content":"abc\\ud83d tail"}}\n'     # what a JSON writer emits for a string cut inside an emoji
+
+
+def test_a_record_holding_a_lone_surrogate_is_one_unreadable_row_and_the_rest_is_served(rig):
+    rig.write(line(0) + LONE_SURROGATE + line(2))
+    page = rig.page()
+    assert [e["kind"] for e in page["events"]] == ["user", "unreadable", "user"] and [page["events"][0]["raw"]["message"]["content"], page["events"][2]["raw"]["message"]["content"]] == ["msg 0", "msg 2"]
+    bad = page["events"][1]
+    assert bad["raw"] == {"type": "unreadable", "reason": clean.SURROGATE} and (bad["off"], bad["end"]) == offsets([line(0), LONE_SURROGATE])[1]
+    assert bad["ts"] is None and bad["cut"] is False
+    RedactedJSONResponse(content=page).render(page)                                          # the route's own renderer: a lone surrogate used to raise here
+    again = rig.page(after=page["events"][0]["end"])                                          # a tailing client just before it moves past it
+    assert [e["kind"] for e in again["events"]] == ["unreadable", "user"] and again["next_after"] == rig.path.stat().st_size
+    rows = jsonl_of_claude(rig.db, rig.sid, projects_dir=rig.projects, scrub=rig.scrub).data.decode().splitlines()
+    assert [json.loads(r).get("type") for r in rows] == ["user", "unreadable", "user"]
+    assert rig.page(before=page["events"][2]["off"])["events"][-1]["kind"] == "unreadable"
+
+
+def test_a_surrogate_pair_is_a_character_and_stays(rig):
+    rig.write(b'{"type":"user","message":{"content":"ok \\ud83d\\ude00 done"}}\n')
+    assert rig.page()["events"][0]["raw"]["message"]["content"] == "ok \U0001F600 done"
+
+
+def test_a_record_longer_than_the_reader_can_hold_is_one_unreadable_row_and_the_cursor_moves_past_it(rig, monkeypatch):
+    monkeypatch.setattr(cursor, "FORWARD_BYTES", 500)
+    rig.write(b"x" * 1800 + b"\n" + line(1) + b"y" * 900 + b"\n" + line(3))
+    after, got = 0, []
+    for _ in range(20):
+        page = rig.page(after=after)
+        got += [(e["kind"], e["raw"].get("reason")) for e in page["events"]]
+        if page["next_after"] == after:
+            break
+        after = page["next_after"]
+    assert got == [("unreadable", clean.TOO_LONG), ("user", None), ("unreadable", clean.TOO_LONG), ("user", None)] and after == rig.path.stat().st_size
+
+
+def test_the_download_keeps_a_record_over_four_megabytes_and_marks_one_it_cannot_hold(rig):
+    rig.write(line(0, "hi") + line(1, "B" * 4_500_000) + line(2, "bye"))
+    rows = [json.loads(r) for r in jsonl_of_claude(rig.db, rig.sid, projects_dir=rig.projects, scrub=rig.scrub).data.decode().splitlines()]
+    assert [r["type"] for r in rows] == ["user", "user", "user"] and rows[0]["message"]["content"] == "hi" and rows[2]["message"]["content"] == "bye"
+    assert rows[1]["message"]["content"].startswith("B" * STRING_CAP + "…[cut ")                       # the real record, cut like a page's, not a fragment of it
+    rig.write(line(0, "hi") + b"Z" * (cursor.FORWARD_BYTES + 100_000) + b"\n" + line(2, "bye"))
+    rows = [json.loads(r) for r in jsonl_of_claude(rig.db, rig.sid, projects_dir=rig.projects, scrub=rig.scrub).data.decode().splitlines()]
+    assert rows == [{"type": "user", "timestamp": "2026-12-01T10:00:00.000Z", "message": {"role": "user", "content": "hi"}},
+                    {"type": "unreadable", "reason": clean.TOO_LONG},
+                    {"type": "user", "timestamp": "2026-12-01T10:00:02.000Z", "message": {"role": "user", "content": "bye"}}]
+
+
+def test_a_page_that_lies_inside_one_long_record_shows_it_as_unreadable_not_as_nothing(rig, monkeypatch):
+    monkeypatch.setattr(cursor, "TAIL_BYTES", 1000)
+    rig.write(line(0, "hi") + b"q" * 5000 + b"\n" + line(2, "bye"))
+    tail = rig.page()
+    assert texts(tail) == ["bye"]
+    earlier = rig.page(before=tail["prev_before"])
+    assert [e["kind"] for e in earlier["events"]] == ["unreadable"] and earlier["events"][0]["raw"]["reason"] == clean.TOO_LONG
+    before_it = rig.page(before=earlier["prev_before"])
+    assert texts(before_it) == ["hi"]
+
+
+# ---- a cursor inside a line (F-SEC 3) ----------------------------------------------------------------------------------------------------------
+
+def test_a_cursor_inside_a_line_moves_forward_to_the_next_line_and_serves_no_tail_of_a_record(rig):
+    leak = 'password="hunter2hunter2" and token ab"cd\\ef12345'
+    lines = [line(0, "first"), line(1, leak), line(2, "last")]
+    rig.write(b"".join(lines))
+    _, second, third = offsets(lines)
+    for mid in (second[0] + 1, second[0] + 20, second[1] - 2):
+        page = rig.page(after=mid)
+        assert texts(page) == ["last"] and [e["off"] for e in page["events"]] == [third[0]] and page["next_after"] == third[1]
+        assert "hunter2" not in json.dumps(page) and "unparsed" not in json.dumps(page)
+    # a line start is a cursor of ours: that line is served whole
+    assert [e["off"] for e in rig.page(after=second[0])["events"]] == [second[0], third[0]]
+    assert rig.page(after=second[1])["events"][0]["off"] == third[0]
+
+
+def test_a_cursor_inside_a_withheld_record_does_not_serve_its_text(rig):
+    blob = (json.dumps({"type": "api-request-blob", "content": "SYSTEM PROMPT: you are the operator. file body: " + "x" * 200}) + "\n").encode()
+    rig.write(line(0, "a") + blob + line(2, "c"))
+    start = len(line(0, "a"))
+    page = rig.page(after=start + 20)
+    assert texts(page) == ["c"] and "SYSTEM PROMPT" not in json.dumps(page) and page["skipped"] == {}
+    assert rig.page(after=start)["skipped"] == {"api-request-blob": 1}                              # at its true start it is counted, as in a normal read
+
+
+def test_a_cursor_inside_a_line_that_is_still_being_written_waits(rig):
+    rig.write(line(0, "a") + line(1, "b")[:30])
+    mid = len(line(0, "a")) + 5
+    page = rig.page(after=mid)
+    assert page["events"] == [] and page["next_after"] == mid
+    rig.append(line(1, "b")[30:] + line(2, "c"))
+    assert texts(rig.page(after=page["next_after"])) == ["c"]
+
+
+def test_a_cursor_inside_a_line_longer_than_the_window_skips_the_window_and_comes_out(rig, monkeypatch):
+    monkeypatch.setattr(cursor, "FORWARD_BYTES", 500)
+    rig.write(line(0, "a") + b"x" * 1800 + b"\n" + line(2, "c"))
+    after, seen = len(line(0, "a")) + 10, []
+    for _ in range(20):
+        page = rig.page(after=after)
+        seen += [e["kind"] for e in page["events"]]
+        if page["next_after"] == after:
+            break
+        after = page["next_after"]
+    assert seen == ["user"] and after == rig.path.stat().st_size
 
 
 # ---- no writes -----------------------------------------------------------------------------------------------------------------------------

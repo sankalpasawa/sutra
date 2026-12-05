@@ -8,18 +8,21 @@ cursor stops before it. Nothing here writes. Sizes are decimal megabytes, so "4 
 |---|---|
 | tail (neither cursor) | the last `TAIL_BYTES`; the first line is dropped as partial unless the window starts the file |
 | earlier (`before`) | `[before - 4 MB, before)`, widened up to `EARLIER_TRIES` times (12 MB in all) while there are too few records |
-| forward (`after`) | `[after, EOF)`, at most `FORWARD_BYTES` per request |
+| forward (`after`) | `[after, EOF)`, at most `FORWARD_BYTES` per request; a cursor that is not on a line start is first moved forward to the next one |
+
+A record the reader cannot hold (a line longer than `FORWARD_BYTES`) is served as an `unreadable` row, once, and the cursor moves past it: its text is never
+served, so a mid-record fragment cannot be read as a record of its own.
 """
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from sutra_app.orchestrator.session_feed.clean import Parsed, clean_event, is_withheld, parse_line, texts_of
+from sutra_app.orchestrator.session_feed.clean import TOO_LONG, Parsed, clean_event, is_withheld, parse_line, texts_of, unreadable_event
 
 __all__ = ["TAIL_BYTES", "HEAD_BYTES", "FORWARD_BYTES", "EARLIER_TRIES", "PAGE_EVENTS_MAX", "PAGE_BYTES", "FileSource", "Line", "Page", "split_lines",
-           "read_page"]
+           "iter_lines", "line_start_at_or_after", "read_page"]
 
 TAIL_BYTES = 4_000_000        # the newest page reads this much of the end of the file (plus the 64 KB head for `meta`: together under 4 MiB)
 HEAD_BYTES = 65_536
@@ -34,7 +37,9 @@ class FileSource:
 
     def __init__(self, path: str) -> None:
         self.path = path
-        self.size = os.lstat(path).st_size
+        stat_result = os.lstat(path)
+        self.size = stat_result.st_size
+        self.mtime = stat_result.st_mtime
 
     def read(self, start: int, length: int) -> bytes:
         if length <= 0:
@@ -82,12 +87,63 @@ def split_lines(buf: bytes, base: int, *, drop_first_partial: bool) -> tuple[lis
     return lines, base + (pos if not first else 0)
 
 
+def iter_lines(source: FileSource, chunk: int = TAIL_BYTES, longest: int = FORWARD_BYTES) -> Iterator[Line]:
+    """Every complete line of `source` from its start, whatever their length: a line of at most `longest` bytes whole, a longer one as an `oversize` Line
+    (its first 4,000 bytes, and `end` at its newline) so that nothing after it is mistaken for a line start. An unfinished last line is not yielded."""
+    base = 0                   # file offset of the first byte of `data`
+    line_off = 0               # file offset where the current line started
+    carry = b""                # the part of the current line read so far (empty while an oversize line is being skipped)
+    front = b""
+    skipping = False
+    while base < source.size:
+        data = source.read(base, chunk)
+        if not data:
+            break
+        start = 0
+        while True:
+            nl = data.find(b"\n", start)
+            if nl < 0:
+                break
+            end = base + nl + 1
+            if skipping or len(carry) + nl - start > longest:
+                yield Line(line_off, end, front or (carry + data[start:nl])[:4_000], oversize=True)
+            else:
+                yield Line(line_off, end, carry + data[start:nl])
+            carry, front, skipping = b"", b"", False
+            start, line_off = nl + 1, end
+        if not skipping:
+            carry += data[start:]
+            if len(carry) > longest:
+                skipping, front, carry = True, carry[:4_000], b""
+        base += len(data)
+
+
+def line_start_at_or_after(source: FileSource, pos: int, reach: int) -> int | None:
+    """The first line start at or after file offset `pos`, found within `reach` bytes; None when none is (the next line has not been finished, or `pos` is
+    inside a line longer than `reach`). A line starts at 0 and right after each newline."""
+    if pos == 0:
+        return 0
+    at = pos - 1
+    stop = min(source.size, pos + reach)
+    while at < stop:
+        data = source.read(at, min(65_536, stop - at))
+        if not data:
+            break
+        found = data.find(b"\n")
+        if found >= 0:
+            return at + found + 1
+        at += len(data)
+    return None
+
+
 def _size_of(event: dict) -> int:
     return len(json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
 class _Reader:
     """Parses and cleans lines once each (an earlier page may look at the same window twice)."""
+
+    oversize_visible = True        # a record too long for the window is every line of this file's, so it is shown as `unreadable`
 
     def __init__(self, scrub: Callable[[Any], Any] | None, q: str) -> None:
         self.scrub = scrub
@@ -155,6 +211,8 @@ def _backward(source: FileSource, reader: _Reader, end: int, limit: int, tries: 
         chosen.reverse()
         if budget_hit or len(chosen) >= limit or start == 0:
             break
+    if not lines and start > 0 and not reader.needle and reader.oversize_visible and b"\n" in buf:
+        chosen = [unreadable_event(start, start + buf.index(b"\n") + 1, TOO_LONG)]       # the window lies inside one record that is longer than it
     page = Page(events=chosen, truncated=budget_hit or (bool(reader.needle) and start > 0 and len(chosen) < limit), window=(start, buf))
     page.skipped = _count_skipped(lines, reader, chosen[0]["off"] if chosen else None)
     if chosen:
@@ -166,6 +224,11 @@ def _backward(source: FileSource, reader: _Reader, end: int, limit: int, tries: 
 
 
 def _forward(source: FileSource, reader: _Reader, after: int, limit: int) -> Page:
+    start = line_start_at_or_after(source, after, FORWARD_BYTES)
+    if start is None:                                            # a cursor inside a line (never one of ours) and the line does not end within reach
+        full = source.size > after + FORWARD_BYTES
+        return Page(next_after=after + FORWARD_BYTES if full else after, prev_before=after or None)
+    after = start
     end = min(source.size, after + FORWARD_BYTES)
     buf = source.read(after, end - after)
     lines, _ = split_lines(buf, after, drop_first_partial=False)

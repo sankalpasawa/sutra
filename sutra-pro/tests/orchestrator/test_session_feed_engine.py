@@ -3,17 +3,21 @@
 Every test names the line of `session_feed/engine.py` that, broken, turns it red. Content is sanitised (`/work/x`, `model-x`); credentials are built at run time
 (`"ghp_" + "a" * 36`), so no file of the repository holds a string that looks like a real one.
 """
+import calendar
 import json
+import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
 from orchestrator.test_agent_sessions import active, go
 from orchestrator.test_tasks import TEnv, ev, tenv  # noqa: F401  (tenv is a fixture)
 
+from sutra_app.orchestrator.api.deps import RedactedJSONResponse
 from sutra_app.orchestrator.redact import Redactor
-from sutra_app.orchestrator.session_feed import engine
-from sutra_app.orchestrator.session_feed.clean import STRING_CAP
+from sutra_app.orchestrator.session_feed import cursor, engine
+from sutra_app.orchestrator.session_feed.clean import STRING_CAP, SURROGATE
 from sutra_app.orchestrator.session_feed.cursor import PAGE_EVENTS_MAX
 
 FIXTURES = Path(__file__).parent / "fixtures" / "session_feed"
@@ -21,6 +25,17 @@ CALLS = FIXTURES / "calls-engine.jsonl"
 LIVE = FIXTURES / "agent_live.json"
 GOLDEN = Path(__file__).resolve().parents[2] / "webui" / "src" / "__tests__" / "fixtures" / "session" / "page-engine.json"
 ENV_SECRET = "fixture-env-secret-value-0001"
+WRITTEN = calendar.timegm((2026, 12, 1, 10, 30, 0))        # the moment `calls.jsonl` was last written in the tests that read the time of a row: 2026-12-01 10:30:00 UTC
+
+
+@pytest.fixture
+def utc(monkeypatch):
+    """The engine writes `t` in the machine's local time; the tests run in UTC so a row's time is the same on every machine."""
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
 
 
 @pytest.fixture
@@ -64,6 +79,9 @@ class Rig:
 
     def write(self, data: bytes) -> None:
         self.calls.write_bytes(data)
+
+    def stamp(self, when: float = WRITTEN) -> None:
+        os.utime(self.calls, (when, when))
 
     def append(self, data: bytes) -> None:
         with open(self.calls, "ab") as fh:
@@ -133,17 +151,18 @@ def test_no_run_and_no_calls_are_pages_with_a_reason_not_errors(rig, tenv):  # n
 
 # ---- cleaned like a Claude record --------------------------------------------------------------------------------------------------------
 
-def test_rows_are_cleaned_like_claude_records(rig):
+def test_rows_are_cleaned_like_claude_records(rig, utc):
     token = "ghp_" + "a" * 36
     rig.write(call(1, prompt=f"use {token} and {ENV_SECRET}", raw="r" * (STRING_CAP + 5000), system="s", tools={"calls": [{"n": 1, "name": "Bash", "input": {"command": f"echo {ENV_SECRET}"}, "ok": True}]})
               + call(2, prompt="short"))
+    rig.stamp()
     page = rig.page(rig.w3)
     wire = json.dumps(page, ensure_ascii=False)
     assert token not in wire and ENV_SECRET not in wire and "aaaa" not in wire
     first, second = page["events"]
     assert first["raw"]["prompt"] == "use [redacted] and [redacted]" and first["raw"]["tools"]["calls"][0]["input"]["command"] == "echo [redacted]"
     assert first["raw"]["raw"] == "r" * STRING_CAP + "…[cut 5000 chars]" and first["cut"] is True
-    assert second["cut"] is False and first["ts"] == "10:00:01" and first["kind"] == "call"
+    assert second["cut"] is False and first["ts"] == "2026-12-01T10:00:01.000Z" and first["kind"] == "call"
 
 
 def test_q_matches_the_redacted_text(rig):
@@ -246,10 +265,12 @@ def test_a_partial_last_line_is_withheld_until_it_has_its_newline(rig):
     assert ids(rig.page(rig.w3, after=page["next_after"])) == [3]
 
 
-def test_meta_comes_from_the_rows_read_and_never_adds_a_cost_up(rig):
+def test_meta_comes_from_the_rows_read_and_never_adds_a_cost_up(rig, utc):
     shutil.copy(CALLS, rig.calls)
-    assert rig.page(rig.identity)["meta"] == {"model": "model-x", "version": None, "cwd": None, "started_at": "10:00:01", "last_at": "10:00:07", "usd": None}
-    assert rig.page(rig.w3)["meta"]["started_at"] is None and rig.page(rig.w3)["meta"]["last_at"] == "10:00:11"      # the page does not start at byte 0: the first time is not known
+    rig.stamp()
+    assert rig.page(rig.identity)["meta"] == {"model": "model-x", "version": None, "cwd": None, "started_at": "2026-12-01T10:00:01.000Z",
+                                              "last_at": "2026-12-01T10:00:07.000Z", "usd": None}
+    assert rig.page(rig.w3)["meta"]["started_at"] is None and rig.page(rig.w3)["meta"]["last_at"] == "2026-12-01T10:00:11.000Z"      # the page does not start at byte 0: the first time is not known
     assert rig.page(rig.identity, after=0)["meta"] is None
 
 
@@ -274,3 +295,87 @@ def test_the_download_is_one_redacted_row_per_line_of_the_agent(rig, monkeypatch
     cut = engine.jsonl_of_engine(rig.t.db, rig.t.store, rig.identity, scrub=rig.scrub)
     assert cut.truncated is True and 0 < len(cut.data) <= 600 and cut.data.endswith(b"\n")
     assert engine.jsonl_of_engine(rig.t.db, rig.t.store, "cs_000000000fff", scrub=rig.scrub).reason == "no_run"
+
+
+# ---- the time of a row (F-SEC 5) ---------------------------------------------------------------------------------------------------------
+
+def test_a_row_time_is_a_real_iso_stamp_made_from_the_clock_of_the_row_and_the_date_of_the_file(rig, utc):
+    rig.write(call(1) + call(2, t="23:59:58"))
+    rig.stamp()                                                                  # 2026-12-01 10:30:00 UTC
+    page = rig.page(rig.w3)
+    assert [(e["ts"], e["raw"]["t"]) for e in page["events"]] == [("2026-12-01T10:00:01.000Z", "10:00:01"), ("2026-11-30T23:59:58.000Z", "23:59:58")]
+    # a time later than the file's last write is the day before: a row cannot be newer than its file
+    assert page["meta"]["started_at"] == "2026-12-01T10:00:01.000Z" and page["meta"]["last_at"] == "2026-11-30T23:59:58.000Z"
+
+
+def test_the_clock_of_a_row_is_the_machines_local_time(rig, monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Kolkata")                                     # UTC+5:30, no daylight saving
+    time.tzset()
+    try:
+        rig.write(call(1))
+        rig.stamp()                                                              # 10:30 UTC is 16:00 there
+        assert rig.page(rig.w3)["events"][0]["ts"] == "2026-12-01T04:30:01.000Z"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+def test_a_row_across_midnight_is_dated_by_the_file_and_a_date_field_wins(rig, utc):
+    rig.write(call(1, t="23:59:50") + call(2, t="00:00:10") + call(3, date="2026-10-02", t="08:00:00"))
+    rig.stamp(calendar.timegm((2026, 12, 2, 0, 0, 30)))
+    assert [e["ts"] for e in rig.page(rig.w3)["events"]] == ["2026-12-01T23:59:50.000Z", "2026-12-02T00:00:10.000Z", "2026-10-02T08:00:00.000Z"]
+
+
+def test_a_row_whose_time_cannot_be_read_has_no_time_rather_than_a_wrong_one(rig, utc):
+    rig.write(call(1, t="soon") + call(2, t=None) + call(3, t="24:61:00") + call(4, date="2026-02-30", t="10:00:00") + call(5, t="10:00:05"))
+    rig.stamp()
+    page = rig.page(rig.w3)
+    assert [e["ts"] for e in page["events"]] == [None, None, None, None, "2026-12-01T10:00:05.000Z"]          # an impossible `date` is no time either
+    assert page["meta"]["last_at"] == "2026-12-01T10:00:05.000Z"
+    rig.write(call(1, t="soon"))
+    rig.stamp()
+    only = rig.page(rig.w3)
+    assert only["events"][0]["ts"] is None and only["meta"]["started_at"] is None and only["meta"]["last_at"] is None
+
+
+# ---- a row that cannot be served (F-SEC 2, 3, 4) -------------------------------------------------------------------------------------------
+
+SURROGATE_ROW = (json.dumps({"id": 9, "fn": "W-3", "step": 3, "t": "10:00:09", "prompt": "abc\ud83d tail"}) + "\n").encode("ascii")       # json.dumps escapes it: `\ud83d`
+
+
+def test_an_engine_row_with_a_lone_surrogate_is_one_unreadable_row(rig, utc):
+    assert b"\\ud83d" in SURROGATE_ROW
+    rig.write(call(1) + SURROGATE_ROW + call(2, "identity") + call(3))
+    rig.stamp()
+    page = rig.page(rig.w3)
+    assert [(e["kind"], e["raw"].get("id", e["raw"].get("type"))) for e in page["events"]] == [("call", 1), ("unreadable", "unreadable"), ("call", 3)]
+    assert page["events"][1]["raw"]["reason"] == SURROGATE and page["events"][1]["ts"] is None
+    RedactedJSONResponse(content=page).render(page)
+    rows = [json.loads(r) for r in engine.jsonl_of_engine(rig.t.db, rig.t.store, rig.w3, scrub=rig.scrub).data.decode().splitlines()]
+    assert [r.get("id", r.get("type")) for r in rows] == [1, "unreadable", 3]
+    assert ids(rig.page(rig.identity)) == [2]                                    # another agent's rows do not show it
+
+
+def test_an_engine_row_longer_than_the_reader_can_hold_is_one_unreadable_row_in_the_download_and_a_forward_page(rig, utc):
+    huge = call(5, prompt="p" * (cursor.FORWARD_BYTES + 5000))
+    other = call(6, "identity", prompt="q" * (cursor.FORWARD_BYTES + 5000))
+    rig.write(call(1) + huge + other + call(7))
+    rig.stamp()
+    rows = [json.loads(r) for r in engine.jsonl_of_engine(rig.t.db, rig.t.store, rig.w3, scrub=rig.scrub).data.decode().splitlines()]
+    assert [r.get("id", r.get("type")) for r in rows] == [1, "unreadable", 7]                # the other agent's long row is not this agent's
+    after, seen = 0, []
+    for _ in range(10):                                                          # tailing from the start: a window never holds the whole long row, so it takes steps
+        forward = rig.page(rig.w3, after=after, limit=10)
+        seen += [(e["kind"], e["raw"].get("id")) for e in forward["events"]]
+        if forward["next_after"] == after:
+            break
+        after = forward["next_after"]
+    assert seen == [("call", 1), ("unreadable", None), ("call", 7)] and after == rig.calls.stat().st_size
+
+
+def test_a_call_row_after_a_row_longer_than_four_megabytes_is_still_found(rig):
+    rig.write(call(1, prompt="p" * 4_500_000) + call(2, tools={"session": "s-1", "cwd": "work"}))
+    path = str(rig.calls)
+    row, whole = engine._row_of_call(path, "W-3", 2)
+    assert whole is True and row["id"] == 2 and row["tools"]["cwd"] == "work"
+    assert engine._row_of_call(path, "W-3", 1)[0]["id"] == 1                      # 4.5 MB is under the 8 MB a row may have

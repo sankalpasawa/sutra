@@ -23,6 +23,7 @@ import re
 import stat
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from sutra_app.orchestrator import session_feed
@@ -31,8 +32,9 @@ from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import NotFound
 from sutra_app.orchestrator.session_feed import cursor
 from sutra_app.orchestrator.session_feed.claude import Resolved, locate
-from sutra_app.orchestrator.session_feed.clean import STRING_CAP, Parsed, clean_event, scrub_value, texts_of
-from sutra_app.orchestrator.session_feed.cursor import FileSource, Line, Page, split_lines
+from sutra_app.orchestrator.session_feed.clean import (SURROGATE, TOO_LONG, UNREADABLE, STRING_CAP, Parsed, clean_event, scrub_value, texts_of, unencodable,
+                                                       unreadable_event)
+from sutra_app.orchestrator.session_feed.cursor import FileSource, Line, Page, iter_lines
 from sutra_app.orchestrator.vault.guards import inside, safe_child
 from sutra_app.orchestrator.vault.transcripts import SESSION_ID, default_projects_dir, encode_cwd
 
@@ -41,6 +43,8 @@ __all__ = ["Engine", "resolve", "page_of_engine", "jsonl_of_engine", "page_of_ca
 CALLS_FILE = "calls.jsonl"
 CALL_SCAN_BYTES = 48_000_000          # the most of `calls.jsonl` looked through to find one call's row (`?call=`); a row is found by its id, so a run's rows are read once
 LIVE_READ_BYTES = 1_000_000           # `agent_live.json` is at most 64 agents of 20,000 characters; a larger file is not ours
+_CLOCK = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])$")
+_DAY = re.compile(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$")
 _PLAIN_NAME = re.compile(r"^[A-Za-z0-9_.:\- ]{1,80}$")       # an agent name the raw-line prefilter can match byte for byte (the engine writes ASCII names)
 
 
@@ -120,12 +124,40 @@ def _live_entry(run_real: str, agent: str, scrub: Callable[[Any], Any] | None) -
 
 # ---- the rows of one agent ---------------------------------------------------------------------------------------------------------------------
 
+def iso_of_row(row: dict, mtime: float | None) -> str | None:
+    """The real time of a `calls.jsonl` row as ISO 8601 UTC (`2026-12-01T10:00:01.000Z`), or None when it cannot be known.
+
+    The engine writes `t` as the machine's local `HH:MM:SS` with no date. The date is the row's own `date` field when it has one (`YYYY-MM-DD`), else the local
+    date of the file's last write: a row cannot be newer than the file, so a time that would land after it belongs to the day before (a run across midnight)."""
+    clock = _CLOCK.match(row.get("t")) if isinstance(row.get("t"), str) else None
+    if clock is None:
+        return None
+    day = _DAY.match(row["date"]) if isinstance(row.get("date"), str) else None
+    try:
+        if day is not None:
+            local = datetime(int(day[1]), int(day[2]), int(day[3]), int(clock[1]), int(clock[2]), int(clock[3]))
+        elif mtime is not None:
+            written = datetime.fromtimestamp(mtime)
+            local = datetime.combine(written.date(), time(int(clock[1]), int(clock[2]), int(clock[3])))
+            if local > written + timedelta(minutes=1):
+                local -= timedelta(days=1)
+        else:
+            return None
+        return local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 class _AgentRows:
     """The reader `cursor._backward` and `cursor._forward` drive, for `calls.jsonl`: a line that is not a row of this agent is `blank` (not a record of this
-    feed at all: not served, not counted, but the cursor moves past it), a row of the agent is a `call` event. Each line is parsed and cleaned once."""
+    feed at all: not served, not counted, but the cursor moves past it), a row of the agent is a `call` event. Each line is parsed and cleaned once. `mtime` is
+    the file's last write, which dates the rows (`iso_of_row`)."""
 
-    def __init__(self, agent: str, scrub: Callable[[Any], Any] | None, q: str) -> None:
+    oversize_visible = False       # a line too long for a window may be any agent's row: only a forward read, which can see its front, says whose it is
+
+    def __init__(self, agent: str, scrub: Callable[[Any], Any] | None, q: str, mtime: float | None = None) -> None:
         self.agent = agent
+        self.mtime = mtime
         self.scrub = scrub
         self.needle = q.casefold()
         self._pre = re.compile(rb'"fn"\s*:\s*' + re.escape(json.dumps(agent).encode("ascii")) + rb"\s*[,}]") if _PLAIN_NAME.match(agent) else None
@@ -137,16 +169,21 @@ class _AgentRows:
             return found
         other = Parsed("unparsed", None, "", True)
         found = (other, None)
-        if not line.oversize and (self._pre is None or self._pre.search(line.data)):          # the cheap test first: most lines are another agent's, and are never parsed
+        if line.oversize:
+            if self._pre is not None and self._pre.search(line.data):                         # the front of a row too long to hold: its `fn` is among its first keys
+                found = (Parsed(UNREADABLE, None, "", False, TOO_LONG), unreadable_event(line.off, line.end, TOO_LONG))
+        elif self._pre is None or self._pre.search(line.data):                                # the cheap test first: most lines are another agent's, and are never parsed
             try:
                 row = json.loads(line.data.decode("utf-8", errors="replace"))
             except (ValueError, RecursionError):
                 row = None
             if isinstance(row, dict) and row.get("fn") == self.agent:
-                event = clean_event(line.off, line.end, Parsed("call", row, ""), self.scrub)
-                stamp = event["raw"].get("t")
-                event["kind"], event["ts"] = "call", stamp if isinstance(stamp, str) else None
-                found = (Parsed("call", row, ""), event)
+                if unencodable(row):
+                    found = (Parsed(UNREADABLE, None, "", False, SURROGATE), unreadable_event(line.off, line.end, SURROGATE))
+                else:
+                    event = clean_event(line.off, line.end, Parsed("call", row, ""), self.scrub)
+                    event["kind"], event["ts"] = "call", iso_of_row(row, self.mtime)
+                    found = (Parsed("call", row, ""), event)
         self._seen[line.off] = found
         return found
 
@@ -228,7 +265,7 @@ def page_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callable
         if not live:
             out["source"] = "none"                      # nothing was ever written and nothing is being written: there is nothing to show
         return out
-    rows = _AgentRows(name, scrub, q or "")
+    rows = _AgentRows(name, scrub, q or "", source.mtime)
     page = _read(source, rows, after=after, before=before, limit=limit)
     out.update(events=page.events, next_after=page.next_after, prev_before=page.prev_before, size=source.size, reset=page.reset, truncated=page.truncated)
     if page.window is not None:                          # the first page (no cursor, or a reset): the figures of the agent
@@ -250,29 +287,19 @@ def jsonl_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callabl
         source, why = None, "file_missing"
     if source is None:
         return session_feed.Jsonl("none", why, b"", False)
-    rows = _AgentRows(found.agent["name"], scrub, "")
+    rows = _AgentRows(found.agent["name"], scrub, "", source.mtime)
     out: list[bytes] = []
     total = 0
-    pos = 0
-    chunk = cursor.TAIL_BYTES
-    while pos < source.size:
-        buf = source.read(pos, chunk)
-        lines, rest = split_lines(buf, pos, drop_first_partial=False)
-        if rest == pos:
-            if len(buf) < chunk:
-                break                                            # an unfinished last line: not served yet
-            rest = pos + len(buf)                                # a line longer than the window: skipped
-        for line in lines:
-            parsed = rows.parsed(line)
-            if parsed.blank:
-                continue
-            event = rows.event(line, parsed)
-            row = json.dumps(event["raw"], ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
-            if total + len(row) > session_feed.JSONL_BYTES:
-                return session_feed.Jsonl("engine", "", b"".join(out), True)
-            out.append(row)
-            total += len(row)
-        pos = rest
+    for line in iter_lines(source):
+        parsed = rows.parsed(line)
+        if parsed.blank:
+            continue
+        event = rows.event(line, parsed)
+        row = json.dumps(event["raw"], ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+        if total + len(row) > session_feed.JSONL_BYTES:
+            return session_feed.Jsonl("engine", "", b"".join(out), True)
+        out.append(row)
+        total += len(row)
     return session_feed.Jsonl("engine", "", b"".join(out), False)
 
 
@@ -281,27 +308,18 @@ def jsonl_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callabl
 def _row_of_call(path: str, agent: str, call: int) -> tuple[dict | None, bool]:
     """`(the parsed row of call `call` of `agent`, whether the whole file was looked through)`. A row starts `{"id": <n>,`: only a line that does is parsed."""
     pre = re.compile(rb'^\{\s*"id"\s*:\s*' + str(call).encode("ascii") + rb"\s*,")
-    source = FileSource(path)
-    pos = 0
-    chunk = cursor.TAIL_BYTES
-    while pos < source.size and pos < CALL_SCAN_BYTES:
-        buf = source.read(pos, chunk)
-        lines, rest = split_lines(buf, pos, drop_first_partial=False)
-        if rest == pos:
-            if len(buf) < chunk:
-                return None, True                                # an unfinished last line: not a row yet
-            rest = pos + len(buf)                                # a line longer than the window: skipped
-        for line in lines:
-            if not pre.match(line.data):
-                continue
-            try:
-                row = json.loads(line.data.decode("utf-8", errors="replace"))
-            except (ValueError, RecursionError):
-                continue
-            if isinstance(row, dict) and row.get("id") == call and row.get("fn") == agent:
-                return row, True
-        pos = rest
-    return None, pos >= source.size
+    for line in iter_lines(FileSource(path)):
+        if line.off >= CALL_SCAN_BYTES:
+            return None, False
+        if line.oversize or not pre.match(line.data):             # a row too long to hold is not parsed (its Claude session cannot be read from it)
+            continue
+        try:
+            row = json.loads(line.data.decode("utf-8", errors="replace"))
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(row, dict) and row.get("id") == call and row.get("fn") == agent:
+            return row, True
+    return None, True                                            # the file was read to its last finished line
 
 
 def _plain_id(value: Any) -> bool:
