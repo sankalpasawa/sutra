@@ -82,6 +82,15 @@ export function outputOf(settings: unknown): string {
   return fallback !== '' ? fallback : AUTO_VALUE
 }
 
+/** D517: the `output` key of a NEW request's body (POST /api/projects and POST /api/chats/cs_org/messages:
+ *  StartBody.output / ChatPost.output). Only a real type the owner picked goes: null, '' and `auto` leave the key
+ *  OUT, so the body of an ordinary request is unchanged. (On the wire `auto` means "the engine picks per brief when
+ *  the run starts" and an absent key means "the planner chooses": always sending `auto` would change every brief.) */
+export function outputBody(picked: string | null | undefined): { output?: string } {
+  const v = clean(picked)
+  return v === '' || v === AUTO_VALUE ? {} : { output: v }
+}
+
 const enc = encodeURIComponent
 
 /** The path for GET /api/engine/settings, scoped to a team when one is given. */

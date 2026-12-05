@@ -42,8 +42,17 @@ export function StartScreen(): ReactElement {
   /** What the picked project's next run should make. The value is the engine's own: a change goes
    *  to POST /api/output?dept {type} inside <OutputPick>, which writes the team's
    *  `page.next_settings.J2_OUTPUT` (commands.py:155-163) — the run that POST /api/say?dept starts
-   *  below reads it. With no project picked the choice is held and stored on the one picked next. */
+   *  below reads it. With no project picked the choice rides the brief itself (`picked` below) and is
+   *  also held, then stored on the one picked next instead. */
   const [output, setOutput] = useState(AUTO_VALUE)
+  /** D517: the output type the OWNER chose with no project picked, `null` for none chosen (the default the
+   *  picker reads from the engine is not a choice and is never sent). It rides the brief on whichever route
+   *  the brief takes (POST /api/projects, or POST /api/chats/cs_org/messages with files or a budget) and the
+   *  planner gives it to every step the brief fans out to. Per request, like the Budget chip: it is dropped
+   *  when a project is picked (that pick is pinned on the team instead) and after a send. */
+  const [picked, setPicked] = useState<string | null>(null)
+  /** Bumped after an org send: the picker is drawn fresh, back on what the engine says, with the box it rode with. */
+  const [outputSeq, setOutputSeq] = useState(0)
   /** true while that pin is in flight: send waits, so the brief can never overtake the choice. */
   const [pinning, setPinning] = useState(false)
   /** D423: the Budget chip's dollars for the NEXT request only; null = the team default rides. */
@@ -81,6 +90,7 @@ export function StartScreen(): ReactElement {
 
   function choosePick(id: string): void {
     setPick(id)
+    setPicked(null) // a pick made for the org brief is not the project's (its own is pinned on its team)
     setError('')
     setScopeOpen(false) // the open menu was about the project that was picked before
     // a section chosen before any project was picked is written on this one now (PUT /api/sections)
@@ -136,14 +146,19 @@ export function StartScreen(): ReactElement {
       // (POST /api/chats/cs_org/messages {usd_budget}), which is also the only one that takes the
       // composer's files. With no amount and no files the plain project start stays. (POST
       // /api/projects carries `usd_budget` too since D516; the New project form is what uses it.)
+      // D517: the owner's output pick rides BOTH routes (StartBody.output, ChatPost.output); with
+      // none chosen, or `auto`, no key is sent.
       if (refs.length > 0 || usd !== null) {
-        await sendOrgMessage(brief, refs, usd)
+        await sendOrgMessage(brief, refs, usd, picked)
       } else {
-        await createProject(brief)
+        await createProject(brief, picked)
       }
       attach.reset()
       setText('')
       resetBudget()
+      setPicked(null)
+      setOutput(AUTO_VALUE)
+      setOutputSeq((n) => n + 1)
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
     } finally {
@@ -224,7 +239,15 @@ export function StartScreen(): ReactElement {
         <div className="composer-tools">
           <AttachButton onPick={attach.addFiles} />
 
-          <OutputPick dept={pick} value={output} onChange={setOutput} onPending={setPinning} />
+          <OutputPick
+            key={`output-${outputSeq}`}
+            dept={pick}
+            value={output}
+            onChange={setOutput}
+            onPending={setPinning}
+            picked={picked}
+            onPick={setPicked}
+          />
 
           {/* D423: what this run may spend, in dollars (API price). The default is the picked
               project's own effective budget, or every team's with none picked; a pick rides with
