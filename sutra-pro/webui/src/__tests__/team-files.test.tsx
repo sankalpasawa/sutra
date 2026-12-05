@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import state from '../test/fixtures/teamState.web-design.json'
@@ -78,10 +78,14 @@ describe('Files tab', () => {
   it('a file that cannot be read says so, and a kind with no preview offers Download', async () => {
     const listing = { deliverables: [{ name: 'A', label: 'A', form: 'doc', file: 'a.txt', type: 'a' }, { name: 'Z', label: 'Z', form: 'data', file: 'z.zip', type: 'z' }], records: [] }
     boot({ 'GET /api/artifact?name=a.txt&dept=web-design': () => text('too big', 413) }, listing)
-    fireEvent.click(await screen.findByRole('button', { name: /^A/ }))
+    // scoped to the file list: the team page's own buttons ("Agent view", "Open Asha's session") also start with an A
+    const made = (): ReturnType<typeof within> => within(screen.getByRole('region', { name: 'What the team made' }))
+    await screen.findByRole('region', { name: 'What the team made' })
+    fireEvent.click(made().getByRole('button', { name: /^A/ }))
     expect(await screen.findByText("This file can't be shown here (it may be over 2 MB).")).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'All files' }))
-    fireEvent.click(await screen.findByRole('button', { name: /^Z/ }))
+    await screen.findByRole('region', { name: 'What the team made' })
+    fireEvent.click(made().getByRole('button', { name: /^Z/ }))
     expect(await screen.findByText('No preview for this kind of file. Use Download.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/api/artifact?name=z.zip&dept=web-design')
   })

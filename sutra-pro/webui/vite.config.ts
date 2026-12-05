@@ -31,5 +31,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: true,
+    // Some tests mount the whole App on a fresh module graph (vi.resetModules + import('../App')), which costs several seconds cold and more
+    // when the 200+ files run in parallel; 5s (the default) failed them under load while they passed alone. A real hang still fails at 20s.
+    testTimeout: 20000,
+    hookTimeout: 20000,
   },
 })

@@ -7,6 +7,9 @@ vi.mock('../api/config', async (importOriginal) => ({
   LIVE: true,
 }))
 vi.mock('../api/events', () => ({ subscribeEvents: () => vi.fn() }))
+// The plan page draws its step flow as a Three.js scene; a Canvas cannot run in jsdom (no WebGL, no ResizeObserver), and this file is
+// about the header and the Agent view, so the scene is stood in for by a div. Its own tests are step-graph-surface.test.tsx.
+vi.mock('../three/StepFlowScene', () => ({ default: () => <div data-testid="step-flow-scene" /> }))
 
 import type { TeamAgent } from '../api/chat'
 import type { ProjectSnapshot } from '../api/project'

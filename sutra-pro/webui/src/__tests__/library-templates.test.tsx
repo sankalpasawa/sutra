@@ -12,7 +12,8 @@ afterEach(() => {
 
 const T = (qs: string) => `GET /api/vault/library?kind=template${qs}`
 const cards = () => document.querySelectorAll('.grid-tpl > .lib-card')
-const count = () => screen.getByText(/ of \d+$/).textContent
+// The pager can draw a tick after the cards (its total settles in a later commit), so wait for the text; never read it synchronously.
+const countIs = (text: string): Promise<void> => waitFor(() => expect(screen.getByText(/ of \d+$/).textContent).toBe(text))
 
 describe('Templates tab: the request', () => {
   it('asks EXACTLY the first page and never reads the vault tree or a vault note', async () => {
@@ -21,7 +22,7 @@ describe('Templates tab: the request', () => {
     expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&offset=0&limit=24' }])
     expect(net.calls().some((c) => c.url.startsWith('/api/vault/tree') || c.url.startsWith('/api/vault/doc'))).toBe(false)
     expect(cards()).toHaveLength(24)
-    expect(count()).toBe('1–24 of 90')
+    await countIs('1–24 of 90')
   })
 
   it('typing waits 300 ms, then asks the search URL and puts the text in the address', async () => {
@@ -78,7 +79,7 @@ describe('Templates tab: the request', () => {
     await screen.findByText('Template 1')
     fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
     await screen.findByText('Template 25')
-    expect(count()).toBe('25–48 of 90')
+    await countIs('25–48 of 90')
     expect(where()).toBe('/library?page=2')
     expect(net.calls().at(-1)).toEqual({ method: 'GET', url: '/api/vault/library?kind=template&offset=24&limit=24' })
     fireEvent.click(screen.getByRole('tab', { name: 'Skills' }))
@@ -91,7 +92,7 @@ describe('Templates tab: the request', () => {
       [T('&offset=24&limit=12')]: libraryPage('template', templateRows(25, 12), 40, 24, 12),
     })
     await screen.findByText('Template 25')
-    expect(count()).toBe('25–36 of 40')
+    await countIs('25–36 of 40')
     expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&offset=24&limit=12' }])
   })
 })
