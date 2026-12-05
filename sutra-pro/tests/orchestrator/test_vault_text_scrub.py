@@ -100,7 +100,7 @@ def test_the_name_of_a_credential_is_known_by_its_word_not_by_a_boundary():
 
 def test_a_long_run_of_name_characters_costs_linear_time():
     started = time.perf_counter()
-    for chunk in ("a" * 300_000, "a.b-" * 80_000, "password" * 30_000, "ab+/" * 80_000, "A=b " * 80_000, "x://" * 60_000):
+    for chunk in ("a" * 300_000, "a.b-" * 80_000, "password" * 30_000, "ab+/" * 80_000, "A=b " * 80_000, "x://" * 60_000, "token_" * 30_000):
         scrub_secrets(chunk)
     assert time.perf_counter() - started < 4.0
 

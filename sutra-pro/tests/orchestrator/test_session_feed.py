@@ -484,6 +484,22 @@ def test_the_download_keeps_a_record_over_four_megabytes_and_marks_one_it_cannot
                     {"type": "user", "timestamp": "2026-12-01T10:00:02.000Z", "message": {"role": "user", "content": "bye"}}]
 
 
+def test_reading_every_line_never_holds_a_whole_record_longer_than_the_limit(tmp_path):
+    import tracemalloc
+    path = tmp_path / "long.jsonl"
+    path.write_bytes(line(0, "a") + b"w" * 30_000_000 + b"\n" + line(2, "c") + b"torn")
+    source = cursor.FileSource(str(path))
+    tracemalloc.start()
+    try:
+        lines = [(found.off, found.end, found.oversize, len(found.data)) for found in cursor.iter_lines(source, chunk=1_000_000, longest=1_000_000)]
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    first, second = len(line(0, "a")), len(line(2, "c"))
+    assert lines == [(0, first, False, first - 1), (first, first + 30_000_001, True, 4_000), (first + 30_000_001, first + 30_000_001 + second, False, second - 1)]
+    assert peak < 8_000_000                                                  # the 30 MB record was never held: its front only
+
+
 def test_a_page_that_lies_inside_one_long_record_shows_it_as_unreadable_not_as_nothing(rig, monkeypatch):
     monkeypatch.setattr(cursor, "TAIL_BYTES", 1000)
     rig.write(line(0, "hi") + b"q" * 5000 + b"\n" + line(2, "bye"))

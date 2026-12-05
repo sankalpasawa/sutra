@@ -103,6 +103,7 @@ def test_the_scanner_flags_a_planted_open_for_write_and_each_other_kind_of_write
         "os.fdopen for write": "import os\ndef f(fd):\n    return os.fdopen(fd, 'wb')\n",
         "write_bytes": "def f(p):\n    p.write_bytes(b'x')\n", "os.rename": "import os\ndef f(a, b):\n    os.rename(a, b)\n", "os.remove": "import os\ndef f(a):\n    os.remove(a)\n",
         "os.unlink": "import os\ndef f(a):\n    os.unlink(a)\n", "shutil.move": "import shutil\ndef f(a, b):\n    shutil.move(a, b)\n", "os.truncate": "import os\ndef f(a):\n    os.truncate(a, 0)\n",
+        "os.ftruncate": "import os\ndef f(fd):\n    os.ftruncate(fd, 0)\n", "os.fchmod": "import os\ndef f(fd):\n    os.fchmod(fd, 0o777)\n", "os.removedirs": "import os\ndef f(a):\n    os.removedirs(a)\n",
     }
     for name, source in planted.items():
         assert feed_scanner(source), f"the scanner missed: {name}"
