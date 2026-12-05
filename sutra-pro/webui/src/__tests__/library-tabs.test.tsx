@@ -17,6 +17,7 @@ const table = () => ({
 describe('Library tabs', () => {
   it('lists exactly four tabs in order, Templates selected, one panel', async () => {
     await mountLibrary('/library', table())
+    await screen.findByText('Template 1')
     const tabs = screen.getAllByRole('tab')
     expect(tabs.map((t) => t.textContent)).toEqual(['Templates', 'Skills', 'Catalog', 'Rules'])
     expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
@@ -56,6 +57,7 @@ describe('Library tabs', () => {
 
   it('arrow keys, Home and End move between the tabs and focus follows', async () => {
     await mountLibrary('/library', table())
+    await screen.findByText('Template 1')
     const list = screen.getByRole('tablist', { name: 'Library sections' })
     fireEvent.keyDown(list, { key: 'ArrowRight' })
     await screen.findByText('No skills yet.')
