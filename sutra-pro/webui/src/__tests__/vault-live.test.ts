@@ -1,0 +1,187 @@
+import {
+  buildVaultTree,
+  fetchVaultLinks,
+  fetchVaultLocalGraph,
+  fetchVaultNote,
+  fetchVaultResolve,
+  fetchVaultSearch,
+  fetchVaultTree,
+  mapVaultGraph,
+} from '../api/live'
+import { ancestorsOf } from '../hooks/useDisclosure'
+import { routeFetch, type Harness } from '../test/liveHarness'
+import { REPORT_DOC, REPORT_GRAPH, REPORT_LINKS, REPORT_PATH, TREE, enc, row } from '../test/fixtures/vault'
+
+/** The Vault's wire -> model mapping, with the exact URLs it asks (D531, D532). */
+
+let h: Harness | null = null
+afterEach(() => {
+  h?.restore()
+  h = null
+})
+
+describe('buildVaultTree', () => {
+  const tree = buildVaultTree(TREE)
+
+  it('keys the groups d:<ref>, r:<ref>/<run>, lib, lib:templates, notes, tr, tr:<ref>/<run>, and a note by its path', () => {
+    expect(tree.roots.map((r) => r.key)).toEqual(['d:web', 'd:ops', 'lib', 'notes', 'tr'])
+    const web = tree.roots[0]
+    expect(web.children.map((c) => c.key)).toEqual(['r:web/r1', 'r:web/r2', 'departments/web/loose.md'])
+    expect(tree.roots[2].children.map((c) => c.key)).toEqual(['lib:templates']) // an empty skills group is not listed
+    expect(tree.roots[4].children.map((c) => c.key)).toEqual(['tr:web/r1'])
+  })
+
+  it('every note knows its parent, so a selection can open exactly its ancestors', () => {
+    const p = tree.parentOf
+    expect(ancestorsOf(p, REPORT_PATH)).toEqual(['d:web', 'r:web/r1'])
+    expect(ancestorsOf(p, 'library/prd/generic.md')).toEqual(['lib', 'lib:templates'])
+    expect(ancestorsOf(p, 'transcripts/web/r1/chat.md')).toEqual(['tr', 'tr:web/r1'])
+    expect(ancestorsOf(p, 'departments/web/loose.md')).toEqual(['d:web'])
+    expect(ancestorsOf(p, 'notes/mine.md')).toEqual(['notes'])
+    expect(ancestorsOf(p, 'library/prd/not-listed.md')).toEqual([]) // a note the tree does not hold
+  })
+
+  it('counts the live notes under a group; a struck row is listed and never counted', () => {
+    const t = buildVaultTree({ ...TREE, notes: [row('notes/a.md', 'A'), row('notes/b.md', 'B', { missing: true })] })
+    const notes = t.roots.find((r) => r.key === 'notes')!
+    expect(notes.children.map((c) => [c.label, c.count, c.missing])).toEqual([
+      ['A', 1, false],
+      ['B', 0, true],
+    ])
+    expect(notes.count).toBe(1)
+  })
+
+  it('keeps the first of a path that is listed twice, and drops a row with no path', () => {
+    const t = buildVaultTree({ ...TREE, notes: [row('notes/a.md', 'A'), row('notes/a.md', 'A again'), { title: 'no path' }] })
+    expect(t.roots.find((r) => r.key === 'notes')!.children.map((c) => c.label)).toEqual(['A'])
+  })
+
+  it('an unfiled note of a department that is not listed gets a group of its own', () => {
+    const t = buildVaultTree({ ...TREE, unfiled: [{ ...row('departments/gone/x.md', 'X'), department: 'gone' }] })
+    const orphan = t.roots.find((r) => r.key === 'unfiled')!
+    expect(orphan.children.map((c) => c.key)).toEqual(['departments/gone/x.md'])
+    expect(t.parentOf.get('departments/gone/x.md')).toBe('unfiled')
+  })
+
+  it('carries `truncated` and the row count', () => {
+    expect(buildVaultTree({ ...TREE, truncated: true, doc_rows: 4000 })).toMatchObject({ truncated: true, rows: 4000 })
+    expect(buildVaultTree(TREE).truncated).toBe(false)
+  })
+
+  it('an empty answer is an empty tree, not a sample', () => {
+    expect(buildVaultTree({}).roots).toEqual([])
+  })
+})
+
+describe('fetchVaultTree', () => {
+  it('asks GET /api/vault/tree and nothing else', async () => {
+    h = routeFetch({ 'GET /api/vault/tree': TREE })
+    const t = await fetchVaultTree()
+    expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/tree' }])
+    expect(t.roots).toHaveLength(5)
+  })
+})
+
+describe('fetchVaultNote: the breadcrumb is text, never an object', () => {
+  const docWith = (filing: unknown): object => ({ ...REPORT_DOC, filing })
+
+  it('draws department / run from the objects the server sends', async () => {
+    h = routeFetch({
+      [`GET /api/vault/doc?path=${enc(REPORT_PATH)}`]: docWith({ department: { ref: 'web', name: 'Web' }, run: { id: 'r1', title: 'Build it' }, agent: null }),
+    })
+    const note = await fetchVaultNote(REPORT_PATH)
+    expect(note.crumb).toBe('Web / Build it')
+    expect(note.crumb).not.toContain('[object')
+    expect(h.calls()).toEqual([{ method: 'GET', url: `/api/vault/doc?path=departments%2Fweb%2Fruns%2Fr1%2Freport.md` }])
+  })
+
+  it('adds the builder, and is empty for a note filed nowhere', async () => {
+    h = routeFetch({ [`GET /api/vault/doc?path=${enc(REPORT_PATH)}`]: REPORT_DOC })
+    expect((await fetchVaultNote(REPORT_PATH)).crumb).toBe('Web Design / Take the decisions for me / identity')
+    h.restore()
+    h = routeFetch({ [`GET /api/vault/doc?path=${enc(REPORT_PATH)}`]: docWith({ department: null, run: null, agent: null }) })
+    expect((await fetchVaultNote(REPORT_PATH)).crumb).toBe('')
+  })
+
+  it('splits the lede from the body once, and drops the H1 that repeats the title', async () => {
+    h = routeFetch({ [`GET /api/vault/doc?path=${enc(REPORT_PATH)}`]: REPORT_DOC })
+    const note = await fetchVaultNote(REPORT_PATH)
+    expect(note.lede).toBe('Brief: Can you build a pilates studio site?')
+    expect(note.body.startsWith('**Outcome:** Paused')).toBe(true)
+    expect(note.body).not.toContain('Brief:')
+    expect(note.body).not.toMatch(/^# /m)
+  })
+
+  it('starts with the doc\'s own backlinks and the note alone as its graph; links come from /links', async () => {
+    h = routeFetch({ [`GET /api/vault/doc?path=${enc(REPORT_PATH)}`]: REPORT_DOC })
+    const note = await fetchVaultNote(REPORT_PATH)
+    expect(note.links).toEqual([])
+    expect(note.backlinks).toEqual([{ id: 'departments/web/runs/r1/plan.md', title: 'The plan', note: 'links here' }])
+    expect(note.graph.nodes.map((n) => n.id)).toEqual([REPORT_PATH])
+  })
+})
+
+describe('fetchVaultLinks', () => {
+  it('asks GET /api/vault/links?path= and keeps only links that resolve to a note', async () => {
+    h = routeFetch({ [`GET /api/vault/links?path=${enc(REPORT_PATH)}`]: REPORT_LINKS })
+    const got = await fetchVaultLinks(REPORT_PATH)
+    expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/links?path=departments%2Fweb%2Fruns%2Fr1%2Freport.md' }])
+    expect(got.links).toEqual([{ id: 'departments/web/runs/r2/other.md', title: 'Other note', note: 'links to' }])
+    expect(got.backlinks).toEqual([{ id: 'departments/web/runs/r1/plan.md', title: 'The plan', note: 'see the report' }])
+  })
+
+  it('lists a note once however many times it links', async () => {
+    const twice = { ...REPORT_LINKS, outgoing: [REPORT_LINKS.outgoing[0], REPORT_LINKS.outgoing[0]] }
+    h = routeFetch({ [`GET /api/vault/links?path=${enc(REPORT_PATH)}`]: twice })
+    expect((await fetchVaultLinks(REPORT_PATH)).links).toHaveLength(1)
+  })
+})
+
+describe('the graphs', () => {
+  it('local: asks GET /api/vault/graph?scope=local&path=, draws the centre larger and a wikilink as a wikilink', async () => {
+    h = routeFetch({ [`GET /api/vault/graph?scope=local&path=${enc(REPORT_PATH)}`]: REPORT_GRAPH })
+    const g = await fetchVaultLocalGraph(REPORT_PATH)
+    expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/graph?scope=local&path=departments%2Fweb%2Fruns%2Fr1%2Freport.md' }])
+    expect(g.nodes.length).toBeGreaterThan(1)
+    expect(g.nodes.find((n) => n.id === REPORT_PATH)!.size).toBe(1.3)
+    expect(g.nodes.find((n) => n.id === 'departments/web/runs/r2/other.md')!.size).toBeUndefined()
+    expect(g.edges.every((e) => e.kind === 'wikilink')).toBe(true)
+  })
+
+  it('maps a palette index to a colour and a typed edge to a relation', () => {
+    const g = mapVaultGraph({ nodes: [{ id: 'a', label: 'A', color: 7 }, { id: 'b' }], edges: [{ source: 'a', target: 'b', kind: 'typed' }] })
+    expect(g.nodes[0].color).toBe('#2C6B45') // 7 % 6 = 1
+    expect(g.nodes[1]).toMatchObject({ label: 'b', color: '#8A8D86' })
+    expect(g.edges).toEqual([{ source: 'a', target: 'b', kind: 'relation' }])
+  })
+})
+
+describe('fetchVaultResolve', () => {
+  it('asks GET /api/vault/resolve?ref=&source= and returns the path of a document', async () => {
+    h = routeFetch({ [`GET /api/vault/resolve?ref=Other%20note&source=${enc(REPORT_PATH)}`]: { target: { type: 'doc', path: 'departments/web/runs/r2/other.md' } } })
+    expect(await fetchVaultResolve('Other note', REPORT_PATH)).toBe('departments/web/runs/r2/other.md')
+    expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/resolve?ref=Other%20note&source=departments%2Fweb%2Fruns%2Fr1%2Freport.md' }])
+  })
+
+  it('leaves `source` out when no note is open, and answers null for a department', async () => {
+    h = routeFetch({ 'GET /api/vault/resolve?ref=web': { target: { type: 'department', ref: 'web', name: 'Web' } } })
+    expect(await fetchVaultResolve('web', '')).toBeNull()
+  })
+})
+
+describe('fetchVaultSearch', () => {
+  it('asks GET /api/vault/search?q=&offset=&limit= and maps the page with the whole count', async () => {
+    h = routeFetch({
+      'GET /api/vault/search?q=pilates%20studio&offset=20&limit=20': {
+        query: 'pilates studio',
+        documents: [{ path: 'a.md', title: 'A', label: 'A label', filing: { department: 'Web', run: 'Build it' }, snippet: '...pilates...' }, { title: 'no path' }],
+        records: [],
+        counts: { documents: 45, records: 0 },
+        truncated: true,
+      },
+    })
+    const page = await fetchVaultSearch('pilates studio', 20, 20)
+    expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/search?q=pilates%20studio&offset=20&limit=20' }])
+    expect(page).toEqual({ query: 'pilates studio', total: 45, hits: [{ id: 'a.md', title: 'A label', where: 'Web / Build it', snippet: '...pilates...' }] })
+  })
+})
