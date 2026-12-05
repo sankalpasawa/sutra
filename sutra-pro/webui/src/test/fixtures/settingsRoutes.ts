@@ -39,7 +39,7 @@ export function settingsRoutes(over: RouteTable = {}): RouteTable {
     'GET /api/engine/settings': wireEngineSettings(''),
     'GET /api/appearance': wireAppearance,
     'GET /api/ops/update-setting': wireUpdateSetting,
-    'GET /api/usage?include_stub=0': USAGE_WIRE,
+    'GET /api/usage?include_stub=0&newest=true&limit=50': USAGE_WIRE,
     'GET /api/health': { version: '0.9.0', schema: 11 },
     'GET /api/config': { data_dir: '~/.sutra-pro', connector: 'auto', engine: 'process', offline: false },
     ...over,

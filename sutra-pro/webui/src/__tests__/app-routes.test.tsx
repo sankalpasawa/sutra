@@ -13,8 +13,29 @@ beforeEach(() => {
   net = routeFetch(
     startReads({
       'GET /api/projects': [],
-      // what Work, Recipes and Logs read on their own (the recorded live shapes)
-      ...tableFor(['/api/work?limit=50', '/api/work/count', '/api/work/tags', '/api/recipes', '/api/ops/info']),
+      // what Work, Recipes, Logs and Settings read on their own (the recorded live shapes)
+      ...tableFor([
+        '/api/work?limit=50',
+        '/api/work/count',
+        '/api/work/tags',
+        '/api/recipes',
+        '/api/ops/info',
+        '/api/ops/doctor',
+        '/api/atoms/log?after=0&limit=500',
+        '/api/connectors/status',
+        '/api/connectors/policy',
+        '/api/connectors/models',
+        '/api/connectors/workdir',
+        '/api/limits',
+        '/api/ops/attention',
+        '/api/recurring',
+        '/api/notes',
+        '/api/appearance',
+        '/api/ops/update-setting',
+        '/api/usage?include_stub=0&newest=true&limit=50',
+        '/api/health',
+        '/api/config',
+      ]),
     }),
   )
 })

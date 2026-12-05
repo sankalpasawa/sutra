@@ -4,11 +4,12 @@
  *  old sample lines, closes its composer (nothing can be sent to a session that was never read) and makes no request but
  *  the reads. fetch is the exact-URL harness, so no server is reached and no model quota is spent.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { StartScreen } from '../screens/StartScreen'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
+import { startReads } from '../test/startKit'
 
 let h: Harness
 afterEach(() => h?.restore())
@@ -26,11 +27,12 @@ const atStart = (): void => {
 
 describe('Start org conversation when the server cannot answer', () => {
   it('shows the server’s error, none of the old sample thread, and a closed composer', async () => {
-    h = routeFetch({
-      'GET /api/engine/settings': { effective: { usd_budget: 20 } },
-      [SESSION]: () => errorEnvelope(503, 'unavailable', 'The chat store is down.'),
-      [MESSAGES]: () => errorEnvelope(503, 'unavailable', 'The chat store is down.'),
-    })
+    h = routeFetch(
+      startReads({
+        [SESSION]: () => errorEnvelope(503, 'unavailable', 'The chat store is down.'),
+        [MESSAGES]: () => errorEnvelope(503, 'unavailable', 'The chat store is down.'),
+      }),
+    )
     atStart()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The chat store is down.')
@@ -41,16 +43,14 @@ describe('Start org conversation when the server cannot answer', () => {
     // nothing can be sent to a session that was never read
     expect(screen.getByText('This chat is read-only.')).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: /message company/i })).toBeNull()
-    expect(h.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual([SESSION, MESSAGES, 'GET /api/engine/settings'].sort())
+    // every request the screen made is a read from the table (the output pick, the org chat, the sections, the welcome flag), and none is a write
+    await waitFor(() => expect([...new Set(h.calls().map((c) => `${c.method} ${c.url}`))].sort()).toEqual([SESSION, MESSAGES, 'GET /api/engine/settings', 'GET /api/ops/welcome', 'GET /api/sections'].sort()))
+    expect(h.calls().every((c) => c.method === 'GET')).toBe(true)
     expect(h.unmatched()).toEqual([])
   })
 
   it('keeps the brief composer and the conversation apart', () => {
-    h = routeFetch({
-      'GET /api/engine/settings': { effective: { usd_budget: 20 } },
-      [SESSION]: { id: 'cs_org', node_id: 'root', kind: 'org', title: 'Sutra', writable: true, status: 'active', last_message_id: 0 },
-      [MESSAGES]: { messages: [], next_after: 0 },
-    })
+    h = routeFetch(startReads())
     atStart()
     // the one-shot "what should we make" box is still its own control above the conversation
     expect(screen.getByRole('textbox', { name: /describe what to make/i })).toBeInTheDocument()

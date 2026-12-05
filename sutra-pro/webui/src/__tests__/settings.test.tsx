@@ -15,13 +15,13 @@ describe('SettingsScreen', () => {
     // the connector cards: the CLI version and codex's sign-in detail come from GET /api/connectors/status
     expect(await screen.findByText('v2.1.308')).toBeInTheDocument()
     expect(screen.getByText('Signed in with ChatGPT')).toBeInTheDocument()
-    // usage totals (GET /api/usage?include_stub=0) and the about facts (GET /api/health + /api/config)
+    // usage totals (GET /api/usage?include_stub=0&newest=true&limit=50) and the about facts (GET /api/health + /api/config)
     expect(await screen.findByText('spent')).toBeInTheDocument()
     expect(await screen.findByText('Version')).toBeInTheDocument()
     expect(await screen.findByText('0.9.0')).toBeInTheDocument()
     // every read went to its exact URL, and nothing else was asked
     const urls = h.calls().map((c) => `${c.method} ${c.url}`)
-    for (const want of ['GET /api/connectors/status', 'GET /api/usage?include_stub=0', 'GET /api/health', 'GET /api/config', 'GET /api/departments']) {
+    for (const want of ['GET /api/connectors/status', 'GET /api/usage?include_stub=0&newest=true&limit=50', 'GET /api/health', 'GET /api/config', 'GET /api/departments']) {
       expect(urls).toContain(want)
     }
     expect(h.unmatched()).toEqual([])
