@@ -19,7 +19,7 @@ vi.mock('../api/events', () => ({
 }))
 
 import { StartScreen } from '../screens/StartScreen'
-import { ORG_SESSION_ID, fetchOrgHistory, fetchOrgSession, sendOrgMessage } from '../api/orgChat'
+import { ORG_SESSION_ID, sendOrgMessage } from '../api/orgChat'
 import type { ChatMessageOut, ChatSessionOut } from '../api/chat'
 
 interface Call {
@@ -84,26 +84,11 @@ const atStart = (): void => {
   )
 }
 
-/* ---------------- the org-scoped api wrappers (kept from the retired stack's tests) ---------------- */
+/* ---------------- the org api: the session id and the one write ---------------- */
 
 describe('orgChat api', () => {
   it('pins the session id to the backend constant', () => {
     expect(ORG_SESSION_ID).toBe('cs_org')
-  })
-
-  it('GETs the org history at the cs_org messages route and returns the wire shape', async () => {
-    history = [msg({ id: 3, text: 'Hello' })]
-    const page = await fetchOrgHistory()
-    expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/chats/cs_org/messages?after=0&limit=200' })
-    expect(page.messages[0]).toMatchObject({ id: 3, text: 'Hello' })
-    expect(page.next_after).toBe(3)
-  })
-
-  it('GETs the org session state, phase included', async () => {
-    session = sessionOut({ phase: 'planning' })
-    const s = await fetchOrgSession()
-    expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/chats/cs_org' })
-    expect(s).toMatchObject({ kind: 'org', phase: 'planning' })
   })
 
   it('POSTs the owner line to the cs_org messages route (fetch is stubbed — never live)', async () => {

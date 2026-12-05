@@ -1,4 +1,4 @@
-import { parseNote, slugifyTarget } from '../lib/wikilinks'
+import { parseNote } from '../lib/wikilinks'
 import { layout3D } from '../three/layout'
 import type { GraphData } from '../api/types'
 
@@ -16,12 +16,6 @@ describe('parseNote', () => {
 
   it('returns a single text token when there is no markup', () => {
     expect(parseNote('just words')).toEqual([{ type: 'text', value: 'just words' }])
-  })
-})
-
-describe('slugifyTarget', () => {
-  it('lowercases and dashes spaces', () => {
-    expect(slugifyTarget('Money Movement')).toBe('money-movement')
   })
 })
 

@@ -21,7 +21,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 vi.mock('../api/events', () => ({ subscribeEvents: () => vi.fn() }))
 
 import { saveAsRecipe as fromRecipes } from '../api/recipes'
-import { saveAsRecipe as fromStartFrom } from '../api/startFrom'
 import { AttentionScreen } from '../screens/AttentionScreen'
 import { ProjectHeader } from '../screens/project/ProjectHeader'
 import { RecipesScreen } from '../screens/RecipesScreen'
@@ -155,11 +154,7 @@ describe('"Save as a recipe" on a finished project (ProjectHeader)', () => {
   })
 })
 
-describe('one saveAsRecipe, one shape', () => {
-  it('both call sites import the same function (api/recipes), not two with different return types', () => {
-    expect(fromStartFrom).toBe(fromRecipes)
-  })
-
+describe('saveAsRecipe reads the one shape the route answers', () => {
   it('reads the draft the route really answers: a six-part body, not a string', async () => {
     const draft = await fromRecipes(PROJECT)
     expect(draft).toMatchObject({ title: 'Close the books', draft: true })

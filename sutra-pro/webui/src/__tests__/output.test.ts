@@ -2,7 +2,6 @@ import {
   AUTO_LABEL,
   AUTO_VALUE,
   engineSettingsPath,
-  fetchLastProject,
   fetchOutputSettings,
   labelOf,
   optionsFor,
@@ -94,11 +93,6 @@ describe('output + teams/last network calls', () => {
     vi.stubGlobal('fetch', f)
     await expect(pinOutput('inbox', 'website')).rejects.toMatchObject({ status: 409 })
     await expect(pinOutput('inbox', 'website')).rejects.toBeInstanceOf(ApiError)
-  })
-
-  it('fetchLastProject GETs /api/teams/last and cleans the dept', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { dept: 'landing' })))
-    expect(await fetchLastProject()).toBe('landing')
   })
 
   it('saveLastProject PUTs /api/teams/last {dept}', async () => {

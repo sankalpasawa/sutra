@@ -9,8 +9,7 @@
     links     a note's outgoing links and its backlinks, with the typed relations                                    (NEW)
     graph     the local graph of a note or the global graph                                                          (NEW)
 
-The corpus and the link index are derived per request and kept for `cache_ttl` seconds as a read-through cache (DV4: a cache, never storage); `invalidate()`
-drops them. Every refusal is the app's `AppError`: a missing, malformed or escaping path is the same plain `not_found` (the old module's rule: an escape attempt
+The corpus and the link index are derived per request and kept for `cache_ttl` seconds as a read-through cache (DV4: a cache, never storage). Every refusal is the app's `AppError`: a missing, malformed or escaping path is the same plain `not_found` (the old module's rule: an escape attempt
 learns nothing), and `details.kind` carries the old module's closed kinds (`not_found`, `mismatch` for a row the engine listed and the disk lacks).
 """
 import os
@@ -90,11 +89,6 @@ class VaultService:
     @staticmethod
     def _today() -> str:
         return time.strftime("%Y-%m-%d")
-
-    def invalidate(self) -> None:
-        with self._lock:
-            self._snap = None
-            self._built_at = -1e18
 
     def snapshot(self) -> Snapshot:
         """The derived state, made afresh when the last one is older than `cache_ttl` (one build at a time: a second request waits for it, it does not repeat it)."""

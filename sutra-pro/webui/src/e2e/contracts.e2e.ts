@@ -19,7 +19,6 @@ import type { ChartNotesOut, ChartViewOut, GraphViewOut } from '../api/graph'
 import { fetchProjects, fetchVaultTree, fetchUsage, fetchAppInfo } from '../api/live'
 import { fetchOpsInfo, fetchDoctor, fetchConnectors } from '../api/logs'
 import { fetchSkills } from '../api/libraryItems'
-import { fetchOrgHistory, fetchOrgSession } from '../api/orgChat'
 import { fetchOutputSettings } from '../api/output'
 import { fetchDepartments } from '../api/rawchat'
 import { fetchRecipes } from '../api/recipes'
@@ -35,8 +34,6 @@ const ORG = 'cs_org'
 /** Each case: the feature it backs, and the app's own call. A case passes when the call
  *  resolves (the endpoint answered and the mapper accepted it). */
 const CASES: { feature: string; call: () => Promise<unknown> }[] = [
-  { feature: 'Start · org chat session', call: () => fetchOrgSession() },
-  { feature: 'Start · org chat history', call: () => fetchOrgHistory() },
   // '' = the unscoped (no ?dept) read, which is what the start composer uses
   { feature: 'Start · output-type pick', call: () => fetchOutputSettings('') },
   { feature: 'Start · first-run welcome', call: () => fetchWelcome() },

@@ -4,12 +4,10 @@ import {
   cleanTeamName,
   deleteErrorWords,
   deleteQuestion,
-  fetchLastPick,
   hideTeam,
   mapTeam,
   renameErrorWords,
   renameTeam,
-  saveLastPick,
   teamNameProblem,
 } from '../api/teams'
 
@@ -92,27 +90,6 @@ describe('hideTeam', () => {
   it('is false when the server does not confirm the hide', async () => {
     stubFetch(() => ({ body: {} }))
     expect(await hideTeam('cafe-site')).toBe(false)
-  })
-})
-
-describe('the last-picked project', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('reads GET /api/teams/last (no token needed)', async () => {
-    const f = stubFetch(() => ({ body: { dept: 'cafe-site' } }))
-    expect(await fetchLastPick()).toBe('cafe-site')
-    expect(f.mock.calls[0][0]).toBe('/api/teams/last')
-    expect(f.mock.calls[0][1]?.method ?? 'GET').toBe('GET')
-  })
-
-  it('writes PUT /api/teams/last {dept} with the token', async () => {
-    const f = stubFetch(() => ({ body: { dept: 'cafe-site' } }))
-    expect(await saveLastPick('cafe-site')).toBe('cafe-site')
-    const [url, init] = f.mock.calls[0]
-    expect(url).toBe('/api/teams/last')
-    expect(init?.method).toBe('PUT')
-    expect(init?.body).toBe('{"dept":"cafe-site"}')
-    expect(new Headers(init?.headers).get('X-Sutra-Token')).toBeTruthy()
   })
 })
 

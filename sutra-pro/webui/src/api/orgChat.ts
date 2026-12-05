@@ -7,9 +7,8 @@
  *
  *  The conversation itself is the app's ONE chat component — Start mounts
  *  <LiveChat variant="org" sid={ORG_SESSION_ID}> (useLiveChat does the reads, the SSE stream and
- *  the sends). The org-only parts live here: the session id, the phase labels, and the two writes
- *  that carry what the org route alone takes (the composer's files + dollars, and an answer to a
- *  choice card). The second stack this module once fed
+ *  the sends). The org-only parts live here: the session id, the phase labels, and the write
+ *  that carries what the org route alone takes (the composer's files, dollars and output type). The second stack this module once fed
  *  (hooks/useOrgChat.ts + screens/start/OrgChat.tsx) is gone.
  *
  *  Nothing here invents an endpoint or a field — the wire is the chat routes, scoped to the
@@ -25,8 +24,7 @@
  *  stubbed fetch only; nothing in the app calls it except the owner pressing send at runtime.
  */
 import { api } from './client'
-import { fetchChatHistory, fetchChatSession } from './chat'
-import type { ChatSessionOut, MessagePage, SendResult } from './chat'
+import type { ChatSessionOut, SendResult } from './chat'
 import type { FileCarry } from './attachments'
 import { outputBody } from './output'
 
@@ -46,18 +44,6 @@ export const ORG_PHASE_LABEL: Record<OrgChatPhase, string> = {
   building: 'Building',
   working: 'Working',
   ready: 'Ready',
-}
-
-/* ---------------- reads (org-scoped wrappers over the chat api) ---------------- */
-
-/** GET /api/chats/cs_org/messages — the org thread, oldest first. */
-export function fetchOrgHistory(after = 0, limit = 200): Promise<MessagePage> {
-  return fetchChatHistory(ORG_SESSION_ID, after, limit)
-}
-
-/** GET /api/chats/cs_org — the org session's state (writable, status, phase, a live turn). */
-export function fetchOrgSession(): Promise<ChatSessionOut> {
-  return fetchChatSession(ORG_SESSION_ID)
 }
 
 /* ---------------- write (WIRED, never invoked against a live server — RULE 7) ---------------- */

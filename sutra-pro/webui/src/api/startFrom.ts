@@ -25,8 +25,6 @@ export interface TaskOut {
   status: string
 }
 
-const enc = encodeURIComponent
-
 /** "Start from this": POST /api/tasks {dept_id, text, follows} — the team keeps the finished run's
  *  plan and files, and `text` is the change request. A run that did not finish is refused (409
  *  `not_continuable`); a live run makes the new task wait (status `queued`). */
@@ -37,24 +35,4 @@ export function startFromRun(deptId: string, taskId: string, text: string): Prom
 /** "+ New run": POST /api/tasks {dept_id, text} — a fresh run with the owner's words, no plan carried. */
 export function newRun(deptId: string, text: string): Promise<TaskOut> {
   return api.post<TaskOut>('/api/tasks', { dept_id: deptId, text })
-}
-
-/** "Try again": POST /api/tasks/{id}/retry — the same brief, fresh (parent = id). */
-export function retryRun(taskId: string): Promise<TaskOut> {
-  return api.post<TaskOut>(`/api/tasks/${enc(taskId)}/retry`)
-}
-
-/** "Save as recipe": POST /api/projects/{id}/save-as-recipe {} — a draft recipe from the project,
- *  made by code (no model call); nothing is saved until the owner keeps it.
- *
- *  There is ONE of these: api/recipes.ts. This file used to declare a second with `body: string`,
- *  which the route never answers (recipes.py:156-159 sends the six-part RecipeBody the editor
- *  prefills from) — it is re-exported here only so the Attention screen's import keeps working;
- *  that screen should import it from `api/recipes` and this line can then go. */
-export { saveAsRecipe } from './recipes'
-
-/** Pure: the sentence for a refusal (start_from.js messageOf). `not_continuable` has its own words. */
-export function continueRefusal(code: string | undefined, message: string | undefined): string {
-  if (code === 'not_continuable') return "This run didn't finish, so it can't be continued. Start a new run instead."
-  return (message ?? '').trim() || 'That did not work. Try again in a moment.'
 }

@@ -58,13 +58,13 @@ def test_the_cache_is_bounded_by_entries_and_by_cost_oldest_first(tmp_path):
     by_cost = StatCache(100, max_cost=60, cost=len)
     for f in files:
         by_cost.get(f, lambda p: open(p).read())                                                # costs 10, 20, 30, 40, 50
-    assert (len(by_cost), by_cost.total_cost) == (1, 50), "costs 10 to 50 into a budget of 60: each over-budget insert evicts the oldest until it fits, and the newest stays"
+    assert (len(by_cost), by_cost._total) == (1, 50), "costs 10 to 50 into a budget of 60: each over-budget insert evicts the oldest until it fits, and the newest stays"
     big = tmp_path / "big.txt"
     big.write_text("y" * 200)
     by_cost.get(str(big), lambda p: open(p).read())
-    assert (len(by_cost), by_cost.total_cost) == (1, 200), "the newest entry is always kept, however large"
+    assert (len(by_cost), by_cost._total) == (1, 200), "the newest entry is always kept, however large"
     by_cost.clear()
-    assert len(by_cost) == 0 and by_cost.total_cost == 0
+    assert len(by_cost) == 0 and by_cost._total == 0
 
 
 def test_the_cache_is_safe_between_threads(tmp_path):
@@ -84,7 +84,7 @@ def test_the_cache_is_safe_between_threads(tmp_path):
         t.start()
     for t in threads:
         t.join()
-    assert not errors and cache.total_cost == len("shared")
+    assert not errors and cache._total == len("shared")
 
 
 # ---- the service ----------------------------------------------------------------------------------------------------------------------------
@@ -122,7 +122,7 @@ def test_one_request_derives_the_state_once_whichever_read_it_is(world, monkeypa
         assert len(builds) == i, f"read {i} built the state {len(builds) - i + 1} times"
 
 
-def test_the_state_is_reused_for_the_ttl_then_made_afresh_and_invalidate_drops_it(world, monkeypatch):
+def test_the_state_is_reused_for_the_ttl_then_made_afresh(world, monkeypatch):
     db, settings = world
     builds = counting(monkeypatch)
     clock = Clock()
@@ -135,9 +135,6 @@ def test_the_state_is_reused_for_the_ttl_then_made_afresh_and_invalidate_drops_i
     clock.now += 0.2
     svc.tree()
     assert len(builds) == 2, "past it, afresh"
-    svc.invalidate()
-    svc.tree()
-    assert len(builds) == 3
     (settings.data_dir / "departments" / "web" / "runs" / RUN / "new.md").write_text("# New\n")
     assert [n for n in svc.corpus().notes if n.endswith("new.md")] == [], "an edit shows when the state is next derived, not before"
     clock.now += 6

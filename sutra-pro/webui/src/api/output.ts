@@ -114,12 +114,6 @@ export async function pinOutput(dept: string, type: string): Promise<string> {
 
 /* ---------------- the project last picked on the start heading ---------------- */
 
-/** GET /api/teams/last — the project last routed to on the start heading ("" = Let Sutra choose). */
-export async function fetchLastProject(): Promise<string> {
-  const got = await api.get<{ dept?: string }>('/api/teams/last')
-  return clean(got && got.dept)
-}
-
 /** PUT /api/teams/last {dept} — remember the project picked on the start heading. "" clears it. */
 export async function saveLastProject(dept: string): Promise<string> {
   const got = await api.put<{ dept?: string }>('/api/teams/last', { dept })

@@ -68,8 +68,3 @@ class StatCache:
     def __len__(self) -> int:
         with self._lock:
             return len(self._data)
-
-    @property
-    def total_cost(self) -> int:
-        with self._lock:
-            return self._total

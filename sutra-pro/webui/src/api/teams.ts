@@ -114,15 +114,3 @@ export async function hideTeam(deptId: string): Promise<boolean> {
   const res = await api.del<unknown>(`/api/teams/${encodeURIComponent(deptId)}`)
   return isObj(res) && res.hidden === true
 }
-
-/** The project last picked on Attention ("" = Let Sutra choose). Read: no token. */
-export async function fetchLastPick(): Promise<string> {
-  const res = await api.get<unknown>('/api/teams/last')
-  return isObj(res) && typeof res.dept === 'string' ? res.dept : ''
-}
-
-/** Keep the project picked on Attention (PUT: the token). Resolves to the dept the server kept. */
-export async function saveLastPick(dept: string): Promise<string> {
-  const res = await api.put<unknown>('/api/teams/last', { dept })
-  return isObj(res) && typeof res.dept === 'string' ? res.dept : ''
-}

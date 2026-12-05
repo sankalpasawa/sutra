@@ -24,8 +24,3 @@ export function parseNote(body: string): NoteToken[] {
   if (last < body.length) tokens.push({ type: 'text', value: body.slice(last) })
   return tokens
 }
-
-/** The id a `[[wikilink]]` target resolves to (slug): lowercased, spaces→dashes. */
-export function slugifyTarget(target: string): string {
-  return target.toLowerCase().trim().replace(/\s+/g, '-')
-}
