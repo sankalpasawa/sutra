@@ -122,12 +122,27 @@
   gap: 0;
   border-top: 1px solid var(--line);
 }
+/* the call rail: the rows scroll, the pager stays under them */
 .rc-list {
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  overflow: hidden;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
+}
+.rc-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.rc-pager {
+  flex: none;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
 }
 .rc-list-head {
   position: sticky;
@@ -236,9 +251,6 @@
   letter-spacing: 0.04em;
   color: var(--green);
 }
-.rc-more {
-  margin: 6px 2px;
-}
 
 /* ---------- the transcript ---------- */
 .rc-chat {
@@ -252,9 +264,58 @@
 .rc-chat:focus-visible {
   outline: none;
 }
+.rc-chat-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
 .rc-back {
   display: none;
-  align-self: flex-start;
+  align-self: center;
+}
+/* This call | Whole session */
+.rc-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.rc-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 7px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.rc-seg-btn[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.rc-seg-btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+/* the whole session takes the height of the pane under the bar (the session scrolls inside itself) */
+.rc-session {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rc-session .as-inline .as-scroll {
+  max-height: max(320px, calc(100dvh - 280px));
 }
 
 .rc-head {
