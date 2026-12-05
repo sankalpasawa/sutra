@@ -39,7 +39,8 @@ interface Call {
 
 function Harness({ dept, onPending }: { dept: string; onPending?: (busy: boolean) => void }): React.ReactElement {
   const [value, setValue] = useState('auto')
-  return <OutputPick dept={dept} value={value} onChange={setValue} onPending={onPending} />
+  const [picked, setPicked] = useState<string | null>(null) // D517: what the parent holds for the brief
+  return <OutputPick dept={dept} value={value} onChange={setValue} onPending={onPending} picked={picked} onPick={setPicked} />
 }
 
 const sel = (): HTMLSelectElement => screen.getByRole('combobox') as HTMLSelectElement
@@ -77,7 +78,10 @@ describe('OutputPick — the pick reaches the engine', () => {
     fireEvent.change(sel(), { target: { value: 'website' } })
     expect(sel().value).toBe('website')
     expect(posts()).toHaveLength(0) // nothing stores a per-run output without a team
-    expect(screen.getByRole('status')).toHaveTextContent(/stored on the project you pick/i)
+    // D517: the note says what the brief will carry, and that a project picked first stores it there instead
+    expect(screen.getByRole('status').textContent).toBe(
+      'Sent with this request: every step makes a Website. Pick a project first and it is stored on the project you pick instead.',
+    )
 
     // the owner picks a project: the held choice is stored against that team, before any brief
     rerender(<Harness dept="web" />)

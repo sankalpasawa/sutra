@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { LIVE } from '../api/config'
 import { ApiError } from '../api/client'
-import { AUTO_LABEL, AUTO_VALUE, fetchOutputSettings, optionsFor, pinOutput } from '../api/output'
+import { AUTO_LABEL, AUTO_VALUE, fetchOutputSettings, labelOf, optionsFor, pinOutput } from '../api/output'
 import type { OutputTypeRow } from '../api/output'
 import '../styles/start-live.css'
 
@@ -17,9 +17,13 @@ import '../styles/start-live.css'
  *      which writes `page.next_settings.J2_OUTPUT` — what the run POST /api/say?dept starts then
  *      makes. The select shows the engine's echo, never the optimistic guess.
  *    - no project is picked (`dept === ''`): there is no per-run store — POST /api/output needs a
- *      team (engine/api/ctx.py dept_dependency :98-118 refuses an empty one). The choice is HELD
- *      and pinned the moment a project is picked, against that team, before anything is sent. The
- *      note says so, so the owner is never shown a choice that quietly does nothing.
+ *      team (engine/api/ctx.py dept_dependency :98-118 refuses an empty one). D517: the owner's pick
+ *      rides the brief itself (POST /api/projects or POST /api/chats/cs_org/messages `output`), and
+ *      the planner gives it to EVERY step the brief fans out to. The parent holds that pick
+ *      (`picked`, set through `onPick` only by the owner's own change, never by the default this
+ *      read shows) and the note says exactly what will be sent, so the owner is never shown a
+ *      choice that quietly does nothing. The choice is also HELD and pinned the moment a project is
+ *      picked instead, against that team, before anything is sent.
  *    - 409 (`set_output` refuses once `current_ref` is not None, commands.py:157): the team has
  *      started, so the select locks, says so, and re-reads GET /api/engine/settings?dept to show
  *      what the run is really making instead of putting a guess back.
@@ -35,14 +39,18 @@ const MOCK_TYPES: OutputTypeRow[] = [
 
 const STARTED = 'The team has started; choose before the first message.'
 const FAILED = 'That did not work. Try again.'
-/** No project is picked: nothing stores a per-run output yet, and the owner is told plainly. */
-const HELD = 'Stored on the project you pick; with none, the planner decides.'
+/** No project is picked (D517): what the brief will carry, said plainly. */
+const NOT_SENT = "Not sent with this request: each step uses its team's own setting, or the planner chooses."
+const sentNote = (label: string): string =>
+  `Sent with this request: every step makes a ${label}. Pick a project first and it is stored on the project you pick instead.`
 
 export function OutputPick({
   dept,
   value,
   onChange,
   onPending,
+  picked = null,
+  onPick,
 }: {
   /** the picked project's team, or '' for an org-level new project (the choice is held). */
   dept: string
@@ -53,6 +61,11 @@ export function OutputPick({
   /** true while a pin is in flight — the composer holds its send, so POST /api/output can never
    *  land after the POST /api/say it is meant to shape. */
   onPending?: (busy: boolean) => void
+  /** D517, no project picked: the type the OWNER chose, which goes with the brief (null: none chosen,
+   *  nothing is sent). Only the note reads it; the parent owns the value. */
+  picked?: string | null
+  /** D517: called with the owner's own choice when no project is picked, so the parent can send it. */
+  onPick?: (next: string) => void
 }): ReactElement {
   const [types, setTypes] = useState<OutputTypeRow[]>(() => (LIVE ? [] : MOCK_TYPES))
   const [note, setNote] = useState('')
@@ -154,6 +167,7 @@ export function OutputPick({
       // no team yet: hold it, and the dept effect above stores it as soon as a project is picked.
       heldRef.current = next
       onChange(next)
+      onPick?.(next)
       return
     }
     heldRef.current = ''
@@ -161,7 +175,8 @@ export function OutputPick({
     await store(dept.trim(), next, value, () => aliveRef.current && runRef.current === run)
   }
 
-  const hint = note || (LIVE && !dept.trim() ? HELD : '')
+  const sent = picked !== null && picked !== AUTO_VALUE && picked !== '' ? picked : null
+  const hint = note || (LIVE && !dept.trim() ? (sent !== null ? sentNote(labelOf(sent, types)) : NOT_SENT) : '')
 
   return (
     <div className="outpick">
