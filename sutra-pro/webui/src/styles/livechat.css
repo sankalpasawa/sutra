@@ -1,7 +1,7 @@
 /* livechat.css — the shared <LiveChat> component (components/chat/*). The column frame mirrors the
    project chat column (.chat in project.css) so the three mount points look identical; everything
    below the frame is new: the switcher tab strip, in-chat search, the provider pill + model picker,
-   the settled tool-call fold, the streaming turn (activity + tool rows), scroll pinning, the mode
+   the streaming turn (tool and thinking cards), scroll pinning, the mode
    bar, attachments and the agents tab. Colours are the shared tokens, so light and dark both follow. */
 
 .lc {
@@ -382,108 +382,23 @@
   flex-wrap: wrap;
   color: var(--red);
 }
-.lc-think {
-  font-size: 12px;
-  color: var(--muted);
-  font-style: italic;
-  margin: 2px 0 6px;
-}
-
-/* settled tool fold */
-.lc-fold {
-  margin: 2px 0 6px;
-}
-.lc-fold-sum {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  text-align: left;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-soft);
-  border-radius: 8px;
-  padding: 5px 9px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.lc-fold-sum[aria-expanded='true'] svg {
-  transform: rotate(90deg);
-}
-.lc-fold-list {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
+/* tool calls and thinking are the shared session cards (styles/session.css); this is only their column frame */
+.lc-cards {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  margin: 2px 0 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
 }
-.lc-fold-item {
-  font-size: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 5px 8px;
-}
-.lc-fold-item.failed {
-  border-color: var(--red);
-}
-.lc-fold-item code {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  margin-left: 6px;
-  color: var(--muted);
-}
-.lc-fold-st {
-  margin-left: 6px;
-  color: var(--muted);
-}
-.lc-fold-st.st-error {
-  color: var(--red);
-}
-.lc-fold-out {
-  margin: 4px 0 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  max-height: 160px;
-  overflow: auto;
+.lc-cards button {
+  font: inherit;
 }
 
 /* live turn */
 .lc-live {
   border: 1px solid var(--line-2);
-}
-.lc-activity {
-  font-size: 11.5px;
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-.lc-tool {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 12px;
-  padding: 3px 0;
-}
-.lc-tool-title {
-  font-weight: 600;
-}
-.lc-tool-target {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-.lc-tool-st {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 11px;
-}
-.lc-tool.st-error .lc-tool-st {
-  color: var(--red);
 }
 .lc-turn-state {
   display: flex;
@@ -818,6 +733,20 @@
 }
 .lc-agent.on {
   border-color: var(--accent);
+}
+.lc-agent-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lc-agent-item > .lc-agent {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.lc-agent-item > .as-btn {
+  flex: none;
 }
 .lc-agent-top {
   display: flex;

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchTeamAgents } from '../../api/chat'
 import type { TeamAgent } from '../../api/chat'
 import { LIVE } from '../../api/config'
+import { AgentSessionPanel } from '../session/AgentSessionPanel'
 
 const money = (usd: number): string => (usd >= 0.005 ? `$${usd.toFixed(2)}` : usd > 0 ? '<$0.01' : '$0')
 
@@ -14,6 +15,8 @@ export function AgentsTab({ deptId, activeSid, onOpen }: { deptId?: string; acti
   const [runId, setRunId] = useState<string | undefined>(undefined)
   const [agents, setAgents] = useState<TeamAgent[] | null>(null)
   const [error, setError] = useState<string | undefined>(undefined)
+  // the agent whose Claude session is open wide (its OWN row, never the chat that is open behind it)
+  const [session, setSession] = useState<TeamAgent | null>(null)
 
   useEffect(() => {
     if (!LIVE || !deptId) {
@@ -65,7 +68,7 @@ export function AgentsTab({ deptId, activeSid, onOpen }: { deptId?: string; acti
         {agents.map((a) => {
           const purposes = Object.entries(a.usage.by_purpose ?? {})
           return (
-            <li key={a.session_id}>
+            <li key={a.session_id} className="lc-agent-item">
               <button
                 type="button"
                 className={`lc-agent${a.session_id === activeSid ? ' on' : ''}`}
@@ -83,10 +86,14 @@ export function AgentsTab({ deptId, activeSid, onOpen }: { deptId?: string; acti
                   {purposes.length > 0 && <span className="lc-agent-purpose"> · {purposes.map(([k, v]) => `${k} ${v.calls}`).join(', ')}</span>}
                 </div>
               </button>
+              <button type="button" className="as-btn" aria-label={`Session of ${a.label || a.agent}`} onClick={() => setSession(a)}>
+                Session
+              </button>
             </li>
           )
         })}
       </ul>
+      {session && <AgentSessionPanel agent={session} onClose={() => setSession(null)} />}
     </div>
   )
 }

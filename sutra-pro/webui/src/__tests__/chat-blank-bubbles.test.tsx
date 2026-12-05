@@ -87,14 +87,14 @@ describe('the stored shapes: nothing hollow is drawn', () => {
     expect(screen.getByText('On it.')).toBeInTheDocument()
   })
 
-  it('an ordered reply draws text, tool fold, text in that order; an older one draws the fold first', async () => {
+  it('an ordered reply draws text, tool card, text in that order; an older one draws the card first', async () => {
     const root = await mount([
       wire({ id: 1, text: 'one two', ordered: true, blocks: [block('text', 'first words'), block('tool_use', 'ls', { kind: 'run' }), block('tool_result', 'ok'), block('text', 'last words')] }),
       wire({ id: 2, text: 'the reply', blocks: [block('text', 'the reply'), block('tool_use', 'ls', { kind: 'run' }), block('tool_result', 'ok')] }),
     ])
     await screen.findByText('first words')
     const order = (mid: string): string[] =>
-      Array.from(root.querySelector(`[data-mid="${mid}"] .lc-msg-body`)!.children).map((c) => (c.classList.contains('lc-fold') ? 'fold' : (c.textContent ?? '').trim()))
+      Array.from(root.querySelector(`[data-mid="${mid}"] .lc-msg-body`)!.children).map((c) => (c.querySelector('.as-tool') ? 'fold' : (c.textContent ?? '').trim()))
     expect(order('m-1')).toEqual(['first words', 'fold', 'last words'])
     expect(order('m-2')).toEqual(['fold', 'the reply'])
   })

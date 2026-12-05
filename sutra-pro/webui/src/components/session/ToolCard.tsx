@@ -99,11 +99,13 @@ export function ToolCard({ tool }: { tool: ToolBlock }): ReactElement {
       </button>
       {d.open && (
         <div {...d.panelProps} className="as-panel-body">
-          <Section title="Input" copy={prettyJson(tool.input)}>
-            <pre className="as-pre" data-in>
-              {prettyJson(tool.input)}
-            </pre>
-          </Section>
+          {tool.input !== undefined && (
+            <Section title="Input" copy={prettyJson(tool.input)}>
+              <pre className="as-pre" data-in>
+                {prettyJson(tool.input)}
+              </pre>
+            </Section>
+          )}
           <Section title="Output">
             {tool.output ? (
               <OutputBlocks tool={tool} output={tool.output} />
