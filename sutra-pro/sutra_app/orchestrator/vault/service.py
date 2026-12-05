@@ -29,7 +29,7 @@ from sutra_app.orchestrator.vault.guards import valid_note_id
 from sutra_app.orchestrator.vault.model import Corpus, Note, agent_ref, run_ref, split_ref
 from sutra_app.orchestrator.vault.stats import StatCache
 from sutra_app.orchestrator.vault.text import plain, quote_around, snippet, word_count
-from sutra_app.orchestrator.vault.tree import build_tree, filing_of
+from sutra_app.orchestrator.vault.tree import build_tree, filing_of, run_page
 
 __all__ = ["VaultService", "Snapshot", "SEARCH_DOC_CAP", "LINKED_FROM_CAP", "CACHE_TTL_S", "TRANSCRIPTS_SHOWN"]
 
@@ -43,6 +43,10 @@ _FOLDED = StatCache(4096, max_cost=48_000_000, cost=len)          # `plain(text)
 
 def _refuse(message: str, kind: str = "not_found", **details: Any) -> AppError:
     return AppError("not_found", message, {"kind": kind, **details})
+
+
+def _violation(path: str, message: str) -> AppError:
+    return AppError("validation", message, {"violations": [{"path": path, "code": "invalid", "message": message}]})
 
 
 class Snapshot:
@@ -127,8 +131,21 @@ class VaultService:
         return note
 
     # ---- tree
-    def tree(self) -> dict[str, Any]:
-        return build_tree(self.snapshot().corpus)
+    def tree(self, run: str | None = None, offset: int | None = None, limit: int | None = None) -> dict[str, Any]:
+        """The whole tree; or, when `run` (a `run:<dept>/<id>` ref) is named, one page of that run's notes (`tree.run_page`). `offset` and `limit` page a run, so
+        naming either without a run is a 422, never ignored; a run ref that is malformed is a 422 and one the corpus does not know the same plain `not_found`."""
+        if run is None:
+            if offset is not None or limit is not None:
+                raise _violation("run", "offset and limit page one run: name it with run=run:<department>/<run id>")
+            return build_tree(self.snapshot().corpus)
+        typed = split_ref(run.strip())
+        if typed is None or typed[0] != "run":
+            raise _violation("run", "run must be a run ref: run:<department>/<run id>")
+        corpus = self.snapshot().corpus
+        found = corpus.run(typed[1][0], typed[1][1])
+        if found is None:
+            raise _refuse(f"no run {run.strip()[:200]}")
+        return run_page(corpus, found, 0 if offset is None else offset, LIB.PAGE_DEFAULT if limit is None else limit)
 
     # ---- doc
     def doc(self, path: Any) -> dict[str, Any]:
