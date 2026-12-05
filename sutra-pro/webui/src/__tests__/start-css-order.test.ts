@@ -7,12 +7,13 @@ import screens from '../styles/screens.css?raw'
  *  hint was amber before because `.outpick-note-info` sat in start-live.css, which the bundle emits BEFORE start-home.css. */
 const squash = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ')
 
-/** Index of the rule whose selector list is exactly `selector`, or -1. */
+/** Index of the LAST rule whose selector list is exactly `selector`, or -1 (the last one is the one that wins a tie). */
 function at(css: string, selector: string): number {
   const re = /([^{}]+)\{([^{}]*)\}/g
   const text = squash(css)
-  for (let m = re.exec(text); m; m = re.exec(text)) if (m[1].trim() === selector) return m.index
-  return -1
+  let found = -1
+  for (let m = re.exec(text); m; m = re.exec(text)) if (m[1].trim() === selector) found = m.index
+  return found
 }
 
 describe('the output pick hint cascade', () => {
