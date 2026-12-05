@@ -57,7 +57,7 @@
   max-width: 18ch;
 }
 .composer {
-  width: min(680px, 100%);
+  width: min(780px, 100%);
   background: var(--surface);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-lg);

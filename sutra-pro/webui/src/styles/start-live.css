@@ -10,7 +10,7 @@
 
 /* ---- the org conversation on Home ---- */
 .start-org {
-  width: min(680px, 100%);
+  width: min(780px, 100%);
   display: flex;
 }
 .start-org .lc {
