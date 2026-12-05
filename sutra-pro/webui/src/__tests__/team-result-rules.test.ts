@@ -24,8 +24,12 @@ describe('which file is the main result (no record)', () => {
 describe('the viewer of a file, from the file itself', () => {
   it('file kinds by extension', () => {
     expect(['a.md', 'x/i.HTML', 'p.png', 'n.txt', 's.py', 'd.csv', 'd.tsv', 'j.json', 'z.zip', 'noext'].map(fileKind)).toEqual([
-      'markdown', 'frame', 'frame', 'text', 'code', 'table', 'table', 'json', 'download', 'download',
+      'markdown', 'frame', 'image', 'text', 'code', 'table', 'table', 'json', 'download', 'download',
     ])
+  })
+  it('only a built page is a frame; every picture extension is an image, an svg included', () => {
+    expect(['a.html', 'a.htm'].map(fileKind)).toEqual(['frame', 'frame'])
+    expect(['a.png', 'a.jpg', 'a.JPEG', 'a.gif', 'a.webp', 'logo.svg'].map(fileKind)).toEqual(['image', 'image', 'image', 'image', 'image', 'image'])
   })
   it('result kinds: a page or a drawing over the render cap is text, an uncopied file has none', () => {
     expect(resultKind(main('r.md'))).toBe('doc')

@@ -35,7 +35,7 @@ export function AgentSessionPanel({
   runId?: string
   onClose: () => void
 }): ReactElement {
-  const agent = useLiveAgentRow(opened, deptId, runId)
+  const { agent, unlisted } = useLiveAgentRow(opened, deptId, runId)
   const panelRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -89,6 +89,11 @@ export function AgentSessionPanel({
           <h2 className="as-facts-title trunc" title={agent.label}>
             {agent.label}
           </h2>
+          {unlisted && (
+            <p className="as-note" role="status">
+              This agent is no longer listed. Its facts are as they were when you opened it.
+            </p>
+          )}
           <dl className="as-facts-list">
             <Fact label="Role" value={agent.kind === 'step' ? 'Step' : 'Function'} />
             <Fact label="State" value={agentStateWords(agent.state ?? '')} />

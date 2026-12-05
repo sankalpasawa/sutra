@@ -21,7 +21,9 @@ import type { NodeDetailWire, UsageTotalsWire } from './node'
 /** Why a page has no events (the server's `reason`; '' when there are events). */
 export type TranscriptReason = '' | 'no_turn_yet' | 'not_claude' | 'file_missing' | 'no_run' | 'no_calls'
 
-/** One event: a line of the session file (claude), an engine call (engine) or a line that is not JSON (unparsed).
+/** One event: a line of the session file (claude), an engine call (engine), a line that is not JSON (unparsed) or a record the server could
+ *  not serve (`unreadable`: too long for its reader, or holding a character no body can carry; `raw.reason` says which, and the
+ *  conversation draws it as a quiet row at its place).
  *  `off`/`end` are the byte offsets of the line start/end; `cut` is true when a string was capped at 20,000 chars. */
 export interface TranscriptEvent {
   off: number

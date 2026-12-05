@@ -3,11 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/ui/Icon'
 import { Pill } from '../../components/ui/Pill'
 import { Pagination } from '../../components/ui/Pagination'
-import { TextBody } from '../../components/ui/FileBody'
+import { FileImage, TextBody } from '../../components/ui/FileBody'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import {
   artifactUrl,
-  fetchArtifactImage,
   fetchArtifactText,
   fetchProgram,
   fileName,
@@ -339,35 +338,6 @@ function useProgram(dept: string, artifact: Artifact): ProgramFacts | null {
   return facts
 }
 
-/** A picture of an artifact, as an <img> of its own bytes (never a frame): read once, shown from an object URL that is let go of when
- *  the file closes. An SVG shown this way runs no script. */
-function ImagePane({ dept, run, name, path }: { dept: string; run: string; name: string; path: string }): ReactElement {
-  const [src, setSrc] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let alive = true
-    let made = ''
-    setSrc(null)
-    setFailed(false)
-    fetchArtifactImage(dept, name, run)
-      .then((b) => {
-        if (!alive) return
-        made = URL.createObjectURL(b)
-        setSrc(made)
-      })
-      .catch(() => {
-        if (alive) setFailed(true)
-      })
-    return () => {
-      alive = false
-      if (made) URL.revokeObjectURL(made)
-    }
-  }, [dept, name, run])
-  if (failed) return <p className="ad-note" role="alert">This file can’t be shown here (it may be over 2 MB).</p>
-  if (!src) return <p className="ad-note" role="status">Opening…</p>
-  return <img className="fv-img" src={src} alt={path} />
-}
-
 /** One file of an artifact, in the viewer for its kind: a BUILT page or site in a sandboxed (`sandbox=""`) /view frame (the only thing
  *  a frame is for), a picture as an image, and everything else (Markdown, text, code, a paged CSV/TSV table, JSON) from /api/artifact
  *  through the app's one document viewer (components/ui/FileBody.tsx); a download link and Open file / Show in folder (D500). The file is
@@ -433,7 +403,7 @@ function FileViewer({
       {kind === 'frame' ? (
         <iframe className="fv-frame" sandbox="" title={path} src={viewUrl(dept, name, run)} />
       ) : kind === 'image' ? (
-        <ImagePane dept={dept} run={run} name={name} path={path} />
+        <FileImage src={artifactUrl(dept, name, run)} file={name} alt={path} />
       ) : kind === 'download' ? (
         <p className="ad-note">No preview for this kind of file. Use Download.</p>
       ) : text === null && !failed ? (

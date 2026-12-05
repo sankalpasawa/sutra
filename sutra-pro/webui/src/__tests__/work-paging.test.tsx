@@ -5,7 +5,9 @@
  *  230 rows are held by the "server": five pages, the last with 30. */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { closeWork, openWork, workRow } from '../test/openWork'
+import { errorEnvelope } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
+import { STATUS_ORDER } from '../api/work'
 
 afterEach(closeWork)
 
@@ -253,5 +255,80 @@ describe('an older answer never replaces a newer one', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(titles()[0]).toBe('Project 1')
     expect(counter()).toBe('1–50 of 230')
+  })
+})
+
+
+describe('the state menu shows how many each state holds, read when it opens', () => {
+  const STATES = [...STATUS_ORDER]
+  const COUNT = 'GET /api/work/count'
+  const count = (status: string, filters = ''): string => `${COUNT}?${filters}status=${status}`
+  /** every state answers with its place in the order + 1 (running 1, starting 2, ...) */
+  const counts = (filters = ''): RouteTable => Object.fromEntries(STATES.map((s, i) => [count(s, filters), { total: i + 1 }]))
+  const optionTexts = (): string[] => within(screen.getByRole('combobox', { name: 'Show work by state' })).getAllByRole('option').map((o) => o.textContent ?? '')
+  const stateReads = (h: Harness): string[] => reads(h).filter((c) => c.startsWith(COUNT) && c.includes('status='))
+
+  it('reads no state count while the menu is closed', async () => {
+    const h = await openWork({ ...unfiltered, ...counts() })
+    await ready()
+    expect(stateReads(h)).toEqual([])
+    expect(optionTexts()[1]).toBe('Working')
+  })
+
+  it('opening the menu asks once per state, by exact URL, and shows "Working (1)" style counts', async () => {
+    const h = await openWork({ ...unfiltered, ...counts() })
+    await ready()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Show work by state' }))
+    await waitFor(() => expect(optionTexts()[14]).toBe('Cancelled (14)'))
+    expect(stateReads(h)).toEqual(STATES.map((s) => count(s)).sort())
+    expect(optionTexts()).toEqual([
+      'Any state',
+      'Working (1)',
+      'Starting (2)',
+      'Waiting to start (3)',
+      'Waiting for another step (4)',
+      'Waiting for your answer (tasks) (5)',
+      'Waiting for your answer (projects) (6)',
+      'Planning (7)',
+      'Being checked (8)',
+      'Done (9)',
+      'Done, with some things left open (10)',
+      'Stopped (11)',
+      'Did not finish (12)',
+      'Could not finish (13)',
+      'Cancelled (14)',
+    ])
+    expect(h.unmatched()).toEqual([])
+  })
+
+  it('a count that failed shows no number (never 0), and opening the menu again asks only for that one', async () => {
+    let broken = true
+    const table = counts()
+    table[count('stopped')] = () => (broken ? errorEnvelope(500, 'internal', 'boom') : { total: 11 })
+    const h = await openWork({ ...unfiltered, ...table })
+    await ready()
+    const menu = screen.getByRole('combobox', { name: 'Show work by state' })
+    fireEvent.focus(menu)
+    await waitFor(() => expect(optionTexts()[14]).toBe('Cancelled (14)'))
+    expect(optionTexts()[11]).toBe('Stopped')
+    expect(optionTexts().join('|')).not.toContain('Stopped (0)')
+    broken = false
+    fireEvent.mouseDown(menu)
+    await waitFor(() => expect(optionTexts()[11]).toBe('Stopped (11)'))
+    expect(stateReads(h).filter((c) => c === count('stopped'))).toHaveLength(2)
+    expect(stateReads(h).filter((c) => c === count('running'))).toHaveLength(1)
+  })
+
+  it('the counts are for the search words and the tag in use, in the server\'s own order: tag, q, status', async () => {
+    const filters = 'tag=ops&q=pizza&'
+    const h = await openWork(
+      { 'GET /api/work?tag=ops&q=pizza&limit=50': slice(0, 3), 'GET /api/work/count?tag=ops&q=pizza': { total: 3 }, [TAGS]: [], ...counts(filters) },
+      { entry: '/work?tag=ops&q=pizza' },
+    )
+    await ready()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Show work by state' }))
+    await waitFor(() => expect(optionTexts()[14]).toBe('Cancelled (14)'))
+    expect(stateReads(h)).toEqual(STATES.map((s) => count(s, filters)).sort())
+    expect(h.unmatched()).toEqual([])
   })
 })

@@ -9,6 +9,7 @@ import {
   fetchWorkSummary,
   fetchWorkTags,
   saveWorkTags,
+  STATUS_ORDER,
   summaryErrorWords,
   tagSaveErrorWords,
 } from '../api/work'
@@ -54,6 +55,11 @@ export interface WorkView extends ListState {
   /** The numbered pages: the page is in the address (`page`), the total is `GET /api/work/count`. */
   pager: PagedList
   summaries: Record<string, SummaryState>
+  /** How many items each state holds for the search words and tag in use (the state filter itself left out). Only the states whose count
+   *  was read: one that failed, or is still on its way, is absent, never 0. Empty until the state menu is opened. */
+  stateCounts: Readonly<Record<string, number>>
+  /** The state menu opened: read the count of every state (in parallel, once per search + tag + refresh; a failed one is asked again). */
+  readStateCounts: () => void
   setQuery: (text: string) => void
   toggleTag: (tag: string) => void
   setStatus: (status: string) => void
@@ -105,6 +111,14 @@ export function useWork(): WorkView {
   const total = counted && counted.key === key ? counted.total : null
   const pager = usePagedList({ total, defaultSize: WORK_PAGE_SIZE, mode: 'url' })
   const { page, limit } = pager
+
+  // the counts of the state menu, kept with the search + tag + refresh they were read for
+  const countKey = `${filter.q}\n${filter.tag}\n${tick}`
+  const [stated, setStated] = useState<{ key: string; counts: Record<string, number> } | null>(null)
+  const stateCounts = useMemo<Readonly<Record<string, number>>>(() => (stated && stated.key === countKey ? stated.counts : {}), [stated, countKey])
+  const countNow = useRef({ key: countKey, filter, have: stateCounts })
+  countNow.current = { key: countKey, filter, have: stateCounts }
+  const countsOnTheWay = useRef(new Set<string>())
 
   const { begin } = useRequestSequence()
   const pause = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -226,6 +240,24 @@ export function useWork(): WorkView {
 
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
+  const readStateCounts = useCallback((): void => {
+    const { key, filter: now, have } = countNow.current
+    for (const status of STATUS_ORDER) {
+      const flight = `${key}\n${status}`
+      if (status in have || countsOnTheWay.current.has(flight)) continue
+      countsOnTheWay.current.add(flight)
+      fetchWorkCount({ q: now.q, tag: now.tag, status }).then(
+        (n) => {
+          countsOnTheWay.current.delete(flight)
+          setStated((prev) => ({ key, counts: { ...(prev && prev.key === key ? prev.counts : {}), [status]: n } }))
+        },
+        () => {
+          countsOnTheWay.current.delete(flight) // no number is shown; opening the menu again asks again
+        },
+      )
+    }
+  }, [])
+
   const saveTags = useCallback(async (item: WorkItem, typed: string[]): Promise<string | null> => {
     const checked = checkTags(typed)
     if (checked.error) return checked.error
@@ -256,6 +288,8 @@ export function useWork(): WorkView {
     filtered: Boolean(query.trim() || filter.tag || filter.status),
     pager,
     summaries,
+    stateCounts,
+    readStateCounts,
     setQuery,
     toggleTag,
     setStatus,

@@ -10,18 +10,22 @@ const ext = (f: string): string => {
 }
 
 const PICTURES: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
-const FRAME: ReadonlySet<string> = new Set(['html', 'htm', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'])
+/** Only a page a team built is shown in a sandboxed frame. */
+const FRAME: ReadonlySet<string> = new Set(['html', 'htm'])
+const IMAGE: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'])
 const TEXT: ReadonlySet<string> = new Set(['txt', 'log'])
 const CODE: ReadonlySet<string> = new Set(['py', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'sh', 'rb', 'go', 'rs', 'java', 'c', 'h', 'cpp', 'css', 'sql', 'yaml', 'yml', 'toml', 'ini'])
 
-/** How a file of the run is shown. `frame`: a page or a picture in a sandboxed frame; `markdown`: through markdown.tsx; the rest are text. */
-export type FileKind = 'frame' | 'markdown' | 'text' | 'code' | 'table' | 'json' | 'download'
+/** How a file of the run is shown. `frame`: a built page in a sandboxed frame; `image`: an `<img>` of its bytes (FileBody's `FileImage`);
+ *  `markdown`: through markdown.tsx; the rest are text. */
+export type FileKind = 'frame' | 'image' | 'markdown' | 'text' | 'code' | 'table' | 'json' | 'download'
 
 /** From the file's own extension, never from a guess about what it holds. */
 export function fileKind(file: string): FileKind {
   const e = ext(file)
   if (e === 'md' || e === 'markdown') return 'markdown'
   if (FRAME.has(e)) return 'frame'
+  if (IMAGE.has(e)) return 'image'
   if (TEXT.has(e)) return 'text'
   if (CODE.has(e)) return 'code'
   if (e === 'csv' || e === 'tsv') return 'table'

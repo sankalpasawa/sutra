@@ -60,13 +60,16 @@ export const BROKEN_HTML = `${HEAD}<body>
 <p>[object Object]</p>
 <!-- R15 min-font: a 7px button, the "or pick a project" defect -->
 <button style="font-size:7px">or pick a project</button>
+<!-- R16 unexpected-hscroll: a row of chips wider than its pane, hidden behind a sideways scrollbar, on no allow-list entry -->
+<div class="chat-chips" style="width:200px;overflow-x:auto;white-space:nowrap"><span style="display:inline-block;width:600px;height:20px;background:#ccc"></span></div>
 <!-- R14 unclamped-long-text: a long question, far over its line limit, not clamped -->
 <p class="atc-q" style="width:150px">${LONG}</p>
 </body>`
 
 /** The same shapes done right. */
 export const GOOD_HTML = `${HEAD}<body>
-<div style="width:300px;overflow-x:auto"><div style="width:1500px;height:10px;background:#ccc"></div></div>
+<!-- a code block is allow-listed to scroll sideways (config.mjs hscrollers): R3 and R16 both leave it alone -->
+<pre class="md-pre" style="width:300px;margin:0;overflow-x:auto"><span style="display:inline-block;width:1500px;height:10px;background:#ccc"></span></pre>
 <div style="width:100px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">long unbroken text that is cut with an ellipsis on purpose</div>
 <div style="width:120px">Add files</div>
 <p style="width:200px">one two three four five six seven eight</p>

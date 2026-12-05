@@ -94,6 +94,7 @@ export function collect(cfg) {
     longText: [],
     smallText: [],
     textNodes: [],
+    hscrollers: [],
   }
 
   const all = Array.from(document.body.querySelectorAll('*')).filter((e) => !/^(script|style|noscript|meta|link)$/i.test(e.tagName) && visible(e) && !srOnly(e))
@@ -104,6 +105,11 @@ export function collect(cfg) {
     // R2: a box that clips its own content sideways (an intentional ellipsis is reported so the rule can exempt it)
     if ((cs.overflowX === 'hidden' || cs.overflowX === 'clip') && el.clientWidth > 0) {
       rec.clip.push({ sel: sel(el), overflowX: cs.overflowX, textOverflow: cs.textOverflow, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })
+    }
+    // R16: a box that scrolls sideways (overflow-x auto|scroll with content wider than the box); the allow-list names the ones meant to
+    if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.clientWidth > 0 && el.scrollWidth > el.clientWidth) {
+      const allowed = (cfg.hscrollers || []).find((a) => el.matches(a.selector))
+      rec.hscrollers.push({ sel: sel(el), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, allowedBy: allowed ? allowed.selector : null })
     }
     // R3: a box that pokes out of the viewport (prefilter only; the rule applies the tolerance)
     const right = r.right > vw ? visibleRight(el, r.right) : r.right

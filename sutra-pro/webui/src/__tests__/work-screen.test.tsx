@@ -247,6 +247,8 @@ function view(over: Partial<WorkView> = {}): WorkView {
     filtered: false,
     pager: pager(0),
     summaries: {},
+    stateCounts: {},
+    readStateCounts: vi.fn(),
     setQuery: vi.fn(),
     toggleTag: vi.fn(),
     setStatus: vi.fn(),

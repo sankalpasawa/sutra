@@ -33,6 +33,7 @@ export interface PageRecords {
   smallText: { sel: string; text: string; fontSize: number }[]
   longText: { sel: string; lines: number; maxLines: number; dataClamped: string | null; expanded: boolean }[]
   textNodes: { sel: string; text: string }[]
+  hscrollers: { sel: string; scrollWidth: number; clientWidth: number; allowedBy: string | null }[]
 }
 
 export interface Finding {
@@ -58,6 +59,7 @@ export interface LayoutConfig {
     cardHeight: number
     cardSlotTop: number
     minFontPx: number
+    hscrollTolerance: number
   }
   [key: string]: unknown
 }

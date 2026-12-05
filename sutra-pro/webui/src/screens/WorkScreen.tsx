@@ -413,11 +413,18 @@ export function WorkScreenView({ view }: { view: WorkView }): ReactElement {
           <>
             <div className="work-filters">
               <div className="work-select">
-                <select value={filter.status} onChange={(e) => view.setStatus(e.target.value)} aria-label="Show work by state">
+                <select
+                  value={filter.status}
+                  onChange={(e) => view.setStatus(e.target.value)}
+                  // the menu is closed until it is used: its counts are read when it takes focus or is pressed (not on every page load)
+                  onFocus={view.readStateCounts}
+                  onMouseDown={view.readStateCounts}
+                  aria-label="Show work by state"
+                >
                   <option value="">Any state</option>
                   {options.map((o) => (
                     <option key={o.value} value={o.value}>
-                      {o.label}
+                      {o.value in view.stateCounts ? `${o.label} (${view.stateCounts[o.value].toLocaleString('en-US')})` : o.label}
                     </option>
                   ))}
                 </select>

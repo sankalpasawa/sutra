@@ -77,6 +77,13 @@ function EntryView({ entry }: { entry: Entry }): ReactElement | null {
       return <OrphanCard toolUseId={entry.toolUseId} output={entry.output} cut={entry.cut} />
     case 'system':
       return <p className="as-system">{entry.text}</p>
+    case 'unreadable':
+      // a quiet row where the record sits; the server's own reason is its tooltip
+      return (
+        <p className="as-system" title={entry.reason || undefined}>
+          A record could not be read
+        </p>
+      )
     case 'user_text':
       return (
         <div className="as-user-text-entry">
