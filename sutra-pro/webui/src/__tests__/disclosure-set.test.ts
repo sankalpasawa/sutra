@@ -28,9 +28,14 @@ describe('useDisclosureSet', () => {
     act(() => result.current.reveal(['a/b']))
     expect(result.current.isOpen('a')).toBe(false)
 
+    // a key that is already open stays open when a reveal names it beside a closed one
+    act(() => result.current.reveal(['a/b', 'a/c']))
+    expect(['a/b', 'a/c'].map((k) => result.current.isOpen(k))).toEqual([true, true])
+
     const before = result.current.isOpen
     act(() => result.current.reveal(['a/b', 'z']))
     expect(result.current.isOpen).toBe(before) // nothing changed, so no new state
+    expect(result.current.isOpen('a/b')).toBe(true)
   })
 
   it('collapseAll closes everything; with nothing open it changes nothing', () => {

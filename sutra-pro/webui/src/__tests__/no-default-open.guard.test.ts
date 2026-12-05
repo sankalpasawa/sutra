@@ -27,7 +27,7 @@ const RULES: { id: RuleId; fix: string; find: (code: string) => string[] }[] = [
     fix: 'state that says open/expanded/shown/visible starts false; open it with `reveal` or the person\'s click',
     find: (code) => {
       const names: string[] = []
-      const re = /\bconst\s*\[\s*(\w+)\s*,[^\]]*\]\s*=\s*useState\s*(?:<[^>]*>)?\(\s*(?:true|!0)\s*\)/g
+      const re = /\bconst\s*\[\s*(\w+)\s*(?:,[^\]]*)?\]\s*=\s*useState\s*(?:<[^>]*>)?\(\s*(?:true|!0)\s*\)/g
       for (const m of code.matchAll(re)) if (/open|expanded|shown|visible/i.test(m[1])) names.push(m[1])
       return names
     },
@@ -101,6 +101,7 @@ describe('the scanner itself (so the gate cannot go quietly blind)', () => {
     expect(seed('const [isShown, setShown] = useState(!0)')).toHaveLength(1)
     expect(seed('const [panelVisible, set] = useState( true )')).toHaveLength(1)
     expect(seed('const [Opened, set] = useState(true)')).toHaveLength(1)
+    expect(seed('const [seededOpen] = useState(true)')).toHaveLength(1)
   })
 
   it('leaves alone state that starts false, or whose name is not about opening', () => {
