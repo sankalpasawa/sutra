@@ -108,6 +108,8 @@ export interface TeamState {
   live: LiveAgent[]
   /** How many chat rows the run holds (`total`): what the page's own copy must add up to. */
   total: number
+  /** The Decide for me switch as the engine holds it (`decide_for_me`): the team answers its own questions. */
+  decideForMe: boolean
 }
 
 export function mapPart(raw: unknown): StudioPart | null {
@@ -194,6 +196,7 @@ export function mapTeamState(raw: unknown): TeamState {
       .map(([key, e]) => ({ key, since: isObj(e) ? num(e.since) : 0, step: isObj(e) ? num(e.step) : 0, tool: isObj(e) ? str(e.tool) : '' }))
       .sort((a, b) => a.since - b.since),
     total: num(r.total),
+    decideForMe: r.decide_for_me === true,
   }
 }
 
