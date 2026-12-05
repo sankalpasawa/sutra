@@ -1,18 +1,18 @@
 import '../styles/graph-live.css'
 import '../styles/workflow-graph.css'
 import '../styles/org-find.css'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { useNavigate } from 'react-router-dom'
-import type { Project } from '../api/types'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import type { TeamRow } from '../api/orgTeams'
 import { marksOf, fetchFind, findChatRows, findLit, type ChartNodeOut, type FindChatRow, type FoundOut } from '../api/graph'
 import { ORG_SESSION_ID, sendOrgMessage } from '../api/orgChat'
 import { WorkflowGraph } from '../three/WorkflowGraph'
 import { WebGLBoundary } from '../three/WebGLBoundary'
 import { Icon } from '../components/ui/Icon'
-import { StatusDot } from '../components/shell/StatusDot'
 import { useOrgChart } from '../hooks/useOrgChart'
-import { useProjects } from '../hooks/useProjects'
+import { useTeamList } from '../hooks/useTeamList'
+import { teamRoute } from '../lib/routes'
 import { useUnseenMessages } from '../hooks/useUnseenMessages'
 import { NodeDrawer } from '../components/node/NodeDrawer'
 import { TeamCards } from '../components/org/TeamCards'
@@ -28,27 +28,37 @@ type Mode = 'graph' | 'list'
 const SUBTITLE: Record<View, string> = {
   workflow: 'Your live workflow: every department, function and step, coloured by what it is doing now. Drag to pan, scroll to zoom, Fit to come back.',
   chart: 'Your org: every department and division under the one it reports to. The log shows what the chat agent changed.',
-  map: 'Your projects orbiting Sutra Pro — colour is status. Drag to orbit, scroll to zoom.',
+  map: 'Your teams orbiting Sutra Pro — colour is state. Drag to orbit, scroll to zoom.',
 }
 
-function ProjectList({ projects }: { projects: Project[] }): ReactElement {
+/** The Map's 2D fallback (no WebGL): the same teams as a list, each opening its team page. */
+function TeamList({ teams }: { teams: TeamRow[] }): ReactElement {
   return (
-    <ul className="org-list" aria-label="Projects">
-      {projects.map((p) => (
-        <li key={p.id}>
-          <StatusDot status={p.status} />
-          {p.name}
+    <ul className="org-list" aria-label="Teams">
+      {teams.map((t) => (
+        <li key={t.id}>
+          <i className={`oc-dot oc-${t.tone}`} role="img" aria-label={t.word} title={t.word} />
+          <Link to={teamRoute(t.id)}>{t.name}</Link>
         </li>
       ))}
     </ul>
   )
 }
 
+/** The two views a link can name (`?view=`); the Map has no deep link. */
+const parseView = (v: string | null): 'workflow' | 'chart' | null => (v === 'workflow' || v === 'chart' ? v : null)
+/** A change-log sequence number (`?change=`): a whole number, or nothing. */
+const parseSeq = (v: string | null): number | null => (v !== null && /^\d{1,9}$/.test(v) ? Number(v) : null)
+
 /** Agent Org — the live workflow graph (GET /api/graph) and the live org chart (GET /api/chart), each as
  *  an SVG tree with box semantics or a List of the same nodes, plus a Map of the projects. The workflow
  *  graph has Overview/Detail and (with a selected team) This-team/All-teams; the org chart has the change
  *  log, the chart-notes panel, a find box and node-card actions. All read live data; on a failed load the
- *  banner shows and the last good picture stays — never a sample org.
+ *  banner shows and the last good picture stays — never a sample org. Every link out of the screen stays in the app
+ *  (a team card, 'Open team page' and the drawer's agent link go to /team/<id>).
+ *
+ *  Deep links (what the old pages' links become): `?view=workflow|chart` picks the view, `?node=<id>` opens that node
+ *  (the drawer in the workflow view, the card in the org chart) and `?change=<seq>` selects that change.
  *
  *  Three things the picture is wired to:
  *   - unseen-message dots: `useUnseenMessages` (GET /api/chats + the `chat.message` frames of /api/events)
@@ -59,7 +69,11 @@ function ProjectList({ projects }: { projects: Project[] }): ReactElement {
  *   - a drift note's suggestion: "Say" posts the words to the org chat for real
  *     (POST /api/chats/cs_org/messages, agent.py:78-93) and goes to the chat. */
 export function AgentOrgScreen(): ReactElement {
-  const [view, setView] = useState<View>('workflow')
+  const [params] = useSearchParams()
+  const paramView = parseView(params.get('view'))
+  const paramNode = params.get('node')
+  const paramChange = params.get('change')
+  const [view, setView] = useState<View>(paramView ?? 'workflow')
   const [mode, setMode] = useState<Mode>('graph')
   const [level, setLevel] = useState<'chart' | 'full'>('chart')
   const [scope, setScope] = useState<'all' | 'this'>('all')
@@ -74,7 +88,7 @@ export function AgentOrgScreen(): ReactElement {
   const [say, setSay] = useState<{ state: 'sending' | 'failed'; error?: string } | null>(null)
 
   const navigate = useNavigate()
-  const { projects } = useProjects()
+  const { status: teamsStatus, teams } = useTeamList()
 
   const org = useOrgChart({ level, deptFilter: scope === 'this' ? focusDept : null })
   const unseen = useUnseenMessages()
@@ -87,8 +101,13 @@ export function AgentOrgScreen(): ReactElement {
     setScope('this')
   }
 
-  // id-spaces differ per view; drop the selection + card on a view switch
+  // id-spaces differ per view; drop the selection + card on a view switch (not one a deep link just made)
+  const keepSelection = useRef(false)
   useEffect(() => {
+    if (keepSelection.current) {
+      keepSelection.current = false
+      return
+    }
     setSelectedId(null)
     setDrawerId(null)
   }, [view])
@@ -153,6 +172,26 @@ export function AgentOrgScreen(): ReactElement {
     unseen.markNodeSeen(id)
   }
 
+  // The deep-link parameters, read when they change (not on every render): the view, the node and the change they name.
+  const appliedLink = useRef<string | null>(null)
+  useEffect(() => {
+    const key = `${paramView ?? ''}|${paramNode ?? ''}|${paramChange ?? ''}`
+    if (appliedLink.current === key) return
+    appliedLink.current = key
+    const nextView = paramView ?? view
+    if (nextView !== view) {
+      keepSelection.current = true
+      setView(nextView)
+    }
+    const seq = parseSeq(paramChange)
+    if (seq !== null) setChangeSeq(seq)
+    if (paramNode !== null && paramNode !== '') {
+      if (nextView === 'chart') setSelectedId(paramNode)
+      else openNode(paramNode)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once per distinct link; `view` and `openNode` are read at that moment
+  }, [paramView, paramNode, paramChange])
+
   // A chat hit opens that chat (the app's own /chat/{sid} route) and its dot goes with it.
   const openChat = (row: FindChatRow): void => {
     if (row.route === null) return
@@ -196,12 +235,15 @@ export function AgentOrgScreen(): ReactElement {
     if (view === 'map') {
       return (
         <>
-          <WebGLBoundary fallback={<ProjectList projects={projects} />}>
+          <WebGLBoundary fallback={<TeamList teams={teams} />}>
             <Suspense fallback={<div className="graph-loading">Loading map…</div>}>
-              <SolarSystem projects={projects} />
+              <SolarSystem teams={teams} />
             </Suspense>
           </WebGLBoundary>
-          {projects.length === 0 && <p className="org-note">No projects yet — they orbit here once you start one.</p>}
+          {teamsStatus === 'error' && <p className="org-note">Could not load your teams right now.</p>}
+          {teamsStatus !== 'error' && teams.length === 0 && (
+            <p className="org-note">{teamsStatus === 'loading' ? 'Loading your teams…' : 'No teams yet — they orbit here once you start a project.'}</p>
+          )}
         </>
       )
     }
@@ -344,6 +386,7 @@ export function AgentOrgScreen(): ReactElement {
                   setSelectedId(id)
                 }}
                 onOpenChat={openNode}
+                onOpenTeam={(id) => navigate(teamRoute(id))}
               />
             )}
             <ChangeLog changes={org.changes} selectedSeq={changeSeq} onSelect={(seq) => setChangeSeq((prev) => (prev === seq ? null : seq))} />

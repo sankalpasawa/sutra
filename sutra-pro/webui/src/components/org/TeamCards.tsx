@@ -1,18 +1,20 @@
 /** TeamCards — the Agent Org team cards above the graph (ports orgchart_view.teamCardsHtml). Each card
  *  shows a team's name, its purpose, its live state and its five function agents; the whole card opens
- *  the team's agent view. */
+ *  the team's own page in the app (/team/<id>), never the old server page. */
 import type { ReactElement } from 'react'
-import { useOrgTeams } from '../../hooks/useOrgTeams'
+import { Link } from 'react-router-dom'
+import { useTeamList } from '../../hooks/useTeamList'
+import { teamRoute } from '../../lib/routes'
 
 export function TeamCards(): ReactElement | null {
-  const { status, teams } = useOrgTeams()
+  const { status, teams } = useTeamList()
   if (status === 'loading') return <p className="orgcards-note">Loading your teams…</p>
   if (status === 'error') return <p className="orgcards-note">Could not load your teams right now.</p>
   if (teams.length === 0) return <p className="orgcards-note">No teams yet. Start a project and its team shows here.</p>
   return (
     <div className="orgcards" aria-label="Teams">
       {teams.map((t) => (
-        <a key={t.id} className="orgcard" href={t.href} data-dept={t.id} aria-label={`${t.name}, ${t.word}. Open its agent view`}>
+        <Link key={t.id} className="orgcard" to={teamRoute(t.id)} data-dept={t.id} aria-label={`${t.name}, ${t.word}. Open its team page`}>
           <span className="orgcardhead">
             <b className="orgname">{t.name}</b>
             <span className={`orgstate oc-${t.tone}`}>
@@ -32,7 +34,7 @@ export function TeamCards(): ReactElement | null {
               ))}
             </span>
           )}
-        </a>
+        </Link>
       ))}
     </div>
   )

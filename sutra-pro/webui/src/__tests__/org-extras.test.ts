@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchTeamCards, mapTeamCards, MOCK_DEPARTMENTS, MOCK_NEEDS } from '../api/orgTeams'
+import { fetchTeamRows, mapTeamRows } from '../api/orgTeams'
+import { DEPARTMENTS_FIXTURE, NEEDS_FIXTURE } from '../test/fixtures/orgTeams'
 import { addRule, fetchRules, mapRules, mockRules, putRules, removeRule } from '../api/teamRules'
 import { mapAtom, mapNode, type NodeDetailWire } from '../api/node'
 import { noteSegments } from '../components/org/DriftNotes'
@@ -8,34 +9,46 @@ import { addressOf } from '../components/org/OrgNodeCard'
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 /* ---------------- team cards ---------------- */
-describe('mapTeamCards', () => {
-  const cards = mapTeamCards(MOCK_DEPARTMENTS, MOCK_NEEDS)
-  it('marks a team with an open item as needing the owner', () => {
+describe('mapTeamRows (the Agent Org cards read the shared rows)', () => {
+  const cards = mapTeamRows(DEPARTMENTS_FIXTURE, NEEDS_FIXTURE)
+  it('marks a team with an open item as needing the owner, and carries its purpose', () => {
     expect(cards[0].name).toBe('Growth')
-    expect(cards[0].word).toBe('Needs your answer') // growth is in MOCK_NEEDS
-    expect(cards[0].href).toBe('/d/growth/?view=detail')
+    expect(cards[0].word).toBe('Needs your answer') // growth is in NEEDS_FIXTURE
+    expect(cards[0].purpose).toBe('Bring Sutra Pro to the people who need it')
+    expect(cards[1].purpose).toBe('Keep the lights on')
   })
   it('orders the five function agents and reads a "done" idle team', () => {
     expect(cards[0].functions.map((f) => f.fn)).toEqual(['identity', 'adaptation', 'priority', 'coordination', 'audit'])
+    expect(cards[0].functions.map((f) => f.who)).toEqual([
+      'Asha, talks to you',
+      'Planner, plans the work',
+      'Budget lead, picks what comes first',
+      'Scheduler, hands out the work',
+      'Nora, checks the work',
+    ])
     expect(cards[1].word).toBe('Done') // ops is idle with last_status done
+    expect(cards[1].functions).toEqual([])
+  })
+  it('a card has no link of its own: the page builds /team/<id> from the id', () => {
+    expect(Object.keys(cards[0])).not.toContain('href')
   })
 })
 
-describe('fetchTeamCards', () => {
+describe('fetchTeamRows', () => {
   let calls: string[] = []
   afterEach(() => vi.unstubAllGlobals())
-  it('reads /api/departments and /api/needs-you', async () => {
+  it('reads exactly GET /api/departments and GET /api/needs-you', async () => {
     calls = []
-    vi.stubGlobal('fetch', (url: string) => {
-      const path = String(url).split('?')[0]
-      calls.push(path)
-      if (path === '/api/departments') return Promise.resolve(json(200, MOCK_DEPARTMENTS))
-      if (path === '/api/needs-you') return Promise.resolve(json(200, MOCK_NEEDS))
-      return Promise.resolve(json(500, {}))
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      const call = `${init.method ?? 'GET'} ${url}`
+      calls.push(call)
+      if (call === 'GET /api/departments') return Promise.resolve(json(200, DEPARTMENTS_FIXTURE))
+      if (call === 'GET /api/needs-you') return Promise.resolve(json(200, NEEDS_FIXTURE))
+      throw new Error(`unexpected call ${call}`)
     })
-    const cards = await fetchTeamCards()
-    expect(calls.sort()).toEqual(['/api/departments', '/api/needs-you'])
-    expect(cards[0].word).toBe('Needs your answer')
+    const rows = await fetchTeamRows()
+    expect(calls.sort()).toEqual(['GET /api/departments', 'GET /api/needs-you'])
+    expect(rows[0].word).toBe('Needs your answer')
   })
 })
 
@@ -107,12 +120,12 @@ describe('node details enrichment', () => {
     expect(builder.module).toBe('code, no AI call')
     expect(builder.made).toEqual(['site/index.html'])
   })
-  it('gives a function node its go-to-tab link and a team node its deptId', () => {
+  it('gives a function node its go-to-agent link and a team node its deptId', () => {
     const fn: NodeDetailWire = { node: { id: 'web.audit', kind: 'function', label: 'Audit', status: 'idle', fn: 'audit', dept_id: 'web', meta: {} } }
-    expect(mapNode(fn).goTab).toEqual({ tab: 'audit', label: 'Go to the Audit tab' })
+    expect(mapNode(fn).goAgent).toEqual({ fn: 'audit', label: 'Go to the Audit agent' })
     const team: NodeDetailWire = { node: { id: 'web', kind: 'department', label: 'Web', status: 'idle', dept_id: 'web', meta: {} } }
     expect(mapNode(team).deptId).toBe('web')
-    expect(mapNode(team).goTab).toBeNull()
+    expect(mapNode(team).goAgent).toBeNull()
   })
 })
 

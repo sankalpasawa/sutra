@@ -83,8 +83,8 @@ describe('useTeamList', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'))
     expect(calls).toEqual(READ_PAIR)
     expect(result.current.teams).toEqual([
-      { id: 'web-design', name: 'sutra-pulse', tone: 'needs', word: 'Needs your answer', sessionId: 'cs_dept_web-design' },
-      { id: 'growth', name: 'Growth', tone: 'done', word: 'Done', sessionId: null },
+      { id: 'web-design', name: 'sutra-pulse', tone: 'needs', word: 'Needs your answer', sessionId: 'cs_dept_web-design', purpose: 'Design', functions: [] },
+      { id: 'growth', name: 'Growth', tone: 'done', word: 'Done', sessionId: null, purpose: '', functions: [] },
     ])
   })
 

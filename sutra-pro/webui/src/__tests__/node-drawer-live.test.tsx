@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import {
   fetchMessages,
@@ -199,6 +200,20 @@ interface Call {
 }
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
+/** The drawer inside a router (its agent link is a router <Link>), with the current location shown so a test can read it. */
+function Where(): JSX.Element {
+  const l = useLocation()
+  return <output data-testid="where">{l.pathname + l.search}</output>
+}
+function renderDrawer(nodeId: string, onClose: () => void = () => {}): void {
+  render(
+    <MemoryRouter initialEntries={['/agent-org']}>
+      <NodeDrawer nodeId={nodeId} onClose={onClose} />
+      <Where />
+    </MemoryRouter>,
+  )
+}
+
 describe('NodeDrawer in the served app', () => {
   let calls: Call[] = []
   let answer: (c: Call) => Response | undefined = () => undefined
@@ -216,7 +231,7 @@ describe('NodeDrawer in the served app', () => {
 
   it('loads the node and shows the Details tab — goal, task, atoms, hands-to; no sample', async () => {
     answer = (c) => (c.url === '/api/graph/nodes/web.identity' ? json(200, FN) : undefined)
-    render(<NodeDrawer nodeId="web.identity" onClose={() => {}} />)
+    renderDrawer('web.identity')
 
     expect(await screen.findByRole('heading', { name: 'Identity · Client Lead' })).toBeInTheDocument()
     expect(screen.getByText('Keep every decision true to the client’s intent.')).toBeInTheDocument()
@@ -232,7 +247,7 @@ describe('NodeDrawer in the served app', () => {
       if (c.url === '/api/chats/cs_0123456789ab/messages') return json(200, { messages: [{ id: 1, session_id: 'cs_0123456789ab', role: 'agent', who: 'Identity', kind: 'text', text: 'The one goal is the waitlist.', state: 'ok', at: '2026-12-03T08:42:00Z' }], next_after: 1 })
       return undefined
     }
-    render(<NodeDrawer nodeId="web.identity" onClose={() => {}} />)
+    renderDrawer('web.identity')
     await screen.findByRole('heading', { name: 'Identity · Client Lead' })
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
 
@@ -248,7 +263,7 @@ describe('NodeDrawer in the served app', () => {
       if (c.url === '/api/chats/cs_aaaaaaaaaaaa/messages' && c.method === 'POST') return json(202, { message_id: 9, turn: 'queued' })
       return undefined
     }
-    render(<NodeDrawer nodeId="web" onClose={() => {}} />)
+    renderDrawer('web')
     await screen.findByRole('heading', { name: 'Web' })
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
     expect(await screen.findByText('No messages yet.')).toBeInTheDocument()
@@ -268,7 +283,7 @@ describe('NodeDrawer in the served app', () => {
   it('Esc and the close button both call onClose', async () => {
     answer = (c) => (c.url === '/api/graph/nodes/web.identity' ? json(200, FN) : undefined)
     const onClose = vi.fn()
-    render(<NodeDrawer nodeId="web.identity" onClose={onClose} />)
+    renderDrawer('web.identity', onClose)
     await screen.findByRole('heading', { name: 'Identity · Client Lead' })
 
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
@@ -279,7 +294,29 @@ describe('NodeDrawer in the served app', () => {
 
   it('a 404 is an honest "no longer exists", never a sample node', async () => {
     answer = (c) => (c.url === '/api/graph/nodes/gone' ? json(404, { error: { code: 'not_found', message: 'that node' } }) : undefined)
-    render(<NodeDrawer nodeId="gone" onClose={() => {}} />)
+    renderDrawer('gone')
     expect(await screen.findByText('This node no longer exists.')).toBeInTheDocument()
+  })
+
+  it("a function node's agent link goes to its agent panel on the team page, never an old server page", async () => {
+    const adaptation: NodeDetailWire = {
+      ...FN,
+      node: { ...FN.node, id: 'web-design.adaptation', label: 'Adaptation', fn: 'adaptation', dept_id: 'web-design' },
+    }
+    answer = (c) => (c.url === '/api/graph/nodes/web-design.adaptation' ? json(200, adaptation) : undefined)
+    renderDrawer('web-design.adaptation')
+    await screen.findByRole('heading', { name: 'Adaptation · Strategist' })
+    const link = screen.getByRole('link', { name: 'Go to the Adaptation agent' })
+    expect(link.getAttribute('href')).toBe('/team/web-design?agent=adaptation')
+    expect(document.querySelectorAll('a[href^="/d/"]')).toHaveLength(0)
+    fireEvent.click(link)
+    expect(screen.getByTestId('where').textContent).toBe('/team/web-design?agent=adaptation')
+  })
+
+  it('a team node has no agent link', async () => {
+    answer = (c) => (c.url === '/api/graph/nodes/web' ? json(200, DEPT) : undefined)
+    renderDrawer('web')
+    await screen.findByRole('heading', { name: 'Web' })
+    expect(screen.queryByRole('link', { name: /^Go to the/ })).toBeNull()
   })
 })
