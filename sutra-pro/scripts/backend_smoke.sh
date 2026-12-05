@@ -9,6 +9,7 @@
 #   tests/library          the library, MINUS the three files named in RED_FILES below
 #   tests/orchestrator     the orchestrator
 #   tests/ui/test_legacy_ui_frozen.py   the gate that keeps the legacy HTML UI frozen (AGENTS.md: the UI is React + Three.js)
+#   tests/ui/test_legacy_redirect.py    the old page addresses redirect into the React app (nothing in the app may land on the old UI)
 # WHAT IT LEAVES OUT, on purpose, and why:
 #   tests/engine           slow rather than red: about 18 minutes and one hang; tracked separately (see the header of
 #                          .github/workflows/sutra-pro-ci.yml)
@@ -45,7 +46,7 @@ if [ ! -f "${TOP_LEVEL[0]}" ]; then
   exit 2
 fi
 
-ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py)
+ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py tests/ui/test_legacy_redirect.py)
 for f in "${RED_FILES[@]}"; do ARGS+=(--ignore="$f"); done
 
 echo "backend smoke: scripts/py -m pytest ${ARGS[*]} $*"
