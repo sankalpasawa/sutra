@@ -1,0 +1,131 @@
+// @vitest-environment node
+import { injectBoot, loadFixtures, startFixtureServer } from '../../scripts/layout/fixture-server.mjs'
+import type { FixtureServer } from '../../scripts/layout/fixture-server.mjs'
+
+// The webui has no @types/node (and the audit adds no dependency), so the Node built-ins are loaded untyped.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const load = (name: string): Promise<any> => import(/* @vite-ignore */ name)
+const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await load('node:fs')
+const { tmpdir } = await load('node:os')
+const { join } = await load('node:path')
+
+/** The layout audit's fixture server (scripts/layout/fixture-server.mjs): serves the built app with the boot block,
+ *  answers GET /api/* from recorded fixtures, refuses every write, and reports what nobody recorded. */
+
+const INDEX = '<!doctype html><html><head><!--SUTRA-BOOT--></head><body><div id="root"></div><script type="module" src="./assets/app.js"></script></body></html>'
+
+let root: string
+let dist: string
+let fixtures: string
+let server: FixtureServer | null = null
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'layout-fixture-test-'))
+  dist = join(root, 'dist')
+  fixtures = join(root, 'fixtures')
+  mkdirSync(join(dist, 'assets'), { recursive: true })
+  mkdirSync(fixtures)
+  writeFileSync(join(dist, 'index.html'), INDEX)
+  writeFileSync(join(dist, 'assets', 'app.js'), 'console.log(1)')
+  writeFileSync(join(fixtures, 'a.json'), JSON.stringify({ '/api/departments': [{ id: 'web' }], '/api/chats?limit=50': { rows: [] } }))
+  writeFileSync(join(fixtures, 'b.json'), JSON.stringify({ '/api/needs-you': { items: null } }))
+})
+afterEach(async () => {
+  await server?.close()
+  server = null
+  rmSync(root, { recursive: true, force: true })
+})
+
+const start = async (fixturesDir: string | undefined = fixtures) => {
+  server = await startFixtureServer({ distDir: dist, fixturesDir })
+  return server
+}
+
+describe('serving the built app', () => {
+  it('serves index.html at /webui/ with the boot block in place of the marker, and every < escaped', async () => {
+    const s = await start()
+    const res = await fetch(`${s.url}/webui/`)
+    const html = await res.text()
+    expect(res.status).toBe(200)
+    expect(html).not.toContain('<!--SUTRA-BOOT-->')
+    const block = html.match(/<script type="application\/json" id="sutra-boot">(.*?)<\/script>/)
+    expect(block).not.toBeNull()
+    expect(JSON.parse(block![1]!)).toEqual({ page: 'webui', token: 'layout-fixture', version: '0.0.0-layout' })
+    expect(injectBoot(INDEX, { page: 'x', token: '<t>', version: '1' })).toContain('\\u003ct>')
+  })
+
+  it('serves a built asset, redirects /webui to /webui/, and refuses to leave dist/', async () => {
+    const s = await start()
+    expect(await (await fetch(`${s.url}/webui/assets/app.js`)).text()).toBe('console.log(1)')
+    const redirect = await fetch(`${s.url}/webui`, { redirect: 'manual' })
+    expect([redirect.status, redirect.headers.get('location')]).toEqual([307, '/webui/'])
+    writeFileSync(join(root, 'secret.txt'), 'no')
+    expect((await fetch(`${s.url}/webui/..%2Fsecret.txt`)).status).toBe(404)
+  })
+
+  it('refuses a build whose index.html has no boot marker', () => {
+    expect(() => injectBoot('<html></html>')).toThrow(/exactly once, found 0/)
+  })
+})
+
+describe('GET /api/* from fixtures', () => {
+  it('answers an exact recorded URL (path + query) from any fixture file, null values included', async () => {
+    const s = await start()
+    expect(await (await fetch(`${s.url}/api/departments`)).json()).toEqual([{ id: 'web' }])
+    expect(await (await fetch(`${s.url}/api/chats?limit=50`)).json()).toEqual({ rows: [] })
+    expect(await (await fetch(`${s.url}/api/needs-you`)).json()).toEqual({ items: null })
+    expect(s.fixtureCount).toBe(3)
+    expect(s.takeLog()).toEqual({ writes: [], unmapped: [] })
+  })
+
+  it('answers an unmapped GET 404 and reports it as unmapped-read (a query string is part of the URL)', async () => {
+    const s = await start()
+    const miss = await fetch(`${s.url}/api/chats?limit=51`)
+    expect(miss.status).toBe(404)
+    expect(await fetch(`${s.url}/api/nope`).then((r) => r.status)).toBe(404)
+    expect(s.takeLog().unmapped).toEqual([
+      { method: 'GET', url: '/api/chats?limit=51' },
+      { method: 'GET', url: '/api/nope' },
+    ])
+    expect(s.takeLog().unmapped).toEqual([]) // taking the log forgets it
+  })
+
+  it('holds /api/events open with a server.hello', async () => {
+    const s = await start()
+    const ctl = new AbortController()
+    const res = await fetch(`${s.url}/api/events`, { signal: ctl.signal })
+    expect(res.headers.get('content-type')).toBe('text/event-stream')
+    const reader = res.body!.getReader()
+    const first = new TextDecoder().decode((await reader.read()).value)
+    expect(first).toBe('event: server.hello\ndata: {"type":"server.hello"}\n\n')
+    ctl.abort()
+  })
+})
+
+describe('the server is read-only', () => {
+  it('answers every write 405 and reports it', async () => {
+    const s = await start()
+    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+      const res = await fetch(`${s.url}/api/departments`, { method, body: method === 'DELETE' ? undefined : '{}' })
+      expect([method, res.status, res.headers.get('allow')]).toEqual([method, 405, 'GET'])
+    }
+    expect(s.takeLog().writes.map((w) => `${w.method} ${w.url}`)).toEqual(['POST /api/departments', 'PATCH /api/departments', 'PUT /api/departments', 'DELETE /api/departments'])
+  })
+})
+
+describe('fixtures not written yet', () => {
+  it('reports fixturesMissing and answers every GET /api/* 404 + unmapped-read, even a URL a fixture would have had', async () => {
+    const s = await start(join(root, 'does-not-exist'))
+    expect(s.fixturesMissing).toBe(true)
+    expect(await fetch(`${s.url}/api/departments`).then((r) => r.status)).toBe(404)
+    expect(s.takeLog().unmapped).toEqual([{ method: 'GET', url: '/api/departments' }])
+    expect(loadFixtures(join(root, 'does-not-exist'))).toBeNull()
+  })
+
+  it('rejects a fixture file that is not an object of /api/ URLs', () => {
+    writeFileSync(join(fixtures, 'bad.json'), '[1]')
+    expect(() => loadFixtures(fixtures)).toThrow(/expected an object/)
+    writeFileSync(join(fixtures, 'bad.json'), '{"/other":1}')
+    expect(() => loadFixtures(fixtures)).toThrow(/not an \/api\/ url/)
+  })
+})

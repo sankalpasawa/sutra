@@ -11,3 +11,6 @@ vite.config.ts.timestamp-*
 # `!sutra_app/engine/capabilities/data/` negation).
 !src/data/
 !src/data/**
+
+# layout audit output (scripts/layout/run.mjs): report.json + a screenshot per failing page
+.layout/

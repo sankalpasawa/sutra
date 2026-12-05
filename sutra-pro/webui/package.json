@@ -12,7 +12,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "vitest run -c vitest.e2e.config.ts"
+    "test:e2e": "vitest run -c vitest.e2e.config.ts",
+    "test:layout": "node scripts/layout/run.mjs",
+    "test:layout:live": "node scripts/layout/run.mjs --live",
+    "test:layout:selftest": "node scripts/layout/selftest.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",
