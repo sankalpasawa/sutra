@@ -32,12 +32,6 @@ export interface WorkItemOut {
   link: string
 }
 
-/** One row of GET /api/work/tags (work.py:135). */
-export interface WorkTagOut {
-  tag: string
-  count: number
-}
-
 /** One step of a summary (work.py:188-189). */
 export interface WorkStepOut {
   name: string

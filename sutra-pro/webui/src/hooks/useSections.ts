@@ -1,5 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
-import type { Section } from '../api/types'
+import { useSyncExternalStore } from 'react'
 import {
   addSection,
   assignTeam,
@@ -12,7 +11,6 @@ import {
   sectionNameProblem,
   sectionOfTeam,
   sectionsSaveProblem,
-  toSections,
   toggleSection,
 } from '../api/sections'
 import type { SectionsDoc } from '../api/sections'
@@ -243,11 +241,4 @@ export const sectionsStore: SectionsStore = createSectionsStore({
 /** The whole sections state (status, document, saving, the last problem). Act on it through `sectionsStore`. */
 export function useSectionsStore(): SectionsSnapshot {
   return useSyncExternalStore(sectionsStore.subscribe, sectionsStore.getSnapshot, sectionsStore.getSnapshot)
-}
-
-/** The owner's sidebar sections (GET /api/sections) as {id, name}. Served app: starts empty and fills in — never a
- *  sample section — and follows every change the sidebar makes. */
-export function useSections(): Section[] {
-  const { doc } = useSectionsStore()
-  return useMemo(() => toSections(doc), [doc])
 }

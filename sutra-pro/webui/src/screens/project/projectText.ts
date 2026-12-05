@@ -51,7 +51,6 @@ export const STATE_WORDS: Record<string, string> = {
 }
 
 export const ACTIVE = ['leased', 'running', 'handing_off']
-export const ENDED = ['done', 'failed', 'cancelled', 'expired']
 export const FINAL = ['done', 'done_with_open_items', 'stopped', 'failed']
 
 /** The owner's word for each decision token (project_view.js ANSWERS). */

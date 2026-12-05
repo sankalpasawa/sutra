@@ -14,18 +14,6 @@ import { ApiError, api } from './client'
 
 /* ---------------- the wire ---------------- */
 
-/** DepartmentOut (models.py:635-644): the team as the server keeps it. Only the fields the sidebar reads are typed; the
- *  rest are carried through untouched where needed. */
-export interface DepartmentOut {
-  id: string
-  name: string
-  purpose?: string
-  node_status?: string
-  live_task_id?: string | null
-  last_status?: string | null
-  session_id?: string | null
-}
-
 /** What the rename/delete flow needs about a team. */
 export interface Team {
   id: string
