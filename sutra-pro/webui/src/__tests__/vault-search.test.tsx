@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { VaultScreen } from '../screens/VaultScreen'
 import { errorEnvelope, jsonResponse, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
@@ -74,8 +74,24 @@ describe('the vault search box', () => {
     mount()
     await screen.findByRole('tree')
 
-    type('report')
-    expect(calls()).toEqual([TREE_URL]) // nothing is sent before the delay
+    // the debounce is exactly 300 ms, counted from the LAST keystroke: nothing at 299 ms, one read at 300 ms
+    vi.useFakeTimers()
+    try {
+      type('rep')
+      act(() => {
+        vi.advanceTimersByTime(200)
+      })
+      type('report') // another keystroke starts the wait again
+      act(() => {
+        vi.advanceTimersByTime(299)
+      })
+      expect(calls()).toEqual([TREE_URL])
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
     await screen.findByText('1–20 of 45', undefined, WAIT)
     expect(calls()).toEqual([TREE_URL, searchKey('report', 0, 20)])
     expect(hits()).toHaveLength(20)
@@ -209,6 +225,28 @@ describe('the vault search box', () => {
     release.rep()
     await new Promise((r) => setTimeout(r, 50))
     expect(hits()).toEqual(['Newest'])
+  })
+
+  it('the box holds at most 300 characters, and a longer text is cut to 300 before it is asked', async () => {
+    const long = 'a'.repeat(300)
+    h = routeFetch({ [TREE_URL]: TREE, [searchKey(long, 0, 20)]: page(long, 1, 2, 2) })
+    mount()
+    await screen.findByRole('tree')
+    expect(box().maxLength).toBe(300)
+    type(`${long}bbbb`) // what a paste past the cap would give if the browser did not cut it
+    await screen.findByText('1–2 of 2', undefined, WAIT)
+    expect(calls()).toEqual([TREE_URL, searchKey(long, 0, 20)])
+    expect(screen.queryByText('Searching…')).toBeNull()
+  })
+
+  it('a refused text (422) is never shown as "The request was refused"', async () => {
+    h = routeFetch({ [TREE_URL]: TREE, [searchKey('odd', 0, 20)]: () => errorEnvelope(422, 'validation', 'The request was refused') })
+    mount()
+    await screen.findByRole('tree')
+    type('odd')
+    const alert = await screen.findByRole('alert', undefined, WAIT)
+    expect(alert).toHaveTextContent('That text cannot be searched. Try fewer or different words.')
+    expect(alert).not.toHaveTextContent('The request was refused')
   })
 
   it('a failed search says why', async () => {
