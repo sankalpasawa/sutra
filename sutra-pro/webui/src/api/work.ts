@@ -2,18 +2,21 @@
  *
  *  The contract (sutra_app/orchestrator/api/work.py, sutra_app/orchestrator/work.py):
  *    GET /api/work?tag=&q=&status=&limit=&offset=  -> WorkItemOut[]   newest first; limit 1..200 (api/work.py:47-48)
+ *    GET /api/work/count?tag=&q=&status=           -> {total}         rows over all pages for the same filters (api/work.py:50-54)
  *    GET /api/work/tags                            -> WorkTagOut[]    most used first (work.py:133-135)
  *    PUT /api/work/{kind}/{id}/tags  {tags}        -> {tags}          the whole set is replaced; needs the token (api/work.py:57-60)
  *    GET /api/projects/{id}/summary                -> WorkSummaryOut  "How did it go?"; needs SUTRA_NODES_V1 too (api/work.py:62-65)
  *  The routes exist only while SUTRA_WORK_V1 is on. With it off every path is a 404 (main.py:236, api/work.py:28-30).
  *
  *  The mappers are pure and defensive: they keep what the server sent and invent nothing. */
+import { isTeamId, projectRoute, teamRoute } from '../lib/routes'
 import { api, ApiError } from './client'
 
 /* ---------------- the wire: exact shapes ---------------- */
 
 /** One row of GET /api/work: WorkService.items (sutra_app/orchestrator/work.py:130-131). `link` points at the old
- *  server pages (`/d/<team>/`, `/p/<id>`, work.py:106,121), so the React app routes by kind and id instead. */
+ *  server pages (`/d/<team>/`, `/p/<id>`, work.py:106,121) and is never read: the React app routes by kind and id
+ *  (`dept` of a task, `id` of a project) through lib/routes.ts. */
 export interface WorkItemOut {
   kind: 'task' | 'project'
   id: string
@@ -21,6 +24,8 @@ export interface WorkItemOut {
   status: string
   status_word: string
   team: string
+  /** A task's team id (its department, `web-design`), beside `team` (its name). Only a task's row has it (work.py:128). */
+  dept?: string
   created_at: string
   ended_at: string | null
   tags: string[]
@@ -82,10 +87,13 @@ export interface WorkItem {
   tone: WorkTone
   /** A task's team (its org unit name, else its team id). A project has none. */
   team: string
+  /** A task's team id; '' for a project or a row the server sent without a valid one. */
+  dept: string
   createdAt: string
   endedAt: string | null
   tags: string[]
-  /** The React route that opens it: a project's page. A task has no page of its own here. */
+  /** The React route that opens it: a task opens its team's page (`/team/:deptId`), a project its plan page; null when the
+   *  task names no valid team. */
   route: string | null
   /** The status is an end state: it finished, stopped, failed or was cancelled. */
   ended: boolean
@@ -251,6 +259,7 @@ export function mapWorkItem(row: unknown): WorkItem | null {
   const id = line(row.id)
   if (!kind || !id) return null
   const status = line(row.status)
+  const dept = kind === 'task' && isTeamId(line(row.dept)) ? line(row.dept) : ''
   return {
     key: `${kind}:${id}`,
     kind,
@@ -261,10 +270,11 @@ export function mapWorkItem(row: unknown): WorkItem | null {
     statusWord: line(row.status_word) || STATUS_WORDS[status] || status,
     tone: TONE[status] ?? 'idle',
     team: kind === 'task' ? line(row.team) : '',
+    dept,
     createdAt: typeof row.created_at === 'string' ? row.created_at : '',
     endedAt: typeof row.ended_at === 'string' && row.ended_at ? row.ended_at : null,
     tags: Array.isArray(row.tags) ? row.tags.map(line).filter(Boolean) : [],
-    route: kind === 'project' ? `/project/${encodeURIComponent(id)}` : null,
+    route: kind === 'project' ? projectRoute(id) : dept ? teamRoute(dept) : null,
     ended: ENDED.has(status),
   }
 }
@@ -393,8 +403,8 @@ export function summaryErrorWords(err: unknown): { message: string; retry: boole
 
 /* ---------------- reads and the one write ---------------- */
 
-/** The query string for one page of GET /api/work, inside the router's bounds (api/work.py:47-48). */
-export function workQuery(filter: WorkFilter, limit: number, offset = 0): string {
+/** The filters in use as query params, inside the router's bounds (api/work.py:47-48): `tag`, `q`, `status`, in that order. */
+function filterParams(filter: WorkFilter): URLSearchParams {
   const p = new URLSearchParams()
   const tag = filter.tag.trim()
   const q = filter.q.trim()
@@ -402,24 +412,29 @@ export function workQuery(filter: WorkFilter, limit: number, offset = 0): string
   if (tag) p.set('tag', tag.slice(0, 40))
   if (q) p.set('q', q.slice(0, 200))
   if (status) p.set('status', status.slice(0, 30))
+  return p
+}
+
+/** The query string for one window of GET /api/work: the filters, `limit`, then `offset` (left out at 0). */
+export function workQuery(filter: WorkFilter, limit: number, offset = 0): string {
+  const p = filterParams(filter)
   p.set('limit', String(Math.max(1, Math.min(WORK_LIMIT_MAX, Math.floor(limit)))))
   if (offset > 0) p.set('offset', String(Math.floor(offset)))
   return p.toString()
 }
 
-/** The newest `shown` items that match, and whether there are more. Asks for one more than it shows (that is how it
- *  knows), in pages of at most 200 (the router's cap). Reads need no token. */
-export async function fetchWork(filter: WorkFilter, shown: number): Promise<{ items: WorkItem[]; more: boolean }> {
-  const want = Math.max(1, Math.floor(shown)) + 1
-  const rows: unknown[] = []
-  while (rows.length < want) {
-    const limit = Math.min(WORK_LIMIT_MAX, want - rows.length)
-    const page = await api.get<unknown>(`/api/work?${workQuery(filter, limit, rows.length)}`)
-    const got = Array.isArray(page) ? page : []
-    rows.push(...got)
-    if (got.length < limit) break
-  }
-  return { items: mapWorkItems(rows.slice(0, want - 1)), more: rows.length >= want }
+/** One numbered page of the list: page 1 is `?limit=50`, page 2 `?limit=50&offset=50`. One GET, never a loop. Reads need no token. */
+export async function fetchWorkPage(filter: WorkFilter, page: number, size: number): Promise<WorkItem[]> {
+  const rows = await api.get<unknown>(`/api/work?${workQuery(filter, size, (Math.max(1, Math.floor(page)) - 1) * size)}`)
+  return mapWorkItems(rows)
+}
+
+/** How many items the list holds for these filters over all its pages (what the pager counts). One GET: the same
+ *  filters as the page, no limit and no offset. */
+export async function fetchWorkCount(filter: WorkFilter): Promise<number> {
+  const q = filterParams(filter).toString()
+  const res = await api.get<unknown>(`/api/work/count${q ? `?${q}` : ''}`)
+  return isObj(res) ? count(res.total) : 0
 }
 
 /** Every tag in use and how many items carry it. */

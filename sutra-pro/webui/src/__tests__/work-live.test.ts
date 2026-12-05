@@ -1,14 +1,17 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { createElement } from 'react'
+import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import {
   checkTags,
-  fetchWork,
+  fetchWorkCount,
+  fetchWorkPage,
   fetchWorkSummary,
   mapWorkItems,
   mapWorkSummary,
   mapWorkTags,
   productName,
-  saveWorkTags,
   statusOptions,
   summaryErrorWords,
   tagProblem,
@@ -18,6 +21,8 @@ import {
   workQuery,
 } from '../api/work'
 import type { WorkItemOut, WorkSummaryOut } from '../api/work'
+import { bootServed, errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
 
 /** Rows shaped like GET /api/work: WorkService.items (sutra_app/orchestrator/work.py:130-131). */
 const task: WorkItemOut = {
@@ -27,6 +32,7 @@ const task: WorkItemOut = {
   status: 'queued',
   status_word: 'Waiting to start',
   team: 'Web',
+  dept: 'web',
   created_at: '2026-11-30T10:00:00Z',
   ended_at: null,
   tags: ['cafe'],
@@ -94,9 +100,9 @@ describe('mapWorkItems', () => {
     expect(p).toMatchObject({ kindLabel: 'Project', team: '', endedAt: '2026-11-29T11:00:00Z', ended: true, tone: 'partial' })
   })
 
-  it("opens a project on the app's project page and gives a task no page (the old /d/ and /p/ links are not used)", () => {
+  it("routes by kind and id inside the app (the old /d/ and /p/ links are not used); the full cases are in work-routes.test.ts", () => {
     expect(p.route).toBe('/project/prj_0123456789ab')
-    expect(t.route).toBeNull()
+    expect(t.route).toBe('/team/web')
   })
 
   it('drops malformed rows and repeats, and invents no title or status words', () => {
@@ -195,55 +201,72 @@ describe('workQuery', () => {
   })
 })
 
-function stubFetch(answer: (url: string, init?: RequestInit) => { status?: number; body?: unknown }) {
-  const f = vi.fn(async (url: string, init?: RequestInit) => {
-    const { status = 200, body = null } = answer(url, init)
-    return { ok: status >= 200 && status < 300, status, json: async () => body }
-  })
-  vi.stubGlobal('fetch', f)
-  return f
+let harness: Harness | null = null
+let unboot: (() => void) | null = null
+
+/** The app as served: the harness answers by EXACT method + URL, and a URL it does not know rejects. */
+function serve(table: RouteTable): Harness {
+  unboot = bootServed()
+  harness = routeFetch(table)
+  return harness
 }
 
+afterEach(() => {
+  harness?.restore()
+  unboot?.()
+  harness = null
+  unboot = null
+})
+
 const rows = (n: number, from = 0): WorkItemOut[] => Array.from({ length: n }, (_, i) => ({ ...task, id: `tsk_${String(from + i).padStart(12, '0')}` }))
+const NONE = { q: '', tag: '', status: '' }
 
 describe('the reads and the write', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('asks for one more row than it shows: that is how it knows there is more', async () => {
-    const f = stubFetch(() => ({ body: rows(51) }))
-    const page = await fetchWork({ q: '', tag: '', status: '' }, 50)
-    expect(f).toHaveBeenCalledTimes(1)
-    expect(f.mock.calls[0][0]).toBe('/api/work?limit=51')
-    expect(page.items).toHaveLength(50)
-    expect(page.more).toBe(true)
+  it('one numbered page is ONE read: page 1 is ?limit=50, page 2 adds offset=50', async () => {
+    const h = serve({ 'GET /api/work?limit=50': rows(50), 'GET /api/work?limit=50&offset=50': rows(20, 50) })
+    expect(await fetchWorkPage(NONE, 1, 50)).toHaveLength(50)
+    expect(await fetchWorkPage(NONE, 2, 50)).toHaveLength(20)
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/work?limit=50', '/api/work?limit=50&offset=50'])
   })
 
-  it('pages past the 200-row cap with offset, and stops at a short page', async () => {
-    const f = stubFetch((url) => {
-      const p = new URLSearchParams(url.split('?')[1])
-      const offset = Number(p.get('offset') ?? 0)
-      return { body: rows(Math.min(Number(p.get('limit')), 230 - offset), offset) }
+  it('the filters go to the page read in the server order: tag, q, status, limit, offset', async () => {
+    const h = serve({ 'GET /api/work?tag=ops&q=pizza&status=done&limit=50&offset=100': [] })
+    await fetchWorkPage({ q: 'pizza', tag: 'ops', status: 'done' }, 3, 50)
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/work?tag=ops&q=pizza&status=done&limit=50&offset=100'])
+  })
+
+  it('the count read carries the same filters and no limit or offset', async () => {
+    const h = serve({
+      'GET /api/work/count': { total: 230 },
+      'GET /api/work/count?tag=ops&q=pizza&status=done': { total: 7 },
     })
-    const page = await fetchWork({ q: '', tag: 'cafe', status: '' }, 250)
-    expect(f.mock.calls.map((c) => c[0])).toEqual(['/api/work?tag=cafe&limit=200', '/api/work?tag=cafe&limit=51&offset=200'])
-    expect(page.items).toHaveLength(230)
-    expect(page.more).toBe(false)
+    expect(await fetchWorkCount(NONE)).toBe(230)
+    expect(await fetchWorkCount({ q: 'pizza', tag: 'ops', status: 'done' })).toBe(7)
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/work/count', '/api/work/count?tag=ops&q=pizza&status=done'])
+  })
+
+  it('a count that is not a number is 0, never a guess', async () => {
+    serve({ 'GET /api/work/count': { total: 'many' } })
+    expect(await fetchWorkCount(NONE)).toBe(0)
   })
 
   it('replaces the tags with a PUT that carries the token and the words as typed', async () => {
-    const f = stubFetch(() => ({ body: { tags: ['cafe menu', 'weekly'] } }))
-    expect(await saveWorkTags('task', 'tsk_0123456789ab', ['Cafe Menu', 'weekly'])).toEqual(['cafe menu', 'weekly'])
-    const [url, init] = f.mock.calls[0]
-    expect(url).toBe('/api/work/task/tsk_0123456789ab/tags')
-    expect(init?.method).toBe('PUT')
-    expect(init?.body).toBe('{"tags":["Cafe Menu","weekly"]}')
-    expect(new Headers(init?.headers).get('X-Sutra-Token')).toBeTruthy()
+    const h = serve({
+      'PUT /api/work/task/tsk_0123456789ab/tags': (init) => {
+        expect(new Headers(init.headers).get('X-Sutra-Token')).toBe('test-token')
+        return { tags: ['cafe menu', 'weekly'] }
+      },
+    })
+    vi.resetModules() // the client reads the boot block once, when it loads
+    const fresh = await import('../api/work')
+    expect(await fresh.saveWorkTags('task', 'tsk_0123456789ab', ['Cafe Menu', 'weekly'])).toEqual(['cafe menu', 'weekly'])
+    expect(h.calls()).toEqual([{ method: 'PUT', url: '/api/work/task/tsk_0123456789ab/tags', body: { tags: ['Cafe Menu', 'weekly'] } }])
   })
 
   it('reads a summary at its own route', async () => {
-    const f = stubFetch(() => ({ body: summary }))
+    const h = serve({ 'GET /api/projects/prj_0123456789ab/summary': summary })
     const s = await fetchWorkSummary('prj_0123456789ab')
-    expect(f.mock.calls[0][0]).toBe('/api/projects/prj_0123456789ab/summary')
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/projects/prj_0123456789ab/summary'])
     expect(s.steps).toHaveLength(2)
   })
 
@@ -256,102 +279,112 @@ describe('the reads and the write', () => {
   })
 })
 
-describe('useWork in the served app (LIVE): real reads only, never sample rows', () => {
-  async function liveHook() {
-    vi.stubEnv('VITE_SUTRA_LIVE', '1')
-    vi.stubGlobal('EventSource', undefined)
-    vi.resetModules()
+describe('useWork in the served app: real reads only, never sample rows', () => {
+  const wrap = ({ children }: { children: ReactNode }) => createElement(MemoryRouter, { initialEntries: ['/work'] }, children)
+  const hook = async () => {
     const { useWork } = await import('../hooks/useWork')
-    return renderHook(() => useWork())
+    return renderHook(() => useWork(), { wrapper: wrap })
   }
-
-  afterEach(() => {
-    vi.unstubAllEnvs()
-    vi.unstubAllGlobals()
-    vi.resetModules()
+  const base = (rowsNow: unknown[] = [], total = rowsNow.length): RouteTable => ({
+    'GET /api/work?limit=50': rowsNow,
+    'GET /api/work/count': { total },
+    'GET /api/work/tags': [],
   })
 
   it('is loading first, then a fresh install is ready with nothing in it', async () => {
-    stubFetch(() => ({ body: [] }))
-    const { result } = await liveHook()
+    serve(base())
+    const { result } = await hook()
     expect(result.current.load).toBe('loading')
     expect(result.current.items).toEqual([])
     await waitFor(() => expect(result.current.load).toBe('ready'))
     expect(result.current.items).toEqual([])
     expect(result.current.vocabulary).toEqual([])
+    expect(result.current.pager.total).toBe(0)
   })
 
   it('is off when the server has no Work routes (SUTRA_WORK_V1 off: 404)', async () => {
-    stubFetch(() => ({ status: 404 }))
-    const { result } = await liveHook()
+    serve({
+      'GET /api/work?limit=50': () => errorEnvelope(404, 'not_found', 'that was not found'),
+      'GET /api/work/count': () => errorEnvelope(404, 'not_found', 'that was not found'),
+      'GET /api/work/tags': () => errorEnvelope(404, 'not_found', 'that was not found'),
+    })
+    const { result } = await hook()
     await waitFor(() => expect(result.current.load).toBe('off'))
     expect(result.current.items).toEqual([])
   })
 
   it('is an error, with nothing shown, when the server fails', async () => {
-    stubFetch(() => ({ status: 500 }))
-    const { result } = await liveHook()
+    serve({
+      'GET /api/work?limit=50': () => errorEnvelope(500, 'boom', 'it broke'),
+      'GET /api/work/count': () => errorEnvelope(500, 'boom', 'it broke'),
+      'GET /api/work/tags': [],
+    })
+    const { result } = await hook()
     await waitFor(() => expect(result.current.load).toBe('error'))
     expect(result.current.items).toEqual([])
   })
 
-  it('shows the real rows, asks again after the search pause, and saves tags then refreshes', async () => {
+  it('shows the real rows and the total, asks again after the search pause, and saves tags then refreshes', async () => {
     let kept = ['cafe'] // the server's copy of the task's tags
-    const f = stubFetch((url, init) => {
-      if (init?.method === 'PUT') {
+    const h = serve({
+      'GET /api/work?limit=50': () => [{ ...task, tags: kept }, project],
+      'GET /api/work/count': { total: 2 },
+      'GET /api/work/tags': () => kept.map((tag) => ({ tag, count: 1 })),
+      'GET /api/work?q=menu&limit=50': () => [{ ...task, tags: kept }],
+      'GET /api/work/count?q=menu': { total: 1 },
+      'PUT /api/work/task/tsk_0123456789ab/tags': () => {
         kept = ['cafe menu']
-        return { body: { tags: kept } }
-      }
-      if (url.startsWith('/api/work/tags')) return { body: kept.map((tag) => ({ tag, count: 1 })) }
-      return { body: [{ ...task, tags: kept }, project] }
+        return { tags: kept }
+      },
     })
-    const { result } = await liveHook()
+    const { result } = await hook()
     await waitFor(() => expect(result.current.load).toBe('ready'))
     expect(result.current.items.map((i) => i.title)).toEqual(['Write the menu for my cafe', 'Cafe site'])
-    expect(result.current.vocabulary).toEqual([{ tag: 'cafe', count: 1 }])
+    expect(result.current.pager.total).toBe(2)
+    await waitFor(() => expect(result.current.vocabulary).toEqual([{ tag: 'cafe', count: 1 }]))
     expect(result.current.statuses).toEqual(['queued', 'done_with_open_items'])
 
     act(() => result.current.setQuery('menu'))
-    expect(f.mock.calls.some((c) => String(c[0]).includes('q=menu'))).toBe(false) // not before the pause
-    await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('q=menu'))).toBe(true))
+    expect(h.calls().some((c) => c.url.includes('q=menu'))).toBe(false) // not before the pause
+    await waitFor(() => expect(h.calls().some((c) => c.url === '/api/work?q=menu&limit=50')).toBe(true))
+    await waitFor(() => expect(result.current.items).toHaveLength(1))
 
     let problem: string | null = 'unset'
     await act(async () => {
       problem = await result.current.saveTags(result.current.items[0], ['Cafe Menu'])
     })
     expect(problem).toBeNull()
-    const put = f.mock.calls.find((c) => c[1]?.method === 'PUT')
-    expect(put?.[0]).toBe('/api/work/task/tsk_0123456789ab/tags')
-    expect(put?.[1]?.body).toBe('{"tags":["Cafe Menu"]}')
+    const put = h.calls().find((c) => c.method === 'PUT')
+    expect(put).toEqual({ method: 'PUT', url: '/api/work/task/tsk_0123456789ab/tags', body: { tags: ['Cafe Menu'] } })
     expect(result.current.items[0].tags).toEqual(['cafe menu'])
     await waitFor(() => expect(result.current.vocabulary).toEqual([{ tag: 'cafe menu', count: 1 }])) // the refresh after the save
   })
 
   it('returns the rule, and sends nothing, for a tag the server would refuse', async () => {
-    const f = stubFetch(() => ({ body: [task] }))
-    const { result } = await liveHook()
+    const h = serve(base([task]))
+    const { result } = await hook()
     await waitFor(() => expect(result.current.load).toBe('ready'))
     let problem: string | null = null
     await act(async () => {
       problem = await result.current.saveTags(result.current.items[0], ['bad/tag'])
     })
     expect(problem).toBe('A tag is 1 to 30 letters, digits, spaces, dashes or underscores.')
-    expect(f.mock.calls.some((c) => c[1]?.method === 'PUT')).toBe(false)
+    expect(h.calls().some((c) => c.method === 'PUT')).toBe(false)
   })
 
   it('reads "How did it go?" once and keeps it', async () => {
-    const f = stubFetch((url) => (url.endsWith('/summary') ? { body: summary } : { body: [] }))
-    const { result } = await liveHook()
+    const h = serve({ ...base(), 'GET /api/projects/prj_0123456789ab/summary': summary })
+    const { result } = await hook()
     await waitFor(() => expect(result.current.load).toBe('ready'))
     act(() => result.current.loadSummary('prj_0123456789ab'))
     await waitFor(() => expect(result.current.summaries.prj_0123456789ab?.status).toBe('ready'))
     act(() => result.current.loadSummary('prj_0123456789ab'))
-    expect(f.mock.calls.filter((c) => String(c[0]).endsWith('/summary'))).toHaveLength(1)
+    expect(h.calls().filter((c) => c.url.endsWith('/summary'))).toHaveLength(1)
   })
 
   it('says when there is nothing to say about a project (404), with no retry', async () => {
-    stubFetch((url) => (url.endsWith('/summary') ? { status: 404 } : { body: [] }))
-    const { result } = await liveHook()
+    serve({ ...base(), 'GET /api/projects/prj_0123456789ab/summary': () => errorEnvelope(404, 'not_found', 'that was not found') })
+    const { result } = await hook()
     await waitFor(() => expect(result.current.load).toBe('ready'))
     act(() => result.current.loadSummary('prj_0123456789ab'))
     await waitFor(() => expect(result.current.summaries.prj_0123456789ab?.status).toBe('error'))

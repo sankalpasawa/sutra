@@ -1,0 +1,224 @@
+/** Work is paged, not endless: numbered pages of 50 over `GET /api/work` with the total from `GET /api/work/count`, and the filters
+ *  (`q`, `tag`, `status`) and the page in the address (`#/work?...`).
+ *
+ *  The app as served: the live harness answers by EXACT method + URL (src/test/liveHarness.ts); a URL it does not know fails the test.
+ *  230 rows are held by the "server": five pages, the last with 30. */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { closeWork, openWork, workRow } from '../test/openWork'
+import type { Harness, RouteTable } from '../test/liveHarness'
+
+afterEach(closeWork)
+
+const ROWS = Array.from({ length: 230 }, (_, i) => workRow(i + 1))
+const slice = (from: number, to: number): unknown[] => ROWS.slice(from, to)
+const TAGS = 'GET /api/work/tags'
+
+/** The server over ROWS with no filter: every window of 50. */
+const unfiltered: RouteTable = {
+  'GET /api/work?limit=50': slice(0, 50),
+  'GET /api/work?limit=50&offset=50': slice(50, 100),
+  'GET /api/work?limit=50&offset=100': slice(100, 150),
+  'GET /api/work?limit=50&offset=150': slice(150, 200),
+  'GET /api/work?limit=50&offset=200': slice(200, 230),
+  'GET /api/work/count': { total: 230 },
+  [TAGS]: [],
+}
+
+const titles = (): string[] =>
+  within(screen.getByRole('list', { name: 'Your work' }))
+    .getAllByRole('listitem')
+    .map((li) => li.querySelector('.work-title')?.textContent ?? '')
+const where = (): string => screen.getByTestId('loc').textContent ?? ''
+const counter = (): string => document.querySelector('.ui-pager-count')?.textContent ?? ''
+const reads = (h: Harness): string[] => h.calls().map((c) => `${c.method} ${c.url}`).filter((c) => !c.endsWith('/api/work/tags')).sort()
+
+async function ready(): Promise<void> {
+  await screen.findByRole('list', { name: 'Your work' })
+}
+
+describe('numbered pages over the server', () => {
+  it('page 1 is two reads: the first 50 and the count, and nothing else but the tag list', async () => {
+    const h = await openWork(unfiltered)
+    await ready()
+    expect(h.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual([
+      'GET /api/work/count',
+      'GET /api/work/tags',
+      'GET /api/work?limit=50',
+    ])
+    expect(titles()).toHaveLength(50)
+    expect(titles()[0]).toBe('Project 1')
+    expect(counter()).toBe('1–50 of 230')
+    expect(h.unmatched()).toEqual([])
+  })
+
+  it('Next reads the window at offset 50, shows "51–100 of 230" and puts the page in the address', async () => {
+    const h = await openWork(unfiltered)
+    await ready()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(titles()[0]).toBe('Project 51'))
+    expect(reads(h)).toContain('GET /api/work?limit=50&offset=50')
+    expect(titles()).toHaveLength(50)
+    expect(counter()).toBe('51–100 of 230')
+    expect(where()).toBe('/work?page=2')
+  })
+
+  it('a deep link to page 2 asks for that window at once (not page 1 first)', async () => {
+    const h = await openWork(unfiltered, { entry: '/work?page=2' })
+    await waitFor(() => expect(titles()[0]).toBe('Project 51'))
+    expect(reads(h)).toEqual(['GET /api/work/count', 'GET /api/work?limit=50&offset=50'])
+    expect(where()).toBe('/work?page=2')
+  })
+
+  it('a page past the end clamps once the count arrives and reads the last page', async () => {
+    let release: (rows: unknown[]) => void = () => {}
+    const last = new Promise<unknown[]>((resolve) => {
+      release = resolve
+    })
+    const h = await openWork(
+      { ...unfiltered, 'GET /api/work?limit=50&offset=400': [], 'GET /api/work?limit=50&offset=200': () => last },
+      { entry: '/work?page=9' },
+    )
+    // the empty answer for page 9 and the count are in, the clamped page 5 is still on its way: the screen must not call the list empty
+    await waitFor(() => expect(reads(h)).toContain('GET /api/work?limit=50&offset=200'))
+    expect(screen.queryByRole('heading', { name: 'No work yet' })).toBeNull()
+    expect(screen.queryByText(/Nothing matches/)).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Your work' })).toBeNull()
+    release(slice(200, 230))
+    await waitFor(() => expect(titles()[0]).toBe('Project 201'))
+    expect(titles()).toHaveLength(30)
+    expect(reads(h)).toEqual([
+      'GET /api/work/count',
+      'GET /api/work/count',
+      'GET /api/work?limit=50&offset=200',
+      'GET /api/work?limit=50&offset=400',
+    ])
+    expect(counter()).toBe('201–230 of 230')
+    await waitFor(() => expect(where()).toBe('/work?page=5'))
+  })
+
+  it('has no "Show more" and no cap note, on any page', async () => {
+    await openWork(unfiltered)
+    await ready()
+    expect(screen.queryByText(/show more/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull()
+    expect(screen.queryByText(/Showing the newest/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Page 5' }))
+    await waitFor(() => expect(titles()[0]).toBe('Project 201'))
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull()
+  })
+
+  it('a list that fits one page shows no pager', async () => {
+    await openWork({ 'GET /api/work?limit=50': slice(0, 3), 'GET /api/work/count': { total: 3 }, [TAGS]: [] })
+    await ready()
+    expect(titles()).toHaveLength(3)
+    expect(document.querySelector('.ui-pager')).toBeNull()
+    expect(screen.getByText('3 items')).toBeInTheDocument()
+  })
+})
+
+describe('the filters are in the address', () => {
+  const FILTERED = 'tag=ops&q=pizza&status=done'
+
+  it('q, tag and status go to the page read AND to the count', async () => {
+    const h = await openWork(
+      {
+        [`GET /api/work?${FILTERED}&limit=50`]: slice(0, 50),
+        [`GET /api/work/count?${FILTERED}`]: { total: 230 },
+        [TAGS]: [],
+      },
+      { entry: '/work?tag=ops&q=pizza&status=done' },
+    )
+    await ready()
+    expect(reads(h)).toEqual([`GET /api/work/count?${FILTERED}`, `GET /api/work?${FILTERED}&limit=50`])
+    // the search box and the chosen state show what the address says
+    expect(screen.getByRole('searchbox', { name: 'Find work by words' })).toHaveValue('pizza')
+    expect(screen.getByRole('combobox', { name: 'Show work by state' })).toHaveValue('done')
+  })
+
+  it('page 2 of a filtered list carries the filters and the offset, and the address keeps all four', async () => {
+    const h = await openWork(
+      {
+        [`GET /api/work?${FILTERED}&limit=50&offset=50`]: slice(50, 100),
+        [`GET /api/work/count?${FILTERED}`]: { total: 230 },
+        [TAGS]: [],
+      },
+      { entry: '/work?tag=ops&q=pizza&status=done&page=2' },
+    )
+    await waitFor(() => expect(titles()[0]).toBe('Project 51'))
+    expect(reads(h)).toEqual([`GET /api/work/count?${FILTERED}`, `GET /api/work?${FILTERED}&limit=50&offset=50`])
+    expect(counter()).toBe('51–100 of 230')
+    expect(where()).toBe('/work?tag=ops&q=pizza&status=done&page=2')
+  })
+
+  it('choosing a state on page 2 drops the page: page 1 of the new list is read', async () => {
+    const h = await openWork(
+      {
+        ...unfiltered,
+        'GET /api/work?status=done&limit=50': slice(0, 20),
+        'GET /api/work/count?status=done': { total: 20 },
+      },
+      { entry: '/work?page=2' },
+    )
+    await waitFor(() => expect(titles()[0]).toBe('Project 51'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Show work by state' }), { target: { value: 'done' } })
+    await waitFor(() => expect(titles()).toHaveLength(20))
+    expect(titles()[0]).toBe('Project 1')
+    expect(reads(h)).toContain('GET /api/work?status=done&limit=50')
+    expect(reads(h)).not.toContain('GET /api/work?status=done&limit=50&offset=50')
+    expect(where()).toBe('/work?status=done')
+  })
+
+  it('Clear filters returns to the whole list on page 1 and empties the address', async () => {
+    await openWork(
+      {
+        ...unfiltered,
+        'GET /api/work?tag=ops&limit=50&offset=100': [],
+        'GET /api/work?tag=ops&limit=50': slice(0, 4),
+        'GET /api/work/count?tag=ops': { total: 4 },
+      },
+      { entry: '/work?tag=ops&page=3' },
+    )
+    // page 3 of 4 rows: the pager clamps to page 1 once the count is known
+    await waitFor(() => expect(titles()).toHaveLength(4))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0])
+    await waitFor(() => expect(titles()).toHaveLength(50))
+    expect(where()).toBe('/work')
+  })
+
+  it('typing in the search box writes q into the address after the pause, and reads the filtered list', async () => {
+    const h = await openWork({
+      ...unfiltered,
+      'GET /api/work?q=pizza&limit=50': slice(0, 7),
+      'GET /api/work/count?q=pizza': { total: 7 },
+    })
+    await ready()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find work by words' }), { target: { value: 'pizza' } })
+    expect(reads(h)).not.toContain('GET /api/work?q=pizza&limit=50') // not before the pause
+    await waitFor(() => expect(titles()).toHaveLength(7))
+    expect(reads(h)).toContain('GET /api/work/count?q=pizza')
+    expect(where()).toBe('/work?q=pizza')
+  })
+})
+
+describe('an older answer never replaces a newer one', () => {
+  it('page 2 answering after the owner went back to page 1 is ignored', async () => {
+    let release: (rows: unknown[]) => void = () => {}
+    const slow = new Promise<unknown[]>((resolve) => {
+      release = resolve
+    })
+    await openWork({ ...unfiltered, 'GET /api/work?limit=50&offset=50': () => slow })
+    await ready()
+    expect(titles()[0]).toBe('Project 1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' })) // page 2: its answer is held
+    await waitFor(() => expect(where()).toBe('/work?page=2'))
+    fireEvent.click(screen.getByRole('button', { name: 'Prev' })) // page 1 again, answered at once
+    await waitFor(() => expect(where()).toBe('/work'))
+    await waitFor(() => expect(counter()).toBe('1–50 of 230'))
+
+    release(slice(50, 100)) // the slow answer to page 2 lands now
+    await new Promise((r) => setTimeout(r, 50))
+    expect(titles()[0]).toBe('Project 1')
+    expect(counter()).toBe('1–50 of 230')
+  })
+})

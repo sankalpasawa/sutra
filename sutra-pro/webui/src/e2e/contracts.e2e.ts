@@ -24,7 +24,7 @@ import { fetchRecipes } from '../api/recipes'
 import { fetchSectionsDoc } from '../api/sections'
 import { fetchModels, fetchWorkdir, fetchLimits, fetchRecurring, fetchNotes } from '../api/settings'
 import { fetchWelcome } from '../api/welcome'
-import { fetchWork, fetchWorkTags } from '../api/work'
+import { fetchWorkCount, fetchWorkPage, fetchWorkTags } from '../api/work'
 
 const ORG = 'cs_org'
 
@@ -49,7 +49,8 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
   { feature: 'Chat · history (org)', call: () => fetchChatHistory(ORG) },
   { feature: 'Chat · session state (org)', call: () => fetchChatSession(ORG) },
   { feature: 'Chat · attachment limits', call: () => fetchAttachmentLimits() },
-  { feature: 'Work · list', call: () => fetchWork({ q: '', tag: '', status: '' }, 50) },
+  { feature: 'Work · list', call: () => fetchWorkPage({ q: '', tag: '', status: '' }, 1, 50) },
+  { feature: 'Work · count', call: () => fetchWorkCount({ q: '', tag: '', status: '' }) },
   { feature: 'Work · tag vocabulary', call: () => fetchWorkTags() },
   { feature: 'Recipes · list', call: () => fetchRecipes(false) },
   { feature: 'Vault · tree', call: () => fetchVaultTree() },

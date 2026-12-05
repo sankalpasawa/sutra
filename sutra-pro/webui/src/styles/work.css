@@ -395,20 +395,17 @@ a.work-title:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- more, empty, off ---------- */
-.work-morebar {
-  display: flex;
-  justify-content: center;
-  margin-top: 14px;
+/* ---------- pager, empty, off ---------- */
+.work-pager {
+  flex: none;
+  padding: 0 32px 12px;
+  min-width: 0;
 }
-.work-capnote,
 .work-noresults {
   font-size: 13.5px;
   color: var(--muted);
   line-height: 1.5;
   padding: 14px 2px;
-}
-.work-noresults {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;

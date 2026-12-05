@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import {
   checkTags,
-  fetchWork,
+  fetchWorkCount,
+  fetchWorkPage,
   fetchWorkSummary,
   fetchWorkTags,
   mergeStatuses,
@@ -13,13 +14,12 @@ import {
   tagSaveErrorWords,
 } from '../api/work'
 import type { WorkFilter, WorkItem, WorkSummary, WorkTag } from '../api/work'
-import { mockWorkItems, mockWorkList, mockWorkSummary } from '../data/workMock'
+import { usePagedList, useRequestSequence, withPaging } from './usePagedList'
+import type { PagedList } from './usePagedList'
 
-/** Rows shown at first and added by "Show more"; the list stops growing at WORK_MOST (the old page's cap,
- *  sutra_app/ui/static/js/work_page.js:13-14). Past it, words or a tag find older work. */
-export const WORK_PAGE = 50
-export const WORK_MOST = 800
-/** The search box asks after a short pause; a tag or a status asks at once (work_page.js:12). */
+/** Rows on a page of the list. */
+export const WORK_PAGE_SIZE = 50
+/** The search box writes its words into the address after a short pause; a tag or a state does at once. */
 export const SEARCH_MS = 300
 /** Events that change the list, and how long a burst of them is gathered before one refresh. */
 const REFRESH_ON = new Set(['task.updated', 'project.created', 'project.updated'])
@@ -35,9 +35,8 @@ export type SummaryState =
 
 interface ListState {
   load: WorkLoad
+  /** The rows of the page on screen. */
   items: WorkItem[]
-  /** More items match than are shown. */
-  more: boolean
   /** Every tag in use (GET /api/work/tags). */
   vocabulary: WorkTag[]
   /** The raw statuses seen so far, in the filter's order. */
@@ -49,22 +48,19 @@ interface ListState {
 }
 
 export interface WorkView extends ListState {
-  /** What is typed in the search box (the list follows it after SEARCH_MS). */
+  /** What is typed in the search box (the address follows it after SEARCH_MS). */
   query: string
-  /** What the list on screen was asked for. */
+  /** What the list on screen was asked for: `q`, `tag` and `status` of the address. */
   filter: WorkFilter
   /** Some filter or search words are in use. */
   filtered: boolean
-  /** How many rows the list asks for. */
-  shown: number
-  /** More match, but the list is at WORK_MOST. */
-  capped: boolean
+  /** The numbered pages: the page is in the address (`page`), the total is `GET /api/work/count`. */
+  pager: PagedList
   summaries: Record<string, SummaryState>
   setQuery: (text: string) => void
   toggleTag: (tag: string) => void
   setStatus: (status: string) => void
   clearFilters: () => void
-  showMore: () => void
   reload: () => void
   /** Replace an item's tags. Resolves to null when saved, else a sentence that says why not. */
   saveTags: (item: WorkItem, typed: string[]) => Promise<string | null>
@@ -72,64 +68,86 @@ export interface WorkView extends ListState {
   loadSummary: (projectId: string) => void
 }
 
-const EMPTY: ListState = { load: 'loading', items: [], more: false, vocabulary: [], statuses: [], refreshing: false, notice: '' }
+const EMPTY: ListState = { load: 'loading', items: [], vocabulary: [], statuses: [], refreshing: false, notice: '' }
+
+const filterKey = (f: WorkFilter): string => `${f.q}\n${f.tag}\n${f.status}`
+
+/** The address with the filters set (empty ones removed) and the page dropped: a filter changes WHICH rows are listed. */
+function withFilter(from: URLSearchParams, f: WorkFilter): URLSearchParams {
+  const next = new URLSearchParams(from)
+  for (const [key, value] of Object.entries(f)) {
+    if (value) next.set(key, value)
+    else next.delete(key)
+  }
+  return withPaging(next, undefined, { page: 1, size: WORK_PAGE_SIZE }, WORK_PAGE_SIZE)
+}
 
 /** The Work list: everything Sutra Pro did, with search, tag and status filters, tag editing and "How did it go?".
- *  Served app: GET /api/work + /api/work/tags (refreshed on task/project events), PUT .../tags, GET .../summary;
- *  'loading', then 'ready' (a fresh install is ready with no items), 'off' on a 404, 'error' otherwise: never sample
- *  rows. Vite dev / tests: the sample rows, synchronously, filtered and tagged in memory. */
+ *  The filters (`q`, `tag`, `status`) and the page are in the address, so a link or a reload shows the same rows.
+ *  Each page is two reads, `GET /api/work?...&limit=50[&offset=]` and `GET /api/work/count?...` (plus the tag list,
+ *  refreshed on task/project events); 'loading', then 'ready' (a fresh install is ready with no items), 'off' on a 404,
+ *  'error' otherwise: never sample rows. A slower answer to an older page or filter never replaces a newer one. */
 export function useWork(): WorkView {
-  const [query, setQueryText] = useState('')
-  const [asked, setAsked] = useState('') // the search words the list was asked with, after the pause
-  const [tag, setTag] = useState('')
-  const [status, setStatusValue] = useState('')
-  const [shown, setShown] = useState(WORK_PAGE)
+  const [params, setParams] = useSearchParams()
+  const filter = useMemo<WorkFilter>(
+    () => ({
+      q: (params.get('q') ?? '').trim().slice(0, 200),
+      tag: (params.get('tag') ?? '').trim(),
+      status: (params.get('status') ?? '').trim(),
+    }),
+    [params],
+  )
+  const key = filterKey(filter)
+
+  const [query, setQueryText] = useState(filter.q)
   const [tick, setTick] = useState(0)
   const [summaries, setSummaries] = useState<Record<string, SummaryState>>({})
   const [live, setLive] = useState<ListState>(EMPTY)
-  const [sample, setSample] = useState<WorkItem[]>(() => (LIVE ? [] : mockWorkItems()))
+  // the count is kept with the filters it was made for: another filter has no total yet, so its page is never clamped by an old one
+  const [counted, setCounted] = useState<{ key: string; total: number } | null>(null)
+  const total = counted && counted.key === key ? counted.total : null
+  const pager = usePagedList({ total, defaultSize: WORK_PAGE_SIZE, mode: 'url' })
+  const { page, limit } = pager
 
+  const { begin } = useRequestSequence()
   const pause = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const sequence = useRef(0)
-  const alive = useRef(true)
+  const queryNow = useRef(query)
+  queryNow.current = query
+  const paramsNow = useRef(params)
+  paramsNow.current = params
+  const setterNow = useRef(setParams)
+  setterNow.current = setParams
   const summariesNow = useRef(summaries)
   summariesNow.current = summaries
 
-  // without a backend there is no round trip to spare, so the sample list follows the box at once
-  const words = LIVE ? asked : query.trim()
-  const filter = useMemo<WorkFilter>(() => ({ q: words, tag, status }), [words, tag, status])
-  const sampleList = useMemo(() => (LIVE ? null : mockWorkList(sample, filter, shown)), [sample, filter, shown])
-
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
+  useEffect(
+    () => () => {
       if (pause.current) clearTimeout(pause.current)
-    }
-  }, [])
+    },
+    [],
+  )
 
-  // the live list: asked again when the filter, the size or the tick changes; a slower answer to an older question
-  // never replaces a newer one
+  // the address changed under the box (Back, a link, "Clear filters"): the box shows it, unless it already says the same
   useEffect(() => {
-    if (!LIVE) return
-    const mine = ++sequence.current
+    if (filter.q !== queryNow.current.trim().slice(0, 200)) setQueryText(filter.q)
+  }, [filter.q])
+
+  // the live list: asked again when the filter, the page or the tick changes
+  useEffect(() => {
+    const current = begin()
     const question: WorkFilter = { q: filter.q, tag: filter.tag, status: filter.status }
+    const asked = filterKey(question)
     setLive((prev) => (prev.load === 'ready' ? { ...prev, refreshing: true } : { ...EMPTY, statuses: prev.statuses }))
-    Promise.all([fetchWork(question, shown), fetchWorkTags()]).then(
-      ([page, vocabulary]) => {
-        if (!alive.current || mine !== sequence.current) return
-        setLive((prev) => ({
-          load: 'ready',
-          items: page.items,
-          more: page.more,
-          vocabulary,
-          statuses: mergeStatuses(prev.statuses, page.items),
-          refreshing: false,
-          notice: '',
-        }))
+    Promise.all([fetchWorkPage(question, page, limit), fetchWorkCount(question)]).then(
+      ([items, size]) => {
+        if (!current()) return
+        setCounted({ key: asked, total: size })
+        // the address named a page past the end: the pager clamps now that the count is known, and that asks again
+        if (page > Math.max(1, Math.ceil(size / limit))) return
+        setLive((prev) => ({ ...prev, load: 'ready', items, statuses: mergeStatuses(prev.statuses, items), refreshing: false, notice: '' }))
       },
       (err: unknown) => {
-        if (!alive.current || mine !== sequence.current) return
+        if (!current()) return
         if (err instanceof ApiError && err.status === 404) {
           setLive({ ...EMPTY, load: 'off' })
           return
@@ -137,15 +155,28 @@ export function useWork(): WorkView {
         setLive((prev) =>
           prev.load === 'ready'
             ? { ...prev, refreshing: false, notice: 'Sutra Pro could not refresh the list just now.' }
-            : { ...EMPTY, load: 'error' },
+            : { ...EMPTY, load: 'error', statuses: prev.statuses },
         )
       },
     )
-  }, [filter.q, filter.tag, filter.status, shown, tick])
+  }, [begin, filter.q, filter.tag, filter.status, page, limit, tick])
+
+  // the tags in use: read again when work changes (a tag may have been added or lost)
+  useEffect(() => {
+    let current = true
+    fetchWorkTags().then(
+      (vocabulary) => {
+        if (current) setLive((prev) => ({ ...prev, vocabulary }))
+      },
+      () => {}, // the list has its own error; a missing tag bar is not worth a second one
+    )
+    return () => {
+      current = false
+    }
+  }, [tick])
 
   // work changes while the page is open: refresh at most once per SETTLE_MS of task/project events
   useEffect(() => {
-    if (!LIVE) return
     let later: ReturnType<typeof setTimeout> | null = null
     const unsubscribe = subscribeEvents(
       (e) => {
@@ -163,57 +194,48 @@ export function useWork(): WorkView {
     }
   }, [])
 
-  const setQuery = useCallback((text: string) => {
-    setQueryText(text)
-    if (pause.current) clearTimeout(pause.current)
-    pause.current = null
-    if (!LIVE) {
-      setShown(WORK_PAGE)
-      return
-    }
-    pause.current = setTimeout(() => {
-      pause.current = null
-      setAsked(text.trim().slice(0, 200))
-      setShown(WORK_PAGE)
-    }, SEARCH_MS)
+  /** Put the filters in the address: a new page-1 list. `replace` for the search words so typing does not fill the history. */
+  const commit = useCallback((next: Partial<WorkFilter>, replace = false): void => {
+    const from = paramsNow.current
+    const cur: WorkFilter = { q: from.get('q') ?? '', tag: from.get('tag') ?? '', status: from.get('status') ?? '' }
+    setterNow.current(withFilter(from, { ...cur, ...next }), { replace })
   }, [])
 
-  const toggleTag = useCallback((t: string) => {
-    setTag((cur) => (cur === t ? '' : t))
-    setShown(WORK_PAGE)
-  }, [])
+  const setQuery = useCallback(
+    (text: string) => {
+      setQueryText(text)
+      if (pause.current) clearTimeout(pause.current)
+      pause.current = setTimeout(() => {
+        pause.current = null
+        commit({ q: text.trim().slice(0, 200) }, true)
+      }, SEARCH_MS)
+    },
+    [commit],
+  )
 
-  const setStatus = useCallback((s: string) => {
-    setStatusValue(s)
-    setShown(WORK_PAGE)
-  }, [])
+  const toggleTag = useCallback(
+    (t: string) => commit({ tag: (paramsNow.current.get('tag') ?? '') === t ? '' : t }),
+    [commit],
+  )
+
+  const setStatus = useCallback((s: string) => commit({ status: s }), [commit])
 
   const clearFilters = useCallback(() => {
     if (pause.current) clearTimeout(pause.current)
     pause.current = null
     setQueryText('')
-    setAsked('')
-    setTag('')
-    setStatusValue('')
-    setShown(WORK_PAGE)
-  }, [])
+    commit({ q: '', tag: '', status: '' })
+  }, [commit])
 
-  const showMore = useCallback(() => setShown((n) => Math.min(WORK_MOST, n + WORK_PAGE)), [])
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
   const saveTags = useCallback(async (item: WorkItem, typed: string[]): Promise<string | null> => {
     const checked = checkTags(typed)
     if (checked.error) return checked.error
-    if (!LIVE) {
-      setSample((all) => all.map((i) => (i.key === item.key ? { ...i, tags: checked.tags } : i)))
-      return null
-    }
     try {
       const kept = await saveWorkTags(item.kind, item.id, checked.typed)
-      if (alive.current) {
-        setLive((prev) => ({ ...prev, items: prev.items.map((i) => (i.key === item.key ? { ...i, tags: kept } : i)) }))
-        setTick((t) => t + 1) // the tag counts and the filtered list follow the new tags
-      }
+      setLive((prev) => ({ ...prev, items: prev.items.map((i) => (i.key === item.key ? { ...i, tags: kept } : i)) }))
+      setTick((t) => t + 1) // the tag counts and the filtered list follow the new tags
       return null
     } catch (err) {
       return tagSaveErrorWords(err)
@@ -223,35 +245,24 @@ export function useWork(): WorkView {
   const loadSummary = useCallback((projectId: string) => {
     const now = summariesNow.current[projectId]
     if (now && now.status !== 'error') return
-    if (!LIVE) {
-      setSummaries((all) => ({ ...all, [projectId]: { status: 'ready', summary: mockWorkSummary(projectId) } }))
-      return
-    }
     setSummaries((all) => ({ ...all, [projectId]: { status: 'loading' } }))
     fetchWorkSummary(projectId).then(
-      (summary) => {
-        if (alive.current) setSummaries((all) => ({ ...all, [projectId]: { status: 'ready', summary } }))
-      },
-      (err: unknown) => {
-        if (alive.current) setSummaries((all) => ({ ...all, [projectId]: { status: 'error', ...summaryErrorWords(err) } }))
-      },
+      (summary) => setSummaries((all) => ({ ...all, [projectId]: { status: 'ready', summary } })),
+      (err: unknown) => setSummaries((all) => ({ ...all, [projectId]: { status: 'error', ...summaryErrorWords(err) } })),
     )
   }, [])
 
-  const list: ListState = sampleList ? { ...EMPTY, load: 'ready', ...sampleList } : live
   return {
-    ...list,
+    ...live,
     query,
     filter,
-    filtered: Boolean(query.trim() || tag || status),
-    shown,
-    capped: list.more && shown >= WORK_MOST,
+    filtered: Boolean(query.trim() || filter.tag || filter.status),
+    pager,
     summaries,
     setQuery,
     toggleTag,
     setStatus,
     clearFilters,
-    showMore,
     reload,
     saveTags,
     loadSummary,
