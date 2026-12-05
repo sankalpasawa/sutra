@@ -55,7 +55,9 @@ describe('Templates tab: the request', () => {
     renderAt()
     await screen.findByText('Template 1')
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search templates' }), { target: { value: 'prd' } })
-    expect(h.calls()).toHaveLength(1) // nothing is sent while the person is still typing
+    await new Promise((r) => setTimeout(r, 150))
+    expect(h.calls()).toHaveLength(1) // nothing is sent while the person is still typing, nor 150 ms after the last key
+    expect(where()).toBe('/library')
     await screen.findByText('Template 100', undefined, { timeout: 3000 })
     expect(h.calls().map((c) => c.url)).toEqual([`${LIB}&offset=0&limit=24`, `${LIB}&q=prd&offset=0&limit=24`])
     expect(where()).toBe('/library?tab=templates&q=prd')
