@@ -3,9 +3,11 @@ import type { ReactElement } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
+import { Pagination } from '../components/ui/Pagination'
 import { EMPTY_FORM, formFromRecipe, shortDate } from '../api/recipes'
 import type { RecipeCard, RecipeForm } from '../api/recipes'
 import { recipeDraftFrom } from '../api/recipeDraft'
+import { pageSlice, usePagedList } from '../hooks/usePagedList'
 import { useRecipeDetail, useRecipeList } from '../hooks/useRecipes'
 import { BlankLine, RecipeView } from './recipes/RecipeView'
 import { RecipeEditor, RecipeImport } from './recipes/RecipeEditor'
@@ -26,6 +28,9 @@ type Pane =
       seq?: number
     }
   | { kind: 'import' }
+
+/** The owner's recipes are listed this many to a page (the four starters always fit on one). */
+const RECIPES_PER_PAGE = 25
 
 const NEW_RECIPE: Pane = { kind: 'edit', id: null, heading: 'New recipe', form: EMPTY_FORM, draft: false, nextVersion: null }
 
@@ -128,6 +133,9 @@ export function RecipesScreen(): ReactElement {
 
   const ready = list.status === 'ready'
   const own = ready ? list.own : []
+  // Only the owner's own recipes can pass a page; the page is kept here (not in the address) and restarts at 1 when the
+  // In use / Put away choice changes the rows.
+  const paged = usePagedList({ total: ready ? own.length : null, defaultSize: RECIPES_PER_PAGE, mode: 'state', resetOn: [archived] })
   const starters = ready && !archived ? list.starters : []
   const openId = viewing?.id ?? (pane.kind === 'edit' ? pane.id : null)
 
@@ -298,12 +306,14 @@ export function RecipesScreen(): ReactElement {
             {ready && (
               <>
                 <div className="rcp-grouphd">
-                  <h2 className="bric">{archived ? 'Put away' : 'Yours'}</h2>
+                  <h2 className="bric" tabIndex={-1} data-paged-heading>
+                    {archived ? 'Put away' : 'Yours'}
+                  </h2>
                   <span className="rcp-n">{own.length}</span>
                 </div>
                 {own.length > 0 ? (
                   <ul className="rcp-cards" aria-label={archived ? 'Recipes put away' : 'Your recipes'}>
-                    {own.map((r) => (
+                    {pageSlice(own, paged).map((r) => (
                       <RecipeCardRow key={r.id} r={r} selected={r.id === openId} onOpen={(id) => openRecipe(id)} />
                     ))}
                   </ul>
@@ -314,6 +324,7 @@ export function RecipesScreen(): ReactElement {
                       : 'You have no recipes yet. Make one, read one from a file, or copy a starter below.'}
                   </p>
                 )}
+                <Pagination list={paged} label={archived ? 'Recipes put away' : 'Your recipes'} />
                 {starters.length > 0 && (
                   <>
                     <div className="rcp-grouphd">
