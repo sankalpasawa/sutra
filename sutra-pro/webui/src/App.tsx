@@ -5,6 +5,7 @@ import { VaultLayout } from './components/shell/VaultLayout'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { StartScreen } from './screens/StartScreen'
 import { ProjectScreen } from './screens/ProjectScreen'
+import { TeamScreen } from './screens/TeamScreen'
 import { VaultScreen } from './screens/VaultScreen'
 import { LibraryScreen } from './screens/LibraryScreen'
 import { NewProjectScreen } from './screens/NewProjectScreen'
@@ -31,6 +32,7 @@ export default function App(): ReactElement {
         <Route path="library" element={guard(<LibraryScreen />)} />
         <Route path="new" element={guard(<NewProjectScreen />)} />
         <Route path="project/:id" element={guard(<ProjectScreen />)} />
+        <Route path="team/:deptId" element={guard(<TeamScreen />)} />
         <Route path="settings" element={guard(<SettingsScreen />)} />
         <Route path="logs" element={guard(<LogsScreen />)} />
         <Route path="work" element={guard(<WorkScreen />)} />

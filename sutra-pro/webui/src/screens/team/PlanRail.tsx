@@ -1,0 +1,51 @@
+import type { ReactElement } from 'react'
+import type { TeamState } from '../../api/teamRun'
+import { TeamAvatar } from './TeamAvatar'
+import { PERSONAS } from './persona'
+import { partNote, planGroups } from './phase'
+
+const MARK: Record<string, string> = { done: '✓', ask: '?', bad: '!' }
+
+/** THE PLAN: one row per part, grouped by document when the run makes design documents, each with who makes it. A row opens the
+ *  part's record. */
+export function PlanRail({ state, onOpenPart }: { state: TeamState; onOpenPart: (sec: string) => void }): ReactElement {
+  const groups = planGroups(state)
+  return (
+    <section className="team-plan" aria-labelledby="team-plan-h">
+      <h2 id="team-plan-h" className="team-kicker">
+        The plan
+        {state.partsTotal > 0 && <span className="team-count">{`${state.partsDone}/${state.partsTotal}`}</span>}
+      </h2>
+      {groups.length === 0 ? (
+        <p className="team-none">{state.status === 'running' ? 'The plan appears here as the team writes it.' : 'No parts yet.'}</p>
+      ) : (
+        <ol className="team-plan-list">
+          {groups.map((g) => (
+            <li key={g.key ?? 'all'} className="team-plan-group">
+              {g.key && <h3 className="team-group">{g.label}</h3>}
+              <ul>
+                {g.parts.map((p) => {
+                  const note = partNote(p)
+                  return (
+                    <li key={p.sec}>
+                      <button type="button" className={`team-step ${p.st}`} data-who={p.person} title={PERSONAS[p.person].name} onClick={() => onOpenPart(p.sec)}>
+                        <span className="team-step-ic" aria-hidden="true">
+                          {MARK[p.st] ?? ''}
+                        </span>
+                        <span className="team-step-name">
+                          <span className="trunc">{p.name}</span>
+                          {note && <small className="trunc">{note}</small>}
+                        </span>
+                        <TeamAvatar who={p.person} size={22} />
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
