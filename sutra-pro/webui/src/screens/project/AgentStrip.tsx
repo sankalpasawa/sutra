@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { nodeName, type ProjectNode, type ProjectSnapshot } from '../../api/project'
 import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
 import { Pill } from '../../components/ui/Pill'
 import type { PillTone } from '../../components/ui/Pill'
+import { AgentViewPanel } from './AgentViewPanel'
 import { ACTIVE, STATE_WORDS, clean, sentence, stopWords, usedWords, word } from './projectText'
 import './agent-strip.css'
 
@@ -86,6 +88,7 @@ export function agentCards(snapshot: ProjectSnapshot): AgentCard[] {
  *  and its real usage. Nothing while the plan has no step yet — never an invented agent. */
 export function AgentStrip({ snapshot }: { snapshot: ProjectSnapshot }): ReactElement | null {
   const cards = agentCards(snapshot)
+  const [seeing, setSeeing] = useState<string | null>(null)
   if (cards.length === 0) return null
   return (
     <div className="agent-strip" role="group" aria-label="The agents on this project">
@@ -105,8 +108,12 @@ export function AgentStrip({ snapshot }: { snapshot: ProjectSnapshot }): ReactEl
           {c.doing && <div className="ac-blurb">{c.doing}</div>}
           {c.why && <div className="ac-why">{c.why}</div>}
           <div className="ac-use">{c.used || 'Nothing used yet'}</div>
+          <button type="button" className="ac-see" onClick={() => setSeeing(c.id)}>
+            See everything it did
+          </button>
         </div>
       ))}
+      {seeing !== null && <AgentViewPanel snapshot={snapshot} initialStepId={seeing} onClose={() => setSeeing(null)} />}
     </div>
   )
 }
