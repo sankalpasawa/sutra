@@ -100,6 +100,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          # both lock files: the build step runs npm ci for the packager AND for webui, since the
+          # React UI is now built into every app (scripts/build_desktop_app.py build_webui)
+          cache: npm
+          cache-dependency-path: |
+            sutra-pro/desktop/package-lock.json
+            sutra-pro/webui/package-lock.json
 
       - name: Create the virtual environment (scripts/py needs it)
         run: uv venv .venv --python 3.11

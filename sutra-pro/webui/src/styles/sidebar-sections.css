@@ -1,0 +1,256 @@
+/* Sidebar projects: the "Find a project" box, the owner's sections (GET/PUT /api/sections) and All projects
+   (components/shell/SidebarProjects.tsx). Builds on shell.css (.sechead, .projrow, .sidebar-projects, .iconbtn)
+   with the same tokens. shell.css loads after this file, so an override of one of its classes is written one
+   step more specific. */
+
+.sb-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* the find box: stays in reach while the list scrolls under it */
+.sb-findwrap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 0 2px;
+  background: var(--bg);
+}
+.sb-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  color: var(--muted-2);
+  font-size: 13.5px;
+}
+.sb-find:focus-within {
+  border-color: var(--accent);
+}
+.sb-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+.sb-find input::placeholder {
+  color: var(--muted-2);
+}
+
+/* a section (and All projects): a head that folds it, then its projects */
+.sb-sec {
+  position: relative;
+}
+.sb-secrow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+}
+.sb-secrow:hover {
+  background: var(--hover);
+}
+.sb-sectoggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.sb-sectoggle.sb-static {
+  cursor: default;
+}
+.sb-caret {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.16s ease;
+}
+.sb-sectoggle[aria-expanded='false'] .sb-caret {
+  transform: rotate(-90deg);
+}
+.sb-secname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-fold {
+  overflow: hidden;
+}
+.sb-empty {
+  padding: 2px 12px 6px 32px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sb-none {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* a section's "...": shown on hover or focus, always on a touch screen */
+.sb-menuwrap {
+  position: relative;
+  flex: none;
+}
+.sb-menuwrap .sb-more {
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+}
+.sb-secrow:hover .sb-more,
+.sb-menuwrap .sb-more:focus-visible,
+.sb-menuwrap .sb-more[aria-expanded='true'] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .sb-menuwrap .sb-more {
+    opacity: 1;
+  }
+}
+.sb-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 200px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.sb-mi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.sb-mi:hover,
+.sb-mi:focus {
+  background: var(--hover);
+}
+.sb-mi-bad {
+  color: var(--red);
+}
+.sb-mi-note {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* naming a section */
+.sb-namebox {
+  padding: 2px 2px 6px;
+}
+.sb-input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.sb-input::placeholder {
+  color: var(--muted-2);
+}
+.sb-hint {
+  margin-top: 4px;
+  padding: 0 4px;
+  font-size: 11.5px;
+  color: var(--muted-2);
+}
+
+/* a refused or failed change, and a read that failed */
+.sb-err {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 2px 6px;
+  padding: 7px 6px 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.sb-err span {
+  flex: 1;
+}
+.sb-err button {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+}
+.sb-err button:hover {
+  background: var(--hover);
+}
+.sb-note {
+  margin: 2px 2px 6px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sb-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+}
+
+/* a section just made: a brief warm wash so the eye finds it */
+.sb-sec-new > .sb-secrow {
+  animation: sb-new 1.6s ease-out 1;
+}
+@keyframes sb-new {
+  from {
+    background: var(--amber-bg);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+/* the folded sidebar (and a narrow window) shows icons only */
+.sidebar.collapsed .sb-projects {
+  display: none;
+}
+@media (max-width: 760px) {
+  .sidebar .sb-projects {
+    display: none;
+  }
+}

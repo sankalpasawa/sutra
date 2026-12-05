@@ -226,7 +226,20 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
     launcher (`FakeLauncher`), `clock` and `ids` the time and id sources. Nothing runs until the lifespan starts."""
     settings = settings if settings is not None else Settings.load()
     services = build_services(settings, connector=connector, launcher=launcher, clock=clock, ids=ids)
-    app = FastAPI(title="Sutra Pro", version=services.version, docs_url=None, redoc_url=None, lifespan=lifespan)
+    # FastAPI's native OpenTelemetry is OFF. Sutra Pro runs on the owner's own machine, so it must
+    # never emit telemetry from it; and with it on, fastapi.telemetry._asgi calls
+    # opentelemetry._logs.get_logger(name, version, provider, schema_url=...) while the bundled
+    # opentelemetry-api takes one positional argument, so the packaged app died on its first request
+    # ("TypeError: get_logger() takes 1 positional argument but 3 were given") and install_app.py's
+    # start-check refused to install it. Off is both the private and the working answer.
+    app = FastAPI(
+        title="Sutra Pro",
+        version=services.version,
+        docs_url=None,
+        redoc_url=None,
+        lifespan=lifespan,
+        telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False, "auto_configure": False},
+    )
     app.state.services = services
     app.add_middleware(BodyLimitMiddleware)                      # added first, so it sits behind the Host guard (a bad Host is 400 before any size talk)
     app.add_middleware(LoopbackHostMiddleware)
@@ -237,6 +250,8 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
         app.include_router(importlib.import_module("sutra_app.orchestrator.api.work").build_router())
     if services.settings.recipes_v1:                                                           # the Recipes routes exist only with their switch on (DV-3): off, 404 before any token check
         app.include_router(importlib.import_module("sutra_app.orchestrator.api.recipes").build_router())
+    if services.settings.vault_v1:                                                             # the Vault routes exist only with their switch on (D512): off, 404 before anything else, and the module is not imported
+        app.include_router(importlib.import_module("sutra_app.orchestrator.api.vault").build_router())
     app.state.ops_api = _mount_ops_api(app)
     app.state.plugins = {name: _mount_plugin(app, services, name) for name in PLUGINS}
     if services.settings.nodes_v1 and getattr(services, "projects", None) is not None and app.state.plugins.get("sutra_app.ui"):
@@ -245,6 +260,8 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
         importlib.import_module("sutra_app.ui").mount_work_page(app, services)                  # the Work page exists only with its switch on (DV-2)
     if services.settings.recipes_v1 and app.state.plugins.get("sutra_app.ui"):
         importlib.import_module("sutra_app.ui").mount_recipes_page(app, services)               # the Recipes page exists only with its switch on (DV-3)
+    if services.settings.webui and app.state.plugins.get("sutra_app.ui"):
+        importlib.import_module("sutra_app.ui").mount_webui(app, services)                      # SUTRA_WEBUI: serve the React app at /webui (default off; today's UI is unchanged)
     inner = app.build_middleware_stack
     app.build_middleware_stack = lambda: logsetup.RequestIdMiddleware(inner())       # outermost: the Host guard's 400 and a 500 carry the id too
     return app

@@ -26,6 +26,9 @@ const RELEASES_URL = 'https://github.com/sankalpasawa/sutra/releases?q=sutra-pro
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');         // sutra-pro/ when the app runs from a checkout
 const ICON_NAME = process.platform === 'win32' ? channel.windowsIconName : channel.iconName;   // the Windows app has its own icon (D243)
 const SELFTEST = process.env.SUTRA_PRO_SELFTEST === '1';
+// serve/show the React app (webui/dist): on when forced by env, or when a packaged build bundled it (the beta redesign preview). Default off; stable bundles none.
+const BUNDLED_WEBUI = app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'webui', 'index.html'));
+const WEBUI = process.env.SUTRA_WEBUI === '1' || BUNDLED_WEBUI;
 
 const folder = runtime.dataDir(process.env, os.homedir(), channel.dataDirName);
 // a test's or a developer's own data folder carries its own Chromium state too, and its own single-instance lock. Chromium reports a lock it could not
@@ -40,11 +43,21 @@ if (windowState.userData) app.setPath('userData', windowState.userData);
 else if (channel.id !== 'stable') app.setPath('userData', path.join(app.getPath('appData'), channel.appName));
 
 const log = createLog(folderProblem ? app.getPath('userData') : folder);
+// D462: srt runs on Electron's node. The beta redesign preview (BUNDLED_WEBUI) also serves the React UI at /webui and turns on the features its screens use.
+const serverEnv = runtime.childEnv(process.env, { dataDir: folder, node: process.execPath });
+if (BUNDLED_WEBUI) {
+  serverEnv.SUTRA_WEBUI = '1';
+  serverEnv.SUTRA_WEBUI_DIST = path.join(process.resourcesPath, 'webui');
+  serverEnv.SUTRA_VAULT_V1 = '1';
+  serverEnv.SUTRA_NODES_V1 = '1';
+  serverEnv.SUTRA_WORK_V1 = '1';
+  serverEnv.SUTRA_RECIPES_V1 = '1';
+}
 const supervisor = new Supervisor({
   dataDir: folder,
   command: runtime.pythonPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, projectRoot: PROJECT_ROOT }),
   args: runtime.serverArgs({ dataDir: folder }),
-  env: runtime.childEnv(process.env, { dataDir: folder, node: process.execPath }),      // D462: srt runs on Electron's node
+  env: serverEnv,
   timeouts: { start: runtime.startTimeoutMs() },
   strictPid: app.isPackaged || process.platform !== 'win32',          // a venv's python.exe on Windows is a launcher: the server is its child
   log: (line) => log.write(line),
@@ -154,7 +167,7 @@ async function startServer() {
     }
     const { url } = await supervisor.start();
     if (!win || quitting) return;
-    await win.loadURL(url);
+    await win.loadURL(WEBUI ? new URL('webui/', url).href : url);   // SUTRA_WEBUI: the React deck at /webui, else today's UI at /
     if (!SELFTEST) {
       updates.start();
       updates.announce();

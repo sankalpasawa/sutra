@@ -460,10 +460,12 @@ class ChatStore:
 
     # ---- the provider chip -----------------------------------------------------------------------------------------
 
-    def set_provider(self, session_id: str, connector: str, model: str, provider_session_id: str | None) -> None:
-        """The connector router's `session_hook`, called positionally as (session_id, provider, model, provider_session_id).
-        Opens its own transaction. A session this store does not know is ignored (the router also runs for sessions of its
-        own); a provider name outside claude, codex, stub is a ValueError."""
+    def set_provider(self, session_id: str, connector: str, model: str, provider_session_id: str | None,
+                     work_folder: str = "") -> None:
+        """The connector router's `session_hook`, called positionally as (session_id, provider, model, provider_session_id,
+        work_folder). Opens its own transaction. A session this store does not know is ignored (the router also runs for sessions
+        of its own); a provider name outside claude, codex, stub is a ValueError. `work_folder` is the cwd the turn ran in; it
+        drives the S1 session-parity columns and defaults to "" so the four-argument callers keep working unchanged."""
         if connector not in PROVIDERS:
             raise ValueError(f"a connector is one of claude, codex, stub or empty, not {connector!r}")
         with self.db.tx() as tx:
@@ -473,6 +475,7 @@ class ChatStore:
                 return
             self._update_provider(tx, row, connector=connector, model=model, provider_session_id=provider_session_id or None)
             ChatSegments.record(tx, session_id, connector, provider_session_id or None, row["last_message_id"])
+            self._update_parity(tx, session_id, connector, provider_session_id or None, work_folder)
 
     def note_provider(self, tx: Tx, session_id: str, connector: str, model: str) -> None:
         """Keep the session's chip current from a usage row: connector and model only, `provider_session_id` is never touched.
@@ -492,6 +495,20 @@ class ChatStore:
         s: ChatSession = checked.model
         tx.conn.execute("UPDATE chat_sessions SET connector = ?, model = ?, provider_session_id = ?, updated_at = ? WHERE id = ?",
                         (s.connector, s.model, s.provider_session_id, s.updated_at, s.id))
+
+    def _update_parity(self, tx: Tx, session_id: str, connector: str, provider_session_id: str | None, work_folder: str) -> None:
+        """S1 session parity: for a claude turn anchored in a real folder, record the Claude Code session it maps to on disk, so
+        the same session is visible and resumable in the user's own Claude. claude_uuid is the id Claude keys its
+        ~/.claude/projects transcript by (the uuid we pass as --session-id); cwd_path is that folder; claude_project_slug is the
+        ~/.claude/projects/<slug> directory name -- the cwd with every non-alphanumeric character turned into '-', matching
+        Claude Code's own per-character encoding (so `/.foo` -> `--foo`, not a collapsed single dash). A no-op for non-claude
+        turns, a missing uuid, or a folderless turn (whose temp-cwd transcript the user's own Claude never surfaces). Writes only
+        the three additive parity columns; provider_session_id, cs_id and the ChatSessionOut wire shape are untouched."""
+        if connector != "claude" or not provider_session_id or not work_folder:
+            return
+        slug = re.sub(r"[^A-Za-z0-9]", "-", work_folder)
+        tx.conn.execute("UPDATE chat_sessions SET claude_uuid = ?, cwd_path = ?, claude_project_slug = ? WHERE id = ?",
+                        (provider_session_id, work_folder, slug, session_id))
 
     def resume_info(self, session_id: str) -> ResumeInfo:
         """Diagnostics: the session's provider, its provider session id and its last 20 messages."""

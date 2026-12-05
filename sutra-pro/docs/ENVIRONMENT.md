@@ -42,7 +42,9 @@ A boolean accepts `1`, `true`, `yes`, `on` and `0`, `false`, `no`, `off`; this d
 | `SUTRA_NODES_SLOTS` | `nodes_slots` | `0` | `1`: the limit on Claude and Codex programs is shared by the whole machine, not by each team run: a small file for each slot under `<data>/connectors/slots`, locked by the process that uses it and freed by the system when that process ends (D331). Counts only when `SUTRA_NODES_V1` is `1` |
 | `SUTRA_WORK_V1` | `work_v1` | `0` | `1`: the Work page (`/work`): everything Sutra did in one list, with tags you add and a "How did it go?" for a project (the summary of a project needs `SUTRA_NODES_V1` too). `0`: the page and its routes do not exist (D360) |
 | `SUTRA_RECIPES_V1` | `recipes_v1` | `0` | `1`: Recipes (`/recipes`): save a way of working and start it again; a started recipe is a request that Sutra plans and asks about like any request. `0`: the page and its routes do not exist (D361) |
+| `SUTRA_VAULT_V1` | `vault_v1` | `0` | `1`: the Vault (`/api/vault/*`): a read-only, Obsidian-style view of the documents the agents wrote, the template library, the skills and the Claude transcripts of a run, with `[[links]]`, backlinks and a graph. It reads and writes nothing of its own: no table, no column, no file (D512). `0`: its routes do not exist |
 | `SUTRA_ASK_V1` | `ask_v1` | `0` | `1`: Ask (DV-1, D350 to D358). The chat box gets an Ask or Do switch; Ask is a read-only answer about your working folder in which every claim points to a file and lines, and Sutra checks each pointer itself ("checked" or "could not find"). Off, nothing of it exists: the chat is as it was, no switch is drawn and a request that names the new `mode` is refused as an unknown field, as before. Needs a working folder to have anything to cite; it never gives a team more access than Settings, Working folder allows (read only at most). Claude gets file-reading tools only; Codex runs in a read-only sandbox |
+| `SUTRA_WEBUI` | `webui` | `0` | `1`: serve the built React UI at `/webui` and load it in the desktop shell; `0` (default): today's static HTML UI, byte-for-byte unchanged (`sutra_app/ui/webui.py`) |
 | `SUTRA_ENV_FILE` | `env_file` | `<project>/.env` in a checkout, `<data>/.env` installed | the file that holds the secrets of section 3 |
 
 Flags with no variable: `--no-browser`, `--browser auto|chrome|default`, `--exit-when-stdin-closes`, `--verbose`.
@@ -143,6 +145,7 @@ These are optional, mostly for the Mac launcher, for development and for tests.
 | `SUTRA_J2_CHECKOUT` | `unset` | a J2 checkout whose own page the J2 server adapter may serve (development) |
 | `SUTRA_SCHEMA_DIR` | `unset` | where the schema export writes (default `docs/schemas`) |
 | `SUTRA_TEMPLATES_DIR` | `unset` | where the generated generic templates go (default `docs/schemas/templates`) |
+| `SUTRA_WEBUI_DIST` | `unset` | the folder the built React app (`webui/dist`) is read from; unset uses the copy beside the package. Read only when `SUTRA_WEBUI` is on |
 | `SUTRA_BUNDLE_CACHE` | `unset` | download cache of the Mac and Windows app builders |
 | `SUTRA_EXTRA_PATH` | `unset` | Mac launcher and desktop app: extra folders appended to `PATH` so it finds `claude` and `codex` |
 | `SUTRA_NO_DIALOG` | `0` | Mac launcher and Windows app: `1` shows no error dialog |

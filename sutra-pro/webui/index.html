@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Sutra Pro</title>
+
+    <!-- FastAPI injects the per-launch boot block (token, version) in place of this marker
+         via sutra_app/ui/boot.py render_page(). In Vite dev there is no server, so
+         src/boot.ts falls back to a dev token. Keep this marker exactly once. -->
+    <!--SUTRA-BOOT-->
+
+    <!-- Fonts are self-hosted (src/styles/fonts.css, vendored under src/fonts/) — no runtime
+         CDN, so it works under the app's `default-src 'self'` CSP and offline in Electron.
+         The CSS stacks fall back to system-ui regardless. -->
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

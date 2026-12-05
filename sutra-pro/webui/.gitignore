@@ -1,0 +1,13 @@
+# webui-local ignores (sutra-pro/.gitignore already covers node_modules/ dist/ build/)
+node_modules/
+dist/
+coverage/
+*.local
+.vite/
+vite.config.ts.timestamp-*
+
+# the parent sutra-pro/.gitignore ignores any `data/` dir (runtime data); our
+# src/data/ is source, not runtime — keep it tracked (mirrors the repo's own
+# `!sutra_app/engine/capabilities/data/` negation).
+!src/data/
+!src/data/**

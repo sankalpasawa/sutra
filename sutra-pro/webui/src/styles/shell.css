@@ -1,0 +1,340 @@
+/* App shell: the 264px full sidebar (deck screen 10) and the 56px Obsidian
+   ribbon (deck screen 11). Both drive off tokens and fill the viewport height. */
+
+.app {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* ---------------- full sidebar ---------------- */
+.sidebar {
+  width: 264px;
+  flex: 0 0 264px;
+  height: 100%;
+  padding: 18px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+  min-height: 0;
+  transition: width 0.16s ease, flex-basis 0.16s ease;
+}
+.sidebar.collapsed {
+  width: 68px;
+  flex-basis: 68px;
+  align-items: stretch;
+}
+.sidebar.collapsed .label,
+.sidebar.collapsed .sechead,
+.sidebar.collapsed .sidebar-projects,
+.sidebar.collapsed .newbtn span,
+.sidebar.collapsed .sidebar-foot .label {
+  display: none;
+}
+.sidebar.collapsed .navrow,
+.sidebar.collapsed .newbtn {
+  justify-content: center;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 12px;
+}
+.brand .logo {
+  font-weight: 800;
+  font-size: 21px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.iconbtn {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.iconbtn:hover {
+  background: var(--hover);
+}
+
+.newbtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+.newbtn:hover {
+  background: var(--surface-2);
+}
+
+.nav-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+}
+.navrow:hover {
+  background: var(--hover);
+}
+.navrow.active {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.navrow .label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.navrow .icon {
+  flex: none;
+  color: var(--muted);
+}
+.navrow.active .icon {
+  color: var(--blue-ink);
+}
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--badge);
+  color: var(--badge-fg);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sechead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 8px 4px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.sechead .label {
+  flex: 1;
+}
+
+.sidebar-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.projrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 26px;
+  font-size: 14px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  border: 0;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+}
+.projrow:hover {
+  background: var(--hover);
+}
+.projrow.sel {
+  background: var(--blue-bg);
+  font-weight: 600;
+}
+.projrow .label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.all-projects {
+  padding: 6px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot-idle);
+}
+.dot.ok {
+  background: var(--dot-ok);
+}
+.dot.warn {
+  background: var(--dot-warn);
+}
+.dot.idle {
+  background: var(--dot-idle);
+}
+
+.sidebar-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px 0;
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.sidebar-foot .footlink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.sidebar-foot .footlink:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* ---------------- main pane ---------------- */
+.main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+}
+
+/* ---------------- Obsidian ribbon (vault) ---------------- */
+.vault-app {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.ribbon {
+  width: 56px;
+  flex: 0 0 56px;
+  height: 100%;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 0 14px;
+  gap: 8px;
+}
+.ribbon .mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.rico {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.rico:hover {
+  background: var(--hover);
+}
+.rico.on {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.rico .bdg {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--badge);
+  color: var(--badge-fg);
+  font-size: 9.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--bg);
+}
+.ribbon .spring {
+  flex: 1;
+}
+
+/* ---------------- responsive ---------------- */
+/* Below this width the full sidebar auto-collapses to the icon rail (the deck's
+   own index used 760px). The collapse button overrides it at any width. */
+@media (max-width: 760px) {
+  .sidebar {
+    width: 68px;
+    flex-basis: 68px;
+  }
+  .sidebar .label,
+  .sidebar .sechead,
+  .sidebar .sidebar-projects,
+  .sidebar .newbtn span,
+  .sidebar .sidebar-foot .label {
+    display: none;
+  }
+  .sidebar .navrow,
+  .sidebar .newbtn {
+    justify-content: center;
+  }
+}

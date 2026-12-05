@@ -1,0 +1,49 @@
+/* start-live.css — the Start screen's live parts, after the parallel org-chat stack was folded
+   into the shared <LiveChat> (components/chat/LiveChat.tsx):
+
+     .start-org          the Home frame around the shared chat column, so cs_org reads as the card
+                         the old home.html #schat was instead of a right-hand rail.
+     .lc-phase           the org conversation's progress phase (GET /api/chats/cs_org `phase`,
+                         models.py:218). Only an org mount draws it, and Start is the one mount.
+     .outpick-note-info  the output pick's plain hint (no project picked yet), beside the amber
+                         refusal note .outpick-note of start-home.css.
+
+   Colours are the shared tokens (styles/tokens.css), so light and dark both follow. */
+
+/* ---- the org conversation on Home ---- */
+.start-org {
+  width: min(680px, 100%);
+  display: flex;
+}
+.start-org .lc {
+  width: 100%;
+  flex: 1 1 auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  background: var(--surface);
+  overflow: hidden;
+}
+.start-org .lc-scroll {
+  max-height: 46vh;
+  min-height: 120px;
+}
+
+/* ---- the chat agent's progress phase ---- */
+.lc-phase {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+/* ---- the output pick's hint ---- */
+.outpick-note-info {
+  color: var(--muted);
+}

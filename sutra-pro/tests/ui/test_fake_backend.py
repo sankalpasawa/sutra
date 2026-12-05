@@ -3218,7 +3218,7 @@ def test_the_pages_come_from_the_real_ui_router_with_the_fakes_token_and_version
     status, headers, raw = raw_request(url, "GET", "/")
     page = raw.decode()
     assert status == 200 and headers["content-type"].startswith("text/html") and headers["cache-control"] == "no-store"
-    assert boot_of(page) == {"page": "home", "token": "t" * 24, "dept": "", "dept_label": "", "archived": False, "note": "", "version": "9.8.7"}
+    assert boot_of(page) == {"page": "home", "token": "t" * 24, "dept": "", "dept_label": "", "archived": False, "note": "", "version": "9.8.7", "avatars": "classic"}
     policy = headers["content-security-policy"]
     assert script_hash("var home = 1;") in policy and "'unsafe-inline'" not in policy.split(";")[1]  # the script-src directive
     status, headers, raw = raw_request(url, "GET", "/d/web/")

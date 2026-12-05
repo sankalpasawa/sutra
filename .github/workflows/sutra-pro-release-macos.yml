@@ -121,11 +121,17 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
 
-      # @electron/packager needs Node 22.12 or newer
+      # @electron/packager needs Node 22.12 or newer. The cache covers BOTH lock files: the build
+      # step runs npm ci for the packager AND for webui (the React UI is built into every app now),
+      # and an uncached webui install is what pushed the arm64 leg past its old 10-minute cap.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            sutra-pro/desktop/package-lock.json
+            sutra-pro/webui/package-lock.json
 
       - name: Create the virtual environment (scripts/py needs it)
         run: uv venv .venv --python 3.11
@@ -203,7 +209,7 @@ jobs:
 
       # The wheel name must carry the version the tag promises (a beta publishes the wheel of its X.Y.Z), as in release-wheel.yml.
       - name: Build Sutra Pro.app
-        timeout-minutes: 10        # a real build is 2 to 4 min; a hang names this step instead of eating the job's 60
+        timeout-minutes: 25        # the step also builds the React UI (npm ci + vite) into the app, so 2-4 min became ~8-15 on arm64; a hang still names this step instead of eating the job's 60
         run: |
           set -euo pipefail
           shopt -s nullglob

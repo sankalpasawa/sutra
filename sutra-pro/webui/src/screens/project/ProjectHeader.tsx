@@ -1,0 +1,181 @@
+import type { ReactElement } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { pauseProject, stopProject, type ProjectSnapshot } from '../../api/project'
+import { saveAsRecipe } from '../../api/recipes'
+import { Icon } from '../../components/ui/Icon'
+import { Pill } from '../../components/ui/Pill'
+import type { PillTone } from '../../components/ui/Pill'
+import { ProgressBar } from '../../components/ui/ProgressBar'
+import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
+import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
+import { FINAL, POLICY_WORDS, STATUS_WORDS, clean, sentence, stopWords, word } from './projectText'
+import { useControl } from './useControl'
+
+const STATUS_TONE: Record<string, PillTone> = {
+  planning: 'building',
+  awaiting_approval: 'waiting',
+  running: 'building',
+  reviewing: 'building',
+  done: 'done',
+  done_with_open_items: 'done',
+  stopped: 'waiting',
+  failed: 'waiting',
+}
+
+/** The project header (project_view.js `header` + `whyHtml`): the title, the status in the owner's
+ *  words, the parts bar, the spend, and the project controls — Pause/Continue and Stop everything,
+ *  with the failure policy and Decide-for-me in plain words. */
+export function ProjectHeader({
+  snapshot,
+  reload,
+  live,
+  onToggleChat,
+  chatOpen,
+}: {
+  snapshot: ProjectSnapshot
+  reload: () => void
+  live: 'live' | 'offline'
+  onToggleChat?: () => void
+  chatOpen?: boolean
+}): ReactElement {
+  const navigate = useNavigate()
+  const attention = useNeedsYouCount()
+  const { busy, error, run } = useControl(reload)
+  const p = snapshot.project
+  const name = clean(p.title) || 'A project'
+  const final = FINAL.indexOf(p.status) >= 0
+  const paused = p.paused === true && !final
+  const asking = (snapshot.questions ?? []).length > 0 && (p.status === 'running' || p.status === 'reviewing')
+  const statusWord = asking ? 'Waiting for your answer' : word(STATUS_WORDS, p.status, 'Working')
+  const tone: PillTone = paused ? 'waiting' : (STATUS_TONE[p.status] ?? 'building')
+  const held = paused && (snapshot.cards ?? []).some((c) => clean(c.kind) === 'scope_violation')
+
+  const steps = (snapshot.nodes ?? []).filter((n) => n.role !== 'planner')
+  const partsDone = steps.filter((n) => n.state === 'done').length
+  const partsTotal = steps.length
+  const usd = Number.isFinite(snapshot.spend?.usd) ? (snapshot.spend!.usd as number) : 0
+  const budgetUsd = Number.isFinite(p.budget_usd) && (p.budget_usd as number) > 0 ? (p.budget_usd as number) : 0
+
+  const request = clean(snapshot.request)
+  const showRequest = request && request !== name && request.length > name.length - 1
+  const why = clean(p.stop_reason)
+  const showWhy = why && ['stopped', 'failed', 'done_with_open_items', 'done'].includes(p.status)
+  const live_over = final
+
+  return (
+    <header className="proj-head proj-head-rich">
+      <div className="ph-row">
+        <div className="ph-left">
+          <div className="ph-crumb">{name}</div>
+          <h1 className="ph-title bric">{name}</h1>
+        </div>
+
+        <div className="ph-mid">
+          <Pill tone={tone} dot>
+            {statusWord}
+            {paused ? ' (paused)' : ''}
+          </Pill>
+          {partsTotal > 0 ? (
+            <ProgressBar done={partsDone} total={partsTotal} label={`${partsDone} of ${partsTotal} parts`} />
+          ) : (
+            <span className="ph-budget">Planning the parts</span>
+          )}
+          <span className="ph-budget">
+            {budgetUsd > 0 ? `$${usd.toFixed(2)} of $${budgetUsd}` : `$${usd.toFixed(2)} spent`}
+          </span>
+          {!live_over && (
+            <span className="ph-live" role="status">
+              {live === 'live' ? 'Live' : ''}
+            </span>
+          )}
+        </div>
+
+        <div className="ph-right">
+          <button
+            type="button"
+            className="iconbtn ph-bell"
+            aria-label={attention > 0 ? `Attention, ${attention} waiting` : 'Attention'}
+            onClick={() => navigate('/attention')}
+          >
+            <Icon name="bell" />
+            {attention > 0 && <span className="ph-badge">{attention}</span>}
+          </button>
+          <button
+            type="button"
+            className={`btn ghost ph-chat${chatOpen ? ' active' : ''}`}
+            aria-pressed={chatOpen}
+            onClick={onToggleChat}
+          >
+            <Avatar initials="I" color={AGENT_COLOR.identity} size={20} />
+            Chat with Identity
+          </button>
+        </div>
+      </div>
+
+      <div className="ph-controls">
+        {!final && !held && (
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={busy !== null}
+            onClick={() => run('pause', () => pauseProject(p.id, paused))}
+          >
+            {busy === 'pause' ? 'Sending…' : paused ? 'Continue' : 'Pause'}
+          </button>
+        )}
+        {!final && (
+          <button
+            type="button"
+            className="btn danger"
+            disabled={busy !== null}
+            onClick={() => run('stop', () => stopProject(p.id))}
+          >
+            {busy === 'stop' ? 'Stopping…' : 'Stop everything'}
+          </button>
+        )}
+        {final && (
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={busy !== null}
+            onClick={() =>
+              // the draft must ride with the navigation: Recipes opens its editor prefilled from
+              // it (api/recipeDraft.ts -> RecipesScreen). Navigating bare throws the draft away.
+              run('recipe', () => saveAsRecipe(p.id).then((draft) => navigate('/recipes', { state: { recipeDraft: draft } })))
+            }
+          >
+            {busy === 'recipe' ? 'Saving…' : 'Save as a recipe'}
+          </button>
+        )}
+        {p.failure_policy && (
+          <span className="ph-policy">
+            {word(POLICY_WORDS, p.failure_policy, '')}
+            {p.decide_for_me ? '. Sutra answers the questions it may for you.' : '.'}
+          </span>
+        )}
+      </div>
+
+      {held && (
+        <p className="ph-note" role="status">
+          It is held until you answer the question below about files. It goes on when you do.
+        </p>
+      )}
+      {showWhy && (
+        <p className="pw-why ph-why" role="status">
+          <b>Why:</b> {sentence(stopWords(why, null))}
+        </p>
+      )}
+      {showRequest && (
+        <details className="ph-request">
+          <summary>Your request</summary>
+          <p>{request}</p>
+        </details>
+      )}
+      {error && (
+        <p className="pw-err" role="alert">
+          {error}
+        </p>
+      )}
+    </header>
+  )
+}

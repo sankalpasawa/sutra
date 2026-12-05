@@ -37,7 +37,7 @@ ENV_NAMES = {
     "live_v1": "SUTRA_LIVE_V1", "live_heartbeat_s": "SUTRA_LIVE_HEARTBEAT_S", "live_coalesce_ms": "SUTRA_LIVE_COALESCE_MS",
     "live_checkpoint_s": "SUTRA_LIVE_CHECKPOINT_S", "ask_v1": "SUTRA_ASK_V1",
     "nodes_v1": "SUTRA_NODES_V1", "nodes_lanes": "SUTRA_NODES_LANES", "nodes_reviewer": "SUTRA_NODES_REVIEWER", "nodes_slots": "SUTRA_NODES_SLOTS",
-    "work_v1": "SUTRA_WORK_V1", "recipes_v1": "SUTRA_RECIPES_V1",
+    "work_v1": "SUTRA_WORK_V1", "recipes_v1": "SUTRA_RECIPES_V1", "webui": "SUTRA_WEBUI", "vault_v1": "SUTRA_VAULT_V1",
 }
 # The default caps of a project and its nodes (multi-agent nodes, D273): data, not code paths. A project row copies them into `caps_json` at plan time, so a later
 # change here never moves a project that is already running. Nothing reads them while SUTRA_NODES_V1 is off.
@@ -183,6 +183,12 @@ class Settings(BaseModel):
     # check), no navigation item shows and nothing else changes. `work_v1`: the Work page and its tags (DV-2); `recipes_v1`: Recipes (DV-3).
     work_v1: bool = False
     recipes_v1: bool = False
+    # The React UI (webui/dist): off (default) the desktop app serves today's static HTML UI, byte-for-byte unchanged; on,
+    # /webui serves the built React app and the Electron shell loads it (SUTRA_WEBUI; see sutra_app/ui/webui.py).
+    webui: bool = False
+    # The Vault (D512): a read-only, Obsidian-style view of the agents' documents, templates, skills and transcripts, with [[wikilinks]], backlinks and a graph. Off (the default), its
+    # routes (`/api/vault/*`) do not exist and nothing of it is imported; on, it reads and writes nothing: no table, no column, no file.
+    vault_v1: bool = False
     # Ask (DV-1, D350 to D358): `ask_v1` lets the direct chat answer in `mode` "ask", a read-only answer whose every source Sutra checks by code. Off (the default) nothing
     # of it exists: no field in any answer of the API, no changed route, no switch on the page
     ask_v1: bool = False

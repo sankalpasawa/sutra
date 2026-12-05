@@ -258,3 +258,15 @@ are there and, when words were quoted, those words are on those lines; **could n
 
 With no working folder every source reads "no working folder is set". Switch the flag off (unset it, or `SUTRA_ASK_V1=0`) and nothing of Ask exists: no switch, and a request that names `mode` is refused as an unknown
 field, as before. Nothing is stored in a new table; the card is an ordinary chat message. The model can still paraphrase a file it read wrongly and cite it: the card proves the citation, not the claim. Details: D350 to D358 in [DECISIONS.md](DECISIONS.md).
+
+## 15. The Vault: a read-only view of the documents the agents wrote (`SUTRA_VAULT_V1`, off by default)
+
+Start the app with `SUTRA_VAULT_V1=1 sutra-pro` and it answers seven reads under `/api/vault/` (`tree`, `doc`, `search`, `resolve`, `filing`, `links`, `graph`): one place to read what the agents wrote,
+with `[[links]]`, backlinks and a graph. The notes are the `.md` documents of every run (a team's PRD, HLD and LLD, and the files its builders wrote under `artifacts/`), the template library, the
+practice packs, your notes and the Claude transcripts of each run. The Vault **only reads**: it writes no file and no table, and a note it shows is the file as it is on disk. A link comes from
+the document's own words (`[[name]]`) or from what Sutra already records: which run and which builder made a document, which document it depends on, which template its sections followed and which
+practice pack the team follows now. Nothing is stored, so a document that is deleted is gone from the Vault within a few seconds.
+
+What it never shows: a file whose name is a credential (`.env`, `*.pem`, `secrets.md`, `credentials.md`), a link a program made inside a run folder (it is not followed, listed or read), a team you
+deleted, and any Claude session that is not a run's own. Anything in a transcript that has the shape of a key or a password is removed. A response has the secrets of this app removed, as every response does.
+Switch the flag off (unset it, or `SUTRA_VAULT_V1=0`) and none of the routes exists. Details: D512 in [DECISIONS.md](DECISIONS.md).

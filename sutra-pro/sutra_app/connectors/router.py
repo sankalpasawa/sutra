@@ -1192,7 +1192,7 @@ class Router:
                 self._forget_later(self._connectors[old.provider], old)
         if (replaces or session.provider_session_id != previous_id) and self._session_hook is not None:
             try:
-                self._session_hook(sid, provider, session.model, session.provider_session_id)       # type: ignore[arg-type]
+                self._session_hook(sid, provider, session.model, session.provider_session_id, session.work_folder)  # type: ignore[arg-type]
             except Exception:
                 log.warning("the session hook failed for %s", sid, exc_info=True)
 

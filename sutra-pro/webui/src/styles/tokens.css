@@ -1,0 +1,135 @@
+/*
+ * Sutra Pro design tokens — the warm-paper system from the concept deck
+ * (screens 10/11) and the architecture doc. Light is the deck's exact palette;
+ * dark is the architecture doc's companion palette.
+ *
+ * Convention (matches the deck): defined on :root, re-declared under
+ * prefers-color-scheme:dark guarded by :root:not([data-theme="light"]), and
+ * again under :root[data-theme="dark"] so a manual toggle always wins.
+ */
+:root {
+  color-scheme: light;
+
+  /* surfaces + ink */
+  --bg: #f3f1ec;
+  --surface: #ffffff;
+  --surface-2: #f8f6f2;
+  --ink: #1f2421;
+  --ink-soft: #2e332f;
+  --muted: #5a5e58;
+  --muted-2: #8a8d86;
+  --line: #e2ded5;
+  --line-2: #d3cec4;
+  --hover: #efebe3;
+
+  /* accent families */
+  --blue: #3d5a80;
+  --blue-ink: #2b4566;
+  --blue-bg: #e8edf4;
+  --green: #2c6b45;
+  --green-bg: #e2f0e6;
+  --amber: #93500e;
+  --amber-bg: #fbeedf;
+  --red: #b3412e;
+  --red-bg: #fbe9e5;
+
+  /* accent (the deck's terracotta) + wikilink */
+  --accent: #9a4a2f;
+  --accent-fg: #ffffff;
+  --link: #2b4566;
+
+  /* project status dots */
+  --dot-ok: #3e8e5e;
+  --dot-warn: #d9822b;
+  --dot-idle: #b8b3a9;
+  --badge: #d9822b;
+  --badge-fg: #ffffff;
+
+  /* shape */
+  --radius-sm: 7px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --shadow: 0 4px 16px rgba(31, 36, 33, 0.08);
+  --shadow-lg: 0 10px 34px rgba(31, 36, 33, 0.14);
+
+  /* type */
+  --font-body: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #15140f;
+    --surface: #1d1b16;
+    --surface-2: #211f19;
+    --ink: #ece8df;
+    --ink-soft: #dcd7cc;
+    --muted: #a7a298;
+    --muted-2: #827d73;
+    --line: #312e27;
+    --line-2: #3c3830;
+    --hover: #262320;
+
+    --blue: #8fb0d6;
+    --blue-ink: #abc4e2;
+    --blue-bg: #1c2634;
+    --green: #7fc79a;
+    --green-bg: #17271c;
+    --amber: #e0a765;
+    --amber-bg: #2a2012;
+    --red: #e8927c;
+    --red-bg: #2c1814;
+
+    --accent: #d98a5f;
+    --accent-fg: #1a1510;
+    --link: #abc4e2;
+
+    --dot-ok: #5fb57e;
+    --dot-warn: #e0a765;
+    --dot-idle: #6b665d;
+    --badge: #d98a5f;
+    --badge-fg: #1a1510;
+
+    --shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 10px 34px rgba(0, 0, 0, 0.55);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #15140f;
+  --surface: #1d1b16;
+  --surface-2: #211f19;
+  --ink: #ece8df;
+  --ink-soft: #dcd7cc;
+  --muted: #a7a298;
+  --muted-2: #827d73;
+  --line: #312e27;
+  --line-2: #3c3830;
+  --hover: #262320;
+
+  --blue: #8fb0d6;
+  --blue-ink: #abc4e2;
+  --blue-bg: #1c2634;
+  --green: #7fc79a;
+  --green-bg: #17271c;
+  --amber: #e0a765;
+  --amber-bg: #2a2012;
+  --red: #e8927c;
+  --red-bg: #2c1814;
+
+  --accent: #d98a5f;
+  --accent-fg: #1a1510;
+  --link: #abc4e2;
+
+  --dot-ok: #5fb57e;
+  --dot-warn: #e0a765;
+  --dot-idle: #6b665d;
+  --badge: #d98a5f;
+  --badge-fg: #1a1510;
+
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 10px 34px rgba(0, 0, 0, 0.55);
+}

@@ -17,8 +17,8 @@ def _write(root, rel, text):
         f.write(text)
 
 
-# ---- D515 (amends P69's text): a built schedule that sends is asked as a recurring send
-def test_d515_a_built_schedule_that_sends_is_asked_as_a_recurring_send(j2ft, inbox_run, tmp_path):
+# ---- D520 (amends P69's text): a built schedule that sends is asked as a recurring send
+def test_d520_a_built_schedule_that_sends_is_asked_as_a_recurring_send(j2ft, inbox_run, tmp_path):
     run, out = inbox_run, inbox_run._out_dir()
     _write(out, "scheduler/com.example.pulse.plist", PLIST.format(args="<string>--send</string>"))
     _write(out, "scheduler/install.py", "print('copies the plist into LaunchAgents')\n")      # no send mark of its own

@@ -1074,7 +1074,7 @@ def test_the_package_imports_no_other_part_of_the_app():
                 module = ("." * node.level) + (node.module or "")
                 assert not module.startswith("sutra_app") or module.startswith("sutra_app.ui"), (name, module)
                 assert node.level in (0, 1), (name, module)
-                assert node.level == 0 or (node.module or "") in ("boot", "routes", ""), (name, module)
+                assert node.level == 0 or (node.module or "") in ("boot", "routes", "webui", ""), (name, module)
             elif isinstance(node, ast.Import):
                 assert not any(alias.name.startswith("sutra_app") for alias in node.names), name
 

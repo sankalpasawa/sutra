@@ -1,0 +1,89 @@
+import type { ReactElement } from 'react'
+import { Pill } from '../../components/ui/Pill'
+import type { PillTone } from '../../components/ui/Pill'
+import type { NodeMessage, ProjectSnapshot } from '../../api/project'
+import { changedFiles, clean, sentence, STATUS_WORDS, stopWords, textOf, verdictPrefix, word } from './projectText'
+import { DocFrame } from './DocFrame'
+
+const TONE: Record<string, PillTone> = {
+  planning: 'building',
+  awaiting_approval: 'waiting',
+  running: 'building',
+  reviewing: 'building',
+  done: 'done',
+  done_with_open_items: 'done',
+  stopped: 'waiting',
+  failed: 'waiting',
+}
+
+/** The run's result the way the old team page showed it (result_view.js / run_result.js): the
+ *  status, a short summary of the latest hand-off, and the files the team changed in your folder.
+ *  Built only from the project's own data — no team-run endpoint, so nothing is invented. */
+export function ResultView({
+  snapshot,
+  messages,
+}: {
+  snapshot: ProjectSnapshot
+  messages: NodeMessage[]
+}): ReactElement {
+  const p = snapshot.project
+  const status = p.paused ? 'Paused' : word(STATUS_WORDS, p.status, 'Working')
+  const tone: PillTone = p.paused ? 'waiting' : (TONE[p.status] ?? 'building')
+  const why = clean(p.stop_reason)
+  const showWhy = why && ['stopped', 'failed', 'done_with_open_items', 'done'].includes(p.status)
+
+  // the latest hand-off that said something in plain words
+  let summary = ''
+  for (const m of messages ?? []) {
+    const said = (verdictPrefix(m.body) + textOf(m.body)).trim()
+    if (said) summary = said
+  }
+  const files = changedFiles(messages ?? [])
+  const request = (snapshot.request ?? '').trim()
+  const done = ['done', 'done_with_open_items', 'stopped', 'failed'].includes(p.status)
+
+  return (
+    <div className="pw-result">
+      <section className="pw-result-card">
+        <div className="pw-result-head">
+          <h2>Result</h2>
+          <Pill tone={tone} dot>
+            {status}
+          </Pill>
+        </div>
+        {showWhy && (
+          <p className="pw-why">
+            <b>Why:</b> {sentence(stopWords(why, null))}
+          </p>
+        )}
+        {summary ? (
+          <p className="pw-result-summary">{summary}</p>
+        ) : (
+          <p className="pw-note">{done ? 'The run left no summary.' : 'Your result will appear here when the team finishes.'}</p>
+        )}
+      </section>
+
+      {request && (
+        <section className="pw-result-sec" aria-labelledby="pw-brief-h">
+          <h3 id="pw-brief-h">Your request</h3>
+          <DocFrame kind="markdown" content={request} title="Your request" className="pw-frame pw-frame-brief" />
+        </section>
+      )}
+
+      <section className="pw-result-sec" aria-labelledby="pw-changed-h">
+        <h3 id="pw-changed-h">Files it changed in your folder</h3>
+        {files.length > 0 ? (
+          <ul className="pw-files">
+            {files.map((f) => (
+              <li key={f} className="pw-file">
+                {f}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="pw-note">No files changed in your folder yet.</p>
+        )}
+      </section>
+    </div>
+  )
+}

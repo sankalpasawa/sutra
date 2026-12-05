@@ -1,0 +1,318 @@
+/* Project files & memory (D451) — the toolbar on the General view and the modal
+   that manages a project's files, instructions, earlier-context memory and shows the
+   exact text a chat and a run would be given. Tokens from styles/tokens.css. */
+
+/* ---------- the toolbar row on General ---------- */
+.pcx-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.pcx-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pcx-summary.muted {
+  color: var(--muted-2);
+}
+
+/* ---------- the modal ---------- */
+.pcx-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(31, 36, 33, 0.38);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow: auto;
+}
+.pcx-card {
+  width: 100%;
+  max-width: 720px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 20px 22px 26px;
+}
+.pcx-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.pcx-head h2 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.pcx-sub {
+  font-size: 13px;
+  color: var(--muted-2);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pcx-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.pcx-close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.pcx-intro {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 6px 0 14px;
+  line-height: 1.5;
+}
+
+.pcx-state {
+  padding: 28px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---------- a section ---------- */
+.pcx-sec {
+  border-top: 1px solid var(--line);
+  padding: 16px 0 6px;
+}
+.pcx-sec h3 {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.pcx-note {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 2px 0 10px;
+}
+.pcx-count {
+  font-size: 12px;
+  color: var(--muted-2);
+  margin: 2px 0 10px;
+}
+.pcx-mode {
+  font-size: 12px;
+  color: var(--blue-ink);
+  background: var(--blue-bg);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  margin: 8px 0;
+  line-height: 1.45;
+}
+.pcx-empty {
+  font-size: 13px;
+  color: var(--muted-2);
+  padding: 8px 0;
+}
+.pcx-err {
+  font-size: 12.5px;
+  color: var(--red);
+  margin: 8px 0 2px;
+}
+
+/* ---------- lists (files, memory) ---------- */
+.pcx-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.pcx-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  background: var(--surface);
+}
+.pcx-item.off {
+  background: var(--surface-2);
+  opacity: 0.78;
+}
+.pcx-fname {
+  font-weight: 600;
+  font-size: 13px;
+  flex: 1;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pcx-etxt {
+  font-size: 13px;
+  line-height: 1.45;
+  flex: 1 1 100%;
+  color: var(--ink-soft);
+}
+.pcx-small {
+  font-size: 11.5px;
+  color: var(--muted-2);
+  flex: 1 1 100%;
+}
+.pcx-rowacts {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+}
+
+/* ---------- the on/off switch ---------- */
+.pcx-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  flex: none;
+}
+.pcx-switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--line-2);
+  position: relative;
+  flex: none;
+  transition: background 0.15s ease;
+}
+.pcx-switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+.pcx-switch input:checked {
+  background: var(--green);
+}
+.pcx-switch input:checked::after {
+  transform: translateX(14px);
+}
+
+/* ---------- link-style buttons ---------- */
+.pcx-link {
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 4px;
+  border-radius: 6px;
+}
+.pcx-link:hover {
+  background: var(--hover);
+}
+.pcx-link.danger {
+  color: var(--red);
+}
+.pcx-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ---------- inputs ---------- */
+.pcx-text {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+.pcx-inline {
+  flex: 1;
+  min-width: 140px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.pcx-text:focus,
+.pcx-inline:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* ---------- what will be sent ---------- */
+.pcx-sent details {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-top: 8px;
+  overflow: hidden;
+}
+.pcx-sent summary {
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--surface-2);
+}
+.pcx-pre {
+  margin: 0;
+  padding: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 640px) {
+  .pcx-scrim {
+    padding: 16px 10px;
+  }
+  .pcx-card {
+    padding: 16px 14px 20px;
+  }
+}

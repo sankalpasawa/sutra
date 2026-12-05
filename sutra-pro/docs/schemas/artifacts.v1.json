@@ -36,6 +36,18 @@
           "title": "Depends On",
           "type": "array"
         },
+        "document": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document"
+        },
         "file": {
           "maxLength": 200,
           "minLength": 1,
@@ -108,6 +120,20 @@
           "default": null,
           "title": "Sha256"
         },
+        "stage": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stage"
+        },
         "time": {
           "anyOf": [
             {
@@ -140,6 +166,33 @@
           "default": null,
           "title": "Version"
         },
+        "workflow": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow"
+        },
+        "workflow_name": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow Name"
+        },
         "workflows": {
           "items": {
             "maxLength": 200,
@@ -149,6 +202,36 @@
           "maxItems": 500,
           "title": "Workflows",
           "type": "array"
+        },
+        "writes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ArtifactWrite"
+              },
+              "maxItems": 500,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Writes"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zone"
         }
       },
       "required": [
@@ -162,6 +245,62 @@
         "depends_on"
       ],
       "title": "ArtifactRow",
+      "type": "object"
+    },
+    "ArtifactWrite": {
+      "additionalProperties": false,
+      "description": "P56 (D472): one passed write of a file by a workflow (workflow_artifacts.jsonl), in order.",
+      "properties": {
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "ArtifactWrite",
       "type": "object"
     },
     "ReusedFrom": {

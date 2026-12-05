@@ -1,0 +1,13 @@
+/* Files dropped on the New project box (create_project.js:266-273): while a drag carrying files is
+   over it, the box says it will take them. Only the two classes the drop adds live here, so the
+   screen's own sheet (new-project.css) stays about the form. */
+
+.npf.npf-dragover {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+  border-radius: 10px;
+}
+
+.npf .npf-drop {
+  color: var(--accent);
+}

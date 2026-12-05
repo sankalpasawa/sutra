@@ -40,8 +40,8 @@ def refused(call) -> str:
 
 # ---- the schema ----------------------------------------------------------------------------------------------------------------------
 
-def test_the_database_is_at_version_ten_with_a_project_files_table_and_a_task_column(tenv):
-    assert SCHEMA_VERSION == 10 and "project_files" in TABLES
+def test_the_database_has_a_project_files_table_and_a_task_column(tenv):
+    assert SCHEMA_VERSION >= 10 and "project_files" in TABLES
     assert tenv.one("SELECT count(*) FROM project_files") == 0
     assert "input_files_json" in [r[1] for r in tenv.sql("PRAGMA table_info(tasks)")]
     assert tenv.one("SELECT input_files_json FROM tasks LIMIT 1") in (None, "[]")

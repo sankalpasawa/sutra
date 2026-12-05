@@ -1,0 +1,453 @@
+/* Work: everything Sutra Pro did, in one list (search, tag + state filters, tag editing, "How did it go?").
+   Not a deck frame of its own; it inherits the warm-paper system (tokens.css) and reuses .topbar, .lib-search,
+   .pill and the calm states of attention.css (.att-empty, .att-loading). */
+
+.work {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.work-top {
+  align-items: flex-end;
+}
+.work-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 32px 40px;
+}
+
+/* ---------- filters ---------- */
+.work-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 14px;
+}
+.work-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted-2);
+}
+.work-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  padding: 6px 30px 6px 12px;
+  cursor: pointer;
+}
+.work-select select:hover {
+  border-color: var(--muted-2);
+}
+.work-select .icon {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+.work-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.work-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.work-chip:hover {
+  border-color: var(--muted-2);
+}
+.work-chip .n {
+  color: var(--muted-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.work-chip[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.work-chip[aria-pressed='true'] .n {
+  color: var(--accent-fg);
+  opacity: 0.8;
+}
+.work-clear {
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  color: var(--link);
+  font-size: 13px;
+  font-weight: 600;
+}
+.work-clear:hover {
+  text-decoration: underline;
+}
+
+/* ---------- the list ---------- */
+.work-listhd {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 19px;
+  margin: 0 2px 10px;
+  font-size: 12.5px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+.work-live {
+  color: var(--muted);
+}
+.work-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.work-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.work-item:hover {
+  box-shadow: var(--shadow);
+  border-color: var(--line-2);
+}
+.work-list[aria-busy='true'] .work-item {
+  opacity: 0.72;
+}
+.work-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.work-kind {
+  flex: none;
+  width: 72px;
+  margin-top: 1px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: center;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.work-kind.project {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+  border-color: transparent;
+}
+.work-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.work-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+a.work-title {
+  align-self: flex-start;
+}
+a.work-title:hover {
+  color: var(--accent);
+}
+.work-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 12px;
+  color: var(--muted-2);
+}
+.work-team {
+  font-weight: 600;
+  color: var(--muted);
+}
+.work-pill-failed {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.work-row > .pill {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* tags + actions under the title (lined up with it: the kind badge's width + the gap) */
+.work-foot,
+.work-edit,
+.work-sum {
+  margin-left: 84px;
+}
+.work-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.work-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.work-tag-btn:hover {
+  border-color: var(--muted-2);
+}
+.work-tag-btn[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.work-btn {
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink-soft);
+  border-radius: var(--radius-sm);
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.work-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+.work-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.work-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.work-btn.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.06);
+}
+
+/* ---------- tag editor ---------- */
+.work-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.work-edit-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+}
+.work-edit-box:focus-within {
+  border-color: var(--accent);
+}
+.work-edit-box input {
+  flex: 1;
+  min-width: 140px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  padding: 2px 2px;
+  outline: none;
+}
+.work-edit-box input::placeholder {
+  color: var(--muted-2);
+}
+.work-tag-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.work-tag-x:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.work-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.work-suggest-l {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+  margin-right: 2px;
+}
+.work-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.work-error {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--red);
+  line-height: 1.45;
+}
+.work-edit-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- how did it go ---------- */
+.work-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 14px;
+  border-left: 3px solid var(--blue);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+.work-sum h3 {
+  font-weight: 800;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.work-sum-wait {
+  color: var(--muted);
+}
+.work-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+.work-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.work-steps b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.work-step-state {
+  color: var(--muted);
+}
+.work-step-facts {
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- more, empty, off ---------- */
+.work-morebar {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+.work-capnote,
+.work-noresults {
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  padding: 14px 2px;
+}
+.work-noresults {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.work-calm .work-btn {
+  margin-top: 8px;
+  padding: 7px 16px;
+  font-size: 13px;
+}
+.work-badge-muted {
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+@media (max-width: 760px) {
+  .work-top {
+    flex-wrap: wrap;
+  }
+  .work-search {
+    width: 100%;
+    max-width: none;
+  }
+  .work-scroll {
+    padding: 16px 16px 32px;
+  }
+  .work-row {
+    flex-wrap: wrap;
+  }
+  .work-main {
+    flex-basis: calc(100% - 84px);
+  }
+  .work-row > .pill {
+    margin-left: 84px;
+  }
+  .work-foot,
+  .work-edit,
+  .work-sum {
+    margin-left: 0;
+  }
+}

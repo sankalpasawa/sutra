@@ -1,6 +1,7 @@
 """A project's files, instructions and earlier-context memory (D451). Reads need no token; every write depends on `require_token` (D81). `{dept}` is a team: a project is a team (D426).
 
     GET    /api/teams/{dept}/files                  -> {files, totals, mode, limits}                the project's files, how they reach a chat (whole or excerpts) and every limit
+    GET    /api/teams/{dept}/files/{fid}/content     -> FileContentOut                              D515: the TEXT of one file, for the owner's viewer (guarded like the Vault's reader, D512)
     POST   /api/teams/{dept}/files                  {name, content_b64} -> 201 FileOut              upload straight to the project (a repeat is the same row, `already: true`)
     POST   /api/teams/{dept}/files/promote          {attachment_id, name?} -> FileOut               "Add to project": a file a chat or a request carried becomes a project file
     PATCH  /api/teams/{dept}/files/{fid}            {enabled?, name?} -> FileOut                    the switch "Use in this project", and a rename
@@ -40,6 +41,7 @@ from sutra_app.orchestrator.project_memory import ProjectMemory
 __all__ = ["router", "build_router"]
 
 DEPT_PATTERN = r"^[A-Za-z0-9_.:\-]{1,120}$"
+FILE_PATTERN = r"^pf_[0-9a-f]{12}$"                # a project file's row id (`project_files.id`), in one place for every route that takes one
 
 
 class PromoteIn(BaseModel):
@@ -124,6 +126,14 @@ def build_router() -> APIRouter:
     async def get_files(request: Request, dept_id: str = Path(pattern=DEPT_PATTERN)) -> RedactedJSONResponse:
         return _json(request, _dump(await run_blocking(_files(request).list, dept_id)))
 
+    @router.get("/{dept_id}/files/{file_id}/content", summary="The text of one file of a project")
+    async def get_file_content(request: Request, dept_id: str = Path(pattern=DEPT_PATTERN), file_id: str = Path(pattern=FILE_PATTERN)) -> RedactedJSONResponse:
+        """D515: the file's own text, so the owner can read it in the app. A read, like every other GET here: no token, nothing stored, no new error
+        code. The client names the project's own row (`pf_...`); the path is built from that row and checked against the store's folder in
+        `ProjectFiles.content`, where the guards are. A row that is not this project's, a dot-name and a credential-shaped name are all the same plain
+        `not_found` as a missing file; an image, a PDF and bytes that are not text are refused in a sentence rather than served raw."""
+        return _json(request, _dump(await run_blocking(_files(request).content, dept_id, file_id)))
+
     @router.post("/{dept_id}/files", summary="Add a file to a project", dependencies=guard, status_code=201)
     async def post_file(request: Request, body: UploadIn, dept_id: str = Path(pattern=DEPT_PATTERN)) -> RedactedJSONResponse:
         blob = _blob(body)
@@ -141,11 +151,11 @@ def build_router() -> APIRouter:
         return _json(request, _dump(await run_blocking(_files(request).promote, dept_id, body.attachment_id, body.name)))
 
     @router.patch("/{dept_id}/files/{file_id}", summary="Switch a file on or off for the project, or rename it", dependencies=guard)
-    async def patch_file(request: Request, body: FilePatchIn, dept_id: str = Path(pattern=DEPT_PATTERN), file_id: str = Path(pattern=r"^pf_[0-9a-f]{12}$")) -> RedactedJSONResponse:
+    async def patch_file(request: Request, body: FilePatchIn, dept_id: str = Path(pattern=DEPT_PATTERN), file_id: str = Path(pattern=FILE_PATTERN)) -> RedactedJSONResponse:
         return _json(request, _dump(await run_blocking(lambda: _files(request).patch(dept_id, file_id, enabled=body.enabled, name=body.name))))
 
     @router.delete("/{dept_id}/files/{file_id}", summary="Remove a file from a project", dependencies=guard, status_code=204)
-    async def delete_file(request: Request, dept_id: str = Path(pattern=DEPT_PATTERN), file_id: str = Path(pattern=r"^pf_[0-9a-f]{12}$")) -> Response:
+    async def delete_file(request: Request, dept_id: str = Path(pattern=DEPT_PATTERN), file_id: str = Path(pattern=FILE_PATTERN)) -> Response:
         await run_blocking(_files(request).remove, dept_id, file_id)
         return Response(status_code=204)
 
