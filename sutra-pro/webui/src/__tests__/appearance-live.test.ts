@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../api/client'
 import {
-  appearanceErrorWords,
   applyAvatarStyle,
   asAvatarStyle,
   fetchAppearance,
@@ -54,13 +52,5 @@ describe('fetchAppearance / saveAppearance', () => {
     expect(init?.method).toBe('PUT')
     expect(init?.body).toBe('{"avatars":"illustrated"}')
     expect(new Headers(init?.headers).get('X-Sutra-Token')).toBeTruthy()
-  })
-})
-
-describe('appearanceErrorWords', () => {
-  it('says the right thing for a 401, any other refusal, and no answer', () => {
-    expect(appearanceErrorWords(new ApiError(401, 'x'))).toMatch(/Reload it/)
-    expect(appearanceErrorWords(new ApiError(422, 'x'))).toMatch(/did not keep/)
-    expect(appearanceErrorWords(new TypeError('x'))).toMatch(/could not be reached/)
   })
 })

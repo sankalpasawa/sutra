@@ -1,5 +1,5 @@
-/* The per-project "..." menu, the cross-org find panel, the archived banner and the Appearance control
-   (components/shell/SidebarProjects.tsx, components/ArchivedBanner.tsx, components/shell/AppearanceControl.tsx).
+/* The per-project "..." menu, the cross-org find panel and the archived banner
+   (components/shell/SidebarProjects.tsx, components/ArchivedBanner.tsx).
    Builds on shell.css (.projrow) and sidebar-sections.css (.sb-menu, .sb-mi, .sb-more). */
 
 /* a project row carries its own "..." to the right; the menu is shown on hover or focus */
@@ -166,69 +166,6 @@
   background: var(--amber-bg);
   border-radius: var(--radius);
   color: var(--ink);
-  font-size: 13px;
-}
-
-/* Team avatars › Appearance (AppearanceControl) */
-.appearance {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.appearance-sub {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-.appearance-choices {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.appearance-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 180px;
-  padding: 12px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.appearance-choice:hover {
-  border-color: var(--accent);
-}
-.appearance-choice.sel {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-.appearance-choice[disabled] {
-  opacity: 0.6;
-  cursor: default;
-}
-.appearance-swatch {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--surface-2);
-}
-.appearance-swatch.av-illustrated {
-  background: linear-gradient(135deg, var(--blue), var(--green));
-}
-.appearance-name {
-  font-weight: 600;
-  font-size: 14px;
-}
-.appearance-blurb {
-  font-size: 12px;
-  color: var(--muted);
-}
-.appearance-error {
-  margin: 0;
-  color: var(--red);
   font-size: 13px;
 }
 

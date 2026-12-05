@@ -7,7 +7,7 @@
  *  The page server also writes the chosen style into the boot block (boot.ts `avatars`), so the first paint is already in
  *  the right style, also on a new port. This module reads it, writes it, and puts it on <html data-avatars> — the one
  *  place CSS keys the avatar style off. */
-import { ApiError, api } from './client'
+import { api } from './client'
 import { BOOT } from './config'
 
 export const AVATAR_STYLES = ['classic', 'illustrated'] as const
@@ -58,11 +58,4 @@ export async function fetchAppearance(): Promise<AvatarStyle> {
 /** PUT /api/appearance (write: api.put attaches the token). Resolves to the style the server kept. */
 export async function saveAppearance(style: AvatarStyle): Promise<AvatarStyle> {
   return mapAppearance(await api.put<unknown>('/api/appearance', { avatars: asAvatarStyle(style) }))
-}
-
-/** Why the style could not be saved, in words. */
-export function appearanceErrorWords(err: unknown): string {
-  if (err instanceof ApiError && err.status === 401) return 'Sutra Pro did not accept the change from this window. Reload it and try again.'
-  if (err instanceof ApiError) return 'Sutra Pro did not keep that choice. Try again.'
-  return 'Sutra Pro could not be reached. Check that it is still open.'
 }
