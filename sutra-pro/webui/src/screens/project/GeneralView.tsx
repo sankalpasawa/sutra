@@ -396,19 +396,37 @@ function InstructionsSection({
   const [error, setError] = useState('')
   const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
+  // the owner is mid-edit and a read brought different text: the draft is kept, and this says so
+  const [changedElsewhere, setChangedElsewhere] = useState(false)
+  // what the field was last filled from: its text, and its rev (the one a save is checked against)
+  const loaded = useRef({ text: instructions.text, rev: instructions.rev })
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  // the stale-save "Reload" is the owner asking to drop their draft for the server's text
+  const discard = useRef(false)
 
-  // a fresh read (e.g. after a reload) replaces the field unless the owner is mid-edit
+  // a fresh read (e.g. after a reload) replaces the field unless the owner is mid-edit: a draft that
+  // differs from the text it was filled from is kept, and "Changed elsewhere" offers the new text
   useEffect(() => {
-    setDraft(instructions.text)
-    setError('')
-    setStale(false)
+    const untouched = draftRef.current === loaded.current.text
+    if (untouched || discard.current || draftRef.current === instructions.text) {
+      loaded.current = { text: instructions.text, rev: instructions.rev }
+      setDraft(instructions.text)
+      setChangedElsewhere(false)
+      setError('')
+      setStale(false)
+    } else if (instructions.text !== loaded.current.text) {
+      setChangedElsewhere(true)
+    }
+    discard.current = false
   }, [instructions.rev, instructions.text])
 
   const save = async (): Promise<void> => {
     setBusy(true)
     setError('')
     try {
-      await saveInstructions(dept, draft, instructions.rev)
+      // the rev the draft was written against, so text saved elsewhere meanwhile is refused (409), never overwritten
+      await saveInstructions(dept, draft, loaded.current.rev)
       setStale(false)
       reload()
     } catch (e) {
@@ -439,10 +457,33 @@ function InstructionsSection({
         <p className="pcx-err" role="alert">
           {error}{' '}
           {stale && (
-            <button type="button" className="pcx-link" onClick={reload}>
+            <button
+              type="button"
+              className="pcx-link"
+              onClick={() => {
+                discard.current = true
+                reload()
+              }}
+            >
               Reload
             </button>
           )}
+        </p>
+      )}
+      {changedElsewhere && (
+        <p className="pcx-err" role="status">
+          Changed elsewhere —{' '}
+          <button
+            type="button"
+            className="pcx-link"
+            onClick={() => {
+              loaded.current = { text: instructions.text, rev: instructions.rev }
+              setDraft(instructions.text)
+              setChangedElsewhere(false)
+            }}
+          >
+            Reload
+          </button>
         </p>
       )}
       <div className="pcx-acts">
@@ -629,7 +670,7 @@ function SentSection({ context }: { context: ContextPreview }): ReactElement {
     <section className="pcx-sec pcx-sent" aria-labelledby="pcx-sent">
       <h3 id="pcx-sent">What will be sent</h3>
       <p className="pcx-note">
-        Exactly this goes to the model you choose when you ask in this project’s chat ({context.sizes.chatStable.toLocaleString()}{' '}
+        Exactly this goes to the model you choose when you ask in this project’s chat ({(context.sizes.chatStable + context.sizes.chatContext).toLocaleString()}{' '}
         characters) and, in a run, this ({context.sizes.runBlock.toLocaleString()} characters).
       </p>
       <details>
