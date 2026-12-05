@@ -17,11 +17,14 @@ import { fetchEngineSettings, fetchUsdBudget } from '../api/engineSettings'
 import { fetchWorkflowGraph, fetchOrgChartGraph, fetchChartNotes } from '../api/graph'
 import { fetchProjects, fetchVaultTree, fetchUsage, fetchAppInfo } from '../api/live'
 import { fetchOpsInfo, fetchDoctor, fetchConnectors } from '../api/logs'
+import { fetchSkills } from '../api/libraryItems'
 import { fetchOrgHistory, fetchOrgSession } from '../api/orgChat'
 import { fetchOutputSettings } from '../api/output'
 import { fetchDepartments } from '../api/rawchat'
 import { fetchRecipes } from '../api/recipes'
 import { fetchSectionsDoc } from '../api/sections'
+import { fetchTranscript, transcriptDownloadHref } from '../api/sessionFeed'
+import { fetchTeamState } from '../api/teamRun'
 import { fetchModels, fetchWorkdir, fetchLimits, fetchRecurring, fetchNotes } from '../api/settings'
 import { fetchWelcome } from '../api/welcome'
 import { fetchWorkCount, fetchWorkPage, fetchWorkTags } from '../api/work'
@@ -67,12 +70,55 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
   { feature: 'Settings · usage & cost', call: () => fetchUsage() },
   { feature: 'Settings · avatars/appearance', call: () => fetchAppearance() },
   { feature: 'About · app version', call: () => fetchAppInfo() },
+  // The session transcript: the exact record behind a chat (GET /api/chats/{sid}/transcript). The org chat may have no turn yet:
+  // that is a 200 page with `source: "none"` and a reason, never an error. Reads only; it starts nothing and spends no quota.
+  { feature: 'Session · transcript (org chat)', call: () => fetchTranscript(ORG, {}) },
+  {
+    feature: 'Session · transcript download href',
+    call: async () => {
+      const res = await fetch(transcriptDownloadHref(ORG))
+      if (!res.ok) throw new Error(`GET ${transcriptDownloadHref(ORG)} answered ${res.status}`)
+      return res.headers.get('content-disposition') ?? 'ok'
+    },
+  },
+  // The team page reads (GET /api/state?dept=): the first team there is, or an honest "no team yet" on a fresh install.
+  {
+    feature: 'Team · run state',
+    call: async () => {
+      const first = (await fetchDepartments())[0]
+      return first ? fetchTeamState(first.id, 0) : 'no team yet'
+    },
+  },
+  // Library · skills: only what an agent made (an empty page on a machine where none did).
+  { feature: 'Library · skills (agent-made only)', call: () => fetchSkills({ offset: 0, limit: 24 }) },
 ]
 
 describe.skipIf(!E2E_ON)('E2E contract gate — the migrated UI against a live backend', () => {
   it.each(CASES)('$feature reads real data', async ({ call }) => {
     const value = await call()
     expect(value).toBeDefined()
+  })
+
+  /** The session transcript, for whatever sessions this machine has: a session with no turn answers a 200 page `source: "none"` with a
+   *  reason, one with a turn answers its events, and an id that belongs to nobody answers the app's own `not_found` envelope (a route that
+   *  does not exist answers the framework's bare 404, no `code`). Reads only. */
+  it.runIf(E2E_ON)('Session · transcript: no turn, a turn, and no such session', async () => {
+    const sessions = await fetchChats()
+    expect(sessions.length).toBeGreaterThan(0)
+    for (const s of sessions.slice(0, 12)) {
+      const page = await fetchTranscript(s.id, {})
+      expect(['claude', 'engine', 'none']).toContain(page.source)
+      expect(Array.isArray(page.events)).toBe(true)
+      if (page.source === 'none') {
+        expect(page.events).toEqual([])
+        expect(typeof page.reason).toBe('string')
+        expect(page.reason).not.toBe('')
+      }
+    }
+    const refused = await fetchTranscript('cs_ffffffffffff', {}).catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(ApiError)
+    expect((refused as ApiError).status).toBe(404)
+    expect((refused as ApiError).code).toBe('not_found')
   })
 
   /** D515 — the Files tab's file reader, checked without a fixture: nothing is uploaded, nothing

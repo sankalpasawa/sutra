@@ -5,6 +5,8 @@
  *  the format is a plain `{url: body}` map. Two files naming one URL is an error: a fixture has one owner.
  *
  *  Test-only: nothing in production source imports this. */
+import type { Json, RouteTable } from './liveHarness'
+
 const files = import.meta.glob('./fixtures/live/*.json', { eager: true, import: 'default' }) as Record<string, Record<string, unknown>>
 
 function merge(): Record<string, unknown> {
@@ -25,11 +27,11 @@ export const LIVE_FIXTURES: Record<string, unknown> = merge()
 
 /** The table `routeFetch` takes for exactly these URLs ("GET <url>" keys). A URL that no fixture holds is a thrown error here, so a
  *  route list cannot name a read nobody recorded. */
-export function tableFor(urls: readonly string[]): Record<string, unknown> {
-  const table: Record<string, unknown> = {}
+export function tableFor(urls: readonly string[]): RouteTable {
+  const table: RouteTable = {}
   for (const url of urls) {
     if (!(url in LIVE_FIXTURES)) throw new Error(`no live fixture for GET ${url}`)
-    table[`GET ${url}`] = LIVE_FIXTURES[url]
+    table[`GET ${url}`] = LIVE_FIXTURES[url] as Json
   }
   return table
 }
