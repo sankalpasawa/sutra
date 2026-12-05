@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError } from '../api/client'
+import { LIVE } from '../api/config'
+import { subscribeEvents } from '../api/events'
+import { fetchArtifacts, fetchDepartment, fetchTeamState } from '../api/teamRun'
+import type { ArtifactList, ChatRow, TeamState } from '../api/teamRun'
+import type { DepartmentWire } from '../api/orgTeams'
+import { DEPT_ID_RE } from '../api/teams'
+
+/** Refetch on any of these frames, coalesced (the frames carry no reliable team id, so any of them may be this team's). */
+const REFRESH_ON: ReadonlySet<string> = new Set([
+  'task.updated',
+  'atom.updated',
+  'node.updated',
+  'chat.message',
+  'agent.session',
+  'needs_you.changed',
+  'server.resync',
+])
+const TOPICS = ['task', 'atom', 'node', 'chat', 'agent', 'needs_you', 'server']
+export const COALESCE_MS = 400
+/** The safety poll: quick while the run is running, slow otherwise, none for a saved run. */
+export const HEARTBEAT_RUNNING_MS = 2000
+export const HEARTBEAT_IDLE_MS = 15000
+
+export type TeamRunRead =
+  | { status: 'loading' }
+  /** The team exists but has no run (or, with `run`, no such saved run): the engine answered 404 "no such run". */
+  | { status: 'empty' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; state: TeamState; chat: ChatRow[] }
+
+export interface UseTeamRun {
+  read: TeamRunRead
+  reload: () => void
+}
+
+/** The run of one team, read from `GET /api/state?dept=<d>&since=<n>[&run=<r>]`. `since` is the number of chat rows already held:
+ *  the first read asks for 0 and every later read only for the rows after those, which the hook adds to its own copy. A copy that
+ *  no longer adds up to the run's `total` (the run started over) is dropped and read again whole. Re-read on the stream frames above
+ *  and on a heartbeat. Outside the served app nothing is read (never a sample): the page stays on `loading`. */
+export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
+  const [read, setRead] = useState<TeamRunRead>({ status: 'loading' })
+  const [tick, setTick] = useState(0)
+  const reload = useCallback(() => setTick((t) => t + 1), [])
+
+  useEffect(() => {
+    setRead({ status: 'loading' })
+    if (!LIVE) return
+    let alive = true
+    let held: ChatRow[] = []
+    let inflight = false
+    let again = false
+    let coalesce: ReturnType<typeof setTimeout> | null = null
+    let beat: ReturnType<typeof setTimeout> | null = null
+    let status = ''
+
+    const schedule = (): void => {
+      if (beat !== null) clearTimeout(beat)
+      beat = null
+      if (!alive || runId) return
+      beat = setTimeout(load, status === 'running' ? HEARTBEAT_RUNNING_MS : HEARTBEAT_IDLE_MS)
+    }
+
+    async function load(): Promise<void> {
+      if (inflight) {
+        again = true
+        return
+      }
+      inflight = true
+      try {
+        const since = held.length
+        const got = await fetchTeamState(deptId, since, runId)
+        if (!alive) return
+        held = [...held.slice(0, since), ...got.rows]
+        status = got.state.status
+        if (got.state.total !== held.length && since > 0) {
+          held = [] // not the run we held: read it whole
+          again = true
+        } else {
+          setRead({ status: 'ready', state: got.state, chat: held })
+        }
+      } catch (err) {
+        if (!alive) return
+        if (err instanceof ApiError && err.status === 404) {
+          held = []
+          status = ''
+          setRead({ status: 'empty' })
+        } else {
+          // a failed refresh keeps what is shown; only a first read turns into an error
+          setRead((prev) => (prev.status === 'ready' ? prev : { status: 'error', message: err instanceof Error ? err.message : 'This team could not be read.' }))
+        }
+      } finally {
+        inflight = false
+      }
+      if (!alive) return
+      if (again) {
+        again = false
+        void load()
+        return
+      }
+      schedule()
+    }
+
+    const invalidate = (): void => {
+      if (coalesce !== null) return
+      coalesce = setTimeout(() => {
+        coalesce = null
+        void load()
+      }, COALESCE_MS)
+    }
+
+    void load()
+    const unsubscribe = subscribeEvents((e) => {
+      if (REFRESH_ON.has(e.type)) invalidate()
+    }, TOPICS)
+
+    return () => {
+      alive = false
+      if (coalesce !== null) clearTimeout(coalesce)
+      if (beat !== null) clearTimeout(beat)
+      unsubscribe()
+    }
+  }, [deptId, runId, tick])
+
+  return { read, reload }
+}
+
+export type TeamDeptRead =
+  | { status: 'loading' }
+  /** The id is not a team id, or the server has no such team (404): "No team called ...". */
+  | { status: 'missing' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; dept: DepartmentWire }
+
+/** The team itself, read from `GET /api/departments/<d>`: its name, its chat session, its live task. An id that cannot be a team id
+ *  is `missing` without a request. */
+export function useTeamDept(deptId: string | undefined): { read: TeamDeptRead; reload: () => void } {
+  const valid = typeof deptId === 'string' && DEPT_ID_RE.test(deptId)
+  const [read, setRead] = useState<TeamDeptRead>({ status: valid ? 'loading' : 'missing' })
+  const [tick, setTick] = useState(0)
+  const reload = useCallback(() => setTick((t) => t + 1), [])
+
+  useEffect(() => {
+    if (!valid || !deptId) {
+      setRead({ status: 'missing' })
+      return
+    }
+    setRead({ status: 'loading' })
+    if (!LIVE) return
+    let alive = true
+    fetchDepartment(deptId)
+      .then((dept) => alive && setRead({ status: 'ready', dept }))
+      .catch((err: unknown) => {
+        if (!alive) return
+        if (err instanceof ApiError && err.status === 404) setRead({ status: 'missing' })
+        else setRead({ status: 'error', message: err instanceof Error ? err.message : 'This team could not be read.' })
+      })
+    return () => {
+      alive = false
+    }
+  }, [deptId, valid, tick])
+
+  return { read, reload }
+}
+
+export interface ArtifactsRead {
+  list: ArtifactList | null
+  /** The last read failed (the list shown, if any, is the last good one). */
+  failed: boolean
+}
+
+/** What the team made: `GET /api/artifacts?dept=[&run=]`, read when the tab opens and again whenever `key` changes (the page passes
+ *  a key built from the run's message count, status and versions, so it moves exactly when the run produced something). */
+export function useArtifacts(deptId: string, runId: string | undefined, key: string): ArtifactsRead {
+  const [read, setRead] = useState<ArtifactsRead>({ list: null, failed: false })
+  useEffect(() => {
+    if (!LIVE) return
+    let alive = true
+    fetchArtifacts(deptId, runId)
+      .then((list) => alive && setRead({ list, failed: false }))
+      .catch(() => alive && setRead((prev) => ({ ...prev, failed: true })))
+    return () => {
+      alive = false
+    }
+  }, [deptId, runId, key])
+  return read
+}

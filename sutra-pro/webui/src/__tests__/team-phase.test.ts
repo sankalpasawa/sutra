@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest'
+import fixture from '../test/fixtures/teamState.web-design.json'
+import { mapStateRead, mapTeamState } from '../api/teamRun'
+import type { ChatRow } from '../api/teamRun'
+import { finishedLine, freshlyDone, needsYou, partNote, phase, planGroups, statusTone, talk, titleOf, workedWords } from '../screens/team/phase'
+import { plain } from '../screens/team/persona'
+
+const st = (over: Record<string, unknown> = {}) => mapTeamState({ ...fixture, ...over })
+const chatOf = (over: Record<string, unknown> = {}): ChatRow[] => mapStateRead({ ...fixture, ...over }).rows
+const part = (over: Record<string, unknown>) => ({ sec: 's', name: 'Part', doc: 'site', kind: 'writer', person: 'mira', st: 'next', fixing: false, fixes: 0, workflows: ['W-1'], ...over })
+const withParts = (parts: unknown[], over: Record<string, unknown> = {}) =>
+  st({ studio: { parts, stream: [], done: parts.filter((p) => (p as { st: string }).st === 'done').length, total: parts.length }, ...over })
+const ASK = { kind: 'fact', msg: '7', questions: [{ question: 'Which colours?', options: [] }], label: 'a fact' }
+
+describe('phase(): one plain sentence for where the run is', () => {
+  it.each([
+    ['reading the request (step 1, running)', { status: 'running', step: 1 }, 'Reading your request'],
+    ['planning (step 3)', { status: 'running', step: 3 }, 'Planning the work'],
+    ['building with no part under way', { status: 'running', step: 6 }, 'Building your website'],
+    ['checking a page', { status: 'running', step: 7 }, 'Checking it on a phone and a laptop'],
+    ['checking a document', { status: 'running', step: 7, doc: true }, 'Checking the document'],
+    ['waiting on an answer', { status: 'waiting', step: 4, paused: ASK }, 'Waiting for your answer'],
+    ['waiting on an OK', { status: 'waiting', step: 4, paused: { ...ASK, kind: 'approval' } }, 'Waiting for your OK'],
+    ['a saved run that waited', { status: 'saved', paused: ASK, saved: 'j2-1' }, 'Saved while it waited for you'],
+    ['ready', { status: 'waiting', step: 8, outcome: 'Done' }, 'Your website is ready'],
+    ['ready with open items', { status: 'waiting', step: 8, outcome: 'Done with open items: 2' }, 'Your website is ready. Some things were left as they are.'],
+    ['ready, three design documents', { status: 'waiting', outcome: 'Done', docset: ['prd', 'hld', 'lld'] }, 'Your design documents are ready'],
+    ['crashed', { status: 'waiting', outcome: 'Crashed: boom' }, 'Something went wrong. You can start over.'],
+    ['an error', { status: 'waiting', error: 'The process is gone' }, 'Something went wrong. You can start over.'],
+    ['stopped by the owner', { status: 'waiting', outcome: 'Stopped by the requester' }, 'The team stopped here. You can start over.'],
+    ['nothing running, not saved', { status: 'waiting', step: 1 }, 'Waiting for your message'],
+    ['a saved run', { status: 'saved', saved: 'j2-1' }, 'Saved project'],
+  ])('%s', (_name, over, words) => {
+    expect(phase(st(over), chatOf())).toBe(words)
+  })
+
+  it('building names the part under way, in lower case', () => {
+    const s = withParts([part({ sec: 'hero', name: 'Hero copy', st: 'doing' })], { status: 'running', step: 6 })
+    expect(phase(s, [])).toBe('Building hero copy')
+  })
+
+  it('the first non-system line asks: a pause from Identity with no `paused` block is still a question', () => {
+    const rows: ChatRow[] = [{ id: '9', who: 'identity', text: ' Which   colours? ', toUser: true, pause: true }]
+    expect(needsYou(st({ status: 'waiting' }), rows)).toEqual([{ msg: '9', line: 'Which colours?' }])
+    expect(phase(st({ status: 'waiting' }), rows)).toBe('Waiting for your answer')
+  })
+})
+
+describe('titleOf(): the page title', () => {
+  it('is the goal site name when there is one', () => {
+    expect(titleOf(st({ goal: { site_name: 'Rosa Bakery' } }), chatOf())).toBe('Rosa Bakery')
+  })
+  it('is the first sentence of the first request (the captured payload)', () => {
+    expect(titleOf(st(), chatOf())).toBe('Take the decisions for me')
+  })
+  it('is a quoted name with what the run makes', () => {
+    const rows: ChatRow[] = [{ id: '1', who: 'user', text: 'Make a site for "Rosa Bakery" please', toUser: false, pause: false }]
+    expect(titleOf(st(), rows)).toBe('Rosa Bakery website')
+  })
+  it('cuts a long request at a word, 48 characters at most', () => {
+    const text = 'Build me a really quite long and winding description of an online shop for rare garden tools and seeds'
+    const title = titleOf(st(), [{ id: '1', who: 'user', text, toUser: false, pause: false }])
+    expect(title.length).toBeLessThanOrEqual(48)
+    expect(title.endsWith('…')).toBe(true)
+  })
+  it('is "Your project" before anyone has spoken', () => {
+    expect(titleOf(st(), [])).toBe('Your project')
+  })
+})
+
+describe('statusTone(): the dot', () => {
+  it.each([
+    ['failed', { status: 'waiting', error: 'x' }, 'bad'],
+    ['asking', { status: 'waiting', paused: ASK }, 'ask'],
+    ['working', { status: 'running' }, 'on'],
+    ['ready', { status: 'waiting', outcome: 'Done' }, 'done'],
+    ['quiet', { status: 'waiting' }, ''],
+  ])('%s', (_n, over, tone) => {
+    expect(statusTone(st(over), [])).toBe(tone)
+  })
+})
+
+describe('the plan', () => {
+  it('has no groups for no parts, and one headingless group for a plain page', () => {
+    expect(planGroups(st())).toEqual([])
+    const g = planGroups(withParts([part({ sec: 'a', name: 'Hero' }), part({ sec: 'b', name: 'Menu' })]))
+    expect(g).toHaveLength(1)
+    expect(g[0].key).toBeNull()
+    expect(g[0].parts.map((p) => p.name)).toEqual(['Hero', 'Menu'])
+  })
+
+  it('groups design documents in PRD, HLD, LLD order and leaves empty groups out', () => {
+    const s = withParts([part({ sec: 'l', doc: 'lld' }), part({ sec: 'p', doc: 'prd' })], { docset: ['prd', 'hld', 'lld'] })
+    expect(planGroups(s).map((g) => [g.key, g.label, g.parts.map((p) => p.sec)])).toEqual([
+      ['prd', 'Product requirements', ['p']],
+      ['lld', 'Low-level design', ['l']],
+    ])
+  })
+
+  it('notes: in progress, being fixed, a fix coming, could not be made, fixed once / n times', () => {
+    const p = (o: Record<string, unknown>) => withParts([part(o)]).parts[0]
+    expect(partNote(p({ st: 'doing' }))).toBe('in progress')
+    expect(partNote(p({ st: 'doing', fixing: true }))).toBe('being fixed')
+    expect(partNote(p({ st: 'fix' }))).toBe('a fix is coming')
+    expect(partNote(p({ st: 'bad' }))).toBe("couldn't be made")
+    expect(partNote(p({ st: 'done', fixes: 1 }))).toBe('fixed once')
+    expect(partNote(p({ st: 'done', fixes: 3 }))).toBe('fixed 3 times')
+    expect(partNote(p({ st: 'done' }))).toBe('')
+  })
+
+  it('a part that just turned done is named: who finished what, and how many more', () => {
+    const before = new Set(['a'])
+    const s = withParts([part({ sec: 'a', st: 'done' }), part({ sec: 'b', name: 'Hero copy', st: 'done', person: 'mira' }), part({ sec: 'c', name: 'Menu', st: 'done', person: 'dev' })])
+    expect(freshlyDone(null, s.parts)).toEqual([])
+    const fresh = freshlyDone(before, s.parts)
+    expect(fresh.map((p) => p.sec)).toEqual(['b', 'c'])
+    expect(finishedLine(fresh)).toBe('Dev finished menu and 1 more')
+    expect(finishedLine(fresh.slice(0, 1))).toBe('Mira finished hero copy')
+  })
+})
+
+describe('the team stream', () => {
+  const stream = [
+    { id: 1, t: '09:00', role: 'Planner', text: 'proposed the parts to make.' },
+    { id: 2, t: '09:02', who: 'mira', text: 'finished hero copy.' },
+    { id: 3, t: '09:14', who: 'nora', text: 'checked the result.' },
+  ]
+  it('keeps the five people only, as plain lines, and times the work from the first line to the last', () => {
+    const s = st({ studio: { parts: [], stream, done: 0, total: 0 } })
+    const lines = talk(s)
+    expect(lines.map((l) => [l.by, l.text])).toEqual([
+      ['Mira', 'finished hero copy.'],
+      ['Nora', 'checked the result.'],
+    ])
+    expect(workedWords(lines, true)).toBe('Working')
+    expect(workedWords(lines, false)).toBe('Worked for 12m')
+  })
+})
+
+describe('plain(): internal words become plain ones', () => {
+  it('rewrites the engine words and tidies the sentence', () => {
+    expect(plain('Identity asked about the charter workflow')).toBe('The team asked about the plan task')
+    expect(plain('over budget')).toBe('More than planned')
+    expect(plain('form 2 has no submit button')).toBe('Form 2 has no send button')
+  })
+})

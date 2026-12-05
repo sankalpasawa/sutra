@@ -1,0 +1,336 @@
+/** Team run: what the native team page (`/team/:deptId`) reads from the engine. One team (a department, id `web-design`)
+ *  has one live run and any number of saved runs; this module is the wire for both.
+ *
+ *  Routes (all reads, no token; every one answers for `?dept=`, and for a saved run `&run=`):
+ *    GET /api/departments/{id}                       sutra_app/orchestrator/api/departments.py -> DepartmentOut | 404 not_found
+ *    GET /api/state?dept=&since=[&run=]              sutra_app/engine/api/state.py -> engine/views.py:342 `state`: the run's snapshot
+ *        (engine/j2.py:4944 `snapshot`): status, step, steps, goal, paused, outcome, studio (engine/j2_studio.py `build`), chat[since:]
+ *        and `total` (the chat rows the run holds). 404 {error:"no such run"} when the team has no run yet.
+ *    GET /api/artifacts?dept=[&run=]                 engine/views.py:680 -> engine/j2_artifacts.py:222 `listing`: {deliverables, records}
+ *    GET /api/record?dept=&sec=|&art=[&run=]         engine/views.py:776 -> j2_studio.record / deliverable_record; 404 {error:"no such part"}
+ *
+ *  The mappers keep what the server sent and invent nothing: a missing field is its empty value, never a sample. */
+import { api } from './client'
+import type { DepartmentWire } from './orgTeams'
+
+const enc = encodeURIComponent
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+
+/* ---------------- the five people ---------------- */
+
+export type PersonKey = 'asha' | 'mira' | 'kabir' | 'dev' | 'nora'
+export const PERSON_KEYS: readonly PersonKey[] = ['asha', 'mira', 'kabir', 'dev', 'nora']
+export const isPersonKey = (v: unknown): v is PersonKey => typeof v === 'string' && (PERSON_KEYS as readonly string[]).includes(v)
+
+/* ---------------- the wire, mapped ---------------- */
+
+/** One part of the plan (j2_studio.parts): one per section of the output. `st`: doing, done, ask, bad, fix (a fix is coming), next. */
+export type PartState = 'doing' | 'done' | 'ask' | 'bad' | 'fix' | 'next'
+const PART_STATES: readonly string[] = ['doing', 'done', 'ask', 'bad', 'fix', 'next']
+
+export interface StudioPart {
+  sec: string
+  name: string
+  /** The document it belongs to (prd, hld, lld, site, ...), '' when none. */
+  doc: string
+  kind: string
+  person: PersonKey
+  st: PartState
+  fixing: boolean
+  fixes: number
+  workflows: string[]
+}
+
+/** One line of the team stream (j2_studio.stream): a person (`who`) or a backstage role, and what they did. */
+export interface StreamLine {
+  id: string
+  t: string
+  who: PersonKey | ''
+  role: string
+  text: string
+}
+
+/** One row of the run's chat (the part the page reads: who spoke, the words, and the flags the phase rules use). */
+export interface ChatRow {
+  id: string
+  who: string
+  text: string
+  /** The Client Lead speaking to the owner (not an internal note). */
+  toUser: boolean
+  /** The message waits on the owner's answer. */
+  pause: boolean
+}
+
+export interface PausedAsk {
+  kind: string
+  msg: string
+  label: string
+  questions: string[]
+}
+
+/** One agent working now (state.live: {function-or-workflow-id: {call, since, step, tool, tools}}, no text). */
+export interface LiveAgent {
+  key: string
+  since: number
+  step: number
+  tool: string
+}
+
+export interface DocFile {
+  md: string
+  label: string
+  kind: string
+}
+
+export interface TeamState {
+  /** running | waiting | idle | saved ... as the engine says it. */
+  status: string
+  step: number
+  runId: string
+  /** The saved run's name when the page shows a saved run, else ''. */
+  saved: string
+  siteName: string
+  output: string
+  outputLabel: string
+  docset: string[]
+  doc: boolean
+  docsetFiles: DocFile[]
+  files: string[]
+  versions: number
+  outcome: string
+  error: string
+  paused: PausedAsk | null
+  decideForMe: boolean
+  parts: StudioPart[]
+  stream: StreamLine[]
+  partsDone: number
+  partsTotal: number
+  live: LiveAgent[]
+  /** How many chat rows the run holds (`total`): what the page's own copy must add up to. */
+  total: number
+}
+
+export function mapPart(raw: unknown): StudioPart | null {
+  if (!isObj(raw) || !str(raw.sec)) return null
+  const st = str(raw.st)
+  return {
+    sec: str(raw.sec),
+    name: str(raw.name) || 'A part',
+    doc: str(raw.doc),
+    kind: str(raw.kind),
+    person: isPersonKey(raw.person) ? raw.person : 'mira',
+    st: (PART_STATES.includes(st) ? st : 'next') as PartState,
+    fixing: raw.fixing === true,
+    fixes: num(raw.fixes),
+    workflows: list(raw.workflows).map(str).filter(Boolean),
+  }
+}
+
+export function mapStream(raw: unknown): StreamLine | null {
+  if (!isObj(raw) || !str(raw.text)) return null
+  return {
+    id: raw.id === null || raw.id === undefined ? '' : String(raw.id),
+    t: str(raw.t),
+    who: isPersonKey(raw.who) ? raw.who : '',
+    role: str(raw.role),
+    text: str(raw.text),
+  }
+}
+
+export function mapChatRow(raw: unknown): ChatRow | null {
+  if (!isObj(raw)) return null
+  return {
+    id: raw.id === null || raw.id === undefined ? '' : String(raw.id),
+    who: str(raw.who),
+    text: str(raw.text),
+    toUser: raw.to_user === true,
+    pause: !!raw.pause,
+  }
+}
+
+function mapPaused(raw: unknown): PausedAsk | null {
+  if (!isObj(raw)) return null
+  return {
+    kind: str(raw.kind),
+    msg: raw.msg === null || raw.msg === undefined ? '' : String(raw.msg),
+    label: str(raw.label),
+    questions: list(raw.questions)
+      .map((q) => (isObj(q) ? str(q.question) : str(q)))
+      .filter(Boolean),
+  }
+}
+
+function mapDocFile(raw: unknown): DocFile | null {
+  if (!isObj(raw) || !str(raw.md)) return null
+  return { md: str(raw.md), label: str(raw.label), kind: str(raw.kind) }
+}
+
+/** The state of one run, as the page reads it. Pure. */
+export function mapTeamState(raw: unknown): TeamState {
+  const r = isObj(raw) ? raw : {}
+  const studio = isObj(r.studio) ? r.studio : {}
+  const goal = isObj(r.goal) ? r.goal : {}
+  const live = isObj(r.live) ? r.live : {}
+  const parts = list(studio.parts).map(mapPart).filter((p): p is StudioPart => p !== null)
+  return {
+    status: str(r.status),
+    step: num(r.step),
+    runId: str(r.run_id),
+    saved: str(r.saved),
+    siteName: str(goal.site_name),
+    output: str(r.output),
+    outputLabel: str(r.output_label),
+    docset: list(r.docset).map(str).filter(Boolean),
+    doc: r.doc === true || (r.doc !== undefined && r.doc !== null && r.doc !== false && r.doc !== ''),
+    docsetFiles: list(r.docset_files).map(mapDocFile).filter((d): d is DocFile => d !== null),
+    files: list(r.files).map(str).filter(Boolean),
+    versions: num(r.versions),
+    outcome: str(r.outcome),
+    error: str(r.error),
+    paused: mapPaused(r.paused),
+    decideForMe: r.decide_for_me === true,
+    parts,
+    stream: list(studio.stream).map(mapStream).filter((s): s is StreamLine => s !== null),
+    partsDone: num(studio.done),
+    partsTotal: num(studio.total),
+    live: Object.entries(live)
+      .map(([key, e]) => ({ key, since: isObj(e) ? num(e.since) : 0, step: isObj(e) ? num(e.step) : 0, tool: isObj(e) ? str(e.tool) : '' }))
+      .sort((a, b) => a.since - b.since),
+    total: num(r.total),
+  }
+}
+
+/** What GET /api/state answered: the state, and the chat rows it carried (the `since` slice). */
+export interface StateRead {
+  state: TeamState
+  rows: ChatRow[]
+}
+
+export function mapStateRead(raw: unknown): StateRead {
+  const r = isObj(raw) ? raw : {}
+  return { state: mapTeamState(r), rows: list(r.chat).map(mapChatRow).filter((c): c is ChatRow => c !== null) }
+}
+
+/* ---------------- artifacts and records ---------------- */
+
+/** One deliverable of the run (j2_artifacts.listing): a page, a document, an image, data... */
+export interface Deliverable {
+  name: string
+  label: string
+  /** page | doc | image | data | ... */
+  form: string
+  file: string
+  version: number | null
+}
+
+export interface ArtifactList {
+  deliverables: Deliverable[]
+  /** The run's records (screenshots, checks, the team's notes): shown as one count. */
+  records: number
+}
+
+export function mapArtifacts(raw: unknown): ArtifactList {
+  const r = isObj(raw) ? raw : {}
+  const deliverables = list(r.deliverables).flatMap((d): Deliverable[] => {
+    if (!isObj(d) || !str(d.name)) return []
+    return [{ name: str(d.name), label: str(d.label) || str(d.name), form: str(d.form), file: str(d.file), version: typeof d.version === 'number' ? d.version : null }]
+  })
+  return { deliverables, records: list(r.records).length }
+}
+
+export interface RecordLine {
+  text: string
+  /** true met, false not met, null when the record does not say. */
+  met: boolean | null
+}
+
+/** One part's record (j2_studio.record): goal, method, output and check, and its history. */
+export interface PartRecord {
+  goal: string
+  method: string
+  output: RecordLine[]
+  check: RecordLine[]
+  checked: boolean
+  history: Array<{ name: string; fix: boolean; done: boolean }>
+}
+
+const recordLines = (raw: unknown): RecordLine[] =>
+  list(raw).flatMap((o): RecordLine[] => (isObj(o) && str(o.text) ? [{ text: str(o.text), met: typeof o.met === 'boolean' ? o.met : null }] : []))
+
+export function mapPartRecord(raw: unknown): PartRecord {
+  const r = isObj(raw) ? raw : {}
+  return {
+    goal: str(r.goal),
+    method: str(r.method),
+    output: recordLines(r.output),
+    check: recordLines(r.check),
+    checked: r.checked === true,
+    history: list(r.history).flatMap((h) => (isObj(h) ? [{ name: str(h.name), fix: h.fix === true, done: h.status === 'done' }] : [])),
+  }
+}
+
+/** A whole deliverable's record (j2_studio.deliverable_record). */
+export interface DeliverableRecord {
+  goal: string
+  method: Array<{ sec: string; name: string; person: PersonKey; done: boolean }>
+  file: string
+  partsDone: number
+  parts: number
+  itemsMet: number
+  items: number
+}
+
+export function mapDeliverableRecord(raw: unknown): DeliverableRecord {
+  const r = isObj(raw) ? raw : {}
+  const out = isObj(r.output) ? r.output : {}
+  const check = isObj(r.check) ? r.check : {}
+  return {
+    goal: str(r.goal),
+    method: list(r.method).flatMap((p) =>
+      isObj(p) && str(p.sec) ? [{ sec: str(p.sec), name: str(p.name), person: isPersonKey(p.person) ? p.person : 'mira', done: p.st === 'done' }] : [],
+    ),
+    file: str(out.file),
+    partsDone: num(check.parts_done),
+    parts: num(check.parts),
+    itemsMet: num(check.items_met),
+    items: num(check.items),
+  }
+}
+
+/* ---------------- reads ---------------- */
+
+const withRun = (run?: string): string => (run ? `&run=${enc(run)}` : '')
+
+/** GET /api/departments/{id}: the team's own row; an unknown team is an ApiError with status 404. */
+export async function fetchDepartment(dept: string): Promise<DepartmentWire> {
+  const raw = await api.get<unknown>(`/api/departments/${enc(dept)}`)
+  return isObj(raw) ? (raw as DepartmentWire) : {}
+}
+
+/** GET /api/state?dept=&since=[&run=]: the run's state and the chat rows after the first `since`. An ApiError with status 404 means
+ *  the team has no run (or, with `run`, no such saved run). */
+export async function fetchTeamState(dept: string, since: number, run?: string): Promise<StateRead> {
+  return mapStateRead(await api.get<unknown>(`/api/state?dept=${enc(dept)}&since=${since}${withRun(run)}`))
+}
+
+/** The download link of a document the run wrote (`/file/<md>?dept=[&run=]`, engine/api/files.py): a file, not a page of the old app. */
+export const fileHref = (dept: string, md: string, run?: string): string =>
+  `/file/${md.split('/').map(enc).join('/')}?dept=${enc(dept)}${withRun(run)}`
+
+/** GET /api/artifacts?dept=[&run=]. */
+export async function fetchArtifacts(dept: string, run?: string): Promise<ArtifactList> {
+  return mapArtifacts(await api.get<unknown>(`/api/artifacts?dept=${enc(dept)}${withRun(run)}`))
+}
+
+/** GET /api/record?dept=&sec=[&run=]: one part's record. An ApiError with status 404 means "This part has no record." */
+export async function fetchPartRecord(dept: string, sec: string, run?: string): Promise<PartRecord> {
+  return mapPartRecord(await api.get<unknown>(`/api/record?dept=${enc(dept)}&sec=${enc(sec)}${withRun(run)}`))
+}
+
+/** GET /api/record?dept=&art=[&run=]: one deliverable's record. */
+export async function fetchDeliverableRecord(dept: string, art: string, run?: string): Promise<DeliverableRecord> {
+  return mapDeliverableRecord(await api.get<unknown>(`/api/record?dept=${enc(dept)}&art=${enc(art)}${withRun(run)}`))
+}
