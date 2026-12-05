@@ -5,24 +5,17 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useSettings, useTeams } from '../hooks/useSettings'
 import { getTheme, type Theme } from '../lib/theme'
-import { GROUPS, Group, groupDomId, type GroupId } from './settings/parts'
+import { GROUPS, groupDomId, type GroupId } from './settings/parts'
 import { ConnectorsGroup } from './settings/ConnectorsGroup'
 import { ModelsGroup } from './settings/ModelsGroup'
 import { WorkdirGroup } from './settings/WorkdirGroup'
+import { UsageGroup } from './settings/UsageGroup'
 import { LimitsGroup, NoticesGroup } from './settings/LimitsGroups'
 import { RecurringGroup } from './settings/RecurringGroup'
 import { NotesGroup } from './settings/NotesGroup'
 import { EngineGroup } from './settings/EngineGroup'
 import { AppearanceGroup } from './settings/AppearanceGroup'
 import { AboutGroup } from './settings/AboutGroup'
-
-function money(usd: number | null | undefined): string {
-  if (usd == null) return '—'
-  return `$${usd.toFixed(2)}`
-}
-function num(n: number | null | undefined): string {
-  return n == null ? '—' : n.toLocaleString()
-}
 
 const isGroup = (v: string | null): v is GroupId => GROUPS.some((g) => g.id === v)
 /** How long after a jump the scroll position does not move the index (the jump's own scroll would). */
@@ -127,60 +120,7 @@ export function SettingsScreen(): ReactElement {
 
             <WorkdirGroup />
 
-            <Group id="usage" title="Usage & cost">
-              <div className="set-tiles">
-                <div className="set-tile">
-                  <div className="set-tile-n">{num(usage?.totals.calls)}</div>
-                  <div className="set-tile-l">calls</div>
-                </div>
-                <div className="set-tile">
-                  <div className="set-tile-n">{money(usage?.totals.usd)}</div>
-                  <div className="set-tile-l">spent</div>
-                </div>
-                <div className="set-tile">
-                  <div className="set-tile-n">{num(usage?.totals.tokensIn)}</div>
-                  <div className="set-tile-l">tokens in</div>
-                </div>
-                <div className="set-tile">
-                  <div className="set-tile-n">{num(usage?.totals.tokensOut)}</div>
-                  <div className="set-tile-l">tokens out</div>
-                </div>
-              </div>
-              {failed.usage ? (
-                <div className="set-empty" role="alert">
-                  Usage could not be read right now.
-                </div>
-              ) : usage && usage.rows.length > 0 ? (
-                <table className="set-table">
-                  <thead>
-                    <tr>
-                      <th>Provider</th>
-                      <th>Model</th>
-                      <th className="r">Cost</th>
-                      <th className="r">Tokens</th>
-                      <th className="r">Time</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {usage.rows.map((r, i) => (
-                      <tr key={i}>
-                        <td>{r.provider ?? '—'}</td>
-                        <td className="set-mono">{r.model ?? '—'}</td>
-                        <td className="r">{money(r.usd)}</td>
-                        <td className="r">{num((r.tokensIn ?? 0) + (r.tokensOut ?? 0))}</td>
-                        <td className="r">{r.seconds != null ? `${r.seconds.toFixed(1)}s` : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : usage ? (
-                <div className="set-empty">No calls yet. Usage appears here once your agents start working.</div>
-              ) : (
-                <div className="set-empty" role="status">
-                  Reading usage…
-                </div>
-              )}
-            </Group>
+            <UsageGroup usage={usage} failed={failed.usage} />
 
             <LimitsGroup />
 
