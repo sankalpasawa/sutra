@@ -310,14 +310,6 @@ export async function fetchArtifactText(dept: string, name: string, run: string)
   return res.text()
 }
 
-/** GET /api/artifact (read): one picture's bytes, typed by its extension (the route answers most pictures as text/plain, which an
- *  <img> will not take for an SVG), served only from the run's own list (<=2MB). */
-export async function fetchArtifactImage(dept: string, name: string, run: string): Promise<Blob> {
-  const res = await fetch(artifactUrl(dept, name, run), { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
-  if (!res.ok) throw new Error(`GET /api/artifact -> ${res.status}`)
-  return new Blob([await res.arrayBuffer()], { type: imageTypeOf(name) })
-}
-
 /** GET /api/artifact/program (read): what the run recorded about a program; null when there is none. */
 export async function fetchProgram(dept: string, run: string, type: string): Promise<ProgramFacts | null> {
   const q = `?run=${encodeURIComponent(run)}&type=${encodeURIComponent(type)}${deptAmp(dept)}`

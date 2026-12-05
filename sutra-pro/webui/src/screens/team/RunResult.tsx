@@ -15,7 +15,7 @@ import {
 import type { FileAction, RealRun, RunRecord } from '../../api/teamResult'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { teamRoute } from '../../lib/routes'
-import { TextBody } from '../../components/ui/FileBody'
+import { FileImage, TextBody } from '../../components/ui/FileBody'
 import { baseName, changeLine, plural, readsInParts, resultKind, when, WORDS } from './result'
 import type { ResultKind } from './result'
 import '../../styles/team-result.css'
@@ -114,8 +114,8 @@ function useParts(dept: string, id: string, run: string | undefined, size: numbe
   return { parts, more: () => void take('next'), before: () => void take('before'), all: () => void all() }
 }
 
-/** The copied main result in the viewer for its own kind: a page or a drawing in a SANDBOXED frame (an opaque origin, no script), a
- *  picture inline, text read in parts (a document through the Markdown reader, a table, JSON, a log, plain text). */
+/** The copied main result in the viewer for its own kind: a built page in a SANDBOXED frame (an opaque origin, no script), a picture or a
+ *  drawing as an `<img>` of its bytes (`FileImage`: an SVG shown so runs no script), text read in parts (a document through the Markdown reader, a table, JSON, a log, plain text). */
 function MainBody({ dept, run, rec, kind }: { dept: string; run: string | undefined; rec: RunRecord; kind: ResultKind }): ReactElement {
   const main = rec.main
   const reads = readsInParts(kind)
@@ -123,16 +123,10 @@ function MainBody({ dept, run, rec, kind }: { dept: string; run: string | undefi
   const { parts, more, before, all } = useParts(dept, rec.receipt, run, main?.size ?? 0, tail, reads)
   if (!main || kind === 'none') return <p className="team-none">{main && !main.copied ? WORDS.notCopied : WORDS.notText}</p>
   const name = baseName(main.path)
-  if (kind === 'page' || kind === 'image') {
-    return <iframe className="tr-frame" sandbox="" title={name} src={resultFrameSrc(dept, rec.receipt, run)} />
-  }
-  if (kind === 'picture') {
-    return (
-      <div className="tr-pic">
-        <img alt={name} src={resultPictureSrc(dept, rec.receipt, run)} />
-      </div>
-    )
-  }
+  if (kind === 'page') return <iframe className="tr-frame" sandbox="" title={name} src={resultFrameSrc(dept, rec.receipt, run)} />
+  // a drawing is text on the server (read whole, redacted, by the download route); a picture is bytes served inline
+  if (kind === 'image') return <FileImage src={resultDownloadHref(dept, rec.receipt, run)} file={main.path} alt={name} />
+  if (kind === 'picture') return <FileImage src={resultPictureSrc(dept, rec.receipt, run)} file={main.path} alt={name} />
   if (parts.failed && !parts.text) return <p className="team-none">{WORDS.noRecord}</p>
   if (parts.loading && !parts.text) {
     return (

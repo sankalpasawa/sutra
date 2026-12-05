@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
+import { api } from '../../api/client'
+import { imageTypeOf } from '../../api/catalog'
 import { Markdown } from '../chat/markdown'
 import { Pagination } from './Pagination'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
-import { parseTable } from '../../screens/team/result'
+import { parseTable, WORDS } from '../../screens/team/result'
 import type { FileKind } from '../../screens/team/result'
 import '../../styles/team-result.css'
 
@@ -49,7 +51,7 @@ export function TableBody({ text, sep, complete = true }: { text: string; sep: s
  *  links), a CSV / TSV is a paged table, JSON is pretty-printed (as it is when it is only a part), anything else is text or code. The
  *  team page's Result and Files tabs, the project page's brief and Files tab and the Library catalog all use it, so one file
  *  looks the same wherever it is opened. Never a frame and never HTML built by hand. */
-export function TextBody({ kind, text, file, complete = true }: { kind: FileKind | 'log'; text: string; file: string; complete?: boolean }): ReactElement {
+export function TextBody({ kind, text, file, complete = true }: { kind: Exclude<FileKind, 'frame' | 'image' | 'download'> | 'log'; text: string; file: string; complete?: boolean }): ReactElement {
   if (kind === 'markdown') return <Markdown className="md-doc tr-doc" text={text} />
   if (kind === 'table') return <TableBody text={text} sep={/\.tsv$/i.test(file) ? '\t' : ','} complete={complete} />
   let shown = text
@@ -61,4 +63,55 @@ export function TextBody({ kind, text, file, complete = true }: { kind: FileKind
     }
   }
   return <pre className={`tr-text${kind === 'code' || kind === 'json' ? ' mono' : ''}`}>{shown}</pre>
+}
+
+/** A picture (png, jpg, gif, webp, svg) as an `<img>` of its own bytes, never a frame: the bytes are read once from `src` (with the token),
+ *  typed by the file's extension (the file routes answer most pictures as text/plain, which an `<img>` will not take for an SVG), and shown
+ *  from an object URL that is let go of when the picture closes or changes. An SVG shown this way runs no script and reads nothing of the
+ *  app. The alt text is `alt`, by default the file's own name. */
+export function FileImage({ src, file, alt }: { src: string; file: string; alt?: string }): ReactElement {
+  const [shown, setShown] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let alive = true
+    let made = ''
+    setShown(null)
+    setFailed(false)
+    fetch(src, { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`GET ${src} -> ${res.status}`)
+        return new Blob([await res.arrayBuffer()], { type: imageTypeOf(file) })
+      })
+      .then((b) => {
+        if (!alive) return
+        made = URL.createObjectURL(b)
+        setShown(made)
+      })
+      .catch(() => {
+        if (alive) setFailed(true)
+      })
+    return () => {
+      alive = false
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [src, file])
+  if (failed) {
+    return (
+      <p className="team-none" role="alert">
+        {WORDS.cantShow}
+      </p>
+    )
+  }
+  if (!shown) {
+    return (
+      <p className="team-none" role="status">
+        {WORDS.opening}
+      </p>
+    )
+  }
+  return (
+    <div className="tr-pic">
+      <img src={shown} alt={alt ?? file.split('/').pop() ?? file} />
+    </div>
+  )
 }

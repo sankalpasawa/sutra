@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchFileText, fileFrameSrc, fileSrc } from '../../api/teamResult'
-import { TextBody } from '../../components/ui/FileBody'
+import { FileImage, TextBody } from '../../components/ui/FileBody'
 import { baseName, fileKind, WORDS } from './result'
 import '../../styles/team-result.css'
 
@@ -25,12 +25,13 @@ function useFileText(dept: string, file: string, run: string | undefined, enable
   return read
 }
 
-/** One file of the run, in the viewer for its kind: a page or a picture in a SANDBOXED frame (`sandbox=""`: an opaque origin that runs
- *  nothing and cannot read the app), text, code, a table, JSON and Markdown as text in the app, anything else with a Download link. The file
- *  is named by the run's own list; the server serves nothing else. */
+/** One file of the run, in the viewer for its kind: a built page in a SANDBOXED frame (`sandbox=""`: an opaque origin that runs nothing
+ *  and cannot read the app; the only thing a frame is for), a picture as an `<img>` of its bytes (`FileImage`, an SVG included: it runs no
+ *  script), text, code, a table, JSON and Markdown in the app, anything else with a Download link. The file is named by the run's own list;
+ *  the server serves nothing else. */
 export function FileView({ dept, run, file, onBack }: { dept: string; run: string | undefined; file: string; onBack?: () => void }): ReactElement {
   const kind = fileKind(file)
-  const read = useFileText(dept, file, run, kind !== 'frame' && kind !== 'download')
+  const read = useFileText(dept, file, run, kind !== 'frame' && kind !== 'image' && kind !== 'download')
   return (
     <div className="tr-file">
       <div className="tr-file-head">
@@ -48,6 +49,8 @@ export function FileView({ dept, run, file, onBack }: { dept: string; run: strin
       </div>
       {kind === 'frame' ? (
         <iframe className="tr-frame" sandbox="" title={baseName(file)} src={fileFrameSrc(dept, file, run)} />
+      ) : kind === 'image' ? (
+        <FileImage src={fileSrc(dept, file, run)} file={file} alt={baseName(file)} />
       ) : kind === 'download' ? (
         <p className="team-none">{WORDS.noPreview}</p>
       ) : read.status === 'loading' ? (

@@ -93,13 +93,6 @@ describe('Result tab: a real run', () => {
     expect(urls().some((u) => u.includes('/api/run-output/result'))).toBe(false)
   })
 
-  it('a picture result is an <img> on the result route', async () => {
-    const pic = { ...res.record, main_result: { path: 'chart.png', exists: true, size: 4096, text: false, copied: true, lines: 0 } }
-    boot({ [GROUPS]: ONE_RUN, [RECORD]: pic }, '/team/web-design?tab=result')
-    const img = (await screen.findByRole('img', { name: 'chart.png' })) as HTMLImageElement
-    expect(img.getAttribute('src')).toBe('/api/run-output/result?dept=web-design&id=rr-build-1')
-  })
-
   it('a record that cannot be found (404) says so in one exact sentence, never a blank panel', async () => {
     boot({ [GROUPS]: ONE_RUN, [RECORD]: () => errorEnvelope(404, 'not_found', 'no such record') }, '/team/web-design?tab=result')
     expect(await screen.findByText('This result is in your folder; its record could not be read here.')).toBeInTheDocument()
