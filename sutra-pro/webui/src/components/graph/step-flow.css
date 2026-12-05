@@ -1,0 +1,17 @@
+/* The Three.js step flow's frame (three/StepFlowScene.tsx). The flat fallback keeps the .pw-flow rules in
+ * screens/project/project-work.css. A fixed height: the canvas has no intrinsic size, and the scene
+ * fits its camera to whatever box this gives it. */
+.pw-scene {
+  position: relative;
+  height: 300px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface);
+}
+@media (max-width: 720px) {
+  .pw-scene {
+    height: 420px;
+  }
+}
