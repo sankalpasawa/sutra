@@ -36,71 +36,11 @@
 .lib-search input::placeholder {
   color: var(--muted-2);
 }
-.lib-noresults {
-  font-size: 14px;
-  color: var(--muted);
-  padding: 20px 2px;
-  line-height: 1.5;
-}
 .lib-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: 22px 32px 40px;
-}
-
-/* how the library fills */
-.how {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 4px;
-  margin-bottom: 26px;
-}
-.how-step {
-  flex: 1;
-  padding: 14px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  position: relative;
-}
-.how-step + .how-step::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 1px;
-  background: var(--line);
-}
-.how-step .k {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.how-step .num {
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: #fff;
-}
-.how-step p {
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.4;
 }
 
 .grouphd {
@@ -119,15 +59,14 @@
   font-size: 13px;
   color: var(--muted);
 }
-.grouphd .n {
-  margin-left: auto;
-  font-size: 12.5px;
-  color: var(--muted-2);
-}
 
 .grid {
   display: grid;
   gap: 14px;
+  align-items: stretch;
+}
+.grid[aria-busy='true'] {
+  opacity: 0.7;
 }
 .grid-tpl {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -137,14 +76,16 @@
   margin-bottom: 8px;
 }
 
+/* Equal-height cards: four rows (type, name, body, foot); the body takes the spare height and the foot is pinned to the bottom. */
 .lib-card {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 16px 17px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  row-gap: 10px;
+  min-width: 0;
   transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
 .lib-card:hover {
@@ -155,8 +96,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+.crow .pill {
+  display: block;
+  min-width: 0;
+  max-width: 75%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ver {
+  flex: none;
   margin-left: auto;
   font-size: 12px;
   font-weight: 600;
@@ -164,10 +114,15 @@
   font-variant-numeric: tabular-nums;
 }
 .cname {
+  min-width: 0;
+  min-height: calc(2 * 1.3em);
   font-weight: 600;
   font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .cmeta {
+  min-width: 0;
   font-size: 12.5px;
   color: var(--muted);
   line-height: 1.4;
@@ -185,17 +140,27 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+  min-width: 0;
 }
+/* The tag is ONE fixed column (ALWAYS, ASK and NEVER take the same left and width), so the text always starts at the same x and never wraps under a badge. */
 .rule {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: baseline;
   font-size: 13px;
   line-height: 1.4;
 }
+.rule-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .rule-tag {
-  flex: none;
-  margin-top: 1px;
+  width: 100%;
+  max-width: 5.25rem;
+  justify-self: start;
+  box-sizing: border-box;
+  text-align: center;
   padding: 1px 7px;
   border-radius: 6px;
   font-size: 10.5px;
@@ -220,46 +185,37 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 2px;
+  min-width: 0;
+  margin-top: auto;
   padding-top: 11px;
   border-top: 1px solid var(--line);
 }
 .by {
+  min-width: 0;
   font-size: 12px;
   color: var(--muted-2);
 }
-.act {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.foot-row .by {
+  flex: 1;
+  text-align: right;
+}
+.origin-badge {
+  flex: none;
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 700;
+  white-space: nowrap;
 }
-.act .d {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
+.origin-base,
+.origin-starter {
+  background: var(--surface-2);
+  color: var(--muted);
 }
-.act.reused {
-  background: var(--green-bg);
-  color: var(--green);
-}
-.act.extended {
+.origin-agent {
   background: var(--blue-bg);
   color: var(--blue-ink);
 }
-.act.created {
-  background: var(--amber-bg);
-  color: var(--amber);
-}
-.lib-divider {
-  height: 28px;
-}
-
 /* ---------- Library: live loading / error / empty states + capped skill rules ---------- */
 .lib-state {
   color: var(--muted);

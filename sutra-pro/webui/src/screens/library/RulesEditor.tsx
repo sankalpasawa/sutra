@@ -1,17 +1,27 @@
 import type { ReactElement } from 'react'
 import { useState } from 'react'
 import { FUNCTION_WORD, TAG_WORD, TAGS } from '../../api/library'
-import type { Pack, RuleTag, TeamRules } from '../../api/library'
+import type { Pack, PackLine, Rule, RuleTag, TeamRules } from '../../api/library'
 import { addRuleBody, packBody, removeRuleBody, useRules } from '../../hooks/useRules'
 
 const INTRO =
   'Rules you give this team once. Every task of the team starts with them in front, so you do not have to repeat them. They are guidance the team reads, not a lock.'
 const PRACTICE_INTRO = 'A starter pick adds lines for the five functions. It only adds or tightens; it never loosens a rule.'
 
+const words = (query: string): string[] => query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+const hasAll = (hay: string, ws: string[]): boolean => ws.every((w) => hay.includes(w))
+
+/** Whether a rule answers a search: its text or its tag word ("Never", "Ask me first") holds every word. */
+export const ruleMatches = (r: Rule, query: string): boolean => hasAll(`${TAG_WORD[r.tag]} ${r.text}`.toLowerCase(), words(query))
+
+/** Whether a practice-pack line answers a search: its function, tag or text holds every word. */
+export const packLineMatches = (l: PackLine, query: string): boolean =>
+  hasAll(`${FUNCTION_WORD[l.function] ?? l.function} ${TAG_WORD[l.tag as RuleTag] ?? l.tag} ${l.text}`.toLowerCase(), words(query))
+
 /** A team's standing rules (Always / Ask me first / Never) with an add form and Remove, and the
  *  practice picks (GAP2 rules-notes). Every save PUTs the whole list and the pick; a save that
  *  another window beat shows the server's current list again (the `rev` guard). */
-export function RulesEditor({ deptId }: { deptId: string | null }): ReactElement {
+export function RulesEditor({ deptId, query = '' }: { deptId: string | null; query?: string }): ReactElement {
   const rules = useRules(deptId)
   const [tag, setTag] = useState<RuleTag>('always')
   const [text, setText] = useState('')
@@ -35,6 +45,11 @@ export function RulesEditor({ deptId }: { deptId: string | null }): ReactElement
 
   const data: TeamRules = rules.rules
   const atMax = data.rules.length >= data.maxRules
+  const q = query.trim()
+  // a rule keeps its place in the whole list (Remove names it by that place), whatever the search hides
+  const rows = data.rules.map((rule, at) => ({ rule, at })).filter(({ rule }) => !q || ruleMatches(rule, q))
+  const chosen = data.pack ? (rules.packs.find((p) => p.id === data.pack?.id) ?? null) : null
+  const lines = chosen ? chosen.lines.filter((l) => !q || packLineMatches(l, q)) : []
 
   const run = async (body: Parameters<typeof rules.save>[0], after?: () => void): Promise<void> => {
     setError('')
@@ -61,9 +76,9 @@ export function RulesEditor({ deptId }: { deptId: string | null }): ReactElement
 
       {error && <p className="rl-err" role="alert">{error}</p>}
 
-      {data.rules.length > 0 ? (
+      {rows.length > 0 ? (
         <ul className="rl-list">
-          {data.rules.map((r, i) => (
+          {rows.map(({ rule: r, at: i }) => (
             <li key={`${r.tag}:${r.text}:${i}`} className="rl-row">
               <span className={`rule-tag ${r.tag}`}>{TAG_WORD[r.tag]}</span>
               <span className="rl-text">{r.text}</span>
@@ -78,6 +93,8 @@ export function RulesEditor({ deptId }: { deptId: string | null }): ReactElement
             </li>
           ))}
         </ul>
+      ) : q ? (
+        lines.length === 0 && <p className="rl-empty">No rules or pack lines match “{q}”.</p>
       ) : (
         <p className="rl-empty">No rules yet.</p>
       )}
@@ -113,7 +130,7 @@ export function RulesEditor({ deptId }: { deptId: string | null }): ReactElement
         </button>
       </div>
 
-      <Practice packs={rules.packs} data={data} busy={rules.busy} onPick={(id) => void run(packBody(id))} />
+      <Practice packs={rules.packs} data={data} lines={lines} busy={rules.busy} onPick={(id) => void run(packBody(id))} />
 
       {saved && <p className="rl-saved" role="status">{saved}</p>}
     </section>
@@ -123,11 +140,14 @@ export function RulesEditor({ deptId }: { deptId: string | null }): ReactElement
 function Practice({
   packs,
   data,
+  lines,
   busy,
   onPick,
 }: {
   packs: Pack[]
   data: TeamRules
+  /** The chosen pack's lines that answer the search. */
+  lines: PackLine[]
   busy: boolean
   onPick: (id: string) => void
 }): ReactElement | null {
@@ -159,7 +179,7 @@ function Practice({
         <>
           <p className="rl-use">{chosen.useCase}</p>
           <ul className="rl-packlines">
-            {chosen.lines.map((l, i) => (
+            {lines.map((l, i) => (
               <li key={i}>
                 <b>{FUNCTION_WORD[l.function] ?? l.function}</b>, {(TAG_WORD[l.tag as RuleTag] ?? l.tag).toLowerCase()}: {l.text}
               </li>

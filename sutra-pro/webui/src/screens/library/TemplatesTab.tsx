@@ -1,14 +1,12 @@
 import { useCallback } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
-import { usePagedList } from '../../hooks/usePagedList'
-import { useLibraryItems } from '../../hooks/useLibraryItems'
+import { useTemplateList } from '../../hooks/useLibraryItems'
 import { originsOf } from '../../api/libraryItems'
 import type { LibraryCounts, LibraryOrigin, LibraryTemplate, OriginFilter } from '../../api/libraryItems'
 import { LibrarySearch, Maker } from './LibraryBits'
-import { addressOf, libraryParams, originFilterOf, queryOf } from './libraryParams'
+import { useLibraryAddress } from './useLibraryAddress'
 
 export const TEMPLATE_SIZES = [12, 24, 48] as const
 const DEFAULT_SIZE = 24
@@ -94,29 +92,15 @@ const hiddenNote = (n: number, one: string, many: string): string => (n === 1 ? 
  *  The search, the origin choice, the page and its size live in the address. Test-run (mock) and unproven templates are never listed,
  *  only counted in a note under the list. */
 export function TemplatesTab(): ReactElement {
-  const [params, setParams] = useSearchParams()
-  const q = queryOf(params)
-  const filter = originFilterOf(params)
-  const asked = originsOf(filter)
-
-  const change = useCallback(
-    (next: { q?: string; origin?: OriginFilter }, replace: boolean): void => {
-      setParams(libraryParams({ ...addressOf(params), ...next }), { replace })
-    },
-    [params, setParams],
-  )
-  const onSearch = useCallback((text: string): void => change({ q: text || undefined }, true), [change])
-
-  const lastTotal = useLastTotal()
-  const list = usePagedList({ total: lastTotal.value, defaultSize: DEFAULT_SIZE, sizes: TEMPLATE_SIZES, mode: 'url' })
-  const items = useLibraryItems({ kind: 'template', origins: asked, q, offset: list.offset, limit: list.limit })
+  const { q, origin: filter, change } = useLibraryAddress()
+  const { list, items } = useTemplateList({ origins: originsOf(filter), q, defaultSize: DEFAULT_SIZE, sizes: TEMPLATE_SIZES })
   const page = items.page
-  lastTotal.keep(page?.total ?? null)
+  const onSearch = useCallback((text: string): void => change({ q: text }, true), [change])
 
   return (
     <div className="lib-tab">
-      <LibrarySearch label="templates" value={q} onCommit={onSearch} />
-      <div className="lib-filters">
+      <div className="lib-toolbar">
+        <LibrarySearch label="templates" value={q} onCommit={onSearch} />
         <OriginChoice value={filter} counts={page?.counts ?? null} onChange={(origin) => change({ origin }, false)} />
       </div>
 
@@ -164,7 +148,7 @@ export function TemplatesTab(): ReactElement {
           </div>
         )}
         {items.status === 'ready' && page && page.items.length > 0 && (
-          <div className="grid grid-tpl">
+          <div className="grid grid-tpl" aria-busy={items.busy || undefined}>
             {page.items.map((t) => (
               <TemplateCard key={t.id} t={t} />
             ))}
@@ -183,9 +167,7 @@ export function TemplatesTab(): ReactElement {
         )}
       </div>
 
-      <div className="lib-pager">
-        <Pagination list={list} label="Templates" busy={items.busy && items.status === 'ready'} />
-      </div>
+      <Pagination list={list} label="Templates" busy={items.busy && items.status === 'ready'} />
     </div>
   )
 }

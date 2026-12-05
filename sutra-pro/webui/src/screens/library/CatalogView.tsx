@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../components/ui/Icon'
+import { Pagination } from '../../components/ui/Pagination'
 import { Pill } from '../../components/ui/Pill'
 import {
   artifactUrl,
@@ -16,6 +17,7 @@ import {
 import type { Artifact, ArtifactFile, FileKind, GroupedFiles, ProgramFacts } from '../../api/catalog'
 import { LIVE } from '../../api/config'
 import { useCatalog } from '../../hooks/useCatalog'
+import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { SharedLibraryBar, ShareBox } from './SharedLibrary'
 
 type Shelf = 'summary' | 'agent' | 'human'
@@ -25,14 +27,32 @@ const SHELVES: ReadonlyArray<{ key: Shelf; label: string }> = [
   { key: 'human', label: 'Human-readable' },
 ]
 
+const NONE: Artifact[] = []
+
+/** Finished work shown to a page. */
+export const CATALOG_PAGE = 12
+
+/** Whether a finished artifact answers a search: its label, business, type, run, date or status contains every word (case does not matter). */
+export function matchesArtifact(a: Artifact, query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return true
+  const hay = [a.label, a.business, a.type, a.run, a.date, a.status].filter(Boolean).join(' ').toLowerCase()
+  return words.every((w) => hay.includes(w))
+}
+
 /** The Library catalog of a team's finished work (D475/D500/D501): the Shared library line, then the
  *  artifacts shelf — every whole artifact a saved run produced — and, when one is opened, its three
  *  shelves (Summary / Agent-readable / Human-readable), a per-file viewer, the grouped Scripts view
  *  for a program, and Share for a program artifact. */
-export function CatalogView({ dept }: { dept: string }): ReactElement {
+export function CatalogView({ dept, query = '' }: { dept: string; query?: string }): ReactElement {
   const cat = useCatalog(dept || null)
   const [openId, setOpenId] = useState<string | null>(null)
-  const artifacts = cat.status === 'ready' ? cat.catalog.artifacts : []
+  const artifacts = cat.status === 'ready' ? cat.catalog.artifacts : NONE
+  const q = query.trim()
+  const found = useMemo(() => (q ? artifacts.filter((a) => matchesArtifact(a, q)) : artifacts), [artifacts, q])
+  // the pager is the shelf's own (not the address's): the search is in the address, the page is not, and the open artifact stays open across pages
+  const list = usePagedList({ total: cat.status === 'ready' ? found.length : null, defaultSize: CATALOG_PAGE, mode: 'state', resetOn: [q] })
+  const shown = pageSlice(found, list)
   const selected = useMemo(() => artifacts.find((a) => a.id === openId) ?? null, [artifacts, openId])
 
   // keep a selection valid as the list changes
@@ -61,9 +81,14 @@ export function CatalogView({ dept }: { dept: string }): ReactElement {
         </div>
       ) : (
         <div className={`cat-body${selected ? ' has-pane' : ''}`}>
-          <aside className="cat-list" aria-label="Finished work">
-            <ul>
-              {artifacts.map((a) => (
+          <aside className="cat-rail" aria-label="Finished work">
+            <div className="cat-list">
+              <h3 className="bric cat-rail-head" tabIndex={-1} data-paged-heading>
+                Finished work
+              </h3>
+              {found.length === 0 && <div className="cat-state">No finished work matches “{q}”.</div>}
+              <ul>
+              {shown.map((a) => (
                 <li key={a.id}>
                   <button
                     type="button"
@@ -82,7 +107,9 @@ export function CatalogView({ dept }: { dept: string }): ReactElement {
                   </button>
                 </li>
               ))}
-            </ul>
+              </ul>
+            </div>
+            <Pagination list={list} label="Finished work" />
           </aside>
           <section className="cat-pane" aria-label="Artifact">
             {selected ? (

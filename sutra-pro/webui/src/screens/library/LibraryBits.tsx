@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../../components/ui/Icon'
 import type { MadeBy } from '../../api/libraryItems'
@@ -17,19 +17,26 @@ export function LibrarySearch({
   onCommit: (q: string) => void
 }): ReactElement {
   const [text, setText] = useState(value)
+  // What this box last told the screen: an address that now holds exactly that is our own echo and must not overwrite what is being typed.
+  const told = useRef(value)
 
   useEffect(() => {
-    setText((now) => (now.trim() === value ? now : value))
+    if (value === told.current) return
+    told.current = value
+    setText(value)
   }, [value])
 
   useEffect(() => {
     if (text.trim() === value) return
-    const timer = setTimeout(() => onCommit(text.trim()), SEARCH_DELAY_MS)
+    const timer = setTimeout(() => {
+      told.current = text.trim()
+      onCommit(text.trim())
+    }, SEARCH_DELAY_MS)
     return () => clearTimeout(timer)
   }, [text, value, onCommit])
 
   return (
-    <div className="lib-search lib-search-inline">
+    <div className="lib-search">
       <Icon name="search" size={16} />
       <input
         type="search"
