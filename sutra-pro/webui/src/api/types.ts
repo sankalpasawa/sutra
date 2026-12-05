@@ -214,6 +214,8 @@ export interface VaultChip {
   color?: string
   initials?: string
 }
+/** The old tree shapes. Only `data/mock.ts` (the sample vault) still builds them; the live tree is `VaultTree`. They go with
+ *  that mock when the mock-elimination work deletes it. */
 export interface VaultNoteRef {
   id: string
   title: string
@@ -229,6 +231,44 @@ export interface VaultTreeDept {
   icon?: 'folder' | 'unfiled'
   agents: VaultAgentGroup[]
   collapsed?: boolean
+}
+
+/** One node of the vault tree (GET /api/vault/tree): a group (a department, a run, the library, ...) or a note. `key` is stable
+ *  and unique: `d:<ref>`, `r:<ref>/<run>`, `lib`, `lib:templates`, `lib:skills`, `notes`, `tr`, `tr:<ref>/<run>`, or a note's own path. */
+export interface VaultNode {
+  key: string
+  kind: 'group' | 'note'
+  label: string
+  /** The notes under a group (struck rows are not counted); 1 for a note, 0 for a struck one. */
+  count: number
+  /** A note: its vault path (what `?note=` carries). */
+  noteId?: string
+  /** A note the engine lists and the disk lacks: drawn struck, not openable. */
+  missing?: boolean
+  children: VaultNode[]
+}
+export interface VaultTree {
+  roots: VaultNode[]
+  /** Every node key (a group's key or a note's path) -> its parent's key, `null` for a root: `ancestorsOf` walks it. */
+  parentOf: ReadonlyMap<string, string | null>
+  /** The server folded the tree to its newest rows. */
+  truncated: boolean
+  /** Rows the tree lists. */
+  rows: number
+}
+/** One hit of GET /api/vault/search. */
+export interface VaultHit {
+  id: string
+  title: string
+  /** "Department / Run" of the note, '' when it is filed nowhere. */
+  where: string
+  snippet: string
+}
+export interface VaultSearchPage {
+  query: string
+  /** The whole number of hits (`counts.documents`), not this page's. */
+  total: number
+  hits: VaultHit[]
 }
 export interface VaultRef {
   id: string
