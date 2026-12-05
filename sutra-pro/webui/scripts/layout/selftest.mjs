@@ -131,6 +131,7 @@ function startStubServer() {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
     // the route /quiet writes nothing, so a run over it can pass; every page holds one 7px button for R15
     res.end(`<!doctype html><meta charset="utf-8"><title>stub</title><p>stub page</p><button style="font-size:7px">or pick</button>
+<div style="display:flex;align-items:flex-start"><button style="height:20px;font-size:12px">a</button><button style="height:40px;font-size:12px">b</button><button style="height:30px;font-size:12px">c</button></div>
 <script>if (!location.hash.startsWith('#/quiet')) fetch('/api/stub-write', { method: 'POST', body: '{}' }).catch(function () {}); fetch('/api/stub-read').catch(function () {})</script>`)
   })
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, seen, url: `http://127.0.0.1:${server.address().port}` })))
@@ -211,6 +212,10 @@ async function main() {
     check('a finding the baseline accepts passes the run', accepted.code === 0 && accepted.out.includes('1 accepted'), `exit ${accepted.code}: ${accepted.out.split('\n').slice(-3).join(' | ')}`)
     const stale = await withBaseline([entry, { ...entry, rule: 'junk-text', selector: 'span.gone' }])
     check('a baseline entry that no longer fires makes the run exit 1', stale.code === 1 && stale.out.includes('STALE baseline entry /quiet junk-text span.gone'), `exit ${stale.code}`)
+    check('a warning alone does not fail a run by default', accepted.out.includes('WARN /quiet toolbar-heights'), accepted.out.split('\n').slice(-4).join(' | '))
+    writeFileSync(baselineFile, JSON.stringify([entry]))
+    const strictWarnings = await runCli({ ...quiet, LAYOUT_BASELINE: baselineFile, LAYOUT_FAIL_ON_WARNING: '1' })
+    check('LAYOUT_FAIL_ON_WARNING=1 makes a warning fail the run', strictWarnings.code === 1, `exit ${strictWarnings.code}`)
     const malformed = await withBaseline([{ route: '/quiet' }])
     check('a malformed baseline is a harness error (exit 2)', malformed.code === 2 && malformed.out.includes('malformed'), `exit ${malformed.code}`)
   } finally {

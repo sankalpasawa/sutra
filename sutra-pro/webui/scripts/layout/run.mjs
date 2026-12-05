@@ -7,7 +7,8 @@
 //
 // Env: LAYOUT_WIDTHS (default 1280,1024,768)  LAYOUT_THEMES (dark,light)  LAYOUT_ROUTES (comma list of hash routes)
 //      LAYOUT_OUT (report dir, default webui/.layout)  CHROME_PATH  LAYOUT_REQUIRE=1 (no Chrome / no fixtures is a failure, not a skip)  LAYOUT_STRICT=0 (unmapped fixture reads are not findings)  LAYOUT_BASELINE (another baseline file: the selftest uses it)
-// Exit: 0 pass or skipped, 1 findings beyond the baseline, 2 harness error.
+//      LAYOUT_FAIL_ON_WARNING=1 (a warning, e.g. mixed control heights in a flex row, fails the run too; CI sets it so warnings stay at zero)
+// Exit: 0 pass or skipped, 1 findings beyond the baseline (or a warning with LAYOUT_FAIL_ON_WARNING=1), 2 harness error.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -150,9 +151,17 @@ async function main() {
     seen.add(k)
     console.log(`  FAIL ${f.route} ${f.rule} ${f.selector}  ${f.detail}`)
   }
+  const warned = new Set()
+  for (const f of all) {
+    const k = `${f.route}|${f.rule}|${f.selector}`
+    if (f.severity !== 'warning' || warned.has(k)) continue
+    warned.add(k)
+    console.log(`  WARN ${f.route} ${f.rule} ${f.selector}  ${f.detail}`)
+  }
   for (const s of stale) console.log(`  STALE baseline entry ${s.route} ${s.rule} ${s.selector}: it no longer fires, remove it from baseline.json`)
   console.log(`layout audit: ${fresh.length} finding(s) beyond the baseline, ${accepted.length} accepted, ${stale.length} stale, ${report.summary.warnings} warning(s). report: ${join(outDir, 'report.json')}`)
-  return fresh.length > 0 || stale.length > 0 ? 1 : 0
+  const warningsFail = process.env.LAYOUT_FAIL_ON_WARNING === '1' && report.summary.warnings > 0
+  return fresh.length > 0 || stale.length > 0 || warningsFail ? 1 : 0
 }
 
 main().then(
