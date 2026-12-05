@@ -137,7 +137,18 @@ function ProjectView({
           )}
         </motion.div>
 
-        {chatOpen && <ChatPanel key="chat" thread={detail.chat} sid={chatSid} deptId={detail.deptId} onClose={() => setChatOpen(false)} />}
+        {/* the live snapshot hangs an open question/approval on `asha` (api/live.ts mapProjectSnapshot),
+            so the decision card only reaches the chat if we hand that thread over when there is one.
+            Passing detail.chat unconditionally made the card live-dead: it drew only against the mock. */}
+        {chatOpen && (
+          <ChatPanel
+            key="chat"
+            thread={detail.asha ?? detail.chat}
+            sid={chatSid}
+            deptId={detail.deptId}
+            onClose={() => setChatOpen(false)}
+          />
+        )}
       </div>
     </div>
   )
