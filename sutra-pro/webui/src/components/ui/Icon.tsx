@@ -1,4 +1,4 @@
-import type { ReactElement, SVGProps } from 'react'
+import type { CSSProperties, ReactElement, SVGProps } from 'react'
 
 /** Line icons ported from the concept deck (screens 10/11). stroke=currentColor
  *  so active/hover states recolor them from CSS. */
@@ -165,22 +165,40 @@ const GLYPHS: Record<IconName, { vb: number; node: ReactElement }> = {
   },
 }
 
+/** The icon scale (px). Mirrors --icon-xs/sm/icon/md/lg in styles/tokens.css. */
+const ICON_SIZES = [12, 14, 16, 18, 20] as const
+
+/** Snap any requested size to the scale: the nearest step, a tie going up
+ *  (10 -> 12, 13 -> 14, 15 -> 16, 22 -> 20). */
+function snapIconSize(size: number): number {
+  let best: number = ICON_SIZES[0]
+  for (const step of ICON_SIZES) {
+    if (Math.abs(step - size) <= Math.abs(best - size)) best = step
+  }
+  return best
+}
+
 export function Icon({
   name,
   size = 18,
+  style,
   ...rest
 }: { name: IconName; size?: number } & Omit<SVGProps<SVGSVGElement>, 'name'>): ReactElement {
   const { vb, node } = GLYPHS[name]
+  const px = snapIconSize(size)
+  // --ic lets `.ic-lines` centre the glyph on the first line of wrapped text.
+  const inline = { '--ic': `${px}px`, ...style } as CSSProperties
   return (
     <svg
       className="icon"
-      width={size}
-      height={size}
+      width={px}
+      height={px}
       viewBox={`0 0 ${vb} ${vb}`}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.4}
       aria-hidden="true"
+      style={inline}
       {...rest}
     >
       {node}
