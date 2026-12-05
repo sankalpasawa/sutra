@@ -73,7 +73,7 @@ export function AgentOrgScreen(): ReactElement {
   const paramView = parseView(params.get('view'))
   const paramNode = params.get('node')
   const paramChange = params.get('change')
-  const [view, setView] = useState<View>(paramView ?? 'workflow')
+  const [view, setView] = useState<View>('workflow')
   const [mode, setMode] = useState<Mode>('graph')
   const [level, setLevel] = useState<'chart' | 'full'>('chart')
   const [scope, setScope] = useState<'all' | 'this'>('all')
