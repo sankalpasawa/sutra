@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentOrgScreen } from '../screens/AgentOrgScreen'
 import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 
+/** The first lazy `import()` of a scene transforms three.js on a cold cache: well over findBy's default 1s on a loaded machine. */
+const COLD = { timeout: 15000 }
 const stub = vi.hoisted(() => ({ fail: false, reduce: false }))
 
 vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
@@ -85,7 +87,7 @@ describe('Agent Org graph surfaces are Three.js scenes', () => {
   it('the workflow view mounts the lazy scene (a Canvas) and not the SVG', async () => {
     giveWebGL()
     const root = mount()
-    expect(await screen.findByTestId('r3f-canvas')).toBeInTheDocument()
+    expect(await screen.findByTestId('r3f-canvas', {}, COLD)).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Workflow graph' })).toBeInTheDocument()
     expect(root.querySelector('svg.wgsvg')).toBeNull()
     expect(root.querySelector('g.wgnode')).toBeNull()
@@ -96,7 +98,7 @@ describe('Agent Org graph surfaces are Three.js scenes', () => {
     giveWebGL()
     const root = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Org chart' }))
-    expect(await screen.findByRole('group', { name: 'Org chart' })).toBeInTheDocument()
+    expect(await screen.findByRole('group', { name: 'Org chart' }, COLD)).toBeInTheDocument()
     expect(screen.getByTestId('r3f-canvas')).toBeInTheDocument()
     expect(root.querySelector('svg.wgsvg')).toBeNull()
   })
@@ -131,7 +133,7 @@ describe('Agent Org graph surfaces are Three.js scenes', () => {
   it('the List view is an outline, not a graph surface: no Canvas', async () => {
     giveWebGL()
     mount()
-    await screen.findByTestId('r3f-canvas')
+    await screen.findByTestId('r3f-canvas', {}, COLD)
     fireEvent.click(screen.getByRole('button', { name: 'List' }))
     await waitFor(() => expect(screen.getByRole('tree')).toBeInTheDocument())
     expect(screen.queryByTestId('r3f-canvas')).toBeNull()
