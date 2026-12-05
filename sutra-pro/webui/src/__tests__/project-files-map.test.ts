@@ -106,6 +106,16 @@ describe('what the viewer shows for one row', () => {
     expect(docKindOf('digest.py')).toBe('text')
   })
 
+  it('draws a CSV as a table and JSON as JSON, and any page or script as text that is never run', () => {
+    expect(docKindOf('rows.csv')).toBe('table')
+    expect(docKindOf('rows.TSV')).toBe('table')
+    expect(docKindOf('data.json')).toBe('json')
+    expect(docKindOf('notes.mdx')).toBe('markdown')
+    expect(docKindOf('page.html')).toBe('text')
+    expect(docKindOf('site/index.htm')).toBe('text')
+    expect(docKindOf('noext')).toBe('text')
+  })
+
   it('shows a file the project does not SEND — being switched off no longer hides its text', () => {
     // before D515 the text came out of the context preview, so a switched-off file could not be
     // read at all; the content endpoint serves the owner's own viewer either way.

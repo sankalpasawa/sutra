@@ -1,14 +1,15 @@
 import type { ReactElement } from 'react'
 import type { ProjectFile } from '../../api/types'
 import { Icon } from '../../components/ui/Icon'
-import { DocFrame } from './DocFrame'
+import { TextBody } from '../../components/ui/FileBody'
 import { canRead, fileView } from './projectFiles'
 import { useFileContent } from '../../hooks/useFileContent'
 import type { ProjectContextState } from '../../hooks/useProjectContext'
 
-/** One project file, opened from the Files tab's tree and shown in the sandboxed
- *  frame (the same `DocFrame` the Result tab uses for the brief — `sandbox=""`, so
- *  the file's own markup runs nothing and cannot reach the app).
+/** One project file, opened from the Files tab's tree and shown by the app's one
+ *  document viewer (`TextBody`, the same the team page and the Library catalog use):
+ *  Markdown through markdown.tsx, a CSV as a paged table, anything else as text. The
+ *  file's own markup is text on the page and runs nothing.
  *
  *  Its text is the server's own: GET /api/teams/{dept}/files/{fid}/content (D515,
  *  sutra_app/orchestrator/api/project_context.py:129). The row it came from decides
@@ -79,7 +80,9 @@ export function FileView({
               </p>
             )}
             {view.have !== 'none' && (
-              <DocFrame kind={view.kind} content={view.text} title={file.name} className="pw-frame dv-frame" />
+              <div className="dv-doc" role="document" aria-label={file.name}>
+                <TextBody kind={view.kind} text={view.text} file={file.name} complete={view.have === 'whole'} />
+              </div>
             )}
           </>
         )}

@@ -370,14 +370,14 @@
   font-weight: 700;
   margin: 0 0 8px;
 }
-.pw-frame {
-  width: 100%;
+.pw-brief {
+  min-width: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-}
-.pw-frame-brief {
-  height: 240px;
 }
 .pw-files {
   list-style: none;
@@ -409,9 +409,11 @@
   gap: 10px;
   padding: 14px 18px 18px;
 }
-.dv-frame {
+.dv-doc {
   flex: 1;
-  min-height: 320px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 /* ---------- history layout ---------- */

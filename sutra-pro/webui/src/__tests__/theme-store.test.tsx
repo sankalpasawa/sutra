@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { AppearanceGroup } from '../screens/settings/AppearanceGroup'
-import { DocFrame } from '../screens/project/DocFrame'
 import { ThemeToggle } from '../components/shell/ThemeToggle'
 import { THEME_KEY, setTheme, subscribeTheme, useTheme } from '../lib/theme'
 import indexHtml from '../../index.html?raw'
@@ -126,17 +125,6 @@ describe('the storage event (another window changed the theme)', () => {
     expect(html.hasAttribute('data-theme')).toBe(false)
     expect(seen).toHaveBeenCalledTimes(2)
     off()
-  })
-})
-
-describe('the document frame follows the store', () => {
-  it('re-renders its baked-in colours when the theme changes', () => {
-    setTheme('light')
-    render(<DocFrame kind="text" content="hello" title="a note" />)
-    const frame = screen.getByTitle('a note')
-    expect(frame.getAttribute('srcdoc')).toContain(':root{color-scheme:light}')
-    act(() => setTheme('dark'))
-    expect(frame.getAttribute('srcdoc')).toContain(':root{color-scheme:dark}')
   })
 })
 

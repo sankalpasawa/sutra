@@ -20,7 +20,7 @@
  *  both readable here now. */
 import type { FileGroup, ProjectFile } from '../../api/types'
 import type { CtxFile, FileContent } from '../../api/projectContext'
-import type { DocKind } from './DocFrame'
+import { fileKind } from '../team/result'
 
 /* ---------------- the rows of the tree ---------------- */
 
@@ -64,6 +64,9 @@ export const toProjectFiles = (files: CtxFile[]): ProjectFile[] =>
 
 /* ---------------- the text of one file ---------------- */
 
+/** How a project file's text is drawn: by the shared document viewer (components/ui/FileBody.tsx), never in a frame. */
+export type DocKind = 'markdown' | 'table' | 'json' | 'text'
+
 export type Have = 'whole' | 'parts' | 'none'
 
 export interface FileView {
@@ -75,9 +78,13 @@ export interface FileView {
   note: string
 }
 
-/** How a file's text is rendered: Markdown for a Markdown file, plain text for
- *  everything else. Never 'html' — a project file's markup is not run. */
-export const docKindOf = (name: string): DocKind => (MARKDOWN_EXT.has(extOf(name)) ? 'markdown' : 'text')
+/** How a file's text is rendered: Markdown for a Markdown file, a table for a CSV / TSV, a tree for JSON, plain text for
+ *  everything else. Never a page — a project file's markup is shown as text and never run. */
+export function docKindOf(name: string): DocKind {
+  if (MARKDOWN_EXT.has(extOf(name))) return 'markdown'
+  const k = fileKind(name)
+  return k === 'table' || k === 'json' ? k : 'text'
+}
 
 /** Why a row has no text to read at all, decided from the project's own file list and
  *  without asking the server: '' when the file can be read. A row that vanished from
