@@ -40,13 +40,17 @@ afterEach(() => {
   vi.resetModules()
 })
 
+/** Show another agent in the dialog that is already open (set by `mount`). */
+let showAgent: (agent: TeamAgent) => void = () => {}
+
 async function mount(rows: RouteTable, props: { deptId?: string; agent?: TeamAgent } = { deptId: 'pulse' }): Promise<void> {
   h = routeFetch({ [tailUrl(GOLDEN_SID)]: GOLDEN, ...rows })
   unboot = bootServed()
   vi.resetModules()
   const { AgentSessionPanel } = await import('../components/session/AgentSessionPanel')
-  const ui = (): ReactElement => <AgentSessionPanel agent={props.agent ?? ROW} deptId={props.deptId} onClose={() => {}} />
-  render(ui())
+  const ui = (agent: TeamAgent): ReactElement => <AgentSessionPanel agent={agent} deptId={props.deptId} onClose={() => {}} />
+  const view = render(ui(props.agent ?? ROW))
+  showAgent = (agent) => view.rerender(ui(agent))
   await screen.findByText('I will read the page first.')
 }
 
@@ -93,6 +97,40 @@ describe('the dialog follows the live agent row', () => {
     expect(fact('State')).toBe('failed')
     expect(header().textContent).toBe('Failed')
     expect(h!.calls().map((c) => c.url)).toEqual([tailUrl(GOLDEN_SID).slice(4)])
+  })
+
+  it('a team whose list holds no row of this session says so, and keeps the facts it was opened with', async () => {
+    await mount({ [`GET ${AGENTS}`]: [{ ...ROW, session_id: 'cs_someone_else', label: 'Other' }] })
+    expect(await screen.findByText(/This agent is no longer listed/)).toBeInTheDocument()
+    expect(fact('State')).toBe('running')
+    expect(fact('Calls')).toBe('12')
+    expect(h!.unmatched()).toEqual([])
+  })
+
+  it('a listed agent has no such note, and an agent that drops out of the list later gets it with its last facts kept', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    let n = 0
+    await mount({ [`GET ${AGENTS}`]: () => (++n === 1 ? [{ ...ROW, usage: { ...ROW.usage, calls: 21 } }] : []) })
+    await waitFor(() => expect(fact('Calls')).toBe('21'))
+    expect(screen.queryByText(/no longer listed/)).toBeNull()
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+    expect(await screen.findByText(/This agent is no longer listed/)).toBeInTheDocument()
+    expect(fact('Calls')).toBe('21')
+  })
+
+  it('another agent opened in the same dialog never shows the last one\'s note while its own row is still being read', async () => {
+    await mount({ [`GET ${AGENTS}`]: [], 'GET /api/teams/pulse/agents?run=run-2': () => new Promise<never>(() => {}) })
+    expect(await screen.findByText(/This agent is no longer listed/)).toBeInTheDocument()
+    act(() => showAgent({ ...ROW, session_id: 'cs_second', label: 'Second', run_id: 'run-2' }))
+    await waitFor(() => expect(h!.calls().some((c) => c.url === '/api/teams/pulse/agents?run=run-2')).toBe(true))
+    expect(screen.queryByText(/no longer listed/)).toBeNull()
+  })
+
+  it('with no team to read there is nothing to be missing from: no note', async () => {
+    await mount({}, { deptId: undefined })
+    expect(screen.queryByText(/no longer listed/)).toBeNull()
   })
 
   it('reads again every 10 s: the facts move while the dialog stays open, and a failed read keeps the last row', async () => {

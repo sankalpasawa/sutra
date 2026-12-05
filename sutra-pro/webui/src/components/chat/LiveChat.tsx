@@ -7,6 +7,7 @@
  */
 import type { ReactElement, ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { fetchNode } from '../../api/node'
 import { useLiveChat } from '../../hooks/useLiveChat'
 import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
 import type { ChatSessionOut, TeamAgent, ThreadMessage } from '../../api/chat'
@@ -245,6 +246,28 @@ function sessionAgent(session: ChatSessionOut | undefined, live: boolean): TeamA
   }
 }
 
+/** The team an agent chat belongs to, for the wide dialog (it follows that team's agent row): the opener's own `deptId`, else the team of
+ *  the chat's node (`GET /api/graph/nodes/{id}`), read only once the dialog is asked for. Undefined while unknown or when the node has none. */
+function useAgentDept(given: string | undefined, nodeId: string | undefined, wanted: boolean): string | undefined {
+  const [found, setFound] = useState<{ node: string; dept: string } | null>(null)
+  useEffect(() => {
+    if (given || !wanted || !nodeId) return
+    let alive = true
+    fetchNode(nodeId).then(
+      (n) => {
+        if (alive && n.deptId) setFound({ node: nodeId, dept: n.deptId })
+      },
+      () => {
+        /* no team to follow: the dialog keeps the facts it was opened with */
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [given, wanted, nodeId])
+  return given ?? (found !== null && found.node === nodeId ? found.dept : undefined)
+}
+
 /** How many of the newest messages a chat shows; "Show earlier messages" adds this many more. */
 const WINDOW = 100
 
@@ -369,6 +392,8 @@ export function LiveChat(props: LiveChatProps): ReactElement {
   const liveSeq = `${chat.session?.live?.seq ?? ''}:${lastId(chat.messages)}:${chat.live?.state ?? ''}:${chat.live?.blocks.length ?? 0}`
   // "Open wide" is the panel of an AGENT's session (its facts are an agent row); a team or company chat has no such row.
   const wideAgent = sessionAgent(chat.session, chat.live !== null)
+  // the dialog follows its team's agent row: a chat opened with no team (the /chat/:sid page) finds it from its node
+  const wideDept = useAgentDept(deptId, wideAgent?.node_id, wide)
 
   const pending = newCount(chat.messages, seenId)
   const pill = pillLabel(pending, { live: chat.replying && parked })
@@ -474,7 +499,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
           />
         </>
       )}
-      {wide && wideAgent && <AgentSessionPanel agent={wideAgent} deptId={deptId} onClose={() => setWide(false)} />}
+      {wide && wideAgent && <AgentSessionPanel agent={wideAgent} deptId={wideDept} onClose={() => setWide(false)} />}
     </aside>
   )
 }

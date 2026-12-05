@@ -29,11 +29,11 @@ function table(sid: string, kind: 'department' | 'function'): RouteTable {
   }
 }
 
-async function mount(sid: string, kind: 'department' | 'function' = 'department'): Promise<void> {
-  h = routeFetch(table(sid, kind))
+async function mount(sid: string, kind: 'department' | 'function' = 'department', o: { dept?: string | null; extra?: RouteTable } = {}): Promise<void> {
+  h = routeFetch({ ...table(sid, kind), ...o.extra })
   render(
     <MemoryRouter>
-      <LiveChat sid={sid} variant="team" who="Sutra" deptId="web-design" />
+      <LiveChat sid={sid} variant="team" who="Sutra" deptId={o.dept === null ? undefined : (o.dept ?? 'web-design')} />
     </MemoryRouter>,
   )
   await waitFor(() => expect(h.calls().map((c) => c.url)).toContain(`/api/chats/${sid}/messages?after=0&limit=200`))
@@ -99,6 +99,56 @@ describe('the column feeds its live seq to the view', () => {
     )
     await waitFor(() => expect(transcriptCalls()).toEqual([tailUrl(TEAM), AFTER(TEAM)]))
     expect(AFTER(TEAM)).toBe('GET /api/chats/cs_team/transcript?after=34922&limit=100')
+  })
+})
+
+/** GET /api/graph/nodes/{id} for the chat's own node (the part of NodeDetail the dialog needs: the node's team). */
+const nodeOf = (dept: string | null) => ({
+  node: { id: 'writer', kind: 'function', label: 'Writer', status: 'idle', chat_session_id: FN, ...(dept ? { dept_id: dept } : {}), fn: 'writer', meta: {} },
+  session: { id: FN, node_id: 'writer', kind: 'function', title: 'Writer', writable: false, status: 'active' },
+  atoms: [],
+  usage_total: {},
+  task: null,
+  archived_chats: [],
+})
+
+describe('Open wide on a chat opened with no team (the /chat/:sid page)', () => {
+  const AGENTS = 'GET /api/teams/web-design/agents?run=run-1'
+  const NODE = 'GET /api/graph/nodes/writer'
+  const calls = (): string[] => h.calls().map((c) => `${c.method} ${c.url}`)
+
+  it('finds the team from the chat\'s node, only once the dialog is asked for, and the dialog then follows that team\'s agent row', async () => {
+    await mount(FN, 'function', { dept: null, extra: { [NODE]: nodeOf('web-design') } })
+    fireEvent.click(screen.getByRole('button', { name: 'Session' }))
+    await screen.findByText('I will read the page first.')
+    expect(calls()).not.toContain(NODE)
+    expect(calls()).not.toContain(AGENTS)
+    fireEvent.click(screen.getByRole('button', { name: 'Open wide' }))
+    await screen.findByRole('dialog', { name: 'Writer session' })
+    await waitFor(() => expect(calls()).toContain(AGENTS))
+    expect(calls().filter((c) => c === NODE)).toHaveLength(1)
+    // that team lists no row of this session: the dialog says so instead of looking live
+    expect(await screen.findByText(/This agent is no longer listed/)).toBeInTheDocument()
+  })
+
+  it('an opener that passes the team reads no node: the team it gave is used', async () => {
+    await mount(FN, 'function')
+    fireEvent.click(screen.getByRole('button', { name: 'Session' }))
+    await screen.findByText('I will read the page first.')
+    fireEvent.click(screen.getByRole('button', { name: 'Open wide' }))
+    await waitFor(() => expect(calls()).toContain(AGENTS))
+    expect(calls().some((c) => c.startsWith('GET /api/graph/nodes/'))).toBe(false)
+  })
+
+  it('a node with no team leaves the dialog on the facts it was opened with: no agent row is read, nothing is made up', async () => {
+    await mount(FN, 'function', { dept: null, extra: { [NODE]: nodeOf(null) } })
+    fireEvent.click(screen.getByRole('button', { name: 'Session' }))
+    await screen.findByText('I will read the page first.')
+    fireEvent.click(screen.getByRole('button', { name: 'Open wide' }))
+    await screen.findByRole('dialog', { name: 'Writer session' })
+    await waitFor(() => expect(calls()).toContain(NODE))
+    expect(calls().some((c) => c.includes('/agents'))).toBe(false)
+    expect(screen.queryByText(/no longer listed/)).toBeNull()
   })
 })
 
