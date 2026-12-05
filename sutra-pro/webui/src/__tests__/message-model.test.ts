@@ -3,8 +3,9 @@
  *  that drops a field is caught here too. */
 import { mapChatMessageFull } from '../api/chat'
 import type { ChatMessageFull } from '../api/chat'
-import { ERROR_TEXT, NO_ANSWER_TEXT, isBlank, liveParts, messageParts } from '../components/chat/messageModel'
+import { ERROR_TEXT, NO_ANSWER_TEXT, fromStoredBlocks, isBlank, liveParts, messageParts } from '../components/chat/messageModel'
 import type { BlockView, MessageLike, Part } from '../components/chat/messageModel'
+import type { ChatBlock } from '../api/chat'
 import { block, cardMsg, cards, userWire, wire } from '../test/fixtures/chatWire'
 
 const parts = (m: ChatMessageFull, extra: Record<string, unknown> = {}): Part[] => messageParts({ ...mapChatMessageFull(m), ...extra } as MessageLike)
@@ -132,5 +133,26 @@ describe('liveParts: the turn streaming right now', () => {
     expect((p[1] as Extract<Part, { t: 'tools' }>).blocks).toHaveLength(2)
     expect(p[2]).toEqual({ t: 'thinking', open: true })
     expect(p[0]).toEqual({ t: 'text', text: 'a', streaming: true })
+  })
+})
+
+describe('fromStoredBlocks: pairing a tool_use with its result (moved from chat-blocks.test.ts)', () => {
+  const tb = (over: Partial<ChatBlock>): ChatBlock => ({ type: 'tool_use', kind: 'read', name: 'read', text: '', ...over })
+
+  it('merges a tool_use and the following tool_result into one block with its status', () => {
+    const view = fromStoredBlocks([tb({ type: 'tool_use', kind: 'run', name: 'bash', text: 'ls' }), tb({ type: 'tool_result', kind: 'run', text: 'out', is_error: true })])
+    expect(view).toHaveLength(1)
+    expect(view[0]).toMatchObject({ type: 'tool_use', name: 'bash', title: 'ls', status: 'error', isError: true, output: 'out' })
+  })
+
+  it('marks a tool with no result as interrupted on a failed turn, done otherwise', () => {
+    expect(fromStoredBlocks([tb({ type: 'tool_use', kind: 'edit', name: 'edit' })], { failed: true })[0].status).toBe('interrupted')
+    expect(fromStoredBlocks([tb({ type: 'tool_use', kind: 'edit', name: 'edit' })], { failed: false })[0].status).toBe('ok')
+  })
+
+  it('merges consecutive text blocks', () => {
+    const view = fromStoredBlocks([tb({ type: 'text', text: 'a' }), tb({ type: 'text', text: 'b' }), tb({ type: 'tool_use', kind: 'web', name: 'fetch' }), tb({ type: 'tool_result', is_error: false })])
+    expect(view.filter((b) => b.type === 'text')).toHaveLength(1)
+    expect(view[0].text).toBe('ab')
   })
 })

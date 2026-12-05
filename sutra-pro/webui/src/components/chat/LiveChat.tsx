@@ -1,23 +1,27 @@
 /** LiveChat — the ONE live chat component the whole app mounts: Start (the org chat), a project (the
  *  team chat) and the node drawer all render `<LiveChat sid=… variant=… />`. It owns the header, the
- *  optional chat switcher, in-chat search, the provider pill, the streaming transcript (with the tool
- *  fold and the activity line), scroll pinning with a "N new messages below" pill, the Agents tab, and
- *  the composer. The brain is useLiveChat; this file is the view. Migration of chat_live_view.js +
+ *  optional chat switcher, in-chat search, the provider pill, the streaming transcript (tool calls and
+ *  thinking drawn with the shared session cards), scroll pinning with a "N new messages below" pill, the
+ *  Agents tab, the Session view (this chat's Claude session) and the composer. The brain is useLiveChat; this file is the view. Migration of chat_live_view.js +
  *  chat_view.js + chat_switch.js glue.
  */
 import type { ReactElement, ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLiveChat } from '../../hooks/useLiveChat'
 import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
-import type { ThreadMessage } from '../../api/chat'
+import type { ChatSessionOut, TeamAgent, ThreadMessage } from '../../api/chat'
 import { ORG_PHASE_LABEL } from '../../api/orgChat'
 import { Avatar, AGENT_COLOR } from '../ui/Avatar'
 import { ClampText } from '../ui/ClampText'
 import { Icon } from '../ui/Icon'
 import { Markdown } from './markdown'
-import { foldLineFromView, kindWord, statusWord } from './blocks'
+import { toToolBlock } from './blocks'
 import { isBlank, liveParts, messageParts } from './messageModel'
-import type { BlockView, Part } from './messageModel'
+import type { Part } from './messageModel'
+import { AgentSession } from '../session/AgentSession'
+import { AgentSessionPanel } from '../session/AgentSessionPanel'
+import { ThinkingRow } from '../session/ThinkingRow'
+import { ToolCard } from '../session/ToolCard'
 import { ChatCardView } from './ChatCardView'
 import { Composer } from './Composer'
 import { ProviderPill } from './ProviderPill'
@@ -26,6 +30,7 @@ import { ChatSwitcher } from './ChatSwitcher'
 import { AgentsTab } from './AgentsTab'
 import { distance, lastId, newCount, pillLabel } from './scroll'
 import { messageKey } from './hitlink'
+import '../../styles/session.css'
 import '../../styles/livechat.css'
 import '../../styles/livechat-hit.css'
 
@@ -34,34 +39,6 @@ function whoColor(who: string): string {
   if (who === 'Identity') return AGENT_COLOR.identity
   if (who === 'sutra' || who === 'Sutra') return 'var(--accent)'
   return 'var(--blue)'
-}
-
-/* ---------------- the settled tool-call fold ---------------- */
-function ToolFold({ view }: { view: BlockView[] }): ReactElement | null {
-  const tools = view.filter((b) => b.type === 'tool_use')
-  const [open, setOpen] = useState(false)
-  if (tools.length === 0) return null
-  const label = foldLineFromView(tools)
-  return (
-    <div className="lc-fold">
-      <button type="button" className="lc-fold-sum" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <Icon name="chevron" size={12} />
-        {label}
-      </button>
-      {open && (
-        <ul className="lc-fold-list">
-          {tools.map((b) => (
-            <li key={b.id} className={`lc-fold-item kind-${b.kind}${b.isError ? ' failed' : ''}`}>
-              <b>{b.name || kindWord(b.kind)}</b>
-              {b.title && <code>{b.title}</code>}
-              <small className={`lc-fold-st st-${b.status}`}>{statusWord(b.status)}</small>
-              {b.output && <pre className="lc-fold-out">{b.output.slice(0, 2000)}</pre>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
 }
 
 /* ---------------- one part of a message ---------------- */
@@ -80,20 +57,29 @@ function BodyPart({ part, user }: { part: Part; user: boolean }): ReactElement |
         </ClampText>
       )
     case 'thinking':
-      return <div className="lc-think">{part.open ? 'Thinking…' : 'Thought for a moment'}</div>
-    case 'tools':
-      return part.live ? (
-        <>
-          {part.blocks.map((b) => (
-            <div key={b.id} className={`lc-tool st-${b.status} kind-${b.kind}`}>
-              <span className="lc-tool-title">{b.title || kindWord(b.kind)}</span>
-              {b.target && <span className="lc-tool-target">{b.target}</span>}
-              <span className="lc-tool-st">{statusWord(b.status)}</span>
-            </div>
-          ))}
-        </>
+      // a thought that is still going has no record to open yet; a settled one is the shared row (the chat keeps no thinking text).
+      return part.open ? (
+        <div className="lc-cards">
+          <div className="as-row as-think as-think-empty" data-kind="thinking">
+            <span className="as-badge as-badge-think" aria-hidden="true">
+              &hellip;
+            </span>
+            <span className="as-main trunc">Thinking&hellip;</span>
+            <span className="as-end" />
+          </div>
+        </div>
       ) : (
-        <ToolFold view={part.blocks} />
+        <div className="lc-cards">
+          <ThinkingRow block={{ kind: 'thinking', id: 'thought', label: 'Thought', text: '', durationMs: null, expandable: false }} />
+        </div>
+      )
+    case 'tools':
+      return (
+        <div className="lc-cards">
+          {part.blocks.map((b) => (
+            <ToolCard key={b.id} tool={toToolBlock(b)} />
+          ))}
+        </div>
       )
     case 'card':
       return <ChatCardView card={part.card} />
@@ -179,8 +165,6 @@ function LiveTurn({ turn, who, onStop, onRetry }: { turn: LiveTurnView; who: str
     stopped: 'Stopped',
     failed: '',
   }
-  const tools = turn.blocks.filter((b) => b.type === 'tool_use')
-  const toolSummary = tools.length > 0 ? foldLineFromView(tools) : ''
   const parts = liveParts(turn.blocks)
   // the model has said and done nothing yet: one bubble with a working indicator, never a bare head.
   const working = turn.state === 'running' && isBlank(parts)
@@ -190,9 +174,8 @@ function LiveTurn({ turn, who, onStop, onRetry }: { turn: LiveTurnView; who: str
         <span className="lc-msg-who">{turn.who || who}</span>
         {turn.provider && <span className="lc-via">{turn.model || turn.provider}</span>}
       </div>
-      {(toolSummary !== '' || !isBlank(parts) || working) && (
+      {(!isBlank(parts) || working) && (
         <div className="lc-msg-body">
-          {toolSummary !== '' && <div className="lc-activity">{toolSummary}</div>}
           {parts.map((p, i) => (
             <BodyPart key={i} part={p} user={false} />
           ))}
@@ -235,6 +218,32 @@ function LiveTurn({ turn, who, onStop, onRetry }: { turn: LiveTurnView; who: str
   )
 }
 
+/** A figure the session does not carry: the panel prints a dash for anything that is not a number. */
+const NOT_SENT = null as unknown as number
+
+/** The agent row of a chat whose session is an agent's (function or step); `null` for a team or company chat, which has no such row.
+ *  Only what the session itself says goes in: the figures the server did not send stay empty, so the panel shows a dash. */
+function sessionAgent(session: ChatSessionOut | undefined, live: boolean): TeamAgent | null {
+  if (!session || (session.kind !== 'function' && session.kind !== 'step')) return null
+  return {
+    agent: session.node_id,
+    label: session.title,
+    kind: session.kind,
+    title: session.title,
+    session_id: session.id,
+    node_id: session.node_id,
+    run_id: session.run_id ?? null,
+    task_id: null,
+    state: live ? 'running' : session.status,
+    live,
+    status: session.status,
+    own: null,
+    effective: { provider: session.connector, model: session.model },
+    usage: { calls: NOT_SENT, usd: NOT_SENT, tokens_in: NOT_SENT, tokens_out: NOT_SENT, by_purpose: {} },
+    last_at: null,
+  }
+}
+
 /** How many of the newest messages a chat shows; "Show earlier messages" adds this many more. */
 const WINDOW = 100
 
@@ -261,7 +270,8 @@ export interface LiveChatProps {
 export function LiveChat(props: LiveChatProps): ReactElement {
   const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, children } = props
   const chat = useLiveChat(sid, fallback)
-  const [panel, setPanel] = useState<'none' | 'search' | 'model' | 'agents'>('none')
+  const [panel, setPanel] = useState<'none' | 'search' | 'model' | 'agents' | 'session'>('none')
+  const [wide, setWide] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const hitKey = focusMessageId != null ? messageKey(focusMessageId) : ''
   // a chat opened at one message starts parked, so the pinning below never yanks the reader
@@ -354,6 +364,11 @@ export function LiveChat(props: LiveChatProps): ReactElement {
     setSeenId(lastId(chat.messages))
   }
 
+  // the Session view reads now whenever the chat moves: a stored message arrives, or the streaming turn gains a block or changes state.
+  const liveSeq = `${chat.session?.live?.seq ?? ''}:${lastId(chat.messages)}:${chat.live?.state ?? ''}:${chat.live?.blocks.length ?? 0}`
+  // "Open wide" is the panel of an AGENT's session (its facts are an agent row); a team or company chat has no such row.
+  const wideAgent = sessionAgent(chat.session, chat.live !== null)
+
   const pending = newCount(chat.messages, seenId)
   const pill = pillLabel(pending, { live: chat.replying && parked })
   const title = variant === 'org' ? 'Company' : who && who !== 'Sutra' ? who : chat.session?.title || who
@@ -378,6 +393,16 @@ export function LiveChat(props: LiveChatProps): ReactElement {
           <button type="button" className={`iconbtn${panel === 'search' ? ' on' : ''}`} aria-label="Search this chat" aria-pressed={panel === 'search'} onClick={() => setPanel((p) => (p === 'search' ? 'none' : 'search'))}>
             <Icon name="search" size={15} />
           </button>
+          {sid && (
+            <button type="button" className="as-btn" aria-pressed={panel === 'session'} onClick={() => setPanel((p) => (p === 'session' ? 'none' : 'session'))}>
+              Session
+            </button>
+          )}
+          {panel === 'session' && wideAgent && (
+            <button type="button" className="as-btn" onClick={() => setWide(true)}>
+              Open wide
+            </button>
+          )}
           <button type="button" className={`iconbtn${panel === 'model' ? ' on' : ''}`} aria-label="Model and provider" aria-pressed={panel === 'model'} onClick={() => setPanel((p) => (p === 'model' ? 'none' : 'model'))}>
             <Icon name="tune" size={15} />
           </button>
@@ -399,7 +424,9 @@ export function LiveChat(props: LiveChatProps): ReactElement {
       {panel === 'search' && <ChatSearchBox session={chat.session} deptId={deptId} onOpen={(s, mid) => onOpenChat?.(s, mid)} />}
       {panel === 'model' && chat.providers && <ProviderPill providers={chat.providers} onChoose={(b) => void chat.choose(b)} />}
 
-      {panel === 'agents' ? (
+      {panel === 'session' && sid ? (
+        <AgentSession sessionId={sid} variant="column" refreshKey={liveSeq} onClose={() => setPanel('none')} />
+      ) : panel === 'agents' ? (
         <AgentsTab deptId={deptId} activeSid={sid} onOpen={(s) => onOpenChat?.(s)} />
       ) : (
         <>
@@ -446,6 +473,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
           />
         </>
       )}
+      {wide && wideAgent && <AgentSessionPanel agent={wideAgent} onClose={() => setWide(false)} />}
     </aside>
   )
 }
