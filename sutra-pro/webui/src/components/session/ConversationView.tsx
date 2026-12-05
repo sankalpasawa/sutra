@@ -196,6 +196,9 @@ function DrillCard({ sid, call }: { sid: string; call: number }): ReactElement {
       )}
       {state.status === 'ready' && (
         <div className="as-drill-body" aria-label="The full Claude session of this call" role="group">
+          <button type="button" className="as-link as-crumb" onClick={() => setState({ status: 'idle' })}>
+            {`Call ${call} · back`}
+          </button>
           {state.turns.length === 0 ? <p className="as-note">{state.note}</p> : <ConversationView turns={state.turns} sid={null} live={false} liveCall={null} />}
           {state.turns.length > 0 && state.note !== '' && <p className="as-note">{state.note}</p>}
         </div>
