@@ -1,13 +1,14 @@
 import type { ReactElement } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { pauseProject, stopProject, type ProjectSnapshot } from '../../api/project'
+import { Link, useNavigate } from 'react-router-dom'
+import { deptOf, pauseProject, stopProject, type ProjectSnapshot } from '../../api/project'
 import { saveAsRecipe } from '../../api/recipes'
-import { Icon } from '../../components/ui/Icon'
+import { BadgeAnchor } from '../../components/ui/BadgeAnchor'
 import { Pill } from '../../components/ui/Pill'
 import type { PillTone } from '../../components/ui/Pill'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
 import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
+import { isTeamId, teamRoute } from '../../lib/routes'
 import { FINAL, POLICY_WORDS, STATUS_WORDS, clean, sentence, stopWords, word } from './projectText'
 import { useControl } from './useControl'
 
@@ -31,12 +32,15 @@ export function ProjectHeader({
   live,
   onToggleChat,
   chatOpen,
+  onAgentView,
 }: {
   snapshot: ProjectSnapshot
   reload: () => void
   live: 'live' | 'offline'
   onToggleChat?: () => void
   chatOpen?: boolean
+  /** opens the Agent view panel (every message and call of the plan) */
+  onAgentView?: () => void
 }): ReactElement {
   const navigate = useNavigate()
   const attention = useNeedsYouCount()
@@ -61,6 +65,7 @@ export function ProjectHeader({
   const why = clean(p.stop_reason)
   const showWhy = why && ['stopped', 'failed', 'done_with_open_items', 'done'].includes(p.status)
   const live_over = final
+  const dept = deptOf(snapshot)
 
   return (
     <header className="proj-head proj-head-rich">
@@ -93,12 +98,27 @@ export function ProjectHeader({
         <div className="ph-right">
           <button
             type="button"
-            className="iconbtn ph-bell"
+            className="iconbtn"
             aria-label={attention > 0 ? `Attention, ${attention} waiting` : 'Attention'}
             onClick={() => navigate('/attention')}
           >
-            <Icon name="bell" />
-            {attention > 0 && <span className="ph-badge">{attention}</span>}
+            <BadgeAnchor icon="bell" count={attention} />
+          </button>
+          {isTeamId(dept) && (
+            <Link className="btn ghost ph-team" to={teamRoute(dept)}>
+              Open the team
+            </Link>
+          )}
+          <button
+            type="button"
+            className="btn ghost ph-agentview"
+            title="Every message and call"
+            onClick={(e) => {
+              e.currentTarget.focus()
+              onAgentView?.()
+            }}
+          >
+            Agent view
           </button>
           <button
             type="button"

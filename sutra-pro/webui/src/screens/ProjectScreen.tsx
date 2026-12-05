@@ -13,6 +13,7 @@ import { GeneralView } from './project/GeneralView'
 import { AuditTimeline } from './project/AuditTimeline'
 import { HandoffLog } from './project/HandoffLog'
 import { ChatPanel } from './project/ChatPanel'
+import { AgentViewPanel } from './project/AgentViewPanel'
 import { ArchivedBanner } from '../components/ArchivedBanner'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import './project/project-work.css'
@@ -62,6 +63,7 @@ function ProjectView({
   const { snapshot, audit, messages, detail, filesError } = data
   const [tab, setTab] = useState<Tab>('The work')
   const [chatOpen, setChatOpen] = useState(true)
+  const [agentViewOpen, setAgentViewOpen] = useState(false)
 
   // The project's live chat is the team's own chat session, keyed on the dept id (the snapshot
   // carries no session id). Until it resolves the panel shows the handed-in thread; nothing is
@@ -100,7 +102,9 @@ function ProjectView({
         live={live}
         chatOpen={chatOpen}
         onToggleChat={() => setChatOpen((o) => !o)}
+        onAgentView={() => setAgentViewOpen(true)}
       />
+      {agentViewOpen && <AgentViewPanel snapshot={snapshot} onClose={() => setAgentViewOpen(false)} />}
 
       <div className="tabs" role="tablist" aria-label="Project views">
         {TABS.map((t) => (

@@ -252,6 +252,61 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+/* the step row is the button that opens the agents of its run: one centre line, the name is the only thing that shrinks */
+.pw-step-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pw-step-head:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.pw-step-chev {
+  display: inline-flex;
+  flex: 0 0 14px;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition: transform 0.16s ease;
+}
+.pw-step[data-open='true'] .pw-step-chev {
+  transform: rotate(0deg);
+}
+.pw-step-head .pw-step-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-step-head .pw-state,
+.pw-step-head .pw-note {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.pw-step-body {
+  padding-top: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pw-step-chev {
+    transition: none;
+  }
+}
 .pw-step-name {
   font-size: 14px;
 }

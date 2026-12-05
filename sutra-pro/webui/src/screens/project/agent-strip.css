@@ -21,3 +21,28 @@
 .agent-card[data-state='cancelled'] {
   border-color: var(--red);
 }
+
+.agent-card .ac-see {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--control-h-sm);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.agent-card .ac-see:hover {
+  background: var(--hover);
+}
+.agent-card .ac-see:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
