@@ -1,0 +1,56 @@
+// The layout audit's knobs: which pages, which widths, which selectors, which thresholds. Nothing here measures anything;
+// page-audit.mjs reads the selectors, rules.mjs reads the thresholds. A new screen adds a route here, a new component
+// class adds a selector here — never a rule.
+
+export default {
+  /** localStorage key the app reads its theme from (src/lib/theme.ts KEY). Set before boot so the theme is exact. */
+  themeKey: 'sutra:theme',
+
+  /** Hash routes of the webui (src/App.tsx). */
+  routes: ['/', '/attention', '/agent-org', '/work', '/recipes', '/library', '/vault', '/raw', '/settings', '/logs', '/new', '/chat/cs_org'],
+  widths: [1280, 1024, 768],
+  themes: ['dark', 'light'],
+  /** Viewport height. R9 only judges stages when the viewport is at least `minViewportHeight` tall. */
+  height: 800,
+
+  /** Boxes that are not on screen for a sighted user: exempt from every rule. */
+  srOnly: '.sr-only, .visually-hidden, .wgsr',
+  /** Text that may legitimately contain markdown markers, `null`, `undefined` (raw JSON, code, inputs). */
+  rawExempt: 'pre, code, textarea, input, [data-raw], script, style, noscript',
+
+  /** R7: the collapsed sidebar and its badges. */
+  rail: { container: '[data-rail]', badge: '.badge-dot' },
+  /** R8: a declared toolbar and its controls; any other flex row with >= 3 controls is a warning. */
+  toolbar: { container: '.tb', control: '.ctl', genericControl: 'button, select, input, a, label', minGenericControls: 3 },
+  /** R9: elements that must never collapse to nothing. */
+  stages: ['canvas', 'svg.wgsvg', '.org-stage-main', '.wgpane', '.vglobal-stage'],
+  /** R10: grids of cards whose rows must line up. */
+  cardGrids: [{ card: '.lib-card', slots: ['.cname', '.cmeta', '.foot-row'] }],
+  /** R11: bubbles that must not be empty, and the chat message whose only text is its author label. */
+  bubbles: ['.lc-msg-body', '.nd-msg-text', '.md'],
+  messages: { message: '.lc-msg', head: '.lc-msg-head', media: 'img, svg, pre, table, video, canvas, ul' },
+  /** R14: long text that must be clamped to a line limit unless the reader expanded it. */
+  longText: [
+    { selector: '.atc-q', maxLines: 6 },
+    { selector: '.lc-msg-body', maxLines: 14 },
+  ],
+
+  /** Thresholds the rules judge with (CSS px unless stated). */
+  thresholds: {
+    pageScrollTolerance: 1, //          R1
+    clipTolerance: 1, //                R2
+    viewportTolerance: 1, //            R3
+    label: { maxChars: 40, maxWords: 2, maxLines: 1 }, // R4: a label this short never spans 2+ lines
+    narrow: { minLines: 3, minEm: 8 }, // R5: text over 3+ lines needs a column at least 8em wide
+    iconCentre: 2, //                   R6
+    railCentre: 1, //                   R7
+    toolbarHeight: 1, //                R8
+    minStageHeight: 120, //             R9
+    minViewportHeight: 600, //          R9
+    cardHeight: 1, //                   R10
+    cardSlotTop: 1, //                  R10
+  },
+
+  /** Page settling before the DOM is measured. */
+  settle: { quietMs: 500, capMs: 8000, afterMs: 250 },
+}
