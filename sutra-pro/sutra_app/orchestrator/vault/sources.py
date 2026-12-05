@@ -534,7 +534,8 @@ def read_note(note: Note, today: str = "") -> tuple[str, bool] | None:
         if not isinstance(spec, dict):
             return None
         meta = read_json(meta_path, note.root)
-        return R.render_template(spec, meta if isinstance(meta, dict) else {}, artifact=note.artifact or "", section=note.section or "", version=note.version or 1), False
+        return R.render_template(spec, meta if isinstance(meta, dict) else {}, artifact=note.artifact or "", section=note.section or "", version=note.version or 1,
+                                  origin=note.origin), False
     if src == "generic":
         doc = read_json(note.handle, note.root)
         return (R.render_generic(doc, artifact=note.artifact or ""), False) if isinstance(doc, dict) else None

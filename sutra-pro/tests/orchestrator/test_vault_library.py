@@ -13,6 +13,7 @@ from orchestrator.test_projects_adopt import BASE, make_app
 from orchestrator.vault_rig import NOW, add_task, make_library_version, make_run, seed_org, set_team_pack
 
 from sutra_app.orchestrator.vault import library as LIB
+from sutra_app.orchestrator.vault import render as R
 from sutra_app.orchestrator.vault import service as service_module
 from sutra_app.orchestrator.vault import sources
 from sutra_app.orchestrator.vault.model import Corpus, Note
@@ -303,6 +304,32 @@ def test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run(li
     assert by_origin["base"] == [None] * 9 and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}]
     rule = LIB.classify_version(("prd", "problem", "x", 1), {"made_by": {"run": "r1"}, "sha": "a" * 64}, {("prd", "problem", "x", 1): ("a" * 64, False)})
     assert rule == ("starter", None, False)
+
+
+# ---- i: the body of a built-in example names no maker --------------------------------------------------------------------------------------------
+def test_the_body_of_a_built_in_example_names_no_maker_and_an_agents_template_keeps_its_run_line(lib):
+    client, data, _ = lib
+    hidden_world(client, data)
+    starters = body(get(client, "/api/vault/library?kind=template&origin=starter&limit=100"))["items"]
+    assert len(starters) == 81 and all(i["origin"] == "starter" for i in starters)
+    for item in (starters[0], starters[40], starters[-1]):                                       # a spread of the 81 shipped examples
+        meta = json.loads((data / item["path"].removesuffix(".md").rsplit("/v", 1)[0] / f"v{item['version']}" / "meta.json").read_text())
+        assert meta["made_by"]["run"], "the seed does carry a maker: the note must not repeat it"
+        text = body(get(client, f"/api/vault/doc?path={item['path']}"))["content"]
+        assert text.startswith("# ") and "## Fields" in text, "not vacuous: the note is the rendered template"
+        assert "Made by run" not in text and meta["made_by"]["run"] not in text, item["path"]
+    agent = body(get(client, "/api/vault/doc?path=library/prd/problem/made/v1.md"))["content"]
+    assert "- Made by run `j2-made`, workflow W-3, on 2026-11-03 16:11:11" in agent
+
+
+def test_render_template_drops_the_maker_line_for_a_starter_only():
+    spec = {"name": "T", "fields": []}
+    meta = {"made_by": {"run": "j2-x", "workflow": "W-1", "date": "2026-11-03"}, "created": "2026-11-03T16:11:11"}
+    kw = {"artifact": "prd", "section": "Problem", "version": 1}
+    assert "Made by run `j2-x`" not in R.render_template(spec, meta, origin="starter", **kw) and "j2-x" not in R.render_template(spec, meta, origin="starter", **kw)
+    for origin in ("agent", "base", None):
+        assert "- Made by run `j2-x`, workflow W-1, on 2026-11-03" in R.render_template(spec, meta, origin=origin, **kw), origin
+    assert "- Created 2026-11-03T16:11:11" in R.render_template(spec, meta, origin="starter", **kw), "what is left is the date the record was made"
 
 
 # ---- j: the cost is paid once per derived state ------------------------------------------------------------------------------------------------

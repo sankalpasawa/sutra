@@ -6,6 +6,8 @@ line break (the cell is the one place model-made text could break the table), an
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from sutra_app.orchestrator.vault.library import STARTER
+
 __all__ = ["render_template", "render_generic", "render_pack", "render_owner", "cell", "prose"]
 
 CELL_MAX = 240
@@ -46,8 +48,9 @@ def _rules(rules: Any) -> list[str]:
     return out + [""]
 
 
-def render_template(spec: Mapping[str, Any], meta: Mapping[str, Any], *, artifact: str, section: str, version: int) -> str:
-    """A library version (`spec.json` and `meta.json`) as a note: what it is for, its fields, objects, rules and where it came from."""
+def render_template(spec: Mapping[str, Any], meta: Mapping[str, Any], *, artifact: str, section: str, version: int, origin: str | None = None) -> str:
+    """A library version (`spec.json` and `meta.json`) as a note: what it is for, its fields, objects, rules and where it came from. A built-in example (`origin`
+    `starter`) names no maker: its seed's `made_by` is a run on the author's machine, and nobody made the example here (`library.py`)."""
     name = str(spec.get("name") or meta.get("name") or f"{artifact} {section}")
     kind = str(spec.get("kind") or meta.get("kind") or "specialised")
     head = f"> A {cell(artifact)} template for the {cell(section)} section · version {version} · {kind}"
@@ -61,7 +64,7 @@ def render_template(spec: Mapping[str, Any], meta: Mapping[str, Any], *, artifac
         out += [f"### {cell(obj.get('name'))}", ""] + _fields_table(obj.get("fields"))
     out += _rules(spec.get("rules"))
     lineage: list[str] = []
-    made = meta.get("made_by") if isinstance(meta.get("made_by"), Mapping) else {}
+    made = meta.get("made_by") if origin != STARTER and isinstance(meta.get("made_by"), Mapping) else {}
     if made.get("run"):
         lineage.append(f"- Made by run `{cell(made.get('run'))}`" + (f", workflow {cell(made.get('workflow'))}" if made.get("workflow") else "")
                        + (f", on {cell(made.get('date'))}" if made.get("date") else ""))
