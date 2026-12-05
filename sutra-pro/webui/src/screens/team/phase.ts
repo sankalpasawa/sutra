@@ -38,10 +38,13 @@ export function noun(s: TeamState): string {
   return s.docset.length > 1 ? 'design documents' : s.doc ? 'document' : (s.outputLabel || 'project').toLowerCase()
 }
 
-/** A short label from a long brief: its first sentence, at most 48 characters, cut at a word. */
+/** A short label from a long brief: its first sentence, at most 48 characters, cut at a word. A first word that is itself longer than
+ *  that (no space to cut at) is cut hard at 47 characters. */
 export function chipLabel(text: string): string {
   const t = text.split(/[:.]/)[0].trim()
-  return t.length > 48 ? t.slice(0, t.lastIndexOf(' ', 46)) + '…' : t
+  if (t.length <= 48) return t
+  const at = t.lastIndexOf(' ', 46)
+  return t.slice(0, at > 0 ? at : 47) + '…'
 }
 
 /** The page's title: the goal's site name, else a quoted name in the first request, else the request's first sentence. */
