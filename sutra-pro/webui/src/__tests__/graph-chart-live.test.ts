@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  MOCK_CHANGES,
   changeLogRows,
   chartToWire,
   fetchChartChanges,
@@ -13,25 +12,26 @@ import {
   type ChartChangeOut,
   type ChartNodeOut,
 } from '../api/graph'
+import { CHANGES_FIXTURE } from '../test/fixtures/org/graph'
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 describe('chart marks (pure)', () => {
   it('sorts changes newest-first and selects the newest by default', () => {
-    const sorted = newestFirst(MOCK_CHANGES)
+    const sorted = newestFirst(CHANGES_FIXTURE)
     expect(sorted.map((c) => c.seq)).toEqual([2, 1])
     expect(selectedChange(sorted)?.seq).toBe(2)
     expect(selectedChange(sorted, 1)?.seq).toBe(1)
   })
   it('marks only an applied change, tagged by its task', () => {
-    const marks = marksOf(MOCK_CHANGES, 2)
+    const marks = marksOf(CHANGES_FIXTURE, 2)
     expect(marks.brand).toEqual({ mark: 'add', tag: 'added by task: Coffee shop landing page' })
     // a pending / rejected change marks nothing
     const pending: ChartChangeOut[] = [{ seq: 9, status: 'pending_approval', added: ['x'] }]
     expect(marksOf(pending, 9)).toEqual({})
   })
   it('turns changes into newest-first log rows with a clock and a status note', () => {
-    const rows = changeLogRows(MOCK_CHANGES)
+    const rows = changeLogRows(CHANGES_FIXTURE)
     expect(rows[0].seq).toBe(2)
     expect(rows[0].summary).toBe('Added a Brand division under Growth')
     expect(rows[0].statusNote).toBe('') // applied
@@ -85,7 +85,7 @@ describe('chart fetchers hit the right routes', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('GET /api/chart/changes?limit=50&newest=true', async () => {
-    serve({ '/api/chart/changes': [200, MOCK_CHANGES] })
+    serve({ '/api/chart/changes': [200, CHANGES_FIXTURE] })
     const rows = await fetchChartChanges()
     expect(calls).toEqual([{ method: 'GET', path: '/api/chart/changes' }])
     expect(rows.map((c) => c.seq)).toEqual([1, 2]) // the fetcher returns the wire order; the panel sorts

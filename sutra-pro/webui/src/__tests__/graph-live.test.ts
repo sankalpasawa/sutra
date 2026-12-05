@@ -1,7 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import {
-  MOCK_CHART,
-  MOCK_WORKFLOW,
   fetchChartNotes,
   fetchOrgChartGraph,
   fetchWorkflowGraph,
@@ -12,12 +10,7 @@ import {
   type GraphViewOut,
 } from '../api/graph'
 import { useOrgChart } from '../hooks/useOrgChart'
-
-// The hook's LIVE path, with fetch stubbed. The pure mappers + fetchers below don't read config.
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
+import { CHART_FIXTURE, WORKFLOW_FIXTURE } from '../test/fixtures/org/graph'
 
 /* ---------------- pure mappers ---------------- */
 
@@ -134,7 +127,7 @@ describe('fetchers hit the right read-only routes and map the response', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('GET /api/graph → the workflow view', async () => {
-    serve({ '/api/graph': [200, MOCK_WORKFLOW] })
+    serve({ '/api/graph': [200, WORKFLOW_FIXTURE] })
     const out = await fetchWorkflowGraph()
     expect(calls).toEqual([{ method: 'GET', path: '/api/graph' }])
     expect(out.data.nodes.find((n) => n.id === 'growth.priority')?.color).toBe('#3e8e5e') // running
@@ -142,7 +135,7 @@ describe('fetchers hit the right read-only routes and map the response', () => {
   })
 
   it('GET /api/chart → the org-chart view', async () => {
-    serve({ '/api/chart': [200, { version: 1, nodes: MOCK_CHART }] })
+    serve({ '/api/chart': [200, { version: 1, nodes: CHART_FIXTURE }] })
     const out = await fetchOrgChartGraph()
     expect(calls).toEqual([{ method: 'GET', path: '/api/chart' }])
     expect(out.data.nodes.map((n) => n.id)).toEqual(['root', 'growth', 'brand', 'ops'])
@@ -170,8 +163,8 @@ describe('useOrgChart in the served app', () => {
 
   it('starts loading, then fills both views + the drift line from the live reads', async () => {
     serve({
-      '/api/graph': [200, MOCK_WORKFLOW],
-      '/api/chart': [200, { version: 1, nodes: MOCK_CHART }],
+      '/api/graph': [200, WORKFLOW_FIXTURE],
+      '/api/chart': [200, { version: 1, nodes: CHART_FIXTURE }],
       '/api/chart/notes': [200, { notes: [{ kind: 'overlap' }], total: 1 }],
     })
     const { result } = renderHook(() => useOrgChart())
@@ -185,7 +178,7 @@ describe('useOrgChart in the served app', () => {
   it('shows the honest error state — never the mock — when a core read fails', async () => {
     serve({
       '/api/graph': [500, { error: { code: 'internal', message: 'down' } }],
-      '/api/chart': [200, { version: 1, nodes: MOCK_CHART }],
+      '/api/chart': [200, { version: 1, nodes: CHART_FIXTURE }],
       '/api/chart/notes': [200, { notes: [], total: 0 }],
     })
     const { result } = renderHook(() => useOrgChart())
