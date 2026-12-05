@@ -22,6 +22,15 @@
   color: var(--muted);
   max-width: 560px;
 }
+/* A control on the top bar keeps its one line and its width; it is the title and its sentence that give way (a "Logs & diagnostics" button
+   that wrapped onto two lines at 1024px, with the sentence beside it staying wide). */
+.topbar > .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.topbar > div:first-child {
+  min-width: 0;
+}
 
 /* The animated route wrapper (motion/AnimatedOutlet) fills the main pane so
    screens lay out exactly as they would under a plain Outlet. */

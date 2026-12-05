@@ -120,7 +120,7 @@ export function collect(cfg) {
     if (own && cs.display !== 'inline') {
       const lines = ownLines(el)
       if (lines >= 2) {
-        rec.labels.push({ sel: sel(el), text: own.slice(0, 80), chars: own.length, words: own.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14 })
+        rec.labels.push({ sel: sel(el), text: own.slice(0, 80), chars: own.length, words: own.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14, control: !!el.closest(cfg.controls) })
       }
     }
 

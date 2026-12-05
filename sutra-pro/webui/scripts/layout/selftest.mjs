@@ -109,6 +109,12 @@ export const SHIFTED_GLYPH_HTML = `${HEAD}<body>
 </nav>
 </body>`
 
+/** A three-word button label in a narrow button: the owner's "Logs & diagnostics" wrapped onto two lines. A plain three-word label does not trip R4. */
+export const WRAPPED_BUTTON_HTML = `${HEAD}<body>
+<button style="width:70px">Logs &amp; diagnostics</button>
+<div style="width:70px">Logs &amp; diagnostics</div>
+</body>`
+
 const results = []
 const check = (name, ok, detail = '') => {
   results.push({ name, ok })
@@ -176,6 +182,12 @@ async function main() {
     // 1b. the rail rule sees a glyph shifted inside an aligned row
     const shifted = await judgeDocument(tab, SHIFTED_GLYPH_HTML)
     check('a shifted glyph inside an aligned rail row trips rail', shifted.some((f) => f.rule === 'rail' && f.detail.startsWith('glyph')), shifted.map((f) => f.detail).join('; '))
+
+    // 1c. R4 sees a wrapped label of ANY word count inside a control, and still lets a plain three-word label wrap
+    const wrapped = await judgeDocument(tab, WRAPPED_BUTTON_HTML)
+    const wraps = wrapped.filter((f) => f.rule === 'label-wraps')
+    check('a three-word button label in two lines trips label-wraps', wraps.some((f) => f.selector.startsWith('button')), wrapped.map((f) => f.selector).join('; '))
+    check('a plain three-word label in two lines does not', wraps.length === 1, wraps.map((f) => f.selector).join('; '))
 
     // 2. GOOD: nothing fires
     const good = await judgeDocument(tab, GOOD_HTML)

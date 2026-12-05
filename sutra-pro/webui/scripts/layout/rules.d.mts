@@ -13,7 +13,7 @@ export interface PageRecords {
   docScrollWidth: number
   clip: { sel: string; overflowX: string; textOverflow: string; scrollWidth: number; clientWidth: number }[]
   boxes: { sel: string; right: number; position: string; inHScroller: boolean }[]
-  labels: { sel: string; text: string; chars: number; words: number; lines: number; width: number; fontSize: number }[]
+  labels: { sel: string; text: string; chars: number; words: number; lines: number; width: number; fontSize: number; control: boolean }[]
   iconRows: { sel: string; svgCentre: number; textCentre: number; singleLine: boolean }[]
   rails: {
     sel: string

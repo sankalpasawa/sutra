@@ -53,6 +53,10 @@ export default {
     { selector: '.sg-index', reason: 'the settings index becomes one sideways row of links under 900px' },
   ],
 
+  /** R4: what counts as a control. A label inside one of these never wraps when it fits in 40 characters, whatever its word count (a
+   *  button that says "Logs & diagnostics" in two lines is a defect; a two-word cap on the rule let it through). */
+  controls: 'button, a.btn, .btn, [role="button"], [role="tab"], a.linkbtn, summary',
+
   /** Thresholds the rules judge with (CSS px unless stated). */
   thresholds: {
     pageScrollTolerance: 1, //          R1

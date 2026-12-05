@@ -26,7 +26,7 @@ const empty = (over: Partial<PageRecords> = {}): PageRecords => ({
 })
 const rulesOf = (r: PageRecords): string[] => judge(r).map((f) => f.rule)
 const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom })
-const label = (over: Partial<PageRecords['labels'][number]> = {}) => ({ sel: 'span.lbl', text: 'Add files', chars: 9, words: 2, lines: 1, width: 80, fontSize: 14, ...over })
+const label = (over: Partial<PageRecords['labels'][number]> = {}) => ({ sel: 'span.lbl', text: 'Add files', chars: 9, words: 2, lines: 1, width: 80, fontSize: 14, control: false, ...over })
 
 describe('the rules cover every id the brief names, and an empty page is clean', () => {
   it('lists R1-R16 exactly', () => {
@@ -99,6 +99,16 @@ describe('R4 label-wraps', () => {
   it('lets a one-line label, and a sentence that wraps, through', () => {
     expect(rulesOf(empty({ labels: [label({ lines: 1 })] }))).toEqual([])
     expect(rulesOf(empty({ labels: [label({ lines: 2, words: 9, chars: 39, text: 'a sentence that wraps over two lines ok' })] }))).toEqual([])
+  })
+  it('flags a three-word label inside a control that spans two lines (the owner\'s "Logs & diagnostics" button)', () => {
+    const btn = label({ sel: 'a.btn', text: 'Logs & diagnostics', chars: 18, words: 3, lines: 2, width: 100, control: true })
+    expect(judge(empty({ labels: [btn] }))).toEqual([
+      { rule: 'label-wraps', selector: 'a.btn', detail: '"Logs & diagnostics" in 2 lines, width 100px', severity: 'error' },
+    ])
+  })
+  it('lets the same three words wrap when they are not in a control, and a control sentence over 40 characters', () => {
+    expect(rulesOf(empty({ labels: [label({ text: 'Logs & diagnostics', chars: 18, words: 3, lines: 2, control: false })] }))).toEqual([])
+    expect(rulesOf(empty({ labels: [label({ lines: 2, words: 9, chars: 41, control: true })] }))).toEqual([])
   })
   it('lets a long single word wrap (over 40 characters)', () => {
     expect(rulesOf(empty({ labels: [label({ lines: 2, words: 1, chars: 41 })] }))).toEqual([])

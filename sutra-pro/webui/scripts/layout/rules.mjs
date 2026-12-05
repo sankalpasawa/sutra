@@ -64,10 +64,11 @@ const RULE_FUNCTIONS = {
       .filter((b) => b.right > rec.viewport.width + cfg.thresholds.viewportTolerance && b.position !== 'fixed' && !b.inHScroller)
       .map((b) => finding('past-viewport', b.sel, `right ${Math.round(b.right)} > ${rec.viewport.width}`)),
 
-  // R4: a short label (<= 2 words, <= 40 chars) never spans two lines
+  // R4: a short label (<= 40 chars) never spans two lines: any label inside a control (button, a.btn, tab, summary), or a plain label of
+  // <= 2 words
   'label-wraps': (rec, cfg) =>
     rec.labels
-      .filter((l) => l.chars <= cfg.thresholds.label.maxChars && l.words <= cfg.thresholds.label.maxWords && l.lines > cfg.thresholds.label.maxLines)
+      .filter((l) => l.chars <= cfg.thresholds.label.maxChars && (l.control || l.words <= cfg.thresholds.label.maxWords) && l.lines > cfg.thresholds.label.maxLines)
       .map((l) => finding('label-wraps', l.sel, `"${l.text}" in ${l.lines} lines, width ${Math.round(l.width)}px`)),
 
   // R5: text over 3+ lines needs a column of at least 8em
