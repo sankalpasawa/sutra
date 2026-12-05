@@ -14,7 +14,6 @@ import type {
 import type { EngineSettings, EngineValue } from '../../api/engineSettings'
 import type { LiveAppearance } from '../../api/appearance'
 import type { LiveSetting } from '../../api/updates'
-import type { LivePill } from '../../api/chatModel'
 
 /** connectors/policy.default.json, as GET /api/connectors/policy answers it. */
 export const wirePolicy: LivePolicy = {
@@ -154,37 +153,6 @@ export const wireUpdateSetting: LiveSetting = {
   last: { at: NOW_S - 7200, state: 'up_to_date', version: null, message: 'You are up to date.' },
   install: { can: true, why: '' },
 }
-
-/** GET /api/chats/{sid}/providers: the pills the per-chat model + effort picker draws. */
-export const wireChatPills: LivePill[] = [
-  {
-    name: 'claude',
-    ready: true,
-    why_not: '',
-    model: 'sonnet',
-    chat_model: 'sonnet',
-    chat_effort: 'high',
-    can_pick: true,
-    chosen: true,
-    model_options: [
-      { slug: 'opus', label: 'Opus', note: 'most capable, slowest', group: 'main', efforts: ALL_EFFORTS },
-      { slug: 'sonnet', label: 'Sonnet', note: 'balanced default', group: 'main', efforts: ALL_EFFORTS },
-      { slug: 'haiku', label: 'Haiku', note: 'fastest and cheapest', group: 'main', efforts: ALL_EFFORTS },
-      { slug: 'claude-opus-4-8', label: 'Opus 4.8', note: 'pinned snapshot', group: 'more', efforts: ALL_EFFORTS },
-    ],
-  },
-  {
-    name: 'codex',
-    ready: true,
-    why_not: '',
-    model: 'gpt-5.6-luna',
-    chat_model: 'gpt-5.6-luna',
-    chat_effort: '',
-    can_pick: false,
-    chosen: false,
-    model_options: [{ slug: 'gpt-5.6-luna', label: 'gpt-5.6-luna', note: '', group: 'main', efforts: ['low', 'medium', 'high', 'xhigh'] }],
-  },
-]
 
 export const wireRuns: LiveRun[] = [
   { id: 2, due_at: '2026-11-30T09:00:00Z', at: '2026-11-30T09:00:12Z', trigger: 'schedule', result: 'done', task_id: null, folded: 0, reason: '' },

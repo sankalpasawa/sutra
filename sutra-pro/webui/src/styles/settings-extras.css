@@ -221,24 +221,3 @@
   color: var(--muted);
   font-size: 12px;
 }
-
-/* ---- per-chat model + effort picker (ModelEffortPicker) ---- */
-.cpick {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-top: 6px;
-}
-.cpick-l {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--ink-soft);
-}
-.cpick-note {
-  flex-basis: 100%;
-  color: var(--muted);
-  font-size: 12px;
-}

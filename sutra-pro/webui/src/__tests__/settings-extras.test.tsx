@@ -1,9 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
-import { ModelEffortPicker } from '../components/ui/ModelEffortPicker'
-import { wireChatPills } from '../test/fixtures/settings'
+import { screen, within } from '@testing-library/react'
 import { settingsRoutes } from '../test/fixtures/settingsRoutes'
 import { closeSettings, openServed } from '../test/openSettings'
-import { mapPill } from '../api/chatModel'
 import type { AppInfo } from '../api/types'
 
 const APP_INFO: AppInfo = { version: '0.10.0', schema: 42, dataDir: '~/.sutra-pro', connector: 'auto', engine: 'process', offline: false }
@@ -86,23 +83,5 @@ describe('<AboutGroup>', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('could not be read right now')
     expect(await screen.findByText(/You are up to date\./)).toBeInTheDocument()
     expect(screen.queryByText('0.10.0')).toBeNull()
-  })
-})
-
-describe('<ModelEffortPicker>', () => {
-  it('draws the model and effort selects for a ready, pinnable pill', () => {
-    const pill = mapPill(wireChatPills[0])
-    render(<ModelEffortPicker sid="cs_1" pill={pill} />)
-    const model = screen.getByRole('combobox', { name: 'Model' })
-    expect(within(model).getByRole('option', { name: /Opus 4.8/ })).toBeInTheDocument()
-    expect((model as HTMLSelectElement).value).toBe('sonnet')
-    expect(screen.getByRole('combobox', { name: 'Effort' })).toBeInTheDocument()
-  })
-
-  it('shows a waiting note (no selects) when the chat still runs on the other provider', () => {
-    const pill = mapPill(wireChatPills[1]) // codex, can_pick false
-    render(<ModelEffortPicker sid="cs_1" pill={pill} />)
-    expect(screen.getByText(/can be chosen after your next message/i)).toBeInTheDocument()
-    expect(screen.queryByRole('combobox')).toBeNull()
   })
 })
