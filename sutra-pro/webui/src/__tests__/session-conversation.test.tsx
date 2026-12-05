@@ -22,7 +22,7 @@ import { buildConversation } from '../components/session/sessionModel'
 import type { SessionEvent } from '../components/session/sessionModel'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
-import { GOLDEN, GOLDEN_SID, assistantText, page, tailUrl, thinking, toolResult, toolUse, userPrompt } from '../test/sessionKit'
+import { GOLDEN, GOLDEN_SID, assistantText, event, page, tailUrl, thinking, toolResult, toolUse, userPrompt } from '../test/sessionKit'
 
 let h: Harness | null = null
 let errors: ReturnType<typeof vi.spyOn>
@@ -254,6 +254,16 @@ describe('tool cards and thinking', () => {
     expect(container.querySelectorAll('.as-assistant')).toHaveLength(1)
   })
 
+  it('a blank text block beside a real one in the same reply draws only the real one', async () => {
+    serve([
+      userPrompt(0, 'Two blocks'),
+      event(1, { type: 'assistant', uuid: 'a1', message: { id: 'm1', role: 'assistant', model: 'm-1', content: [{ type: 'text', text: '  ' }, { type: 'text', text: 'The real words' }] } }),
+    ])
+    const { container } = mount()
+    await screen.findByText('The real words')
+    expect(container.querySelectorAll('.as-assistant .as-text')).toHaveLength(1)
+  })
+
   it('a long prompt is clamped behind Show more', async () => {
     serve([userPrompt(0, `${'long line of a prompt '.repeat(30)}end`)])
     const { container } = mount()
@@ -477,8 +487,9 @@ describe('layout contract (alignment)', () => {
   })
 
   it('the stylesheet holds the 20px | 1fr | auto grid, min-width:0 on children, and the control height', () => {
+    // a rule starts at the beginning of a line (the file's header comment quotes .as-row too)
     const rule = (sel: string): string => {
-      const at = sessionCss.indexOf(`${sel} {`)
+      const at = sessionCss.search(new RegExp(`^${sel.replace(/[.*>]/g, '\\$&')} \\{`, 'm'))
       expect(at, `${sel} is in session.css`).toBeGreaterThanOrEqual(0)
       return sessionCss.slice(at, sessionCss.indexOf('}', at))
     }

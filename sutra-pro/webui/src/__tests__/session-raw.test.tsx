@@ -175,6 +175,15 @@ describe('raw mode: one row per event', () => {
     expect(screen.getByRole('list', { name: 'Every event of the session' })).toBeInTheDocument()
   })
 
+  it('controlled: when the host changes the mode prop, the view follows', async () => {
+    serve()
+    const { rerender } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    await screen.findByRole('list', { name: 'Every event of the session' })
+    rerender(<AgentSession sessionId={GOLDEN_SID} mode="conversation" onModeChange={() => {}} />)
+    expect(screen.getByText('I will read the page first.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Every event of the session' })).toBeNull()
+  })
+
   it('uncontrolled: the switch changes the view with no host', async () => {
     serve()
     render(<AgentSession sessionId={GOLDEN_SID} />)
