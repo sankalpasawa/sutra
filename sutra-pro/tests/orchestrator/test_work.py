@@ -28,7 +28,7 @@ def test_with_the_switch_off_there_is_no_work_route_before_or_after_the_token(tm
     paths = {getattr(route, "path", "") for route in app.routes}
     assert not [p for p in paths if p.startswith("/api/work") or p.endswith("/summary") or p == "/work"]                      # the routes do not exist: the route table is what it was
     with TestClient(app, base_url=BASE) as client:
-        for method, url in (("get", "/api/work"), ("get", "/api/work/tags"), ("get", "/api/projects/prj_000000000000/summary"), ("get", "/work")):
+        for method, url in (("get", "/api/work"), ("get", "/api/work/count"), ("get", "/api/work/tags"), ("get", "/api/projects/prj_000000000000/summary"), ("get", "/work")):
             assert getattr(client, method)(url).status_code == 404, url
         for headers in ({}, HEADERS):
             assert client.put("/api/work/task/tsk_000000000001/tags", json={"tags": ["x"]}, headers=headers).status_code == 404      # 404 for everybody, token or none
@@ -227,3 +227,83 @@ def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_of
         stripped = stripped.replace(row(ident).group(0), "")
     assert stripped == bodies["off"]                                                                                           # take the two rows away and the page is byte for byte the flag-off page
     assert '<span class="rtname">Work</span>' in bodies["both"] and '<span class="rtname">Recipes</span>' in bodies["both"]
+
+
+# ---- the count and the team of a task (F10-WORK-BE; D547 is written by F15) -------------------------------------------------------------
+TASK_KEYS = {"kind", "id", "title", "status", "status_word", "team", "dept", "created_at", "ended_at", "tags", "link"}
+PROJECT_KEYS = TASK_KEYS - {"dept"}
+
+
+def all_pages(work, size=2, **filters):
+    """Every row of the list, read page by page the way a client with a page size does."""
+    rows, offset = [], 0
+    while True:
+        page = work.items(limit=size, offset=offset, **filters)
+        rows += page
+        if len(page) < size:
+            return rows
+        offset += size
+
+
+def pizza_world(rig):
+    """Three plain tasks and two projects (each with two steps that are NOT listed on their own); some tagged, some done."""
+    order = rig.t.new("web", "Order pizza for the team").id
+    oven = rig.t.new("sales", "Pizza oven quote").id
+    note = rig.t.new("ops", "Write the weekly note").id
+    rig.sql("UPDATE tasks SET status = 'done' WHERE id = ?", order)
+    pizza, _t = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], title="Pizza site", request_id="req-1")
+    cafe, _t = rig.request([("b1", "web", []), ("b2", "sales", ["b1"])], title="Cafe site", request_id="req-2")
+    rig.sql("UPDATE projects SET status = 'done' WHERE id = ?", pizza.project_id)
+    work = service(rig, projects=True)
+    for kind, item, tags in (("task", order, ["ops"]), ("task", oven, ["ops"]), ("task", note, ["cafe"]), ("project", pizza.project_id, ["ops"])):
+        work.set_tags(kind, item, tags)
+    return work
+
+
+def test_the_count_is_the_number_of_rows_over_all_pages_for_every_filter_and_leaves_out_the_steps_of_a_project(rig):
+    work = pizza_world(rig)
+    expected = ({}, 5), ({"tag": "ops"}, 3), ({"q": "pizza"}, 3), ({"status": "done"}, 2), ({"tag": "ops", "q": "pizza", "status": "done"}, 2), ({"tag": "nothing"}, 0)
+    for filters, total in expected:
+        assert work.count(**filters) == total == len(all_pages(work, **filters)), filters                                  # the exact number AND what the pages add up to
+    assert {i["kind"] for i in all_pages(work)} == {"task", "project"} and work.count(q="a1") == 0                         # the steps (a1, b1, ...) are under their projects, not counted on their own
+    assert service(rig, projects=False).count() == len(service(rig, projects=False).items()) == 3 + 4                         # nodes off: no projects, and every step is a task of its own
+
+
+def test_with_the_switch_on_the_count_route_equals_the_pages_of_the_list_and_ignores_a_page(tmp_path):
+    from orchestrator.test_project_page_route import one_project
+    app, connector = make_app(tmp_path, work_v1=True, nodes_v1=True)
+    client = one_project(app, connector)                                                                                 # one project; its two steps are under it
+    try:
+        def pages(query=""):
+            rows, offset = [], 0
+            while True:
+                page = client.get(f"/api/work?limit=200&offset={offset}{query}").json()
+                rows += page
+                if len(page) < 200:
+                    return rows
+                offset += 200
+        total = client.get("/api/work/count")
+        assert total.status_code == 200 and total.json() == {"total": 1} and len(pages()) == 1 and pages()[0]["kind"] == "project"
+        assert client.get("/api/work/count?status=zzz").json() == {"total": 0} and client.get("/api/work/count?tag=x&q=page&status=planning").json() == {"total": 0}
+        assert client.get("/api/work/count?limit=1&offset=5").json() == {"total": 1}                                      # a count has no page: limit and offset are never applied
+        assert client.get("/api/work/count?q=" + "x" * 201).status_code == 422                                               # the same bounds as the list
+    finally:
+        client.__exit__(None, None, None)
+    plain, connector = make_app(tmp_path / "plain", work_v1=True)
+    client = one_project(plain, connector)                                                                               # the nodes off: the same request is two ordinary tasks
+    try:
+        listed = client.get("/api/work?limit=200&offset=0").json()
+        assert len(listed) == 2 and client.get("/api/work/count").json() == {"total": 2}
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_a_task_row_names_its_team_by_id_beside_its_name_and_a_project_row_has_no_team_id(rig):
+    task = rig.t.new("web", "Order pizza").id
+    rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], title="Pizza site")
+    by_kind = {r["kind"]: r for r in service(rig, projects=True).items()}
+    assert set(by_kind["task"]) == TASK_KEYS and by_kind["task"]["dept"] == "web"
+    assert set(by_kind["project"]) == PROJECT_KEYS and by_kind["project"]["team"] == ""
+    only_tasks = service(rig, projects=False).items(q="order")
+    assert [r["id"] for r in only_tasks] == [task] and set(only_tasks[0]) == TASK_KEYS
+    assert only_tasks[0]["dept"] == "web" and only_tasks[0]["link"] == "/d/web/" and only_tasks[0]["team"]
