@@ -1,22 +1,15 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { ApiError } from '../api/client'
-import {
-  fetchMessages,
-  fetchNode,
-  mapMessages,
-  mapNode,
-  mockMessages,
-  mockNode,
-  postMessage,
-  statsText,
-  usageText,
-} from '../api/node'
+import { fetchNode, mapNode, mockNode, statsText, usageText } from '../api/node'
 import type { NodeDetailWire } from '../api/node'
 import { NodeDrawer } from '../components/node/NodeDrawer'
+import { routeFetch } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
+import { cardMsg, cards, sessionWire } from '../test/fixtures/chatWire'
+import { page, tailUrl } from '../test/sessionKit'
 
-// The served app's path (LIVE): the hook + chat tab read the real routes; fetch is stubbed here, so no server is reached.
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
+// The served app's path (LIVE): the hook + both tabs read the real routes; fetch is a table by EXACT method + URL, so no server is reached.
+vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 
 // ------------------------------------------------------------------ fixtures
 
@@ -28,7 +21,7 @@ const FN: NodeDetailWire = {
     label: 'Identity',
     status: 'waiting',
     detail: 'Holding the brief.',
-    chat_session_id: 'cs_0123456789ab',
+    chat_session_id: 'cs_fn_1',
     dept_id: 'web',
     fn: 'identity',
     meta: {
@@ -41,7 +34,7 @@ const FN: NodeDetailWire = {
       stats: { calls: 12, seconds: 41, tokens_in: 7000, tokens_out: 2120, atoms_open: 1, atoms_closed: 5, atoms_failed: 1, atoms_total: 7 },
     },
   },
-  session: { id: 'cs_0123456789ab', node_id: 'web.identity', kind: 'function', title: 'Identity', writable: false, status: 'active' },
+  session: { id: 'cs_fn_1', node_id: 'web.identity', kind: 'function', title: 'Identity', writable: false, status: 'active' },
   atoms: [
     { id: 'r1:W-1.a1', schema: 'work-atom/0.3', node_id: 'web.identity', state: 'open', goal: 'Write the charter', attempt: 2, ts_open: '2026-12-03T09:00:00Z', body: { constraints: ['Stay in the brief'] }, usage: { calls: 3, usd: 0.12 } },
     { id: 'r1:W-0.a1', schema: 'work-atom/0.3', node_id: 'web.identity', state: 'closed', goal: 'Read the brief', attempt: 1, ts_open: '2026-12-03T08:40:00Z', ts_closed: '2026-12-03T08:52:00Z', body: {}, usage: {} },
@@ -53,8 +46,8 @@ const FN: NodeDetailWire = {
 
 /** A department node with a writable chat session (so the composer is live). */
 const DEPT: NodeDetailWire = {
-  node: { id: 'web', kind: 'department', label: 'Web', status: 'running', chat_session_id: 'cs_aaaaaaaaaaaa', dept_id: 'web', meta: { run_id: 'r1' } },
-  session: { id: 'cs_aaaaaaaaaaaa', node_id: 'web', kind: 'department', title: 'Web', writable: true, status: 'active' },
+  node: { id: 'web', kind: 'department', label: 'Web', status: 'running', chat_session_id: 'cs_dept_1', dept_id: 'web', meta: { run_id: 'r1' } },
+  session: { id: 'cs_dept_1', node_id: 'web', kind: 'department', title: 'Web', writable: true, status: 'active' },
   atoms: [],
   usage_total: { calls: 5, usd: 1.5 },
   task: null,
@@ -78,7 +71,7 @@ describe('mapNode', () => {
     expect(v.statusWord).toBe('waiting on Strategist')
     expect(v.usage).toBe('12 calls · $0.42 · 7,000 in / 2,120 out tokens')
     expect(v.stats).toBe('12 calls, 41 s, 1 atom open, 5 closed, 1 failed')
-    expect(v.sessionId).toBe('cs_0123456789ab')
+    expect(v.sessionId).toBe('cs_fn_1')
     expect(v.writable).toBe(false)
     expect(v.liveTask).toEqual({ title: 'Build the landing page', status: 'running', outcome: '' })
   })
@@ -114,28 +107,11 @@ describe('usageText / statsText', () => {
   })
 })
 
-describe('mapMessages', () => {
-  it('maps the wire rows and flags an error turn, inventing none', () => {
-    const v = mapMessages({
-      messages: [
-        { id: 1, session_id: 'cs_0123456789ab', role: 'user', who: 'You', kind: 'text', text: 'Hi', state: 'ok', at: '2026-12-03T08:41:00Z' },
-        { id: 2, session_id: 'cs_0123456789ab', role: 'agent', who: 'Identity', kind: 'error', text: 'failed', state: 'error', at: '2026-12-03T08:42:00Z' },
-      ],
-      next_after: 2,
-    })
-    expect(v).toHaveLength(2)
-    expect(v[0]).toMatchObject({ id: '1', role: 'user', who: 'You', text: 'Hi', errored: false })
-    expect(v[1].errored).toBe(true)
-    expect(mapMessages(null)).toEqual([])
-  })
-})
-
 describe('the mock (vite dev / tests only)', () => {
   it('is synchronous and maps to a ready function node', () => {
     const v = mapNode(mockNode('web.identity'))
     expect(v.isFunction).toBe(true)
     expect(v.goal.length).toBeGreaterThan(0)
-    expect(mapMessages(mockMessages()).length).toBe(2)
   })
 })
 
@@ -151,7 +127,7 @@ describe('the routes', () => {
   }
   const sent = (f: ReturnType<typeof vi.fn>, i = 0) => {
     const [url, init] = f.mock.calls[i] as [string, RequestInit]
-    return { url, method: init.method ?? 'GET', token: new Headers(init.headers).get('X-Sutra-Token'), body: init.body ? JSON.parse(String(init.body)) : undefined }
+    return { url, method: init.method ?? 'GET', token: new Headers(init.headers).get('X-Sutra-Token') }
   }
 
   it('GET /api/graph/nodes/{id} and maps it; a bad id is a local 404, never sent', async () => {
@@ -162,75 +138,59 @@ describe('the routes', () => {
     await expect(fetchNode('../etc/passwd')).rejects.toMatchObject({ status: 404 })
     expect(f).toHaveBeenCalledTimes(1)
   })
-
-  it('GET /api/chats/{sid}/messages, oldest first, with ?after when paging', async () => {
-    const f = stubFetch(200, { messages: [{ id: 7, session_id: 'cs_0123456789ab', role: 'agent', who: 'Identity', kind: 'text', text: 'Hello', state: 'ok', at: '2026-12-03T08:42:00Z' }], next_after: 7 })
-    const r = await fetchMessages('cs_0123456789ab')
-    expect(sent(f).url).toBe('/api/chats/cs_0123456789ab/messages')
-    expect(r.messages[0]).toMatchObject({ id: '7', text: 'Hello' })
-    expect(r.nextAfter).toBe(7)
-    await fetchMessages('cs_0123456789ab', 7)
-    expect(sent(f, 1).url).toBe('/api/chats/cs_0123456789ab/messages?after=7')
-  })
-
-  it('POST /api/chats/{sid}/messages sends exactly {text} with the launch token', async () => {
-    const f = stubFetch(202, { message_id: 9, turn: 'queued' })
-    await postMessage('cs_aaaaaaaaaaaa', 'Make the hero bolder')
-    expect(sent(f)).toMatchObject({
-      url: '/api/chats/cs_aaaaaaaaaaaa/messages',
-      method: 'POST',
-      token: expect.any(String),
-      body: { text: 'Make the hero bolder' },
-    })
-  })
-
-  it("rejects with the server's own words from the error envelope", async () => {
-    stubFetch(403, { error: { code: 'read_only', message: 'This chat is read-only', details: {} } })
-    await expect(postMessage('cs_0123456789ab', 'hi')).rejects.toMatchObject({ status: 403, message: 'This chat is read-only' })
-    expect(ApiError).toBeDefined()
-  })
 })
 
-// ------------------------------------------------------------------ the drawer (LIVE render, fetch stubbed)
 
-interface Call {
-  method: string
-  url: string
-  body: unknown
-}
-const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+// ------------------------------------------------------------------ the drawer (LIVE render, fetch by exact URL)
 
 /** The drawer inside a router (its agent link is a router <Link>), with the current location shown so a test can read it. */
 function Where(): JSX.Element {
   const l = useLocation()
   return <output data-testid="where">{l.pathname + l.search}</output>
 }
-function renderDrawer(nodeId: string, onClose: () => void = () => {}): void {
-  render(
+function renderDrawer(nodeId: string, onClose: () => void = () => {}): HTMLElement {
+  return render(
     <MemoryRouter initialEntries={['/agent-org']}>
       <NodeDrawer nodeId={nodeId} onClose={onClose} />
       <Where />
     </MemoryRouter>,
-  )
+  ).container
 }
 
+const FN_SID = 'cs_fn_1'
+const DEPT_SID = 'cs_dept_1'
+const nodeUrl = (id: string): string => `GET /api/graph/nodes/${id}`
+const sessionUrl = (sid: string): string => `GET /api/chats/${sid}`
+const messagesUrl = (sid: string): string => `GET /api/chats/${sid}/messages?after=0&limit=200`
+
+/** The session row a node's chat has (kind/writable decide the composer) as GET /api/chats/{sid} answers it. */
+const fnSession = sessionWire({ id: FN_SID, node_id: 'web.identity', kind: 'function', title: 'Identity', writable: false })
+const deptSession = (writable: boolean) => sessionWire({ id: DEPT_SID, node_id: 'web', kind: 'department', title: 'Web', writable })
+
+/** A node with no chat session at all: the wire says `chat_session_id` is empty. */
+const NO_SESSION: NodeDetailWire = {
+  ...DEPT,
+  node: { ...DEPT.node, chat_session_id: null },
+  session: null,
+}
+
+let h: Harness
+const mount = (table: RouteTable): void => {
+  h = routeFetch(table)
+}
+afterEach(() => {
+  cleanup()
+  h?.restore()
+  // the stub rejects any URL not in its table, and app code may swallow that: assert none was asked for.
+  expect(h?.unmatched() ?? []).toEqual([])
+})
+/** A team node also lists its standing rules (StandingRules, GET /api/departments/{id}/rules). */
+const RULES = { 'GET /api/departments/web/rules': { rules: [], max_rules: 10, max_chars: 200, full: false, pack: null, rev: 'r0' } }
+const urls = (): string[] => h.calls().map((c) => `${c.method} ${c.url}`)
+
 describe('NodeDrawer in the served app', () => {
-  let calls: Call[] = []
-  let answer: (c: Call) => Response | undefined = () => undefined
-
-  beforeEach(() => {
-    calls = []
-    answer = () => undefined
-    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
-      const call = { method: init.method ?? 'GET', url, body: init.body ? JSON.parse(String(init.body)) : undefined }
-      calls.push(call)
-      return Promise.resolve(answer(call) ?? json(500, { error: { code: 'internal', message: 'unexpected call' } }))
-    })
-  })
-  afterEach(() => vi.unstubAllGlobals())
-
   it('loads the node and shows the Details tab — goal, task, atoms, hands-to; no sample', async () => {
-    answer = (c) => (c.url === '/api/graph/nodes/web.identity' ? json(200, FN) : undefined)
+    mount({ [nodeUrl('web.identity')]: FN })
     renderDrawer('web.identity')
 
     expect(await screen.findByRole('heading', { name: 'Identity · Client Lead' })).toBeInTheDocument()
@@ -239,49 +199,127 @@ describe('NodeDrawer in the served app', () => {
     expect(screen.getByText('Write the charter')).toBeInTheDocument()
     expect(screen.getByText('Adaptation · Strategist')).toBeInTheDocument()
     expect(screen.getByText('12 calls · $0.42 · 7,000 in / 2,120 out tokens')).toBeInTheDocument()
+    // the details tab reads the node and nothing else (no chat, no transcript)
+    expect(urls()).toEqual([nodeUrl('web.identity')])
   })
 
-  it('reads the function chat but shows it read-only (no composer), per the backend', async () => {
-    answer = (c) => {
-      if (c.url === '/api/graph/nodes/web.identity') return json(200, FN)
-      if (c.url === '/api/chats/cs_0123456789ab/messages') return json(200, { messages: [{ id: 1, session_id: 'cs_0123456789ab', role: 'agent', who: 'Identity', kind: 'text', text: 'The one goal is the waitlist.', state: 'ok', at: '2026-12-03T08:42:00Z' }], next_after: 1 })
-      return undefined
-    }
+  it('has the tabs Details | Chat | Session', async () => {
+    mount({ [nodeUrl('web.identity')]: FN })
+    renderDrawer('web.identity')
+    await screen.findByRole('heading', { name: 'Identity · Client Lead' })
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Details', 'Chat', 'Session'])
+    expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('the Chat tab is the shared LiveChat: it reads exactly the session and the messages of the node chat', async () => {
+    mount({
+      [nodeUrl('web.identity')]: FN,
+      [sessionUrl(FN_SID)]: fnSession,
+      [messagesUrl(FN_SID)]: { messages: [], next_after: 0 },
+    })
+    const root = renderDrawer('web.identity')
+    await screen.findByRole('heading', { name: 'Identity · Client Lead' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
+
+    expect(await screen.findByText('No messages yet.')).toBeInTheDocument()
+    expect(root.querySelector('aside.lc')).not.toBeNull()
+    // the session row and the messages load side by side: the set is exact, their order is not
+    expect(urls()[0]).toBe(nodeUrl('web.identity'))
+    expect(urls().slice(1).sort()).toEqual([messagesUrl(FN_SID), sessionUrl(FN_SID)].sort())
+  })
+
+  it('the Session tab reads the node session transcript (the newest 100 events) and draws the shared AgentSession', async () => {
+    mount({
+      [nodeUrl('web.identity')]: FN,
+      [tailUrl(FN_SID)]: page({ session_id: FN_SID, events: [], size: 0 }),
+    })
+    const root = renderDrawer('web.identity')
+    await screen.findByRole('heading', { name: 'Identity · Client Lead' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Session' }))
+
+    await waitFor(() => expect(urls()).toContain(tailUrl(FN_SID)))
+    expect(root.querySelector('.agent-session')).not.toBeNull()
+    expect(urls()).toEqual([nodeUrl('web.identity'), tailUrl(FN_SID)])
+  })
+
+  it('an atom card in the chat shows its label and goal; no message body is empty (no hollow pill)', async () => {
+    mount({
+      [nodeUrl('web.identity')]: FN,
+      [sessionUrl(FN_SID)]: fnSession,
+      [messagesUrl(FN_SID)]: { messages: [cardMsg(1, cards.atom, { session_id: FN_SID, who: 'Identity' })], next_after: 1 },
+    })
+    const root = renderDrawer('web.identity')
+    await screen.findByRole('heading', { name: 'Identity · Client Lead' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
+
+    expect(await screen.findByText('Check links')).toBeInTheDocument()
+    expect(screen.getByText('Every link opens')).toBeInTheDocument()
+    const bodies = Array.from(root.querySelectorAll('.lc-msg-body'))
+    expect(bodies.length).toBeGreaterThan(0)
+    for (const b of bodies) expect((b.textContent ?? '').trim()).not.toBe('')
+  })
+
+  it('a read-only chat keeps the read-only footer and draws no message box', async () => {
+    mount({
+      [nodeUrl('web')]: DEPT,
+      ...RULES,
+      [sessionUrl(DEPT_SID)]: deptSession(false),
+      [messagesUrl(DEPT_SID)]: { messages: [], next_after: 0 },
+    })
+    renderDrawer('web')
+    await screen.findByRole('heading', { name: 'Web' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
+
+    expect(await screen.findByText('This chat is read-only.')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('a writable chat shows its message box and sends nothing until the owner does', async () => {
+    mount({
+      [nodeUrl('web')]: DEPT,
+      ...RULES,
+      [sessionUrl(DEPT_SID)]: deptSession(true),
+      [messagesUrl(DEPT_SID)]: { messages: [], next_after: 0 },
+    })
+    renderDrawer('web')
+    await screen.findByRole('heading', { name: 'Web' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
+
+    expect(await screen.findByRole('textbox', { name: 'Message Web' })).toBeInTheDocument()
+    expect(h.calls().every((c) => c.method === 'GET')).toBe(true)
+  })
+
+  it('a function node chat takes notes (steer), not messages', async () => {
+    mount({
+      [nodeUrl('web.identity')]: FN,
+      [sessionUrl(FN_SID)]: fnSession,
+      [messagesUrl(FN_SID)]: { messages: [], next_after: 0 },
+    })
     renderDrawer('web.identity')
     await screen.findByRole('heading', { name: 'Identity · Client Lead' })
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
 
-    expect(await screen.findByText('The one goal is the waitlist.')).toBeInTheDocument()
-    expect(screen.getByText(/read-only/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('textbox', { name: 'Note to Identity' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Message Identity' })).toBeNull()
   })
 
-  it('wires the composer on a writable chat: typing + submit POSTs exactly {text}, nothing before', async () => {
-    answer = (c) => {
-      if (c.url === '/api/graph/nodes/web') return json(200, DEPT)
-      if (c.url === '/api/chats/cs_aaaaaaaaaaaa/messages' && c.method === 'GET') return json(200, { messages: [], next_after: 0 })
-      if (c.url === '/api/chats/cs_aaaaaaaaaaaa/messages' && c.method === 'POST') return json(202, { message_id: 9, turn: 'queued' })
-      return undefined
-    }
+  it('a node with no session says so on both tabs and makes no chat or transcript request', async () => {
+    mount({ [nodeUrl('web')]: NO_SESSION, ...RULES })
     renderDrawer('web')
     await screen.findByRole('heading', { name: 'Web' })
+
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
-    expect(await screen.findByText('No messages yet.')).toBeInTheDocument()
-
-    // nothing has POSTed yet
-    expect(calls.some((c) => c.method === 'POST')).toBe(false)
-
-    fireEvent.change(screen.getByRole('textbox', { name: 'Message Web' }), { target: { value: 'Make the hero bolder' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-
-    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/chats/cs_aaaaaaaaaaaa/messages')).toBe(true))
-    const post = calls.find((c) => c.method === 'POST')!
-    expect(post.body).toEqual({ text: 'Make the hero bolder' })
-    expect(screen.getByText('Make the hero bolder')).toBeInTheDocument() // optimistic echo
+    expect(screen.getByText('This node has no chat yet.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Session' }))
+    expect(screen.getByText('This node has no chat yet.')).toBeInTheDocument()
+    // let any stray effect fire before counting
+    await new Promise((r) => setTimeout(r, 20))
+    expect(urls().filter((u) => u.includes('/api/chats'))).toEqual([])
+    expect(urls()).toEqual([nodeUrl('web'), 'GET /api/departments/web/rules'])
   })
 
   it('Esc and the close button both call onClose', async () => {
-    answer = (c) => (c.url === '/api/graph/nodes/web.identity' ? json(200, FN) : undefined)
+    mount({ [nodeUrl('web.identity')]: FN })
     const onClose = vi.fn()
     renderDrawer('web.identity', onClose)
     await screen.findByRole('heading', { name: 'Identity · Client Lead' })
@@ -293,7 +331,7 @@ describe('NodeDrawer in the served app', () => {
   })
 
   it('a 404 is an honest "no longer exists", never a sample node', async () => {
-    answer = (c) => (c.url === '/api/graph/nodes/gone' ? json(404, { error: { code: 'not_found', message: 'that node' } }) : undefined)
+    mount({ [nodeUrl('gone')]: () => new Response(JSON.stringify({ error: { code: 'not_found', message: 'that node' } }), { status: 404, headers: { 'Content-Type': 'application/json' } }) })
     renderDrawer('gone')
     expect(await screen.findByText('This node no longer exists.')).toBeInTheDocument()
   })
@@ -303,7 +341,7 @@ describe('NodeDrawer in the served app', () => {
       ...FN,
       node: { ...FN.node, id: 'web-design.adaptation', label: 'Adaptation', fn: 'adaptation', dept_id: 'web-design' },
     }
-    answer = (c) => (c.url === '/api/graph/nodes/web-design.adaptation' ? json(200, adaptation) : undefined)
+    mount({ [nodeUrl('web-design.adaptation')]: adaptation })
     renderDrawer('web-design.adaptation')
     await screen.findByRole('heading', { name: 'Adaptation · Strategist' })
     const link = screen.getByRole('link', { name: 'Go to the Adaptation agent' })
@@ -314,9 +352,23 @@ describe('NodeDrawer in the served app', () => {
   })
 
   it('a team node has no agent link', async () => {
-    answer = (c) => (c.url === '/api/graph/nodes/web' ? json(200, DEPT) : undefined)
+    mount({ [nodeUrl('web')]: DEPT, ...RULES })
     renderDrawer('web')
     await screen.findByRole('heading', { name: 'Web' })
     expect(screen.queryByRole('link', { name: /^Go to the/ })).toBeNull()
+  })
+})
+
+// every .ts/.tsx/.css under src as text (this file is skipped: it names the words it forbids).
+const sourceText = import.meta.glob('../**/*.{ts,tsx,css}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
+describe('the second chat stack is gone', () => {
+  it('no ChatTab, mockMessages, fetchMessages or nd-msg/nd-composer styles remain in src', () => {
+    const banned = [/\bChatTab\b/, /\bmockMessages\b/, /\bfetchMessages\b/, /\bmapMessages\b/, /\bpostMessage\b/, /\.nd-(chat|msg|composer|send|readonly)(?![a-z])/]
+    const hits: string[] = []
+    const files = Object.entries(sourceText).filter(([f]) => !f.endsWith('node-drawer-live.test.tsx'))
+    expect(files.length).toBeGreaterThan(100) // the glob really read src
+    for (const [f, text] of files) for (const re of banned) if (re.test(text)) hits.push(`${f} ${re}`)
+    expect(hits).toEqual([])
   })
 })

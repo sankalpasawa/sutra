@@ -1,33 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { LIVE } from '../../api/config'
-import { subscribeEvents } from '../../api/events'
-import { fetchMessages, mockMessages, mapMessages, postMessage } from '../../api/node'
-import type { AtomView, MessageView, NodeView } from '../../api/node'
+import type { AtomView, NodeView } from '../../api/node'
 import { useNode } from '../../hooks/useNode'
 import { teamRoute } from '../../lib/routes'
+import { LiveChat } from '../chat/LiveChat'
+import { AgentSession } from '../session/AgentSession'
 import { Icon } from '../ui/Icon'
 import { Pill } from '../ui/Pill'
-import { Avatar, AGENT_COLOR } from '../ui/Avatar'
-import type { AgentKey } from '../../api/types'
 import { StandingRules } from './StandingRules'
 import '../../styles/node-drawer.css'
 
-// INTEGRATION (chat-core owns LiveChat): the Chat tab below is a self-contained read-only reader so the
-// drawer is never dead. When chat-core lands <LiveChat>, the integrator should replace <ChatTab …/> with
-// `<LiveChat sid={node.sessionId} />` — see the integration_snippets in the PR body.
+type DrawerTab = 'details' | 'chat' | 'session'
+const TABS: Array<{ id: DrawerTab; label: string }> = [
+  { id: 'details', label: 'Details' },
+  { id: 'chat', label: 'Chat' },
+  { id: 'session', label: 'Session' },
+]
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /** A right-side drawer for one graph node: a Details tab (goal, task, context, work
- *  atoms, constraints, hands-to, usage) and a Chat tab bound to the node's chat session.
+ *  atoms, constraints, hands-to, usage), a Chat tab (the one shared LiveChat, bound to the
+ *  node's chat session) and a Session tab (the node's Claude session, AgentSession).
  *  Drop-in: `<NodeDrawer nodeId={id} onClose={fn} />`. Esc closes it, focus is trapped
  *  while it is open and returns to where it was on close. In the served app both tabs
  *  read the real endpoints; there is never a sample node. */
 export function NodeDrawer({ nodeId, onClose }: { nodeId: string; onClose: () => void }): ReactElement {
   const state = useNode(nodeId)
-  const [tab, setTab] = useState<'details' | 'chat'>('details')
+  const [tab, setTab] = useState<DrawerTab>('details')
   const panelRef = useRef<HTMLDivElement>(null)
 
   // Focus trap + return (kept local so the drawer is self-contained).
@@ -94,31 +95,23 @@ export function NodeDrawer({ nodeId, onClose }: { nodeId: string; onClose: () =>
         {node && node.detail && <p className="nd-now">{node.detail}</p>}
 
         <div className="nd-tabs" role="tablist" aria-label="Node">
-          <button
-            type="button"
-            role="tab"
-            id="nd-tab-details"
-            aria-selected={tab === 'details'}
-            aria-controls="nd-panel-details"
-            className={`nd-tab${tab === 'details' ? ' on' : ''}`}
-            onClick={() => setTab('details')}
-          >
-            Details
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="nd-tab-chat"
-            aria-selected={tab === 'chat'}
-            aria-controls="nd-panel-chat"
-            className={`nd-tab${tab === 'chat' ? ' on' : ''}`}
-            onClick={() => setTab('chat')}
-          >
-            Chat
-          </button>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`nd-tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls={`nd-panel-${t.id}`}
+              className={`nd-tab${tab === t.id ? ' on' : ''}`}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
-        <div className="nd-body">
+        <div className={`nd-body${tab === 'details' ? '' : ' nd-body-fill'}`}>
           {state.status === 'loading' && <p className="nd-muted">Loading this node…</p>}
           {state.status === 'missing' && <p className="nd-muted">This node no longer exists.</p>}
           {state.status === 'error' && (
@@ -137,7 +130,16 @@ export function NodeDrawer({ nodeId, onClose }: { nodeId: string; onClose: () =>
           )}
           {node && tab === 'chat' && (
             <div role="tabpanel" id="nd-panel-chat" aria-labelledby="nd-tab-chat" className="nd-chatpanel">
-              <ChatTab sessionId={node.sessionId} writable={node.writable} who={node.fn ? capitalize(node.fn) : node.label} agentKey={node.fn} />
+              {node.sessionId ? (
+                <LiveChat sid={node.sessionId} variant="node" who={nodeWho(node)} deptId={node.deptId ?? undefined} />
+              ) : (
+                <p className="nd-muted nd-nochat">{NO_CHAT}</p>
+              )}
+            </div>
+          )}
+          {node && tab === 'session' && (
+            <div role="tabpanel" id="nd-panel-session" aria-labelledby="nd-tab-session" className="nd-chatpanel">
+              {node.sessionId ? <AgentSession sessionId={node.sessionId} variant="inline" /> : <p className="nd-muted nd-nochat">{NO_CHAT}</p>}
             </div>
           )}
         </div>
@@ -146,9 +148,14 @@ export function NodeDrawer({ nodeId, onClose }: { nodeId: string; onClose: () =>
   )
 }
 
+const NO_CHAT = 'This node has no chat yet.'
+
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
+
+/** Who the chat is with: the function's name, else the node's own label. */
+const nodeWho = (node: NodeView): string => (node.fn ? capitalize(node.fn) : node.label)
 
 function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (
@@ -310,140 +317,5 @@ function AtomCard({ atom }: { atom: AtomView }): ReactElement {
       )}
       {atom.usage && <div className="nd-atom-row nd-muted">{atom.usage}</div>}
     </details>
-  )
-}
-
-type MsgState =
-  | { status: 'loading' }
-  | { status: 'ready'; messages: MessageView[] }
-  | { status: 'error' }
-
-/** The Chat tab, bound to the node's active chat session. It reads the real messages
- *  (GET /api/chats/{sid}/messages) and wires a composer that POSTs to the same route —
- *  enabled only when the session is writable, since the backend refuses function and
- *  step chats (agent.py:82). */
-function ChatTab({
-  sessionId,
-  writable,
-  who,
-  agentKey,
-}: {
-  sessionId: string | null
-  writable: boolean
-  who: string
-  agentKey: string | null
-}): ReactElement {
-  const [msgs, setMsgs] = useState<MsgState>(() =>
-    sessionId ? (LIVE ? { status: 'loading' } : { status: 'ready', messages: mapMessages(mockMessages()) }) : { status: 'ready', messages: [] },
-  )
-  const [text, setText] = useState('')
-  const [send, setSend] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
-  const [extra, setExtra] = useState<MessageView[]>([])
-
-  useEffect(() => {
-    setExtra([])
-    setSend('idle')
-    if (!sessionId) {
-      setMsgs({ status: 'ready', messages: [] })
-      return
-    }
-    if (!LIVE) {
-      setMsgs({ status: 'ready', messages: mapMessages(mockMessages()) })
-      return
-    }
-    let alive = true
-    setMsgs({ status: 'loading' })
-    const load = (): void => {
-      fetchMessages(sessionId)
-        .then((r) => {
-          if (alive) setMsgs({ status: 'ready', messages: r.messages })
-        })
-        .catch(() => {
-          if (alive) setMsgs((prev) => (prev.status === 'ready' ? prev : { status: 'error' }))
-        })
-    }
-    load()
-    const unsubscribe = subscribeEvents((e) => {
-      if (e.type === 'chat.message') load()
-    }, ['chat'])
-    return () => {
-      alive = false
-      unsubscribe()
-    }
-  }, [sessionId])
-
-  const canSend = writable && sessionId !== null && text.trim().length > 0 && send !== 'sending'
-
-  const submit = (): void => {
-    const body = text.trim()
-    if (!body || !sessionId || !writable || send === 'sending') return
-    // Optimistic echo; the agent's reply streams back over /api/events and reloads the list.
-    setExtra((prev) => [...prev, { id: `local-${prev.length}`, role: 'user', who: 'You', kind: 'text', text: body, at: '', errored: false }])
-    setText('')
-    setSend('sending')
-    postMessage(sessionId, body)
-      .then(() => setSend('sent'))
-      .catch(() => setSend('failed'))
-  }
-
-  const base = msgs.status === 'ready' ? msgs.messages : []
-  const all = [...base, ...extra]
-  const color = agentKey && agentKey in AGENT_COLOR ? AGENT_COLOR[agentKey as AgentKey] : 'var(--blue)'
-
-  return (
-    <div className="nd-chat">
-      <div className="nd-chat-scroll">
-        {msgs.status === 'loading' && <p className="nd-muted">Loading the conversation…</p>}
-        {msgs.status === 'error' && <p className="nd-muted">Could not load this conversation.</p>}
-        {msgs.status === 'ready' && !sessionId && <p className="nd-muted">This node has no chat yet.</p>}
-        {msgs.status === 'ready' && sessionId && all.length === 0 && <p className="nd-muted">No messages yet.</p>}
-        {all.map((m) => (
-          <div key={m.id} className={`nd-msg nd-msg-${m.role}${m.errored ? ' nd-msg-error' : ''}`}>
-            {m.role !== 'user' && (
-              <div className="nd-msg-who">
-                <Avatar initials={(m.who || who).charAt(0)} color={color} size={20} />
-                <span>{m.who || who}</span>
-              </div>
-            )}
-            <div className="nd-msg-text">{m.text}</div>
-          </div>
-        ))}
-      </div>
-
-      {sessionId && !writable && (
-        <p className="nd-readonly">This chat is read-only. Open the team to talk to its agent.</p>
-      )}
-
-      {sessionId && writable && (
-        <form
-          className="nd-composer"
-          onSubmit={(e) => {
-            e.preventDefault()
-            submit()
-          }}
-        >
-          <input
-            type="text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={`Message ${who}…`}
-            aria-label={`Message ${who}`}
-          />
-          <button type="submit" className="nd-send" aria-label="Send" disabled={!canSend}>
-            <Icon name="send" size={16} />
-          </button>
-        </form>
-      )}
-      {send === 'sending' && (
-        <div className="nd-send-status" role="status">
-          Sending…
-        </div>
-      )}
-      {send === 'failed' && (
-        <div className="nd-send-status nd-send-failed" role="status">
-          Could not send that — try again.
-        </div>
-      )}
-    </div>
   )
 }

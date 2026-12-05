@@ -1,15 +1,12 @@
-/** Per-node drawer: the wire shapes, the mappers and the fetch/write calls for one
- *  graph node and its chat. Ports the old sutra_app/ui/static/js/node_panel.js +
+/** Per-node drawer: the wire shapes, the mappers and the fetch call for one
+ *  graph node. Its chat is the shared LiveChat and its session the shared AgentSession. Ports the old sutra_app/ui/static/js/node_panel.js +
  *  fnode_view.js into the React kit.
  *
  *  Backend (reads need no token):
  *    GET  /api/graph/nodes/{node_id}      -> NodeDetail       (sutra_app/orchestrator/api/graph.py:51)
- *    GET  /api/chats/{sid}/messages       -> {messages, next_after}  (sutra_app/orchestrator/api/chat.py:70)
- *    POST /api/chats/{sid}/messages       -> Accepted|Delivery (sutra_app/orchestrator/api/agent.py:78; token)
  *
  *  Nothing is invented: every field below is a field of a real Pydantic model
- *  (sutra_app/orchestrator/models.py). postMessage is WIRED but never called against
- *  a live server from this workstream (it spends model quota); tests stub fetch. */
+ *  (sutra_app/orchestrator/models.py). */
 import { api, ApiError } from './client'
 
 // Every id in a URL (design 6.1); graph.py:22 and chat.py:29 use the same pattern.
@@ -128,29 +125,6 @@ export interface NodeDetailWire {
   archived_chats?: ChatSessionWire[]
 }
 
-/** ChatMessageOut — models.py:495 (the keys the drawer renders). */
-export interface ChatMessageWire {
-  id: number
-  session_id: string
-  role: 'user' | 'agent' | 'system'
-  who: string
-  kind: 'text' | 'question' | 'card' | 'note' | 'error'
-  text: string
-  state?: 'ok' | 'pending' | 'error'
-  at: string
-}
-
-/** MessagePage — chat.py:32. */
-export interface MessagePageWire {
-  messages: ChatMessageWire[]
-  next_after: number
-}
-
-/** ChatPost — models.py:565 (the write; only `text` is sent from the drawer). */
-export interface ChatPostBody {
-  text: string
-}
-
 // ---- the view (what NodeDrawer renders) ----------------------------------------------------------
 
 export type StatusTone = 'done' | 'working' | 'building' | 'waiting' | 'passed' | 'neutral' | 'blue' | 'amber'
@@ -206,16 +180,6 @@ export interface NodeView {
   deptId: string | null
   /** A function node's link to its agent panel on the team page (`/team/<dept>?agent=<fn>`). */
   goAgent: { fn: FunctionName; label: string } | null
-}
-
-export interface MessageView {
-  id: string
-  role: 'user' | 'agent' | 'system'
-  who: string
-  kind: ChatMessageWire['kind']
-  text: string
-  at: string
-  errored: boolean
 }
 
 // ---- words (ported from fnode_view.js) -----------------------------------------------------------
@@ -489,19 +453,6 @@ export function mapNode(detail: NodeDetailWire): NodeView {
   }
 }
 
-export function mapMessages(page: MessagePageWire | null | undefined): MessageView[] {
-  const list = page && Array.isArray(page.messages) ? page.messages : []
-  return list.map((m) => ({
-    id: String(m.id),
-    role: m.role,
-    who: clean(m.who),
-    kind: m.kind,
-    text: typeof m.text === 'string' ? m.text : '',
-    at: clean(m.at),
-    errored: m.kind === 'error' || m.state === 'error',
-  }))
-}
-
 // ---- fetch / write -------------------------------------------------------------------------------
 
 /** GET /api/graph/nodes/{node_id}. An id the server could never answer is a local 404
@@ -510,21 +461,6 @@ export async function fetchNode(nodeId: string): Promise<NodeView> {
   if (!ID_PATTERN.test(nodeId)) throw new ApiError(404, `GET /api/graph/nodes/${nodeId} -> 404`, 'not_found')
   const raw = await api.get<NodeDetailWire>(`/api/graph/nodes/${nodeId}`)
   return mapNode(raw)
-}
-
-/** GET /api/chats/{sid}/messages[?after=] — oldest first. */
-export async function fetchMessages(sid: string, after = 0): Promise<{ messages: MessageView[]; nextAfter: number }> {
-  if (!ID_PATTERN.test(sid)) throw new ApiError(404, `GET /api/chats/${sid}/messages -> 404`, 'not_found')
-  const qs = after > 0 ? `?after=${after}` : ''
-  const page = await api.get<MessagePageWire>(`/api/chats/${sid}/messages${qs}`)
-  return { messages: mapMessages(page), nextAfter: isFiniteNum(page?.next_after) ? page.next_after : after }
-}
-
-/** POST /api/chats/{sid}/messages — WIRED for the composer; this workstream never calls
- *  it against a live server (it spends model quota, RULE 7). Tests stub fetch. */
-export async function postMessage(sid: string, text: string): Promise<unknown> {
-  const body: ChatPostBody = { text }
-  return api.post(`/api/chats/${sid}/messages`, body)
 }
 
 // ---- the dev / test mock (returned synchronously by the hook when !LIVE) --------------------------
@@ -591,15 +527,5 @@ export function mockNode(nodeId: string): NodeDetailWire {
     usage_total: { calls: 12, usd: 0.42, tokens_in: 7000, tokens_out: 2120 },
     task: { id: 'tsk_0123456789ab', dept_name: 'Web', title: 'Build the landing page', status: 'running', outcome: '', usage: {} },
     archived_chats: [],
-  }
-}
-
-export function mockMessages(): MessagePageWire {
-  return {
-    messages: [
-      { id: 1, session_id: 'cs_0123456789ab', role: 'user', who: 'You', kind: 'text', text: 'What is the single most important goal here?', state: 'ok', at: '2026-12-03T08:41:00Z' },
-      { id: 2, session_id: 'cs_0123456789ab', role: 'agent', who: 'Identity', kind: 'text', text: 'A landing page that signs up the lead’s own waitlist — nothing wider than that.', state: 'ok', at: '2026-12-03T08:42:00Z' },
-    ],
-    next_after: 2,
   }
 }
