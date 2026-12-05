@@ -1,0 +1,94 @@
+import { useEffect, useRef } from 'react'
+import type { KeyboardEvent, ReactElement } from 'react'
+import type { TeamAgent } from '../../api/chat'
+import { AgentSession } from './AgentSession'
+import { fmtCost, fmtCount, fmtStarted } from './format'
+import '../../styles/session.css'
+
+const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** A fact of the agent's row, or "-" when the server did not record it (never a made-up figure). */
+const orDash = (v: string): string => (v === '' ? '–' : v)
+
+function Fact({ label, value }: { label: string; value: string }): ReactElement {
+  return (
+    <div className="as-fact">
+      <dt>{label}</dt>
+      <dd title={value}>{orDash(value)}</dd>
+    </div>
+  )
+}
+
+/** A 640 px dialog for one agent of a team: the facts of its row on the left, its session (conversation or raw) on the right.
+ *  Esc closes it, Tab stays inside, and focus goes back to what opened it. */
+export function AgentSessionPanel({ agent, onClose }: { agent: TeamAgent; onClose: () => void }): ReactElement {
+  const panelRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const returnTo = document.activeElement as HTMLElement | null
+    const first = panelRef.current?.querySelector<HTMLElement>(FOCUSABLE)
+    ;(first ?? panelRef.current)?.focus()
+    return () => returnTo?.focus?.()
+  }, [])
+
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      onClose()
+      return
+    }
+    if (e.key !== 'Tab' || !panelRef.current) return
+    const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+    if (items.length === 0) return
+    const firstEl = items[0]
+    const lastEl = items[items.length - 1]
+    const active = document.activeElement
+    if (e.shiftKey && active === firstEl) {
+      e.preventDefault()
+      lastEl.focus()
+    } else if (!e.shiftKey && active === lastEl) {
+      e.preventDefault()
+      firstEl.focus()
+    }
+  }
+
+  const eff = agent.effective ?? {}
+  const model = [eff.provider, eff.model, eff.effort].filter(Boolean).join(' · ')
+  const u = agent.usage
+  const tokens = u && (typeof u.tokens_in === 'number' || typeof u.tokens_out === 'number') ? `${fmtCount(u.tokens_in ?? 0)} in / ${fmtCount(u.tokens_out ?? 0)} out` : ''
+  const cost = u && typeof u.usd === 'number' ? fmtCost(u.usd) : ''
+  const calls = u && typeof u.calls === 'number' ? String(u.calls) : ''
+
+  return (
+    <div className="as-overlay" onMouseDown={onClose}>
+      <aside
+        className="as-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${agent.label} session`}
+        tabIndex={-1}
+        ref={panelRef}
+        onKeyDown={onKeyDown}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="as-facts">
+          <h2 className="as-facts-title trunc" title={agent.label}>
+            {agent.label}
+          </h2>
+          <dl className="as-facts-list">
+            <Fact label="Role" value={agent.kind === 'step' ? 'Step' : 'Function'} />
+            <Fact label="State" value={agent.state} />
+            <Fact label="Model" value={model} />
+            <Fact label="Calls" value={calls} />
+            <Fact label="Tokens" value={tokens} />
+            <Fact label="Cost" value={cost} />
+            <Fact label="Last active" value={fmtStarted(agent.last_at)} />
+          </dl>
+        </div>
+        <div className="as-dialog-main">
+          <AgentSession sessionId={agent.session_id} variant="panel" onClose={onClose} />
+        </div>
+      </aside>
+    </div>
+  )
+}
