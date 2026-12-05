@@ -1,0 +1,14 @@
+{
+  "/api/ops/info": {
+    "app": "Sutra Pro",
+    "version": "0.13.0",
+    "schema": 41,
+    "schema_expected": 41,
+    "atom_log": {
+      "rows": 0,
+      "last_seq": 0
+    },
+    "live_tasks": 0
+  },
+  "/api/atoms/log?after=0&limit=500": []
+}

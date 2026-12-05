@@ -1,0 +1,7 @@
+{
+  "/api/work?limit=50": [],
+  "/api/work/count": {
+    "total": 0
+  },
+  "/api/work/tags": []
+}

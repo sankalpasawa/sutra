@@ -206,6 +206,53 @@ export async function evaluate(session, expression, { awaitPromise = false } = {
   return r.result.value
 }
 
+/** A browser-level protocol session (it belongs to Chrome, not to a page): `Target.*` calls go through it. */
+export async function connectBrowser(port) {
+  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()
+  const browser = await connect(version.webSocketDebuggerUrl)
+  await browser.send('Target.setDiscoverTargets', { discover: true }) // so closing a tab can be waited for
+  return browser
+}
+
+/** The DevTools WebSocket of one page target. */
+export const pageWsUrl = (port, targetId) => `ws://127.0.0.1:${port}/devtools/page/${targetId}`
+
+/** Run `fn(tab)` in a tab that did not exist a moment ago and is gone when it returns (or throws).
+ *
+ *  Why a tab per page: the app opens three long-lived `GET /api/events` streams per document, and Chrome allows 6
+ *  connections per host for the whole browser. Navigating ONE tab to about:blank leaves those sockets (and their
+ *  idle keep-alive siblings) pinned: after three pages all six are taken and the main request of the fourth
+ *  navigation waits for a socket forever (`Page.navigate: no answer in 30000ms`; measured with `lsof`: 6 established
+ *  sockets before the fourth navigation, `Network.requestWillBeSent` for /webui/ and then nothing). Closing the tab
+ *  gives the sockets back. `openTab(targetId)` turns a target into an audit tab (openAuditTab on its WebSocket); the
+ *  caller owns Chrome and the browser session. */
+export async function withFreshTab(browser, openTab, fn, { destroyedWithinMs = 5000 } = {}) {
+  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' })
+  let tab = null
+  try {
+    tab = await openTab(targetId)
+    return await fn(tab)
+  } finally {
+    try {
+      tab?.close()
+    } catch {
+      /* the socket is going away with the tab */
+    }
+    // armed before the close so the event cannot be missed; a tab that never reports is not worth failing the audit for
+    const destroyed = new Promise((ok) => {
+      const timer = setTimeout(() => (off(), ok()), destroyedWithinMs)
+      const off = browser.on('Target.targetDestroyed', (p) => {
+        if (p.targetId !== targetId) return
+        clearTimeout(timer)
+        off()
+        ok()
+      })
+    })
+    await browser.send('Target.closeTarget', { targetId })
+    await destroyed
+  }
+}
+
 /** One browser tab, ready to audit: protocol domains on, reduced motion, the read-only guard, network tracking. */
 export async function openAuditTab(wsUrl) {
   const session = await connect(wsUrl)

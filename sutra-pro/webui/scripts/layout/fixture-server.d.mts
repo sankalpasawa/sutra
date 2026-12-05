@@ -17,11 +17,11 @@ export interface FixtureServer {
   close(): Promise<void>
 }
 
-export function loadFixtures(dir: string | undefined | null): Map<string, unknown> | null
+export function loadFixtures(dir: string | undefined | null | (string | undefined | null)[]): Map<string, unknown> | null
 export function injectBoot(html: string, boot?: { page: string; token: string; version: string }): string
 export function startFixtureServer(options: {
   distDir: string
-  fixturesDir?: string
+  fixturesDir?: string | string[]
   port?: number
   boot?: { page: string; token: string; version: string }
 }): Promise<FixtureServer>

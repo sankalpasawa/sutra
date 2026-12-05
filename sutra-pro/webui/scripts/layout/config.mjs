@@ -8,6 +8,11 @@ export default {
 
   /** Hash routes of the webui (src/App.tsx). */
   routes: ['/', '/attention', '/agent-org', '/work', '/recipes', '/library', '/vault', '/raw', '/settings', '/logs', '/new', '/chat/cs_org', '/chat/cs_org_files'],
+  /** What each fixture state serves: folders under src/test/fixtures, laid over each other in this order (a later folder's URL replaces an earlier one's; see
+   *  fixture-server.mjs loadFixtures). `empty` is `full` with the URLs a server answers differently when it has nothing to show. */
+  states: { full: ['live'], empty: ['live', 'live-empty'] },
+  /** Routes audited ONLY in the empty state (LAYOUT_STATE=empty): screens whose empty state needs an id the full fixtures do not give (a team that has not run yet). */
+  emptyRoutes: ['/team/sutra-pulse'],
   widths: [1280, 1024, 768],
   themes: ['dark', 'light'],
   /** Viewport height. R9 only judges stages when the viewport is at least `minViewportHeight` tall. */

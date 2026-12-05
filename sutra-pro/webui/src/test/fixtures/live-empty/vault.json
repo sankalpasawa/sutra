@@ -1,0 +1,15 @@
+{
+  "/api/vault/tree": {
+    "departments": [],
+    "unfiled": [],
+    "library": {
+      "templates": [],
+      "skills": []
+    },
+    "notes": [],
+    "transcripts": [],
+    "doc_rows": 0,
+    "truncated": false,
+    "generated_at": "2026-12-05T00:00:00Z"
+  }
+}

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // The layout audit CLI.
 //
-//   npm run test:layout                              fixture mode: audits dist/ served by fixture-server.mjs (needs `npm run build`)
+//   npm run test:layout                              fixture mode, BOTH states (full, then empty): audits dist/ served by fixture-server.mjs (needs `npm run build`)
 //   LAYOUT_BASE=http://127.0.0.1:8781 npm run test:layout     live mode: audits a running server, GET only
 //   npm run test:layout:live                         the same, but refuses to run without LAYOUT_BASE
 //
-// Env: LAYOUT_WIDTHS (default 1280,1024,768)  LAYOUT_THEMES (dark,light)  LAYOUT_ROUTES (comma list of hash routes)
+// Env: LAYOUT_STATE (fixture mode: `full` (default), `empty`, or `full,empty`; also --state=... on the command line) -- `full` serves src/test/fixtures/live, `empty` serves it with
+//      src/test/fixtures/live-empty laid over it (what the real server sends when there is nothing), so the empty screens are drawn too; a live server has the data it has (state `live`)
+//      LAYOUT_WIDTHS (default 1280,1024,768)  LAYOUT_THEMES (dark,light)  LAYOUT_ROUTES (comma list of hash routes)
 //      LAYOUT_OUT (report dir, default webui/.layout)  CHROME_PATH  LAYOUT_REQUIRE=1 (no Chrome / no fixtures is a failure, not a skip)  LAYOUT_STRICT=0 (unmapped fixture reads are not findings)  LAYOUT_BASELINE (another baseline file: the selftest uses it)
 //      LAYOUT_FAIL_ON_WARNING=1 (a warning, e.g. mixed control heights in a flex row, fails the run too; CI sets it so warnings stay at zero)
 // Exit: 0 pass or skipped, 1 findings beyond the baseline (or a warning with LAYOUT_FAIL_ON_WARNING=1), 2 harness error.
@@ -14,8 +16,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from './config.mjs'
-import { auditPage, findChrome, launchChrome, openAuditTab, screenshot } from './cdp.mjs'
-import { startFixtureServer } from './fixture-server.mjs'
+import { auditPage, connectBrowser, findChrome, launchChrome, openAuditTab, pageWsUrl, screenshot, withFreshTab } from './cdp.mjs'
+import { loadFixtures, startFixtureServer } from './fixture-server.mjs'
 import { validateBaseline } from './baseline.mjs'
 import { applyBaseline, judge } from './rules.mjs'
 
@@ -34,6 +36,7 @@ function pad(s, n) {
 function printTable(pages) {
   const rows = pages.map((p) => ({
     route: p.route,
+    state: p.state,
     width: p.width,
     theme: p.theme,
     n: p.findings.filter((f) => f.severity === 'error').length,
@@ -41,8 +44,8 @@ function printTable(pages) {
     rules: [...new Set(p.findings.map((f) => f.rule))].join(' '),
   }))
   const rw = Math.max(5, ...rows.map((r) => r.route.length))
-  console.log(`${pad('route', rw)}  width  theme  errors  warns  rules`)
-  for (const r of rows) console.log(`${pad(r.route, rw)}  ${pad(r.width, 5)}  ${pad(r.theme, 5)}  ${pad(r.n, 6)}  ${pad(r.w, 5)}  ${r.rules}`)
+  console.log(`${pad('route', rw)}  state  width  theme  errors  warns  rules`)
+  for (const r of rows) console.log(`${pad(r.route, rw)}  ${pad(r.state, 5)}  ${pad(r.width, 5)}  ${pad(r.theme, 5)}  ${pad(r.n, 6)}  ${pad(r.w, 5)}  ${r.rules}`)
 }
 
 async function main() {
@@ -65,25 +68,30 @@ async function main() {
   const chromePath = findChrome()
   if (!chromePath) return skip('no Chrome found (set CHROME_PATH)')
 
-  let fixtureServer = null
-  let target = base
+  const distDir = join(webui, 'dist')
+  const fixturesRoot = join(webui, 'src', 'test', 'fixtures')
+  if (!live && !existsSync(join(distDir, 'index.html'))) {
+    console.error('dist/ is missing: run npm run build first')
+    return 2
+  }
+  // the states to audit: a live server has the data it has; the fixture server serves the full set, or the empty one laid over it
+  const stateFlag = process.argv.find((a) => a.startsWith('--state='))?.slice('--state='.length)
+  const states = live ? ['live'] : list(stateFlag ?? process.env.LAYOUT_STATE, ['full'])
+  const unknownState = states.find((s) => !Object.hasOwn(config.states, s))
+  if (!live && (unknownState || states.length === 0)) {
+    console.error(`LAYOUT_STATE: unknown state "${unknownState}" (use ${Object.keys(config.states).join(', ')}, comma separated)`)
+    return 2
+  }
   if (!live) {
-    const distDir = join(webui, 'dist')
-    if (!existsSync(join(distDir, 'index.html'))) {
-      console.error('dist/ is missing: run npm run build first')
-      return 2
-    }
-    fixtureServer = await startFixtureServer({ distDir, fixturesDir: join(webui, 'src', 'test', 'fixtures', 'live') })
-    if (fixtureServer.fixturesMissing) {
-      await fixtureServer.close()
-      return skip('fixtures missing: run after Q-JUNK (webui/src/test/fixtures/live/*.json)')
-    }
-    target = fixtureServer.url
+    // `full` fixtures not written yet (before Q-JUNK) is a skip; a missing `live-empty` is a harness error, reported when its state starts
+    if (states[0] === 'full' && loadFixtures(config.states.full.map((d) => join(fixturesRoot, d))) === null) return skip('fixtures missing: run after Q-JUNK (webui/src/test/fixtures/live/*.json)')
   }
 
   const widths = list(process.env.LAYOUT_WIDTHS, config.widths.map(String)).map(Number)
   const themes = list(process.env.LAYOUT_THEMES, config.themes)
-  const routes = list(process.env.LAYOUT_ROUTES, config.routes)
+  const pinnedRoutes = list(process.env.LAYOUT_ROUTES, null)
+  // the routes of one state: the same list everywhere, plus the ones that only exist when there is nothing (config.emptyRoutes)
+  const routesOf = (state) => pinnedRoutes ?? (state === 'empty' ? [...config.routes, ...config.emptyRoutes] : config.routes)
   const strict = process.env.LAYOUT_STRICT !== '0'
   const baseline = JSON.parse(readFileSync(process.env.LAYOUT_BASELINE ? resolve(process.env.LAYOUT_BASELINE) : join(here, 'baseline.json'), 'utf8'))
   const malformed = validateBaseline(baseline)
@@ -97,43 +105,69 @@ async function main() {
 
   const chrome = await launchChrome(chromePath, { noSandbox: process.env.LAYOUT_NO_SANDBOX === '1' || (process.getuid?.() === 0) })
   const pages = []
+  const startedAt = Date.now()
+  let browser = null
+  let target = base
   try {
-    const tab = await openAuditTab(chrome.wsUrl)
-    console.log(`layout audit: ${live ? 'live' : 'fixtures'} ${target}  ${routes.length} routes x ${widths.length} widths x ${themes.length} themes`)
-    for (const theme of themes) {
-      for (const width of widths) {
-        for (const route of routes) {
-          fixtureServer?.takeLog() // forget what the previous page asked for
-          const { records, writes } = await auditPage(tab, { url: `${target}/webui/#${route}`, width, height: config.height, theme, config })
-          const findings = judge(records, config).map((f) => ({ ...f, route }))
-          for (const w of writes) findings.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the audit is read-only; a page issued a write', severity: 'error', route })
-          if (fixtureServer) {
-            const log = fixtureServer.takeLog()
-            for (const w of log.writes) findings.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the fixture server refused a write', severity: 'error', route })
-            if (strict) for (const u of log.unmapped) findings.push({ rule: 'unmapped-read', selector: `GET ${u.url}`, detail: 'no fixture records this URL', severity: 'error', route })
-          }
-          const page = { route, width, theme, findings, screenshot: null }
-          if (findings.some((f) => f.severity === 'error')) {
-            const file = join('shots', `${slug(route)}-${width}-${theme}.png`)
-            writeFileSync(join(outDir, file), await screenshot(tab.session))
-            page.screenshot = join(outDir, file)
-          }
-          pages.push(page)
+    browser = await connectBrowser(chrome.port)
+    // one tab per page, closed afterwards: see withFreshTab for why a shared tab hangs on the fourth navigation
+    const openTab = (targetId) => openAuditTab(pageWsUrl(chrome.port, targetId))
+    for (const state of states) {
+      let fixtureServer = null
+      if (!live) {
+        fixtureServer = await startFixtureServer({ distDir, fixturesDir: config.states[state].map((d) => join(fixturesRoot, d)) })
+        if (fixtureServer.fixturesMissing) {
+          await fixtureServer.close()
+          console.error(`state ${state}: a fixture folder is missing (${config.states[state].join(' + ')} under src/test/fixtures)`)
+          return 2
         }
+        target = fixtureServer.url
+      }
+      try {
+        console.log(`layout audit: ${live ? 'live' : `fixtures (${state})`} ${target}  ${routesOf(state).length} routes x ${widths.length} widths x ${themes.length} themes`)
+        for (const theme of themes) {
+          for (const width of widths) {
+            for (const route of routesOf(state)) {
+              fixtureServer?.takeLog() // forget what the previous page asked for
+              // everything is decided while the tab is open, so a page with an error can be photographed
+              const { findings, shot } = await withFreshTab(browser, openTab, async (tab) => {
+                const { records, writes } = await auditPage(tab, { url: `${target}/webui/#${route}`, width, height: config.height, theme, config })
+                const found = judge(records, config).map((f) => ({ ...f, route }))
+                for (const w of writes) found.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the audit is read-only; a page issued a write', severity: 'error', route })
+                if (fixtureServer) {
+                  const log = fixtureServer.takeLog()
+                  for (const w of log.writes) found.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the fixture server refused a write', severity: 'error', route })
+                  if (strict) for (const u of log.unmapped) found.push({ rule: 'unmapped-read', selector: `GET ${u.url}`, detail: 'no fixture records this URL', severity: 'error', route })
+                }
+                return { findings: found, shot: found.some((f) => f.severity === 'error') ? await screenshot(tab.session) : null }
+              })
+              const page = { route, state, width, theme, findings, screenshot: null }
+              if (shot) {
+                const file = join('shots', `${slug(route)}-${state}-${width}-${theme}.png`)
+                writeFileSync(join(outDir, file), shot)
+                page.screenshot = join(outDir, file)
+              }
+              pages.push(page)
+            }
+          }
+        }
+      } finally {
+        await fixtureServer?.close()
       }
     }
-    tab.close()
   } finally {
+    browser?.close()
     await chrome.close()
-    await fixtureServer?.close()
   }
+  console.log(`layout audit: ${pages.length} pages in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`)
 
-  const all = pages.flatMap((p) => p.findings.map((f) => ({ ...f, width: p.width, theme: p.theme })))
-  const { fresh, accepted, stale } = applyBaseline(all, baseline, routes)
+  const all = pages.flatMap((p) => p.findings.map((f) => ({ ...f, state: p.state, width: p.width, theme: p.theme })))
+  const { fresh, accepted, stale } = applyBaseline(all, baseline, [...new Set(pages.map((p) => p.route))])
   const report = {
     mode: live ? 'live' : 'fixtures',
+    states,
     base: target,
-    routes,
+    routes: [...new Set(pages.map((p) => p.route))],
     widths,
     themes,
     pages,
@@ -146,17 +180,17 @@ async function main() {
   printTable(pages)
   const seen = new Set()
   for (const f of fresh) {
-    const k = `${f.route}|${f.rule}|${f.selector}`
+    const k = `${f.state}|${f.route}|${f.rule}|${f.selector}`
     if (seen.has(k)) continue
     seen.add(k)
-    console.log(`  FAIL ${f.route} ${f.rule} ${f.selector}  ${f.detail}`)
+    console.log(`  FAIL [${f.state}] ${f.route} ${f.rule} ${f.selector}  ${f.detail}`)
   }
   const warned = new Set()
   for (const f of all) {
-    const k = `${f.route}|${f.rule}|${f.selector}`
+    const k = `${f.state}|${f.route}|${f.rule}|${f.selector}`
     if (f.severity !== 'warning' || warned.has(k)) continue
     warned.add(k)
-    console.log(`  WARN ${f.route} ${f.rule} ${f.selector}  ${f.detail}`)
+    console.log(`  WARN [${f.state}] ${f.route} ${f.rule} ${f.selector}  ${f.detail}`)
   }
   for (const s of stale) console.log(`  STALE baseline entry ${s.route} ${s.rule} ${s.selector}: it no longer fires, remove it from baseline.json`)
   console.log(`layout audit: ${fresh.length} finding(s) beyond the baseline, ${accepted.length} accepted, ${stale.length} stale, ${report.summary.warnings} warning(s). report: ${join(outDir, 'report.json')}`)

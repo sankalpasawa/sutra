@@ -1,0 +1,39 @@
+{
+  "/api/connectors/workdir": {
+    "path": null,
+    "usable": false,
+    "problem": null,
+    "access": null,
+    "preview": null,
+    "instructions": null
+  },
+  "/api/recurring": [],
+  "/api/notes": {
+    "notes": [],
+    "groups": [
+      {
+        "id": "about-you",
+        "label": "About you"
+      },
+      {
+        "id": "work",
+        "label": "Your work"
+      },
+      {
+        "id": "preferences",
+        "label": "How you like things done"
+      }
+    ],
+    "per_group": 10,
+    "max_chars": 300
+  },
+  "/api/usage?include_stub=0&newest=true&limit=50": {
+    "rows": [],
+    "totals": {
+      "calls": 0,
+      "usd": null,
+      "tokens_in": null,
+      "tokens_out": null
+    }
+  }
+}

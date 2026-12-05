@@ -1,0 +1,16 @@
+{
+  "/api/vault/library?kind=template&offset=0&limit=24": {
+    "kind": "template",
+    "items": [],
+    "total": 0,
+    "offset": 0,
+    "limit": 24,
+    "counts": {
+      "base": 0,
+      "starter": 0,
+      "agent": 0,
+      "hidden_mock": 0,
+      "unverified": 0
+    }
+  }
+}

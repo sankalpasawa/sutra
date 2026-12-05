@@ -1,0 +1,9 @@
+{
+  "/api/sections": {
+    "version": 1,
+    "sections": []
+  },
+  "/api/departments": [],
+  "/api/needs-you": [],
+  "/api/projects": []
+}

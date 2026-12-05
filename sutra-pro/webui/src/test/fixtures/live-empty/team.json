@@ -1,0 +1,255 @@
+{
+  "/api/departments/sutra-pulse": {
+    "id": "sutra-pulse",
+    "name": "sutra-pulse",
+    "purpose": "Keeps Sutra healthy",
+    "node_status": "idle",
+    "live_task_id": null,
+    "last_status": null,
+    "session_id": "cs_fb3ec9f5444e",
+    "functions": [
+      {
+        "id": "sutra-pulse.identity",
+        "fn": "identity",
+        "status": "idle",
+        "chat_session_id": "cs_8b8c4fdf14db"
+      },
+      {
+        "id": "sutra-pulse.adaptation",
+        "fn": "adaptation",
+        "status": "idle",
+        "chat_session_id": "cs_82efc8f4036d"
+      },
+      {
+        "id": "sutra-pulse.priority",
+        "fn": "priority",
+        "status": "idle",
+        "chat_session_id": "cs_4a1f88f944fb"
+      },
+      {
+        "id": "sutra-pulse.coordination",
+        "fn": "coordination",
+        "status": "idle",
+        "chat_session_id": "cs_4535bd39f7aa"
+      },
+      {
+        "id": "sutra-pulse.audit",
+        "fn": "audit",
+        "status": "idle",
+        "chat_session_id": "cs_0019e55df502"
+      }
+    ]
+  },
+  "/api/state?dept=sutra-pulse&since=0": {
+    "chat": [],
+    "total": 0,
+    "status": "idle",
+    "thinking": null,
+    "step": 0,
+    "steps": {
+      "1": "J2.a Enough information to work?",
+      "2": "J2.b Adaptation proposes workflows",
+      "3": "J2.c Priority prices the proposal",
+      "4": "J2.d Identity resolves conflict",
+      "5": "J2.e Validator registers workflow",
+      "6": "J2.f Coordination schedules, workflow agents build",
+      "7": "J2.g Audit checks result",
+      "8": "J2.h Is the site workable?"
+    },
+    "goal": null,
+    "stamped": false,
+    "workflows": [],
+    "budget": 100,
+    "spent": 0,
+    "conflicts": [],
+    "audits": [],
+    "versions": 0,
+    "cycle": 0,
+    "calls": 0,
+    "error": null,
+    "done": false,
+    "atoms_v1": {},
+    "turn": null,
+    "cycle_turns": 0,
+    "max_turns": 30,
+    "paused": null,
+    "outcome": null,
+    "decide_for_me": false,
+    "auto_answers": [],
+    "studio": {
+      "schema": "studio/1",
+      "parts": [],
+      "stream": [],
+      "qsec": null,
+      "done": 0,
+      "total": 0
+    },
+    "style": null,
+    "playbooks": [],
+    "playbooks_used": [],
+    "playbook_saved": null,
+    "mock": true,
+    "model": null,
+    "fixes": 0,
+    "force_audit_fail": null,
+    "test_lessons": false,
+    "force_question": null,
+    "has_board": false,
+    "has_templates": false,
+    "placeholders": [
+      "team",
+      "builder"
+    ],
+    "report": null,
+    "sections": [],
+    "write_lock": null,
+    "agents": {},
+    "lanes": [
+      {
+        "id": "identity",
+        "name": "Identity",
+        "status": "idle",
+        "doing": "",
+        "last_msg": null
+      },
+      {
+        "id": "adaptation",
+        "name": "Adaptation",
+        "status": "idle",
+        "doing": "",
+        "last_msg": null
+      },
+      {
+        "id": "priority",
+        "name": "Priority",
+        "status": "idle",
+        "doing": "",
+        "last_msg": null
+      },
+      {
+        "id": "coordination",
+        "name": "Coordination",
+        "status": "idle",
+        "doing": "",
+        "last_msg": null
+      },
+      {
+        "id": "audit",
+        "name": "Audit",
+        "status": "idle",
+        "doing": "",
+        "last_msg": null
+      },
+      {
+        "id": "validator",
+        "name": "Validator",
+        "status": "idle",
+        "doing": "code: checks and registers workflows",
+        "last_msg": null
+      }
+    ],
+    "call_log": [],
+    "workable": null,
+    "memory": true,
+    "lessons": [],
+    "lessons_used": [],
+    "lessons_saved": [],
+    "output": null,
+    "output_label": null,
+    "doc": false,
+    "page": null,
+    "rubric": [],
+    "conditions": null,
+    "files": [],
+    "docset": [],
+    "docset_files": [],
+    "generic": true,
+    "types": {
+      "prd": {
+        "label": "Website product requirements",
+        "form": "document",
+        "file": "prd.md",
+        "ready": "Your document is ready.",
+        "tag": "PRD",
+        "color": "--prd"
+      },
+      "hld": {
+        "label": "Website high-level design",
+        "form": "document",
+        "file": "hld.md",
+        "ready": "Your document is ready.",
+        "tag": "HLD",
+        "color": "--hld"
+      },
+      "lld": {
+        "label": "Website low-level design",
+        "form": "document",
+        "file": "lld.md",
+        "ready": "Your document is ready.",
+        "tag": "LLD",
+        "color": "--lld"
+      },
+      "website": {
+        "label": "Website",
+        "form": "page",
+        "file": "site/index.html",
+        "ready": "Your website is ready.",
+        "tag": "Site",
+        "color": "--site"
+      },
+      "business_report": {
+        "label": "Report",
+        "form": "document",
+        "file": "business_report.md",
+        "ready": "Your document is ready.",
+        "tag": "Report",
+        "color": "--other"
+      },
+      "documents": {
+        "label": "Documents",
+        "form": "notes",
+        "file": "documents/*",
+        "ready": "Your documents is ready.",
+        "tag": "Documents",
+        "color": "--other"
+      },
+      "agent_prd": {
+        "label": "Agent product requirements",
+        "form": "document",
+        "file": "agent_prd.md",
+        "ready": "Your document is ready.",
+        "tag": "Agent PRD",
+        "color": "--other"
+      },
+      "agent_hld": {
+        "label": "Agent high-level design",
+        "form": "document",
+        "file": "agent_hld.md",
+        "ready": "Your document is ready.",
+        "tag": "Agent HLD",
+        "color": "--other"
+      },
+      "agent_lld": {
+        "label": "Agent low-level design",
+        "form": "document",
+        "file": "agent_lld.md",
+        "ready": "Your document is ready.",
+        "tag": "Agent LLD",
+        "color": "--other"
+      },
+      "project": {
+        "label": "Project work",
+        "form": "document",
+        "file": "project.md",
+        "ready": "Your document is ready.",
+        "tag": "Project",
+        "color": "--other"
+      }
+    },
+    "saved": null
+  },
+  "/api/artifacts?dept=sutra-pulse": {
+    "deliverables": [],
+    "records": []
+  }
+}

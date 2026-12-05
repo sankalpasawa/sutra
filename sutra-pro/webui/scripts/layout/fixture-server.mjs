@@ -32,17 +32,24 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 }
 
-/** The url -> body table of every fixture file in `dir`; null when the folder does not exist (fixtures not written yet). */
+/** The url -> body table of every fixture file in `dir`; null when the folder does not exist (fixtures not written yet).
+ *  `dir` may be a list of folders: they merge in order and a later folder's URL REPLACES an earlier one's. That is how the
+ *  empty state is served: `live/` is the base and `live-empty/` holds only the URLs whose body is different when the
+ *  server has nothing (plus any URL only an empty screen asks for). A missing folder anywhere in the list is null. */
 export function loadFixtures(dir) {
-  if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) return null
+  const dirs = Array.isArray(dir) ? dir : [dir]
+  if (dirs.length === 0) return null
   const table = new Map()
-  for (const name of readdirSync(dir).sort()) {
-    if (!name.endsWith('.json')) continue
-    const parsed = JSON.parse(readFileSync(join(dir, name), 'utf8'))
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`fixture ${name}: expected an object of { "<url>": <body> }`)
-    for (const [url, body] of Object.entries(parsed)) {
-      if (!url.startsWith('/api/')) throw new Error(`fixture ${name}: key ${JSON.stringify(url)} is not an /api/ url`)
-      table.set(url, body)
+  for (const d of dirs) {
+    if (!d || !existsSync(d) || !statSync(d).isDirectory()) return null
+    for (const name of readdirSync(d).sort()) {
+      if (!name.endsWith('.json')) continue
+      const parsed = JSON.parse(readFileSync(join(d, name), 'utf8'))
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`fixture ${name}: expected an object of { "<url>": <body> }`)
+      for (const [url, body] of Object.entries(parsed)) {
+        if (!url.startsWith('/api/')) throw new Error(`fixture ${name}: key ${JSON.stringify(url)} is not an /api/ url`)
+        table.set(url, body)
+      }
     }
   }
   return table

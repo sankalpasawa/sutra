@@ -1,0 +1,55 @@
+{
+  "/api/ops/welcome": {
+    "seen": false,
+    "facts": {
+      "models": [
+        {
+          "name": "claude",
+          "state": "ready",
+          "why": "Signed in with your own account.",
+          "fix": ""
+        }
+      ],
+      "data": {
+        "dir": "~/sutra-data",
+        "db_bytes": 696288,
+        "free_bytes": 64145272832,
+        "backup": "sutra-pro backup"
+      },
+      "egress": {
+        "scrub": true,
+        "api_key_refused": true,
+        "only_your_cli": true,
+        "auto_update": {
+          "on": true,
+          "desktop": true
+        }
+      },
+      "autonomy": {
+        "budget": 100,
+        "usd_budget": 20.0,
+        "send_mode": "dry-run",
+        "asks": true
+      }
+    }
+  },
+  "/api/chats/cs_org/messages?after=0&limit=200": {
+    "messages": [
+      {
+        "id": 1,
+        "session_id": "cs_org",
+        "role": "agent",
+        "who": "sutra",
+        "kind": "text",
+        "text": "Hello. Tell me what you need and I will give it to the right team.",
+        "card": null,
+        "pause": null,
+        "answered_by": null,
+        "task_id": null,
+        "state": "ok",
+        "at": "2026-12-05T09:00:00Z"
+      }
+    ],
+    "next_after": 1
+  }
+}

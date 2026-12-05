@@ -36,7 +36,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const start = async (fixturesDir: string | undefined = fixtures) => {
+const start = async (fixturesDir: string | string[] | undefined = fixtures) => {
   server = await startFixtureServer({ distDir: dist, fixturesDir })
   return server
 }
@@ -99,6 +99,36 @@ describe('GET /api/* from fixtures', () => {
     const first = new TextDecoder().decode((await reader.read()).value)
     expect(first).toBe('event: server.hello\ndata: {"type":"server.hello"}\n\n')
     ctl.abort()
+  })
+})
+
+describe('fixture folders laid over each other (the empty state)', () => {
+  let over: string
+  beforeEach(() => {
+    over = join(root, 'over')
+    mkdirSync(over)
+    // replaces a URL of the base, adds one the base does not have, and leaves the rest of the base alone
+    writeFileSync(join(over, 'x.json'), JSON.stringify({ '/api/departments': [], '/api/only-when-empty': { total: 0 } }))
+  })
+
+  it('a later folder replaces an earlier folder URL and adds its own; the base keeps every other URL', async () => {
+    const s = await start([fixtures, over])
+    expect(await (await fetch(`${s.url}/api/departments`)).json()).toEqual([])
+    expect(await (await fetch(`${s.url}/api/only-when-empty`)).json()).toEqual({ total: 0 })
+    expect(await (await fetch(`${s.url}/api/chats?limit=50`)).json()).toEqual({ rows: [] })
+    expect(await (await fetch(`${s.url}/api/needs-you`)).json()).toEqual({ items: null })
+    expect(s.fixtureCount).toBe(4)
+    expect(s.takeLog().unmapped).toEqual([])
+  })
+
+  it('the ORDER decides: the base laid over the overrides gives the base answer', () => {
+    expect(loadFixtures([over, fixtures])!.get('/api/departments')).toEqual([{ id: 'web' }])
+    expect(loadFixtures([fixtures, over])!.get('/api/departments')).toEqual([])
+  })
+
+  it('one folder missing anywhere in the list is "fixtures not written yet"', () => {
+    expect(loadFixtures([fixtures, join(root, 'nope')])).toBeNull()
+    expect(loadFixtures([join(root, 'nope'), fixtures])).toBeNull()
   })
 })
 

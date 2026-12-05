@@ -1,0 +1,22 @@
+{
+  "/api/heads-up": [],
+  "/api/limits": {
+    "spend": {
+      "limit": null,
+      "spent": 0.0,
+      "pct": null,
+      "level": "none",
+      "line": "",
+      "unpriced_calls": 0,
+      "month": "2026-12"
+    },
+    "guard": {
+      "enabled": false,
+      "level": "none",
+      "holding": false,
+      "top": null,
+      "line": "",
+      "windows": []
+    }
+  }
+}

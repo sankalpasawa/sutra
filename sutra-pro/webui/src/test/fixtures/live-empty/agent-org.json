@@ -1,0 +1,58 @@
+{
+  "/api/graph?level=chart": {
+    "version": 1,
+    "chart_version": 1,
+    "nodes": [
+      {
+        "id": "root",
+        "kind": "root",
+        "label": "Sutra Pro",
+        "status": "idle",
+        "chat_session_id": "cs_org"
+      }
+    ],
+    "edges": []
+  },
+  "/api/chart": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "root",
+        "kind": "root",
+        "name": "Sutra Pro",
+        "parent_id": null,
+        "position": 0
+      }
+    ]
+  },
+  "/api/chart/notes": {
+    "notes": [],
+    "total": 0
+  },
+  "/api/chart/changes?limit=50&newest=true": [
+    {
+      "seq": 1,
+      "at": "2026-12-05T09:00:00Z",
+      "actor": "system",
+      "decision": "add",
+      "status": "applied",
+      "summary": "Started the org chart",
+      "reason": "The chart starts with the root",
+      "added": [],
+      "moved": [],
+      "archived": [],
+      "reused": []
+    }
+  ],
+  "/api/chats": [
+    {
+      "id": "cs_org",
+      "node_id": "root",
+      "kind": "org",
+      "title": "Sutra",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 1
+    }
+  ]
+}
