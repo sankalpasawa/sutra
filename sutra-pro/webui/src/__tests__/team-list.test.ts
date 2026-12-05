@@ -112,6 +112,36 @@ describe('useTeamList', () => {
     expect(calls).toEqual([...READ_PAIR, ...READ_PAIR])
   })
 
+  it('frames that arrive while a read is out make ONE more read after it (that read may predate them)', async () => {
+    const useTeamList = await load(true)
+    const { result } = renderHook(() => useTeamList())
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+
+    // the next departments read is held open while three frames arrive
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const answer = (url: string): Response => json(200, url === '/api/departments' ? departments : needs)
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(`GET ${url}`)
+      await held
+      return answer(url)
+    })
+    await act(async () => {
+      FakeEventSource.opened[0].emit('node.updated')
+      FakeEventSource.opened[0].emit('task.updated')
+      FakeEventSource.opened[0].emit('chart.changed')
+    })
+    expect(calls).toEqual([...READ_PAIR, ...READ_PAIR])
+    await act(async () => {
+      release()
+      await held
+    })
+    await waitFor(() => expect(calls).toHaveLength(6))
+    expect(calls).toEqual([...READ_PAIR, ...READ_PAIR, ...READ_PAIR])
+  })
+
   it('a stream frame about something else reads nothing', async () => {
     const useTeamList = await load(true)
     const { result } = renderHook(() => useTeamList())
