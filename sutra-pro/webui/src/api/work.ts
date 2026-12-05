@@ -223,14 +223,11 @@ export function orderStatuses(statuses: Iterable<string>): string[] {
   return [...new Set([...statuses].filter(Boolean))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
-/** The statuses present in some rows, merged into the ones already known. */
-export function mergeStatuses(known: string[], items: WorkItem[]): string[] {
-  return orderStatuses([...known, ...items.map((i) => i.status)])
-}
-
-/** The status filter's choices: the server's words, told apart where two share them. The chosen one is always there. */
-export function statusOptions(statuses: string[], selected = ''): { value: string; label: string }[] {
-  const values = orderStatuses(selected ? [...statuses, selected] : statuses)
+/** The status filter's choices: EVERY status the server can return (`STATUS_ORDER`, the server's own list of words), not only the ones on
+ *  the pages loaded so far: the server has no route that lists the statuses in use, and a status that is only on page 4 must be
+ *  selectable from page 1. The server's words, told apart where two share them. A chosen status the list does not know is kept. */
+export function statusOptions(selected = ''): { value: string; label: string }[] {
+  const values = orderStatuses(selected ? [...STATUS_ORDER, selected] : STATUS_ORDER)
   const labels = values.map((s) => STATUS_WORDS[s] ?? s)
   return values.map((value, i) => {
     const twin = labels.filter((l) => l === labels[i]).length > 1

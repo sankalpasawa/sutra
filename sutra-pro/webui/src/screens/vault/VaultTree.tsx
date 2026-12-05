@@ -7,7 +7,7 @@ import { Pagination } from '../../components/ui/Pagination'
 import { ancestorsOf, useDisclosureSet, useTreeNav } from '../../hooks/useDisclosure'
 import type { DisclosureSet } from '../../hooks/useDisclosure'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
-import { useVaultSearch } from '../../hooks/useVaultSearch'
+import { SEARCH_MAX, useVaultSearch } from '../../hooks/useVaultSearch'
 import type { Loaded } from '../../hooks/useVault'
 
 /** A group lists at most this many children at once; more are paged (D537). */
@@ -144,7 +144,7 @@ export function VaultTree({
 
   let body: ReactElement
   if (searching) {
-    const settled = search.answered !== '' && search.answered === query.trim()
+    const settled = search.answered !== '' && search.answered === search.term
     body = (
       <>
         <h3 className="vsr-hd" data-paged-heading tabIndex={-1}>
@@ -202,6 +202,7 @@ export function VaultTree({
           value={query}
           placeholder="Search the vault"
           aria-label="Search the vault"
+          maxLength={SEARCH_MAX}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setQuery('')

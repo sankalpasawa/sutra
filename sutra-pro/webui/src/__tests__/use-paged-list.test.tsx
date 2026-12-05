@@ -214,6 +214,17 @@ describe('usePagedList in state (mode state): no router needed', () => {
     view.rerender(<StateProbe opts={{ total: 35, defaultSize: 10 }} />)
     expect(seen.list.page).toBe(4)
   })
+
+  it('a page past the end is replaced by the last page for good: the list regrowing never revives the old page', () => {
+    // 49 rows, 24 a page: three pages. The person is on page 3.
+    const view = render(<StateProbe opts={{ total: 49, defaultSize: 24 }} />)
+    act(() => seen.list.setPage(3))
+    expect(seen.list).toMatchObject({ page: 3, pages: 3, offset: 48 })
+    view.rerender(<StateProbe opts={{ total: 48, defaultSize: 24 }} />) // one row goes away
+    expect(seen.list).toMatchObject({ page: 2, pages: 2, offset: 24 })
+    view.rerender(<StateProbe opts={{ total: 49, defaultSize: 24 }} />) // a new row arrives; the person did nothing
+    expect(seen.list).toMatchObject({ page: 2, pages: 3, offset: 24 })
+  })
 })
 
 describe('pageSlice', () => {

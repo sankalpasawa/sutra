@@ -170,6 +170,18 @@ describe('the multi-team plans are their own group', () => {
     expect(screen.queryByRole('button', { name: 'Multi-team plans' })).not.toBeInTheDocument()
   })
 
+  it('counts ALL the plans past the first 50: the group says 60 and "See all 60 in Work" says 60, not 50', async () => {
+    const plan = (n: number) => ({ id: `prj_${String(n).padStart(12, '0')}`, title: `Plan ${n}`, status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' })
+    const newestFirst = Array.from({ length: 60 }, (_, i) => plan(60 - i))
+    await mount({ plans: newestFirst.slice(0, 50), extra: { 'GET /api/projects?limit=200&offset=50': newestFirst.slice(50) } })
+    const head = await screen.findByRole('button', { name: 'Multi-team plans' })
+    await waitFor(() => expect(within(head.closest('.sb-secrow') as HTMLElement).getByText('(60)')).toBeInTheDocument())
+    fireEvent.click(head)
+    expect(await screen.findByText('See all 60 in Work')).toBeInTheDocument()
+    expect(h.calls().filter((c) => c.url.startsWith('/api/projects')).map((c) => c.url)).toEqual(['/api/projects', '/api/projects?limit=200&offset=50'])
+    expect(h.unmatched()).toEqual([])
+  })
+
   it('is closed, links /project/<prj>, and has no rename/move/delete menu (a plan is not a team)', async () => {
     await mount({ plans: [PLAN] })
     const plans = await screen.findByRole('button', { name: 'Multi-team plans' })

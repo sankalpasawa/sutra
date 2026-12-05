@@ -10,7 +10,14 @@ import { useSearchParams } from 'react-router-dom'
  *  Address rules: page 1 and the default size are omitted; the params go last, after `tab, team, q, origin, tag, status`;
  *  turning a page or the size PUSHES history, a bad value (`abc`, `0`, `-3`, past the last page, an unknown size) is
  *  replaced by the nearest good one once `total` is known (`replace`, so Back does not walk through it), and a change of
- *  `resetOn` AFTER the first render drops the page (`replace`). `total: null` means "still loading": no clamping. */
+ *  `resetOn` AFTER the first render drops the page (`replace`). `total: null` means "still loading": no clamping.
+ *
+ *  A page past the last page is replaced by the last page in BOTH modes (in `state` mode the stored page is corrected too, so
+ *  a list that regrows does not jump back to the page the person once asked for).
+ *
+ *  `total` must be the count of the rows the CURRENT filter lists: a list that is counted by the server passes `null` until the
+ *  answer for this filter has arrived (never the previous filter's total), or Back from one filter to another would clamp the
+ *  restored page against the other filter's smaller total and rewrite the address. */
 
 export interface PagedList {
   /** 1-based. */
@@ -134,13 +141,18 @@ export function usePagedList(opts: PagedListOptions): PagedList {
   const now = useRef({ page, size, pages })
   now.current = { page, size, pages }
 
-  // A bad address (or a page that no longer exists) is replaced by the nearest good one, once the list length is known.
+  // A bad address (or a page that no longer exists) is replaced by the nearest good one, once the list length is known. In state
+  // mode only a page past the end can be wrong: the stored page is corrected, so the list regrowing never revives it.
   useEffect(() => {
-    if (!url || total === null) return
+    if (total === null) return
+    if (!url) {
+      if (askedPage > page) commit({ page, size }, true)
+      return
+    }
     const rightPage = page > 1 ? String(page) : null
     const rightSize = size !== defaultSize ? String(size) : null
     if (rawPage !== rightPage || rawSize !== rightSize) commit({ page, size }, true)
-  }, [url, total, page, size, defaultSize, rawPage, rawSize, commit])
+  }, [url, total, page, askedPage, size, defaultSize, rawPage, rawSize, commit])
 
   // The rows themselves changed (a filter, a search): back to page 1. Not on the first render: a deep link keeps its page.
   const lastReset = useRef(resetOn)

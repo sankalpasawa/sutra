@@ -150,6 +150,39 @@ describe('the filters are in the address', () => {
     expect(where()).toBe('/work?tag=ops&q=pizza&status=done&page=2')
   })
 
+  it('the state menu lists every state from page 1, even one that only the later pages hold, and choosing it asks the server', async () => {
+    // page 1 holds only 'done' rows; the 10 oldest rows ('crashed') are on page 5. The menu must not wait for them to be loaded.
+    const h = await openWork({
+      ...unfiltered,
+      'GET /api/work?status=crashed&limit=50': [workRow(221, { status: 'crashed', status_word: 'Did not finish' })],
+      'GET /api/work/count?status=crashed': { total: 10 },
+    })
+    await ready()
+    const menu = screen.getByRole('combobox', { name: 'Show work by state' })
+    expect(within(menu).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Any state',
+      'Working',
+      'Starting',
+      'Waiting to start',
+      'Waiting for another step',
+      'Waiting for your answer (tasks)',
+      'Waiting for your answer (projects)',
+      'Planning',
+      'Being checked',
+      'Done',
+      'Done, with some things left open',
+      'Stopped',
+      'Did not finish',
+      'Could not finish',
+      'Cancelled',
+    ])
+    fireEvent.change(menu, { target: { value: 'crashed' } })
+    await waitFor(() => expect(titles()).toEqual(['Project 221']))
+    expect(reads(h)).toContain('GET /api/work?status=crashed&limit=50')
+    expect(reads(h)).toContain('GET /api/work/count?status=crashed')
+    expect(where()).toBe('/work?status=crashed')
+  })
+
   it('choosing a state on page 2 drops the page: page 1 of the new list is read', async () => {
     const h = await openWork(
       {

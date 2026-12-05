@@ -169,17 +169,29 @@ describe('tags', () => {
 })
 
 describe('statusOptions', () => {
-  it("orders live work first and tells apart the two statuses that share the server's words", () => {
-    expect(statusOptions(['done', 'awaiting_approval', 'running', 'waiting_user'])).toEqual([
+  it("offers every status the server can return, live work first, and tells apart the two that share the server's words", () => {
+    expect(statusOptions()).toEqual([
       { value: 'running', label: 'Working' },
+      { value: 'starting', label: 'Starting' },
+      { value: 'queued', label: 'Waiting to start' },
+      { value: 'blocked', label: 'Waiting for another step' },
       { value: 'waiting_user', label: 'Waiting for your answer (tasks)' },
       { value: 'awaiting_approval', label: 'Waiting for your answer (projects)' },
+      { value: 'planning', label: 'Planning' },
+      { value: 'reviewing', label: 'Being checked' },
       { value: 'done', label: 'Done' },
+      { value: 'done_with_open_items', label: 'Done, with some things left open' },
+      { value: 'stopped', label: 'Stopped' },
+      { value: 'crashed', label: 'Did not finish' },
+      { value: 'failed', label: 'Could not finish' },
+      { value: 'cancelled', label: 'Cancelled' },
     ])
   })
 
-  it('always offers the chosen status', () => {
-    expect(statusOptions([], 'crashed')).toEqual([{ value: 'crashed', label: 'Did not finish' }])
+  it('keeps a chosen status the list does not know, last, once', () => {
+    expect(statusOptions('crashed')).toEqual(statusOptions())
+    expect(statusOptions('odd_status').at(-1)).toEqual({ value: 'odd_status', label: 'odd_status' })
+    expect(statusOptions('odd_status')).toHaveLength(15)
   })
 })
 
@@ -342,7 +354,6 @@ describe('useWork in the served app: real reads only, never sample rows', () => 
     expect(result.current.items.map((i) => i.title)).toEqual(['Write the menu for my cafe', 'Cafe site'])
     expect(result.current.pager.total).toBe(2)
     await waitFor(() => expect(result.current.vocabulary).toEqual([{ tag: 'cafe', count: 1 }]))
-    expect(result.current.statuses).toEqual(['queued', 'done_with_open_items'])
 
     act(() => result.current.setQuery('menu'))
     expect(h.calls().some((c) => c.url.includes('q=menu'))).toBe(false) // not before the pause

@@ -70,10 +70,30 @@ describe('the Atom log follows atom.updated', () => {
     })
     expect(logReads(h)).toHaveLength(1) // still gathering
 
-    await tick(1000)
+    // the window is exactly 1000 ms from the FIRST frame: one ms short, nothing is read; at 1000 ms, one read
+    await tick(999)
+    expect(logReads(h)).toHaveLength(1)
+    await tick(1)
     expect(logReads(h)).toEqual(['/api/atoms/log?after=500&limit=500', '/api/atoms/log?after=1500&limit=500'])
     expect(seqs()).toEqual([1501, 1500, 1499])
     expect(screen.getByText('the booking page is live')).toBeInTheDocument()
+  })
+
+  it('a later frame inside the window does not push the read back: it stays 1 s after the FIRST frame', async () => {
+    const held = [...NEWEST]
+    const h = await open(held)
+    held.push(atomRow(1501, { goal: 'the booking page is live' }))
+    await act(async () => {
+      h.emit('atom.updated', { seq: 1501 })
+    })
+    await tick(600)
+    await act(async () => {
+      h.emit('atom.updated', { seq: 1501 })
+    })
+    await tick(399)
+    expect(logReads(h)).toHaveLength(1)
+    await tick(1)
+    expect(logReads(h)).toEqual(['/api/atoms/log?after=500&limit=500', '/api/atoms/log?after=1500&limit=500'])
   })
 
   it('a frame that adds no row leaves the rows alone', async () => {

@@ -43,10 +43,35 @@ export function mapStatus(status: string, paused: boolean): ProjectStatus {
   return 'idle' // done, done_with_open_items, stopped, failed
 }
 
-/** GET /api/projects (read → no token needed). Newest first, per the backend. */
+/** The size of the page `GET /api/projects` answers when no `limit` is sent (api/projects.py `limit: int = 50`). A full first page means there may be more. */
+const PROJECTS_FIRST_PAGE = 50
+/** The page size asked for after the first (the store clamps `limit` to 200, projects.py `list_projects`). */
+const PROJECTS_NEXT_PAGE = 200
+/** A guard against a server that never answers a short page: at most this many reads (4,050 plans). */
+const PROJECTS_MAX_READS = 21
+
+/** GET /api/projects (read → no token needed), EVERY page. Newest first, per the backend. The first read is the route's own page of 50;
+ *  a full page means there may be more, so the next reads ask `?limit=200&offset=<rows so far>` until a page comes back short. The list is
+ *  never cut at 50: the sidebar's count and its "more in Work" are for all of them. A row seen twice (a plan started between two reads
+ *  moves every offset) is kept once. */
 export async function fetchProjects(): Promise<Project[]> {
-  const rows = await api.get<ProjectOut[]>('/api/projects')
-  return rows.map((r) => ({
+  const all: ProjectOut[] = []
+  const seen = new Set<string>()
+  let want = PROJECTS_FIRST_PAGE
+  let read = 0
+  for (let reads = 0; reads < PROJECTS_MAX_READS; reads += 1) {
+    const rows = await api.get<ProjectOut[]>(reads === 0 ? '/api/projects' : `/api/projects?limit=${PROJECTS_NEXT_PAGE}&offset=${read}`)
+    read += rows.length
+    for (const r of rows) {
+      if (!seen.has(r.id)) {
+        seen.add(r.id)
+        all.push(r)
+      }
+    }
+    if (rows.length < want) break
+    want = PROJECTS_NEXT_PAGE
+  }
+  return all.map((r) => ({
     id: r.id,
     name: r.title?.trim() || 'Untitled project',
     status: mapStatus(r.status, Boolean(r.paused)),
@@ -246,6 +271,8 @@ interface LiveGraphNode {
   group?: string
   color?: number | string
   size?: number
+  /** A cluster super-node (vault/graph.py `_super_node`): how many notes the group holds. */
+  count?: number
 }
 interface LiveGraphEdge {
   source?: string
@@ -253,6 +280,10 @@ interface LiveGraphEdge {
   kind?: string
 }
 interface LiveGraph {
+  /** The global graph above `GRAPH_CLUSTER_ABOVE` notes: the nodes are `group:<group>` super-nodes, one per department / library / notes. */
+  clustered?: boolean
+  /** The group this answer opened (`?expand=`), else null. */
+  expand?: string | null
   center?: string
   nodes?: LiveGraphNode[]
   edges?: LiveGraphEdge[]
@@ -261,13 +292,22 @@ interface LiveGraph {
 /** Pure: a vault graph answer (local or global) -> the Three.js graph's data. The centre of a local graph is drawn larger. */
 export function mapVaultGraph(g: LiveGraph): GraphData {
   return {
-    nodes: asList(g.nodes).map((n) => ({
-      id: String(n.id ?? ''),
-      label: String(n.label ?? n.id ?? ''),
-      color: typeof n.color === 'number' ? vaultColor(n.color) : String(n.color ?? '#8A8D86'),
-      size: typeof n.size === 'number' ? n.size : g.center !== undefined && n.id === g.center ? 1.3 : undefined,
-      group: n.group ? String(n.group) : undefined,
-    })),
+    nodes: asList(g.nodes).map((n) => {
+      const notes = typeof n.count === 'number' && n.count >= 0 ? Math.trunc(n.count) : null
+      const label = String(n.label ?? n.id ?? '')
+      return {
+        id: String(n.id ?? ''),
+        // a cluster says how many notes it holds, and the bigger one is drawn bigger (1 for a single note, about 2 for 100 notes)
+        label: notes === null ? label : `${label} (${notes.toLocaleString('en-US')})`,
+        color: typeof n.color === 'number' ? vaultColor(n.color) : String(n.color ?? '#8A8D86'),
+        size:
+          typeof n.size === 'number' ? n.size
+          : notes !== null ? Math.min(2.2, 1 + Math.log10(Math.max(notes, 1)) * 0.5)
+          : g.center !== undefined && n.id === g.center ? 1.3
+          : undefined,
+        group: n.group ? String(n.group) : undefined,
+      }
+    }),
     edges: asList(g.edges).map((e) => ({
       source: String(e.source ?? ''),
       target: String(e.target ?? ''),
@@ -281,9 +321,22 @@ export async function fetchVaultLocalGraph(id: string): Promise<GraphData> {
   return mapVaultGraph(await api.get<LiveGraph>(`/api/vault/graph?scope=local&path=${enc(id)}`))
 }
 
-/** GET /api/vault/graph?scope=global (read → no token). */
-export async function fetchVaultGlobalGraph(): Promise<GraphData> {
-  return mapVaultGraph(await api.get<LiveGraph>('/api/vault/graph?scope=global'))
+/** The whole-corpus graph as the server answered it: above `GRAPH_CLUSTER_ABOVE` notes it is one super-node per group (`clustered`), and
+ *  `expand` names the group an answer opened. */
+export interface VaultGlobalGraph {
+  graph: GraphData
+  clustered: boolean
+  expand: string | null
+}
+
+/** A cluster's id is `group:<group>` (vault/graph.py `_super_node`); the group is what `?expand=` takes. null for a note or any other node. */
+export const clusterGroupOf = (nodeId: string): string | null => (nodeId.startsWith('group:') && nodeId.length > 6 ? nodeId.slice(6) : null)
+
+/** GET /api/vault/graph?scope=global[&expand=<group>] (read → no token). Without `expand` a clustered corpus answers its groups; with it,
+ *  that group's notes and the other groups as clusters. A corpus under the cap answers every note and ignores `expand`. */
+export async function fetchVaultGlobalGraph(expand: string | null = null): Promise<VaultGlobalGraph> {
+  const raw = await api.get<LiveGraph>(`/api/vault/graph?scope=global${expand ? `&expand=${enc(expand)}` : ''}`)
+  return { graph: mapVaultGraph(raw), clustered: raw.clustered === true, expand: typeof raw.expand === 'string' && raw.expand !== '' ? raw.expand : null }
 }
 
 /** GET /api/vault/resolve?ref=&source= (read → no token): the path a `[[wikilink]]` names, or null when it names no note

@@ -350,7 +350,7 @@ export function WorkScreenView({ view }: { view: WorkView }): ReactElement {
   const heading = useRef<HTMLSpanElement>(null)
   const fresh = load === 'ready' && items.length === 0 && !filtered
   const finding = load === 'ready' && !fresh
-  const options = statusOptions(view.statuses, filter.status)
+  const options = statusOptions(filter.status)
   // a tag in use as the filter stays on the bar even when no item carries it any more, so it can be turned off
   const chips: WorkTag[] =
     filter.tag && !vocabulary.some((v) => v.tag === filter.tag) ? [...vocabulary, { tag: filter.tag, count: 0 }] : vocabulary

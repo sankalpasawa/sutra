@@ -92,15 +92,11 @@ describe('WorkScreen (the rows the server sent)', () => {
     const options = within(screen.getByRole('combobox', { name: 'Show work by state' }))
       .getAllByRole('option')
       .map((o) => o.textContent)
-    expect(options).toEqual([
-      'Any state',
-      'Working',
-      'Waiting for your answer (tasks)',
-      'Waiting for your answer (projects)',
-      'Done',
-      'Done, with some things left open',
-      'Did not finish',
-    ])
+    // every state the server can return is offered (not only the ones on screen); the two that share words are told apart
+    expect(options).toHaveLength(15)
+    expect(options).toContain('Waiting for your answer (tasks)')
+    expect(options).toContain('Waiting for your answer (projects)')
+    expect(options).not.toContain('Waiting for your answer')
   })
 
   it('a tag on a row filters the list by that tag', async () => {
@@ -244,7 +240,6 @@ function view(over: Partial<WorkView> = {}): WorkView {
     load: 'ready',
     items: [],
     vocabulary: [],
-    statuses: [],
     refreshing: false,
     notice: '',
     query: '',

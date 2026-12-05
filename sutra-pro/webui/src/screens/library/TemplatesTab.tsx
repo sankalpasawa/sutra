@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
-import { usePagedList } from '../../hooks/usePagedList'
-import { useLibraryItems } from '../../hooks/useLibraryItems'
 import { originsOf } from '../../api/libraryItems'
 import type { LibraryCounts, LibraryOrigin, LibraryTemplate, OriginFilter } from '../../api/libraryItems'
 import { LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
 import { addressOf, libraryParams, originFilterOf, queryOf } from './libraryParams'
+import { useLibraryPager } from './useLibraryPager'
 
 export const TEMPLATE_SIZES = [12, 24, 48] as const
 const DEFAULT_SIZE = 24
@@ -107,13 +106,9 @@ export function TemplatesTab(): ReactElement {
   )
   const onSearch = useCommitSearch()
 
-  // The pager needs the total before the page is asked for, and the page answers with it: the last answer's total is the pager's.
-  const [total, setTotal] = useState<number | null>(null)
-  const list = usePagedList({ total, defaultSize: DEFAULT_SIZE, sizes: TEMPLATE_SIZES, mode: 'url' })
+  const { list, items } = useLibraryPager('template', { origins: asked, q, defaultSize: DEFAULT_SIZE, sizes: TEMPLATE_SIZES })
   const heading = useRef<HTMLHeadingElement>(null)
-  const items = useLibraryItems({ kind: 'template', origins: asked, q, offset: list.offset, limit: list.limit })
   const page = items.page
-  useEffect(() => setTotal(page ? page.total : null), [page])
 
   return (
     <div className="lib-tab">

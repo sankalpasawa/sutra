@@ -8,7 +8,6 @@ import {
   fetchWorkPage,
   fetchWorkSummary,
   fetchWorkTags,
-  mergeStatuses,
   saveWorkTags,
   summaryErrorWords,
   tagSaveErrorWords,
@@ -39,8 +38,6 @@ interface ListState {
   items: WorkItem[]
   /** Every tag in use (GET /api/work/tags). */
   vocabulary: WorkTag[]
-  /** The raw statuses seen so far, in the filter's order. */
-  statuses: string[]
   /** A newer answer is on its way; the list on screen stays until it lands. */
   refreshing: boolean
   /** A refresh failed: what is shown is the last list that loaded. */
@@ -68,7 +65,7 @@ export interface WorkView extends ListState {
   loadSummary: (projectId: string) => void
 }
 
-const EMPTY: ListState = { load: 'loading', items: [], vocabulary: [], statuses: [], refreshing: false, notice: '' }
+const EMPTY: ListState = { load: 'loading', items: [], vocabulary: [], refreshing: false, notice: '' }
 
 const filterKey = (f: WorkFilter): string => `${f.q}\n${f.tag}\n${f.status}`
 
@@ -137,14 +134,14 @@ export function useWork(): WorkView {
     const current = begin()
     const question: WorkFilter = { q: filter.q, tag: filter.tag, status: filter.status }
     const asked = filterKey(question)
-    setLive((prev) => (prev.load === 'ready' ? { ...prev, refreshing: true } : { ...EMPTY, statuses: prev.statuses }))
+    setLive((prev) => (prev.load === 'ready' ? { ...prev, refreshing: true } : EMPTY))
     Promise.all([fetchWorkPage(question, page, limit), fetchWorkCount(question)]).then(
       ([items, size]) => {
         if (!current()) return
         setCounted({ key: asked, total: size })
         // the address named a page past the end: the pager clamps now that the count is known, and that asks again
         if (page > Math.max(1, Math.ceil(size / limit))) return
-        setLive((prev) => ({ ...prev, load: 'ready', items, statuses: mergeStatuses(prev.statuses, items), refreshing: false, notice: '' }))
+        setLive((prev) => ({ ...prev, load: 'ready', items, refreshing: false, notice: '' }))
       },
       (err: unknown) => {
         if (!current()) return
@@ -155,7 +152,7 @@ export function useWork(): WorkView {
         setLive((prev) =>
           prev.load === 'ready'
             ? { ...prev, refreshing: false, notice: 'Sutra Pro could not refresh the list just now.' }
-            : { ...EMPTY, load: 'error', statuses: prev.statuses },
+            : { ...EMPTY, load: 'error' },
         )
       },
     )
