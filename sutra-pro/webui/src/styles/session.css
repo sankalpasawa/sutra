@@ -247,14 +247,41 @@
   display: inline-flex;
   gap: 4px;
 }
+/* a 340 px column (and the panel's half of 640 px) has no room for the name and the controls on one line: the controls take their own row */
+:is(.as-column, .as-panel) .as-header-row {
+  grid-template-columns: 20px minmax(0, 1fr);
+  row-gap: var(--space-2);
+}
+:is(.as-column, .as-panel) .as-header {
+  padding: var(--space-2);
+}
+:is(.as-column, .as-panel) .as-controls {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:is(.as-column, .as-panel) .as-controls .as-btn {
+  padding: 0 8px;
+}
+:is(.as-column, .as-panel) .as-header {
+  position: relative;
+}
+/* the close button stays at the top right, on the name's line; it is last in focus order all the same */
+:is(.as-column, .as-panel) .as-controls .as-btn-icon {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  padding: 0;
+}
+:is(.as-column, .as-panel) .as-who {
+  padding-right: calc(var(--control-h-sm) + var(--space-1));
+}
 .as-meta {
   margin-top: var(--space-1);
   color: var(--muted);
   font-size: 12px;
   line-height: 18px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* ---- raw toolbar --------------------------------------------------------------------------------------------------- */
@@ -839,12 +866,19 @@
   color: var(--muted);
   font-size: 12px;
 }
-/* in a 340 px column the time and the long type column give way to the JSON */
+/* in a 340 px column a row is two lines: chevron, number and type on the first, the JSON under them; the time gives way */
 .as-column .as-raw-head {
-  grid-template-columns: 20px 5ch minmax(0, 12ch) minmax(0, 1fr);
+  grid-template-columns: 20px 5ch minmax(0, 1fr);
 }
 .as-column .as-raw-time {
   display: none;
+}
+.as-column .as-raw-type {
+  grid-column: 3;
+}
+.as-column .as-raw-json {
+  grid-column: 2 / -1;
+  grid-row: 2;
 }
 
 /* ---- the panel dialog ---------------------------------------------------------------------------------------------- */
