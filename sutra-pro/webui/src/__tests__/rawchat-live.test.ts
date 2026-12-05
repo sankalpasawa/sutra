@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
+  PAGE_SIZE,
+  PAGE_SIZES,
   countMatches,
   faceInitials,
   fmtChars,
@@ -21,6 +23,8 @@ import {
   personOf,
 } from '../api/rawchat'
 import type { WireCallFull } from '../api/rawchat'
+import { routeFetch } from '../test/liveHarness'
+import type { Harness } from '../test/liveHarness'
 
 // ---------------------------------------------------------------- pure mappers
 
@@ -165,72 +169,66 @@ describe('search highlight + meta bits', () => {
   })
 })
 
-// ---------------------------------------------------------------- the reads, against a fetch stub
+// ---------------------------------------------------------------- the reads, against the live harness (exact URLs)
 
-const answerWith = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body })
-
-function stub(handler: (url: string) => unknown) {
-  const calls: string[] = []
-  const f = vi.fn(async (input: string) => {
-    calls.push(input)
-    return handler(input)
-  })
-  vi.stubGlobal('fetch', f)
-  return { calls }
-}
+let h: Harness | null = null
+afterEach(() => {
+  h?.restore()
+  h = null
+})
 
 describe('the engine reads', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('GET /api/calls carries dept, run, q, offset and limit, and maps the envelope', async () => {
-    const { calls } = stub(() => answerWith({ total: 5, matched: 1, calls: [wireCall({ id: 3 })], run: 'j2-x', mode: 'saved', live: false }))
-    const res = await fetchCalls({ dept: 'growth', run: 'j2-x', q: 'asha', offset: 30, limit: 300 })
-    const url = new URL(calls[0], 'http://127.0.0.1')
-    expect(url.pathname).toBe('/api/calls')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ dept: 'growth', run: 'j2-x', q: 'asha', offset: '30', limit: '300' })
+  it('GET /api/calls carries dept, run, q, offset and limit in that order, and maps the envelope', async () => {
+    h = routeFetch({
+      'GET /api/calls?dept=growth&run=j2-x&q=asha&offset=30&limit=50': { total: 5, matched: 1, calls: [wireCall({ id: 3 })], run: 'j2-x', mode: 'saved', live: false },
+    })
+    const res = await fetchCalls({ dept: 'growth', run: 'j2-x', q: 'asha', offset: 30, limit: PAGE_SIZE })
     expect(res.calls[0].id).toBe(3)
+    expect(res.matched).toBe(1)
     expect(res.live).toBe(false)
+    expect(h.unmatched()).toEqual([])
   })
 
   it('GET /api/calls omits run and q when the current run and no search', async () => {
-    const { calls } = stub(() => answerWith({ calls: [] }))
+    h = routeFetch({ 'GET /api/calls?dept=growth': { calls: [] } })
     await fetchCalls({ dept: 'growth' })
-    const url = new URL(calls[0], 'http://127.0.0.1')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ dept: 'growth' })
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/calls?dept=growth'])
   })
 
   it('GET /api/call carries dept, run and id and maps the whole record', async () => {
-    const { calls } = stub(() => answerWith(wireCall({ id: 7 })))
+    h = routeFetch({ 'GET /api/call?dept=growth&run=j2-x&id=7': wireCall({ id: 7 }) })
     const rec = await fetchCall('growth', 'j2-x', 7)
-    const url = new URL(calls[0], 'http://127.0.0.1')
-    expect(url.pathname).toBe('/api/call')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ dept: 'growth', run: 'j2-x', id: '7' })
     expect(rec).toMatchObject({ id: 7, system: 'You are Asha.', raw: '{"ok": true}' })
   })
 
   it('GET /api/agent-live carries dept (and run) and lists the agents', async () => {
-    const { calls } = stub(() => answerWith({ at: 1, run: 'j2-x', live: true, agents: { audit: { text: 'checking' } } }))
+    h = routeFetch({
+      'GET /api/agent-live?dept=growth': { at: 1, run: 'j2-x', live: true, agents: { audit: { text: 'checking' } } },
+      'GET /api/agent-live?dept=growth&run=j2-x': { at: 1, run: 'j2-x', live: true, agents: {} },
+    })
     const tail = await fetchAgentLive('growth', '')
-    const url = new URL(calls[0], 'http://127.0.0.1')
-    expect(url.pathname).toBe('/api/agent-live')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ dept: 'growth' })
     expect(tail.agents[0]).toMatchObject({ name: 'audit', person: { name: 'Nora' }, text: 'checking' })
+    expect((await fetchAgentLive('growth', 'j2-x')).agents).toEqual([])
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/agent-live?dept=growth', '/api/agent-live?dept=growth&run=j2-x'])
   })
 
   it('GET /api/runlist carries dept and maps {live, runs}', async () => {
-    const { calls } = stub(() => answerWith({ live: 'j2-1', runs: [{ id: 'j2-1', title: 'Launch', status: 'running', when: '2026-12-03T10:00:00' }, { title: 'bad' }] }))
+    h = routeFetch({
+      'GET /api/runlist?dept=growth': { live: 'j2-1', runs: [{ id: 'j2-1', title: 'Launch', status: 'running', when: '2026-12-03T10:00:00' }, { title: 'bad' }] },
+    })
     const res = await fetchRunList('growth')
-    const url = new URL(calls[0], 'http://127.0.0.1')
-    expect(url.pathname).toBe('/api/runlist')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ dept: 'growth' })
     expect(res.live).toBe('j2-1')
     expect(res.runs.map((r) => r.id)).toEqual(['j2-1'])
   })
 
   it('GET /api/departments maps DepartmentOut[] to id + name, dropping bad rows', async () => {
-    const { calls } = stub(() => answerWith([{ id: 'growth', name: 'Growth' }, { name: 'no id' }, { id: 'ops', name: 'Ops' }]))
+    h = routeFetch({ 'GET /api/departments': [{ id: 'growth', name: 'Growth' }, { name: 'no id' }, { id: 'ops', name: 'Ops' }] })
     const depts = await fetchDepartments()
-    expect(new URL(calls[0], 'http://127.0.0.1').pathname).toBe('/api/departments')
     expect(depts).toEqual([{ id: 'growth', name: 'Growth' }, { id: 'ops', name: 'Ops' }])
+  })
+
+  it('the page size is 50 and the sizes the reader may pick are 25, 50 and 100', () => {
+    expect(PAGE_SIZE).toBe(50)
+    expect([...PAGE_SIZES]).toEqual([25, 50, 100])
   })
 })
