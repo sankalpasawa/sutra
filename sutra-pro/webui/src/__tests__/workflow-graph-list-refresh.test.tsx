@@ -65,6 +65,15 @@ describe('the List view keeps what the owner closed, across live refreshes', () 
     expect(expanded()).toEqual(['root', 'growth', 'ops'])
   })
 
+  it('clearing the selection and choosing the same node again is a new selection: its ancestors open again', () => {
+    const { rerender } = render(ui(wire(), 'growth.priority'))
+    fireEvent.click(row('growth'))
+    rerender(ui(wire(), null))
+    expect(expanded()).toEqual(['root'])
+    rerender(ui(wire(), 'growth.priority'))
+    expect(expanded()).toEqual(['root', 'growth'])
+  })
+
   it('a selection whose node arrives in a later refresh is opened when it arrives, once', () => {
     const early = wire()
     early.nodes = early.nodes.filter((n) => n.id !== 'growth.priority')
