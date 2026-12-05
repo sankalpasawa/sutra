@@ -1,6 +1,6 @@
 /** Per-node drawer: the wire shapes, the mappers and the fetch call for one
- *  graph node. Its chat is the shared LiveChat and its session the shared AgentSession. Ports the old sutra_app/ui/static/js/node_panel.js +
- *  fnode_view.js into the React kit.
+ *  graph node. Its chat is the shared LiveChat and its session the shared AgentSession.
+ *  Ports the old sutra_app/ui/static/js/node_panel.js + fnode_view.js into the React kit.
  *
  *  Backend (reads need no token):
  *    GET  /api/graph/nodes/{node_id}      -> NodeDetail       (sutra_app/orchestrator/api/graph.py:51)
