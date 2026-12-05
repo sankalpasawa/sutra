@@ -54,6 +54,9 @@ describe('the record of a real run', () => {
     const g = mapGroups(res.groups)
     expect(g.runs.map((r) => r.id)).toEqual(['rr-build-1', 'rr-build-2'])
     expect(g.main).toBe('report')
+    const late = { id: 'rr-b-2', run_output: 'run_output/rr-b-2.json', t: '2026-11-28T00:00:00Z' }
+    const early = { id: 'rr-b-1', run_output: 'run_output/rr-b-1.json', t: '2026-11-27T00:00:00Z' }
+    expect(mapGroups({ groups: [{ rows: [{ real_runs: [late, early] }] }] }).runs.map((r) => r.id)).toEqual(['rr-b-1', 'rr-b-2'])
     const bad = { groups: [{ rows: [{ real_runs: [{ id: 'rr-x-1', run_output: 'run_output/rr-y-1.json' }, { id: '../x', run_output: 'run_output/../x.json' }] }] }] }
     expect(mapGroups(bad).runs).toEqual([])
   })
@@ -75,5 +78,6 @@ describe('the record of a real run', () => {
     expect(changeLine(rec)).toBe('1 file created, nothing else changed')
     expect(changeLine({ ...rec, created: [], changed: [], deleted: [] })).toBe('nothing in the folder changed')
     expect(changeLine({ ...rec, changed: ['a', 'b'] })).toBe('1 file created, 2 files changed')
+    expect(changeLine({ ...rec, created: [], deleted: ['gone'] })).toBe('1 file deleted, nothing else changed')
   })
 })

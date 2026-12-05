@@ -58,6 +58,8 @@ describe('Result tab: a real run', () => {
     const got = urls().filter((u) => u.includes('/api/run-output') || u.includes('/groups'))
     expect(got).toEqual([GROUPS, RECORD, PART0])
     expect(h!.unmatched()).toEqual([])
+    // the record is the main result: the files of the run are not read a second time for it
+    expect(urls().filter((u) => u === ARTS)).toHaveLength(1)
     // the latest run is shown, in the engine's words and with the home folder as ~
     expect(screen.getByText('Your result')).toBeInTheDocument()
     expect(screen.getByText(/In ~\/Sutra\/out/)).toBeInTheDocument()
@@ -110,7 +112,9 @@ describe('Result tab: a real run', () => {
     boot({ [GROUPS]: ONE_RUN, [RECORD]: failed }, '/team/web-design?tab=result')
     expect(await screen.findByText('It ended with exit code 2.')).toBeInTheDocument()
     expect(screen.getByText('Ran, but it failed')).toBeInTheDocument()
-    expect(screen.getByText('Traceback: boom')).toBeInTheDocument()
+    expect(screen.getByText('Traceback: boom')).toHaveClass('tr-err')
+    expect(screen.getByText('What it created before it failed')).toBeInTheDocument()
+    expect(screen.queryByText('Your result')).not.toBeInTheDocument()
   })
 })
 

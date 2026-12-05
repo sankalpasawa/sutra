@@ -9,7 +9,7 @@ const ext = (f: string): string => {
   return m ? m[1] : ''
 }
 
-export const PICTURES: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
+const PICTURES: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
 const FRAME: ReadonlySet<string> = new Set(['html', 'htm', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'])
 const TEXT: ReadonlySet<string> = new Set(['txt', 'log'])
 const CODE: ReadonlySet<string> = new Set(['py', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'sh', 'rb', 'go', 'rs', 'java', 'c', 'h', 'cpp', 'css', 'sql', 'yaml', 'yml', 'toml', 'ini'])
