@@ -86,21 +86,73 @@ export interface TeamCardView {
 
 const clean = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '')
 
-function teamState(d: DepartmentWire, asked: boolean): [string, string] {
-  const s = clean(d.node_status)
-  if (asked) return STATE.waiting_on_you
-  if (s === 'idle' && (d.last_status === 'done' || d.last_status === 'done_with_open_items')) return ['done', 'Done']
-  return s in STATE ? STATE[s] : STATE.idle
+/* ---------------- the one tone of a team ----------------
+ * Every surface that shows a team's state (sidebar dot, Agent Org card, Start picker, Map, team page header) reads it
+ * from teamTone, so two dots for one team can never disagree. It ports project_rail.js stateOf (the old rail). */
+
+export type TeamTone = 'needs' | 'making' | 'problem' | 'done' | 'idle'
+
+/** The words a first-time owner reads for each tone (project_rail.js WORDS). */
+export const TEAM_WORDS: Record<TeamTone, string> = {
+  needs: 'Needs your answer',
+  making: 'Being made',
+  problem: 'Something broke',
+  done: 'Done',
+  idle: 'Not started yet',
+}
+
+const MAKING = ['running', 'waiting']
+const DONE = ['filed', 'done_unchecked', 'left_open']
+/** A team idle again after its last run finished (last_status) is Done. */
+const FINISHED = ['done', 'done_with_open_items']
+
+/** Pure: a department + whether it has an open question → its tone. Order, as the old rail: needs, then fault, then making
+ *  (running, waiting or a live task), then done, then a crashed last run, then idle. A team running again after a crash
+ *  is being made, not broken. */
+export function teamTone(d: DepartmentWire, asked: boolean): TeamTone {
+  const status = clean(d.node_status)
+  if (asked || status === 'waiting_on_you') return 'needs'
+  if (status === 'fault') return 'problem'
+  if (MAKING.includes(status) || ID.test(clean(d.live_task_id))) return 'making'
+  if (DONE.includes(status) || FINISHED.includes(clean(d.last_status))) return 'done'
+  if (clean(d.last_status) === 'crashed') return 'problem'
+  return 'idle'
+}
+
+/** A team as every list in the app shows it. `name` is the owner's name for it ("sutra-pulse"), not the id. */
+export interface TeamRow {
+  id: string
+  name: string
+  tone: TeamTone
+  word: string
+  /** The team's own chat session (DepartmentOut.session_id), when it has one. */
+  sessionId: string | null
+}
+
+const askedTeams = (needs: NeedsYouWire[]): Set<string> =>
+  new Set((Array.isArray(needs) ? needs : []).map((n) => n?.dept_id).filter((x): x is string => typeof x === 'string'))
+
+const validTeams = (departments: DepartmentWire[]): DepartmentWire[] =>
+  (Array.isArray(departments) ? departments : []).filter((d) => d && ID.test(clean(d.id)))
+
+/** Pure: the departments + the open-item teams → the shared team rows, in chart order. */
+export function mapTeamRows(departments: DepartmentWire[], needs: NeedsYouWire[]): TeamRow[] {
+  const asked = askedTeams(needs)
+  return validTeams(departments).map((d) => {
+    const id = clean(d.id)
+    const tone = teamTone(d, asked.has(id))
+    return { id, name: clean(d.name) || id, tone, word: TEAM_WORDS[tone], sessionId: clean(d.session_id) || null }
+  })
 }
 
 /** Pure: the departments + the open-item teams → the team-card views (ports teamCardsHtml). */
 export function mapTeamCards(departments: DepartmentWire[], needs: NeedsYouWire[]): TeamCardView[] {
-  const asked = new Set((Array.isArray(needs) ? needs : []).map((n) => n?.dept_id).filter((x): x is string => typeof x === 'string'))
-  return (Array.isArray(departments) ? departments : [])
-    .filter((d) => d && ID.test(clean(d.id)))
+  const asked = askedTeams(needs)
+  return validTeams(departments)
     .map((d) => {
       const id = clean(d.id)
-      const [tone, word] = teamState(d, asked.has(id))
+      const tone = teamTone(d, asked.has(id))
+      const word = TEAM_WORDS[tone]
       const functions = (Array.isArray(d.functions) ? d.functions : [])
         .filter((f): f is FunctionChipWire & { fn: FunctionName } => !!f && typeof f.fn === 'string' && (f.fn as string) in AGENTS)
         .sort((a, b) => AGENT_ORDER.indexOf(a.fn) - AGENT_ORDER.indexOf(b.fn))
@@ -112,13 +164,25 @@ export function mapTeamCards(departments: DepartmentWire[], needs: NeedsYouWire[
     })
 }
 
-/** GET /api/departments + GET /api/needs-you → the team-card views. */
-export async function fetchTeamCards(): Promise<TeamCardView[]> {
+/** GET /api/departments + GET /api/needs-you: the one read pair every team list is built from. */
+async function fetchTeamSource(): Promise<{ departments: DepartmentWire[]; needs: NeedsYouWire[] }> {
   const [departments, needs] = await Promise.all([
     api.get<DepartmentWire[]>('/api/departments'),
     api.get<NeedsYouWire[]>('/api/needs-you').catch(() => [] as NeedsYouWire[]),
   ])
-  return mapTeamCards(Array.isArray(departments) ? departments : [], Array.isArray(needs) ? needs : [])
+  return { departments: Array.isArray(departments) ? departments : [], needs: Array.isArray(needs) ? needs : [] }
+}
+
+/** GET /api/departments + GET /api/needs-you → the team-card views. */
+export async function fetchTeamCards(): Promise<TeamCardView[]> {
+  const { departments, needs } = await fetchTeamSource()
+  return mapTeamCards(departments, needs)
+}
+
+/** GET /api/departments + GET /api/needs-you → the shared team rows (read through hooks/useTeamList.ts). */
+export async function fetchTeamRows(): Promise<TeamRow[]> {
+  const { departments, needs } = await fetchTeamSource()
+  return mapTeamRows(departments, needs)
 }
 
 /* ---------------- mock (vite dev / tests only) ---------------- */
