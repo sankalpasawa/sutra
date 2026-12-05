@@ -2,7 +2,7 @@
 
 Two layers. The RULES are small functions over a parsed workflow (pinned actions, permissions, secrets, untrusted input); they
 are applied to every workflow in the folder, so the next workflow added is held to them too, and each rule is proved on
-synthetic bad workflows so it cannot go quiet. The SHAPE tests pin what ci.yml and release-wheel.yml promise (docs/RELEASE.md).
+synthetic bad workflows so it cannot go quiet. The SHAPE tests pin what ci.yml (the smoke gate, desktop, package) and release-wheel.yml promise (docs/RELEASE.md).
 """
 import fnmatch
 import re
@@ -322,12 +322,9 @@ def test_live_and_browser_suites_are_never_switched_on(path):
 
 
 @pytest.mark.parametrize("path", workflow_paths(), ids=lambda p: p.name)
-def test_the_slow_suites_are_switched_on_only_by_a_manual_slow_run(path):
-    wf = load(path)
-    for job_id, job in wf["jobs"].items():
-        for index, step in enumerate(steps_of(job)):
-            if any(re.search(r"\bSUTRA_SLOW\b", text) for _, text in step_texts(step)):
-                assert "inputs.slow" in str(step.get("if", "")), f"jobs.{job_id}.steps[{index}] sets SUTRA_SLOW without inputs.slow"
+# mutation: add SUTRA_SLOW: "1" to the ci job env -> this test goes red
+def test_the_slow_suites_are_never_switched_on(path):
+    assert mentions(load(path), "SUTRA_SLOW") == []
 
 
 # ---------------------------------------------------------------- the rules themselves, on bad workflows
@@ -482,14 +479,15 @@ def ci():
     return named("ci.yml")
 
 
-def test_ci_is_named_ci_and_runs_on_manual_dispatch_only(ci):
+# mutation: delete the pull_request trigger from sutra-pro-ci.yml -> this test goes red
+def test_ci_is_named_ci_and_runs_on_every_push_and_pull_request_of_this_folder_and_on_manual_dispatch(ci):
     assert ci["name"] == "sutra-pro-ci"
     on = triggers(ci)
-    # founder, 2026-11-25: push and pull_request triggers paused ("they slowed the release"); only a manual dispatch runs ci (sutra-pro-ci.yml lines 22-25)
-    assert set(on) == {"workflow_dispatch"}
-    slow = on["workflow_dispatch"]["inputs"]["slow"]
-    assert slow["type"] == "boolean" and slow["default"] is False and "SUTRA_SLOW" in slow["description"]
-    assert list(on["workflow_dispatch"]["inputs"]) == ["slow"]
+    assert set(on) == {"push", "pull_request", "workflow_dispatch"}
+    paths = ["sutra-pro/**", ".github/workflows/sutra-pro-ci.yml"]
+    assert on["push"] == {"branches": ["**"], "paths": paths}, "release.py waits for a push run on the release branch"
+    assert on["pull_request"] == {"paths": paths}
+    assert on["workflow_dispatch"] is None, "a manual run takes no input: the `slow` input switched on a job that no longer exists"
 
 
 def test_ci_reads_the_repository_and_cancels_superseded_runs(ci):
@@ -497,45 +495,50 @@ def test_ci_reads_the_repository_and_cancels_superseded_runs(ci):
     assert ci["concurrency"] == {"group": "sutra-pro-ci-${{ github.ref }}", "cancel-in-progress": True}
 
 
-def test_ci_has_a_test_job_a_desktop_job_a_package_job_and_an_evidence_job_with_time_limits(ci):
-    # the evidence job (D514) is Level A's last step: it seals the signed, commit-pinned evidence the release gate verifies
-    assert list(ci["jobs"]) == ["test", "desktop", "package", "evidence"]
-    for job in ci["jobs"].values():
-        assert isinstance(job["timeout-minutes"], int) and 0 < job["timeout-minutes"] <= 60
+# mutation: change the backend-smoke timeout-minutes from 30 to 25 -> this test goes red
+def test_ci_has_the_jobs_desktop_package_and_backend_smoke_with_their_time_limits(ci):
+    assert list(ci["jobs"]) == ["backend-smoke", "desktop", "package"]
+    assert {job_id: job["timeout-minutes"] for job_id, job in ci["jobs"].items()} == {"backend-smoke": 30, "desktop": 20, "package": 20}
 
 
-def test_ci_test_runs_on_ubuntu_macos_and_windows_without_fail_fast_and_sharded(ci):
-    job = ci["jobs"]["test"]
-    assert job["runs-on"] == "${{ matrix.os }}"
-    assert job["strategy"]["matrix"]["os"] == ["ubuntu-latest", "macos-15", "windows-latest"]
-    assert job["strategy"]["fail-fast"] is False, "a macOS-only or Windows-only break must not be hidden by the ubuntu leg going red first"
-    # the suite is split into N shards 1..N that run at once, so the wall-clock is the slowest shard, not the whole suite (D514)
-    shards = job["strategy"]["matrix"]["shard"]
-    assert shards == list(range(1, len(shards) + 1)) and len(shards) >= 2
-    assert job["env"]["SUTRA_SHARD_INDEX"] == "${{ matrix.shard }}" and str(job["env"]["SUTRA_SHARD_TOTAL"]) == str(len(shards))
-    assert job["env"]["SUTRA_EVIDENCE_COMMIT"] == "${{ github.sha }}", "the evidence is pinned to the commit under test"
-    assert job["timeout-minutes"] == 45, "a shard on a red main retries every failure: the slowest Windows shard took 26 min"
+# mutation: add a job named evidence to sutra-pro-ci.yml -> this test goes red
+def test_ci_no_longer_has_the_sharded_test_job_or_the_evidence_job(ci):
+    # both were removed on purpose (see the header of sutra-pro-ci.yml); nothing of them may linger in the file
+    assert "test" not in ci["jobs"] and "evidence" not in ci["jobs"]
+    text = "\n".join(strings(ci))        # the parsed workflow: the header comment explains the removal and may name these
+    for gone in ("SUTRA_SHARD", "SUTRA_EVIDENCE", "release_evidence", "scripts/gate.sh", "matrix.shard", "download-artifact", "inputs.slow"):
+        assert gone not in text, f"{gone} belongs to the removed test/evidence jobs"
 
 
-def test_ci_test_sets_up_uv_and_node_22_with_pinned_majors_and_caches(ci):
-    job = ci["jobs"]["test"]
-    assert [s["uses"] for s in steps_of(job) if "uses" in s] == \
-        ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/setup-node@v4", "actions/upload-artifact@v4"]
+# mutation: change --reruns 2 to --reruns 3 in the job env -> this test goes red
+def test_ci_backend_smoke_runs_on_ubuntu_with_uv_and_node_22_and_the_retry_and_timeout_options(ci):
+    job = ci["jobs"]["backend-smoke"]
+    assert job["runs-on"] == "ubuntu-latest" and "strategy" not in job, "one unsharded job on one system"
+    assert job["env"] == {"PYTEST_ADDOPTS": "--timeout=180 -rfE --durations=15 --reruns 2 --reruns-delay 3"}
+    assert [s["uses"] for s in steps_of(job) if "uses" in s] == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/setup-node@v4"]
     (node,) = action_steps(job, "actions/setup-node@")
     assert str(node["with"]["node-version"]) == "22"      # the bundled srt needs Node 22.12 or newer (D462)
     (uv,) = action_steps(job, "astral-sh/setup-uv@")
-    assert uv["with"]["enable-cache"] is True, "uv's downloads are cached between runs (D514)"
+    assert uv["with"]["enable-cache"] is True
 
 
-def test_ci_test_installs_checks_the_plan_and_runs_the_local_gate_in_that_order(ci):
-    run = commands(ci["jobs"]["test"])
-    assert run == [
-        "uv venv .venv --python 3.11",
-        'uv pip install -e ".[dev]"',
-        "scripts/py scripts/plan_tools.py check",
-        "scripts/gate.sh",
-        "SUTRA_SLOW=1 scripts/py -m pytest",
-    ]
+# mutation: add continue-on-error: true to the smoke step -> this test goes red
+def test_ci_backend_smoke_installs_the_project_then_runs_the_smoke_script_unconditionally(ci):
+    job = ci["jobs"]["backend-smoke"]
+    assert commands(job) == ["uv venv .venv --python 3.11", 'uv pip install -e ".[dev]"', "scripts/backend_smoke.sh"]
+    last = steps_of(job)[-1]
+    assert last["run"] == "scripts/backend_smoke.sh" and "if" not in last and "continue-on-error" not in last, "a red smoke run must fail the job"
+    assert "continue-on-error" not in job
+
+
+# mutation: change tests/test_*.py to tests/*.py in the script, or chmod -x it -> this test goes red
+def test_the_smoke_script_exists_is_executable_and_uses_the_py_wrapper():
+    script = ROOT / "scripts" / "backend_smoke.sh"
+    assert script.is_file() and script.stat().st_mode & 0o111, "the job runs it by path"
+    text = script.read_text()
+    assert '"$HERE/scripts/py" -m pytest' in text and "set -euo pipefail" in text
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))      # the header comment names the pitfall
+    assert "tests/test_*.py" in code and not re.search(r"tests/\*\.py", code), "tests/*.py would pull in tests/conftest.py (import file mismatch)"
 
 
 def test_ci_desktop_tests_the_window_on_three_systems_without_downloading_electron(ci):
@@ -548,18 +551,6 @@ def test_ci_desktop_tests_the_window_on_three_systems_without_downloading_electr
     runs = [(s["run"], s["working-directory"]) for s in steps_of(job) if "run" in s]
     assert runs == [("npm ci --ignore-scripts --no-audit --no-fund", "sutra-pro/desktop"), ("npm test", "sutra-pro/desktop")], \
         "--ignore-scripts keeps Electron's 100 MB download out of a job that never starts it"
-
-
-def test_ci_runs_the_gate_and_the_plan_check_unconditionally(ci):
-    gated = [s for s in steps_of(ci["jobs"]["test"]) if "scripts/gate.sh" in s.get("run", "") or "plan_tools" in s.get("run", "")]
-    assert len(gated) == 2 and all("if" not in s and "continue-on-error" not in s for s in gated)
-
-
-def test_ci_runs_the_slow_suites_only_when_asked(ci):
-    slow = [s for s in steps_of(ci["jobs"]["test"]) if "SUTRA_SLOW" in s.get("run", "")]
-    assert len(slow) == 1
-    assert slow[0]["if"].replace(" ", "") == "${{inputs.slow}}"
-    assert mentions(ci, "SUTRA_SLOW") == ["jobs.test.steps[%d].run" % steps_of(ci["jobs"]["test"]).index(slow[0])]
 
 
 def test_ci_package_builds_checks_installs_and_keeps_the_distribution(ci):
@@ -745,18 +736,19 @@ def test_release_wheel_names_the_two_assets_it_promises(rel):
     assert "sutra_pro-py3-none-any.whl" in text and "-py3-none-any.whl" in text
 
 
-def test_ci_and_the_gate_use_only_the_evidence_key_and_release_wheel_no_secret():
-    # ci.yml signs its evidence and the gate verifies and re-signs it, both with the one secret SUTRA_EVIDENCE_KEY (D514);
-    # release-wheel.yml uses no secret at all. (release-macos signs with the Apple secrets, release-windows uses none; each
-    # is pinned by its own test.)
-    one = {"${{ secrets.SUTRA_EVIDENCE_KEY }}"}
-    assert {text for text in strings(named("ci.yml")) if "secrets." in text} == one
-    assert {text for text in strings(named("release-gate.yml")) if "secrets." in text} == one
+# mutation: add a secrets.SUTRA_EVIDENCE_KEY env entry to the ci job -> this test goes red
+def test_ci_and_release_wheel_use_no_secret_and_only_the_gate_uses_the_evidence_key():
+    # ci.yml no longer seals evidence, so it holds no secret at all; the release gate still verifies and re-signs with
+    # SUTRA_EVIDENCE_KEY (D514); release-wheel.yml uses none. (release-macos signs with the Apple secrets, release-windows uses none;
+    # each is pinned by its own test.)
+    assert [text for text in strings(named("ci.yml")) if "secrets." in text] == []
+    assert {text for text in strings(named("release-gate.yml")) if "secrets." in text} == {"${{ secrets.SUTRA_EVIDENCE_KEY }}"}
     assert [text for text in strings(named("release-wheel.yml")) if "secrets." in text] == []
 
 
 # ---------------------------------------------------------------- docs/RELEASE.md
 
+# mutation: rename the "sutra-pro-ci / backend-smoke" paragraph in docs/RELEASE.md -> this test goes red
 def test_the_release_doc_names_the_workflows_jobs_assets_and_commands_that_exist():
     doc = (ROOT / "docs" / "RELEASE.md").read_text()
     for workflow, wf in (("sutra-pro-ci", named("ci.yml")), ("sutra-pro-release-wheel", named("release-wheel.yml")),
@@ -767,7 +759,7 @@ def test_the_release_doc_names_the_workflows_jobs_assets_and_commands_that_exist
             assert f"**{workflow} / {job_id}" in doc, f"docs/RELEASE.md does not describe {workflow} / {job_id}"
     for needle in ("sutra_pro-py3-none-any.whl", "sutra_pro-X.Y.Z-py3-none-any.whl", "sutra-pro-vX.Y.Z-beta.N", "uv tool install",
                    "gh workflow run sutra-pro-release-wheel -f tag=sutra-pro-vX.Y.Z --ref sutra-pro-vX.Y.Z", "shasum -a 256 -c", "REL-2", "check_wheel.py",
-                   "check_release_tag.py", "SUTRA_SLOW=1"):
+                   "check_release_tag.py", "scripts/backend_smoke.sh"):
         assert needle in doc, f"docs/RELEASE.md does not mention {needle!r}"
     assert "sutra_pro-py3-none-any.whl" in (WORKFLOWS / "sutra-pro-release-wheel.yml").read_text()
 
@@ -968,46 +960,6 @@ def test_the_installer_is_built_with_the_flags_the_script_requires(win):
 
 # ---------------------------------------------------------------- ci.yml evidence job + release-gate.yml (D514)
 
-def test_ci_evidence_job_seals_signed_evidence_from_the_legs_and_the_wheel(ci):
-    job = ci["jobs"]["evidence"]
-    assert sorted(needs_of(job)) == ["desktop", "package", "test"], "evidence waits for every leg; a failed leg means no evidence exists"
-    assert job["runs-on"] == "ubuntu-latest"
-    uses = [s["uses"] for s in steps_of(job) if "uses" in s]
-    assert uses == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/download-artifact@v4", "actions/download-artifact@v4", "actions/upload-artifact@v4"]
-    seal = next(s for s in steps_of(job) if "release_evidence.py seal" in s.get("run", ""))
-    assert seal["env"] == {"SUTRA_EVIDENCE_KEY": "${{ secrets.SUTRA_EVIDENCE_KEY }}", "COMMIT": "${{ github.sha }}"}
-    assert '--commit "$COMMIT"' in seal["run"] and '--mandatory "${mandatory#,}"' in seal["run"]
-    assert "--mandatory all" not in seal["run"], "'all' would mean whatever fragments arrived: name every leg instead"
-    assert "release_evidence.py verify" in seal["run"], "the job verifies the evidence it just sealed, so a broken seal fails here"
-    pub = next(s for s in steps_of(job) if s.get("name", "").startswith("Publish the signed evidence"))
-    assert pub["with"]["name"] == "evidence" and pub["with"]["if-no-files-found"] == "error"
-    assert seal["id"] == "seal" and pub["if"].replace(" ", "") == "steps.seal.outputs.sealed=='true'"
-
-
-def test_ci_evidence_job_names_every_test_leg_of_the_matrix_as_mandatory(ci):
-    """The seal's list of mandatory legs is exactly the test job's matrix (os x shard), so a leg that left no fragment fails the
-    verify instead of shrinking the list, and a matrix change that forgets the list fails here."""
-    matrix = ci["jobs"]["test"]["strategy"]["matrix"]
-    run = next(s for s in steps_of(ci["jobs"]["evidence"]) if "release_evidence.py seal" in s.get("run", ""))["run"]
-    oses = re.search(r"for os in ([^;\n]+); do", run).group(1).split()
-    shards = [int(n) for n in re.search(r"for shard in ([^;\n]+); do", run).group(1).split()]
-    assert oses == matrix["os"] and shards == matrix["shard"]
-    assert "test:$os:${shard}of" + str(len(matrix["shard"])) in run
-    assert ci["jobs"]["test"]["env"]["SUTRA_EVIDENCE_LEG"] == "test:${{ matrix.os }}:${{ matrix.shard }}of" + str(len(matrix["shard"]))
-
-
-def test_ci_evidence_job_seals_nothing_and_stays_green_without_the_key(ci):
-    """A run whose tests all passed must not go red because the signing secret is missing (forks never get it, and release.py's
-    default path waits for a green run): the seal step exits 0 having sealed nothing, and nothing is published."""
-    seal = next(s for s in steps_of(ci["jobs"]["evidence"]) if "release_evidence.py seal" in s.get("run", ""))
-    lines = [line.strip() for line in seal["run"].splitlines()]
-    start = lines.index('if [ -z "${SUTRA_EVIDENCE_KEY:-}" ]; then')
-    branch = lines[start:lines.index("fi", start)]
-    assert 'echo "sealed=false" >> "$GITHUB_OUTPUT"' in branch and "exit 0" in branch
-    assert start < next(i for i, line in enumerate(lines) if "release_evidence.py seal" in line), "the key is checked before sealing"
-    assert lines[-1] == 'echo "sealed=true" >> "$GITHUB_OUTPUT"'
-
-
 @pytest.fixture(scope="module")
 def gatewf():
     return named("release-gate.yml")
@@ -1078,25 +1030,14 @@ def test_release_gate_never_overwrites_a_wheel_already_on_the_release(gatewf):
 
 # ---------------------------------------------------------------- round-2 review: pin what the shape tests had stopped pinning
 
-def test_ci_test_matrix_is_exactly_os_times_shard(ci):
-    assert set(ci["jobs"]["test"]["strategy"]["matrix"]) == {"os", "shard"}, "no third matrix dimension sneaks in"
-
-
-def test_the_evidence_key_appears_only_where_it_signs_or_verifies(ci, gatewf):
-    """The signing secret must reach exactly one step in each workflow: the evidence seal in ci, the gate in release-gate.
-    A secret in env on any other step is a leak surface."""
+# mutation: give the ci smoke step an env SUTRA_EVIDENCE_KEY -> this test goes red
+def test_the_evidence_key_appears_only_where_it_verifies(ci, gatewf):
+    """The signing secret must reach exactly one step: the gate in release-gate. A secret in env on any other step is a leak surface."""
     def steps_with_secret(wf):
         return [f"{job_id}.steps[{i}]" for job_id, job in wf["jobs"].items()
                 for i, s in enumerate(steps_of(job)) if "SUTRA_EVIDENCE_KEY" in (s.get("env") or {})]
-    assert steps_with_secret(ci) == [f"evidence.steps[{next(i for i, s in enumerate(steps_of(ci['jobs']['evidence'])) if s.get('id') == 'seal')}]"]
+    assert steps_with_secret(ci) == []
     assert steps_with_secret(gatewf) == [f"promote.steps[{next(i for i, s in enumerate(steps_of(gatewf['jobs']['promote'])) if s.get('id') == 'gate')}]"]
-
-
-def test_ci_evidence_job_runs_unconditionally_and_only_its_last_steps_are_gated(ci):
-    job = ci["jobs"]["evidence"]
-    assert "if" not in job, "the job runs whenever its needs passed; the key check is inside the seal step"
-    gated = [s for s in steps_of(job) if "if" in s]
-    assert all(s["if"].replace(" ", "") == "steps.seal.outputs.sealed=='true'" for s in gated)
 
 
 def test_release_gate_selects_only_push_runs_whose_evidence_can_match_the_tag(gatewf):

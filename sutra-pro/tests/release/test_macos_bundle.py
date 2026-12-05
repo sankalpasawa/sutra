@@ -1199,10 +1199,12 @@ def test_verify_needs_both_legs_green_both_architectures_on_the_release_and_matc
     assert verify["runs-on"] == "ubuntu-latest"
 
 
+# mutation: set the "Build Sutra Pro.app" step timeout-minutes back to 10 in sutra-pro-release-macos.yml -> this test goes red
 def test_a_hang_names_its_step_and_notarytool_has_its_own_timeout():
     job = wf()["jobs"]["dmg"]
     by_name = {s["name"]: s for s in job["steps"]}
-    assert by_name["Build Sutra Pro.app"]["timeout-minutes"] == 10 and by_name["Prove the bundle runs offline"]["timeout-minutes"] == 10
+    # the build step also builds the React UI (npm ci + vite) into the app, so its limit is 25, not the 10 it had before the web UI (workflow comment)
+    assert by_name["Build Sutra Pro.app"]["timeout-minutes"] == 25 and by_name["Prove the bundle runs offline"]["timeout-minutes"] == 10
     for name in ("Notarize and staple the app", "Notarize and staple the DMG"):
         assert by_name[name]["timeout-minutes"] == 25
         assert " --wait --timeout 20m" in by_name[name]["run"]
