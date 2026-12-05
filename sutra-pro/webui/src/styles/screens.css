@@ -198,73 +198,10 @@
   font-weight: 600;
 }
 
-.suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-  max-width: 680px;
-}
 @media (max-width: 620px) {
   .only-wide {
     display: none;
   }
-}
-.chip {
-  padding: 7px 13px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 500;
-}
-.chip:hover {
-  background: var(--surface-2);
-  border-color: var(--line-2);
-}
-
-/* ---------------- placeholder (chunks 2–4) ---------------- */
-.placeholder {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 24px;
-}
-.placeholder-card {
-  max-width: 440px;
-  text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 30px 32px;
-  box-shadow: var(--shadow);
-}
-.placeholder-card .kicker {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--amber-bg);
-  color: var(--amber);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  margin-bottom: 12px;
-}
-.placeholder-card h2 {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 22px;
-  color: var(--ink);
-  margin-bottom: 8px;
-}
-.placeholder-card p {
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.6;
 }
 
 /* ---------------- project tabs ---------------- */
