@@ -1,16 +1,27 @@
 import type { ReactElement, ReactNode } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
 import type { TeamTab } from '../../lib/routes'
+import { FilesTab } from './FilesTab'
+import { ResultTab } from './ResultTab'
 
-/** The centre's tabs. Only a tab whose body exists is listed: a `?tab=` naming one that is not here yet falls back to the first. */
-export const CENTER_TABS: ReadonlyArray<{ key: TeamTab; label: string }> = [{ key: 'how', label: 'How it was made' }]
+/** The centre's tabs, in the order the team page shows them. */
+export const CENTER_TABS: ReadonlyArray<{ key: TeamTab; label: string }> = [
+  { key: 'result', label: 'Result' },
+  { key: 'files', label: 'Files' },
+  { key: 'how', label: 'How it was made' },
+]
 
-/** The tab a `?tab=` value names, else the first tab. */
+/** The tab a page opens on when its address names none (or an unknown one): how it was made, which a run has from its first minute. */
+export const DEFAULT_TAB: TeamTab = 'how'
+
+/** The tab a `?tab=` value names, else the default tab. */
 export function resolveTab(param: string | null): TeamTab {
-  return CENTER_TABS.find((t) => t.key === param)?.key ?? CENTER_TABS[0].key
+  return CENTER_TABS.find((t) => t.key === param)?.key ?? DEFAULT_TAB
 }
 
 /** The tab strip (the choice lives in the URL's `?tab=`, so it survives a reload) and the body of the chosen tab. A pip shows while
- *  the run is running. */
+ *  the run is running. `children` is the body of "How it was made"; Result and Files read the team and the saved run (`?run=`) from the
+ *  address, the same place the page reads them. */
 export function CenterTabs({
   tab,
   onTab,
@@ -22,6 +33,9 @@ export function CenterTabs({
   live: boolean
   children: ReactNode
 }): ReactElement {
+  const { deptId } = useParams()
+  const [params] = useSearchParams()
+  const run = params.get('run') || undefined
   return (
     <div className="team-center">
       <div className="team-tabs" role="tablist" aria-label="What the team made">
@@ -37,12 +51,18 @@ export function CenterTabs({
             onClick={() => onTab(t.key)}
           >
             <span className="trunc">{t.label}</span>
-            {live && <span className="team-pip-live" aria-hidden="true" />}
+            {live && t.key === 'how' && <span className="team-pip-live" aria-hidden="true" />}
           </button>
         ))}
       </div>
       <div className="team-panel" role="tabpanel" id={`team-panel-${tab}`} aria-labelledby={`team-tab-${tab}`}>
-        {children}
+        {tab === 'result' && deptId ? (
+          <ResultTab dept={deptId} run={run} live={live} />
+        ) : tab === 'files' && deptId ? (
+          <FilesTab dept={deptId} run={run} live={live} />
+        ) : (
+          children
+        )}
       </div>
     </div>
   )

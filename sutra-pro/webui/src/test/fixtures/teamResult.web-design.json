@@ -1,0 +1,49 @@
+{
+  "note": "Trimmed to the shape the engine sends (engine/runout.py run-output/1, j2_artifacts.groups and listing); names are made up, the folder is written ~ as the engine writes it.",
+  "groups": {
+    "schema": "artifacts-groups/1",
+    "main": "report",
+    "groups": [
+      {
+        "id": "records",
+        "label": "Run records",
+        "rows": [
+          {
+            "id": "build-receipt",
+            "real_runs": [
+              { "id": "rr-build-1", "run_output": "run_output/rr-build-1.json", "workflow": "build", "t": "2026-11-27T05:10:00Z", "exit": 0, "result": "~/Sutra/out/report.md" },
+              { "id": "rr-build-2", "run_output": "run_output/rr-build-2.json", "workflow": "build", "t": "2026-11-27T05:20:00Z", "exit": 0, "result": "~/Sutra/out/report.md" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "record": {
+    "schema": "run-output/1",
+    "receipt": "rr-build-1",
+    "workflow": "build",
+    "command": ["python3", "build.py"],
+    "folder": "/work/Sutra/out",
+    "folder_shown": "~/Sutra/out",
+    "started_at": "2026-11-27T05:10:00Z",
+    "ended_at": "2026-11-27T05:10:12Z",
+    "exit": 0,
+    "timed_out": false,
+    "main_result": { "path": "report.md", "exists": true, "size": 600000, "text": true, "copied": true, "lines": 9000 },
+    "results": ["report.md"],
+    "files": { "created": [{ "path": "report.md" }], "changed": [], "deleted": [] },
+    "files_truncated": false,
+    "stdout": { "tail": "wrote report.md", "lines_total": 1, "truncated": false },
+    "stderr": { "tail": "", "lines_total": 0, "truncated": false },
+    "status": "passed",
+    "summary": { "text": "The report is written to /work/Sutra/out/report.md.", "by": "audit" }
+  },
+  "listing": {
+    "deliverables": [
+      { "name": "Report", "label": "Report", "form": "doc", "file": "report.md", "type": "report", "deliverable": true },
+      { "name": "Site", "label": "Site", "form": "page", "file": "index.html", "type": "site", "deliverable": true }
+    ],
+    "records": [{ "name": "Audit record", "label": "Audit record", "form": "data", "file": "audits.json", "type": "audits", "deliverable": false }]
+  }
+}
