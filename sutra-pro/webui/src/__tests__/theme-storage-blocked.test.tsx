@@ -107,6 +107,32 @@ describe('the theme store with storage blocked', () => {
     expect(theme.getTheme()).toBe('dark')
   })
 
+  it('a held pick gives way to a change made in another window (the storage event): storage is the truth again', async () => {
+    osIsDark(false)
+    const saved = new Map<string, string>()
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => saved.get(k) ?? null,
+        setItem: () => {
+          throw new DOMException('quota', 'QuotaExceededError')
+        },
+        removeItem: (k: string) => void saved.delete(k),
+      },
+    })
+    const theme = await import('../lib/theme')
+    const seen: string[] = []
+    const off = theme.subscribeTheme(() => seen.push(theme.getTheme()))
+    theme.setTheme('dark') // not saved: held
+    expect(theme.getTheme()).toBe('dark')
+    saved.set('sutra:theme', 'light')
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'sutra:theme', newValue: 'light' })))
+    expect(theme.getTheme()).toBe('light')
+    expect(html.getAttribute('data-theme')).toBe('light')
+    expect(seen).toEqual(['dark', 'light'])
+    off()
+  })
+
   it('the button the owner presses: its label and icon flip on every click', async () => {
     osIsDark(false)
     const { ThemeToggle } = await import('../components/shell/ThemeToggle')
