@@ -1,0 +1,82 @@
+[
+ {
+  "off": 0,
+  "end": 99,
+  "kind": "call",
+  "ts": "2026-12-05T10:00:00Z",
+  "raw": {
+   "id": 11,
+   "fn": "identity",
+   "system": "You are Asha.",
+   "prompt": "What does the client want?",
+   "raw": "A landing page.",
+   "reply": {
+    "ok": true
+   },
+   "tools": {
+    "calls": [
+     {
+      "n": 1,
+      "name": "Read",
+      "input": {
+       "file_path": "/work/x/brief.md"
+      },
+      "ok": true
+     },
+     {
+      "n": 2,
+      "name": "Bash",
+      "input": {
+       "command": "ls"
+      },
+      "ok": false
+     },
+     {
+      "n": 3,
+      "name": "WebFetch",
+      "input": {
+       "url": "https://example.test"
+      },
+      "ok": null
+     }
+    ]
+   },
+   "tokens": {
+    "input": 800,
+    "output": 120
+   },
+   "model": "model-x",
+   "provider": "prov-x",
+   "seconds": 3.5,
+   "usd": 0.0123
+  },
+  "cut": false
+ },
+ {
+  "off": 100,
+  "end": 199,
+  "kind": "call",
+  "ts": "2026-12-05T10:00:05Z",
+  "raw": {
+   "id": 12,
+   "fn": "audit",
+   "system": "You are Nora.",
+   "prompt": "Check it",
+   "raw": "",
+   "tools": {
+    "calls": [],
+    "session": {
+     "id": "s-0002"
+    }
+   },
+   "tokens": {
+    "input": 10,
+    "output": 2
+   },
+   "model": "model-x",
+   "provider": "prov-x",
+   "seconds": 1
+  },
+  "cut": false
+ }
+]

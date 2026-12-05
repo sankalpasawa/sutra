@@ -1,0 +1,678 @@
+[
+ {
+  "off": 0,
+  "end": 93,
+  "kind": "queue-operation",
+  "ts": "2026-12-05T10:00:00.000Z",
+  "raw": {
+   "type": "queue-operation",
+   "operation": "enqueue",
+   "timestamp": "2026-12-05T10:00:00.000Z"
+  },
+  "cut": false
+ },
+ {
+  "off": 93,
+  "end": 366,
+  "kind": "user",
+  "ts": "2026-12-05T10:00:00.000Z",
+  "raw": {
+   "uuid": "u-0001",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "Continue from where you left off."
+   },
+   "isMeta": true
+  },
+  "cut": false
+ },
+ {
+  "off": 366,
+  "end": 730,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:00.000Z",
+  "raw": {
+   "uuid": "u-0002",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:00.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_hs",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "text",
+      "text": "No response requested."
+     }
+    ]
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 730,
+  "end": 982,
+  "kind": "user",
+  "ts": "2026-12-05T10:00:01.000Z",
+  "raw": {
+   "uuid": "u-0003",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:01.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "Fix the greeting in hello.py"
+   }
+  },
+  "cut": false
+ },
+ {
+  "off": 982,
+  "end": 1499,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:02.000Z",
+  "raw": {
+   "uuid": "u-0004",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:02.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_a",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "sig"
+     }
+    ],
+    "usage": {
+     "input_tokens": 120,
+     "output_tokens": 40,
+     "cache_read_input_tokens": 1000,
+     "cache_creation_input_tokens": 0
+    }
+   },
+   "requestId": "req-1",
+   "thinkingDurationMs": 4200
+  },
+  "cut": false
+ },
+ {
+  "off": 1499,
+  "end": 2002,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:03.000Z",
+  "raw": {
+   "uuid": "u-0005",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:03.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_a",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "text",
+      "text": "I will look at the file and run the tests."
+     }
+    ],
+    "usage": {
+     "input_tokens": 120,
+     "output_tokens": 40,
+     "cache_read_input_tokens": 1000,
+     "cache_creation_input_tokens": 0
+    }
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 2002,
+  "end": 2535,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:04.000Z",
+  "raw": {
+   "uuid": "u-0006",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:04.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_a",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_0001",
+      "name": "Read",
+      "input": {
+       "file_path": "/work/x/hello.py"
+      }
+     }
+    ],
+    "usage": {
+     "input_tokens": 120,
+     "output_tokens": 40,
+     "cache_read_input_tokens": 1000,
+     "cache_creation_input_tokens": 0
+    }
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 2535,
+  "end": 3059,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:04.000Z",
+  "raw": {
+   "uuid": "u-0007",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:04.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_a",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_0002",
+      "name": "Bash",
+      "input": {
+       "command": "pytest -q"
+      }
+     }
+    ],
+    "usage": {
+     "input_tokens": 120,
+     "output_tokens": 40,
+     "cache_read_input_tokens": 1000,
+     "cache_creation_input_tokens": 0
+    }
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 3059,
+  "end": 3475,
+  "kind": "user",
+  "ts": "2026-12-05T10:00:09.000Z",
+  "raw": {
+   "uuid": "u-0008",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:09.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_0002",
+      "content": "1 failed\nwarn: slow",
+      "is_error": true
+     }
+    ]
+   },
+   "toolUseResult": {
+    "stdout": "1 failed",
+    "stderr": "warn: slow",
+    "interrupted": false
+   }
+  },
+  "cut": false
+ },
+ {
+  "off": 3475,
+  "end": 3807,
+  "kind": "user",
+  "ts": "2026-12-05T10:00:06.000Z",
+  "raw": {
+   "uuid": "u-0009",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:06.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_0001",
+      "content": [
+       {
+        "type": "text",
+        "text": "print('helo')"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "cut": false
+ },
+ {
+  "off": 3807,
+  "end": 4422,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:12.000Z",
+  "raw": {
+   "uuid": "u-0010",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:12.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_b",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_0003",
+      "name": "Edit",
+      "input": {
+       "file_path": "/work/x/hello.py",
+       "old_string": "print('helo')\n",
+       "new_string": "print('hello')\nprint('bye')\n"
+      }
+     }
+    ],
+    "usage": {
+     "input_tokens": 200,
+     "output_tokens": 90,
+     "cache_read_input_tokens": 1500,
+     "cache_creation_input_tokens": 10
+    }
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 4422,
+  "end": 4846,
+  "kind": "user",
+  "ts": "2026-12-05T10:00:13.000Z",
+  "raw": {
+   "uuid": "u-0011",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:13.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "toolu_0003",
+      "content": "edited"
+     }
+    ]
+   },
+   "toolUseResult": {
+    "filePath": "/work/x/hello.py",
+    "oldString": "a",
+    "newString": "b",
+    "originalFile": "WHOLE FILE DUPLICATE"
+   }
+  },
+  "cut": false
+ },
+ {
+  "off": 4846,
+  "end": 5274,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:14.000Z",
+  "raw": {
+   "uuid": "u-0012",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:14.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_c",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_0004",
+      "name": "Task",
+      "input": {
+       "description": "check style",
+       "prompt": "look"
+      }
+     }
+    ]
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 5274,
+  "end": 5524,
+  "kind": "user",
+  "ts": "2026-12-05T10:00:15.000Z",
+  "raw": {
+   "uuid": "u-0013",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": true,
+   "timestamp": "2026-12-05T10:00:15.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "Check the style of hello.py"
+   }
+  },
+  "cut": false
+ },
+ {
+  "off": 5524,
+  "end": 5924,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:16.000Z",
+  "raw": {
+   "uuid": "u-0014",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": true,
+   "timestamp": "2026-12-05T10:00:16.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_s1",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_0005",
+      "name": "Grep",
+      "input": {
+       "pattern": "print"
+      }
+     }
+    ]
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 5924,
+  "end": 6206,
+  "kind": "system",
+  "ts": "2026-12-05T10:00:18.000Z",
+  "raw": {
+   "uuid": "u-0015",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:18.000Z",
+   "type": "system",
+   "subtype": "stop_hook_summary",
+   "level": "info",
+   "hookInfos": [
+    {
+     "command": "a"
+    },
+    {
+     "command": "b"
+    }
+   ]
+  },
+  "cut": false
+ },
+ {
+  "off": 6206,
+  "end": 6274,
+  "kind": "cost-state",
+  "ts": "2026-12-05T10:00:19.000Z",
+  "raw": {
+   "type": "cost-state",
+   "totalCostUSD": 0.4321,
+   "totalDuration": 18
+  },
+  "cut": false
+ },
+ {
+  "off": 6274,
+  "end": 6370,
+  "kind": "attachment",
+  "ts": "2026-12-05T10:00:19.000Z",
+  "raw": {
+   "type": "attachment",
+   "attachment": {
+    "type": "todo"
+   },
+   "timestamp": "2026-12-05T10:00:19.000Z"
+  },
+  "cut": false
+ },
+ {
+  "off": 6370,
+  "end": 6426,
+  "kind": "custom-title",
+  "ts": null,
+  "raw": {
+   "type": "custom-title",
+   "customTitle": "Greeting fix"
+  },
+  "cut": false
+ },
+ {
+  "off": 6426,
+  "end": 6458,
+  "kind": "future-kind",
+  "ts": "2026-12-05T10:00:19.000Z",
+  "raw": {
+   "type": "future-kind",
+   "x": 1
+  },
+  "cut": false
+ },
+ {
+  "off": 6458,
+  "end": 6886,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:20.000Z",
+  "raw": {
+   "uuid": "u-0016",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:20.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_d",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "text",
+      "text": "Fixed: the greeting now says hello."
+     }
+    ],
+    "usage": {
+     "input_tokens": 50,
+     "output_tokens": 10
+    }
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 6886,
+  "end": 7201,
+  "kind": "user",
+  "ts": "2026-12-05T10:00:30.000Z",
+  "raw": {
+   "uuid": "u-0017",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:30.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Thanks, now add a docstring"
+     },
+     {
+      "type": "text",
+      "text": "please"
+     }
+    ]
+   }
+  },
+  "cut": false
+ },
+ {
+  "off": 7201,
+  "end": 7598,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:41.000Z",
+  "raw": {
+   "uuid": "u-0018",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:41.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_e",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "text",
+      "text": "Done."
+     }
+    ],
+    "usage": {
+     "input_tokens": 10,
+     "output_tokens": 5
+    }
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ },
+ {
+  "off": 7598,
+  "end": 7996,
+  "kind": "assistant",
+  "ts": "2026-12-05T10:00:41.000Z",
+  "raw": {
+   "uuid": "u-0019",
+   "sessionId": "s-0001",
+   "cwd": "/work/x",
+   "version": "2.1.0",
+   "gitBranch": "main",
+   "isSidechain": false,
+   "timestamp": "2026-12-05T10:00:41.000Z",
+   "type": "assistant",
+   "message": {
+    "id": "msg_e",
+    "role": "assistant",
+    "model": "claude-x",
+    "stop_reason": null,
+    "content": [
+     {
+      "type": "hologram",
+      "payload": 1
+     }
+    ],
+    "usage": {
+     "input_tokens": 10,
+     "output_tokens": 5
+    }
+   },
+   "requestId": "req-1"
+  },
+  "cut": false
+ }
+]
