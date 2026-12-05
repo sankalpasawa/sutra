@@ -1,8 +1,8 @@
 /** The project's persistent right-hand chat column. It mounts the shared <LiveChat> (the same
  *  component Start and the node drawer use) for the team chat, and keeps the project's own decision
  *  card + progress log, which it renders at the end of the transcript. With a session id in the
- *  served app it is a live team chat; without one (dev/tests) <LiveChat> shows the handed-in thread
- *  and the composer appends locally — nothing regresses. */
+ *  served app it is a live team chat; without one <LiveChat> shows the handed-in thread read-only and
+ *  its composer stays closed. */
 import type { ReactElement } from 'react'
 import { useMemo, useState } from 'react'
 import type { ChatThread } from '../../api/types'

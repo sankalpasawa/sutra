@@ -1,5 +1,6 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { BudgetChip } from '../components/ui/BudgetChip'
+import { errorEnvelope, routeFetch } from '../test/liveHarness'
 
 describe('<BudgetChip>', () => {
   it('draws the default dollars and opens the popover with half / default / double / Custom', () => {
@@ -40,5 +41,41 @@ describe('<BudgetChip>', () => {
     fireEvent.change(box, { target: { value: 'abc' } })
     expect(onChange).not.toHaveBeenCalled()
     expect(box).toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+describe('<BudgetChip> reading its own default', () => {
+  it('draws nothing until GET /api/engine/settings answered, then the server dollars (all teams)', async () => {
+    const h = routeFetch({ 'GET /api/engine/settings': { effective: { usd_budget: 35 } } })
+    try {
+      render(<BudgetChip />)
+      expect(screen.queryByRole('button', { name: /budget/i })).toBeNull()
+      expect(await screen.findByRole('button', { name: /\$35 budget, default, API price/i })).toBeInTheDocument()
+      expect(h.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/engine/settings'])
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('reads the team budget for a scope', async () => {
+    const h = routeFetch({ 'GET /api/engine/settings?dept=web': { effective: { usd_budget: 12 } } })
+    try {
+      render(<BudgetChip scope="web" source="team" />)
+      expect(await screen.findByRole('button', { name: /\$12 budget, team default, API price/i })).toBeInTheDocument()
+      expect(h.unmatched()).toEqual([])
+    } finally {
+      h.restore()
+    }
+  })
+
+  it('when the read fails the chip falls back to the engine documented $20, never to a sample figure', async () => {
+    const h = routeFetch({ 'GET /api/engine/settings': () => errorEnvelope(500, 'internal', 'down') })
+    try {
+      render(<BudgetChip />)
+      await waitFor(() => expect(h.calls()).toHaveLength(1))
+      expect(await screen.findByRole('button', { name: /\$20 budget, default, API price/i })).toBeInTheDocument()
+    } finally {
+      h.restore()
+    }
   })
 })

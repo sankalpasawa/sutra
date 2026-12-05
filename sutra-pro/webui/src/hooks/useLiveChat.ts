@@ -10,14 +10,14 @@
  *    - steers an agent (POST /api/chats/{sid}/steer), stops a turn (…/direct/stop) and retries the
  *      last one (…/direct/retry), and pins the provider/model/effort (PUT …/choice).
  *
- *  LIVE off (vite dev / tests) with no sid: it returns the handed-in `fallback` synchronously and the
- *  composer appends locally — no network, exactly the pre-wiring behaviour (RULE 1).
+ *  With no sid (a project whose chat session has not resolved, or has none) there is nothing to read or
+ *  send: it shows the `fallback` thread the caller already holds (real messages, read-only) and the
+ *  composer is closed. It never appends a line locally, so nothing looks sent that went nowhere.
  *
  *  RULE 5/7: the quota-spending writes (direct / retry / team send / steer) are WIRED here; they are
  *  invoked only by the owner at runtime, and the tests exercise them with a stubbed fetch.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import { ApiError } from '../api/client'
 import {
@@ -244,29 +244,29 @@ function turnReducer(state: LiveTurnView | null, action: TurnAction): LiveTurnVi
 /* ---------------- the hook ---------------- */
 
 export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] = []): LiveChatView {
-  const live = LIVE && !!sid
+  const hasSession = !!sid
 
-  const [stored, setStored] = useState<FullMessage[]>(() => (live ? [] : (fallback as FullMessage[])))
+  const [stored, setStored] = useState<FullMessage[]>(() => (hasSession ? [] : (fallback as FullMessage[])))
   const [pending, setPending] = useState<PendingLine[]>([])
-  const [status, setStatus] = useState<ChatStatus>(() => (live ? 'loading' : 'ready'))
+  const [status, setStatus] = useState<ChatStatus>(() => (hasSession ? 'loading' : 'ready'))
   const [error, setError] = useState<string | undefined>(undefined)
   const [session, setSession] = useState<ChatSessionOut | undefined>(undefined)
   const [providers, setProviders] = useState<ProvidersOut | undefined>(undefined)
   const [turn, dispatchTurn] = useReducer(turnReducer, null)
   const keyRef = useRef(0)
-  const readyRef = useRef(!live)
+  const readyRef = useRef(!hasSession)
   const intakeRef = useRef(sid ? createLiveIntake(sid) : null)
   const snapshotting = useRef(false)
 
-  // the mock view follows `fallback` when it changes (owner opens another chat).
+  // with no session the view follows the handed-in `fallback` thread when it changes.
   useEffect(() => {
-    if (!live) {
+    if (!hasSession) {
       setStored(fallback as FullMessage[])
       setPending([])
       setStatus('ready')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, fallback.length, fallback[0]?.id])
+  }, [hasSession, fallback.length, fallback[0]?.id])
 
   const reloadHistory = useCallback((targetSid: string, alive: () => boolean) => {
     fetchChatTail(targetSid)
@@ -305,7 +305,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   }, [])
 
   useEffect(() => {
-    if (!live || !sid) return
+    if (!sid) return
     let alive = true
     const isAlive = (): boolean => alive
     readyRef.current = false
@@ -366,7 +366,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
       alive = false
       unsubscribe()
     }
-  }, [sid, live, reloadHistory, grabSnapshot])
+  }, [sid, reloadHistory, grabSnapshot])
 
   // drop the live turn once its settled reply has landed in the stored history.
   useEffect(() => {
@@ -394,60 +394,48 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
     [sid],
   )
 
-  const appendLocal = useCallback((key: string, text: string) => {
-    setStored((prev) => [...prev, { id: key, role: 'user', who: 'user', text, kind: 'text' } as FullMessage])
-  }, [])
-
   const sendToTeam = useCallback(
     (raw: string) => {
       const text = raw.trim()
-      if (!text) return
+      if (!text || !sid) return
       const key = `p-${keyRef.current++}`
-      if (!live) {
-        appendLocal(key, text)
-        return
-      }
       setPending((prev) => [...prev, { key, text, via: 'team', send: 'pending' }])
       postTeam(key, text)
     },
-    [live, appendLocal, postTeam],
+    [sid, postTeam],
   )
 
   const askModel = useCallback(
     (raw: string, opts: { ask?: boolean; attachments?: string[]; names?: string[] } = {}) => {
       const text = raw.trim()
-      if (!text) return
+      if (!text || !sid) return
       const key = `p-${keyRef.current++}`
-      if (!live) {
-        appendLocal(key, text)
-        return
-      }
       setPending((prev) => [...prev, { key, text, via: 'direct', ask: opts.ask, send: 'pending' }])
       postAsk(key, { text, attachments: opts.attachments, names: opts.names, client_id: key.replace(/[^A-Za-z0-9_-]/g, '') + Math.random().toString(36).slice(2, 10) }, opts.ask === true)
     },
-    [live, appendLocal, postAsk],
+    [sid, postAsk],
   )
 
   const steer = useCallback(
     (raw: string) => {
       const text = raw.trim()
-      if (!text || !sid || !live) return
+      if (!text || !sid) return
       void postSteer(sid, text).catch(() => {})
     },
-    [sid, live],
+    [sid],
   )
 
   const stop = useCallback(() => {
-    if (!sid || !live) return
+    if (!sid) return
     void stopDirect(sid).catch(() => {})
-  }, [sid, live])
+  }, [sid])
 
   const retryTurn = useCallback(
     (messageId: number) => {
-      if (!sid || !live) return
+      if (!sid) return
       void retryDirect(sid, messageId).catch(() => {})
     },
-    [sid, live],
+    [sid],
   )
 
   const retrySend = useCallback(
@@ -464,28 +452,28 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   )
 
   const loadProviders = useCallback(() => {
-    if (!sid || !live) return
+    if (!sid) return
     fetchProviders(sid)
       .then((p) => setProviders(p))
       .catch(() => {})
-  }, [sid, live])
+  }, [sid])
 
   const choose = useCallback(
     async (body: { provider: string | null; model?: string; effort?: Effort }): Promise<void> => {
-      if (!sid || !live) return
+      if (!sid) return
       await putChoice(sid, body)
       await fetchProviders(sid)
         .then((p) => setProviders(p))
         .catch(() => {})
     },
-    [sid, live],
+    [sid],
   )
 
   /* ---- derived ---- */
   const kind = session?.kind
   const isAgentChat = kind === 'function' || kind === 'step'
-  const canAskModel = !live || kind === 'org' || kind === 'department' || kind === 'division'
-  const writable = !live || (!!session && session.writable && session.status === 'active' && !isAgentChat)
+  const canAskModel = kind === 'org' || kind === 'department' || kind === 'division'
+  const writable = !!session && session.writable && session.status === 'active' && !isAgentChat
   const replying = Boolean(turn && !['done', 'stopped', 'failed'].includes(turn.state)) || Boolean(session?.live)
 
   const messages = useMemo<FullMessage[]>(() => {

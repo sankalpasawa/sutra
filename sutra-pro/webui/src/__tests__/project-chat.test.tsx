@@ -27,16 +27,6 @@ async function renderProject(): Promise<void> {
 }
 
 describe('ProjectScreen chat', () => {
-  it('appends the owner message when the composer is submitted, then clears it', async () => {
-    await renderProject()
-    const input = (await screen.findByRole('textbox', { name: /message identity/i })) as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'What is the status?' } })
-    fireEvent.submit(input.closest('form') as HTMLFormElement)
-    expect(await screen.findByText('What is the status?')).toBeInTheDocument()
-    expect(input.value).toBe('')
-    expect(net.unmatched()).toEqual([])
-  })
-
   it('closes and reopens the chat column', async () => {
     await renderProject()
     expect(await screen.findByLabelText(/chat with identity/i)).toBeInTheDocument()

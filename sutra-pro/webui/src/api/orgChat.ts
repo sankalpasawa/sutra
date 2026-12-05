@@ -7,9 +7,9 @@
  *
  *  The conversation itself is the app's ONE chat component — Start mounts
  *  <LiveChat variant="org" sid={ORG_SESSION_ID}> (useLiveChat does the reads, the SSE stream and
- *  the sends). The org-only parts live here: the session id, the phase labels, the org fallback
- *  thread for !LIVE, and the two writes that carry what the org route alone takes (the composer's
- *  files + dollars, and an answer to a choice card). The second stack this module once fed
+ *  the sends). The org-only parts live here: the session id, the phase labels, and the two writes
+ *  that carry what the org route alone takes (the composer's files + dollars, and an answer to a
+ *  choice card). The second stack this module once fed
  *  (hooks/useOrgChat.ts + screens/start/OrgChat.tsx) is gone.
  *
  *  Nothing here invents an endpoint or a field — the wire is the chat routes, scoped to the

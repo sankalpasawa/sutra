@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
 import { ApiError } from '../api/client'
 import {
   blockedReason,
@@ -18,8 +17,7 @@ import type { ComposerFile, FileCarry } from '../api/attachments'
  *  ready files as `{id, name}` refs, and is blocked all-or-nothing while any file is uploading or
  *  failed.
  *
- *  Uploads are plain stores (no quota), so they run in LIVE; in vite dev / tests (!LIVE) a picked
- *  file goes straight to `ready` with a synthetic id and no network (RULE 1). */
+ *  Uploads are plain stores (no quota). A file only reaches `ready` with the id the server gave it. */
 export interface UseAttachments {
   files: ComposerFile[]
   addFiles: (picked: File[]) => void
@@ -60,11 +58,6 @@ export function useAttachments(dept: string): UseAttachments {
         }
         setFiles((prev) => [...prev, base])
         if (tooBig) continue
-        if (!LIVE) {
-          // no backend: the chip is ready with a synthetic id, no network.
-          patch(key, { status: 'ready', id: `mock-${key}`, kind: 'text' })
-          continue
-        }
         fileToBase64(file)
           .then((b64) => uploadAttachment(dept, base.name, b64))
           .then((ref) => patch(key, { status: 'ready', id: ref.id, kind: ref.kind, name: ref.name || base.name }))
@@ -80,10 +73,6 @@ export function useAttachments(dept: string): UseAttachments {
     (key: string) => {
       const f = files.find((x) => x.key === key)
       if (!f || f.status !== 'ready' || !f.id || !dept.trim()) return
-      if (!LIVE) {
-        patch(key, { inProject: true })
-        return
-      }
       promoteToProject(dept, f.id, f.name)
         .then(() => patch(key, { inProject: true, error: undefined }))
         .catch((err: unknown) => patch(key, { error: err instanceof Error && err.message ? err.message : 'That file could not be added to the project.' }))
