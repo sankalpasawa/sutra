@@ -1,5 +1,7 @@
 import {
   buildVaultTree,
+  clusterGroupOf,
+  fetchVaultGlobalGraph,
   fetchVaultLinks,
   fetchVaultLocalGraph,
   fetchVaultNote,
@@ -146,6 +148,54 @@ describe('the graphs', () => {
     expect(g.nodes.find((n) => n.id === REPORT_PATH)!.size).toBe(1.3)
     expect(g.nodes.find((n) => n.id === 'departments/web/runs/r2/other.md')!.size).toBeUndefined()
     expect(g.edges.every((e) => e.kind === 'wikilink')).toBe(true)
+  })
+
+  it('global: asks scope=global, or scope=global&expand=<group>, and reads clustered/expand from the answer', async () => {
+    const clustered = {
+      clustered: true,
+      expand: null,
+      nodes: [
+        { id: 'group:library', label: 'Library', group: 'library', color: 1, count: 118 },
+        { id: 'group:web', label: 'Web', group: 'web', color: 0, count: 4 },
+      ],
+      edges: [{ source: 'group:web', target: 'group:library', kind: 'cluster' }],
+    }
+    h = routeFetch({
+      'GET /api/vault/graph?scope=global': clustered,
+      'GET /api/vault/graph?scope=global&expand=web': { ...clustered, expand: 'web', nodes: [{ id: 'departments/web/a.md', label: 'A', color: 0 }], edges: [] },
+      'GET /api/vault/graph?scope=global&expand=a%2Fb%20c': { clustered: true, expand: 'a/b c', nodes: [], edges: [] },
+    })
+    const top = await fetchVaultGlobalGraph()
+    expect(top.clustered).toBe(true)
+    expect(top.expand).toBeNull()
+    expect(top.graph.nodes.map((n) => n.label)).toEqual(['Library (118)', 'Web (4)'])
+    expect(top.graph.nodes[0].size).toBeCloseTo(2.04, 2) // 1 + log10(118) / 2
+    expect(top.graph.nodes[1].size).toBeCloseTo(1.3, 2) // 1 + log10(4) / 2
+    expect(top.graph.edges).toEqual([{ source: 'group:web', target: 'group:library', kind: 'relation' }])
+
+    const opened = await fetchVaultGlobalGraph('web')
+    expect(opened.expand).toBe('web')
+    expect(opened.graph.nodes.map((n) => n.id)).toEqual(['departments/web/a.md'])
+    expect((await fetchVaultGlobalGraph('a/b c')).expand).toBe('a/b c')
+    expect(h.calls().map((c) => c.url)).toEqual([
+      '/api/vault/graph?scope=global',
+      '/api/vault/graph?scope=global&expand=web',
+      '/api/vault/graph?scope=global&expand=a%2Fb%20c',
+    ])
+  })
+
+  it('global: an unclustered answer (no clustered field) is every note, not clustered', async () => {
+    h = routeFetch({ 'GET /api/vault/graph?scope=global': { nodes: [{ id: 'a.md', label: 'A' }], edges: [] } })
+    const g = await fetchVaultGlobalGraph()
+    expect(g.clustered).toBe(false)
+    expect(g.expand).toBeNull()
+    expect(g.graph.nodes[0].label).toBe('A')
+  })
+
+  it('names the group of a cluster node and of nothing else', () => {
+    expect(clusterGroupOf('group:web')).toBe('web')
+    expect(clusterGroupOf('group:')).toBeNull()
+    expect(clusterGroupOf('departments/web/a.md')).toBeNull()
   })
 
   it('maps a palette index to a colour and a typed edge to a relation', () => {

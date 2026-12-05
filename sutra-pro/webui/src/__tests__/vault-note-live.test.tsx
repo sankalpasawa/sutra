@@ -219,6 +219,90 @@ describe('the whole-vault graph', () => {
     expect(screen.getByTestId('where').textContent).toBe(`?note=${enc(OTHER)}`)
   })
 
+  describe('above the server cap the graph is clustered: one node per group, and a group can be opened', () => {
+    const GLOBAL_URL = 'GET /api/vault/graph?scope=global'
+    const CLUSTERED = {
+      scope: 'global',
+      clustered: true,
+      expand: null,
+      nodes: [
+        { id: 'group:library', label: 'Library', type: 'library', group: 'library', color: 1, count: 118 },
+        { id: 'group:web', label: 'Web design', type: 'department', group: 'web', color: 0, count: 4 },
+      ],
+      edges: [{ source: 'group:web', target: 'group:library', kind: 'cluster', relation: 'links', weight: 3 }],
+    }
+    const OPENED = {
+      scope: 'global',
+      clustered: true,
+      expand: 'web',
+      nodes: [
+        { id: REPORT_PATH, label: 'J2 run report', color: 0 },
+        { id: OTHER, label: 'Other note', color: 0 },
+        { id: 'group:library', label: 'Library', type: 'library', group: 'library', color: 1, count: 118 },
+      ],
+      edges: [],
+    }
+
+    it('shows the groups with their note counts and says they are groups', async () => {
+      h = routeFetch({ ...reportRoutes(), [GLOBAL_URL]: CLUSTERED })
+      await openReport()
+      fireEvent.click(screen.getByRole('button', { name: 'Open graph' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Vault graph' })
+      await within(dialog).findByRole('button', { name: 'Library (118)' })
+      expect(within(dialog).getByRole('button', { name: 'Web design (4)' })).toBeInTheDocument()
+      expect(within(dialog).getByText('2 groups · showing departments; open one to see its notes')).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: 'All groups' })).toBeNull()
+    })
+
+    it('a group opens with ?expand=<group>: its notes show, a note opens, and "All groups" reads the groups again', async () => {
+      h = routeFetch({ ...reportRoutes(), ...otherRoutes(), [GLOBAL_URL]: CLUSTERED, [`${GLOBAL_URL}&expand=web`]: OPENED })
+      await openReport()
+      fireEvent.click(screen.getByRole('button', { name: 'Open graph' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Vault graph' })
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Web design (4)' }))
+
+      await within(dialog).findByRole('button', { name: 'Other note' })
+      expect(h.calls().filter((c) => c.url.startsWith('/api/vault/graph?scope=global')).map((c) => c.url)).toEqual([
+        '/api/vault/graph?scope=global',
+        '/api/vault/graph?scope=global&expand=web',
+      ])
+      expect(within(dialog).getByText('Notes in Web design · 3 nodes · other groups stay as one node each')).toBeInTheDocument()
+      // the other group stays one cluster node, with its count
+      expect(within(dialog).getByRole('button', { name: 'Library (118)' })).toBeInTheDocument()
+      expect(screen.getByTestId('where').textContent).toBe(`?note=${enc(REPORT_PATH)}`)
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'All groups' }))
+      await within(dialog).findByText('2 groups · showing departments; open one to see its notes')
+      expect(h.calls().filter((c) => c.url.startsWith('/api/vault/graph?scope=global')).map((c) => c.url)).toEqual([
+        '/api/vault/graph?scope=global',
+        '/api/vault/graph?scope=global&expand=web',
+        '/api/vault/graph?scope=global',
+      ])
+    })
+
+    it('a note of an opened group opens the note and closes the graph', async () => {
+      h = routeFetch({ ...reportRoutes(), ...otherRoutes(), [GLOBAL_URL]: CLUSTERED, [`${GLOBAL_URL}&expand=web`]: OPENED })
+      await openReport()
+      fireEvent.click(screen.getByRole('button', { name: 'Open graph' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Vault graph' })
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Web design (4)' }))
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Other note' }))
+      await screen.findByRole('heading', { level: 1, name: 'Other note' })
+      expect(screen.queryByRole('dialog', { name: 'Vault graph' })).toBeNull()
+      expect(screen.getByTestId('where').textContent).toBe(`?note=${enc(OTHER)}`)
+    })
+
+    it('a group that cannot be read says why and keeps the groups on screen', async () => {
+      h = routeFetch({ ...reportRoutes(), [GLOBAL_URL]: CLUSTERED, [`${GLOBAL_URL}&expand=web`]: () => errorEnvelope(500, 'internal', 'the group is down') })
+      await openReport()
+      fireEvent.click(screen.getByRole('button', { name: 'Open graph' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Vault graph' })
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Web design (4)' }))
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('the group is down')
+      expect(within(dialog).getByRole('button', { name: 'Library (118)' })).toBeInTheDocument()
+    })
+  })
+
   it('says why when the graph cannot be read', async () => {
     h = routeFetch({ ...reportRoutes(), 'GET /api/vault/graph?scope=global': () => errorEnvelope(500, 'internal', 'the graph is down') })
     await openReport()
