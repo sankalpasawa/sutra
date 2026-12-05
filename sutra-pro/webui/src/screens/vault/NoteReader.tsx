@@ -1,81 +1,10 @@
+import { useCallback } from 'react'
 import type { ReactElement, ReactNode } from 'react'
-import type { VaultChip, VaultNote } from '../../api/types'
+import type { VaultChip } from '../../api/types'
+import { Markdown } from '../../components/chat/markdown'
 import { Icon } from '../../components/ui/Icon'
-import { parseNote, slugifyTarget } from '../../lib/wikilinks'
-
-/** Inline text with [[wikilinks]] (clickable) and #tags. */
-function Inline({ text, onNavigate }: { text: string; onNavigate: (id: string) => void }): ReactElement {
-  return (
-    <>
-      {parseNote(text).map((tok, i) => {
-        if (tok.type === 'text') return <span key={i}>{tok.value}</span>
-        if (tok.type === 'tag') return (
-          <span key={i} className="vtag">
-            {tok.value}
-          </span>
-        )
-        return (
-          <button key={i} type="button" className="wl" onClick={() => onNavigate(slugifyTarget(tok.target))}>
-            {tok.alias}
-          </button>
-        )
-      })}
-    </>
-  )
-}
-
-/** Markdown-lite body: ## headings, - lists, #tag lines, paragraphs. */
-function NoteBody({ body, onNavigate }: { body: string; onNavigate: (id: string) => void }): ReactElement {
-  const lines = body.split('\n')
-  const blocks: ReactNode[] = []
-  let list: string[] = []
-  const flush = (key: string): void => {
-    if (list.length > 0) {
-      const items = list
-      blocks.push(
-        <ul key={key}>
-          {items.map((li, i) => (
-            <li key={i}>
-              <Inline text={li} onNavigate={onNavigate} />
-            </li>
-          ))}
-        </ul>,
-      )
-      list = []
-    }
-  }
-  lines.forEach((line, i) => {
-    const t = line.trim()
-    if (t.startsWith('## ')) {
-      flush(`l${i}`)
-      blocks.push(
-        <h2 key={i} className="bric">
-          {t.slice(3)}
-        </h2>,
-      )
-    } else if (t.startsWith('- ')) {
-      list.push(t.slice(2))
-    } else if (t === '') {
-      flush(`l${i}`)
-    } else if (/^#\S/.test(t)) {
-      flush(`l${i}`)
-      blocks.push(
-        <p key={i} className="vtags">
-          <Inline text={t} onNavigate={onNavigate} />
-        </p>,
-      )
-    } else {
-      flush(`l${i}`)
-      blocks.push(
-        <p key={i}>
-          <Inline text={t} onNavigate={onNavigate} />
-        </p>,
-      )
-    }
-  })
-  flush('lend')
-  return <>{blocks}</>
-}
+import type { VaultNoteState } from '../../hooks/useVault'
+import { parseNote } from '../../lib/wikilinks'
 
 function Chip({ chip }: { chip: VaultChip }): ReactElement {
   if (chip.tone === 'type') return <span className="vchip type">{chip.label}</span>
@@ -92,41 +21,107 @@ function Chip({ chip }: { chip: VaultChip }): ReactElement {
   return <span className="vchip">{chip.label}</span>
 }
 
-/** The note reader: breadcrumbs + Open graph, frontmatter chips, and the rendered
- *  note with working [[wikilinks]]. */
+/** A plain-text run of a note: `[[wikilinks]]` become buttons and `#tags` are marked; the rest is text. (Code is never passed here.) */
+function noteText(text: string, onWikilink: (target: string) => void): ReactNode {
+  return parseNote(text).map((tok, i) => {
+    if (tok.type === 'text') return tok.value
+    if (tok.type === 'tag')
+      return (
+        <span key={i} className="vtag">
+          {tok.value}
+        </span>
+      )
+    return (
+      <button key={i} type="button" className="wl" onClick={() => onWikilink(tok.target)}>
+        {tok.alias}
+      </button>
+    )
+  })
+}
+
+/** The note reader: the breadcrumb and Open graph, the frontmatter chips, and the note drawn by the one markdown renderer, with
+ *  working [[wikilinks]]. Nothing is selected for you: with no `id` it says so. */
 export function NoteReader({
-  note,
+  id,
+  state,
+  notice,
   onOpenGraph,
-  onNavigate,
+  onWikilink,
 }: {
-  note: VaultNote
+  id: string
+  state: VaultNoteState
+  /** A sentence about the last link that could not be followed. */
+  notice: string
   onOpenGraph: () => void
-  onNavigate: (id: string) => void
+  /** The name a `[[wikilink]]` carries; the screen resolves it to a note. */
+  onWikilink: (target: string) => void
 }): ReactElement {
+  const note = state.note
+  const renderText = useCallback((s: string) => noteText(s, onWikilink), [onWikilink])
+
+  let main: ReactElement
+  if (!id) {
+    main = (
+      <div className="vempty">
+        <h2 className="bric">Pick a note</h2>
+        <p>Choose one from the tree, or search the vault.</p>
+      </div>
+    )
+  } else if (state.status === 'error') {
+    main = (
+      <div className="vempty" role="alert">
+        <h2 className="bric">This note could not be opened</h2>
+        <p>{state.error}</p>
+      </div>
+    )
+  } else if (!note) {
+    main = (
+      <p className="vempty" role="status">
+        Opening the note…
+      </p>
+    )
+  } else {
+    main = (
+      <article className="vdoc">
+        <div className="vfm">
+          {note.chips.map((c, i) => (
+            <Chip key={i} chip={c} />
+          ))}
+        </div>
+        <h1 className="bric">{note.title}</h1>
+        {note.lede !== '' && (
+          <div className="vlede">
+            <Markdown text={note.lede} renderText={renderText} />
+          </div>
+        )}
+        <Markdown text={note.body} className="md-doc" renderText={renderText} />
+      </article>
+    )
+  }
+
   return (
     <section className="vreader">
       <div className="vreader-top">
         <span className="vcrumbs">
-          {note.crumb} / <b>{note.id}.md</b>
+          {note && (
+            <>
+              {note.crumb !== '' && `${note.crumb} / `}
+              <b>{note.id}</b>
+            </>
+          )}
         </span>
         <span className="vsp" />
         <button type="button" className="gbtn" onClick={onOpenGraph}>
-          <Icon name="vault" size={15} />
+          <Icon name="vault" size={14} />
           Open graph
         </button>
       </div>
-      <div className="vreader-body">
-        <article className="vdoc">
-          <div className="vfm">
-            {note.chips.map((c, i) => (
-              <Chip key={i} chip={c} />
-            ))}
-          </div>
-          <h1 className="bric">{note.title}</h1>
-          <p className="vlede">{note.lede}</p>
-          <NoteBody body={note.body} onNavigate={onNavigate} />
-        </article>
-      </div>
+      {notice !== '' && (
+        <p className="vnotice" role="status">
+          {notice}
+        </p>
+      )}
+      <div className="vreader-body">{main}</div>
     </section>
   )
 }

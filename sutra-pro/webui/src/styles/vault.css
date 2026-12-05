@@ -12,6 +12,7 @@
 .vtree {
   width: 264px;
   flex: 0 0 264px;
+  min-width: 0;
   min-height: 0;
   background: var(--surface-2);
   border-right: 1px solid var(--line);
@@ -23,23 +24,66 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .vtree-hd h2 {
   font-weight: 800;
   font-size: 16px;
   flex: 1;
+  min-width: 0;
 }
-.vtree-find {
+.vcollapse {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vcollapse:hover {
+  background: var(--hover);
+}
+.vsearch {
   margin: 0 12px 8px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 11px;
+  padding: 0 11px;
+  height: 34px;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--line-2);
   border-radius: 9px;
   color: var(--muted-2);
+}
+.vsearch:focus-within {
+  border-color: var(--blue);
+}
+.vsearch input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
   font-size: 13px;
+}
+.vtrunc {
+  margin: 0 12px 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .vtree-scroll {
   flex: 1;
@@ -47,93 +91,162 @@
   overflow: auto;
   padding: 4px 8px 16px;
 }
-.vfolder {
-  margin-top: 6px;
+.vtree-msg {
+  margin: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
-.vfrow {
+.vpager {
+  padding-left: 8px;
+}
+/* a tree row: group or note, indented by its level */
+.vrow {
   display: flex;
   align-items: center;
-  gap: 7px;
+  box-sizing: border-box;
   width: 100%;
-  text-align: left;
+  min-width: 0;
+  min-height: 28px;
+  gap: 8px;
+  padding: 3px 8px 3px calc(8px + (var(--lvl, 1) - 1) * 14px);
   border: 0;
+  border-radius: 7px;
   background: transparent;
-  padding: 5px 8px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--muted);
-  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
 }
-.vfrow:hover {
+.vrow:hover {
   background: var(--hover);
 }
-.vchev {
-  display: inline-flex;
-  color: var(--muted-2);
+.vrow:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
-.vchev svg {
+.vlabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vgroup {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.vgroup .vlabel {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vchev {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-2);
   transform: rotate(-90deg);
   transition: transform 0.15s ease;
 }
-.vchev.open svg {
+.vchev[data-open='true'] {
   transform: none;
 }
 .vficon {
   color: var(--muted-2);
-  flex: none;
 }
-.vagent {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 8px 4px 22px;
-  font-size: 12px;
-  color: var(--muted);
+.vcount {
+  flex: none;
+  font-size: 11.5px;
   font-weight: 600;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
 }
-.vwho {
-  width: 15px;
-  height: 15px;
-  border-radius: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 9px;
-  font-weight: 700;
-  color: #fff;
-  flex: none;
+/* a note row: the icon sits on the first line of a title that may wrap (ic-lines), the row never centres it on the block */
+.vnote.ic-lines {
+  display: grid;
+  align-items: start;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  line-height: 1.35;
 }
-.vwho.sm {
-  width: 14px;
-  height: 14px;
-  font-size: 8.5px;
-}
-.vnote {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: transparent;
-  padding: 5px 8px 5px 40px;
-  font-size: 13px;
-  border-radius: 7px;
-  color: var(--ink);
-}
-.vnote:hover {
-  background: var(--hover);
-}
-.vnote.sel {
+.vnote[aria-current='true'] {
   background: var(--blue-bg);
   font-weight: 600;
+}
+.vnote.missing {
+  text-decoration: line-through;
+  color: var(--muted-2);
+  cursor: default;
 }
 .vmd {
   color: var(--muted-2);
   flex: none;
 }
-.vnote.sel .vmd {
+.vnote[aria-current='true'] .vmd {
   color: var(--blue);
+}
+/* search results */
+.vsr-hd {
+  margin: 4px 8px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+  outline: 0;
+}
+.vhits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vhit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vhit:hover {
+  background: var(--hover);
+}
+.vhit[aria-current='true'] {
+  background: var(--blue-bg);
+}
+.vhit-title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.vhit-where {
+  font-size: 11.5px;
+  color: var(--muted-2);
+  overflow-wrap: anywhere;
+}
+.vhit-snip {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vtree .ui-pager {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
 }
 
 /* ---------- reader ---------- */
@@ -153,8 +266,11 @@
   border-bottom: 1px solid var(--line);
 }
 .vcrumbs {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 12.5px;
   color: var(--muted-2);
+  overflow-wrap: anywhere;
 }
 .vcrumbs b {
   color: var(--muted);
@@ -186,7 +302,9 @@
 }
 .vdoc {
   max-width: 620px;
+  min-width: 0;
   margin: 0 auto;
+  overflow-wrap: anywhere;
 }
 .vfm {
   display: flex;
@@ -224,26 +342,29 @@
   font-size: 15px;
   margin-bottom: 22px;
 }
-.vdoc h2 {
-  font-weight: 700;
-  font-size: 16px;
-  margin: 24px 0 9px;
+.vlede .md-p {
+  margin: 0;
 }
-.vdoc p {
-  font-size: 14.5px;
-  line-height: 1.65;
-  margin-bottom: 12px;
-  color: var(--ink-soft);
+.vempty {
+  max-width: 420px;
+  margin: 12vh auto 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
 }
-.vdoc ul {
-  margin: 0 0 14px;
-  padding-left: 20px;
+.vempty h2 {
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--ink);
+  margin-bottom: 6px;
 }
-.vdoc li {
-  font-size: 14.5px;
-  line-height: 1.6;
-  margin-bottom: 5px;
-  color: var(--ink-soft);
+.vnotice {
+  margin: 0;
+  padding: 8px 26px;
+  font-size: 12.5px;
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+  overflow-wrap: anywhere;
 }
 .wl {
   color: var(--link);
@@ -262,10 +383,6 @@
 .vtag {
   color: var(--amber);
   font-weight: 600;
-}
-.vtags {
-  display: flex;
-  gap: 10px;
 }
 
 /* ---------- links + local graph ---------- */

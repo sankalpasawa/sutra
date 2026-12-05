@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import type { VaultNote, VaultRef } from '../../api/types'
+import type { VaultNoteState } from '../../hooks/useVault'
 import { Icon } from '../../components/ui/Icon'
 import { GraphView } from '../../three/GraphView'
 
@@ -15,26 +16,49 @@ function LinkRow({ r, onSelect }: { r: VaultRef; onSelect: (id: string) => void 
   )
 }
 
-/** The right pane: the local graph (this note + 1-hop neighbours), outgoing links
- *  and backlinks (deck screen 11). */
-export function LinksPane({ note, onSelect }: { note: VaultNote; onSelect: (id: string) => void }): ReactElement {
+/** The right pane: the local graph (this note + 1-hop neighbours), outgoing links and backlinks (deck screen 11), all read from
+ *  /api/vault/graph and /api/vault/links. With no note it says so; a part that could not be read says that instead of showing zero. */
+export function LinksPane({ state, onSelect }: { state: VaultNoteState; onSelect: (id: string) => void }): ReactElement {
+  const note: VaultNote | null = state.note
+  if (!note) {
+    return (
+      <aside className="vlinks" aria-label="Links and graph">
+        <div className="vlsec">
+          <h3>Local graph</h3>
+          <p className="vlempty">Pick a note to see its graph, links and backlinks.</p>
+        </div>
+      </aside>
+    )
+  }
   return (
     <aside className="vlinks" aria-label="Links and graph">
       <div className="vlsec">
         <h3>Local graph</h3>
-        <div className="vgraph-wrap">
-          <GraphView data={note.graph} selectedId={note.id} onSelect={onSelect} fallbackSize={300} />
-          <span className="vglabel">this note and its neighbours · color = department</span>
-        </div>
+        {state.problems.graph ? (
+          <p className="vlempty" role="alert">
+            {state.problems.graph}
+          </p>
+        ) : (
+          <div className="vgraph-wrap">
+            <GraphView data={note.graph} selectedId={note.id} onSelect={onSelect} fallbackSize={300} />
+            <span className="vglabel">this note and its neighbours · color = department</span>
+          </div>
+        )}
       </div>
 
       <div className="vlsec">
         <h3>
           Links <span className="vct">{note.links.length}</span>
         </h3>
-        {note.links.map((l) => (
-          <LinkRow key={l.id} r={l} onSelect={onSelect} />
-        ))}
+        {state.problems.links ? (
+          <p className="vlempty" role="alert">
+            {state.problems.links}
+          </p>
+        ) : note.links.length > 0 ? (
+          note.links.map((l) => <LinkRow key={l.id} r={l} onSelect={onSelect} />)
+        ) : (
+          <div className="vlempty">No links yet.</div>
+        )}
       </div>
 
       <div className="vlsec">

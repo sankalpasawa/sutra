@@ -1,5 +1,7 @@
 import { api } from './client'
 import { outputBody } from './output'
+import { crumbParts } from './vaultCrumb'
+import { prepareNoteBody } from '../lib/noteBody'
 import type {
   AppInfo,
   AtomState,
@@ -20,12 +22,12 @@ import type {
   SkillTag,
   Template,
   Usage,
-  VaultAgentGroup,
   VaultChip,
   VaultNote,
-  VaultNoteRef,
   VaultRef,
-  VaultTreeDept,
+  VaultNode,
+  VaultSearchPage,
+  VaultTree,
 } from './types'
 
 /** `ProjectOut` from GET /api/projects (sutra_app/orchestrator/models.py). */
@@ -65,103 +67,181 @@ export async function createProject(text: string, output: string | null = null):
 }
 
 /* ---------------- vault (read-only /api/vault/*, SUTRA_VAULT_V1) ----------------
- * The backend returns grouped OBJECTS, not the UI's VaultTreeDept[]/VaultNote. These
- * map the live shapes (and are defensive — a fresh install shows only the seeded
- * library; departments/notes/transcripts fill in once agents run). */
+ * The wire shapes are in sutra_app/orchestrator/vault/tree.py and service.py. The tree is a model with a parent map (so a
+ * selection can open exactly its ancestors); a note's filing is OBJECTS (`crumbParts` reads them, never stringifies one);
+ * its links, backlinks and local graph come from /api/vault/links and /api/vault/graph, which the doc response does not carry. */
 const VAULT_PALETTE = ['#B3412E', '#2C6B45', '#3D5A80', '#93500E', '#5B4B8A', '#8A8D86']
 const vaultColor = (n: number): string => VAULT_PALETTE[((n % VAULT_PALETTE.length) + VAULT_PALETTE.length) % VAULT_PALETTE.length]
-const vaultInitials = (s: string): string => (s.match(/[A-Za-z0-9]/g) ?? []).slice(0, 2).join('').toUpperCase() || '•'
 
-interface LiveVaultItem {
+interface LiveRow {
   path?: string
-  id?: string
   title?: string
   label?: string
   name?: string
+  missing?: boolean
+  department?: string
 }
-const toNoteRef = (x: LiveVaultItem): VaultNoteRef => ({
-  id: String(x.path ?? x.id ?? ''),
-  title: String(x.title ?? x.label ?? x.name ?? x.path ?? 'Untitled'),
-})
-
-interface LiveTree {
-  departments?: Array<Record<string, unknown>>
-  unfiled?: LiveVaultItem[]
-  library?: { templates?: LiveVaultItem[]; skills?: LiveVaultItem[] }
-  notes?: LiveVaultItem[]
-  transcripts?: LiveVaultItem[]
+interface LiveRun {
+  id?: string
+  title?: string
+  docs?: LiveRow[]
+}
+interface LiveDept {
+  ref?: string
+  name?: string
+  runs?: LiveRun[]
+}
+interface LiveTranscripts {
+  run?: string
+  dept?: string
+  title?: string
+  docs?: LiveRow[]
+}
+export interface LiveTree {
+  departments?: LiveDept[]
+  unfiled?: LiveRow[]
+  library?: { templates?: LiveRow[]; skills?: LiveRow[] }
+  notes?: LiveRow[]
+  transcripts?: LiveTranscripts[]
+  doc_rows?: number
+  truncated?: boolean
 }
 
-/** GET /api/vault/tree (read → no token). Maps the live grouped object into the
- *  department → agent → note tree the UI renders. */
-export async function fetchVaultTree(): Promise<VaultTreeDept[]> {
-  const t = await api.get<LiveTree>('/api/vault/tree')
-  const out: VaultTreeDept[] = []
-  ;(Array.isArray(t.departments) ? t.departments : []).forEach((d, i) => {
-    const groups = (d.agents ?? d.runs ?? d.builders ?? d.children ?? []) as Array<Record<string, unknown>>
-    const agents: VaultAgentGroup[] = (Array.isArray(groups) ? groups : []).map((a, j) => {
-      const label = String(a.label ?? a.name ?? a.title ?? a.agent ?? 'Run')
-      const docs = (a.docs ?? a.notes ?? a.documents ?? a.children ?? []) as LiveVaultItem[]
-      return { label, initials: vaultInitials(label), color: vaultColor(i + j), notes: (Array.isArray(docs) ? docs : []).map(toNoteRef) }
+const asList = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : [])
+
+/** Pure: the server's grouped tree -> the node model. Keys: `d:<ref>` a department, `r:<ref>/<run>` a run, `lib` (+ `lib:templates`,
+ *  `lib:skills`), `notes`, `tr` (+ `tr:<ref>/<run>`), `unfiled`, and a note's own path. A path that is listed twice is kept once. */
+export function buildVaultTree(raw: LiveTree): VaultTree {
+  const parentOf = new Map<string, string | null>()
+  const seen = new Set<string>()
+  let rows = 0
+
+  const note = (row: LiveRow, parent: string): VaultNode | null => {
+    const path = typeof row.path === 'string' ? row.path : ''
+    if (!path || seen.has(path)) return null
+    seen.add(path)
+    parentOf.set(path, parent)
+    const missing = row.missing === true
+    rows += 1
+    return { key: path, kind: 'note', label: String(row.label ?? row.title ?? row.name ?? path), count: missing ? 0 : 1, noteId: path, missing, children: [] }
+  }
+  const notes = (list: LiveRow[] | undefined, parent: string): VaultNode[] =>
+    asList(list)
+      .map((r) => note(r, parent))
+      .filter((n): n is VaultNode => n !== null)
+  const group = (key: string, label: string, parent: string | null, children: VaultNode[]): VaultNode => {
+    parentOf.set(key, parent)
+    return { key, kind: 'group', label, count: children.reduce((n, c) => n + c.count, 0), children }
+  }
+
+  const unfiledOf = new Map<string, LiveRow[]>()
+  for (const row of asList(raw.unfiled)) {
+    const ref = String(row.department ?? '')
+    unfiledOf.set(ref, [...(unfiledOf.get(ref) ?? []), row])
+  }
+
+  const roots: VaultNode[] = []
+  for (const d of asList(raw.departments)) {
+    const ref = String(d.ref ?? '')
+    if (!ref) continue
+    const key = `d:${ref}`
+    const runs = asList(d.runs).map((r) => {
+      const runKey = `r:${ref}/${String(r.id ?? '')}`
+      return group(runKey, String(r.title ?? r.id ?? 'Run'), key, notes(r.docs, runKey))
     })
-    out.push({ dept: String(d.name ?? d.dept ?? d.label ?? d.title ?? 'Department'), icon: 'folder', agents })
-  })
-  const lib = t.library ?? {}
-  const libAgents: VaultAgentGroup[] = []
-  if (Array.isArray(lib.templates) && lib.templates.length)
-    libAgents.push({ label: 'Templates', initials: 'TP', color: vaultColor(2), notes: lib.templates.map(toNoteRef) })
-  if (Array.isArray(lib.skills) && lib.skills.length)
-    libAgents.push({ label: 'Skills', initials: 'SK', color: vaultColor(3), notes: lib.skills.map(toNoteRef) })
-  if (libAgents.length) out.push({ dept: 'Library', icon: 'folder', agents: libAgents })
-  const extra: Array<[string, LiveVaultItem[] | undefined, 'folder' | 'unfiled']> = [
-    ['Notes', t.notes, 'folder'],
-    ['Transcripts', t.transcripts, 'folder'],
-    ['Unfiled', t.unfiled, 'unfiled'],
-  ]
-  extra.forEach(([name, items, icon], i) => {
-    if (Array.isArray(items) && items.length)
-      out.push({ dept: name, icon, agents: [{ label: name, initials: vaultInitials(name), color: vaultColor(i + 4), notes: items.map(toNoteRef) }] })
-  })
-  return out
+    const own = notes(unfiledOf.get(ref), key)
+    unfiledOf.delete(ref)
+    roots.push(group(key, String(d.name ?? ref), null, [...runs, ...own]))
+  }
+  const orphans = [...unfiledOf.values()].flat()
+  if (orphans.length) roots.push(group('unfiled', 'Unfiled', null, notes(orphans, 'unfiled')))
+
+  const lib = raw.library ?? {}
+  const libParts: VaultNode[] = []
+  for (const [part, label, list] of [
+    ['templates', 'Templates', lib.templates],
+    ['skills', 'Skills', lib.skills],
+  ] as const) {
+    const key = `lib:${part}`
+    const kids = notes(list, key)
+    if (kids.length) libParts.push(group(key, label, 'lib', kids))
+  }
+  if (libParts.length) roots.push(group('lib', 'Library', null, libParts))
+
+  const owner = notes(raw.notes, 'notes')
+  if (owner.length) roots.push(group('notes', 'Notes', null, owner))
+
+  const trRuns: VaultNode[] = []
+  for (const t of asList(raw.transcripts)) {
+    const key = `tr:${String(t.dept ?? '')}/${String(t.run ?? '')}`
+    const kids = notes(t.docs, key)
+    if (kids.length) trRuns.push(group(key, String(t.title ?? t.run ?? 'Run'), 'tr', kids))
+  }
+  if (trRuns.length) roots.push(group('tr', 'Transcripts', null, trRuns))
+
+  return { roots, parentOf, truncated: raw.truncated === true, rows: typeof raw.doc_rows === 'number' ? raw.doc_rows : rows }
+}
+
+/** GET /api/vault/tree (read → no token): the tree as a node model. */
+export async function fetchVaultTree(): Promise<VaultTree> {
+  return buildVaultTree(await api.get<LiveTree>('/api/vault/tree'))
 }
 
 interface LiveDoc {
   path?: string
   title?: string
   kind?: string
-  filing?: { department?: string | null; run?: string | null; agent?: string | null }
+  filing?: unknown
   frontmatter?: Record<string, unknown>
   content?: string
-  linked_from?: LiveVaultItem[]
+  linked_from?: Array<{ path?: string; title?: string; label?: string }>
 }
 
-/** GET /api/vault/doc?path= (read → no token). Maps one live note to the reader's shape. */
+const enc = encodeURIComponent
+
+/** GET /api/vault/doc?path= (read → no token): one note in the reader's shape. Its links, backlinks and local graph are loaded by
+ *  `fetchVaultLinks` / `fetchVaultLocalGraph`; until they arrive the backlinks are the doc's own `linked_from` and the graph is the note alone. */
 export async function fetchVaultNote(id: string): Promise<VaultNote> {
-  const d = await api.get<LiveDoc>(`/api/vault/doc?path=${encodeURIComponent(id)}`)
-  const filing = d.filing ?? {}
-  const crumb = [filing.department, filing.run, filing.agent].filter(Boolean).map(String).join(' / ') || 'Library'
-  const kind = String(d.kind ?? (d.frontmatter?.kind as string | undefined) ?? 'note')
-  const content = String(d.content ?? '')
-  const lede = content.split('\n').find((l) => l.trim() && !l.trim().startsWith('#'))?.trim() ?? ''
-  const chips: VaultChip[] = [{ label: kind, tone: 'type' }]
-  if (d.frontmatter?.version) chips.push({ label: `v${d.frontmatter.version}`, tone: 'plain' })
-  const backlinks: VaultRef[] = (d.linked_from ?? []).map((b) => ({
-    id: String(b.path ?? b.id ?? ''),
-    title: String(b.title ?? b.label ?? b.name ?? b.path ?? ''),
-    note: 'links here',
-  }))
+  const d = await api.get<LiveDoc>(`/api/vault/doc?path=${enc(id)}`)
   const self = String(d.path ?? id)
+  const title = String(d.title ?? self)
+  const kind = String(d.kind ?? (d.frontmatter?.kind as string | undefined) ?? 'note')
+  const { lede, body } = prepareNoteBody(String(d.content ?? ''), title)
+  const chips: VaultChip[] = [{ label: kind, tone: 'type' }]
+  if (d.frontmatter?.version) chips.push({ label: `v${String(d.frontmatter.version)}`, tone: 'plain' })
+  const backlinks: VaultRef[] = asList(d.linked_from)
+    .filter((b) => typeof b.path === 'string' && b.path !== '')
+    .map((b) => ({ id: String(b.path), title: String(b.label ?? b.title ?? b.path), note: 'links here' }))
   return {
     id: self,
-    title: String(d.title ?? id),
-    crumb,
+    title,
+    crumb: crumbParts(d.filing).join(' / '),
     chips,
     lede,
-    body: content,
+    body,
     links: [],
     backlinks,
-    graph: { nodes: [{ id: self, label: String(d.title ?? id), color: vaultColor(2), size: 1.3 }], edges: [] },
+    graph: { nodes: [{ id: self, label: title, color: vaultColor(2), size: 1.3 }], edges: [] },
   }
+}
+
+interface LiveLinks {
+  outgoing?: Array<{ target?: string; type?: string; title?: string; kind?: string; relation?: string; resolved?: boolean }>
+  backlinks?: Array<{ source?: string; title?: string; kind?: string; relation?: string; quote?: string | null }>
+}
+const phrase = (s: string | undefined, fallback: string): string => (s ? s.replace(/_/g, ' ') : fallback)
+
+/** GET /api/vault/links?path= (read → no token): the notes this note links to (a link that resolves to a note) and the notes that link here. */
+export async function fetchVaultLinks(id: string): Promise<{ links: VaultRef[]; backlinks: VaultRef[] }> {
+  const d = await api.get<LiveLinks>(`/api/vault/links?path=${enc(id)}`)
+  const once = (rows: VaultRef[]): VaultRef[] => rows.filter((r, i) => rows.findIndex((o) => o.id === r.id) === i)
+  const links = asList(d.outgoing)
+    .filter((e) => e.type === 'note' && e.resolved === true && typeof e.target === 'string' && e.target !== '')
+    .map((e) => ({ id: String(e.target), title: String(e.title ?? e.target), note: phrase(e.relation ?? e.kind, 'links to') }))
+  const backlinks = asList(d.backlinks)
+    .filter((b) => typeof b.source === 'string' && b.source !== '')
+    .map((b) => ({ id: String(b.source), title: String(b.title ?? b.source), note: b.quote ? String(b.quote) : phrase(b.relation ?? b.kind, 'links here') }))
+  return { links: once(links), backlinks: once(backlinks) }
 }
 
 interface LiveGraphNode {
@@ -176,24 +256,66 @@ interface LiveGraphEdge {
   target?: string
   kind?: string
 }
+interface LiveGraph {
+  center?: string
+  nodes?: LiveGraphNode[]
+  edges?: LiveGraphEdge[]
+}
 
-/** GET /api/vault/graph?scope=global (read → no token). */
-export async function fetchVaultGlobalGraph(): Promise<GraphData> {
-  const g = await api.get<{ nodes?: LiveGraphNode[]; edges?: LiveGraphEdge[] }>('/api/vault/graph?scope=global')
+/** Pure: a vault graph answer (local or global) -> the Three.js graph's data. The centre of a local graph is drawn larger. */
+export function mapVaultGraph(g: LiveGraph): GraphData {
   return {
-    nodes: (g.nodes ?? []).map((n) => ({
+    nodes: asList(g.nodes).map((n) => ({
       id: String(n.id ?? ''),
       label: String(n.label ?? n.id ?? ''),
       color: typeof n.color === 'number' ? vaultColor(n.color) : String(n.color ?? '#8A8D86'),
-      size: typeof n.size === 'number' ? n.size : undefined,
+      size: typeof n.size === 'number' ? n.size : g.center !== undefined && n.id === g.center ? 1.3 : undefined,
       group: n.group ? String(n.group) : undefined,
     })),
-    edges: (g.edges ?? []).map((e) => ({
+    edges: asList(g.edges).map((e) => ({
       source: String(e.source ?? ''),
       target: String(e.target ?? ''),
       kind: e.kind === 'wikilink' ? 'wikilink' : 'relation',
     })),
   }
+}
+
+/** GET /api/vault/graph?scope=local&path= (read → no token): the note and its neighbours. */
+export async function fetchVaultLocalGraph(id: string): Promise<GraphData> {
+  return mapVaultGraph(await api.get<LiveGraph>(`/api/vault/graph?scope=local&path=${enc(id)}`))
+}
+
+/** GET /api/vault/graph?scope=global (read → no token). */
+export async function fetchVaultGlobalGraph(): Promise<GraphData> {
+  return mapVaultGraph(await api.get<LiveGraph>('/api/vault/graph?scope=global'))
+}
+
+/** GET /api/vault/resolve?ref=&source= (read → no token): the path a `[[wikilink]]` names, or null when it names no note
+ *  (a department, a run) . A name that matches nothing is the server's 404, which rejects. */
+export async function fetchVaultResolve(ref: string, source: string): Promise<string | null> {
+  const from = source ? `&source=${enc(source)}` : ''
+  const r = await api.get<{ target?: { type?: string; path?: string } }>(`/api/vault/resolve?ref=${enc(ref)}${from}`)
+  return r.target?.type === 'doc' && typeof r.target.path === 'string' && r.target.path !== '' ? r.target.path : null
+}
+
+interface LiveSearch {
+  query?: string
+  documents?: Array<{ path?: string; title?: string; label?: string; filing?: { department?: string | null; run?: string | null }; snippet?: string }>
+  counts?: { documents?: number }
+}
+
+/** GET /api/vault/search?q=&offset=&limit= (read → no token): one page of hits, title hits first, with the whole count. */
+export async function fetchVaultSearch(q: string, offset: number, limit: number): Promise<VaultSearchPage> {
+  const r = await api.get<LiveSearch>(`/api/vault/search?q=${enc(q)}&offset=${offset}&limit=${limit}`)
+  const hits = asList(r.documents)
+    .filter((d) => typeof d.path === 'string' && d.path !== '')
+    .map((d) => ({
+      id: String(d.path),
+      title: String(d.label ?? d.title ?? d.path),
+      where: [d.filing?.department, d.filing?.run].filter((s): s is string => typeof s === 'string' && s !== '').join(' / '),
+      snippet: String(d.snippet ?? ''),
+    }))
+  return { query: q, total: typeof r.counts?.documents === 'number' ? r.counts.documents : offset + hits.length, hits }
 }
 
 /** `NeedsYouOut` from GET /api/needs-you (sutra_app/orchestrator/api/chat.py):
