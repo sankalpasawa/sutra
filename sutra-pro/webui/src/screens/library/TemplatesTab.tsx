@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
@@ -7,7 +7,7 @@ import { usePagedList } from '../../hooks/usePagedList'
 import { useLibraryItems } from '../../hooks/useLibraryItems'
 import { originsOf } from '../../api/libraryItems'
 import type { LibraryCounts, LibraryOrigin, LibraryTemplate, OriginFilter } from '../../api/libraryItems'
-import { LibrarySearch, Maker } from './LibraryBits'
+import { LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
 import { addressOf, libraryParams, originFilterOf, queryOf } from './libraryParams'
 
 export const TEMPLATE_SIZES = [12, 24, 48] as const
@@ -105,13 +105,15 @@ export function TemplatesTab(): ReactElement {
     },
     [params, setParams],
   )
-  const onSearch = useCallback((text: string): void => change({ q: text || undefined }, true), [change])
+  const onSearch = useCommitSearch()
 
-  const lastTotal = useLastTotal()
-  const list = usePagedList({ total: lastTotal.value, defaultSize: DEFAULT_SIZE, sizes: TEMPLATE_SIZES, mode: 'url' })
+  // The pager needs the total before the page is asked for, and the page answers with it: the last answer's total is the pager's.
+  const [total, setTotal] = useState<number | null>(null)
+  const list = usePagedList({ total, defaultSize: DEFAULT_SIZE, sizes: TEMPLATE_SIZES, mode: 'url' })
+  const heading = useRef<HTMLHeadingElement>(null)
   const items = useLibraryItems({ kind: 'template', origins: asked, q, offset: list.offset, limit: list.limit })
   const page = items.page
-  lastTotal.keep(page?.total ?? null)
+  useEffect(() => setTotal(page ? page.total : null), [page])
 
   return (
     <div className="lib-tab">
@@ -137,7 +139,7 @@ export function TemplatesTab(): ReactElement {
         </Disclosure>
 
         <div className="grouphd">
-          <h2 className="bric" tabIndex={-1} data-paged-heading>
+          <h2 className="bric" tabIndex={-1} ref={heading}>
             Templates
           </h2>
           <span className="desc">the shape an artifact takes: fields, sections, rules</span>
@@ -156,7 +158,7 @@ export function TemplatesTab(): ReactElement {
             </button>
           </div>
         )}
-        {items.status === 'ready' && page && page.items.length === 0 && (
+        {items.status === 'ready' && page && page.total === 0 && (
           <div className="lib-state">
             {q
               ? `No templates match “${q}”. Try a shorter word, or clear the search.`
@@ -184,7 +186,7 @@ export function TemplatesTab(): ReactElement {
       </div>
 
       <div className="lib-pager">
-        <Pagination list={list} label="Templates" busy={items.busy && items.status === 'ready'} />
+        <Pagination list={list} label="Templates" headingRef={heading} busy={items.busy && items.status === 'ready'} />
       </div>
     </div>
   )

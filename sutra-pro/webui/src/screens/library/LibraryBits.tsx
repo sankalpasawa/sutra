@@ -1,8 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/ui/Icon'
 import type { MadeBy } from '../../api/libraryItems'
-import { SEARCH_DELAY_MS, SEARCH_MAX } from './libraryParams'
+import { SEARCH_DELAY_MS, SEARCH_MAX, addressOf, libraryParams } from './libraryParams'
+
+/** Put the settled search text in the address (replacing the entry, so Back does not walk through every word) and start at page 1. */
+export function useCommitSearch(): (text: string) => void {
+  const [params, setParams] = useSearchParams()
+  return useCallback(
+    (text: string): void => setParams(libraryParams({ ...addressOf(params), q: text || undefined }), { replace: true }),
+    [params, setParams],
+  )
+}
 
 /** The tab's search box. It shows what the person types at once and tells the screen `SEARCH_DELAY_MS` after the last keystroke
  *  (the screen then puts it in the address). `value` is the text the address holds: when it changes from outside (Back), the box follows. */

@@ -17,10 +17,6 @@ import type {
   WorkAtom,
   WorkPhase,
   ProviderStatus,
-  Skill,
-  SkillRule,
-  SkillTag,
-  Template,
   Usage,
   VaultChip,
   VaultNote,
@@ -614,102 +610,6 @@ export async function answerDecision(target: DecisionTarget, optionIndex: number
   }
   const decisions = ['allow_once', 'allow_project', 'deny'] as const
   await api.post(`${path}/approvals/${encodeURIComponent(target.id)}`, { decision: decisions[optionIndex] ?? 'deny' })
-}
-
-/* ---------------- library (the vault's library: GET /api/vault/tree, SUTRA_VAULT_V1) ----------------
- * J2's own /api/library and /api/catalog are per department (400 dept_required), so the
- * app-wide library is the vault's `library` section: every template (`generic` = the base
- * of its artifact, `specialised` = extended from it) and every skill, whose rules live in
- * its own document as "- **always**: …" lines under "## <Function>". Nothing invented:
- * no authors, no reuse counts. */
-const ARTIFACT_LABEL: Record<string, string> = {
-  agent_hld: 'Agent HLD',
-  agent_lld: 'Agent LLD',
-  agent_prd: 'Agent PRD',
-  business_report: 'Business report',
-  design: 'Design',
-  hld: 'HLD',
-  lld: 'LLD',
-  prd: 'PRD',
-  website: 'Website',
-}
-const artifactLabel = (a?: string): string => (a ? (ARTIFACT_LABEL[a] ?? a.replace(/_/g, ' ')) : 'Template')
-
-export interface LiveLibraryItem {
-  path?: string
-  id?: string
-  title?: string
-  label?: string
-  name?: string
-  kind?: string
-  artifact?: string
-  version?: number
-  template_kind?: string
-}
-
-/** Pure: the vault library's templates → Library cards (bases first, then by type, then name). */
-export function mapLibraryTemplates(items: LiveLibraryItem[]): Template[] {
-  const isBase = (x: LiveLibraryItem): boolean => x.template_kind === 'generic'
-  return items
-    .filter((x) => (x.kind ?? 'template') === 'template')
-    .sort(
-      (a, b) =>
-        Number(isBase(b)) - Number(isBase(a)) ||
-        artifactLabel(a.artifact).localeCompare(artifactLabel(b.artifact)) ||
-        String(a.title ?? '').localeCompare(String(b.title ?? '')),
-    )
-    .map((x) => ({
-      id: String(x.path ?? x.id ?? ''),
-      type: artifactLabel(x.artifact),
-      name: String(x.title ?? x.label ?? x.name ?? x.path ?? 'Template'),
-      meta: isBase(x)
-        ? `The base every ${artifactLabel(x.artifact)} template extends`
-        : `Extends ${x.artifact ?? 'its'}/generic`,
-      version: `v${x.version ?? 1}`,
-      ...(isBase(x) ? {} : { action: 'extended' as const }),
-    }))
-}
-
-const RULE_LINE = /^\s*[-*]\s*\*\*(always|ask|never)\*\*\s*:\s*(.+?)\s*$/i
-
-/** Pure: a skill document → its tagged rules, each led by the function it guides. */
-export function parseSkill(content: string): { rules: SkillRule[]; functions: string[] } {
-  const rules: SkillRule[] = []
-  const functions: string[] = []
-  let fn = ''
-  for (const line of content.split('\n')) {
-    const heading = /^##\s+(.+?)\s*$/.exec(line)
-    if (heading) {
-      fn = heading[1]
-      continue
-    }
-    const rule = RULE_LINE.exec(line)
-    if (!rule) continue
-    if (fn && !functions.includes(fn)) functions.push(fn)
-    rules.push({ tag: rule[1].toLowerCase() as SkillTag, text: fn ? `${fn} — ${rule[2]}` : rule[2] })
-  }
-  return { rules, functions }
-}
-
-/** The app-wide library: the vault's templates and skills (each skill's rules read from its own document). */
-export async function fetchLibrary(): Promise<{ templates: Template[]; skills: Skill[] }> {
-  const tree = await api.get<{ library?: { templates?: LiveLibraryItem[]; skills?: LiveLibraryItem[] } }>('/api/vault/tree')
-  const lib = tree.library ?? {}
-  const skills = await Promise.all(
-    (lib.skills ?? []).map(async (s): Promise<Skill> => {
-      const path = String(s.path ?? s.id ?? '')
-      const doc = await api.get<LiveDoc>(`/api/vault/doc?path=${encodeURIComponent(path)}`).catch((): LiveDoc => ({}))
-      const { rules, functions } = parseSkill(String(doc.content ?? ''))
-      return {
-        id: path,
-        fn: functions.length ? `${functions.length} function${functions.length === 1 ? '' : 's'}` : 'Skill',
-        name: String(s.title ?? s.label ?? s.name ?? 'Skill'),
-        version: '',
-        rules,
-      }
-    }),
-  )
-  return { templates: mapLibraryTemplates(lib.templates ?? []), skills }
 }
 
 /* ---------------- org chart (GET /api/chart) → the Agent Org graph ---------------- */

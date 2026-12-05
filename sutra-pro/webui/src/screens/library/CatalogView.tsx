@@ -1,7 +1,9 @@
 import type { ReactElement } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/ui/Icon'
 import { Pill } from '../../components/ui/Pill'
+import { Pagination } from '../../components/ui/Pagination'
+import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import {
   artifactUrl,
   fetchArtifactText,
@@ -25,15 +27,28 @@ const SHELVES: ReadonlyArray<{ key: Shelf; label: string }> = [
   { key: 'human', label: 'Human-readable' },
 ]
 
+/** Finished artifacts shown to a page in the rail. */
+export const CATALOG_PAGE = 12
+
+/** Does a finished artifact match the search text? Label, business, type, run, date and status, case-insensitive. */
+export function artifactMatches(a: Artifact, query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return true
+  return [a.label, a.business, a.type, a.run, a.date, a.status].some((f) => (f ?? '').toLowerCase().includes(needle))
+}
+
 /** The Library catalog of a team's finished work (D475/D500/D501): the Shared library line, then the
- *  artifacts shelf — every whole artifact a saved run produced — and, when one is opened, its three
+ *  artifacts shelf — every whole artifact a saved run produced, searchable and 12 to a page — and, when one is opened, its three
  *  shelves (Summary / Agent-readable / Human-readable), a per-file viewer, the grouped Scripts view
- *  for a program, and Share for a program artifact. */
-export function CatalogView({ dept }: { dept: string }): ReactElement {
+ *  for a program, and Share for a program artifact. The search and the pager work on the list already read: no further request. */
+export function CatalogView({ dept, query = '' }: { dept: string; query?: string }): ReactElement {
   const cat = useCatalog(dept || null)
   const [openId, setOpenId] = useState<string | null>(null)
   const artifacts = cat.status === 'ready' ? cat.catalog.artifacts : []
   const selected = useMemo(() => artifacts.find((a) => a.id === openId) ?? null, [artifacts, openId])
+  const found = useMemo(() => artifacts.filter((a) => artifactMatches(a, query)), [artifacts, query])
+  const list = usePagedList({ total: found.length, defaultSize: CATALOG_PAGE, mode: 'state', resetOn: [query.trim().toLowerCase(), dept] })
+  const heading = useRef<HTMLHeadingElement>(null)
 
   // keep a selection valid as the list changes
   useEffect(() => {
@@ -61,28 +76,36 @@ export function CatalogView({ dept }: { dept: string }): ReactElement {
         </div>
       ) : (
         <div className={`cat-body${selected ? ' has-pane' : ''}`}>
-          <aside className="cat-list" aria-label="Finished work">
-            <ul>
-              {artifacts.map((a) => (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    className={`cat-card${a.id === openId ? ' sel' : ''}`}
-                    aria-current={a.id === openId ? 'true' : undefined}
-                    onClick={() => setOpenId(a.id)}
-                  >
-                    <span className="cat-card-top">
-                      <span className="cat-card-title">{a.label}</span>
-                      {a.isProgram ? <Pill tone="blue">Program</Pill> : a.tag ? <Pill tone="neutral">{a.tag}</Pill> : null}
-                    </span>
-                    {a.business && <span className="cat-card-biz">{a.business}</span>}
-                    <span className="cat-card-meta">
-                      {[a.date, a.status].filter(Boolean).join(' · ') || a.run}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <aside className="cat-rail" aria-label="Finished work">
+            <h3 className="cat-rail-head bric" tabIndex={-1} ref={heading}>Finished work</h3>
+            {found.length === 0 ? (
+              <div className="cat-state">No finished work matches “{query.trim()}”.</div>
+            ) : (
+              <div className="cat-list">
+                <ul>
+                  {pageSlice(found, list).map((a) => (
+                    <li key={a.id}>
+                      <button
+                        type="button"
+                        className={`cat-card${a.id === openId ? ' sel' : ''}`}
+                        aria-current={a.id === openId ? 'true' : undefined}
+                        onClick={() => setOpenId(a.id)}
+                      >
+                        <span className="cat-card-top">
+                          <span className="cat-card-title clamp-2">{a.label}</span>
+                          {a.isProgram ? <Pill tone="blue">Program</Pill> : a.tag ? <Pill tone="neutral">{a.tag}</Pill> : null}
+                        </span>
+                        {a.business && <span className="cat-card-biz trunc">{a.business}</span>}
+                        <span className="cat-card-meta trunc">
+                          {[a.date, a.status].filter(Boolean).join(' · ') || a.run}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <Pagination list={list} label="Finished work" headingRef={heading} />
           </aside>
           <section className="cat-pane" aria-label="Artifact">
             {selected ? (
