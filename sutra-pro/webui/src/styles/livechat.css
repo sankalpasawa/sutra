@@ -363,12 +363,24 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  min-width: 0;
   font-size: 11.5px;
   color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 2px 6px;
+}
+/* a long file name is cut with an ellipsis (its full name is the tooltip) and the icon keeps its place */
+.lc-msg-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-msg-files li > svg {
+  flex: none;
 }
 .lc-sendstate {
   margin-top: 6px;

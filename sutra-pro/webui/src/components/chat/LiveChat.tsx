@@ -98,8 +98,9 @@ function Tail({ parts, onRetry }: { parts: Part[]; onRetry?: () => void }): Reac
       {names.length > 0 && (
         <ul className="lc-msg-files">
           {names.map((n, i) => (
-            <li key={i}>
-              <Icon name="file" size={12} /> {n}
+            <li key={i} title={n}>
+              <Icon name="file" size={12} />
+              <span className="lc-msg-file">{n}</span>
             </li>
           ))}
         </ul>
