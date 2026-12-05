@@ -4,7 +4,6 @@ import { ProjectScreen } from '../screens/ProjectScreen'
 
 /** The served app's path. A project's open question/approval arrives on the snapshot (`questions`) and the project
  *  body's waiting card draws it with the team's options; answering posts to the real question route. */
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
 
 const SNAP = {
   project: { id: 'prj_9f8e7d6c5b4a', title: 'Pulse', status: 'running' },

@@ -11,10 +11,6 @@ import type { AuditRow, NodeMessage, ProjectSnapshot } from '../api/project'
  *     (sutra_app/orchestrator/api/projects.py:211)
  *   - the agent strip above the file tree, built from GET /api/projects/{id}
  *     (api/projects.py:171; the per-node usage is projects.py `_with_usage`, :924) */
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
 
 interface Call {
   method: string

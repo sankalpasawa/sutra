@@ -12,9 +12,6 @@ import vaultCss from '../styles/vault.css?raw'
 /** Every source file of the app (the stack-rules gate reads them the same way), keyed by its path under src/. */
 const SOURCES = import.meta.glob<string>('../**/*.{ts,tsx,css}', { query: '?raw', import: 'default', eager: true })
 
-// the served app: LIVE is on, so every read goes through the stubbed fetch, never to a mock
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 vi.mock('../three/GraphView', () => ({ GraphView: () => <div data-testid="graph" /> }))
 
 const needsYou = (n: number): unknown[] =>

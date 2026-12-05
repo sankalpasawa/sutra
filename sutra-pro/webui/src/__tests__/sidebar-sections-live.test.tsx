@@ -3,9 +3,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { Sidebar } from '../components/shell/Sidebar'
 import { sectionsStore } from '../hooks/useSections'
 
-// the served app: every read and write goes to the server (stubbed below), never to the mock
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
-
 /** GET /api/departments rows (DepartmentOut): the teams, which are the sidebar's projects. Ids are department ids. */
 const dept = (id: string, name: string) => ({ id, name, purpose: '', node_status: 'idle', live_task_id: null, last_status: null, session_id: null, functions: [] })
 const TEAMS = [dept('web-development', 'Café website'), dept('prd', 'Inbox digest agent'), dept('hiring', 'Hiring plan')]

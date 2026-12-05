@@ -3,9 +3,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 
-// the served app: the per-project "..." menu is wired to the teams API (rename/delete) and the sections store (move)
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 const team = (id: string, name: string, node_status: string) => ({ id, name, purpose: '', node_status, live_task_id: null, last_status: null, session_id: null, functions: [] })
 const DEPARTMENTS = [team('gmail-slack', 'Gmail to Slack digest agent', 'running'), team('onboarding', 'Onboarding flow spec', 'idle')]
 const DOC = { version: 1, sections: [{ id: 'sec_ab12cd', name: 'People & HR', teams: [], collapsed: true }] }

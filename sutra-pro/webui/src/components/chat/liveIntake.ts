@@ -8,7 +8,7 @@
  *  `type` is one of TYPES below; the SSE frame id is 0 (control event), so ordering is by payload `seq`.
  */
 
-export const LIVE_SCHEMA_VERSION = 1
+export const FRAME_SCHEMA_VERSION = 1
 export const LIMITS = {
   delta: 16384,
   text: 200000,
@@ -19,7 +19,7 @@ export const LIMITS = {
   generations: 8,
 } as const
 
-export const LIVE_TYPES = [
+export const FRAME_TYPES = [
   'turn.accepted',
   'turn.connecting',
   'turn.started',
@@ -35,7 +35,7 @@ export const LIVE_TYPES = [
   'turn.stopped',
   'turn.failed',
 ] as const
-export type LiveType = (typeof LIVE_TYPES)[number]
+export type LiveType = (typeof FRAME_TYPES)[number]
 const TERMINAL = new Set<string>(['turn.done', 'turn.stopped', 'turn.failed'])
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -157,12 +157,12 @@ export function checkFrame(raw: unknown, sid: string): { ev?: LiveEvent; drop?: 
   if (!isObj(raw)) return { drop: 'other' }
   if (!Number.isInteger(raw.v)) return { drop: 'other' }
   if (raw.conversation_id !== sid) return { drop: 'other' }
-  if ((raw.v as number) > LIVE_SCHEMA_VERSION) return { drop: 'version' }
+  if ((raw.v as number) > FRAME_SCHEMA_VERSION) return { drop: 'version' }
   if (typeof raw.type !== 'string' || typeof raw.generation_id !== 'string' || raw.generation_id === '') return { drop: 'other' }
   if (!Number.isInteger(raw.seq) || (raw.seq as number) < 1) return { drop: 'other' }
   const p = isObj(raw.payload) ? raw.payload : {}
   if (raw.type === 'block.delta' && typeof p.delta === 'string' && p.delta.length > LIMITS.delta) return { drop: 'oversize', generation: raw.generation_id }
-  const known = (LIVE_TYPES as readonly string[]).includes(raw.type)
+  const known = (FRAME_TYPES as readonly string[]).includes(raw.type)
   return {
     ev: {
       gen: raw.generation_id,

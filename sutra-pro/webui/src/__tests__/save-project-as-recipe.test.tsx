@@ -15,12 +15,6 @@ import { recipeDraftFrom } from '../api/recipeDraft'
 import { saveAsRecipe } from '../api/recipes'
 import { RecipesScreen } from '../screens/RecipesScreen'
 
-// As the served app: LIVE on, so every read and write goes to its real route.
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 const PROJECT = 'prj_9f8e7d6c5b4a'
 const SAVED_ID = 'rcp_0123456789ab'
 

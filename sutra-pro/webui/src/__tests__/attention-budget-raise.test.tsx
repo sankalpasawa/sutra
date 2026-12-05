@@ -14,11 +14,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { optionLabel, raiseAnswer, raiseFromText, raiseStopped } from '../api/attention'
 import { AttentionScreen } from '../screens/AttentionScreen'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 /* ------------------------------ the pure parts ----------------------------- */
 
 describe('raiseFromText / raiseStopped / raiseAnswer / optionLabel', () => {

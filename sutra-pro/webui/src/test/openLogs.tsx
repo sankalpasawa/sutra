@@ -1,4 +1,4 @@
-/** Mount the Logs screen "as served" against the live harness: the boot block is written (so `LIVE` is true with no `vi.mock`), `fetch` and
+/** Mount the Logs screen "as served" against the live harness: the boot block is written (no `vi.mock` of the config), `fetch` and
  *  `EventSource` are the harness's, and the module graph is fresh so the real config / client read that boot block. Test-only.
  *
  *  `closeLogs()` belongs in `afterEach`: it puts the real `fetch` back and removes the boot block. */

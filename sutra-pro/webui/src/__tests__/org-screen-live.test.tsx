@@ -14,11 +14,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentOrgScreen } from '../screens/AgentOrgScreen'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 /* ---------------- the wire the stub serves ---------------- */
 
 const GRAPH = {

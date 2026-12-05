@@ -3,17 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 
-const cfg = vi.hoisted(() => ({ live: true }))
-vi.mock('../api/config', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../api/config')>()
-  return {
-    ...real,
-    get LIVE() {
-      return cfg.live
-    },
-  }
-})
-
 import type { TeamAgent } from '../api/chat'
 import { AgentSession } from '../components/session/AgentSession'
 import { AgentSessionPanel } from '../components/session/AgentSessionPanel'
@@ -25,7 +14,6 @@ let h: Harness | null = null
 let errors: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
-  cfg.live = true
   errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {

@@ -7,9 +7,6 @@ import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
  *  project event) and the attention count (GET /api/needs-you). A failed read leaves the list empty and the count at 0: there is no
  *  sample project and no sample number to fall back to. */
 
-// the event stream only opens in the served app
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 const PLAN = { id: 'prj_0a1b2c3d4e5f', title: 'Launch plan', status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' }
 const PLAN2 = { id: 'prj_1b2c3d4e5f60', title: 'Pricing page', status: 'awaiting_approval', paused: false, created_at: '2026-12-02T09:00:00Z' }
 

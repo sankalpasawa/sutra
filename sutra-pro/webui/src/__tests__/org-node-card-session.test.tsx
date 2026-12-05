@@ -10,8 +10,6 @@ import { AgentOrgScreen } from '../screens/AgentOrgScreen'
 import { routeFetch, errorEnvelope, type Harness, type RouteTable } from '../test/liveHarness'
 import { GOLDEN, GOLDEN_SID, tailUrl } from '../test/sessionKit'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 const NODES: ChartNodeOut[] = [
   { id: 'root', kind: 'root', name: 'Sutra Pro', parent_id: null, position: 0 },
   { id: 'web-design', kind: 'department', name: 'sutra-pulse', parent_id: 'root', position: 0, purpose: 'Design' },

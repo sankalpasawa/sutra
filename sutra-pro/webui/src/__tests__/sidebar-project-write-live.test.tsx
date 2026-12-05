@@ -13,11 +13,6 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { Sidebar } from '../components/shell/Sidebar'
 import { sectionsStore } from '../hooks/useSections'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 /** GET /api/departments rows (DepartmentOut). These ids are team ids (engine/spec.py DEPT_ID_RE), which is
  *  what /api/teams/{dept_id} takes. */
 const dept = (id: string, name: string, node_status: string) => ({ id, name, purpose: '', node_status, live_task_id: null, last_status: null, session_id: null, functions: [] })

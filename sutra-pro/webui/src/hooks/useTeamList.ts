@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react'
-import { LIVE } from '../api/config'
 import { subscribeEvents } from '../api/events'
 import { fetchTeamRows } from '../api/orgTeams'
 import type { TeamRow } from '../api/orgTeams'
@@ -7,7 +6,7 @@ import type { TeamRow } from '../api/orgTeams'
 export type TeamListStatus = 'loading' | 'ready' | 'error'
 
 export interface TeamListState {
-  /** loading: the first read is out (or, outside the served app, never asked); error: the first read failed. */
+  /** loading: the first read is out; error: the first read failed. */
   status: TeamListStatus
   teams: TeamRow[]
   /** Read both lists again now. */
@@ -15,7 +14,6 @@ export interface TeamListState {
 }
 
 interface TeamListDeps {
-  live: boolean
   read: () => Promise<TeamRow[]>
   /** Calls `onChange` on every event that can change a team; returns the way to stop. */
   watch: (onChange: () => void) => () => void
@@ -32,7 +30,7 @@ const TEAM_LIST_TOPICS = ['node', 'needs_you', 'task', 'chart', 'server']
 
 /** One list of teams for the whole page: GET /api/departments + GET /api/needs-you, read once however many parts of the page
  *  show it, and read again on the stream frames above. A failed refresh keeps the last good list; only a first read that
- *  fails shows `error`. Outside the served app nothing is read (never a sample team). */
+ *  fails shows `error`. It never shows a sample team. */
 function createTeamListStore(deps: TeamListDeps): TeamListStore {
   const listeners = new Set<() => void>()
   let stop: (() => void) | null = null
@@ -50,7 +48,6 @@ function createTeamListStore(deps: TeamListDeps): TeamListStore {
   }
 
   async function refresh(): Promise<void> {
-    if (!deps.live) return
     if (inflight) {
       again = true
       return
@@ -71,7 +68,7 @@ function createTeamListStore(deps: TeamListDeps): TeamListStore {
 
   function subscribe(listener: () => void): () => void {
     listeners.add(listener)
-    if (listeners.size === 1 && deps.live) {
+    if (listeners.size === 1) {
       stop = deps.watch(reload)
       if (!inflight) void refresh() // a page that mounts again while its first read is out waits for that read
     }
@@ -86,7 +83,6 @@ function createTeamListStore(deps: TeamListDeps): TeamListStore {
 }
 
 const teamListStore = createTeamListStore({
-  live: LIVE,
   read: fetchTeamRows,
   watch: (onChange) =>
     subscribeEvents((e) => {

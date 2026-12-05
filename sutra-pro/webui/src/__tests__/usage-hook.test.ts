@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 import { useConnectors, useUsage } from '../hooks/useLogs'
 
 const answerWith = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body })

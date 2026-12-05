@@ -2,10 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
 vi.mock('../api/events', () => ({ subscribeEvents: () => vi.fn() }))
 // The plan page draws its step flow as a Three.js scene; a Canvas cannot run in jsdom (no WebGL, no ResizeObserver), and this file is
 // about the header and the Agent view, so the scene is stood in for by a div. Its own tests are step-graph-surface.test.tsx.

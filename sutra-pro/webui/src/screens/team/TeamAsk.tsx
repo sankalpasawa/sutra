@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
-import { LIVE } from '../../api/config'
 import { subscribeEvents } from '../../api/events'
 import { answerQuestion, cardOptions, decideCard, decideSession, fetchNeedsYou, optionText, questionBody } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
@@ -14,14 +13,13 @@ const ASK_TOPICS = ['needs_you', 'chat', 'server']
 type Sent = { status: 'pending' } | { status: 'done' } | { status: 'error'; message: string }
 
 /** What waits on the owner from one team: `GET /api/needs-you` rows whose `dept_id` is this team, read again on the stream frames
- *  above and after an answer. Outside the served app nothing is read. */
+ *  above and after an answer. */
 function useTeamAsks(deptId: string): { items: NeedsYouItem[]; reload: () => void } {
   const [items, setItems] = useState<NeedsYouItem[]>([])
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
   useEffect(() => {
-    if (!LIVE) return
     let alive = true
     fetchNeedsYou()
       .then((rows) => alive && setItems(rows.filter((r) => r.deptId === deptId)))

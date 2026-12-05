@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentOrgScreen } from '../screens/AgentOrgScreen'
 import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 // A Canvas cannot run in jsdom: the Map's scene is stood in for by a list of what it was GIVEN (its `teams` prop).
 vi.mock('../three/SolarSystem', () => ({
   default: ({ teams }: { teams: Array<{ id: string; name: string; tone: string }> }) => (

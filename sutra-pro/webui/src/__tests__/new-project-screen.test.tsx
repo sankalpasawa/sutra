@@ -6,7 +6,6 @@ import { routeFetch, type Harness } from '../test/liveHarness'
 
 // The served app's path, with `fetch` answered by exact `METHOD /path?query` keys (liveHarness): a read or write that is not in the
 // table fails the test (afterEach), and nothing here reaches a server.
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 
 const CLIENT_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 const STARTED = 'prj_0123456789ab'

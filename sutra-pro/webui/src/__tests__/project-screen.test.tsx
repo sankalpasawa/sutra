@@ -4,8 +4,6 @@ import { ProjectScreen } from '../screens/ProjectScreen'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { PID, projectPageRoutes, projectSnapshot } from '../test/fixtures/project/wire'
 
-// The served app, fetch stubbed by exact URL. There is no sample project: what is drawn is what the server answered.
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 // jsdom has no WebGL: the step-flow scene is stood in (its own surface is proved in step-graph-surface.test.tsx)
 vi.mock('../three/StepFlowScene', () => ({ default: () => <div data-testid="step-flow-scene" /> }))
 

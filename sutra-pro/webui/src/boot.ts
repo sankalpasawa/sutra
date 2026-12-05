@@ -39,5 +39,3 @@ export function readBoot(doc: Document = document): SutraBoot {
     return DEV_BOOT
   }
 }
-
-export const isDevBoot = (b: SutraBoot): boolean => b.token === DEV_BOOT.token

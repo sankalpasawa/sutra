@@ -8,9 +8,6 @@ import type { Harness, RouteTable } from '../test/liveHarness'
 import { cardMsg, cards, sessionWire } from '../test/fixtures/chatWire'
 import { page, tailUrl } from '../test/sessionKit'
 
-// The served app's path (LIVE): the hook + both tabs read the real routes; fetch is a table by EXACT method + URL, so no server is reached.
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 // ------------------------------------------------------------------ fixtures
 
 /** A function node — shaped exactly like NodeDetail (models.py:731) with FnDetailMeta (models.py:184). */

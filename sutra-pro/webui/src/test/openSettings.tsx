@@ -1,5 +1,5 @@
-/** Mount a Settings screen or group "as served" against the live harness: the boot block is written (so `LIVE` is true with no
- *  `vi.mock`), `fetch` and `EventSource` are the harness's, and the module graph is fresh so the real config / client read that boot
+/** Mount a Settings screen or group "as served" against the live harness: the boot block is written (no
+ *  `vi.mock` of the config), `fetch` and `EventSource` are the harness's, and the module graph is fresh so the real config / client read that boot
  *  block and the shared team list starts empty. Test-only.
  *
  *  `closeSettings()` belongs in `afterEach`: it puts the real `fetch` back and removes the boot block. */

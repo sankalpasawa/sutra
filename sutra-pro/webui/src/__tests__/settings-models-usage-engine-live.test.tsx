@@ -13,8 +13,6 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { SettingsScreen } from '../screens/SettingsScreen'
 
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Handler = (body: any) => [number, unknown]
 interface Call {

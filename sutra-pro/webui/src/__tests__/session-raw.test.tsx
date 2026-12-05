@@ -1,17 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-const cfg = vi.hoisted(() => ({ live: true }))
-vi.mock('../api/config', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../api/config')>()
-  return {
-    ...real,
-    get LIVE() {
-      return cfg.live
-    },
-  }
-})
-
 import { AgentSession } from '../components/session/AgentSession'
 import { rawLine } from '../components/session/RawView'
 import { routeFetch } from '../test/liveHarness'
@@ -23,7 +12,6 @@ let errors: ReturnType<typeof vi.spyOn>
 const writeText = vi.fn()
 
 beforeEach(() => {
-  cfg.live = true
   writeText.mockReset().mockResolvedValue(undefined)
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
   errors = vi.spyOn(console, 'error').mockImplementation(() => {})

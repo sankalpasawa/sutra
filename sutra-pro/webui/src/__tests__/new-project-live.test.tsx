@@ -2,9 +2,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
 
-// The served app's path (LIVE), with fetch stubbed: every call is answered here and recorded. No server is reached.
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
-
 interface Call {
   method: string
   url: string

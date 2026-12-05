@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LIVE } from '../api/config'
 import type { TeamAgent } from '../api/chat'
 import {
   MAX_QUERY_CHARS,
@@ -37,7 +36,7 @@ export interface SessionFeed {
   liveCall: TranscriptLiveCall | null
   resume: TranscriptResume | null
   source: 'claude' | 'engine' | 'none'
-  /** Why there is nothing to show: a server code (`no_turn_yet`…), 'offline', or a sentence. `reasonCopy` words it. */
+  /** Why there is nothing to show: a server code (`no_turn_yet`…) or a sentence. `reasonCopy` words it. */
   reason: string
   /** The agent the server says this session belongs to. */
   agent: TranscriptAgent | null
@@ -102,8 +101,7 @@ function freshFeed(sid: string, q: string): Feed {
 }
 
 /** One Claude session as a live list of events: resolve the target, read the newest page, follow it while the
- *  session is live, page earlier events on request, keep at most MAX_EVENTS in memory. Served app only: with no
- *  running app it makes no request and says so (`empty`, reason 'offline'); it never invents events.
+ *  session is live, page earlier events on request, keep at most MAX_EVENTS in memory. It never invents events.
  *  Following is polling (no SSE type, no EventSource): `after=<next_after>` every second while `live` and the page
  *  is visible, one last read when `live` turns false. */
 export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: string | number } = {}): SessionFeed {
@@ -117,7 +115,6 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
 
   // ---- 1. find the session ------------------------------------------------------------------------
   useEffect(() => {
-    if (!LIVE) return
     let dead = false
     let timer: ReturnType<typeof setTimeout> | undefined
     // only an agent without a pinned run can move to a new session
@@ -351,10 +348,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
   const cur = feed && feed.sid === sid && feed.q === q ? feed : null
   let status: SessionFeedStatus
   let reason = ''
-  if (!LIVE) {
-    status = 'empty'
-    reason = 'offline'
-  } else if (res.kind === 'pending') status = 'resolving'
+  if (res.kind === 'pending') status = 'resolving'
   else if (res.kind === 'error') status = 'error'
   else if (res.kind === 'none') {
     status = 'empty'

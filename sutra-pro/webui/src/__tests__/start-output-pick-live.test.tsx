@@ -17,11 +17,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { OutputPick } from '../components/OutputPick'
 import { StartScreen } from '../screens/StartScreen'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 

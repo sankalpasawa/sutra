@@ -10,7 +10,6 @@ afterEach(() => {
   h = null
   unboot?.()
   unboot = null
-  vi.doUnmock('../api/config')
   vi.resetModules()
 })
 
@@ -146,11 +145,10 @@ describe('errorEnvelope and jsonResponse', () => {
 })
 
 describe('bootServed: the app as served', () => {
-  it('makes LIVE true in a fresh module graph with no vi.mock, and the real client sends the boot token', async () => {
+  it('puts the served boot block into a fresh module graph with no vi.mock, and the real client sends the boot token', async () => {
     unboot = bootServed()
     vi.resetModules()
     const config = await import('../api/config')
-    expect(config.LIVE).toBe(true)
     expect(config.BOOT).toMatchObject({ page: 'webui', token: 'test-token', version: '0.0.0-test' })
 
     let sent: string | null = null
@@ -166,14 +164,14 @@ describe('bootServed: the app as served', () => {
     expect(h.calls()).toEqual([{ method: 'GET', url: '/api/ping' }])
   })
 
-  it('takes overrides, and without it the same graph is NOT live (so the check above can fail)', async () => {
+  it('takes overrides, and without it the same graph falls back to the dev boot (so the check above can fail)', async () => {
     unboot = bootServed({ token: 'other-token', version: '9.9.9' })
     vi.resetModules()
     expect((await import('../api/config')).BOOT).toMatchObject({ token: 'other-token', version: '9.9.9' })
     unboot()
     unboot = null
     vi.resetModules()
-    expect((await import('../api/config')).LIVE).toBe(false)
+    expect((await import('../api/config')).BOOT).toMatchObject({ token: 'dev-token-0000000000', version: '0.0.0-dev' })
   })
 
   it('bootServed twice leaves one boot block, and the returned function removes it', () => {
@@ -184,16 +182,6 @@ describe('bootServed: the app as served', () => {
     unboot()
     unboot = null
     expect(document.getElementById('sutra-boot')).toBeNull()
-  })
-})
-
-describe('liveConfig: the interim module mock', () => {
-  it('forces LIVE true on the real config (its other exports stay real)', async () => {
-    vi.doMock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-    vi.resetModules()
-    const config = await import('../api/config')
-    expect(config.LIVE).toBe(true)
-    expect(config.EVENT_TYPES).toContain('chat.message')
   })
 })
 
@@ -226,13 +214,5 @@ describe('routeFetch: the inert EventSource', () => {
     h.emit('chat.message', { n: 2 })
     expect(got).toEqual(['{"n":1}'])
     expect(h.streams()).toEqual(['/api/events'])
-  })
-
-  it('does not open a stream when the app is not live', async () => {
-    h = routeFetch({})
-    vi.resetModules()
-    const { subscribeEvents } = await import('../api/events')
-    subscribeEvents(() => undefined)
-    expect(h.streams()).toEqual([])
   })
 })

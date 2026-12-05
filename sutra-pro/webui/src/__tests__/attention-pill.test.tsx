@@ -4,7 +4,6 @@ import { Sidebar } from '../components/shell/Sidebar'
 
 // The served app's path: the attention pill must come from the live /api/needs-you
 // count, never a hardcoded number, and must be hidden when nothing waits.
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
 
 const needsYou = (n: number): unknown[] =>
   Array.from({ length: n }, (_, i) => ({ id: `m${i}`, kind: 'question', dept: 'inbox', text: 'A question', session_id: 'cs_dept_inbox' }))

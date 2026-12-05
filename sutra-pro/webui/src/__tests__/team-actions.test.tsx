@@ -6,8 +6,6 @@ import fixture from '../test/fixtures/teamState.web-design.json'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { TeamScreen } from '../screens/TeamScreen'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 // The two heavy neighbours are replaced IN THIS TEST ONLY: they record what the team page hands them.
 vi.mock('../components/session/AgentSession', () => ({
   AgentSession: (p: { deptId?: string; agent?: string; variant?: string; runId?: string }) => (

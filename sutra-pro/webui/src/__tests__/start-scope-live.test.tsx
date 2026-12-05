@@ -11,11 +11,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { StartScreen } from '../screens/StartScreen'
 import { sectionsStore } from '../hooks/useSections'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 interface Call {
   method: string
   url: string

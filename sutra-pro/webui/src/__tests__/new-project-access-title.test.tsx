@@ -10,8 +10,6 @@ import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
 
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
-
 interface Call {
   method: string
   url: string

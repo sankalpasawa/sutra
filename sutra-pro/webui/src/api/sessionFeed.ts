@@ -232,10 +232,9 @@ const REASON_WORDS: Record<string, string> = {
   file_missing: 'The session file could not be found on this computer.',
   no_run: 'This team has not started a run yet.',
   no_calls: 'This run has not made a call yet.',
-  offline: 'The session appears when the app is running.',
 }
 
-/** A `reason` as a sentence: the server's codes (and 'offline') get their copy; a sentence passes through. */
+/** A `reason` as a sentence: the server's codes get their copy; a sentence passes through. */
 export function reasonCopy(reason: string): string {
   return REASON_WORDS[reason] ?? reason
 }

@@ -2,9 +2,6 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { SettingsScreen } from '../screens/SettingsScreen'
 
-// The served app: every group reads and writes the (fake) backend below. No real server is ever called.
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Handler = (body: any) => [number, unknown]
 interface Call {

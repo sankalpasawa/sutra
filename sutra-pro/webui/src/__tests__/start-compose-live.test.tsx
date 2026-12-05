@@ -2,12 +2,6 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/rea
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { StartScreen } from '../screens/StartScreen'
 
-// The served app (LIVE), fetch stubbed: a picked-project brief must go to POST /api/say?dept.
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 function Where() {
   return <div data-testid="loc">{useLocation().pathname}</div>
 }

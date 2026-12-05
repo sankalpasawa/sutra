@@ -4,8 +4,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 import { AgentsTab } from '../components/chat/AgentsTab'
 import type { TeamAgent } from '../api/chat'
 import { GOLDEN, tailUrl } from '../test/sessionKit'

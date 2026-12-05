@@ -1,5 +1,5 @@
 /** The live fetch harness: stubs `fetch` by EXACT method + URL (path AND query string), records every call, and can boot the app
- *  "as served" so the real `LIVE` path runs without `vi.mock('../api/config')`.
+ *  "as served" (the real boot block and token) without `vi.mock('../api/config')`.
  *
  *  A URL that is not in the table is a test failure, never a silent 404: `fetch` rejects with an Error naming the URL and the
  *  nearest keys (and the URL is also kept in `unmatched()`, because app code that swallows a failed fetch would otherwise hide it).
@@ -7,7 +7,6 @@
  *  production source (`src/test/` is outside the UI-stack gate for that reason).
  *
  *  Every POST/PATCH/DELETE in a test goes through this stub; nothing here reaches a server or spends model quota. */
-import { vi } from 'vitest'
 
 /** Anything JSON-serialisable (`object`, not an index-signature type, so typed fixtures such as interfaces are accepted). */
 export type Json = object | string | number | boolean | null | undefined
@@ -147,13 +146,6 @@ export function routeFetch(table: RouteTable): Harness {
   }
 }
 
-/** Module-mock factory for the interim `vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())`:
- *  the real config module with `LIVE` forced true (its EVENT_TYPES, BOOT etc. stay real). */
-export async function liveConfig(): Promise<typeof import('../api/config')> {
-  const actual = await vi.importActual<typeof import('../api/config')>('../api/config')
-  return { ...actual, LIVE: true }
-}
-
 export interface ServedBoot {
   page: string
   token: string
@@ -165,7 +157,7 @@ export interface ServedBoot {
 }
 
 /** Write the boot block the way the served page does (`<script type="application/json" id="sutra-boot">`, sutra_app/ui/boot.py),
- *  so `LIVE` is true with no `vi.mock`. api/config.ts and api/client.ts read it once when they load: call this BEFORE they are
+ *  so the real config and client read it with no `vi.mock`. api/config.ts and api/client.ts read it once when they load: call this BEFORE they are
  *  imported (`vi.resetModules()` then a dynamic `import()` gives a fresh graph). Returns a function that removes the block. */
 export function bootServed(overrides: Partial<ServedBoot> = {}): () => void {
   const clear = (): void => document.getElementById('sutra-boot')?.remove()

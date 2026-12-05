@@ -2,13 +2,10 @@
  *  GET /api/graph/nodes/{id}, an honest `missing` for a 404 and an `error` for any other failure.
  *  There is no sample node. fetch and the SSE stream are the exact-URL harness; nothing reaches a server. */
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { errorEnvelope, jsonResponse, routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 import type { NodeDetailWire } from '../api/node'
-
-// the served flag, so the SSE stream (api/events.ts) really opens through the harness
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
 
 import { useNode } from '../hooks/useNode'
 

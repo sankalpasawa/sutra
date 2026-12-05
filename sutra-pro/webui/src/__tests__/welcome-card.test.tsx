@@ -1,11 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Welcome } from '../screens/start/Welcome'
 
-vi.mock('../api/config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/config')>()),
-  LIVE: true,
-}))
-
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 

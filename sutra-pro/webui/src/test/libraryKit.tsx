@@ -1,4 +1,4 @@
-/** Mount the Library as the served app does: the boot block is written first (so `LIVE` is true with no module mock), every URL the
+/** Mount the Library as the served app does: the boot block is written first (no module mock of the config), every URL the
  *  screen asks goes through `routeFetch` by exact method + path + query, and the address is shown so a test can read it. Test-only. */
 import { render } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'

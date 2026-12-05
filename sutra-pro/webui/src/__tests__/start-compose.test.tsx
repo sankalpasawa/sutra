@@ -4,9 +4,6 @@ import { StartScreen } from '../screens/StartScreen'
 import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { startReads } from '../test/startKit'
 
-// the served app: `fetch` is answered by exact `METHOD /path?query` keys, and a URL outside the table fails the test (afterEach)
-vi.mock('../api/config', async () => (await import('../test/liveHarness')).liveConfig())
-
 let net: Harness
 
 /** The composer stores a picked file through the org chat store (the server answers before the chip is ready), and no sample project is offered. */

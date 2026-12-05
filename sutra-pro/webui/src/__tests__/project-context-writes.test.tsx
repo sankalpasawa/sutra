@@ -8,7 +8,6 @@ import type { ProjectSnapshot } from '../api/project'
  * right helper with the right arguments, and what the page does with the answer. fetch is stubbed:
  * every call is answered here and recorded, nothing reaches a server. Every test names, in the comment
  * above it, the one-line change that turns it red. */
-vi.mock('../api/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/config')>()), LIVE: true }))
 
 interface Call {
   method: string
