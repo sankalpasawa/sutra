@@ -509,6 +509,8 @@
   font-size: 12px;
 }
 .orgagent small {
+  /* <small> shrinks to 0.83em of its parent (10px here); the audit's min-font rule wants 11px */
+  font-size: 11px;
   margin-left: auto;
   color: var(--muted-2);
 }
