@@ -43,10 +43,35 @@ export function mapStatus(status: string, paused: boolean): ProjectStatus {
   return 'idle' // done, done_with_open_items, stopped, failed
 }
 
-/** GET /api/projects (read → no token needed). Newest first, per the backend. */
+/** The size of the page `GET /api/projects` answers when no `limit` is sent (api/projects.py `limit: int = 50`). A full first page means there may be more. */
+const PROJECTS_FIRST_PAGE = 50
+/** The page size asked for after the first (the store clamps `limit` to 200, projects.py `list_projects`). */
+const PROJECTS_NEXT_PAGE = 200
+/** A guard against a server that never answers a short page: at most this many reads (4,050 plans). */
+const PROJECTS_MAX_READS = 21
+
+/** GET /api/projects (read → no token needed), EVERY page. Newest first, per the backend. The first read is the route's own page of 50;
+ *  a full page means there may be more, so the next reads ask `?limit=200&offset=<rows so far>` until a page comes back short. The list is
+ *  never cut at 50: the sidebar's count and its "more in Work" are for all of them. A row seen twice (a plan started between two reads
+ *  moves every offset) is kept once. */
 export async function fetchProjects(): Promise<Project[]> {
-  const rows = await api.get<ProjectOut[]>('/api/projects')
-  return rows.map((r) => ({
+  const all: ProjectOut[] = []
+  const seen = new Set<string>()
+  let want = PROJECTS_FIRST_PAGE
+  let read = 0
+  for (let reads = 0; reads < PROJECTS_MAX_READS; reads += 1) {
+    const rows = await api.get<ProjectOut[]>(reads === 0 ? '/api/projects' : `/api/projects?limit=${PROJECTS_NEXT_PAGE}&offset=${read}`)
+    read += rows.length
+    for (const r of rows) {
+      if (!seen.has(r.id)) {
+        seen.add(r.id)
+        all.push(r)
+      }
+    }
+    if (rows.length < want) break
+    want = PROJECTS_NEXT_PAGE
+  }
+  return all.map((r) => ({
     id: r.id,
     name: r.title?.trim() || 'Untitled project',
     status: mapStatus(r.status, Boolean(r.paused)),
