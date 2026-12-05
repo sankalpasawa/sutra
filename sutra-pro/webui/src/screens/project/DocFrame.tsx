@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
-import { effectiveTheme } from '../../lib/theme'
+import { useTheme } from '../../lib/theme'
 
 export type DocKind = 'markdown' | 'html' | 'image' | 'text'
 
@@ -109,34 +108,6 @@ function documentFor(kind: DocKind, content: string, theme: 'light' | 'dark'): s
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>${body}</body></html>`
 }
 
-function useEffectiveTheme(): 'light' | 'dark' {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    try {
-      return effectiveTheme()
-    } catch {
-      return 'light'
-    }
-  })
-  useEffect(() => {
-    const read = (): void => {
-      try {
-        setTheme(effectiveTheme())
-      } catch {
-        setTheme('light')
-      }
-    }
-    const mo = new MutationObserver(read)
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
-    mq?.addEventListener?.('change', read)
-    return () => {
-      mo.disconnect()
-      mq?.removeEventListener?.('change', read)
-    }
-  }, [])
-  return theme
-}
-
 /** A file shown in a sandboxed, theme-synced frame (doc_frame.js / result_view.js frame viewers).
  *  `sandbox=""` gives it an opaque origin that runs no scripts and cannot read the page — so a
  *  Markdown, HTML or image file is shown without letting it reach the app. For an image, pass
@@ -154,7 +125,7 @@ export function DocFrame({
   title: string
   className?: string
 }): ReactElement {
-  const theme = useEffectiveTheme()
+  const { effective: theme } = useTheme()
   if (kind === 'image' && src) {
     const doc = documentFor('html', `<img alt="${esc(title)}" src="${esc(src)}">`, theme)
     return <iframe className={className ?? 'pw-frame'} title={title} sandbox="" srcDoc={doc} />

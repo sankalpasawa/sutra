@@ -7,6 +7,8 @@ dist so they never need `npm run build`.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -72,6 +74,25 @@ def test_on_serves_the_react_index_with_the_token_and_its_assets(tmp_path, monke
         assert client.get("/webui/assets/app.js").status_code == 200
         assert client.get("/webui/assets/app.css").status_code == 200
         assert client.get("/").status_code == 200  # the old UI is still at /
+
+
+def test_the_pre_paint_theme_script_of_the_real_index_is_allowed_by_the_csp(tmp_path, monkeypatch):
+    """webui/index.html carries one inline script (it sets the saved theme before first paint). The page's CSP has no
+    'unsafe-inline', so the script runs only because its sha256 is in script-src: serve the REAL index and check it."""
+    real = (Path(__file__).resolve().parents[2] / "webui" / "index.html").read_text(encoding="utf-8")
+    inline = re.findall(r"<script>(.*?)</script>", real, re.S)
+    assert len(inline) == 1 and "sutra:theme" in inline[0]
+    expected = "'sha256-" + base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode("ascii") + "'"
+
+    dist = _dist(tmp_path)
+    (dist / "index.html").write_text(real, encoding="utf-8")
+    monkeypatch.setenv("SUTRA_WEBUI_DIST", str(dist))
+    with TestClient(_app(tmp_path, webui=True), base_url=BASE, raise_server_exceptions=False) as client:
+        page = client.get("/webui/")
+        assert page.status_code == 200
+        script_src = next(d for d in page.headers["content-security-policy"].split("; ") if d.startswith("script-src "))
+        assert script_src == f"script-src 'self' {expected}"
+        assert inline[0] in page.text  # the served page still carries the script the hash was made for
 
 
 def test_on_but_not_built_is_a_safe_no_op(tmp_path, monkeypatch):
