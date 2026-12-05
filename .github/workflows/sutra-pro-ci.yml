@@ -77,6 +77,40 @@ jobs:
       - name: Backend smoke gate
         run: scripts/backend_smoke.sh
 
+  # The React UI gate (D517 stack rule: the UI is React + Three.js, never native HTML). `npx vitest run` includes
+  # webui/src/__tests__/ui-stack-rules.test.ts; the legacy-UI-frozen gate (tests/ui/test_legacy_ui_frozen.py) runs in
+  # `backend-smoke`, together with tests/test_diagram_decisions.py and tests/test_ownership.py (all under tests/test_*.py).
+  webui:
+    name: webui
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sutra-pro/webui/package-lock.json
+
+      - name: Install the webui's packages
+        working-directory: sutra-pro/webui
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check
+        working-directory: sutra-pro/webui
+        run: npx tsc --noEmit
+
+      - name: Test (includes the UI stack rules)
+        working-directory: sutra-pro/webui
+        run: npx vitest run
+
+      - name: Build
+        working-directory: sutra-pro/webui
+        run: npm run build
+
   desktop:
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
