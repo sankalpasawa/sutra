@@ -4,7 +4,7 @@ import { VaultScreen } from '../screens/VaultScreen'
 import { errorEnvelope, jsonResponse, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { REPORT_DOC, REPORT_GRAPH, REPORT_LINKS, REPORT_PATH, TREE, enc } from '../test/fixtures/vault'
 
-/** The vault search box: server-paged, exact URLs (D531). */
+/** The vault search box: server-paged, exact URLs (D537). */
 
 vi.mock('../three/GraphView', () => ({ GraphView: () => <div aria-label="graph" /> }))
 

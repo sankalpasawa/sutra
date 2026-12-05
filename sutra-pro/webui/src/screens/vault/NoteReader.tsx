@@ -40,7 +40,7 @@ function noteText(text: string, onWikilink: (target: string) => void): ReactNode
 }
 
 /** The note reader: the breadcrumb and Open graph, the frontmatter chips, and the note drawn by the one markdown renderer, with
- *  working [[wikilinks]] (D532). Nothing is selected for you: with no `id` it says so. */
+ *  working [[wikilinks]]. Nothing is selected for you: with no `id` it says so. */
 export function NoteReader({
   id,
   state,

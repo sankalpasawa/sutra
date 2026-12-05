@@ -4,7 +4,7 @@ import { VaultScreen } from '../screens/VaultScreen'
 import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { REPORT_DOC, REPORT_GRAPH, REPORT_LINKS, REPORT_PATH, TREE, bigTree, enc, row } from '../test/fixtures/vault'
 
-/** The Vault tree and the screen around it, against the exact URLs the server is asked (D531). */
+/** The Vault tree and the screen around it, against the exact URLs the server is asked (D536, D537). */
 
 vi.mock('../three/GraphView', () => ({
   GraphView: ({ data }: { data: { nodes: { id: string; label: string }[] } }) => (

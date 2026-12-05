@@ -12,7 +12,7 @@ import { ancestorsOf } from '../hooks/useDisclosure'
 import { routeFetch, type Harness } from '../test/liveHarness'
 import { REPORT_DOC, REPORT_GRAPH, REPORT_LINKS, REPORT_PATH, TREE, enc, row } from '../test/fixtures/vault'
 
-/** The Vault's wire -> model mapping, with the exact URLs it asks (D531, D532). */
+/** The Vault's wire -> model mapping, with the exact URLs it asks (D536, D537, D540). */
 
 let h: Harness | null = null
 afterEach(() => {

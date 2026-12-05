@@ -14,7 +14,7 @@ const isNotePath = (id: string): boolean => /\.md$/i.test(id)
 /** Vault (deck screen 11): a read-only Obsidian-style view over agent artifacts — a department > run > note tree, a note reader
  *  with frontmatter chips and [[wikilinks]], and a right pane with the local graph (Three.js), outgoing links and backlinks.
  *  "Open graph" shows the whole corpus. The selected note is the address (`/vault?note=<path>`): a link, a backlink, a graph click,
- *  a search hit and a [[wikilink]] all set it, and with none nothing is open (D531). Data is /api/vault/* only (user-facing name
+ *  a search hit and a [[wikilink]] all set it, and with none nothing is open (D536). Data is /api/vault/* only (user-facing name
  *  "Vault", never "Obsidian"). */
 export function VaultScreen(): ReactElement {
   const [params, setParams] = useSearchParams()

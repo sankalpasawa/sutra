@@ -4,7 +4,7 @@ import { VaultScreen } from '../screens/VaultScreen'
 import { errorEnvelope, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { REPORT_DOC, REPORT_GRAPH, REPORT_LINKS, REPORT_PATH, TREE, enc } from '../test/fixtures/vault'
 
-/** The note reader and the links pane, fed by the exact reads that open a note (D531, D532). */
+/** The note reader and the links pane, fed by the exact reads that open a note (D536, D540). */
 
 vi.mock('../three/GraphView', () => ({
   GraphView: ({ data, onSelect }: { data: { nodes: { id: string; label: string }[] }; onSelect?: (id: string) => void }) => (

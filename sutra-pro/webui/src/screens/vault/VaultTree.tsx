@@ -10,7 +10,7 @@ import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { useVaultSearch } from '../../hooks/useVaultSearch'
 import type { Loaded } from '../../hooks/useVault'
 
-/** A group lists at most this many children at once; more are paged (D531). */
+/** A group lists at most this many children at once; more are paged (D537). */
 export const GROUP_PAGE = 50
 
 interface Ctx {
