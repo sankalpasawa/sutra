@@ -95,8 +95,13 @@ describe('plainPath / fileName / viewerFor', () => {
   })
 
   it('picks the viewer from the extension (result_view.js parity)', () => {
-    expect(viewerFor('a.md')).toBe('frame')
-    expect(viewerFor('a.png')).toBe('frame')
+    expect(viewerFor('a.md')).toBe('markdown')
+    expect(viewerFor('a.markdown')).toBe('markdown')
+    expect(viewerFor('site/index.html')).toBe('frame')
+    expect(viewerFor('a.htm')).toBe('frame')
+    expect(viewerFor('a.png')).toBe('image')
+    expect(viewerFor('a.svg')).toBe('image')
+    expect(viewerFor('a.constructor')).toBe('download')
     expect(viewerFor('a.log')).toBe('text')
     expect(viewerFor('a.py')).toBe('code')
     expect(viewerFor('a.csv')).toBe('table')

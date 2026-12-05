@@ -105,7 +105,7 @@ export interface Catalog {
   artifacts: Artifact[]
 }
 
-export type FileKind = 'frame' | 'text' | 'code' | 'table' | 'json' | 'download'
+export type FileKind = 'frame' | 'markdown' | 'image' | 'text' | 'code' | 'table' | 'json' | 'download'
 
 export interface ProgramFacts {
   entry: string[]
@@ -156,23 +156,33 @@ const extOf = (p: string): string => {
   return m ? m[1] : ''
 }
 
-const FRAME = new Set(['html', 'htm', 'md', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'])
+/** Only a finished WEBSITE or page a team built is shown in a (sandboxed) frame. A document, a table or a picture is never one. */
+const FRAME = new Set(['html', 'htm'])
+/** A picture, by extension, and the media type its bytes are shown as (the artifact route answers most of them as text/plain). */
+const IMAGE_TYPES: ReadonlyMap<string, string> = new Map([
+  ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['gif', 'image/gif'], ['webp', 'image/webp'], ['svg', 'image/svg+xml'],
+])
 const TEXT = new Set(['txt', 'log'])
 const CODE = new Set([
   'py', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'sh', 'rb', 'go', 'rs', 'java', 'c', 'h', 'cpp', 'css', 'sql', 'yaml', 'yml', 'toml', 'ini',
 ])
 
-/** Which viewer a file of an artifact uses (result_view.js `viewerFor`): a frame (Markdown/page/
- *  image, shown through the sandboxed /view), text, code, a CSV/TSV table, a JSON tree, or download. */
+/** Which viewer a file of an artifact uses: the page frame for a built page only, markdown.tsx for a document, an image, text, code, a
+ *  paged table, JSON, or download. */
 export function viewerFor(path: string): FileKind {
   const ext = extOf(path)
   if (FRAME.has(ext)) return 'frame'
+  if (ext === 'md' || ext === 'markdown') return 'markdown'
+  if (IMAGE_TYPES.has(ext)) return 'image'
   if (TEXT.has(ext)) return 'text'
   if (CODE.has(ext)) return 'code'
   if (ext === 'csv' || ext === 'tsv') return 'table'
   if (ext === 'json') return 'json'
   return 'download'
 }
+
+/** The media type a picture file is shown as ('' for anything that is not one). */
+export const imageTypeOf = (path: string): string => IMAGE_TYPES.get(extOf(path)) ?? ''
 
 /* program grouping (library_ext.js) */
 const CODE_EXT = new Set([
@@ -298,6 +308,14 @@ export async function fetchArtifactText(dept: string, name: string, run: string)
   const res = await fetch(artifactUrl(dept, name, run), { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
   if (!res.ok) throw new Error(`GET /api/artifact -> ${res.status}`)
   return res.text()
+}
+
+/** GET /api/artifact (read): one picture's bytes, typed by its extension (the route answers most pictures as text/plain, which an
+ *  <img> will not take for an SVG), served only from the run's own list (<=2MB). */
+export async function fetchArtifactImage(dept: string, name: string, run: string): Promise<Blob> {
+  const res = await fetch(artifactUrl(dept, name, run), { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
+  if (!res.ok) throw new Error(`GET /api/artifact -> ${res.status}`)
+  return new Blob([await res.arrayBuffer()], { type: imageTypeOf(name) })
 }
 
 /** GET /api/artifact/program (read): what the run recorded about a program; null when there is none. */
