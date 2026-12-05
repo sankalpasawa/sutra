@@ -157,7 +157,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
   // ---- 2. read it: the tail, then newer events while live ------------------------------------------
   const sid = res.kind === 'session' ? res.sid : null
   useEffect(() => {
-    if (!LIVE || !sid) return
+    if (!sid) return
     let dead = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let fetching = false
@@ -206,7 +206,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
     }
     /** What happens next: read again at once (more is waiting), after a second (live, or the one last read), or stop. */
     const settle = (more: boolean): void => {
-      if (dead || f.windowed) return
+      if (dead) return
       if (more) schedule(0)
       else if (f.live) schedule(POLL_MS)
       else if (finalPending) {

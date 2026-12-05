@@ -34,6 +34,8 @@ function page(over: Record<string, unknown> = {}) {
 interface Reply {
   status?: number
   body: unknown
+  /** the server answers only once this resolves (a slow read) */
+  gate?: Promise<void>
 }
 
 /** A server that answers each exact URL from its own queue, in order. A URL with no reply left is a failure the
@@ -48,6 +50,7 @@ function serve(script: Record<string, Reply[]>) {
       if ((init?.method ?? 'GET') !== 'GET') throw new Error(`not a read: ${init?.method} ${input}`)
       const next = queues.get(input)?.shift()
       if (!next) throw new Error(`unmatched request: ${input}`)
+      await next.gate
       const status = next.status ?? 200
       return { ok: status < 400, status, json: async () => next.body }
     }),
@@ -241,6 +244,29 @@ describe('useSessionFeed: long histories', () => {
     // following stopped: a live session, a window that is not the end of the file
     await tick(5000)
     expect(calls).toHaveLength(16)
+  })
+
+  it('drops a newer page that arrives after paging back made the list an older window', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const calls = serve({
+      [`${T()}?limit=100`]: [ok(page({ live: true, events: evs(100, 1550), next_after: 15500, prev_before: 1000 }))],
+      [`${T()}?after=15500&limit=100`]: [{ gate, body: page({ live: true, events: evs(1550, 1551), next_after: 15510 }) }],
+      [`${T()}?before=1000&limit=100`]: [ok(page({ live: true, events: evs(0, 100), prev_before: null }))],
+    })
+    const { result } = mount()
+    await tick()
+    await tick(1000) // the read for newer events is now waiting on the server
+    await act(async () => result.current.loadEarlier())
+    await tick()
+    expect(result.current.windowed).toBe(true)
+    release()
+    await tick(5000)
+    expect(result.current.events).toHaveLength(1500)
+    expect(result.current.events[1499].off).toBe(14990)
+    expect(calls).toEqual([`${T()}?limit=100`, `${T()}?after=15500&limit=100`, `${T()}?before=1000&limit=100`])
   })
 
   it('jumpToLatest reloads the tail and clears windowed', async () => {
@@ -449,6 +475,19 @@ describe('useSessionFeed: finding the session', () => {
     await tick(10_000)
     expect(result.current.status).toBe('ready')
     expect(calls).toEqual(['/api/teams/d_1/agents', '/api/teams/d_1/agents', `${T('cs_w3')}?limit=100`])
+  })
+
+  it('keeps showing the session it has when a later look finds the agent gone', async () => {
+    const calls = serve({
+      '/api/teams/d_1/agents': [ok([row('cs_old')]), ok([])],
+      [`${T('cs_old')}?limit=100`]: [ok(page({ session_id: 'cs_old', events: evs(0, 1), next_after: 10 }))],
+    })
+    const { result } = mount({ deptId: 'd_1', agent: 'W-3' })
+    await tick()
+    await tick(10_000)
+    expect(calls).toEqual(['/api/teams/d_1/agents', `${T('cs_old')}?limit=100`, '/api/teams/d_1/agents'])
+    expect(result.current.status).toBe('ready')
+    expect(result.current.resolved?.sid).toBe('cs_old')
   })
 
   it('says a node has no chat yet without reading any transcript', async () => {
