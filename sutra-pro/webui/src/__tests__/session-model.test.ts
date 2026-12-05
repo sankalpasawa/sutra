@@ -238,6 +238,23 @@ describe('hidden and counted records', () => {
     expect(turnsOf(junk).reduce((n, t) => n + t.otherRecords, 0)).toBeGreaterThanOrEqual(2)
   })
 
+  it('an unreadable record becomes an entry at its position in both sources and is not counted as "other"', () => {
+    const gap: SessionEvent = { kind: 'unreadable', raw: { type: 'unreadable', reason: 'too long' }, off: 300 }
+    const claude = turnsOf([
+      { kind: 'user', raw: { type: 'user', uuid: 'u1', message: { role: 'user', content: 'hi' } } },
+      gap,
+      { kind: 'system', raw: { type: 'system', uuid: 's1', subtype: 'stop_hook_summary', hookCount: 1 } },
+    ])
+    expect(claude).toHaveLength(1)
+    expect(claude[0].entries.map((e) => e.kind)).toEqual(['unreadable', 'system'])
+    expect(claude[0].entries[0]).toMatchObject({ kind: 'unreadable', reason: 'too long' })
+    expect(claude[0].otherRecords).toBe(0)
+    // a gap with no reason still draws; an engine feed too
+    const engine = buildConversation([{ kind: 'unreadable', raw: { type: 'unreadable' }, off: 0 }], 'engine')
+    expect(engine[0].entries).toEqual([{ kind: 'unreadable', id: 'x:off0', reason: '' }])
+    expect(engine[0].otherRecords).toBe(0)
+  })
+
   it('draws a stop hook as one muted line', () => {
     const sys = turnsOf(chat)[1].entries.find((e) => e.kind === 'system')
     expect(sys).toMatchObject({ kind: 'system', text: 'Stop hook ran (2)' })

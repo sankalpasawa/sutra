@@ -139,7 +139,16 @@ export interface UserTextEntry {
   subagent: boolean
 }
 
-export type Entry = AssistantEntry | OrphanEntry | SystemEntry | UserTextEntry
+/** A record the server could not serve (`kind: 'unreadable'`: a line longer than its reader, a character no body can carry): a quiet row at
+ *  its own position, so the reader sees that something is missing and where, never a silent gap and never only a count. */
+export interface UnreadableEntry {
+  kind: 'unreadable'
+  id: string
+  /** the server's own reason ('' when it gave none) */
+  reason: string
+}
+
+export type Entry = AssistantEntry | OrphanEntry | SystemEntry | UserTextEntry | UnreadableEntry
 
 export interface UserPrompt {
   text: string
@@ -528,6 +537,12 @@ export function buildConversation(events: SessionEvent[], source: SessionSource)
     const key = keyOf(ev, i)
     const type = typeOf(ev)
     const r = obj(ev.raw)
+
+    // both sources: a record the server could not serve is a row at its own position (never only a count under "see Raw")
+    if (type === 'unreadable') {
+      current(key).turn.entries.push({ kind: 'unreadable', id: `x:${key}`, reason: str(r.reason) })
+      return
+    }
 
     if (source === 'engine') {
       if (type !== 'call') {

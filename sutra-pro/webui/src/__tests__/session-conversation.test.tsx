@@ -100,6 +100,25 @@ describe('the golden Claude page in conversation mode', () => {
     expect(container).not.toHaveTextContent('a record type this reader has never seen')
   })
 
+  it('an unreadable record is a visible quiet row at its own position, not only a count', async () => {
+    const reason = 'this record is longer than the reader can hold, so it is not shown'
+    serve([
+      userPrompt(0, 'Read the big file.'),
+      event(1, { type: 'assistant', uuid: 'a1', message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'Before the gap.' }] } }),
+      event(2, { type: 'unreadable', reason }, { ts: null }),
+      event(3, { type: 'assistant', uuid: 'a2', message: { id: 'm2', role: 'assistant', content: [{ type: 'text', text: 'After the gap.' }] } }),
+    ])
+    const { container } = mount()
+    await screen.findByText('After the gap.')
+    const row = screen.getByText('A record could not be read')
+    expect(row).toHaveAttribute('title', reason)
+    // at its position: between the two replies, and not counted as an "other record"
+    const text = container.textContent ?? ''
+    expect(text.indexOf('Before the gap.')).toBeLessThan(text.indexOf('A record could not be read'))
+    expect(text.indexOf('A record could not be read')).toBeLessThan(text.indexOf('After the gap.'))
+    expect(container).not.toHaveTextContent('other record')
+  })
+
   it("the turn footer is the last usage per message, never summed twice, and the header carries the recorded cost only", async () => {
     serve(GOLDEN.events, { meta: { ...GOLDEN.meta, started_at: '2026-12-01T10:00:00.000Z', last_at: '2026-12-01T10:00:12.000Z', usd: 0.4321 } })
     const { container } = mount()
