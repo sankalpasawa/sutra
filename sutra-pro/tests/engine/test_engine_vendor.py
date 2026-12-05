@@ -40,6 +40,15 @@ def rows() -> list:
     return found
 
 
+OWN_ROW = re.compile(r"^\| `([^`]+)` \| (P\d+) \| `([0-9a-f]{64})` \|$")
+
+
+def own_rows() -> list:
+    """Sutra's own data files (P87), the table at the end of VENDORED.md: path, patch, sha256. J2 has none of them."""
+    text = MD.read_text(encoding="utf-8").split("## Sutra's own data files")[1]
+    return [m.groups() for line in text.splitlines() if (m := OWN_ROW.match(line))]
+
+
 # ---- P1: package-relative imports ------------------------------------------------------------------------------------
 def test_no_module_of_the_engine_imports_j2_or_llm_by_its_flat_name():
     flat = re.compile(r"^\s*(import|from) (j2|llm)\b", re.M)
@@ -87,14 +96,17 @@ def test_every_vendored_module_imports_in_a_clean_process(tmp_path):
 def test_the_data_files_are_all_there():
     assert {p.name for p in (ENGINE / "agents" / "j2").iterdir()} == ROLE_FILES
     assert {p.name for p in (ENGINE / "conditions").iterdir()} == {"agent.json", "document.json", "hld.json", "lld.json", "prd.json",
-                                                                    "website.json"}      # agent.json: J2's folder form (sync 7)
+                                                                    "website.json",      # agent.json: J2's folder form (sync 7)
+                                                                    "agent_prd.json", "agent_hld.json", "agent_lld.json",      # D458, Sutra's own (P87)
+                                                                    "notes.json"}      # D472, Sutra's own (P87)
     for generic in (ENGINE / "templates").glob("*/generic.json"):
         json.loads(generic.read_text(encoding="utf-8"))
     assert sorted(p.parent.name for p in (ENGINE / "templates").glob("*/generic.json")) == \
-        ["business_report", "design", "hld", "lld", "prd", "website"]
+        ["agent_hld", "agent_lld", "agent_prd", "business_report", "design", "hld", "lld", "prd", "website"]
     # D161: the whole tree is vendored (18 type text files in sync 5, plus library-settings.json in sync 6, plus the agent form's four
-    # files and the two shared builder texts in sync 7), but for templates/README.md
-    assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 and not (ENGINE / "templates" / "README.md").exists()
+    # files and the two shared builder texts in sync 7), but for templates/README.md; plus Sutra's own files (P87): the agent PRD, HLD
+    # and LLD (D458, 5 files each) and the notes form (D472, 4 files)
+    assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 + 3 * 5 + 4 and not (ENGINE / "templates" / "README.md").exists()
     assert sorted(p.name for p in (ENGINE / "artifacts").iterdir()) == ["real_run.md", "types.json"]      # sync 7: the artifacts tree
     assert sorted(p.name for p in (ENGINE / "templates" / "document").iterdir()) == \
         ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]
@@ -149,6 +161,16 @@ def test_the_vendoring_script_pins_the_same_commit_and_tree_as_the_header():
 def test_every_recorded_vendored_hash_matches_the_file():
     for vendored, _, _, _, vendored_sha in rows():
         assert sha(REPO / vendored) == vendored_sha, vendored
+    for own, _, own_sha in own_rows():
+        assert sha(REPO / own) == own_sha, own
+
+
+def test_sutras_own_data_files_are_a_patch_and_never_a_row_of_the_j2_table():
+    """P87: a file J2 does not have is in the second table, so `j2_diff_of_record.py` and test_j2_scope.py, which read the first one as
+    J2's files, never look for it in J2."""
+    own = own_rows()
+    assert len(own) == 23 and {patch for _, patch, _ in own} == {"P87"}
+    assert not {v for v, *_ in rows()} & {o for o, *_ in own}
 
 
 def test_a_file_without_patches_is_a_byte_copy_and_a_patched_file_differs():
@@ -157,7 +179,7 @@ def test_a_file_without_patches_is_a_byte_copy_and_a_patched_file_differs():
 
 
 def test_every_vendored_file_is_listed_and_every_listed_file_exists():
-    listed = {v for v, *_ in rows()}
+    listed = {v for v, *_ in rows()} | {o for o, *_ in own_rows()}
     on_disk = {p.relative_to(REPO).as_posix() for tree in ("sutra_app/engine/agents", "sutra_app/engine/conditions",
                                                           "sutra_app/engine/artifacts", "sutra_app/engine/templates",
                                                           "sutra_app/engine/seed", "docs/reference/j2")
@@ -203,10 +225,11 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     run, guarded, and read by P69's send question (D502); P81 has Identity ask what is delivered when the brief does not say
     (D503); P82 records this computer as charter facts and refuses a plan that uses a scheduler it lacks (D504); P83 waits while the
     Requester's own work is still going (D507); P84 reminds an open question (D508); P85 asks at once about a grant over the budget
-    (D509); P86 keeps several questions whole (D510)."""
+    (D509); P86 keeps several questions whole (D510); P87 is the data files edited or added by hand: the PRD's eleven sections, the
+    agent PRD, HLD and LLD, the notes form (D457, D458, D472)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510
+    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)
