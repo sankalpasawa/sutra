@@ -1,0 +1,165 @@
+{
+  "/api/projects/prj_0a1b2c3d4e5f": {
+    "project": {
+      "id": "prj_0a1b2c3d4e5f",
+      "title": "Gmail to Slack digest agent",
+      "status": "running",
+      "paused": false,
+      "budget_usd": 20,
+      "created_at": "2026-12-04T09:12:00Z"
+    },
+    "nodes": [
+      {
+        "id": "n_plan",
+        "role": "planner",
+        "state": "done"
+      },
+      {
+        "id": "n_research",
+        "role": "worker",
+        "title": "Research Gmail read-only access",
+        "state": "done"
+      },
+      {
+        "id": "n_build",
+        "role": "worker",
+        "title": "Build the digest",
+        "state": "running"
+      },
+      {
+        "id": "n_audit",
+        "role": "reviewer",
+        "title": "Check against the brief",
+        "state": "planned"
+      }
+    ],
+    "caps": {
+      "plan": [
+        {
+          "dept": "web-design"
+        }
+      ]
+    },
+    "spend": {
+      "calls": 14,
+      "usd": 3.25
+    },
+    "approvals": [],
+    "cards": [],
+    "system_cards": [],
+    "questions": [],
+    "request": "Build an agent that reads my Gmail and sends me a short Slack digest.",
+    "last_message_seq": 2
+  },
+  "/api/teams/web-design/files": {
+    "files": [
+      {
+        "id": "pf_0123456789ab",
+        "name": "brand-notes.md",
+        "kind": "text",
+        "size": 2048,
+        "chars": 1900,
+        "enabled": true,
+        "added_at": "2026-12-03T10:00:00Z",
+        "reference_only": false
+      }
+    ],
+    "totals": {
+      "files": 1,
+      "bytes": 2048,
+      "chars": 1900
+    },
+    "mode": "inline",
+    "limits": {
+      "max_files": 20,
+      "max_bytes": 5000000,
+      "max_chars": 200000,
+      "instructions_chars": 4000,
+      "memory_entries": 50,
+      "entry_chars": 300,
+      "whole_chars": 300000
+    }
+  },
+  "/api/chats?node_id=web-design": [
+    {
+      "id": "cs_dept_web-design",
+      "node_id": "web-design",
+      "kind": "department",
+      "title": "sutra-pulse",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 3
+    }
+  ],
+  "/api/chats/cs_dept_web-design": {
+    "id": "cs_dept_web-design",
+    "node_id": "web-design",
+    "kind": "department",
+    "title": "sutra-pulse",
+    "writable": true,
+    "status": "active",
+    "last_message_id": 2
+  },
+  "/api/chats/cs_dept_web-design/messages?after=0&limit=200": {
+    "messages": [
+      {
+        "id": 1,
+        "session_id": "cs_dept_web-design",
+        "role": "user",
+        "who": "user",
+        "kind": "text",
+        "text": "Take the decisions for me.",
+        "state": "ok",
+        "at": "2026-12-05T09:00:02Z",
+        "blocks": [],
+        "ordered": false
+      },
+      {
+        "id": 2,
+        "session_id": "cs_dept_web-design",
+        "role": "agent",
+        "who": "identity",
+        "kind": "text",
+        "text": "Got it. I will read what you asked for and start planning.",
+        "state": "ok",
+        "at": "2026-12-05T09:00:05Z",
+        "blocks": [],
+        "ordered": false
+      }
+    ],
+    "next_after": 2
+  },
+  "/api/projects/prj_0a1b2c3d4e5f/audit?after=0&limit=500": [],
+  "/api/projects/prj_0a1b2c3d4e5f/messages?after=0&limit=500": [
+    {
+      "v": 1,
+      "project_id": "prj_0a1b2c3d4e5f",
+      "seq": 1,
+      "at": "2026-12-04T09:30:00Z",
+      "from": {
+        "node_id": "n_research"
+      },
+      "to": {
+        "node_id": "n_build"
+      },
+      "kind": "handoff",
+      "body": "Gmail read-only access is available."
+    },
+    {
+      "v": 1,
+      "project_id": "prj_0a1b2c3d4e5f",
+      "seq": 2,
+      "at": "2026-12-04T09:40:00Z",
+      "from": {
+        "node_id": "n_audit"
+      },
+      "to": {
+        "node_id": "n_build"
+      },
+      "kind": "verdict",
+      "body": {
+        "ok": true
+      }
+    }
+  ]
+}

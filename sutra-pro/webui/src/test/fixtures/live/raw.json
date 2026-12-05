@@ -1,0 +1,56 @@
+{
+  "/api/runlist?dept=web-design": {
+    "live": "",
+    "runs": [
+      {
+        "id": "j2-20261201-090000-0001",
+        "title": "Take the decisions for me",
+        "status": "done"
+      }
+    ]
+  },
+  "/api/calls?dept=web-design&offset=0&limit=50": {
+    "total": 2,
+    "matched": 2,
+    "offset": 0,
+    "limit": 50,
+    "q": "",
+    "calls": [
+      {
+        "id": 1,
+        "t": "10:14",
+        "seconds": 2,
+        "fn": "identity",
+        "step": 1,
+        "cycle": 0,
+        "model": "claude-sonnet",
+        "usd": 0.02,
+        "tokens": {
+          "input": 1200,
+          "output": 90
+        },
+        "prompt_preview": "Ask asha for the next step 1",
+        "reply_preview": "Asha says: done 1"
+      },
+      {
+        "id": 2,
+        "t": "10:14",
+        "seconds": 2,
+        "fn": "identity",
+        "step": 1,
+        "cycle": 0,
+        "model": "claude-sonnet",
+        "usd": 0.02,
+        "tokens": {
+          "input": 1200,
+          "output": 90
+        },
+        "prompt_preview": "Ask asha for the next step 2",
+        "reply_preview": "Asha says: done 2"
+      }
+    ],
+    "run": "j2-20261201-090000-0001",
+    "mode": "live",
+    "live": false
+  }
+}

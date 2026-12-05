@@ -1,0 +1,196 @@
+{
+  "/api/graph?level=chart": {
+    "version": 1,
+    "chart_version": 1,
+    "nodes": [
+      {
+        "id": "root",
+        "kind": "root",
+        "label": "Sutra Pro",
+        "status": "idle",
+        "chat_session_id": "cs_org"
+      },
+      {
+        "id": "web-design",
+        "kind": "department",
+        "label": "sutra-pulse",
+        "status": "waiting_on_you",
+        "dept_id": "web-design",
+        "chat_session_id": "cs_dept_web-design"
+      },
+      {
+        "id": "web-design.identity",
+        "kind": "function",
+        "label": "Identity",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "identity",
+        "chat_session_id": "cs_000000000001"
+      },
+      {
+        "id": "web-design.adaptation",
+        "kind": "function",
+        "label": "Adaptation",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "adaptation",
+        "chat_session_id": "cs_000000000002"
+      },
+      {
+        "id": "web-design.priority",
+        "kind": "function",
+        "label": "Priority",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "priority",
+        "chat_session_id": "cs_000000000003"
+      },
+      {
+        "id": "web-design.coordination",
+        "kind": "function",
+        "label": "Coordination",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "coordination",
+        "chat_session_id": "cs_000000000004"
+      },
+      {
+        "id": "web-design.audit",
+        "kind": "function",
+        "label": "Audit",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "audit",
+        "chat_session_id": "cs_000000000005"
+      }
+    ],
+    "edges": [
+      {
+        "src": "root",
+        "dst": "web-design",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.identity",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.adaptation",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.priority",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.coordination",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.audit",
+        "kind": "contains"
+      }
+    ]
+  },
+  "/api/chart": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "root",
+        "kind": "root",
+        "name": "Sutra Pro",
+        "parent_id": null,
+        "position": 0
+      },
+      {
+        "id": "web-design",
+        "kind": "department",
+        "name": "sutra-pulse",
+        "purpose": "Design and build the marketing site for the pilates studio: a clear home page, a class timetable that stays in step with the booking tool, a gentle pricing page, and a contact form that reaches the front desk. Keep the tone warm and plain, avoid jargon, make every page readable on a phone, and keep.",
+        "parent_id": "root",
+        "position": 0
+      },
+      {
+        "id": "ops",
+        "kind": "department",
+        "name": "Operations",
+        "purpose": "Keep the lights on",
+        "parent_id": "root",
+        "position": 1
+      }
+    ]
+  },
+  "/api/chart/notes": {
+    "notes": [
+      {
+        "kind": "quiet",
+        "nodes": [
+          {
+            "id": "ops",
+            "label": "Operations"
+          }
+        ],
+        "words": "Operations has not been used lately.",
+        "say": "Nobody uses Operations."
+      }
+    ],
+    "total": 1
+  },
+  "/api/chart/changes?limit=50&newest=true": [
+    {
+      "seq": 2,
+      "at": "2026-12-04T09:12:00Z",
+      "actor": "chat_agent",
+      "decision": "add",
+      "status": "applied",
+      "summary": "Added the web team",
+      "reason": "The owner asked for a pilates site",
+      "added": [
+        "web-design"
+      ],
+      "moved": [],
+      "archived": [],
+      "reused": []
+    },
+    {
+      "seq": 1,
+      "at": "2026-12-04T09:00:00Z",
+      "actor": "chat_agent",
+      "decision": "reuse",
+      "status": "applied",
+      "summary": "Kept Operations",
+      "reason": "It already existed",
+      "added": [],
+      "moved": [],
+      "archived": [],
+      "reused": [
+        "ops"
+      ]
+    }
+  ],
+  "/api/chats": [
+    {
+      "id": "cs_org",
+      "node_id": "root",
+      "kind": "org",
+      "title": "Sutra",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 7
+    },
+    {
+      "id": "cs_dept_web-design",
+      "node_id": "web-design",
+      "kind": "department",
+      "title": "sutra-pulse",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 3
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "/api/ops/welcome": {
+    "seen": true,
+    "facts": null
+  },
+  "/api/engine/settings": {
+    "schema": "engine-settings/1",
+    "defaults": {
+      "output": "auto",
+      "usd_budget": 20
+    },
+    "global": {},
+    "department": null,
+    "effective": {
+      "output": "auto",
+      "usd_budget": 20
+    },
+    "editable": [
+      "output",
+      "usd_budget"
+    ],
+    "locked": [],
+    "output_types": [
+      {
+        "name": "website",
+        "label": "Website",
+        "form": "site",
+        "pin": true
+      },
+      {
+        "name": "report",
+        "label": "Report",
+        "form": "doc",
+        "pin": true
+      },
+      {
+        "name": "slides",
+        "label": "Slides",
+        "form": "deck",
+        "pin": true
+      }
+    ]
+  },
+  "/api/chats/cs_org": {
+    "id": "cs_org",
+    "node_id": "root",
+    "kind": "org",
+    "title": "Sutra",
+    "writable": true,
+    "status": "active",
+    "last_message_id": 7,
+    "phase": null
+  },
+  "/api/chats/cs_org/messages?after=0&limit=200": {
+    "messages": [
+      {
+        "id": 1,
+        "session_id": "cs_org",
+        "role": "user",
+        "who": "user",
+        "kind": "text",
+        "text": "Can you build a pilates studio site?",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false
+      },
+      {
+        "id": 2,
+        "session_id": "cs_org",
+        "role": "agent",
+        "who": "sutra",
+        "kind": "text",
+        "text": "Yes. I am asking the web team to start on it.",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false
+      },
+      {
+        "id": 3,
+        "session_id": "cs_org",
+        "role": "agent",
+        "who": "sutra",
+        "kind": "card",
+        "text": "",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false,
+        "card": {
+          "type": "task",
+          "task_id": "tsk_1",
+          "dept_id": "web-design",
+          "dept_name": "sutra-pulse",
+          "title": "Build the landing page",
+          "status": "running"
+        }
+      },
+      {
+        "id": 4,
+        "session_id": "cs_org",
+        "role": "agent",
+        "who": "sutra",
+        "kind": "card",
+        "text": "",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false,
+        "card": {
+          "type": "team_chat",
+          "node_id": "web-design",
+          "name": "sutra-pulse",
+          "kind": "department",
+          "session_id": "cs_dept_web-design",
+          "about": "started"
+        }
+      },
+      {
+        "id": 5,
+        "session_id": "cs_org",
+        "role": "agent",
+        "who": "sutra",
+        "kind": "card",
+        "text": "",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false,
+        "card": {
+          "type": "needs_you",
+          "dept_id": "web-design",
+          "dept_name": "sutra-pulse",
+          "question_message_id": 41,
+          "text": "Which brand colour should the page use?",
+          "options": [
+            "Rust",
+            "Slate",
+            "Moss"
+          ]
+        }
+      },
+      {
+        "id": 6,
+        "session_id": "cs_org",
+        "role": "agent",
+        "who": "sutra",
+        "kind": "card",
+        "text": "",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false,
+        "card": {
+          "type": "done",
+          "task_id": "tsk_1",
+          "dept_name": "sutra-pulse",
+          "title": "Build the landing page",
+          "status": "done",
+          "outcome": "The page is live.",
+          "report": {
+            "dept_id": "web-design",
+            "run_id": "run_1",
+            "label": "Project work report"
+          }
+        }
+      },
+      {
+        "id": 7,
+        "session_id": "cs_org",
+        "role": "agent",
+        "who": "sutra",
+        "kind": "card",
+        "text": "",
+        "state": "ok",
+        "at": "2026-12-05T10:00:00Z",
+        "blocks": [],
+        "ordered": false,
+        "card": {
+          "type": "chart_change",
+          "change_id": "chg_2",
+          "decision": "add",
+          "summary": "Add a Support team under Operations",
+          "added": [
+            {
+              "id": "support",
+              "name": "Support",
+              "kind": "department"
+            }
+          ],
+          "moved": [],
+          "archived": [],
+          "pending": false
+        }
+      }
+    ],
+    "next_after": 7
+  }
+}

@@ -1,0 +1,499 @@
+{
+  "/api/vault/tree": {
+    "departments": [
+      {
+        "ref": "web",
+        "name": "Web Design",
+        "count": 3,
+        "runs": [
+          {
+            "id": "r1",
+            "title": "Take the decisions for me",
+            "status": "done",
+            "task_id": "t1",
+            "mtime": 1,
+            "count": 2,
+            "docs": [
+              {
+                "path": "departments/web/runs/r1/report.md",
+                "title": "J2 run report",
+                "label": "J2 run report",
+                "name": "report",
+                "mtime": 1,
+                "missing": false,
+                "kind": "note"
+              },
+              {
+                "path": "departments/web/runs/r1/plan.md",
+                "title": "The plan",
+                "label": "The plan",
+                "name": "plan",
+                "mtime": 1,
+                "missing": false,
+                "kind": "note"
+              }
+            ]
+          },
+          {
+            "id": "r2",
+            "title": "Second run",
+            "status": "done",
+            "task_id": "t2",
+            "mtime": 1,
+            "count": 1,
+            "docs": [
+              {
+                "path": "departments/web/runs/r2/other.md",
+                "title": "Other note",
+                "label": "Other note",
+                "name": "other",
+                "mtime": 1,
+                "missing": false,
+                "kind": "note"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "unfiled": [
+      {
+        "path": "departments/web/loose.md",
+        "title": "A loose file",
+        "label": "A loose file",
+        "name": "loose",
+        "mtime": 1,
+        "missing": false,
+        "kind": "note",
+        "department": "web"
+      }
+    ],
+    "library": {
+      "templates": [
+        {
+          "path": "library/prd/specs/spec-1/v1.md",
+          "title": "Template 1",
+          "label": "Template 1",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-2/v1.md",
+          "title": "Template 2",
+          "label": "Template 2",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-3/v1.md",
+          "title": "Template 3",
+          "label": "Template 3",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-4/v1.md",
+          "title": "Template 4",
+          "label": "Template 4",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-5/v1.md",
+          "title": "Template 5",
+          "label": "Template 5",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-6/v1.md",
+          "title": "Template 6",
+          "label": "Template 6",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-7/v1.md",
+          "title": "Template 7",
+          "label": "Template 7",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-8/v1.md",
+          "title": "Template 8",
+          "label": "Template 8",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-9/v1.md",
+          "title": "Template 9",
+          "label": "Template 9",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-10/v1.md",
+          "title": "Product requirements (generic)",
+          "label": "Product requirements (generic)",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-11/v1.md",
+          "title": "Template 11",
+          "label": "Template 11",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-12/v1.md",
+          "title": "Template 12",
+          "label": "Template 12",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-13/v1.md",
+          "title": "Template 13",
+          "label": "Template 13",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-14/v1.md",
+          "title": "Template 14",
+          "label": "Template 14",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-15/v1.md",
+          "title": "Template 15",
+          "label": "Template 15",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-16/v1.md",
+          "title": "Template 16",
+          "label": "Template 16",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-17/v1.md",
+          "title": "Template 17",
+          "label": "Template 17",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-18/v1.md",
+          "title": "Template 18",
+          "label": "Template 18",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-19/v1.md",
+          "title": "Template 19",
+          "label": "Template 19",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-20/v1.md",
+          "title": "Product requirements (generic)",
+          "label": "Product requirements (generic)",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-21/v1.md",
+          "title": "Template 21",
+          "label": "Template 21",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-22/v1.md",
+          "title": "Template 22",
+          "label": "Template 22",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-23/v1.md",
+          "title": "Template 23",
+          "label": "Template 23",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-24/v1.md",
+          "title": "Template 24",
+          "label": "Template 24",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-25/v1.md",
+          "title": "Template 25",
+          "label": "Template 25",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-26/v1.md",
+          "title": "Template 26",
+          "label": "Template 26",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-27/v1.md",
+          "title": "Template 27",
+          "label": "Template 27",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-28/v1.md",
+          "title": "Template 28",
+          "label": "Template 28",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-29/v1.md",
+          "title": "Template 29",
+          "label": "Template 29",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-30/v1.md",
+          "title": "Product requirements (generic)",
+          "label": "Product requirements (generic)",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        }
+      ],
+      "skills": []
+    },
+    "notes": [
+      {
+        "path": "notes/mine.md",
+        "title": "My own note",
+        "label": "My own note",
+        "name": "mine",
+        "mtime": 1,
+        "missing": false,
+        "kind": "note"
+      }
+    ],
+    "transcripts": [
+      {
+        "run": "r1",
+        "dept": "web",
+        "title": "Take the decisions for me",
+        "count": 1,
+        "docs": [
+          {
+            "path": "transcripts/web/r1/chat.md",
+            "title": "Chat log",
+            "label": "Chat log",
+            "name": "chat",
+            "mtime": 1,
+            "missing": false,
+            "kind": "transcript"
+          }
+        ]
+      }
+    ],
+    "doc_rows": 38,
+    "truncated": false,
+    "generated_at": "2026-12-05T00:00:00Z"
+  },
+  "/api/vault/doc?path=departments%2Fweb%2Fruns%2Fr1%2Freport.md": {
+    "path": "departments/web/runs/r1/report.md",
+    "title": "J2 run report",
+    "kind": "note",
+    "filing": {
+      "department": {
+        "ref": "web",
+        "name": "Web Design"
+      },
+      "run": {
+        "id": "r1",
+        "title": "Take the decisions for me",
+        "status": "done",
+        "task_id": "t1"
+      },
+      "agent": {
+        "name": "identity",
+        "agents": [
+          "identity"
+        ]
+      }
+    },
+    "frontmatter": {
+      "kind": "note",
+      "title": "J2 run report"
+    },
+    "meta": {
+      "mtime": 1,
+      "bytes": 400,
+      "words": 60
+    },
+    "content": "# J2 run report\n\nBrief: Can you build a pilates studio site?\n\n**Outcome:** Paused\n\n| Agent | Turns | Redirects |\n| --- | --- | --- |\n| identity | 4 | 0 |\n| audit | 2 | 1 |\n\n- first item\n- see [[Other note]] and #pilates",
+    "truncated": false,
+    "linked_from": [
+      {
+        "path": "departments/web/runs/r1/plan.md",
+        "title": "The plan",
+        "label": "The plan"
+      }
+    ]
+  },
+  "/api/vault/links?path=departments%2Fweb%2Fruns%2Fr1%2Freport.md": {
+    "path": "departments/web/runs/r1/report.md",
+    "title": "J2 run report",
+    "outgoing": [
+      {
+        "target": "departments/web/runs/r2/other.md",
+        "type": "note",
+        "title": "Other note",
+        "kind": "wikilink",
+        "relation": "links_to",
+        "resolved": true
+      }
+    ],
+    "backlinks": [
+      {
+        "source": "departments/web/runs/r1/plan.md",
+        "title": "The plan",
+        "kind": "wikilink",
+        "relation": "links_to",
+        "dept": "web",
+        "run": "r1",
+        "quote": "see the report"
+      }
+    ],
+    "run": null,
+    "counts": {
+      "outgoing": 1,
+      "backlinks": 1
+    },
+    "truncated": false
+  },
+  "/api/vault/graph?scope=local&path=departments%2Fweb%2Fruns%2Fr1%2Freport.md": {
+    "scope": "local",
+    "center": "departments/web/runs/r1/report.md",
+    "depth": 1,
+    "nodes": [
+      {
+        "id": "departments/web/runs/r1/report.md",
+        "label": "J2 run report",
+        "type": "note",
+        "kind": "note",
+        "group": "web",
+        "color": 0
+      },
+      {
+        "id": "departments/web/runs/r2/other.md",
+        "label": "Other note",
+        "type": "note",
+        "kind": "note",
+        "group": "web",
+        "color": 0
+      },
+      {
+        "id": "departments/web/runs/r1/plan.md",
+        "label": "The plan",
+        "type": "note",
+        "kind": "note",
+        "group": "web",
+        "color": 0
+      }
+    ],
+    "edges": [
+      {
+        "source": "departments/web/runs/r1/report.md",
+        "target": "departments/web/runs/r2/other.md",
+        "kind": "wikilink",
+        "relation": "links_to"
+      },
+      {
+        "source": "departments/web/runs/r1/plan.md",
+        "target": "departments/web/runs/r1/report.md",
+        "kind": "wikilink",
+        "relation": "links_to"
+      }
+    ],
+    "truncated": false,
+    "clustered": false
+  }
+}

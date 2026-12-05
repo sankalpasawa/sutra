@@ -1,0 +1,104 @@
+{
+  "/api/sections": {
+    "version": 1,
+    "sections": [
+      {
+        "id": "sec_ab12cd",
+        "name": "Clients",
+        "teams": [
+          "web-design"
+        ],
+        "collapsed": false
+      }
+    ]
+  },
+  "/api/departments": [
+    {
+      "id": "web-design",
+      "name": "sutra-pulse",
+      "purpose": "Design and build the marketing site for the pilates studio: a clear home page, a class timetable that stays in step with the booking tool, a gentle pricing page, and a contact form that reaches the front desk. Keep the tone warm and plain, avoid jargon, make every page readable on a phone, and keep.",
+      "node_status": "waiting_on_you",
+      "live_task_id": null,
+      "last_status": null,
+      "session_id": "cs_dept_web-design",
+      "functions": [
+        {
+          "id": "web-design.identity",
+          "fn": "identity",
+          "status": "idle",
+          "chat_session_id": "cs_webdesignidentity"
+        },
+        {
+          "id": "web-design.adaptation",
+          "fn": "adaptation",
+          "status": "idle",
+          "chat_session_id": "cs_webdesignadaptation"
+        },
+        {
+          "id": "web-design.priority",
+          "fn": "priority",
+          "status": "idle",
+          "chat_session_id": "cs_webdesignpriority"
+        },
+        {
+          "id": "web-design.coordination",
+          "fn": "coordination",
+          "status": "idle",
+          "chat_session_id": "cs_webdesigncoordination"
+        },
+        {
+          "id": "web-design.audit",
+          "fn": "audit",
+          "status": "idle",
+          "chat_session_id": "cs_webdesignaudit"
+        }
+      ]
+    },
+    {
+      "id": "ops",
+      "name": "Operations",
+      "purpose": "Keep the lights on",
+      "node_status": "idle",
+      "live_task_id": null,
+      "last_status": "done",
+      "session_id": "cs_dept_ops",
+      "functions": []
+    }
+  ],
+  "/api/needs-you": [
+    {
+      "message_id": 41,
+      "session_id": "cs_dept_web-design",
+      "kind": "question",
+      "dept_id": "web-design",
+      "dept_name": "sutra-pulse",
+      "text": "The team has used the whole budget for this run and stopped before the checks. Here is where it stands: the home page, the timetable and the pricing page are written and read well; the contact form is written but the check that sends a test message to the front desk has not run. The images are the heaviest part: nine of them are over two megabytes, and the team can either shrink them now, which costs a small amount, or leave them and tell the studio to do it later. The timetable currently reads the classes from a plain list because the booking tool does not offer a feed; if you would rather the team connect it, that is a larger piece of work and needs your permission to read the booking account. Pricing shows three plans and a drop-in price, and the team has not invented any discount. The team has used the whole budget for this run and stopped before the checks. Here is where it stands: the home page, the timetable and the pricing page are written and read well; the contact form is written but the check that sends a test message to the front desk has not run. The images are the heaviest part: nine of them are over two megabytes, and the team can either shrink them now, which costs a small amount, or leave them and tell the studio to do it later. The timetable currently reads the classes from a plain list because the booking tool does not offer a feed; if you would rather the team connect it, that is a larger piece of work and needs your permission to read the booking account. Pricing shows three plans and a drop-in price, and the team has not invented any discount. The team has used the whole b\nOption 1: Shrink the images now\nOption 2: Leave them for later",
+      "options": [
+        "Shrink the images now",
+        "Leave them for later"
+      ],
+      "asked_at": "2026-12-05T09:30:00Z",
+      "waiting_s": 5400,
+      "stale": false,
+      "change_id": null
+    }
+  ],
+  "/api/projects": [
+    {
+      "id": "prj_0a1b2c3d4e5f",
+      "title": "Gmail to Slack digest agent",
+      "status": "running",
+      "paused": false,
+      "budget_usd": 20,
+      "created_at": "2026-12-04T09:12:00Z"
+    },
+    {
+      "id": "prj_ffeeddccbbaa",
+      "title": "Onboarding flow spec",
+      "status": "done",
+      "paused": false,
+      "budget_usd": 10,
+      "created_at": "2026-11-28T14:00:00Z"
+    }
+  ]
+}
