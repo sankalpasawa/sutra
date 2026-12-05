@@ -1,6 +1,6 @@
-/* livechat.css — the shared <LiveChat> component (components/chat/*). The column frame mirrors the
-   project chat column (.chat in project.css) so the three mount points look identical; everything
-   below the frame is new: the switcher tab strip, in-chat search, the provider pill + model picker,
+/* livechat.css — the shared <LiveChat> component (components/chat/*). The column frame is shared by
+   the three mount points so they look identical; everything
+   below the frame is: the switcher tab strip, in-chat search, the provider pill + model picker,
    the streaming turn (tool and thinking cards), scroll pinning, the mode
    bar, attachments and the agents tab. Colours are the shared tokens, so light and dark both follow. */
 

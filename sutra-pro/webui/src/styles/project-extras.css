@@ -1,18 +1,8 @@
 /* Project screen — interactive states layered on top of project.css:
-   collapsible chat (close + reopen), selectable decision options, disabled send. */
+   the header chat toggle. */
 
 /* the header "Chat with …" button doubles as the chat toggle */
 .ph-chat.active {
   background: var(--surface-2);
   color: var(--accent);
-}
-
-.chat-send:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.decision-opt.chosen {
-  border-color: var(--accent);
-  background: var(--surface-2);
 }
