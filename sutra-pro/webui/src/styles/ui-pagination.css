@@ -1,0 +1,91 @@
+/* The one pager (components/ui/Pagination.tsx): count, numbered pages, rows per page. Tokens only (tokens.css).
+   One row OUTSIDE the scrolling region: every control is 32px high on one centre line, no label wraps. */
+
+.ui-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 0;
+  min-width: 0;
+}
+.ui-pager[aria-busy='true'] {
+  opacity: 0.7;
+}
+.ui-pager-count {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ui-pager-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ui-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ui-pager-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+.ui-pager-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ui-pager-num {
+  min-width: 32px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-pager-num[aria-current='page'] {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-fg);
+}
+.ui-pager-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 32px;
+  color: var(--muted-2);
+}
+.ui-pager-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ui-pager-size select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
