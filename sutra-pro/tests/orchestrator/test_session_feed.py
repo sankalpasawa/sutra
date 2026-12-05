@@ -417,4 +417,4 @@ def test_the_package_never_writes():
                     found.append((path.name, "open-for-write"))
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE")):
                 found.append((path.name, node.value[:20]))
-    assert found == [] and len(list(folder.glob("*.py"))) == 4
+    assert found == [] and len(list(folder.glob("*.py"))) == 5

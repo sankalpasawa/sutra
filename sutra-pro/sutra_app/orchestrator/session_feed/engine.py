@@ -1,0 +1,271 @@
+"""The engine source of the session feed (S-BE2, design 7): the AI calls of one engine agent, read from its run folder.
+
+An engine agent (a function agent such as `identity`, or a builder's step `W-3`) has no Claude session file: each of its calls is a one-shot, so what is
+persisted is one row of `<run>/calls.jsonl` when the call ENDS (its system prompt, prompt, raw reply, the tool calls and the usage) and, while a call is in
+flight, the agent's entry in `<run>/agent_live.json`. This module finds the run folder of an agent's chat session and serves those rows by the SAME byte
+cursor as a Claude file (`cursor._backward` / `cursor._forward`, so tailing, paging back, the page budget and a torn last line behave identically), keeping
+only the rows whose `fn` is this agent, each cleaned like a Claude record (`clean.clean_event`: secrets, credential shapes, the 20,000-character cut).
+
+Guards (read only throughout; the client names only the chat session id):
+
+| # | Rule |
+|---|---|
+| G7 | the run folder comes from `tasks.store.run_dir_of` (a SELECT), `calls.jsonl` and `agent_live.json` are opened by `safe_child(<real run folder>, name)` and refused when the name is a link |
+| G6 | the same byte caps as a Claude file: 8 MB per tailing request, 12 MB scanned by `q`, 200 events and 1.5 MB per page, 6 MB for a download |
+| G9 | a session with nothing to read is a page with a `reason`, never an error |
+
+`live_call` and `live` are true only while the agent is listed in `agent_live.json` AND its run is live: a run that was killed leaves its last entries behind.
+"""
+import json
+import os
+import re
+import stat
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from sutra_app.orchestrator import session_feed
+from sutra_app.orchestrator.agent_sessions import agent_of
+from sutra_app.orchestrator.db import Database
+from sutra_app.orchestrator.session_feed import cursor
+from sutra_app.orchestrator.session_feed.clean import STRING_CAP, Parsed, clean_event, scrub_value, texts_of
+from sutra_app.orchestrator.session_feed.cursor import FileSource, Line, Page, split_lines
+from sutra_app.orchestrator.vault.guards import safe_child
+
+__all__ = ["Engine", "resolve", "page_of_engine", "jsonl_of_engine", "CALLS_FILE", "LIVE_READ_BYTES"]
+
+CALLS_FILE = "calls.jsonl"
+LIVE_READ_BYTES = 1_000_000           # `agent_live.json` is at most 64 agents of 20,000 characters; a larger file is not ours
+_PLAIN_NAME = re.compile(r"^[A-Za-z0-9_.:\- ]{1,80}$")       # an agent name the raw-line prefilter can match byte for byte (the engine writes ASCII names)
+
+
+@dataclass(frozen=True)
+class Engine:
+    """What is known of an engine agent's session without reading its calls."""
+    session_id: str
+    agent: dict | None            # {name, kind, run_id, task_id} or None for a session that is not an agent's
+    run_real: str | None          # the real path of the run folder, or None
+    run_live: bool                # the agent's run is starting, running or waiting for the owner
+    reason: str                   # why there is no run: no_run ("" when there is one)
+
+
+def resolve(db: Database, store: Any, session_id: str) -> Engine:
+    """The run folder of function/step session `session_id`: the agent's own run (a function session of an older run reads THAT run's folder)."""
+    conn = db.conn()
+    ref = agent_of(conn, session_id)
+    if ref is None:
+        return Engine(session_id, None, None, False, "no_run")
+    row = store.row_in(conn, ref.task_id) if ref.task_id else None
+    agent = {"name": ref.agent, "kind": ref.kind, "run_id": row.run_id if row is not None else ref.run_id, "task_id": ref.task_id}
+    if row is None or row.run_id is None:
+        return Engine(session_id, agent, None, False, "no_run")
+    try:
+        run_real = os.path.realpath(store.run_dir_of(row))
+    except (OSError, ValueError):
+        return Engine(session_id, agent, None, False, "no_run")
+    if not os.path.isdir(run_real):
+        return Engine(session_id, agent, None, False, "no_run")
+    return Engine(session_id, agent, run_real, bool(row.live), "")
+
+
+# ---- the files of the run folder ---------------------------------------------------------------------------------------------------------------
+
+def _file(run_real: str, name: str) -> tuple[str | None, str]:
+    """`(real path, "")` of the regular file `name` of the run folder, `(None, "no_calls")` when there is none, `(None, "file_missing")` when the name is a
+    link (even one that points inside the folder) or leads out of it: the name is looked at BEFORE it is resolved, so only a regular file is ever read."""
+    path = os.path.join(run_real, name)
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return None, "no_calls"
+    except (OSError, ValueError):
+        return None, "file_missing"
+    if not stat.S_ISREG(mode):
+        return None, "file_missing"
+    real = safe_child(run_real, name)
+    return (real, "") if real is not None else (None, "file_missing")
+
+
+def _live_entry(run_real: str, agent: str, scrub: Callable[[Any], Any] | None) -> dict | None:
+    """`{call, since, step, text, tool, tools}` of the agent's entry in `agent_live.json`, redacted, or None when it is not listed (or the file is not ours)."""
+    from sutra_app.orchestrator.runs import LIVE_FILE, LIVE_SCHEMA            # imported here: `runs` is a heavy module and only a live read needs its two names
+    real, _ = _file(run_real, LIVE_FILE)
+    if real is None:
+        return None
+    try:
+        with open(real, "rb") as fh:
+            body = fh.read(LIVE_READ_BYTES + 1)
+        doc = json.loads(body.decode("utf-8", errors="replace")) if len(body) <= LIVE_READ_BYTES else None
+    except (OSError, ValueError, RecursionError):
+        return None
+    agents = doc.get("agents") if isinstance(doc, dict) and doc.get("schema") == LIVE_SCHEMA else None
+    entry = agents.get(agent) if isinstance(agents, dict) else None
+    if not isinstance(entry, dict):
+        return None
+
+    def num(value: Any) -> int | float:
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+    text, tool = entry.get("text"), entry.get("tool")
+    live = {"call": entry.get("call") if isinstance(entry.get("call"), int) and not isinstance(entry.get("call"), bool) else None, "since": num(entry.get("since")),
+            "step": num(entry.get("step")), "text": (text if isinstance(text, str) else "")[-STRING_CAP:], "tool": tool if isinstance(tool, str) else "",
+            "tools": int(num(entry.get("tools")))}
+    return scrub_value(live, scrub)
+
+
+# ---- the rows of one agent ---------------------------------------------------------------------------------------------------------------------
+
+class _AgentRows:
+    """The reader `cursor._backward` and `cursor._forward` drive, for `calls.jsonl`: a line that is not a row of this agent is `blank` (not a record of this
+    feed at all: not served, not counted, but the cursor moves past it), a row of the agent is a `call` event. Each line is parsed and cleaned once."""
+
+    def __init__(self, agent: str, scrub: Callable[[Any], Any] | None, q: str) -> None:
+        self.agent = agent
+        self.scrub = scrub
+        self.needle = q.casefold()
+        self._pre = re.compile(rb'"fn"\s*:\s*' + re.escape(json.dumps(agent).encode("ascii")) + rb"\s*[,}]") if _PLAIN_NAME.match(agent) else None
+        self._seen: dict[int, tuple[Parsed, dict | None]] = {}
+
+    def _look(self, line: Line) -> tuple[Parsed, dict | None]:
+        found = self._seen.get(line.off)
+        if found is not None:
+            return found
+        other = Parsed("unparsed", None, "", True)
+        found = (other, None)
+        if not line.oversize and (self._pre is None or self._pre.search(line.data)):          # the cheap test first: most lines are another agent's, and are never parsed
+            try:
+                row = json.loads(line.data.decode("utf-8", errors="replace"))
+            except (ValueError, RecursionError):
+                row = None
+            if isinstance(row, dict) and row.get("fn") == self.agent:
+                event = clean_event(line.off, line.end, Parsed("call", row, ""), self.scrub)
+                stamp = event["raw"].get("t")
+                event["kind"], event["ts"] = "call", stamp if isinstance(stamp, str) else None
+                found = (Parsed("call", row, ""), event)
+        self._seen[line.off] = found
+        return found
+
+    def parsed(self, line: Line) -> Parsed:
+        return self._look(line)[0]
+
+    def event(self, line: Line, parsed: Parsed) -> dict:
+        event = self._look(line)[1]
+        assert event is not None
+        return event
+
+    def matches(self, event: dict) -> bool:
+        return not self.needle or self.needle in texts_of(event["raw"]).casefold()
+
+
+def _read(source: FileSource, rows: _AgentRows, *, after: int | None, before: int | None, limit: int) -> Page:
+    """`cursor.read_page` over the rows of one agent: the same windows, reset and budgets (that function builds its own reader, so its few lines are repeated)."""
+    limit = max(1, min(int(limit), cursor.PAGE_EVENTS_MAX))
+    size = source.size
+    reset = False
+    if after is not None and after > size:
+        reset, after = True, None
+    if after is not None:
+        return cursor._forward(source, rows, after, limit)  # type: ignore[arg-type]
+    tries = cursor.EARLIER_TRIES if (before is not None or rows.needle) else 1
+    if before is not None:
+        end = min(before, size)
+        page = cursor._backward(source, rows, end, limit, tries, cursor.TAIL_BYTES)  # type: ignore[arg-type]
+        page.next_after = end
+        page.window = None
+        return page
+    page = cursor._backward(source, rows, size, limit, tries, cursor.TAIL_BYTES)  # type: ignore[arg-type]
+    page.reset = reset
+    return page
+
+
+def _meta(page: Page) -> dict:
+    """The figures of the first page: the model and the last time of the newest rows, and the first time when the page reaches the start of the file. A
+    figure that is not in the rows read is None, and the cost is never added up from a part of the file."""
+    meta: dict[str, Any] = {"model": None, "version": None, "cwd": None, "started_at": None, "last_at": None, "usd": None}
+    raws = [e["raw"] for e in page.events]
+    for raw in reversed(raws):
+        if meta["model"] is None and isinstance(raw.get("model"), str):
+            meta["model"] = raw["model"]
+    if raws:
+        meta["last_at"] = page.events[-1]["ts"]
+        if page.prev_before is None:
+            meta["started_at"] = page.events[0]["ts"]
+    return meta
+
+
+def _envelope(found: Engine, *, source: str, reason: str, live: bool, live_call: dict | None) -> dict:
+    return {"session_id": found.session_id, "source": source, "reason": reason, "agent": found.agent, "live": live, "provider_session_id": None, "resume": None,
+            "events": [], "next_after": 0, "prev_before": None, "size": 0, "reset": False, "skipped": {}, "meta": None, "live_call": live_call, "truncated": False}
+
+
+def page_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callable[[Any], Any] | None = None, after: int | None = None,
+                   before: int | None = None, limit: int = 100, q: str = "") -> dict:
+    """One page of the calls of the engine agent of chat session `session_id` (the response of the session feed, source "engine" or "none").
+
+    The query is validated by the caller (`page_of_claude` checks its own); `after` and `before` are file offsets of `calls.jsonl`, never both. Raises NotFound
+    only through `agent_of` being None for a session that is not an agent's: that is a page with `reason: no_run`, and the route has already refused an
+    unknown session."""
+    found = resolve(db, store, session_id)
+    if found.run_real is None or found.agent is None:
+        return _envelope(found, source="none", reason=found.reason or "no_run", live=False, live_call=None)
+    name = found.agent["name"]
+    entry = _live_entry(found.run_real, name, scrub) if found.run_live else None
+    live = entry is not None
+    path, why = _file(found.run_real, CALLS_FILE)
+    out = _envelope(found, source="engine", reason="", live=live, live_call=entry)
+    try:
+        source = FileSource(path) if path is not None else None
+    except OSError:
+        source, why = None, "file_missing"
+    if source is None:
+        out["reason"] = why
+        out["next_after"] = after or 0
+        if not live:
+            out["source"] = "none"                      # nothing was ever written and nothing is being written: there is nothing to show
+        return out
+    rows = _AgentRows(name, scrub, q or "")
+    page = _read(source, rows, after=after, before=before, limit=limit)
+    out.update(events=page.events, next_after=page.next_after, prev_before=page.prev_before, size=source.size, reset=page.reset, truncated=page.truncated)
+    if page.window is not None:                          # the first page (no cursor, or a reset): the figures of the agent
+        out["meta"] = _meta(page)
+    if not page.events and not (q or "").strip() and page.prev_before is None and after is None and before is None:
+        out["reason"] = "no_calls"                       # the whole file was looked at and the agent has no row in it
+    return out
+
+
+def jsonl_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callable[[Any], Any] | None = None) -> "session_feed.Jsonl":
+    """The agent's calls as `session.jsonl`: one redacted row per line, at most `session_feed.JSONL_BYTES` (then `truncated`)."""
+    found = resolve(db, store, session_id)
+    if found.run_real is None or found.agent is None:
+        return session_feed.Jsonl("none", found.reason or "no_run", b"", False)
+    path, why = _file(found.run_real, CALLS_FILE)
+    try:
+        source = FileSource(path) if path is not None else None
+    except OSError:
+        source, why = None, "file_missing"
+    if source is None:
+        return session_feed.Jsonl("none", why, b"", False)
+    rows = _AgentRows(found.agent["name"], scrub, "")
+    out: list[bytes] = []
+    total = 0
+    pos = 0
+    chunk = cursor.TAIL_BYTES
+    while pos < source.size:
+        buf = source.read(pos, chunk)
+        lines, rest = split_lines(buf, pos, drop_first_partial=False)
+        if rest == pos:
+            if len(buf) < chunk:
+                break                                            # an unfinished last line: not served yet
+            rest = pos + len(buf)                                # a line longer than the window: skipped
+        for line in lines:
+            parsed = rows.parsed(line)
+            if parsed.blank:
+                continue
+            event = rows.event(line, parsed)
+            row = json.dumps(event["raw"], ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+            if total + len(row) > session_feed.JSONL_BYTES:
+                return session_feed.Jsonl("engine", "", b"".join(out), True)
+            out.append(row)
+            total += len(row)
+        pos = rest
+    return session_feed.Jsonl("engine", "", b"".join(out), False)
