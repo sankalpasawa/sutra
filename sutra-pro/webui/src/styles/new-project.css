@@ -1,5 +1,5 @@
 /* New project (deck screen 07; named projects D426/D427, project files D451): the name, where the
-   work lives and the trust question, the budget of the first request, and the made project.
+   work lives and the trust question, the first request, and the made project.
    The frame (.np), the folder pill (.np-folder), the composer, .btn and .file-chip come from
    screens.css and start-extras.css. This file loads before those (it is imported by the screen),
    so every rule that touches one of their classes is scoped under .npf to win. */
@@ -14,6 +14,17 @@
   flex-direction: column;
   align-items: center;
   gap: 12px;
+}
+
+/* the box's own heading: quiet, because the name below it is the loud title */
+.npf .npf-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 /* ---------------- the name: the deck's title, typed into ---------------- */
@@ -160,7 +171,7 @@
   gap: 8px;
 }
 
-/* ---------------- the composer: files, budget, Create ---------------- */
+/* ---------------- the composer: files, Create ---------------- */
 .npf .composer-tools {
   flex-wrap: wrap;
 }
@@ -183,75 +194,13 @@
   color: var(--red);
 }
 
-.npf .npf-budget-chip {
-  gap: 5px;
-  font-family: inherit;
-  cursor: pointer;
-}
-.npf .npf-budget-chip:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--ink);
-}
-.npf .npf-budget-chip:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.npf .npf-budget-chip.npf-budget-set {
-  color: var(--ink);
-  border-color: var(--line-2);
-}
-.npf .npf-budget-chip.npf-budget-bad {
-  color: var(--red);
-  border-color: var(--red);
-  background: var(--red-bg);
-}
-/* a11y.css squares every focused button (border-radius 5px); the two pills keep their shape, the ring follows it */
-.npf .np-folder:focus-visible,
-.npf .npf-budget-chip:focus-visible {
+/* a11y.css squares every focused button (border-radius 5px); the folder pill keeps its shape, the ring follows it */
+.npf .np-folder:focus-visible {
   border-radius: 999px;
-}
-.npf-budget {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-  padding: 10px 2px 2px;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-  color: var(--muted);
-}
-.npf-budget[hidden] {
-  display: none;
-}
-.npf-budget label {
-  font-weight: 600;
-  color: var(--ink-soft);
-}
-.npf-budget input {
-  width: 120px;
-  font: inherit;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-  background: var(--surface-2);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-sm);
-  padding: 6px 9px;
-}
-.npf-budget input:focus {
-  border-color: var(--blue);
-}
-.npf-budget input[aria-invalid='true'] {
-  border-color: var(--red);
 }
 .npf .npf-small {
   padding: 5px 10px;
   font-size: 12.5px;
-}
-.npf-budget .npf-hint,
-.npf-budget .npf-err {
-  flex-basis: 100%;
-  text-align: left;
 }
 
 /* ---------------- words under things ---------------- */

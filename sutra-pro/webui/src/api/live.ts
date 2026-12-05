@@ -260,9 +260,10 @@ export async function fetchProviders(): Promise<ProviderStatus[]> {
   }))
 }
 
-/** GET /api/usage (read → no token). Totals + recent rows (snake_case → camel). */
+/** GET /api/usage?include_stub=0 (read → no token). Totals + rows (snake_case → camel). The offline demo's own rows
+ *  (provider `stub`) are left out of both, as in Logs (orchestrator/api/usage.py: `include_stub`, false by default). */
 export async function fetchUsage(): Promise<Usage> {
-  const res = await api.get<{ rows?: Array<Record<string, any>>; totals?: Record<string, any> }>('/api/usage')
+  const res = await api.get<{ rows?: Array<Record<string, any>>; totals?: Record<string, any> }>('/api/usage?include_stub=0')
   const t = res.totals ?? {}
   return {
     totals: {

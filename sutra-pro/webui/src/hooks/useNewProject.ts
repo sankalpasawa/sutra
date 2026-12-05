@@ -23,8 +23,6 @@ export interface CreateRequest {
   folder: string
   access: Access | null
   brief: string
-  /** Work credits for each run of the first request; null = the default (nothing sent). */
-  budget: number | null
   /** D516: the Budget chip's dollars for the first request; null = the team's own (nothing sent). */
   usd: number | null
   /** Only the files that passed checkFiles. */
@@ -118,9 +116,8 @@ function mockResult(team: TeamIn, files: number, start: StartIn | null): NewProj
 }
 
 /** The New project box. In the served app (LIVE): POST /api/teams makes the project (no model call), each
- *  file goes to POST /api/teams/{id}/files, and a written first request goes to POST /api/projects with its
- *  budget — credits (D252) and, since D516, the Budget chip's dollars (D423), each sent only when the owner
- *  set one; a refusal shows under the field it names, and nothing is ever made up. When a file could not be
+ *  file goes to POST /api/teams/{id}/files, and a written first request goes to POST /api/projects with the
+ *  Budget chip's dollars (D423, D516), sent only when the owner set an amount; a refusal shows under the field it names, and nothing is ever made up. When a file could not be
  *  added the first request waits for the owner. After a send it looks for the started project
  *  (GET /api/projects?client_id=) on each project event. Vite dev / tests: a synchronous mock answer. */
 export function useNewProject(): {
@@ -150,7 +147,7 @@ export function useNewProject(): {
     (req: CreateRequest): void => {
       if (busy.current) return
       const team = teamBody(req.name, req.folder, req.access)
-      const start = startBody(req.brief, req.budget, newClientId(), req.usd)
+      const start = startBody(req.brief, newClientId(), req.usd)
       pending.current = start
       if (!LIVE) {
         setState({ phase: 'done', sending: false, result: mockResult(team, req.files.length, start) })

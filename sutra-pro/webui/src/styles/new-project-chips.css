@@ -1,7 +1,6 @@
-/* The New project box's own marks on a file chip and the lead above a suggested name.
+/* The New project box's own marks on a file chip.
    The chip itself (.file-chip, .fc-name) comes from start-extras.css; these two parts are the ones
-   the old chip drew beside the name (attach_bar.js:59-61: the size, and a tile for the kind), plus
-   the lead the old box printed above a name it did not invent (create_project.js:114).
+   the old chip drew beside the name (attach_bar.js:59-61: the size, and a tile for the kind).
    Scoped under .npf so the rules only touch this box, and so they win over start-extras.css. */
 
 .npf .file-chip {
@@ -39,14 +38,4 @@
 .npf .file-chip.npf-chip-bad .fc-size,
 .npf .file-chip.npf-chip-bad .fc-tile {
   color: inherit;
-}
-
-/* the lead above a suggested name */
-.npf .npf-lead {
-  margin: 0;
-  max-width: 44ch;
-  text-align: center;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
 }

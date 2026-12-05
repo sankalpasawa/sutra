@@ -551,7 +551,7 @@ function NeedsCard({
               Cancel
             </button>
           </div>
-          <p className="atc-name-hint">Sutra suggests this name. Change it if you like — it is the project that gets made.</p>
+          <p className="atc-name-hint">Sutra suggests this name for the new project. Change it if you like.</p>
         </div>
       )}
 

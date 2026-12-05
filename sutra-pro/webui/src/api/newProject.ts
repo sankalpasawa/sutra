@@ -8,11 +8,11 @@
  *                                  A project is a team (D426): made by code, no model call, no credits. The folder is
  *                                  checked (team_admin.py:282-286); without one the server makes Documents/Sutra Pro/<name>.
  *    POST /api/teams/{id}/files    {name, content_b64} -> 201 FileOut      api/project_context.py:127-137, UploadIn api/chat_v2.py:85-87 (D451)
- *    POST /api/projects            {client_id, text, budget?, usd_budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate: false, client_id}
+ *    POST /api/projects            {client_id, text, usd_budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate: false, client_id}
  *                                  a repeated client_id -> 200 {duplicate: true, message_id, client_id}
  *                                  api/projects.py (StartBody, closed and strict; the route, D326). It has no name or folder field.
- *                                  `budget` is work credits (D252), each run's slice (D320); `usd_budget` is the Budget chip's
- *                                  dollars at API price for this one request (D423, carried by this route since D516).
+ *                                  `usd_budget` is the Budget chip's dollars at API price for this one request (D423, carried by
+ *                                  this route since D516). The route's work-credits `budget` is never sent from here (D423).
  *    GET  /api/projects?client_id= -> ProjectOut[]   the project that POST started; [] until its plan is made (api/projects.py:132-142, D334)
  *
  *  This is how the old Create project box sends the same choices (sutra_app/ui/static/js/create_project.js:42-51, :218).
@@ -26,9 +26,6 @@ import { api, ApiError } from './client'
 export const NAME_CHARS = 80
 /** StartBody.text (api/projects.py:68). */
 export const BRIEF_CHARS = 8000
-/** StartBody.budget: a whole number of work credits (api/projects.py:69). */
-export const BUDGET_MIN = 1
-export const BUDGET_MAX = 100_000
 /** The folder field of the old box (create_project.js:72); TeamIn.folder takes up to 1100 (api/teams.py:28). */
 export const FOLDER_CHARS = 1024
 /** One file (connectors/attachments.py:29, its sentence at :117). */
@@ -140,7 +137,6 @@ export interface TeamIn {
 export interface StartIn {
   client_id: string
   text: string
-  budget?: number
   /** D516: the Budget chip's dollars for this one request. Left out for the team's own default. */
   usd_budget?: number
 }
@@ -153,19 +149,6 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 /** The name as the server keeps it: whitespace collapsed (team_admin.py:55). */
 export const cleanName = (raw: string): string => raw.replace(/\s+/g, ' ').trim()
 
-const BUDGET_PROBLEM = 'Budget: a whole number of credits from 1 to 100,000'
-
-/** The budget box: empty is the default (nothing is sent, D252); otherwise a whole number from 1 to
- *  100,000, written plainly ("2500") or with thousands commas ("2,500"). */
-export function parseBudget(raw: string): { ok: true; value: number | null } | { ok: false; problem: string } {
-  const t = raw.trim()
-  if (!t) return { ok: true, value: null }
-  if (!/^\d+$/.test(t) && !/^\d{1,3}(,\d{3})+$/.test(t)) return { ok: false, problem: BUDGET_PROBLEM }
-  const n = Number(t.replace(/,/g, ''))
-  if (!Number.isSafeInteger(n) || n < BUDGET_MIN || n > BUDGET_MAX) return { ok: false, problem: BUDGET_PROBLEM }
-  return { ok: true, value: n }
-}
-
 export interface FormInput {
   name: string
   /** The chosen folder, '' for none. */
@@ -175,18 +158,17 @@ export interface FormInput {
   /** The folder path field is open with an unconfirmed path (a browser has no folder dialog). */
   editingFolder: boolean
   brief: string
-  budget: string
   busy?: boolean
 }
 
 /** Create stays disabled until a name is typed (D426: 1 to 80 characters) and while a picked folder
- *  waits for its trust answer (create_project.js:35-40); a first request also needs a valid budget. */
+ *  waits for its trust answer (create_project.js:35-40); a first request may be at most BRIEF_CHARS long. */
 export function canCreate(f: FormInput): boolean {
   const name = cleanName(f.name)
   if (!name || name.length > NAME_CHARS || f.busy === true || f.editingFolder) return false
   if (f.folder.trim() && !f.access) return false
   const brief = f.brief.trim()
-  if (brief && (brief.length > BRIEF_CHARS || !parseBudget(f.budget).ok)) return false
+  if (brief.length > BRIEF_CHARS) return false
   return true
 }
 
@@ -202,15 +184,14 @@ export function teamBody(name: string, folder: string, access: Access | null): T
 }
 
 /** The body of POST /api/projects, or null when there is no first request. Nothing is sent for a
- *  default: no `budget` when the owner gave no credits (D252), and no `usd_budget` unless they set
- *  an amount on the Budget chip (D423, D516) — an absent field means the team's own budget. */
-export function startBody(brief: string, budget: number | null, clientId: string, usd: number | null = null): StartIn | null {
+ *  default: no `usd_budget` unless the owner set an amount on the Budget chip (D423, D516) — an absent
+ *  field means the team's own budget. No credits are ever sent (D423). */
+export function startBody(brief: string, clientId: string, usd: number | null = null): StartIn | null {
   const text = brief.trim()
   if (!text) return null
   return {
     client_id: clientId,
     text,
-    ...(budget == null ? {} : { budget }),
     ...(usd == null ? {} : { usd_budget: usd }),
   }
 }
@@ -412,7 +393,7 @@ export async function addProjectFile(teamId: string, name: string, contentB64: s
   await post(`/api/teams/${encodeURIComponent(teamId)}/files`, { name, content_b64: contentB64 })
 }
 
-/** POST /api/projects: the first request, in the owner's words, with its budget. This starts work (a planner call). */
+/** POST /api/projects: the first request, in the owner's words, with its dollar budget when one was set. This starts work (a planner call). */
 export async function startFirstRequest(body: StartIn): Promise<StartAccepted> {
   return mapStartAccepted(await post('/api/projects', body))
 }
