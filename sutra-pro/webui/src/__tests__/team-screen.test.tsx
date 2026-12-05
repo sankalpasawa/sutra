@@ -65,12 +65,12 @@ describe('the team page, for the captured payload', () => {
     expect(where()).toBe('/team/web-design')
   })
 
-  it('the tab lives in the URL: ?tab=files falls back to the one tab that exists, and choosing it writes ?tab=how', async () => {
+  it('the tab lives in the URL: an unknown ?tab= falls back to How it was made, and choosing it writes ?tab=how', async () => {
     h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
-    mount('/team/web-design?tab=files')
+    mount('/team/web-design?tab=nope')
     const tab = await screen.findByRole('tab', { name: /How it was made/ })
     expect(tab).toHaveAttribute('aria-selected', 'true')
-    expect(where()).toBe('/team/web-design?tab=files')
+    expect(where()).toBe('/team/web-design?tab=nope')
     fireEvent.click(tab)
     expect(where()).toBe('/team/web-design?tab=how')
   })
