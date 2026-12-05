@@ -5,8 +5,6 @@
                          the old home.html #schat was instead of a right-hand rail.
      .lc-phase           the org conversation's progress phase (GET /api/chats/cs_org `phase`,
                          models.py:218). Only an org mount draws it, and Start is the one mount.
-     .outpick-note-info  the output pick's plain hint (no project picked yet), beside the amber
-                         refusal note .outpick-note of start-home.css.
 
    Colours are the shared tokens (styles/tokens.css), so light and dark both follow. */
 
@@ -41,9 +39,4 @@
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 3px 10px;
-}
-
-/* ---- the output pick's hint ---- */
-.outpick-note-info {
-  color: var(--muted);
 }

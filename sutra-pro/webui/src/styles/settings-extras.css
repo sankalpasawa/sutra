@@ -125,13 +125,10 @@
 /* ---- the budget chip (BudgetChip) ---- */
 .bchip {
   position: relative;
-  display: inline-block;
-}
-.bchippill {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
+}
+/* The pill is a `.ctl` (36px, one line, layout.css): its height, padding and gap come from there. */
+.bchippill {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);

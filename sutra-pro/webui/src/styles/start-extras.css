@@ -39,6 +39,10 @@
 
 .scope-wrap {
   position: relative;
+  display: inline-flex;
+}
+.scope-wrap .ctx-chip {
+  max-width: 100%;
 }
 .scope-menu {
   position: absolute;

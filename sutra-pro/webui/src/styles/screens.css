@@ -23,12 +23,6 @@
   max-width: 560px;
 }
 
-.screen-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
 /* The animated route wrapper (motion/AnimatedOutlet) fills the main pane so
    screens lay out exactly as they would under a plain Outlet. */
 .route-motion {
@@ -50,27 +44,6 @@
   justify-content: center;
   padding: 48px 24px;
   gap: 22px;
-}
-.start-greet {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-.start-greet .avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 13px;
 }
 .start h1 {
   font-family: var(--font-display);
@@ -120,10 +93,6 @@
   align-items: center;
   gap: 8px;
 }
-.composer-tools .hint {
-  font-size: 12.5px;
-  color: var(--muted-2);
-}
 .composer-tools .spacer {
   flex: 1;
 }
@@ -170,17 +139,12 @@
 .icon-only {
   padding: 8px;
 }
-.btn.primary.icon-only,
 .btn.ghost.icon-only {
   width: 36px;
   height: 36px;
   justify-content: center;
 }
 .ctx-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface-2);
@@ -203,13 +167,6 @@
   justify-content: center;
   gap: 15px;
   padding: 48px 24px;
-}
-.np-title {
-  font-size: clamp(30px, 5vw, 46px);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--muted-2);
-  opacity: 0.55;
 }
 .np-folder {
   display: inline-flex;
@@ -343,12 +300,6 @@
   height: 2px;
   border-radius: 2px;
   background: var(--accent);
-}
-.tab-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 /* ---------- a screen that hit a render error (RouteErrorBoundary): recoverable, never black ---------- */

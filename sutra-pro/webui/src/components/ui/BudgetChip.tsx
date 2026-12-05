@@ -105,7 +105,7 @@ export function BudgetChip({
     <span className="bchip" ref={root}>
       <button
         type="button"
-        className="bchippill"
+        className="bchippill ctl"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={popId}

@@ -17,9 +17,9 @@ export function AttachButton({ onPick }: { onPick: (files: File[]) => void }): R
   return (
     <>
       <input ref={input} type="file" multiple hidden tabIndex={-1} aria-label="Choose files to attach" onChange={onChange} />
-      <button type="button" className="btn ghost" title="Attach files" onClick={() => input.current?.click()}>
+      <button type="button" className="btn ghost ctl" title="Attach files" onClick={() => input.current?.click()}>
         <Icon name="attach" size={16} />
-        <span className="only-wide">Add files</span>
+        <span className="lbl only-wide">Add files</span>
       </button>
     </>
   )

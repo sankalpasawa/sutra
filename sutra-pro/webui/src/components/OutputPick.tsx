@@ -4,7 +4,7 @@ import { LIVE } from '../api/config'
 import { ApiError } from '../api/client'
 import { AUTO_LABEL, AUTO_VALUE, fetchOutputSettings, labelOf, optionsFor, pinOutput } from '../api/output'
 import type { OutputTypeRow } from '../api/output'
-import '../styles/start-live.css'
+import '../styles/start-home.css'
 
 /** "What should we make?" — the per-run output-type pick on the start composer, before the first
  *  message (old output_pick.js). Faithful to the module: the choices ARE the engine's own
@@ -178,30 +178,34 @@ export function OutputPick({
   const sent = picked !== null && picked !== AUTO_VALUE && picked !== '' ? picked : null
   const hint = note || (LIVE && !dept.trim() ? (sent !== null ? sentNote(labelOf(sent, types)) : NOT_SENT) : '')
 
+  // The pick is ONE 36px control (label + select; the label never wraps). The hint is a sibling line of the
+  // composer's toolbar (`.tb-note`: a full-width row of its own), never inside the control.
   return (
-    <div className="outpick">
-      <label className="outpick-label" htmlFor="outsel">
-        What should we make?
-      </label>
-      <select
-        id="outsel"
-        className="outpick-sel"
-        value={value}
-        disabled={locked || busy}
-        aria-describedby="outpick-note"
-        onChange={(e) => void choose(e.target.value)}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.value === AUTO_VALUE ? AUTO_LABEL : o.label}
-          </option>
-        ))}
-      </select>
+    <>
+      <div className="outpick ctl">
+        <label className="outpick-label lbl" htmlFor="outsel">
+          What should we make?
+        </label>
+        <select
+          id="outsel"
+          className="outpick-sel"
+          value={value}
+          disabled={locked || busy}
+          aria-describedby="outpick-note"
+          onChange={(e) => void choose(e.target.value)}
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.value === AUTO_VALUE ? AUTO_LABEL : o.label}
+            </option>
+          ))}
+        </select>
+      </div>
       {hint && (
-        <span className={`outpick-note${note === '' ? ' outpick-note-info' : ''}`} id="outpick-note" role="status">
+        <p className={`outpick-note tb-note${note === '' ? ' outpick-note-info' : ''}`} id="outpick-note" role="status">
           {hint}
-        </span>
+        </p>
       )}
-    </div>
+    </>
   )
 }
