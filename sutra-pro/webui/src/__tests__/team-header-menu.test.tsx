@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
-import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
+import { TEAM_NEIGHBOURS, docReads } from '../test/fixtures/teamNeighbours'
 import { routeFetch, type Harness } from '../test/liveHarness'
 import type { AuditRow } from '../api/project'
 import { TeamScreen } from '../screens/TeamScreen'
@@ -131,6 +131,7 @@ describe('the team header menu', () => {
   it('a saved run is downloaded as that run: ?run= goes into the link', async () => {
     h = routeFetch({
       ...READS,
+      ...docReads('web-design', 'j2-20261101-100000-aaaa'),
       'GET /api/state?dept=web-design&since=0&run=j2-20261101-100000-aaaa': { ...fixture, saved: 'j2-20261101-100000-aaaa' },
       'GET /api/artifacts?dept=web-design&run=j2-20261101-100000-aaaa': { deliverables: [{ name: 'site', label: 'The site', form: 'page', file: 'site/index.html', version: 1 }], records: [] },
     })

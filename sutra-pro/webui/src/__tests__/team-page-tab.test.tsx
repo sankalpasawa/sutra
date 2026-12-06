@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
-import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
+import { TEAM_NEIGHBOURS, docReads } from '../test/fixtures/teamNeighbours'
 import { errorEnvelope, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { sessionWire } from '../test/fixtures/chatWire'
 import { TeamScreen } from '../screens/TeamScreen'
@@ -76,8 +76,11 @@ function Where(): null {
 const where = (): string => (globalThis as { __where?: string }).__where ?? ''
 const urls = (): string[] => h!.calls().map((c) => `${c.method} ${c.url}`)
 
+// the document viewer's own read of a part's record (the maker and check chip): none is kept for the Website part, which is what a 404 says
+const NO_RECORD: RouteTable = { 'GET /api/record?dept=web-design&art=Website': () => new Response('{"error":"no such part"}', { status: 404, headers: { 'Content-Type': 'application/json' } }) }
+
 function boot(extra: RouteTable = {}, path = '/team/web-design?tab=page', st: object = state(), listing: object = LISTING): void {
-  h = routeFetch({ ...TEAM_NEIGHBOURS, ...CHAT, 'GET /api/departments/web-design': DEPT, [STATE]: st, [STATE_AGAIN]: () => ({ ...(st as object), chat: [] }), [ARTS]: listing, [SOURCE]: () => text(PAGE_HTML), ...extra })
+  h = routeFetch({ ...TEAM_NEIGHBOURS, ...CHAT, 'GET /api/departments/web-design': DEPT, [STATE]: st, [STATE_AGAIN]: () => ({ ...(st as object), chat: [] }), [ARTS]: listing, [SOURCE]: () => text(PAGE_HTML), ...NO_RECORD, ...extra })
   render(
     <MemoryRouter initialEntries={[path]}>
       <Where />
@@ -172,6 +175,7 @@ describe('WEB-PAGE: the Page tab', () => {
   it('a saved run shows its own page: the run is on the frame and on the source read', async () => {
     h = routeFetch({
       ...TEAM_NEIGHBOURS,
+      ...docReads('web-design', 'j2-1'),
       ...CHAT,
       'GET /api/departments/web-design': DEPT,
       'GET /api/state?dept=web-design&since=0&run=j2-1': state({ status: 'idle', saved: 'j2-1' }),
@@ -232,7 +236,13 @@ describe('WEB-DEVICE: laptop and phone width', () => {
       results: [],
     }
     const groups = { schema: 'artifacts-groups/1', main: 'website', groups: [{ id: 'g', rows: [{ real_runs: [{ id: 'rr-build-1', run_output: 'run_output/rr-build-1.json', workflow: 'build', t: '2026-11-27T05:00:02', exit: 0, result: 'site/index.html' }] }] }] }
-    boot({ 'GET /api/artifacts/groups?dept=web-design': groups, 'GET /api/run-output?dept=web-design&id=rr-build-1': record }, '/team/web-design?tab=result')
+    boot(
+      {
+        'GET /api/artifacts/groups?dept=web-design': groups,
+        'GET /api/run-output?dept=web-design&id=rr-build-1': record,
+      },
+      '/team/web-design?tab=result',
+    )
     await waitFor(() => expect(frame()).not.toBeNull())
     expect(frame().getAttribute('src')).toBe('/api/run-output/view?dept=web-design&id=rr-build-1')
     expect(frame().getAttribute('sandbox')).toBe('')

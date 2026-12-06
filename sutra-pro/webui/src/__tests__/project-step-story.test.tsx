@@ -5,6 +5,7 @@ import type { AuditRow, ProjectSnapshot } from '../api/project'
 import type { TaskOut } from '../api/sessionFeed'
 import { StepList } from '../screens/project/StepList'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import { docReads } from '../test/fixtures/teamNeighbours'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { fnRow } from '../test/stripKit'
 
@@ -100,7 +101,7 @@ afterEach(() => {
 })
 
 function boot(extra: RouteTable = {}, audit: AuditRow[] = [], snapshot = SNAP): void {
-  h = routeFetch({ [TASK]: task('t_1', 'r_1'), [AGENTS_URL]: AGENTS, [STORY]: STATE, [LIBRARY]: DECISIONS, [MADE]: FILES, ...extra })
+  h = routeFetch({ ...docReads('d_1', 'r_1'), [TASK]: task('t_1', 'r_1'), [AGENTS_URL]: AGENTS, [STORY]: STATE, [LIBRARY]: DECISIONS, [MADE]: FILES, ...extra })
   render(<StepList snapshot={snapshot} audit={audit} reload={() => {}} />)
 }
 const open = async (name: RegExp): Promise<void> => {

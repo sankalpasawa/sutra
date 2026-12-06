@@ -214,5 +214,10 @@
     ],
     "records": []
   },
-  "/api/artifact?name=site%2Findex.html&dept=bean-there": "<!doctype html><html><body><header id=top><h1>Bean There</h1></header><nav aria-label=Menu><a href=#menu>Menu</a></nav><main><section id=menu><h2>Menu</h2><p>Filter coffee</p></section><section id=hours-and-map><h2>Hours and map</h2></section></main><footer><p>Open every day</p></footer></body></html>"
+  "/api/artifact?name=site%2Findex.html&dept=bean-there": "<!doctype html><html><body><header id=top><h1>Bean There</h1></header><nav aria-label=Menu><a href=#menu>Menu</a></nav><main><section id=menu><h2>Menu</h2><p>Filter coffee</p></section><section id=hours-and-map><h2>Hours and map</h2></section></main><footer><p>Open every day</p></footer></body></html>",
+  "/api/artifacts/groups?dept=bean-there": {
+    "schema": "artifacts-groups/1",
+    "main": null,
+    "groups": []
+  }
 }

@@ -118,8 +118,8 @@ describe('the Start project menu (served screen)', () => {
       ['Hiring report', 'Something broke'],
       ['Audit trail', 'Not started yet'],
     ])
-    // the dot is the one the sidebar draws (shell.css .dot.<tone>)
-    expect(rows.map((r) => r.querySelector('.dot')?.className)).toEqual(['dot idle', 'dot ok', 'dot bad', 'dot idle'])
+    // the dot is the one the sidebar draws: the shared StatusDot (idle / making / problem), so a picker row and a sidebar row for one team agree
+    expect(rows.map((r) => r.querySelector('.dot')?.className)).toEqual(['dot idle', 'dot making', 'dot problem', 'dot idle'])
   })
 
   // mutation: delete the seeding `setRecent` in the last-pick effect of StartScreen -> a browser with no history shows no RECENT group and this goes red

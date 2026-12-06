@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { MadeFiles } from '../screens/project/MadeFiles'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import { docReads } from '../test/fixtures/teamNeighbours'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { PID, DEPT, projectPageRoutes } from '../test/fixtures/project/wire'
 
@@ -36,7 +37,7 @@ afterEach(() => {
 })
 
 function mount(table: RouteTable): void {
-  h = routeFetch(table)
+  h = routeFetch({ ...docReads(DEPT), ...table })
   render(<MadeFiles dept={DEPT} />)
 }
 const toggle = async (): Promise<HTMLElement> => {

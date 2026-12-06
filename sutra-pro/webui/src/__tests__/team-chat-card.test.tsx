@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
-import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
+import { TEAM_NEIGHBOURS, docReads } from '../test/fixtures/teamNeighbours'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { TeamScreen } from '../screens/TeamScreen'
 
@@ -182,6 +182,7 @@ describe('the waiting banner', () => {
     h.restore()
     h = routeFetch(
       reads({
+        ...docReads('web-design', 'j2-20261101-100000-aaaa'),
         'GET /api/needs-you': [ROW()],
         'GET /api/state?dept=web-design&since=0&run=j2-20261101-100000-aaaa': { ...WAITING, saved: 'j2-20261101-100000-aaaa', paused: { kind: 'fact', msg: '7', questions: [{ question: 'Which colours?', options: [] }], label: 'a fact' } },
         'GET /api/artifacts?dept=web-design&run=j2-20261101-100000-aaaa': { deliverables: [], records: [] },
