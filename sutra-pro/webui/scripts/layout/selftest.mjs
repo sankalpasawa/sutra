@@ -265,6 +265,17 @@ async function main() {
       hash = String(err.message)
     }
     check('a hash-only navigation returns instead of waiting for a load event that never comes', hash === '#/two', hash)
+
+    // 3a''. what one page keeps in localStorage never reaches the next page of the run (every tab shares the profile: the Start style of one interaction made the next page a different screen)
+    await tab.setStorage({ 'sutra:leak': 'yes' })
+    await navigate(tab.session, 'about:blank')
+    await navigate(tab.session, `${stub.url}/webui/#/one`)
+    const kept = await evaluate(tab.session, "localStorage.getItem('sutra:leak')")
+    await tab.setStorage({})
+    await navigate(tab.session, 'about:blank')
+    await navigate(tab.session, `${stub.url}/webui/#/one`)
+    const leaked = await evaluate(tab.session, "localStorage.getItem('sutra:leak')")
+    check('a page sees the storage it was given, and the next page does not inherit it', kept === 'yes' && leaked === null, `first ${kept}, next ${leaked}`)
     tab.close()
 
     // 3b. GUARD in the CLI: the run itself fails

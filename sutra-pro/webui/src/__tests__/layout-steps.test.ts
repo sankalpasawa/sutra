@@ -105,6 +105,10 @@ describe('pagesOf: the pages one state audits', () => {
     expect(pages.every((p) => p.assertions.length === 0 && p.steps.length === 0)).toBe(true)
   })
 
+  it("`only: 'interactions'` (LAYOUT_ONLY) drops the plain routes and keeps what opens something", () => {
+    expect(pagesOf(cfg, { state: 'full', only: 'interactions' }).map((p) => p.label)).toEqual(['/library [both]', '/ [full only]'])
+  })
+
   it('a pin keeps the pages that name its label or its route, and a name that is no page is a plain route', () => {
     expect(labels('full', { pinned: ['/library'] })).toEqual(['/library', '/library [both]'])
     expect(labels('full', { pinned: ['/library [both]'] })).toEqual(['/library [both]'])
