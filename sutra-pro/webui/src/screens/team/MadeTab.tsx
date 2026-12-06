@@ -6,6 +6,7 @@ import { ActivityLog } from './ActivityLog'
 import { PartCard, PartSkeleton } from './PartCard'
 import { TeamAvatar } from './TeamAvatar'
 import { isAsking, isReady, isRunning, noun, planGroups, stage, titleOf } from './phase'
+import type { TeamAsks } from './phase'
 
 const FORM_MARK: Record<string, string> = { page: '▣', doc: '¶', image: '◩', data: '{ }' }
 
@@ -30,6 +31,7 @@ export function MadeTab({
   run,
   state,
   chat,
+  asks,
   artifacts,
   onOpenPart,
   onOpenArt,
@@ -38,12 +40,14 @@ export function MadeTab({
   run: string | undefined
   state: TeamState
   chat: ChatRow[]
+  /** The team's open items (useTeamAsks): a question only they hold still means the team is waiting. */
+  asks: TeamAsks
   artifacts: ArtifactsRead
   onOpenPart: (sec: string) => void
   onOpenArt: (name: string) => void
 }): ReactElement {
   const running = isRunning(state)
-  const asking = isAsking(state, chat)
+  const asking = isAsking(state, chat, asks)
   const groups = planGroups(state)
   const waiting = running || asking
   let n = 0

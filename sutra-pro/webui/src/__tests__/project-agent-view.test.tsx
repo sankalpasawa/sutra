@@ -82,6 +82,8 @@ function table(needs: unknown[], extra: RouteTable = {}): RouteTable {
     [`GET /api/teams/${DEPT}/memory`]: { enabled: true, entries: [], rev: 'r', max_entries: 30, entry_chars: 300 },
     [`GET /api/teams/${DEPT}/context`]: CTX,
     'GET /api/needs-you': needs,
+    'GET /api/departments': [],
+    'GET /api/sections': { version: 1, sections: [] },
     [`GET /api/chats?node_id=${DEPT}`]: [],
     ...extra,
   }

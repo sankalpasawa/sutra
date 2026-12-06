@@ -7,11 +7,11 @@ import { partNote, planGroups } from './phase'
 const MARK: Record<string, string> = { done: '✓', ask: '?', bad: '!' }
 
 /** THE PLAN: one row per part, grouped by document when the run makes design documents, each with who makes it. A row opens the
- *  part's record. */
-export function PlanRail({ state, onOpenPart }: { state: TeamState; onOpenPart: (sec: string) => void }): ReactElement {
+ *  part's record. Below 820px it is shut until the dock's Plan button opens it (`phoneOpen`). */
+export function PlanRail({ state, phoneOpen, onOpenPart }: { state: TeamState; phoneOpen: boolean; onOpenPart: (sec: string) => void }): ReactElement {
   const groups = planGroups(state)
   return (
-    <section className="team-plan" aria-labelledby="team-plan-h">
+    <section id="team-plan" className={`team-plan${phoneOpen ? ' phone-open' : ''}`} aria-labelledby="team-plan-h">
       <h2 id="team-plan-h" className="team-kicker">
         The plan
         {state.partsTotal > 0 && <span className="team-count">{`${state.partsDone}/${state.partsTotal}`}</span>}

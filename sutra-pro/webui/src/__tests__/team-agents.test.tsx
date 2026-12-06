@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TeamAgent } from '../api/chat'
 import fixture from '../test/fixtures/teamState.web-design.json'
+import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 import { routeFetch, type Harness } from '../test/liveHarness'
 import { TeamAgents } from '../components/session/TeamAgents'
 import { TeamScreen } from '../screens/TeamScreen'
@@ -89,6 +90,7 @@ describe('the team page opens no page of the old app', () => {
   it('has no link to /d/ anywhere (the agent list open, a finished run)', async () => {
     const READY = { ...fixture, status: 'idle', outcome: 'Done: the site is ready', versions: 1, doc: false, paused: null, error: null }
     h = routeFetch({
+      ...TEAM_NEIGHBOURS,
       'GET /api/departments/web-design': { id: 'web-design', name: 'sutra-pulse', session_id: 'cs_27a6fc733411', live_task_id: null },
       'GET /api/state?dept=web-design&since=0': READY,
       'GET /api/artifacts?dept=web-design': { deliverables: [], records: [] },

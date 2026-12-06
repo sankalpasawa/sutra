@@ -50,9 +50,8 @@ function openProject(): void {
 }
 
 /** What this pins is the CAPABILITY: a live question on the project page can be seen and
- *  answered. It is answered from the waiting card the project body draws. The chat column
- *  carries a second, redundant copy of the card that does not render in the live app — a
- *  known cosmetic gap, recorded rather than hidden, because the answer path below works. */
+ *  answered. It is answered from the waiting card the project body draws (The work tab); the chat
+ *  column carries no copy of it (the unreachable one was deleted, FIX2-TEAMPAGE STALE-DECK). */
 describe("a project's live question can be seen and answered on the project page", () => {
   it('shows the question from the live snapshot', async () => {
     openProject()

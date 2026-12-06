@@ -6,7 +6,6 @@ import type {
   AppInfo,
   AttentionItem,
   AttentionKind,
-  DecisionTarget,
   GraphData,
   Project,
   ProjectStatus,
@@ -477,18 +476,4 @@ export async function fetchAppInfo(): Promise<AppInfo> {
     engine: String(config.engine ?? 'process'),
     offline: Boolean(config.offline),
   }
-}
-
-/* ---------------- the owner's answer to a project's open question or approval ---------------- */
-
-/** POST the owner's answer (write → token attached): a step's question takes the
- *  1-based option; an approval takes allow_once / allow_project / deny. */
-export async function answerDecision(target: DecisionTarget, optionIndex: number): Promise<void> {
-  const path = `/api/projects/${encodeURIComponent(target.projectId)}`
-  if (target.kind === 'question') {
-    await api.post(`${path}/questions/${encodeURIComponent(target.id)}/answer`, { option: optionIndex + 1 })
-    return
-  }
-  const decisions = ['allow_once', 'allow_project', 'deny'] as const
-  await api.post(`${path}/approvals/${encodeURIComponent(target.id)}`, { decision: decisions[optionIndex] ?? 'deny' })
 }

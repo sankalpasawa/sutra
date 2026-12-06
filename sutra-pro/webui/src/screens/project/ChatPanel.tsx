@@ -1,18 +1,15 @@
 /** The project's persistent right-hand chat column. It mounts the shared <LiveChat> (the same
- *  component Start and the node drawer use) for the team chat, and keeps the project's own decision
- *  card + progress log, which it renders at the end of the transcript. With a session id in the
- *  served app it is a live team chat; without one <LiveChat> shows the handed-in thread read-only and
- *  its composer stays closed. */
+ *  component Start and the node drawer use) for the team chat, and keeps the project's own progress log, which it renders at the end
+ *  of the transcript. With a session id in the served app it is a live team chat; without one <LiveChat> shows the handed-in thread
+ *  read-only and its composer stays closed. The project's open question is answered where it is drawn, on The work tab
+ *  (WaitingCards), never here. */
 import type { ReactElement } from 'react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { ChatThread } from '../../api/types'
 import type { ThreadMessage } from '../../api/chat'
 import { LiveChat } from '../../components/chat/LiveChat'
 import { chatHitHref } from '../../components/chat/hitlink'
-import { answerDecision } from '../../api/live'
 import { useNavigate } from 'react-router-dom'
-
-type AnswerState = 'idle' | 'sending' | 'sent' | 'failed'
 
 export function ChatPanel({
   thread,
@@ -30,19 +27,6 @@ export function ChatPanel({
     () => thread.messages.map((m) => ({ id: m.id, role: m.role, who: m.role === 'user' ? 'user' : thread.who, text: m.text, kind: 'text' })),
     [thread.messages, thread.who],
   )
-  const [chosen, setChosen] = useState<number | null>(null)
-  const [answer, setAnswer] = useState<AnswerState>('idle')
-  const decision = thread.decision
-
-  const choose = (i: number): void => {
-    if (answer === 'sending' || answer === 'sent') return
-    setChosen(i)
-    if (!decision?.answer) return
-    setAnswer('sending')
-    answerDecision(decision.answer, i)
-      .then(() => setAnswer('sent'))
-      .catch(() => setAnswer('failed'))
-  }
 
   return (
     <LiveChat
@@ -64,32 +48,6 @@ export function ChatPanel({
               {l.text}
             </div>
           ))}
-        </div>
-      )}
-      {decision && (
-        <div className="lc-decision">
-          <div className="lc-decision-kicker">{thread.who} needs you</div>
-          <div className="lc-decision-title">{decision.title}</div>
-          <div className="lc-decision-options">
-            {decision.options.map((o, i) => (
-              <button
-                key={i}
-                type="button"
-                className={`lc-decision-opt${chosen === i ? ' chosen' : ''}`}
-                aria-pressed={chosen === i}
-                disabled={answer === 'sending' || answer === 'sent'}
-                onClick={() => choose(i)}
-              >
-                <div className="do-title">{o.title}</div>
-                {o.detail && <div className="do-detail">{o.detail}</div>}
-              </button>
-            ))}
-          </div>
-          {decision.answer && answer !== 'idle' && (
-            <div className={`lc-decision-status ${answer}`} role="status">
-              {answer === 'sending' ? 'Sending your answer…' : answer === 'sent' ? 'Sent — the team carries on.' : 'Could not send that — pick again to retry.'}
-            </div>
-          )}
         </div>
       )}
     </LiveChat>

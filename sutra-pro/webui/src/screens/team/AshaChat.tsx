@@ -1,20 +1,44 @@
 import type { ReactElement } from 'react'
 import { LiveChat } from '../../components/chat/LiveChat'
 import { TeamAsk } from './TeamAsk'
+import type { AshaProgress } from './phase'
+import type { TeamAskList } from './useTeamAsks'
 import '../../styles/team-chat.css'
 
+/** Where the run is, at the foot of Asha's chat (j2_ui.html sChat :1290-1292): one sentence, how many parts are built, and a track. */
+function ChatProgress({ progress }: { progress: AshaProgress }): ReactElement {
+  return (
+    <div className="team-prog" role="status" aria-label="Where the run is">
+      <div className="team-prog-txt">
+        <span className="trunc">{progress.sentence}</span>
+        {progress.built && <small className="trunc">{progress.built}</small>}
+      </div>
+      <div className="team-prog-track" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.pct}>
+        <i style={{ width: `${progress.pct}%` }} />
+      </div>
+    </div>
+  )
+}
+
 /** Chat with Asha: the one shared `LiveChat`, on the team's own chat session (`DepartmentOut.session_id`, never a `needs-you` row),
- *  with Asha's open questions at the end of the thread. */
+ *  with Asha's open questions and the run's progress at the end of the thread, and a message box whose hint follows the run. */
 export function AshaChat({
-  deptId,
+  asks,
   sessionId,
   archived,
+  progress,
+  placeholder,
+  deptId,
   onClose,
 }: {
-  deptId: string
+  asks: TeamAskList
   /** The team's chat session, or null when the engine has not made one. */
   sessionId: string | null
   archived: boolean
+  progress: AshaProgress
+  /** The message box's hint; undefined keeps the chat's own. */
+  placeholder: string | undefined
+  deptId: string
   onClose: () => void
 }): ReactElement {
   if (!sessionId) {
@@ -29,8 +53,9 @@ export function AshaChat({
   }
   return (
     <div className="team-chat">
-      <LiveChat variant="team" sid={sessionId} who="Asha" blurb="Your Client Lead" deptId={deptId} onClose={onClose}>
-        <TeamAsk deptId={deptId} disabled={archived} />
+      <LiveChat variant="team" sid={sessionId} who="Asha" blurb="Your Client Lead" deptId={deptId} placeholder={placeholder} onClose={onClose}>
+        <TeamAsk asks={asks} disabled={archived} />
+        <ChatProgress progress={progress} />
       </LiveChat>
     </div>
   )

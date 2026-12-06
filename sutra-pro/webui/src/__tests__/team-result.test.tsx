@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { api } from '../api/client'
 import state from '../test/fixtures/teamState.web-design.json'
 import res from '../test/fixtures/teamResult.web-design.json'
+import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 import { errorEnvelope, routeFetch, type Handler, type Harness, type RouteTable } from '../test/liveHarness'
 import { TeamScreen } from '../screens/TeamScreen'
 
@@ -36,7 +37,7 @@ const where = (): string => (globalThis as { __where?: string }).__where ?? ''
 const urls = (): string[] => h!.calls().map((c) => `${c.method} ${c.url}`)
 
 function boot(extra: RouteTable, path: string, st: object = state): void {
-  h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: st, [ARTS]: res.listing, ...extra })
+  h = routeFetch({ ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: st, [ARTS]: res.listing, ...extra })
   render(
     <MemoryRouter initialEntries={[path]}>
       <Where />

@@ -4,11 +4,12 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { actionRefusal, setDecideForMe } from '../../api/teamActions'
 import { fileHref } from '../../api/teamRun'
 import type { TeamState } from '../../api/teamRun'
+import type { TeamRow } from '../../api/orgTeams'
+import { StatusDot } from '../../components/shell/StatusDot'
 import { Icon } from '../../components/ui/Icon'
 import { HeaderMenu } from './HeaderMenu'
 import type { Progress } from './journey'
 import { isReady, isRunning } from './phase'
-import type { StatusTone } from './phase'
 import '../../styles/team-chat.css'
 
 export interface OutputLink {
@@ -66,15 +67,16 @@ function DecideSwitch({ deptId, value, disabled, onNote }: { deptId: string; val
   )
 }
 
-/** The bar above the page: the project's title, where the run is in one plain sentence (with a dot: broken, waiting on you, working,
- *  finished), how far along it is, and what the owner can do: Decide for me, Chat with Asha, Agent view, the output, and the menu
+/** The bar above the page: the project's title under its crumb, where the run is in one plain sentence (with the team's own dot, the
+ *  one the sidebar draws for it), how far along it is, and what the owner can do: Decide for me, Chat with Asha, Agent view, the output, and the menu
  *  (Start over, Stop). */
 export function TeamHeader({
   deptId,
   run,
   title,
   phase,
-  tone,
+  row,
+  crumb,
   progress,
   state,
   archived,
@@ -89,7 +91,10 @@ export function TeamHeader({
   run: string | undefined
   title: string
   phase: string
-  tone: StatusTone
+  /** The team as every list shows it (useTeamList): its dot is the one the sidebar draws. Null until that list has the team. */
+  row: TeamRow | null
+  /** Where the team sits, "Clients / sutra-pulse" (crumb.ts); '' draws none. */
+  crumb: string
   progress: Progress | null
   state: TeamState
   archived: boolean
@@ -106,11 +111,12 @@ export function TeamHeader({
   return (
     <header className="team-head">
       <div className="team-head-main">
+        {crumb && <div className="team-crumb trunc">{crumb}</div>}
         <h1 className="team-title bric trunc" title={title}>
           {title}
         </h1>
         <p className="team-status" role="status">
-          <span className={`team-dot${tone ? ` ${tone}` : ''}`} aria-hidden="true" />
+          {row && <StatusDot tone={row.tone} word={row.word} />}
           <span className="team-status-text trunc">{phase}</span>
         </p>
       </div>

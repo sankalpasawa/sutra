@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import state from '../test/fixtures/teamState.web-design.json'
 import res from '../test/fixtures/teamResult.web-design.json'
+import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { TeamScreen } from '../screens/TeamScreen'
 
@@ -43,7 +44,7 @@ afterEach(() => {
 })
 
 function boot(extra: RouteTable, path: string, listing: object = res.listing): void {
-  h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: state, [ARTS]: listing, ...extra })
+  h = routeFetch({ ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: state, [ARTS]: listing, ...extra })
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>

@@ -29,6 +29,8 @@ export interface ComposerProps {
    *  ("Tell the team"), as the old Home composer did (home.js:557 `mode: "team"`); left out, a chat
    *  that can ask the model opens on 'direct' as before. */
   defaultMode?: ComposerMode
+  /** the box's hint, when the caller's is better than the one the mode gives (the team page's follows the run). */
+  placeholder?: string
   isAgentChat: boolean
   replying: boolean
   onSendTeam: (text: string) => void
@@ -38,7 +40,7 @@ export interface ComposerProps {
 }
 
 export function Composer(props: ComposerProps): ReactElement {
-  const { sid, who, canSend, canAskModel, defaultMode, isAgentChat, replying, onSendTeam, onAskModel, onSteer, onStop } = props
+  const { sid, who, canSend, canAskModel, defaultMode, placeholder: given, isAgentChat, replying, onSendTeam, onAskModel, onSteer, onStop } = props
   const opening = defaultMode ?? (canAskModel ? 'direct' : 'team')
   const [text, setText] = useState<string>(() => (sid ? loadDraft(sid) : ''))
   const [mode, setMode] = useState<ComposerMode>(() => {
@@ -74,10 +76,11 @@ export function Composer(props: ComposerProps): ReactElement {
 
   const effectiveMode: ComposerMode | 'steer' = isAgentChat ? 'steer' : mode
   const placeholder = useMemo(() => {
+    if (given) return given
     if (isAgentChat) return `Note to ${who}…`
     if (effectiveMode === 'direct') return ask ? `Ask ${who} a question…` : `Ask ${who} to do something…`
     return `Tell the team…`
-  }, [isAgentChat, effectiveMode, ask, who])
+  }, [given, isAgentChat, effectiveMode, ask, who])
 
   function submit(): void {
     const body = text.trim()

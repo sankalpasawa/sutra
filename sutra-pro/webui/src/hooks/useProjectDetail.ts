@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AtomState, ChatThread, ProjectDetail, ProjectFile, StatusTone } from '../api/types'
+import type { ChatThread, ProjectDetail, ProjectFile, StatusTone } from '../api/types'
 import { ApiError } from '../api/client'
 import { subscribeEvents } from '../api/events'
 import { fetchFiles } from '../api/projectContext'
@@ -67,9 +67,6 @@ const PROJECT_STATUS: Record<string, [string, StatusTone]> = {
   failed: ['Failed', 'waiting'],
 }
 
-const STEP_WORKING = new Set(['leased', 'running', 'handing_off'])
-const stepState = (state: string): AtomState => (state === 'done' ? 'done' : STEP_WORKING.has(state) ? 'working' : 'todo')
-
 function handoffLine(m: NodeMessage, names: Map<string, string>): string {
   const from = names.get(m.from?.node_id ?? '') ?? 'A step'
   const to = names.get(m.to?.node_id ?? '') ?? 'the next step'
@@ -110,7 +107,6 @@ export function toProjectDetail(
     id: p.id,
     deptId: deptOf(snapshot),
     name,
-    breadcrumb: name,
     type: 'agent',
     status,
     statusTone,
@@ -118,7 +114,6 @@ export function toProjectDetail(
     partsTotal: steps.length,
     spent: Number(snapshot.spend?.usd ?? 0),
     budget: Number(p.budget_usd ?? 0),
-    agents: [],
     files,
     doc: {
       id: 'request',
@@ -129,19 +124,6 @@ export function toProjectDetail(
         ? [{ heading: 'The brief', body: request.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean) }]
         : [],
     },
-    work: [
-      {
-        label: 'Build',
-        atoms: steps
-          .filter((n) => n.role !== 'reviewer')
-          .map((n, i) => ({
-            n: String(i + 1).padStart(2, '0'),
-            title: nodeName(n),
-            worker: 'Builder',
-            state: stepState(n.state),
-          })),
-      },
-    ].filter((ph) => ph.atoms.length > 0),
     chat: buildThread(request, messages, names),
   }
 }

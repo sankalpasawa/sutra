@@ -29,7 +29,6 @@ afterEach(() => vi.unstubAllGlobals())
 const DETAIL: ProjectDetail = {
   id: 'prj_abc123',
   name: 'Pulse',
-  breadcrumb: 'Pulse',
   type: 'agent',
   status: 'Building',
   statusTone: 'building',
@@ -37,10 +36,8 @@ const DETAIL: ProjectDetail = {
   partsTotal: 0,
   spent: 0,
   budget: 0,
-  agents: [],
   files: [],
   doc: { id: 'request', title: 'Your request', version: '', byline: 'What you asked for.', sections: [] },
-  work: [],
   chat: { who: 'Identity', blurb: '', messages: [], log: [] },
 }
 

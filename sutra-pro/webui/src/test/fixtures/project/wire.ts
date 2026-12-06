@@ -66,5 +66,8 @@ export function projectPageRoutes(snapshot: ProjectSnapshot = projectSnapshot())
     },
     [`GET /api/chats?node_id=${DEPT}`]: [],
     'GET /api/needs-you': [],
+    // the crumb above the title: the team list and the owner's sections (the team "Pulse" is filed under no section)
+    'GET /api/departments': [{ id: DEPT, name: 'Pulse', purpose: '', node_status: 'idle', live_task_id: null, last_status: null, session_id: null, functions: [] }],
+    'GET /api/sections': { version: 1, sections: [] },
   }
 }

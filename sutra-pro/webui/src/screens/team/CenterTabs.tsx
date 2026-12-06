@@ -26,11 +26,14 @@ export function CenterTabs({
   tab,
   onTab,
   live,
+  address,
   children,
 }: {
   tab: TeamTab
   onTab: (tab: TeamTab) => void
   live: boolean
+  /** The line under the tab strip while "How it was made" is open ("your team, live" / "how your project was made"; phase.ts addressText). */
+  address: string
   children: ReactNode
 }): ReactElement {
   const { deptId } = useParams()
@@ -55,6 +58,7 @@ export function CenterTabs({
           </button>
         ))}
       </div>
+      {tab === 'how' && <p className="team-address trunc">{address}</p>}
       <div className="team-panel" role="tabpanel" id={`team-panel-${tab}`} aria-labelledby={`team-tab-${tab}`}>
         {tab === 'result' && deptId ? (
           <ResultTab dept={deptId} run={run} live={live} />
