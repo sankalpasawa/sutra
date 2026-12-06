@@ -43,11 +43,37 @@ export interface RealRun {
   result: string
 }
 
+/** One earlier copy of a document the run kept (`site/<type>-v<N>.md`). */
+export interface DocCopy {
+  /** `v3`: the engine's own label. */
+  label: string
+  file: string
+}
+
+/** One row of the Documents group of `/api/artifacts/groups`: a design document (PRD, HLD, LLD) with the copies the run kept of it, or
+ *  a folder of built files with the workflows whose checks named each file. */
+export interface DocRow {
+  id: string
+  /** The type's tag: PRD, HLD, Agent PRD ... ('' when the row has none). */
+  tag: string
+  /** The document as it is now ('' for a folder). */
+  docFile: string
+  /** True when the newest kept copy is byte for byte the current document (the engine sets the row's own `file` then). */
+  latestIsCurrent: boolean
+  copies: DocCopy[]
+  /** The workflow ids that wrote it. */
+  madeIn: string[]
+  /** A folder row's files, each with the workflows whose checks named it. */
+  files: Array<{ file: string; name: string; madeBy: Array<{ id: string; name: string }> }>
+}
+
 export interface GroupsRead {
   /** The runs that have a record, oldest first (the last is the latest). */
   runs: RealRun[]
   /** The id of the output type the run made ('' when none). */
   main: string
+  /** The Documents group's rows: what the document and code viewers say about who made a file and which copies the run kept. */
+  docs: DocRow[]
 }
 
 const LINK = /^run_output\/(rr-[\w.-]+)\.json$/
@@ -56,6 +82,34 @@ const LINK = /^run_output\/(rr-[\w.-]+)\.json$/
 function idOf(r: Record<string, unknown>): string {
   const m = LINK.exec(str(r.run_output))
   return m && str(r.id) === m[1] ? m[1] : ''
+}
+
+const COPY = /^v\d+$/
+
+/** The rows of the Documents group (`documents`), the ones that name a file. Pure. */
+export function mapDocRows(raw: unknown): DocRow[] {
+  const r = isObj(raw) ? raw : {}
+  const out: DocRow[] = []
+  for (const g of list(r.groups)) {
+    if (!isObj(g) || g.id !== 'documents') continue
+    for (const row of list(g.rows)) {
+      if (!isObj(row) || !str(row.id)) continue
+      out.push({
+        id: str(row.id),
+        tag: str(row.name),
+        docFile: str(row.doc_file),
+        latestIsCurrent: str(row.doc_file) !== '' && str(row.file) !== '',
+        copies: list(row.docs).flatMap((c): DocCopy[] => (isObj(c) && COPY.test(str(c.label)) && str(c.file) ? [{ label: str(c.label), file: str(c.file) }] : [])),
+        madeIn: list(row.made_in).map(str).filter(Boolean),
+        files: list(row.files).flatMap((f) =>
+          isObj(f) && str(f.file)
+            ? [{ file: str(f.file), name: str(f.name), madeBy: list(f.made_by).flatMap((m) => (isObj(m) && str(m.id) ? [{ id: str(m.id), name: str(m.name) }] : [])) }]
+            : [],
+        ),
+      })
+    }
+  }
+  return out
 }
 
 /** The real runs with a record, from every row of every group; oldest first, ties in the order the server listed them. Pure. */
@@ -77,7 +131,7 @@ export function mapGroups(raw: unknown): GroupsRead {
     }
   }
   const ordered = runs.map((x, i) => ({ x, i })).sort((a, b) => (a.x.t < b.x.t ? -1 : a.x.t > b.x.t ? 1 : a.i - b.i))
-  return { runs: ordered.map((o) => o.x), main: str(r.main) }
+  return { runs: ordered.map((o) => o.x), main: str(r.main), docs: mapDocRows(raw) }
 }
 
 /** GET /api/artifacts/groups?dept=[&run=]. */
@@ -255,6 +309,12 @@ export interface RunFile {
   form: string
   /** The output type it belongs to. */
   type: string
+  /** The newest build the run kept of it (`site/<type>-v<N>.md`); null when the run keeps no versions of it. */
+  version?: number | null
+  /** When that version was written, as the engine says it (`2026-11-30T19:01:00`); '' when it did not say. */
+  time?: string
+  /** The workflows (`W-3`) whose output it is: who made it, for the viewer bar's check chip and its provenance. */
+  workflows?: string[]
 }
 
 export interface FileList {
@@ -265,7 +325,17 @@ export interface FileList {
 function mapRows(raw: unknown): RunFile[] {
   return list(raw).flatMap((d): RunFile[] => {
     if (!isObj(d) || !str(d.file)) return []
-    return [{ name: str(d.name) || str(d.label) || str(d.file), file: str(d.file), form: str(d.form), type: str(d.type) }]
+    return [
+      {
+        name: str(d.name) || str(d.label) || str(d.file),
+        file: str(d.file),
+        form: str(d.form),
+        type: str(d.type),
+        version: typeof d.version === 'number' && Number.isFinite(d.version) ? d.version : null,
+        time: str(d.time),
+        workflows: list(d.workflows).map(str).filter(Boolean),
+      },
+    ]
   })
 }
 
