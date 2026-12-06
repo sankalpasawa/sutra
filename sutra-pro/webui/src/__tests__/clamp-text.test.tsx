@@ -9,6 +9,28 @@ const withBreaks = (total: number, breaks: number): string => {
   return t + chars(total - t.length)
 }
 
+describe('ClampText with 8 lines', () => {
+  it('clamps by the class clamp-8 once the text is long', () => {
+    const { container } = render(<ClampText text={chars(300)} lines={8} className="msg" />)
+    expect(container.querySelector('[data-clamped]')!.className).toBe('msg clamp-8')
+  })
+
+  it('a block of 8 lines or fewer is plain: 5 to 7 line breaks do not collapse it, 8 do', () => {
+    for (const breaks of [5, 6, 7]) {
+      const r = render(<ClampText text={withBreaks(200, breaks)} lines={8} />)
+      expect(screen.queryByRole('button'), `${breaks} breaks`).toBeNull()
+      r.unmount()
+    }
+    render(<ClampText text={withBreaks(200, 8)} lines={8} />)
+    expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy()
+  })
+
+  it('the 5-line clamp still collapses at 5 breaks (the other users keep their number)', () => {
+    render(<ClampText text={withBreaks(200, 5)} lines={5} />)
+    expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy()
+  })
+})
+
 describe('ClampText', () => {
   it('collapses 281 characters behind Show more, and Show less undoes it', () => {
     const { container } = render(<ClampText text={chars(281)} />)
