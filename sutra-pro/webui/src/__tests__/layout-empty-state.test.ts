@@ -26,7 +26,7 @@ describe('the states the audit runs', () => {
 
   it('npm run test:layout runs both states, full first', () => {
     const pkg = JSON.parse(readFileSync(join(cwd(), 'package.json'), 'utf8'))
-    expect(pkg.scripts['test:layout']).toBe('node scripts/layout/run.mjs --state=full,empty')
+    expect(pkg.scripts['test:layout']).toBe('node scripts/layout/run-parallel.mjs --state=full,empty')
   })
 
   it('the empty state adds exactly the team that has not run yet, and the full state adds nothing', () => {
