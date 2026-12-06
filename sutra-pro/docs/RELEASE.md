@@ -100,7 +100,7 @@ default branch; a tag push runs the workflow files of the tagged commit.
 
 | Workflow | Runs on | Jobs |
 |---|---|---|
-| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `backend-smoke`, `package` (ubuntu-latest) and `desktop` (three systems) |
+| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `backend-smoke`, `webui`, `package` (ubuntu-latest) and `desktop` (three systems) |
 | `sutra-pro-release-wheel` | push of a tag `sutra-pro-v*`, manual (input `tag`) | `guard`, `build`, `verify` (ubuntu-latest, macos-15 and windows-latest) |
 | `sutra-pro-release-macos` | the same tag, manual | `guard`, `dmg` (arm64 and x86_64), `verify` |
 | `sutra-pro-release-windows` | the same tag, manual | `guard`, `exe`, `verify` |
@@ -126,6 +126,13 @@ gate by itself, and a failing test fails the job. `tests/engine` is not in it: t
 separately; `scripts/gate.sh` still runs everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
 A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04;
 `sutra-pro-release-gate` still reads evidence that nothing seals now, so it refuses until the full gate and the evidence job are restored.
+
+**sutra-pro-ci / webui.** The web app, one job on ubuntu-latest (20 minutes at most): Node 22, `npm ci` in `webui/`, then `npx tsc --noEmit`, `npx vitest run` (it includes the
+UI stack gates and the no-sample-data guard), `npm run build` (the build also scans the bundle for sample strings), the layout audit's selftest (`npm run test:layout:selftest`:
+every rule must still fire on a deliberately broken page) and the layout audit itself (`npm run test:layout`). The audit starts headless Chrome and measures every route at 1280, 1024
+and 768 px in both themes, in a full-data and an empty state, against the built app served with recorded fixtures (GET only: no server, no model, no quota). Overflow, wrapped labels,
+misaligned icons, uneven control heights and text under 11 px fail the job; `webui/scripts/layout/baseline.json` is empty, so any finding, and any warning, fails.
+`LAYOUT_REQUIRE=1` makes a missing Chrome a failure rather than a skip. When the audit fails, its report is kept as the `layout-report` artifact for seven days.
 
 **sutra-pro-ci / desktop.** Node 22 (the packager needs 22.12 or newer), `npm ci --ignore-scripts` in `desktop/` (Electron's own 100 MB download is skipped: nothing
 here starts it), then `npm test`: the supervisor against a fake server (attach, start, crash, slow start, the stop ladder), the navigation guard, the

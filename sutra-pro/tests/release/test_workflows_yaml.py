@@ -496,9 +496,22 @@ def test_ci_reads_the_repository_and_cancels_superseded_runs(ci):
 
 
 # mutation: change the backend-smoke timeout-minutes from 30 to 25 -> this test goes red
-def test_ci_has_the_jobs_desktop_package_and_backend_smoke_with_their_time_limits(ci):
-    assert list(ci["jobs"]) == ["backend-smoke", "desktop", "package"]
-    assert {job_id: job["timeout-minutes"] for job_id, job in ci["jobs"].items()} == {"backend-smoke": 30, "desktop": 20, "package": 20}
+def test_ci_has_the_jobs_backend_smoke_webui_desktop_and_package_with_their_time_limits(ci):
+    assert list(ci["jobs"]) == ["backend-smoke", "webui", "desktop", "package"]
+    assert {job_id: job["timeout-minutes"] for job_id, job in ci["jobs"].items()} == {"backend-smoke": 30, "webui": 20, "desktop": 20, "package": 20}
+
+
+# mutation: delete the "Layout audit" step from the webui job (or drop LAYOUT_FAIL_ON_WARNING from it) -> this test goes red
+def test_ci_webui_job_type_checks_tests_builds_and_runs_the_layout_audit_that_fails_on_any_finding(ci):
+    job = ci["jobs"]["webui"]
+    assert job["runs-on"] == "ubuntu-latest"
+    (node,) = action_steps(job, "actions/setup-node@")
+    assert str(node["with"]["node-version"]) == "22"
+    runs = [step["run"] for step in steps_of(job) if "run" in step]
+    assert runs == ["npm ci --no-audit --no-fund", "npx tsc --noEmit", "npx vitest run", "npm run build", "npm run test:layout:selftest", "npm run test:layout"]
+    audit = next(step for step in steps_of(job) if step.get("run") == "npm run test:layout")
+    assert audit["env"] == {"LAYOUT_REQUIRE": "1", "LAYOUT_NO_SANDBOX": "1", "LAYOUT_FAIL_ON_WARNING": "1"}, "no Chrome, a finding or a warning must fail the job"
+    assert all(step["working-directory"] == "sutra-pro/webui" for step in steps_of(job) if "run" in step)
 
 
 # mutation: add a job named evidence to sutra-pro-ci.yml -> this test goes red
