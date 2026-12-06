@@ -1,17 +1,22 @@
 import { useSyncExternalStore } from 'react'
 import {
   addSection,
+  archiveTeam,
   assignTeam,
   cleanSectionName,
   emptySectionsDoc,
   fetchSectionsDoc,
+  isArchivedOnItsOwn,
+  isArchivedTeam,
   removeSection,
   renameSection,
   saveSectionsDoc,
   sectionNameProblem,
   sectionOfTeam,
   sectionsSaveProblem,
+  setSectionArchived,
   toggleSection,
+  unarchiveTeam,
 } from '../api/sections'
 import type { SectionsDoc } from '../api/sections'
 
@@ -25,7 +30,18 @@ export interface SectionsSnapshot {
   saving: boolean
   /** The last refusal or failure, in words; '' when there is none. */
   error: string
+  /** The last move or archive, which one Undo takes back (one PUT of the document from before it); null when there is none.
+   *  It goes after UNDO_MS, when anything else is saved, or when a save fails. */
+  undo: UndoNote | null
 }
+
+export interface UndoNote {
+  /** What was done, in words ("Moved Growth to Clients."). */
+  label: string
+}
+
+/** How long the Undo toast stays (the owner's decision: 10 seconds). */
+export const UNDO_MS = 10_000
 
 export type SectionOutcome = { ok: true; id: string } | { ok: false; problem: string }
 
@@ -44,7 +60,16 @@ export interface SectionsStore {
   toggle: (id: string) => SectionOutcome
   /** File a project (team id) under a section, or null for "All projects"; it leaves every other section. Shows at once
    *  and saves the whole document, like every other change. A project filed where it already is does nothing. */
-  move: (teamId: string, sectionId: string | null) => SectionOutcome
+  move: (teamId: string, sectionId: string | null, label?: string) => SectionOutcome
+  /** Archive a project (into the Archived group) or take it out again (back to All projects). `label` is what the Undo toast says. */
+  archiveTeam: (teamId: string, label?: string) => SectionOutcome
+  unarchiveTeam: (teamId: string, label?: string) => SectionOutcome
+  /** Archive a section with its projects, or take it out of the Archived group. */
+  archiveSection: (id: string, label?: string) => SectionOutcome
+  unarchiveSection: (id: string, label?: string) => SectionOutcome
+  /** Takes back the last move or archive: ONE PUT of the document from before it. Does nothing when there is nothing to undo. */
+  undo: () => void
+  dismissUndo: () => void
   reload: () => Promise<void>
   /** Says why something was not done (the same place a refused save is shown). */
   report: (problem: string) => void
@@ -61,9 +86,11 @@ const GONE = 'That section is not there any more.'
  *  the document as the server kept it, or after a refusal the document the server still has. Nothing is shown before
  *  the first read answers, and a failed read draws no section (never a sample one). */
 export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
-  const fresh = (): SectionsSnapshot => ({ status: 'loading', doc: emptySectionsDoc(), saving: false, error: '' })
+  const fresh = (): SectionsSnapshot => ({ status: 'loading', doc: emptySectionsDoc(), saving: false, error: '', undo: null })
 
   let state = fresh()
+  let undoDoc: SectionsDoc | null = null // the document from before the change the Undo note offers to take back
+  let undoTimer: ReturnType<typeof setTimeout> | null = null
   const listeners = new Set<() => void>()
   let gen = 0 // a reset starts a new generation: answers to an older one are dropped
   let changes = 0 // every change made here; a read that began before one is dropped
@@ -107,10 +134,25 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     return state.status === 'ready'
   }
 
-  function commit(next: SectionsDoc): void {
+  function clearUndo(): void {
+    if (undoTimer) clearTimeout(undoTimer)
+    undoTimer = null
+    undoDoc = null
+    if (state.undo) set({ undo: null })
+  }
+
+  /** `label` set: this change can be undone, and the note says so for UNDO_MS. A change without one takes the note away (an
+   *  Undo after it would also undo it). */
+  function commit(next: SectionsDoc, label?: string): void {
     const before = state.doc
     changes += 1
+    clearUndo()
     set({ doc: next, error: '' })
+    if (label) {
+      undoDoc = before
+      undoTimer = setTimeout(clearUndo, UNDO_MS)
+      set({ undo: { label } })
+    }
     const g = gen
     pending += 1
     if (pending === 1) set({ saving: true })
@@ -120,6 +162,7 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
         if (g === gen && pending === 1) set({ doc: kept, error: '' })
       } catch (err) {
         if (g !== gen) return
+        clearUndo()
         set({ error: sectionsSaveProblem(err) })
         if (pending === 1) {
           // show what the server still keeps; when even that cannot be read, the document from before this change
@@ -169,12 +212,41 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     return { ok: true, id }
   }
 
-  function move(teamId: string, sectionId: string | null): SectionOutcome {
+  function move(teamId: string, sectionId: string | null, label?: string): SectionOutcome {
     if (!teamId) return { ok: false, problem: GONE }
-    if (sectionId !== null && !state.doc.sections.some((s) => s.id === sectionId)) return refuse(GONE)
-    if (sectionOfTeam(state.doc, teamId) === sectionId) return { ok: true, id: teamId }
-    commit(assignTeam(state.doc, teamId, sectionId))
+    if (sectionId !== null && !state.doc.sections.some((s) => s.id === sectionId && !s.archived)) return refuse(GONE)
+    // a project already filed there does nothing; one in the Archived group is filed nowhere, so moving it out is a change
+    if (sectionOfTeam(state.doc, teamId) === sectionId && !isArchivedTeam(state.doc, teamId)) return { ok: true, id: teamId }
+    commit(assignTeam(state.doc, teamId, sectionId), label)
     return { ok: true, id: teamId }
+  }
+
+  function archiveOne(teamId: string, label?: string): SectionOutcome {
+    if (!teamId) return { ok: false, problem: GONE }
+    if (isArchivedTeam(state.doc, teamId)) return { ok: true, id: teamId }
+    commit(archiveTeam(state.doc, teamId), label)
+    return { ok: true, id: teamId }
+  }
+
+  function unarchiveOne(teamId: string, label?: string): SectionOutcome {
+    if (!teamId) return { ok: false, problem: GONE }
+    if (!isArchivedOnItsOwn(state.doc, teamId)) return { ok: true, id: teamId }
+    commit(unarchiveTeam(state.doc, teamId), label)
+    return { ok: true, id: teamId }
+  }
+
+  function flagSection(id: string, archived: boolean, label?: string): SectionOutcome {
+    const current = state.doc.sections.find((s) => s.id === id)
+    if (!current) return refuse(GONE)
+    if (current.archived === archived) return { ok: true, id }
+    commit(setSectionArchived(state.doc, id, archived), label)
+    return { ok: true, id }
+  }
+
+  function undo(): void {
+    const back = undoDoc
+    if (!back) return
+    commit(back) // one PUT of the document from before; commit() takes the note away
   }
 
   async function reload(): Promise<void> {
@@ -188,6 +260,9 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   }
 
   function reset(): void {
+    if (undoTimer) clearTimeout(undoTimer)
+    undoTimer = null
+    undoDoc = null
     gen += 1
     changes = 0
     pending = 0
@@ -218,6 +293,12 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     remove,
     toggle,
     move,
+    archiveTeam: archiveOne,
+    unarchiveTeam: unarchiveOne,
+    archiveSection: (id, label) => flagSection(id, true, label),
+    unarchiveSection: (id, label) => flagSection(id, false, label),
+    undo,
+    dismissUndo: clearUndo,
     reload,
     report: (problem) => {
       set({ error: problem })

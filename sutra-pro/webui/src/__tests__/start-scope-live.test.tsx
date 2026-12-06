@@ -20,16 +20,16 @@ interface Call {
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-const CLIENTS = { id: 'sec_cl0001', name: 'Clients', teams: [] as string[], collapsed: false }
-const INTERNAL = { id: 'sec_in0002', name: 'Internal', teams: [] as string[], collapsed: false }
+const CLIENTS = { id: 'sec_cl0001', name: 'Clients', teams: [] as string[], collapsed: false, archived: false }
+const INTERNAL = { id: 'sec_in0002', name: 'Internal', teams: [] as string[], collapsed: false, archived: false }
 
 let calls: Call[] = []
 /** The sections document the stubbed server keeps: a PUT replaces it, and the answer is what it kept. */
-let kept: { version: number; sections: Array<{ id: string; name: string; teams: string[]; collapsed: boolean }> }
+let kept: { version: number; sections: Array<{ id: string; name: string; teams: string[]; collapsed: boolean; archived: boolean }>; archived_teams: string[] }
 
 beforeEach(() => {
   calls = []
-  kept = { version: 1, sections: [{ ...CLIENTS }, { ...INTERNAL }] }
+  kept = { version: 2, sections: [{ ...CLIENTS }, { ...INTERNAL }], archived_teams: [] }
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET'
     const body = init.body ? JSON.parse(String(init.body)) : undefined
@@ -95,11 +95,12 @@ describe('StartScreen — the scope chip files the picked project (PUT /api/sect
 
     await waitFor(() => expect(sectionsPuts()).toHaveLength(1))
     expect(sectionsPuts()[0].body).toEqual({
-      version: 1,
+      version: 2,
       sections: [
-        { id: 'sec_cl0001', name: 'Clients', teams: ['landing'], collapsed: false },
-        { id: 'sec_in0002', name: 'Internal', teams: [], collapsed: false },
+        { id: 'sec_cl0001', name: 'Clients', teams: ['landing'], collapsed: false, archived: false },
+        { id: 'sec_in0002', name: 'Internal', teams: [], collapsed: false, archived: false },
       ],
+      archived_teams: [],
     })
     // the chip reads the section the server kept the project in
     expect(await screen.findByRole('button', { name: /^Clients/ })).toBeInTheDocument()
@@ -115,21 +116,23 @@ describe('StartScreen — the scope chip files the picked project (PUT /api/sect
     chooseScope('Internal')
     await waitFor(() => expect(sectionsPuts()).toHaveLength(2))
     expect(sectionsPuts()[1].body).toEqual({
-      version: 1,
+      version: 2,
       sections: [
-        { id: 'sec_cl0001', name: 'Clients', teams: [], collapsed: false },
-        { id: 'sec_in0002', name: 'Internal', teams: ['landing'], collapsed: false },
+        { id: 'sec_cl0001', name: 'Clients', teams: [], collapsed: false, archived: false },
+        { id: 'sec_in0002', name: 'Internal', teams: ['landing'], collapsed: false, archived: false },
       ],
+      archived_teams: [],
     })
 
     chooseScope('All projects')
     await waitFor(() => expect(sectionsPuts()).toHaveLength(3))
     expect(sectionsPuts()[2].body).toEqual({
-      version: 1,
+      version: 2,
       sections: [
-        { id: 'sec_cl0001', name: 'Clients', teams: [], collapsed: false },
-        { id: 'sec_in0002', name: 'Internal', teams: [], collapsed: false },
+        { id: 'sec_cl0001', name: 'Clients', teams: [], collapsed: false, archived: false },
+        { id: 'sec_in0002', name: 'Internal', teams: [], collapsed: false, archived: false },
       ],
+      archived_teams: [],
     })
     expect(await screen.findByRole('button', { name: /^All projects/ })).toBeInTheDocument()
   })
@@ -149,11 +152,12 @@ describe('StartScreen — the scope chip files the picked project (PUT /api/sect
 
     await waitFor(() => expect(sectionsPuts()).toHaveLength(1))
     expect(sectionsPuts()[0].body).toEqual({
-      version: 1,
+      version: 2,
       sections: [
-        { id: 'sec_cl0001', name: 'Clients', teams: ['landing'], collapsed: false },
-        { id: 'sec_in0002', name: 'Internal', teams: [], collapsed: false },
+        { id: 'sec_cl0001', name: 'Clients', teams: ['landing'], collapsed: false, archived: false },
+        { id: 'sec_in0002', name: 'Internal', teams: [], collapsed: false, archived: false },
       ],
+      archived_teams: [],
     })
   })
 })

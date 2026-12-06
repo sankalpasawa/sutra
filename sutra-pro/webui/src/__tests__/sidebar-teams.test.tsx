@@ -116,7 +116,7 @@ describe('the sidebar lists TEAMS, closed, linked to the team page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'All projects' }))
     await screen.findByText('Growth')
     expect(within(rowLink('Growth')).getByRole('img')).toHaveAttribute('aria-label', 'Needs your answer')
-    expect(rowLink('Growth').querySelector('.dot.warn')).not.toBeNull()
+    expect(rowLink('Growth').querySelector('.dot.needs')).not.toBeNull()
     expect(rowLink('sutra-pulse').querySelector('.dot.idle')).not.toBeNull()
   })
 
@@ -253,7 +253,7 @@ describe('every group starts closed; the page that is open is shown, for this vi
     await waitFor(() => expect(expanded('Clients')).toBe('true'))
     fireEvent.click(group('Clients'))
     await waitFor(() => expect(puts()).toHaveLength(1))
-    expect(puts()[0].body).toEqual({ version: 1, sections: [{ id: SEC_CLIENTS, name: 'Clients', teams: ['p2'], collapsed: true }] })
+    expect(puts()[0].body).toEqual({ version: 2, sections: [{ id: SEC_CLIENTS, name: 'Clients', teams: ['p2'], collapsed: true, archived: false }], archived_teams: [] })
     expect(expanded('Clients')).toBe('false')
   })
 })
@@ -300,7 +300,7 @@ describe('rename, delete and sections speak TEAM ids', () => {
     expect(puts()[0]).toEqual({
       method: 'PUT',
       url: '/api/sections',
-      body: { version: 1, sections: [{ id: SEC_CLIENTS, name: 'Clients', teams: ['web-design'], collapsed: false }] },
+      body: { version: 2, sections: [{ id: SEC_CLIENTS, name: 'Clients', teams: ['web-design'], collapsed: false, archived: false }], archived_teams: [] },
     })
   })
 
@@ -313,7 +313,7 @@ describe('rename, delete and sections speak TEAM ids', () => {
     await act(() => store.settled())
     // the one save is the team's move; the section stays saved as folded shut
     expect(puts()).toHaveLength(1)
-    expect(puts()[0].body).toEqual({ version: 1, sections: [{ id: SEC_CLIENTS, name: 'Clients', teams: ['web-design'], collapsed: true }] })
+    expect(puts()[0].body).toEqual({ version: 2, sections: [{ id: SEC_CLIENTS, name: 'Clients', teams: ['web-design'], collapsed: true, archived: false }], archived_teams: [] })
   })
 
   it('creating a section saves it folded shut (collapsed: true)', async () => {
