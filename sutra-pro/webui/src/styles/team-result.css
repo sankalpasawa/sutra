@@ -67,13 +67,6 @@
 .tr-status {
   font-weight: 700;
 }
-.tr-frame {
-  width: 100%;
-  min-height: 520px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
 .tr-pic {
   min-width: 0;
 }

@@ -14,6 +14,7 @@ import {
 } from '../../api/teamResult'
 import type { FileAction, RealRun, RunRecord } from '../../api/teamResult'
 import { Disclosure } from '../../components/ui/Disclosure'
+import { PageFrame } from '../../components/ui/PageFrame'
 import { teamRoute } from '../../lib/routes'
 import { FileImage, TextBody } from '../../components/ui/FileBody'
 import { baseName, changeLine, plural, readsInParts, resultKind, when, WORDS } from './result'
@@ -123,7 +124,7 @@ function MainBody({ dept, run, rec, kind }: { dept: string; run: string | undefi
   const { parts, more, before, all } = useParts(dept, rec.receipt, run, main?.size ?? 0, tail, reads)
   if (!main || kind === 'none') return <p className="team-none">{main && !main.copied ? WORDS.notCopied : WORDS.notText}</p>
   const name = baseName(main.path)
-  if (kind === 'page') return <iframe className="tr-frame" sandbox="" title={name} src={resultFrameSrc(dept, rec.receipt, run)} />
+  if (kind === 'page') return <PageFrame title={name} src={resultFrameSrc(dept, rec.receipt, run)} />
   // a drawing is text on the server (read whole, redacted, by the download route); a picture is bytes served inline
   if (kind === 'image') return <FileImage src={resultDownloadHref(dept, rec.receipt, run)} file={main.path} alt={name} />
   if (kind === 'picture') return <FileImage src={resultPictureSrc(dept, rec.receipt, run)} file={main.path} alt={name} />

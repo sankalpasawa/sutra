@@ -31,8 +31,8 @@ function query(params: Record<string, Param>): string {
 
 /** The agent panels a team page can open (`?agent=`): the five engine roles and the five named helpers. */
 export type TeamAgent = 'identity' | 'adaptation' | 'priority' | 'coordination' | 'audit' | 'asha' | 'mira' | 'kabir' | 'dev' | 'nora'
-/** The centre tabs of a team page: the three that are always there, the run's Digest, and one tab per design document (`doc-prd`, `doc-hld`). */
-export type TeamTab = 'result' | 'files' | 'how' | 'digest' | `doc-${string}`
+/** The centre tabs of a team page: the Page tab (a team that builds a page), the three that are always there, the run's Digest, and one tab per design document (`doc-prd`, `doc-hld`). */
+export type TeamTab = 'page' | 'result' | 'files' | 'how' | 'digest' | `doc-${string}`
 
 export interface TeamRouteOpts {
   agent?: TeamAgent | string

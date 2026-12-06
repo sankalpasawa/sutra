@@ -7,7 +7,7 @@ export default {
   themeKey: 'sutra:theme',
 
   /** Hash routes of the webui (src/App.tsx). */
-  routes: ['/', '/attention', '/agent-org', '/work', '/recipes', '/library', '/vault', '/raw', '/settings', '/logs', '/new', '/chat/cs_org', '/chat/cs_org_files', '/project/prj_0a1b2c3d4e5f'],
+  routes: ['/', '/attention', '/agent-org', '/work', '/recipes', '/library', '/vault', '/raw', '/settings', '/logs', '/new', '/chat/cs_org', '/chat/cs_org_files', '/project/prj_0a1b2c3d4e5f', '/team/bean-there?tab=page'],
   /** What each fixture state serves: folders under src/test/fixtures, laid over each other in this order (a later folder's URL replaces an earlier one's; see
    *  fixture-server.mjs loadFixtures). `empty` is `full` with the URLs a server answers differently when it has nothing to show. */
   states: { full: ['live'], empty: ['live', 'live-empty'] },

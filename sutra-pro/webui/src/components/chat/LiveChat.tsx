@@ -25,6 +25,7 @@ import { ThinkingRow } from '../session/ThinkingRow'
 import { ToolCard } from '../session/ToolCard'
 import { ChatCardView } from './ChatCardView'
 import { Composer } from './Composer'
+import type { DraftSeed } from './Composer'
 import { ProviderPill } from './ProviderPill'
 import { ChatSearchBox } from './ChatSearchBox'
 import { ChatSwitcher } from './ChatSwitcher'
@@ -289,6 +290,8 @@ export interface LiveChatProps {
   showSwitcher?: boolean
   /** The message box's hint, when the caller knows better than the composer's own (the team page's follows the run). */
   placeholder?: string
+  /** Words the message box starts with when the caller asks (the team page's "Ask for a change"); see Composer's `DraftSeed`. */
+  draftSeed?: DraftSeed
   /** extra content (a decision card, a progress log) rendered at the end of the transcript. */
   children?: ReactNode
   /** A control that sits just above the message box (Pause, Stop), outside the scrolling transcript. */
@@ -296,7 +299,7 @@ export interface LiveChatProps {
 }
 
 export function LiveChat(props: LiveChatProps): ReactElement {
-  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, placeholder, children, controls } = props
+  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, placeholder, draftSeed, children, controls } = props
   const chat = useLiveChat(sid, fallback)
   const [panel, setPanel] = useState<'none' | 'search' | 'model' | 'agents' | 'session'>('none')
   const [wide, setWide] = useState(false)
@@ -494,6 +497,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
                label there "Plan with Sutra"); every other chat keeps the composer's own default. */
             defaultMode={variant === 'org' ? 'team' : undefined}
             placeholder={placeholder}
+            seed={draftSeed}
             canSend={chat.canSend}
             canAskModel={chat.canAskModel}
             isAgentChat={chat.isAgentChat}

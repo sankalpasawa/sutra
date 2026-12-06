@@ -103,6 +103,12 @@ const ROUTE_URLS: RouteCase[] = [
     urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design'],
   },
   {
+    // a team that builds a page: its Page tab reads the run, what it made, and the page's own source (for the parts a change can be asked of)
+    path: '/team/bean-there?tab=page',
+    shows: 'Ask for a change to the page',
+    urls: ['/api/departments/bean-there', '/api/state?dept=bean-there&since=0', '/api/artifacts?dept=bean-there', '/api/artifact?name=site%2Findex.html&dept=bean-there'],
+  },
+  {
     path: `/project/${PLAN}`,
     heading: 'Gmail to Slack digest agent',
     shows: 'Build the digest',

@@ -4,6 +4,7 @@ import { actionRefusal, isTaskId, stopTask } from '../../api/teamActions'
 import { fetchDepartment } from '../../api/teamRun'
 import type { ChatRow, TeamState } from '../../api/teamRun'
 import { ChatControls } from '../../components/chat/ChatControls'
+import type { DraftSeed } from '../../components/chat/Composer'
 import { LiveChat } from '../../components/chat/LiveChat'
 import { TeamAsk } from './TeamAsk'
 import { TeamAvatar } from './TeamAvatar'
@@ -56,6 +57,7 @@ export function AshaChat({
   archived,
   progress,
   placeholder,
+  seed,
   deptId,
   onClose,
 }: {
@@ -68,6 +70,8 @@ export function AshaChat({
   progress: AshaProgress
   /** The message box's hint; undefined keeps the chat's own. */
   placeholder: string | undefined
+  /** Words the message box starts with (an "Ask for a change" on the Page tab); null when nobody asked. */
+  seed: DraftSeed | null
   deptId: string
   onClose: () => void
 }): ReactElement {
@@ -113,6 +117,7 @@ export function AshaChat({
         blurb={ashaStatus(state, chat, asks.items)}
         deptId={deptId}
         placeholder={placeholder}
+        draftSeed={seed ?? undefined}
         onClose={onClose}
         controls={canStop ? <ChatControls label="Stop" busy={busy} error={error} note={note} onClick={() => void stop()} /> : undefined}
       >

@@ -8,6 +8,7 @@ import { FileImage, TextBody } from '../../components/ui/FileBody'
 import { docMeta, metaLine } from './docMeta'
 import { DocStrip } from './DocStrip'
 import { useDocRecord, useReceipts } from './useDocData'
+import { PageFrame } from '../../components/ui/PageFrame'
 import { baseName, fileKind, WORDS } from './result'
 import '../../styles/team-result.css'
 
@@ -109,7 +110,7 @@ export function FileView({
       />
       {!earlier && <DocStrip meta={meta} onTests={onTests} />}
       {kind === 'frame' ? (
-        <iframe className="tr-frame" sandbox="" title={baseName(shown)} src={fileFrameSrc(dept, shown, run)} />
+        <PageFrame title={baseName(shown)} src={fileFrameSrc(dept, shown, run)} />
       ) : kind === 'image' ? (
         <FileImage src={fileSrc(dept, shown, run)} file={shown} alt={baseName(shown)} />
       ) : kind === 'download' ? (
