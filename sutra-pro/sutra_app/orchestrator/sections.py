@@ -7,10 +7,13 @@
 
 The document is small and the page replaces it whole:
 
-    {"version": 1, "sections": [{"id": "sec_ab12cd", "name": "Clients", "teams": ["web-development", "prd"], "collapsed": false}]}
+    {"version": 2, "sections": [{"id": "sec_ab12cd", "name": "Clients", "teams": ["web-development", "prd"], "collapsed": false, "archived": false}],
+     "archived_teams": ["old-site"]}
 
-A team (a department id, `DEPT_ID_RE`) is in at most one section; a team in none shows under "All projects". A team that does not exist (yet, or any
-more) is kept as long as its id is a valid one. A name is trimmed and loses its control characters, then must be 1 to `NAME_CHARS` long. At most
+A team (a department id, `DEPT_ID_RE`) is in at most one place: one section, or `archived_teams` (the sidebar's "Archived" group), or neither, which shows
+it under "All projects". A section with `archived: true` sits in the Archived group with its teams. A team that does not exist (yet, or any
+more) is kept as long as its id is a valid one. Version 2 added `archived` and `archived_teams`; a version 1 document (or file) is still read and
+reads as version 2 with nothing archived, and a save always writes version 2. A name is trimmed and loses its control characters, then must be 1 to `NAME_CHARS` long. At most
 `MAX_SECTIONS` sections, each with a unique `SECTION_ID_RE` id.
 
 Storage: `<data_dir>/ui/sections.json`, written whole to a temp file in the same folder and swapped in with `oslayer.replace`, so a crash leaves the
@@ -33,19 +36,20 @@ from sutra_app.orchestrator.errors import validation_error
 __all__ = ["SectionsStore", "clean_doc", "empty_doc", "VERSION", "MAX_SECTIONS", "NAME_CHARS", "SECTION_ID_RE", "FILE_PARTS"]
 
 log = logging.getLogger(__name__)
-VERSION = 1
+VERSION = 2
+VERSIONS = (1, 2)                       # the versions a document may carry: 1 is the one before archiving
 MAX_SECTIONS = 30
 NAME_CHARS = 40
 MAX_TEAMS = 500                         # per section; far above any real org, it only bounds a hostile body
 SECTION_ID_RE = r"^sec_[a-z0-9]{4,16}$"
 FILE_PARTS = ("ui", "sections.json")    # under the data folder
-SECTION_KEYS = {"id", "name", "teams", "collapsed"}
+SECTION_KEYS = {"id", "name", "teams", "collapsed", "archived"}
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _LOCK = threading.Lock()                # one writer at a time for every store of this process (the page saves rarely)
 
 
 def empty_doc() -> dict[str, Any]:
-    return {"version": VERSION, "sections": []}
+    return {"version": VERSION, "sections": [], "archived_teams": []}
 
 
 def clean_name(value: object) -> str:
@@ -57,9 +61,9 @@ def _check(doc: object) -> tuple[dict[str, Any], list[Violation]]:
     found: list[Violation] = []
     if not isinstance(doc, dict):
         return empty_doc(), [violation("", "not_object", "The sections must be a JSON object")]
-    for key in sorted(set(doc) - {"version", "sections"}):
+    for key in sorted(set(doc) - {"version", "sections", "archived_teams"}):
         found.append(violation(str(key), "extra", f"Unknown field {str(key)[:40]!r}"))
-    if doc.get("version") != VERSION or isinstance(doc.get("version"), bool):
+    if doc.get("version") not in VERSIONS or isinstance(doc.get("version"), bool):
         found.append(violation("version", "bad_version", f"version must be {VERSION}"))
     sections = doc.get("sections")
     if not isinstance(sections, list):
@@ -103,8 +107,24 @@ def _check(doc: object) -> tuple[dict[str, Any], list[Violation]]:
         collapsed = raw.get("collapsed", False)
         if not isinstance(collapsed, bool):
             found.append(violation(f"{at}.collapsed", "not_bool", "collapsed must be true or false"))
-        out.append({"id": sid, "name": name, "teams": list(teams), "collapsed": collapsed is True})
-    return {"version": VERSION, "sections": out}, found
+        archived = raw.get("archived", False)
+        if not isinstance(archived, bool):
+            found.append(violation(f"{at}.archived", "not_bool", "archived must be true or false"))
+        out.append({"id": sid, "name": name, "teams": list(teams), "collapsed": collapsed is True, "archived": archived is True})
+    shelved = doc.get("archived_teams", [])
+    if not isinstance(shelved, list) or len(shelved) > MAX_TEAMS:
+        found.append(violation("archived_teams", "not_list", f"archived_teams must be a list of at most {MAX_TEAMS} project ids"))
+        shelved = []
+    kept: list[str] = []
+    for j, team in enumerate(shelved):
+        if not is_dept_id(team):
+            found.append(violation(f"archived_teams.{j}", "bad_team", "Not a project id"))
+        elif team in placed or team in kept:
+            where = "archived_teams" if team in kept else f"section {placed[team] + 1}"
+            found.append(violation(f"archived_teams.{j}", "repeat_team", f"{team} is already in {where}: a project sits in one place only"))
+        else:
+            kept.append(team)
+    return {"version": VERSION, "sections": out, "archived_teams": kept}, found
 
 
 def clean_doc(doc: object) -> dict[str, Any]:
