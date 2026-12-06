@@ -1,4 +1,4 @@
-/** Raw AI chat: `/raw?team=<dept>&run=<run>` (what the legacy `/d/<team>/raw?run=` page redirects to, lib/routes.ts `rawRoute`) lands on that
+/** Raw AI chat: `/raw?team=<dept>&run=<run>` (what the legacy `/d/<team>/raw?run=` page redirects to) lands on that
  *  team's call list for that run. The team and the run are separate parameters: the run is never read as the team.
  *
  *  Every request is an EXACT `METHOD path?query` (src/test/liveHarness.ts). Nothing here starts a run or a model call. */

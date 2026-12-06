@@ -88,3 +88,15 @@ static/js/welcome.js
 static/js/work_page.js
 static/js/work_view.js
 static/vendor/d3.min.js
+static/img/avatars/asha.webp
+static/img/avatars/dev.webp
+static/img/avatars/kabir.webp
+static/img/avatars/mira.webp
+static/img/avatars/nora.webp
+static/vendor/README.md
+static/vendor/d3-LICENSE
+static/vendor/fonts/OFL-bricolage-grotesque.txt
+static/vendor/fonts/OFL-figtree.txt
+static/vendor/fonts/README.md
+static/vendor/fonts/bricolage-grotesque.woff2
+static/vendor/fonts/figtree.woff2

@@ -20,9 +20,56 @@ import {
   whenLabel,
   workQuery,
 } from '../api/work'
-import type { WorkItemOut, WorkSummaryOut } from '../api/work'
 import { bootServed, errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
+
+/** One row of GET /api/work: WorkService.items (sutra_app/orchestrator/work.py:130-131). `link` points at the old
+ *  server pages (`/d/<team>/`, `/p/<id>`, work.py:106,121) and is never read: the React app routes by kind and id
+ *  (`dept` of a task, `id` of a project) through lib/routes.ts. */
+interface WorkItemOut {
+  kind: 'task' | 'project'
+  id: string
+  title: string
+  status: string
+  status_word: string
+  team: string
+  /** A task's team id (its department, `web-design`), beside `team` (its name). Only a task's row has it (work.py:128). */
+  dept?: string
+  created_at: string
+  ended_at: string | null
+  tags: string[]
+  link: string
+}
+
+/** One step of a summary (work.py:188-189). */
+interface WorkStepOut {
+  name: string
+  role: string
+  state: string
+  state_word: string
+  tries: number
+  calls: number
+  usd: number | null
+  why: string
+}
+
+/** GET /api/projects/{id}/summary: WorkService.summary (work.py:217-219). */
+interface WorkSummaryOut {
+  project_id: string
+  title: string
+  status: string
+  status_word: string
+  calls: number
+  usd: number | null
+  minutes: number | null
+  steps: WorkStepOut[]
+  questions: number
+  answered_by_sutra: number
+  scope_notices: number
+  retries: number
+  stop_reason: string
+  lines: string[]
+}
 
 /** Rows shaped like GET /api/work: WorkService.items (sutra_app/orchestrator/work.py:130-131). */
 const task: WorkItemOut = {

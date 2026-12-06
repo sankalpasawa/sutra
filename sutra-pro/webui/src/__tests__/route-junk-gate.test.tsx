@@ -3,7 +3,7 @@
  *  The shipped bugs this makes impossible to ship again: the Vault breadcrumb that read "[object Object] / [object Object]", a
  *  `NaN` or `undefined` in a figure, markdown printed as markdown, a screen that asks for a URL nobody mapped. For each route:
  *
-`), at that route, inside
+ *    1. the app is booted as the server serves it (`bootServed()`) and mounted at the route (`MemoryRouter initialEntries`), inside
  *       the real shell (`<App/>`), against a STRICT stub: only the URLs in `ROUTE_URLS[route]` are answered (from
  *       src/test/fixtures/live/*.json, the shapes the server really sends), and any other request throws and is reported;
  *    2. the set of GET URLs the route asked for equals `ROUTE_URLS[route]` exactly (an extra or a missing read is red), and nothing

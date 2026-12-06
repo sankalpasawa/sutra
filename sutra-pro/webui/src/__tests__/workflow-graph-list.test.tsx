@@ -1,4 +1,4 @@
-/** The Agent Org List view is a COLLAPSED tree (D530): only the roots show on mount, every parent says aria-expanded="false", a
+/** The Agent Org List view is a COLLAPSED tree (D536): only the roots show on mount, every parent says aria-expanded="false", a
  *  selection opens exactly the nodes above it, the arrow keys walk it, a leaf row activates its node, and a row's name and state are
  *  separate columns (so the name never shares a flex line that can crush it to "sutra-/pulse"). */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'

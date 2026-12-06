@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Disclosure } from '../components/ui/Disclosure'
 
-/** The one disclosure primitive (D530): closed on mount, `reveal` only ever opens. */
+/** The one disclosure primitive (D536): closed on mount, `reveal` only ever opens. */
 
 // framer-motion measures a fold's `height: auto` and puts the scroll back; jsdom has no scrollTo
 beforeEach(() => {

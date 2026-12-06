@@ -8,7 +8,7 @@ import {
   mapFindResult,
   whyWords,
 } from '../api/find'
-import type { FindOut } from '../api/find'
+import type { FoundOut } from '../api/find'
 
 function stubFetch(answer: (url: string) => { status?: number; body?: unknown }) {
   const f = vi.fn(async (url: string) => {
@@ -20,8 +20,8 @@ function stubFetch(answer: (url: string) => { status?: number; body?: unknown })
 }
 
 /** The answer of GET /api/find (insight.py:62-72): teams, counts, truncated, then the chat messages joined in. */
-const answer: FindOut = {
-  teams: [
+const answer = {
+  teams: <FoundOut[]>[
     { team_id: 'bakery-site', team_name: 'Bakery site', node_id: 'bakery-site', kind: 'department', address: 'Bakery site', matched_on: ['name', 'purpose'], snippet: 'a menu and a booking page' },
     { team_id: 'menu', team_name: 'Menu', node_id: 'menu', kind: 'division', address: 'Bakery site › Menu', matched_on: ['task'], snippet: 'write the summer menu' },
     { team_id: 'BAD ID', team_name: 'Odd', node_id: 'x', kind: 'department', address: '', matched_on: ['outcome'], snippet: 'done' },

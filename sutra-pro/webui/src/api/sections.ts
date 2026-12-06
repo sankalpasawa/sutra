@@ -100,7 +100,7 @@ export function newSectionId(taken: Iterable<string>, random: (n: number) => str
 
 export type SectionChange = { ok: true; doc: SectionsDoc } | { ok: false; problem: string }
 
-/** Pure: a new document with a section named `name` at the end (a fresh id, no teams, FOLDED SHUT: every group starts closed, D530), as the old sidebar's add(). */
+/** Pure: a new document with a section named `name` at the end (a fresh id, no teams, FOLDED SHUT: every group starts closed, D536), as the old sidebar's add(). */
 export function addSection(
   doc: SectionsDoc,
   name: string,

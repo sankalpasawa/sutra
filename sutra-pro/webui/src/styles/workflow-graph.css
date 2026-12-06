@@ -199,7 +199,7 @@
   background: var(--hover);
 }
 .wgobtn:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: -2px;
 }
 .wgochev {

@@ -129,7 +129,7 @@
   padding: 8px 11px;
 }
 .npf-pathrow input:focus {
-  border-color: var(--blue);
+  border-color: var(--accent);
 }
 .npf-pathrow input::placeholder {
   color: var(--muted-2);

@@ -3,7 +3,7 @@
  *  sutra_app/ui/static/js/team_find.js).
  *
  *  The contract (sutra_app/orchestrator/api/insight.py:62-72, model sutra_app/orchestrator/team_find.py:38-50):
- *    GET /api/find?q=  -> {teams: FoundOut[], counts, truncated, messages: MessageHit[]}   read, no token
+ *    GET /api/find?q=  -> {teams: FoundOut[], counts, truncated, messages: [{session_id, message_id, title, snippet, at, archived}]}   read, no token
  *  A query under two characters finds nothing ('one character is not a search', team_find.py:53-56); the server says
  *  the same, so the box asks only for a real query. `teams` is at most 20 rows (team_find.py:46 LIMIT); `messages` is at
  *  most 8 (insight.py:26 MESSAGE_HITS). Nothing from the wire is trusted: ids that are not ids never become a route. */
@@ -21,23 +21,6 @@ export interface FoundOut {
   address: string
   matched_on: string[]
   snippet?: string
-}
-
-/** One chat-search row joined in by the route (insight.py:69-70; the shape of chat_v2.ChatSearch rows). */
-export interface MessageHit {
-  session_id: string
-  message_id?: number
-  title?: string
-  snippet?: string
-  at?: string
-  archived?: boolean
-}
-
-export interface FindOut {
-  teams: FoundOut[]
-  counts?: Record<string, number>
-  truncated?: boolean
-  messages: MessageHit[]
 }
 
 /* ---------------- what the find box draws ---------------- */

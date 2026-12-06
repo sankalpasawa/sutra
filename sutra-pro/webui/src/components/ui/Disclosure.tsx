@@ -24,7 +24,7 @@ export interface DisclosureProps {
   children: ReactNode
 }
 
-/** The one disclosure (D530). Closed on mount, always: there is NO `defaultOpen`. The header is a native `<button>`, so Enter and
+/** The one disclosure (D536). Closed on mount, always: there is NO `defaultOpen`. The header is a native `<button>`, so Enter and
  *  Space work as the browser defines them; `aria-expanded` and `aria-controls` point at a `role="region"` panel that is always in the DOM (closed: `hidden`, children unmounted when lazy).
  *  Trees (the Vault, the Org list) are built from `useDisclosureSet` + `useTreeNav` instead; this is for sections and rows. */
 export function Disclosure({

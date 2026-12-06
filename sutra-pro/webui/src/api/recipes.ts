@@ -24,18 +24,6 @@ export interface RecipeBody {
   needs: RecipeNeed[]
 }
 
-/** One row of GET /api/recipes: RecipeService.list (recipes.py:169-176), the owner's first
- *  (newest change first), then the starters (only when `archived` is off). */
-export interface LiveRecipeRow {
-  id: string
-  title: string
-  kind: RecipeKind
-  status: RecipeStatus
-  version: number
-  overview: string
-  updated_at: string | null
-}
-
 /** One entry of a recipe's history (recipes.py:194-195), newest first. */
 export interface LiveRecipeVersion {
   version: number

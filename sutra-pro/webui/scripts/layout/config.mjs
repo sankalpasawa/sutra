@@ -30,9 +30,14 @@ export default {
   /** R9: elements that must never collapse to nothing. */
   stages: ['canvas', 'svg.wgsvg', '.org-stage-main', '.wgpane', '.vglobal-stage'],
   /** R10: grids of cards whose rows must line up. */
-  cardGrids: [{ card: '.lib-card', slots: ['.cname', '.cmeta', '.foot-row'] }],
-  /** R11: bubbles that must not be empty, and the chat message whose only text is its author label. */
-  bubbles: ['.lc-msg-body', '.nd-msg-text', '.md'],
+  cardGrids: [
+    { card: '.lib-card', slots: ['.cname', '.cmeta', '.foot-row'] },
+    // Settings > Models: the Claude and Codex cards are one height and their On / Make first row (the card's pinned footer) starts at one y
+    { card: '.sg-model', slots: ['.sg-model-acts'] },
+  ],
+  /** R11: bubbles that must not be empty, and the chat message whose only text is its author label. The node drawer's chat is the shared LiveChat
+   *  (variant "node"), so its bubbles are these same classes: there is no drawer-only bubble class. */
+  bubbles: ['.lc-msg-body', '.md'],
   messages: { message: '.lc-msg', head: '.lc-msg-head', media: 'img, svg, pre, table, video, canvas, ul' },
   /** R14: long text that must be clamped to a line limit unless the reader expanded it. */
   longText: [

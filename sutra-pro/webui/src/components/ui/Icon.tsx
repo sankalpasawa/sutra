@@ -165,7 +165,7 @@ const GLYPHS: Record<IconName, { vb: number; node: ReactElement }> = {
   },
 }
 
-/** The icon scale (px). Mirrors --icon-xs/sm/icon/md/lg in styles/tokens.css. */
+/** The icon scale (px). Sizes are set here, not by CSS tokens. */
 const ICON_SIZES = [12, 14, 16, 18, 20] as const
 
 /** Snap any requested size to the scale: the nearest step, a tie going up

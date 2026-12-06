@@ -148,7 +148,7 @@
 /* ---------------- body: rail | centre ---------------- */
 .team-body {
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: var(--chat-w) minmax(0, 1fr);
   gap: var(--space-5);
   align-items: start;
   min-width: 0;

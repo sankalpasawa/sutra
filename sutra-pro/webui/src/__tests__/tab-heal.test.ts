@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { GUARD_MS, healToken, isDeadToken, pagePath, parseBootToken, resetHeal } from '../api/tabHeal'
+import { GUARD_MS, isDeadToken, pagePath, parseBootToken } from '../api/tabHeal'
 
 const FRESH = 'fresh-token-abcdefghij' // >= 16 chars
 const bootHtml = (token: string, page = 'webui', dept?: string): string =>
@@ -8,7 +8,12 @@ const bootHtml = (token: string, page = 'webui', dept?: string): string =>
 /** A Response-like object with the given status and HTML body. */
 const res = (status: number, html: string) => ({ status, text: async () => html }) as unknown as Response
 
-beforeEach(() => resetHeal())
+// healToken keeps one module-level guard (one heal per window); every test loads a fresh copy of the module, so none sees another's guard
+let healToken: typeof import('../api/tabHeal').healToken
+beforeEach(async () => {
+  vi.resetModules()
+  ;({ healToken } = await import('../api/tabHeal'))
+})
 
 describe('parseBootToken', () => {
   it('reads the fresh token from a boot block of the same page and team', () => {

@@ -5,8 +5,8 @@
    bar, attachments and the agents tab. Colours are the shared tokens, so light and dark both follow. */
 
 .lc {
-  width: 340px;
-  flex: 0 0 340px;
+  width: var(--chat-w);
+  flex: 0 0 var(--chat-w);
   min-width: 0;
   border-left: 1px solid var(--line);
   background: var(--surface-2);
@@ -608,7 +608,7 @@
 }
 .lc-area:focus {
   outline: none;
-  border-color: var(--blue);
+  border-color: var(--accent);
 }
 .lc-send,
 .lc-stop {

@@ -5,10 +5,10 @@
  *
  *   toolbar      .tb  .tb-end  .tb-note
  *   control      .ctl  .ctl-sm  .ctl-icon   (+ .lbl inside)
- *   icon         .icon  .ic-row  .ic-lines
+ *   icon         .icon  .ic-lines
  *   badge        .badge-anchor  .badge-dot
- *   cards        .cards  .card  .card-title  .card-foot
- *   text         .trunc  .nowrap  .clamp-2  .clamp-3  .clamp-5  .clamp-8
+ *   cards        .card  .card-foot
+ *   text         .trunc  .clamp-2  .clamp-3  .clamp-5  .clamp-8
  */
 
 /* Toolbar: one wrapping row; children may shrink; hints take their own row. */
@@ -77,13 +77,6 @@
   flex: none;
   vertical-align: -0.125em;
 }
-/* Icon + one line of label, on one centre line. */
-.ic-row {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
 /* Icon + text that may wrap: the icon sits on the FIRST line, not the block
    centre. Icon writes --ic (its px size) inline. */
 .ic-lines {
@@ -122,22 +115,14 @@
   line-height: 1;
 }
 
-/* Cards: equal-height grid cells, title reserves two lines, footer pinned. */
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 260px), 1fr));
-  gap: var(--space-4);
-}
+/* Cards: a flex column that may shrink, its footer pinned to the bottom so equal-height cards in one grid row keep their last row on one
+   line (audit rule R10; config.mjs cardGrids). Imported last, so this wins the tie against a screen's own `.sg-row + .sg-row` spacing. */
 .card {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.card-title {
-  min-height: calc(2 * 1.3em);
-  line-height: 1.3;
-}
-.card-foot {
+.card > .card-foot {
   margin-top: auto;
 }
 
@@ -146,9 +131,6 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.nowrap {
   white-space: nowrap;
 }
 .clamp-2,

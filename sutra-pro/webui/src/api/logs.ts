@@ -22,42 +22,6 @@ import { api, ApiError } from './client'
 import { agentOrgRoute, isTeamId, teamRoute } from '../lib/routes'
 import type { TeamAgent } from '../lib/routes'
 
-// ---------------------------------------------------------------- wire shapes
-
-/** The body of a log row: the library's LedgerRow (sutra_app/library/atom.py:748-768), with the
- *  Record's `kind` and `schema_version` (library/base.py:104-105). */
-export interface LiveLedgerBody {
-  kind?: string
-  schema_version?: number
-  atom_id?: string
-  node_id?: string
-  department_id?: string | null
-  session_id?: string | null
-  goal?: string
-  status?: string
-  verify?: { template?: string; exit_code?: number } | null
-  attempt?: number
-  model?: string | null
-  effort?: string | null
-  touches?: string[]
-  relevance?: string | null
-  relevance_source?: string | null
-  reason?: string | null
-  /** epoch seconds */
-  ts?: number
-}
-
-/** One row of GET /api/atoms/log (AtomLogRow, sutra_app/orchestrator/models.py:673-681). */
-export interface LiveAtomLogRow {
-  seq: number
-  atom_id: string
-  node_id: string
-  status: string
-  body: LiveLedgerBody
-  /** ISO UTC, `2026-11-04T10:00:12Z` (orchestrator/ids.py:60-62) */
-  ts: string
-}
-
 // ---------------------------------------------------------------- the Atom log
 
 /** The four words a log row can end in (models.py:679). */
