@@ -20,7 +20,7 @@ afterEach(() => {
 describe('Start: the scope menu starts closed', () => {
   it('shows the chip collapsed, with no menu in the page, and opens it only on a click', async () => {
     net = routeFetch({
-      ...tableFor(['/api/ops/welcome', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200', '/api/needs-you']),
+      ...tableFor(['/api/ops/welcome', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200', '/api/needs-you', '/api/decided?limit=20']),
       'GET /api/sections': { version: 1, sections: [{ id: 'sec_cl0001', name: 'Clients', teams: [], collapsed: false }] },
       'GET /api/departments': [{ id: 'landing', name: 'Landing page', node_status: 'idle' }],
       'GET /api/engine/settings': { output_types: [] },

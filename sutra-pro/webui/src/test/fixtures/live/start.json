@@ -199,5 +199,30 @@
       }
     ],
     "next_after": 7
+  },
+  "/api/decided?limit=20": {
+    "total": 2,
+    "rows": [
+      {
+        "seq": 42,
+        "at": "2026-12-05T10:12:00Z",
+        "project_id": "prj_0123456789ab",
+        "node_id": "nod_000000000001",
+        "action": "gate.decided",
+        "decision": "allow",
+        "reason": "decided_by rule:decide_for_me: tier: Read-only access, for this project only",
+        "project_title": "Cafe website, menu page and opening-hours banner for the weekend launch"
+      },
+      {
+        "seq": 37,
+        "at": "2026-12-05T09:40:00Z",
+        "project_id": "prj_0123456789ab",
+        "node_id": "nod_000000000002",
+        "action": "gate.decided",
+        "decision": "deny",
+        "reason": "decided_by rule:decide_for_me: scope_violation: set aside",
+        "project_title": "Cafe website, menu page and opening-hours banner for the weekend launch"
+      }
+    ]
   }
 }

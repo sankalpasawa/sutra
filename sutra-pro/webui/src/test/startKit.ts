@@ -20,6 +20,7 @@ export function startReads(over: RouteTable = {}): RouteTable {
     'GET /api/teams/last': { dept: '' },
     'GET /api/departments': [],
     'GET /api/needs-you': [],
+    'GET /api/decided?limit=20': { total: 0, rows: [] },
     'GET /api/ops/welcome': { seen: true, facts: null },
     ...over,
   }

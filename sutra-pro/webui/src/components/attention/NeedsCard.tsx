@@ -54,7 +54,7 @@ export const elapsedLabel = (base: number | null, elapsedMs: number): string =>
 
 /* ------------------------------ needs-you card ---------------------------- */
 
-export function AnswerNote({ answer }: { answer?: Answer }): ReactElement | null {
+function AnswerNote({ answer }: { answer?: Answer }): ReactElement | null {
   if (!answer) return null
   if (answer.status === 'pending') return <p className="atc-note atc-note-busy">Sending your answer…</p>
   if (answer.status === 'done') return <p className="atc-note atc-note-ok">Answer sent. The team is picking it up.</p>

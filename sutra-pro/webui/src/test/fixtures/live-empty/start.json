@@ -51,5 +51,9 @@
       }
     ],
     "next_after": 1
+  },
+  "/api/decided?limit=20": {
+    "total": 0,
+    "rows": []
   }
 }

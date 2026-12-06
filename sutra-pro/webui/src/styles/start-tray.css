@@ -1,0 +1,218 @@
+/* start-tray.css — what waits on the owner and what Sutra answered alone, under the Start composer, plus the Asha greeting, the Decide for me switch
+ * and the Calm line. Colours, sizes and rings are the shared tokens (tokens.css), so both themes follow. */
+
+/* ---- the questions tray and the decided-for-you list: one Disclosure, closed until opened ---- */
+.stq {
+  width: min(780px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.stq-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stq-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.stq-acts {
+  display: flex;
+  justify-content: flex-end;
+}
+.stq-hide,
+.stq-btn,
+.stq-undo {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-h-sm);
+  padding: 0 var(--control-pad-x);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.stq-hide:hover,
+.stq-btn:hover,
+.stq-undo:hover {
+  background: var(--hover);
+}
+.stq-hide:focus-visible,
+.stq-btn:focus-visible,
+.stq-undo:focus-visible,
+.stq-all:focus-visible,
+.stq-line:focus-visible,
+.start-switch:focus-visible {
+  outline: var(--ring);
+  outline-offset: 2px;
+}
+.stq-all {
+  align-self: flex-start;
+  margin-top: 10px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.stq-all:hover {
+  text-decoration: underline;
+}
+
+/* ---- decided for you ---- */
+.stq-dec {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.stq-dec-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.stq-dec-where {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.stq-dec-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- the note after a question is hidden ---- */
+.stq-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(780px, 100%);
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.stq-toast > span {
+  min-width: 0;
+}
+
+/* ---- Calm: one line when questions wait ---- */
+.stq-line {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid var(--line-2);
+}
+.stq-line:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* ---- Asha, above the heading ---- */
+/* the face's paint lives on `.team` (team.css), which is also the team page's layout: only the paint is wanted here */
+.start-asha-face.team {
+  display: inline-flex;
+  gap: 0;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  padding: 0;
+}
+.start-asha {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.start-asha-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.start-asha-who b {
+  font-size: 15px;
+  color: var(--ink);
+}
+.start-asha-hi {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink-soft);
+}
+
+/* ---- Decide for me, on the composer ---- */
+.start-switch {
+  cursor: pointer;
+}
+.start-switch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.start-switch-track {
+  flex: none;
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--line-2);
+  transition: background 0.15s ease;
+}
+.start-switch-track i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 0.15s ease;
+}
+.start-switch.on .start-switch-track {
+  background: var(--accent);
+}
+.start-switch.on .start-switch-track i {
+  transform: translateX(12px);
+}
+.start-switch-note {
+  color: var(--amber);
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .start-switch-track,
+  .start-switch-track i {
+    transition: none;
+  }
+}

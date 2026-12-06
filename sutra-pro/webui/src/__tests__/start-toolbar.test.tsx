@@ -1,6 +1,6 @@
 /** The Start composer's toolbar (START-LAYOUT): one wrapping `.tb` of equal `.ctl` controls, the output pick's hint on its own
  *  line. jsdom does no layout, so this proves the STRUCTURE the layout primitives (styles/layout.css) act on: the toolbar class,
- *  five direct `.ctl` children, the label inside `.lbl`, the hint a sibling of the controls and not inside one. The served
+ *  six direct `.ctl` children, the label inside `.lbl`, the hint a sibling of the controls and not inside one. The served
  *  app is mounted by exact URL (the harness throws on any other), and every call is a GET: nothing starts a run. */
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -25,6 +25,7 @@ const table = {
   'GET /api/sections': { version: 1, sections: [] },
   'GET /api/departments': [],
   'GET /api/needs-you': [],
+  'GET /api/decided?limit=20': { total: 0, rows: [] },
   'GET /api/ops/welcome': { seen: true, facts: null },
   'GET /api/teams/last': { dept: '' },
 }
@@ -49,7 +50,7 @@ afterEach(() => {
 })
 
 describe('the Start composer toolbar', () => {
-  it('is one .tb holding exactly five .ctl controls, each a direct child or the pill inside its one wrapper', async () => {
+  it('is one .tb holding exactly six .ctl controls, each a direct child or the pill inside its one wrapper', async () => {
     const root = await mount()
     const tools = root.querySelector('.composer-tools') as HTMLElement
     expect(tools.classList.contains('tb')).toBe(true)
@@ -57,14 +58,15 @@ describe('the Start composer toolbar', () => {
     const attach = screen.getByRole('button', { name: /Add files/ })
     const output = screen.getByRole('combobox').closest('.outpick') as HTMLElement
     const budget = screen.getByRole('button', { name: /budget, default, API price/ })
+    const decide = await screen.findByRole('switch', { name: 'Decide for me' })
     const scope = screen.getByRole('button', { name: /All projects/ })
     const send = screen.getByRole('button', { name: 'Start' })
-    const five = [attach, output, budget, scope, send]
-    // every one of the five is a control, and nothing else in the toolbar is
-    for (const el of five) expect(el.classList.contains('ctl'), el.outerHTML.slice(0, 80)).toBe(true)
-    expect(Array.from(tools.querySelectorAll('.ctl'))).toEqual(five)
+    const six = [attach, output, budget, decide, scope, send]
+    // every one of the six is a control, and nothing else in the toolbar is
+    for (const el of six) expect(el.classList.contains('ctl'), el.outerHTML.slice(0, 80)).toBe(true)
+    expect(Array.from(tools.querySelectorAll('.ctl'))).toEqual(six)
     // each takes part in the toolbar's own flex row: a direct child, or the one pill inside a direct-child wrapper (.bchip, .scope-wrap)
-    for (const el of five) expect(el.parentElement === tools || el.parentElement?.parentElement === tools).toBe(true)
+    for (const el of six) expect(el.parentElement === tools || el.parentElement?.parentElement === tools).toBe(true)
 
     // send is the square primary action that stays at the right end of the last row
     expect(send.classList.contains('ctl-icon')).toBe(true)
