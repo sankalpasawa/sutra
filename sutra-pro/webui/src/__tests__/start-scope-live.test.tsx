@@ -172,13 +172,13 @@ describe('StartScreen — the heading remembers the project it picked (PUT /api/
     expect(lastPuts()[0]).toMatchObject({ method: 'PUT', url: '/api/teams/last', body: { dept: 'landing' } })
   })
 
-  it('clears it when "+ New project…" takes the pick away', async () => {
+  it('clears it when "No project" takes the pick away', async () => {
     show()
     await pickLanding()
     await waitFor(() => expect(lastPuts()).toHaveLength(1))
 
     fireEvent.click(screen.getByRole('button', { name: /Landing page/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '+ New project…' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'No project, let Sutra plan it' }))
 
     await waitFor(() => expect(lastPuts()).toHaveLength(2))
     expect(lastPuts()[1].body).toEqual({ dept: '' })

@@ -11,6 +11,7 @@
     GET  /api/projects            ?status=&limit=&offset=&client_id=  -> ProjectOut[]                  (MAN-5: the projects, newest first)
     POST /api/projects            {client_id, text, budget?, usd_budget?, output?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate:false}; a repeated client_id -> 200 {duplicate:true}   (MAN-13, D326;
                                   `usd_budget` D516: the Budget chip's dollars for this one request, as `POST /api/say` takes them; `output` D517: the output type the owner picked, given to every step of the project as J2_OUTPUT)
+    GET  /api/decided             ?limit=                  -> {total, rows}                  what Decide for me answered for the owner across every project, newest first (the Start page's "Sutra decided N things for you"); a row is an audit row + project_title
     GET  /api/projects/{id}/messages ?after=&limit=         -> node-message/1[] in seq order (MAN-6; 1, 2, 3 ... per project with no gap, D297)
     GET  /api/projects/{id}/audit    ?after=&limit=         -> the audit rows of the project
     GET  /api/projects/{id}       -> snapshot: project, nodes, edges, caps, spend, open approvals, last_message_seq
@@ -175,6 +176,10 @@ def build_router() -> APIRouter:
         except AlreadyDecided:                                                      # the same send, caught while its first request was storing the line
             return _json(request, {"duplicate": True, "message_id": await run_blocking(runner.line_of, body.client_id), "client_id": body.client_id})
         return _json(request, {**accepted.model_dump(mode="json"), "duplicate": False, "client_id": body.client_id}, 202)
+
+    @router.get("/api/decided", summary="What Decide for me answered for the owner, across the projects, newest first")
+    async def decided(request: Request, limit: int = Query(20, ge=1, le=100)) -> RedactedJSONResponse:
+        return _json(request, await run_blocking(lambda: _projects(request).store.decided_rows(limit=limit)))
 
     @router.get("/api/projects/{project_id}", summary="One project: its nodes, edges, caps, spend and open questions")
     async def get_project(request: Request, project_id: str) -> RedactedJSONResponse:

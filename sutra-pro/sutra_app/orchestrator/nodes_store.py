@@ -48,6 +48,7 @@ PROJECT_ALLOWED_TIERS = (0, 1, 2, 3, 4)            # "allow for this project" st
 REASON_MAX = 200
 REQUEST_KEYS_MAX = 20
 _TEXT_MAX = 200
+_DECIDED_BY = "decided_by rule:decide_for_me"      # the start of the reason of an audit row the Gatekeeper's rule table wrote (projects.py: `decided_by {DECIDE_FOR_ME}: ...`)
 _ACTION = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 _HASH = re.compile(r"^([0-9a-f]{64})?$")
 _ROLE = re.compile(r"^(planner|worker|reviewer|conductor|gatekeeper|)$")
@@ -282,6 +283,16 @@ class NodeStore:
             "SELECT seq, at, project_id, node_id, role, actor, action, tier, target, decision, reason, ref, hash FROM node_audit WHERE " + " AND ".join(where)
             + " ORDER BY seq LIMIT ?", (*args, max(1, min(int(limit), 500)))).fetchall()
         return [{**{key: row[key] for key in row.keys() if key != "at"}, "at": iso_z(row["at"])} for row in found]
+
+    def decided_rows(self, *, limit: int = 20) -> dict[str, Any]:
+        """What Decide for me answered for the owner, across every project: `{total, rows}`, the newest `limit` rows (1 to 100), newest first. A row is the audit row
+        (`seq, at, project_id, node_id, action, decision, reason`) with its project's `project_title`. Only the rows the rule table wrote count (`gate.decided` whose reason starts
+        `decided_by rule:decide_for_me`): the same test the project page's "Sutra decided for you" makes."""
+        total = self.db.conn().execute("SELECT COUNT(*) FROM node_audit WHERE action = 'gate.decided' AND substr(reason, 1, ?) = ?", (len(_DECIDED_BY), _DECIDED_BY)).fetchone()[0]
+        found = self.db.conn().execute(
+            "SELECT a.seq, a.at, a.project_id, a.node_id, a.action, a.decision, a.reason, COALESCE(p.title, '') AS project_title FROM node_audit a LEFT JOIN projects p ON p.id = a.project_id "
+            "WHERE a.action = 'gate.decided' AND substr(a.reason, 1, ?) = ? ORDER BY a.seq DESC LIMIT ?", (len(_DECIDED_BY), _DECIDED_BY, max(1, min(int(limit), 100)))).fetchall()
+        return {"total": int(total), "rows": [{**{key: row[key] for key in row.keys() if key != "at"}, "at": iso_z(row["at"])} for row in found]}
 
     def _text(self, text: str) -> str:
         """One line of at most 200 characters: the app's secrets and the credential shapes replaced first, then the white space collapsed, then clipped."""

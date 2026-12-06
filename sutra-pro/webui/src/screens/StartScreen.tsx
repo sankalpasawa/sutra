@@ -16,6 +16,11 @@ import { useAttachments } from '../hooks/useAttachments'
 import { OutputPick } from '../components/OutputPick'
 import { AttachButton, AttachmentChips } from '../components/ComposerAttachments'
 import { ProjectPicker, pickOf } from './start/ProjectPicker'
+import { AshaGreeter, ASHA_PLACEHOLDER } from './start/AshaGreeter'
+import { DecideForMe } from './start/DecideForMe'
+import { DecidedList } from './start/DecidedList'
+import { QuestionsTray } from './start/QuestionsTray'
+import { RECENT_KEY, pushRecent, readIds, useStartStyle, writeIds } from '../lib/startPrefs'
 import { Welcome } from './start/Welcome'
 import {
   FOLDER_HINT,
@@ -42,7 +47,9 @@ import '../styles/settings-extras.css'
 /** The chip's word for a project in no section, and the menu row that files it back there. */
 export const ALL_PROJECTS = 'All projects'
 
-/** Start — the chat-first landing (deck screen 02, "Combined"). A project picker in the heading
+/** Start — the chat-first landing (deck screens 02 "Combined", 05 "Calm", 06 "Asha"; the owner picks one in Settings, Appearance, kept in this
+ *  browser: lib/startPrefs.ts). Combined is every control and the whole page; Calm is the heading, the box, the budget and one line when questions
+ *  wait; Asha is Combined with Asha greeting above the heading and the words of deck 06. A project picker in the heading
  *  decides where a prompt goes: with none picked it goes to the org chat, with one picked it goes
  *  straight to that project. The composer carries files (paperclip, chips, drag/drop/paste, "Add to
  *  project"), an output-type pick and the scope chip, which files the picked project under one of
@@ -78,8 +85,14 @@ export function StartScreen(): ReactElement {
    *  projects", `undefined` for "nothing chosen". Held, like the output pick above, and written on
    *  the project picked next. */
   const [heldScope, setHeldScope] = useState<string | null | undefined>(undefined)
+  /** The Decide for me switch as the engine holds it for the scope; `decide_for_me: true` rides a brief for the org chat (api/startDecide.ts). */
+  const [decide, setDecide] = useState(false)
+  /** The projects picked lately (this browser's memory), newest first: the picker's RECENT group. */
+  const [recent, setRecent] = useState<string[]>(() => readIds(RECENT_KEY))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const style = useStartStyle()
+  const calm = style === 'calm'
   const navigate = useNavigate()
   const { doc: sectionsDoc } = useSectionsStore()
   const { teams, status: teamsStatus } = useTeamList()
@@ -110,7 +123,16 @@ export function StartScreen(): ReactElement {
     lastApplied.current = true
     // a stale id (the project was deleted since) is ignored: the heading stays plain
     const id = pickOf(teams, last)
-    if (id && !ownerPicked.current) setPick(id)
+    if (id && !ownerPicked.current) {
+      setPick(id)
+      // the project last picked (kept on the server) starts the recent list on a browser that has none yet
+      setRecent((prev) => {
+        if (prev.length > 0) return prev
+        const next = pushRecent(prev, id)
+        writeIds(RECENT_KEY, next)
+        return next
+      })
+    }
   }, [last, teams, teamsStatus])
 
   /** Where the project lives: the sidebar section the picked project is filed under, or — with none
@@ -142,8 +164,15 @@ export function StartScreen(): ReactElement {
       if (!out.ok) setError(out.problem)
     }
 
-    // remember the project picked on the start heading (PUT /api/teams/last)
+    // remember the project picked on the start heading (PUT /api/teams/last), and in the picker's recent group
     saveLastProject(id).catch(() => {})
+    if (id) {
+      setRecent((prev) => {
+        const next = pushRecent(prev, id)
+        writeIds(RECENT_KEY, next)
+        return next
+      })
+    }
   }
 
   async function submit(): Promise<void> {
@@ -183,9 +212,9 @@ export function StartScreen(): ReactElement {
       // D517: the owner's output pick rides BOTH routes (StartBody.output, ChatPost.output); with
       // none chosen, or `auto`, no key is sent.
       if (refs.length > 0 || usd !== null) {
-        await sendOrgMessage(brief, refs, usd, picked)
+        await sendOrgMessage(brief, refs, usd, picked, decide)
       } else {
-        await createProject(brief, picked)
+        await createProject(brief, picked, decide)
       }
       attach.reset()
       setText('')
@@ -248,11 +277,15 @@ export function StartScreen(): ReactElement {
       <div className="start">
         <Welcome />
 
+        {style === 'asha' && <AshaGreeter />}
+
         <ProjectPicker
           teams={teams}
           pick={pick}
+          recent={recent}
+          headline={style === 'asha' ? 'build' : 'make'}
           onPick={choosePick}
-          onNew={() => choosePick('')}
+          onNew={() => navigate('/new')}
           onFiles={(id) => navigate(teamRoute(id))}
         />
 
@@ -268,9 +301,11 @@ export function StartScreen(): ReactElement {
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={
-              pick
-                ? 'Say what this project should do next…'
-                : 'Describe what you want: a café website, an inbox agent, a hiring report…'
+              style === 'asha'
+                ? ASHA_PLACEHOLDER
+                : pick
+                  ? 'Say what this project should do next…'
+                  : 'Describe what you want: a café website, an inbox agent, a hiring report…'
             }
             aria-label="Describe what to make"
             onKeyDown={(e) => {
@@ -299,15 +334,17 @@ export function StartScreen(): ReactElement {
           <div className="composer-tools tb">
             <AttachButton onPick={attach.addFiles} />
 
-            <OutputPick
-              key={`output-${outputSeq}`}
-              dept={pick}
-              value={output}
-              onChange={setOutput}
-              onPending={setPinning}
-              picked={picked}
-              onPick={setPicked}
-            />
+            {!calm && (
+              <OutputPick
+                key={`output-${outputSeq}`}
+                dept={pick}
+                value={output}
+                onChange={setOutput}
+                onPending={setPinning}
+                picked={picked}
+                onPick={setPicked}
+              />
+            )}
 
             {/* D423: what this run may spend, in dollars (API price). The default is the picked
                 project's own effective budget, or every team's with none picked; a pick rides with
@@ -319,51 +356,56 @@ export function StartScreen(): ReactElement {
               onChange={setUsd}
             />
 
+            {/* Decide for me: the team picks the suggested answer and keeps going; money and approvals still come to the owner. */}
+            {!calm && <DecideForMe dept={pick} onChange={setDecide} />}
+
             {/* Where this project lives: the sidebar section the project is filed under. The rows are
                 the owner's own sections (GET /api/sections), and a pick is a real write —
                 sectionsStore.move → PUT /api/sections with the whole document (api/sections.py:35-37),
                 the same store and the same route the sidebar's own "File under…" uses. With no project
                 picked yet the choice is held and written on the one picked next, exactly as the output
                 pick above is. */}
-            <div className="scope-wrap">
-              <button
-                type="button"
-                className="ctx-chip ctl"
-                aria-haspopup="menu"
-                aria-expanded={scopeOpen}
-                title="Where this project lives"
-                onClick={() => setScopeOpen((o) => !o)}
-              >
-                <Icon name="folder" size={14} />
-                <span className="lbl">{scope}</span>
-                <Icon name="chevron" size={14} />
-              </button>
-              {scopeOpen && (
-                <div className="scope-menu" role="menu" aria-label="Where this project lives">
-                  {[{ id: '', name: ALL_PROJECTS }, ...sections].map((s) => (
-                    <button
-                      key={s.id || '+all'}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={(filedUnder ?? '') === s.id}
-                      className={(filedUnder ?? '') === s.id ? 'on' : ''}
-                      onClick={() => {
-                        setScopeOpen(false)
-                        const to = s.id === '' ? null : s.id
-                        if (!pick) {
-                          setHeldScope(to)
-                          return
-                        }
-                        const out = sectionsStore.move(pick, to)
-                        if (!out.ok) setError(out.problem)
-                      }}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            {!calm && (
+              <div className="scope-wrap">
+                <button
+                  type="button"
+                  className="ctx-chip ctl"
+                  aria-haspopup="menu"
+                  aria-expanded={scopeOpen}
+                  title="Where this project lives"
+                  onClick={() => setScopeOpen((o) => !o)}
+                >
+                  <Icon name="folder" size={14} />
+                  <span className="lbl">{scope}</span>
+                  <Icon name="chevron" size={14} />
+                </button>
+                {scopeOpen && (
+                  <div className="scope-menu" role="menu" aria-label="Where this project lives">
+                    {[{ id: '', name: ALL_PROJECTS }, ...sections].map((s) => (
+                      <button
+                        key={s.id || '+all'}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={(filedUnder ?? '') === s.id}
+                        className={(filedUnder ?? '') === s.id ? 'on' : ''}
+                        onClick={() => {
+                          setScopeOpen(false)
+                          const to = s.id === '' ? null : s.id
+                          if (!pick) {
+                            setHeldScope(to)
+                            return
+                          }
+                          const out = sectionsStore.move(pick, to)
+                          if (!out.ok) setError(out.problem)
+                        }}
+                      >
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <button type="submit" className="btn primary ctl ctl-icon tb-end" aria-label="Start" disabled={!canSend}>
               <Icon name="send" size={16} />
@@ -378,15 +420,21 @@ export function StartScreen(): ReactElement {
           </p>
         )}
 
+        {/* What waits for the owner and what Sutra answered alone: closed until opened (Calm keeps one line). */}
+        <QuestionsTray variant={calm ? 'line' : 'tray'} />
+        {!calm && <DecidedList />}
+
         {/* The persistent org-level conversation (cs_org) — parity with the old Home (home.js #schat),
             on the app's ONE chat component. It was a second live-chat stack (screens/start/OrgChat.tsx
             + hooks/useOrgChat.ts); both are gone. <LiveChat variant="org"> reads the same
             GET /api/chats/cs_org (+ /messages), streams the reply, shows the agent's phase, and its
             composer opens on "Tell the team" — POST /api/chats/cs_org/messages, the staged path the
             old composer opened on too (home.js:557 `mode: "team"`, labelled "Plan with Sutra"). */}
-        <div className="start-org">
-          <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" />
-        </div>
+        {!calm && (
+          <div className="start-org">
+            <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" />
+          </div>
+        )}
       </div>
       {drag && (
         <div className="start-drop" role="status">

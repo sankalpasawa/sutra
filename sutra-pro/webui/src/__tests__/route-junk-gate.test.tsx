@@ -48,7 +48,7 @@ interface RouteCase {
 }
 
 const ROUTE_URLS: RouteCase[] = [
-  { path: '/', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/teams/last', '/api/engine/settings', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
+  { path: '/', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/teams/last', '/api/engine/settings', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200', '/api/decided?limit=20'] },
   { path: '/attention', heading: 'Attention', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention'] },
   {
     path: '/agent-org',
