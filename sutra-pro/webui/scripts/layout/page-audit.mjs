@@ -4,7 +4,8 @@
 // with hand-made records and the collector can stay dumb. It is read-only: it measures, it never clicks or types.
 //
 // Hard-won measurement rules (see the probe notes in the F14 brief):
-//   - a node's OWN text lines are counted from its own text nodes; child boxes sitting side by side are not "lines";
+//   - the lines of a node are counted from the text that flows in its own column: its own text nodes and those of the inline boxes inside it; block children
+//     sitting side by side are not "lines";
 //   - a scroll container (overflow auto/scroll that really scrolls) exempts what is inside it;
 //   - raw JSON may legitimately contain `null`: pre/code/textarea/input/[data-raw] are not text for the junk rules;
 //   - sr-only boxes are not on screen for a sighted reader: they are skipped everywhere.
@@ -58,11 +59,27 @@ export function collect(cfg) {
       .join(' ')
       .replace(/\s+/g, ' ')
       .trim()
-  // distinct line tops of an element's OWN text nodes
+  // the text nodes that flow in the element's own column: its own, and those of the inline boxes inside it (`<p><b>Asha has a question.</b> <span>...</span></p>`
+  // is one paragraph; a block child has a column of its own and is judged for itself)
+  const flowNodes = (el) => {
+    const out = []
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3) out.push(n)
+      else if (n.nodeType === 1 && !/^(svg|script|style)$/i.test(n.tagName) && getComputedStyle(n).display === 'inline') out.push(...flowNodes(n))
+    }
+    return out
+  }
+  const flowText = (el) =>
+    flowNodes(el)
+      .map((n) => n.nodeValue)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  // distinct line tops of an element's flowing text
   const ownLines = (el) => {
     const tops = []
-    for (const n of el.childNodes) {
-      if (n.nodeType !== 3 || !n.nodeValue.trim()) continue
+    for (const n of flowNodes(el)) {
+      if (!n.nodeValue.trim()) continue
       const range = document.createRange()
       range.selectNodeContents(n)
       for (const r of range.getClientRects()) if (r.width > 0 && !tops.some((t) => Math.abs(t - r.top) < 4)) tops.push(r.top)
@@ -122,13 +139,14 @@ export function collect(cfg) {
     const right = r.right > vw ? visibleRight(el, r.right) : r.right
     if (right > vw) rec.boxes.push({ sel: sel(el), right: round(right), position: cs.position, inHScroller: inHScroller(el) })
 
-    // R4/R5: text that wraps (an element with 2+ lines of its OWN text; inline boxes have no column of their own)
+    // R4/R5: text that wraps (an element with 2+ lines of the text that flows in its own column, inline children included; an inline box has no column of its own)
     const own = ownText(el)
-    if (own && cs.display !== 'inline') {
+    const flow = flowText(el)
+    if (flow && cs.display !== 'inline') {
       // `white-space: pre` keeps the author's own line breaks and never wraps (a line-number gutter is one number per line): not wrapped text
       const lines = cs.whiteSpace === 'pre' ? 1 : ownLines(el)
       if (lines >= 2) {
-        rec.labels.push({ sel: sel(el), text: own.slice(0, 80), chars: own.length, words: own.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14, control: !!el.closest(cfg.controls) })
+        rec.labels.push({ sel: sel(el), text: flow.slice(0, 80), chars: flow.length, words: flow.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14, control: !!el.closest(cfg.controls) })
       }
     }
 

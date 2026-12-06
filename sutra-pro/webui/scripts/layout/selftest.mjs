@@ -137,6 +137,12 @@ export const STEPS_HTML = `${HEAD}<body>
 <div style="position:fixed;left:280px;top:180px;width:200px;height:100px;background:#fff"></div>
 </body>`
 
+/** A banner whose sentence is a paragraph of inline boxes in a 60px column (the team page's "Asha has a question for you" beside the open chat): the
+ *  paragraph has no text node of its own, only its <b> and <span>, and used to be measured as nothing. */
+export const INLINE_BANNER_HTML = `${HEAD}<body>
+<p style="width:60px"><b>Asha has a question for you.</b> <span>The team waits on your answer.</span></p>
+</body>`
+
 const results = []
 const check = (name, ok, detail = '') => {
   results.push({ name, ok })
@@ -210,6 +216,10 @@ async function main() {
     const wraps = wrapped.filter((f) => f.rule === 'label-wraps')
     check('a three-word button label in two lines trips label-wraps', wraps.some((f) => f.selector.startsWith('button')), wrapped.map((f) => f.selector).join('; '))
     check('a plain three-word label in two lines does not', wraps.length === 1, wraps.map((f) => f.selector).join('; '))
+
+    // 1d. the lines of a paragraph made of inline boxes are counted (R5), and the inline boxes are not judged on their own
+    const banner = await judgeDocument(tab, INLINE_BANNER_HTML)
+    check('a paragraph of inline boxes in a 60px column trips narrow-column on the paragraph', banner.length === 1 && banner[0].rule === 'narrow-column' && banner[0].selector === 'p', banner.map((f) => `${f.rule} ${f.selector}`).join('; '))
 
     // 2. GOOD: nothing fires
     const good = await judgeDocument(tab, GOOD_HTML)

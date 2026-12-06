@@ -18,8 +18,9 @@
   gap: 8px 16px;
 }
 .ph-row .ph-left {
-  min-width: 0;
-  flex: 1;
+  /* a floor of 14rem: below it the controls wrap to a second row instead of squeezing the title to "G…" (measured at 1280 with the chat open) */
+  min-width: min(14rem, 100%);
+  flex: 1 1 14rem;
 }
 .ph-live {
   font-size: 12px;

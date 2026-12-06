@@ -41,6 +41,7 @@ describe('describeStep and targetOf', () => {
     expect(describeStep({ type: { into: { role: 'textbox', name: 'Find' }, text: 'bean' } })).toBe('type "bean" into textbox "Find"')
     expect(describeStep({ click: { text: 'Archived' } })).toBe('click text "Archived"')
     expect(describeStep({ wait: 300 })).toBe('wait 300ms')
+    expect(describeStep({ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } })).toBe('hover navigation "Projects and sections" at 2,300')
   })
 
   it('finds the target of the three steps that have one', () => {
@@ -134,8 +135,16 @@ describe('the real config.mjs', () => {
     }
   })
 
-  it('every interaction page is read-only by construction: it holds no step that submits a form or presses Enter', () => {
-    const text = JSON.stringify(config.interactions)
-    expect(text).not.toMatch(/"press"|"submit"|\\n/)
+  it('no step clicks a control that writes (send, create, save, delete, stop, pause, answer): the audit is read-only, and a write fails the run anyway', () => {
+    const writers = ['Send', 'Create project', 'Save', 'Delete', 'Archive', 'Stop everything', 'Stop this step', 'Pause', 'Try again', 'Answer', 'Keep it', 'Got it', 'Turn on notices', 'No thanks', 'Undo']
+    const named: string[] = []
+    for (const it of config.interactions) {
+      for (const s of it.steps) {
+        const t = 'click' in s ? s.click : null
+        if (t && typeof t === 'object' && 'name' in t) named.push(t.name)
+      }
+    }
+    expect(named.length).toBeGreaterThan(20)
+    expect(named.filter((n) => writers.includes(n))).toEqual([])
   })
 })

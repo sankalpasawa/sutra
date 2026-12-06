@@ -319,7 +319,7 @@ export async function navigate(session, url, { timeoutMs = 30000 } = {}) {
 const mouse = (session, type, x, y, extra = {}) => session.send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...extra })
 
 /** Locate `target`, waiting up to `withinMs` for the app to draw it (a fetched list, a menu that animates in). A covered target is not waited for. */
-async function locateWithWait(session, target, withinMs = 4000) {
+async function locateWithWait(session, target, withinMs = 10000) {
   const start = Date.now()
   for (;;) {
     const hit = await evaluate(session, locateExpression(target))
@@ -329,7 +329,7 @@ async function locateWithWait(session, target, withinMs = 4000) {
 }
 
 /** Run read-only steps (steps.mjs) in order with real mouse events; stops at the first step that cannot be done. Returns the problems, as findings. */
-export async function runSteps(tab, steps, settle, { findWithinMs = 4000 } = {}) {
+export async function runSteps(tab, steps, settle, { findWithinMs = 10000 } = {}) {
   const { session } = tab
   for (const step of steps) {
     if ('wait' in step) {

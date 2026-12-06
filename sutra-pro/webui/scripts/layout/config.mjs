@@ -29,6 +29,7 @@ export default {
     '/project/prj_0a1b2c3d4e5f',
     '/team/bean-there?tab=page',
     '/team/web-design',
+    '/team/studio-docs',
   ],
   /** What each fixture state serves: folders under src/test/fixtures, laid over each other in this order (a later folder's URL replaces an earlier one's; see
    *  fixture-server.mjs loadFixtures). `empty` is `full` with the URLs a server answers differently when it has nothing to show. */
@@ -71,7 +72,43 @@ export default {
     { name: 'a skill with many rules opened', route: '/library?tab=skills', states: ['full'], steps: [{ click: { role: 'button', name: '+10 more rules' } }] },
     // ---- Vault: an agent group (a run two agents wrote notes in), and the pager of a group of more than 50 rows
     { name: 'a run with an agent group open', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Web Design3' } }, { click: { role: 'treeitem', name: 'Take the decisions for me', contains: true } }] },
-    { name: 'a long group open with its pager', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Library60' } }, { click: { role: 'treeitem', name: 'Templates60' } }] },
+    {
+      name: 'a long group open with its pager',
+      route: '/vault',
+      states: ['full'],
+      steps: [{ click: { role: 'treeitem', name: 'Library60' } }, { click: { role: 'treeitem', name: 'Templates60' } }],
+      // ACC-1: the pager of a group of more than 50 rows sits in the row under the tree, inside the window (the audit window is 800px tall)
+      assertions: [
+        {
+          name: 'the pager of a group of more than 50 rows is inside the viewport',
+          expr: `(() => {
+            const p = document.querySelector('.vpager')
+            if (!p || p.hidden) return 'no pager is shown for the open group of 60 rows'
+            const r = p.getBoundingClientRect()
+            return r.top >= 0 && r.bottom <= window.innerHeight ? true : 'the pager is at ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' in a window ' + window.innerHeight + 'px tall'
+          })()`,
+        },
+      ],
+    },
+    // XA-1a: a click on a team in the sidebar lands on #/team/<id> inside /webui/, in the chosen theme, with the team's header on the page
+    {
+      name: 'sidebar click on a team',
+      route: '/',
+      states: ['full'],
+      steps: [{ click: '.projrow[href="#/team/web-design"]' }],
+      assertions: [
+        {
+          name: 'the click opens #/team/web-design under /webui/ in the chosen theme, with the team page drawn',
+          expr: `(() => {
+            if (location.hash !== '#/team/web-design') return 'the hash is ' + location.hash
+            if (location.pathname !== '/webui/') return 'pathname is ' + location.pathname + ', not /webui/'
+            const t = document.documentElement.getAttribute('data-theme')
+            if (t !== ctx.theme) return 'data-theme is ' + t + ', the theme chosen before boot was ' + ctx.theme
+            return document.querySelector('.team-mate-btn') ? true : 'the team page (its crew) is not on the page'
+          })()`,
+        },
+      ],
+    },
     // ---- Sidebar: the collapsed rail with its hover peek, the Archived group, a section being renamed, a project's menu, the Find box
     { name: 'collapsed rail with the hover peek open', route: '/vault', steps: [{ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } }, { wait: 700 }] },
     { name: 'archived group open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Archived(1)' } }, { click: { role: 'button', name: 'Finished studio sites from the last three years(1)' } }] },
@@ -111,7 +148,50 @@ export default {
     { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Session' } }] },
   ],
   /** Per route, checks on the page as it first paints (route -> [{ name, expr }]); an `expr` reads `ctx` ({ theme, width, state }) and passes on `true`. */
-  assertions: {},
+  assertions: {
+    // XA-1a: the served shell. A team's sidebar link goes to `#/team/<id>` inside `/webui/`, and the page wears the theme chosen before boot
+    '/': [
+      {
+        name: 'the sidebar link of a team is #/team/<id> under /webui/, in the chosen theme',
+        expr: `(() => {
+          if (ctx.state !== 'full') return true // no team yet: no link to check
+          const a = document.querySelector('.projrow[href="#/team/web-design"]')
+          if (!a) return 'no sidebar link to #/team/web-design'
+          if (location.pathname !== '/webui/') return 'pathname is ' + location.pathname + ', not /webui/'
+          const t = document.documentElement.getAttribute('data-theme')
+          return t === ctx.theme ? true : 'data-theme is ' + t + ', the theme chosen before boot was ' + ctx.theme
+        })()`,
+      },
+    ],
+    // ACC-1: first paint of the BUILT app. The Vault opens with every group closed and no note listed; the Library's disclosure starts closed
+    '/vault': [
+      {
+        name: 'the Vault first paints with zero open groups and zero note rows',
+        expr: `(() => {
+          const tree = document.querySelector('[role="tree"]')
+          if (ctx.state === 'full' && !tree) return 'the tree is not on the page'
+          if (!tree) return true
+          const shown = (e) => e.getClientRects().length > 0
+          const open = Array.from(tree.querySelectorAll('[aria-expanded="true"]')).filter(shown).length
+          const notes = Array.from(tree.querySelectorAll('.vrow:not(.vgroup)')).filter(shown).length
+          const groups = tree.querySelectorAll('.vgroup').length
+          if (ctx.state === 'full' && groups === 0) return 'the tree holds no group, so the check proves nothing'
+          return open === 0 && notes === 0 ? true : open + ' open group(s) and ' + notes + ' note row(s) at first paint'
+        })()`,
+      },
+    ],
+    '/library': [
+      {
+        name: 'the Library first paints with its disclosure closed',
+        expr: `(() => {
+          const heads = Array.from(document.querySelectorAll('.ui-disc-head'))
+          if (heads.length === 0) return 'no disclosure on the page'
+          const open = heads.filter((h) => h.getAttribute('aria-expanded') !== 'false').length
+          return open === 0 ? true : open + ' of ' + heads.length + ' disclosure(s) open at first paint'
+        })()`,
+      },
+    ],
+  },
   widths: [1280, 1024, 768],
   themes: ['dark', 'light'],
   /** Viewport height. R9 only judges stages when the viewport is at least `minViewportHeight` tall. */
@@ -148,7 +228,7 @@ export default {
    *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names
    *  the component and why its sideways scroll is the design; add one only with that reason, never to silence a finding. */
   hscrollers: [
-    { selector: 'pre, .md-pre, .msg-code, .as-pre, .rc-pre, .pcx-pre, .tr-text', reason: 'code and plain-text blocks keep their line breaks and scroll sideways rather than wrap' },
+    { selector: 'pre, .md-pre, .msg-code, .as-pre, .rc-pre, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
     { selector: '.md-tw, .tr-table-wrap, .logs-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, the logs table)' },
     { selector: '.lc-switch', reason: 'the chat switcher is one row of tabs (flex:none, nowrap) that scrolls sideways in a narrow pane' },
     { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
