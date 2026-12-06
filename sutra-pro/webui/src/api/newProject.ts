@@ -19,6 +19,7 @@
  *  A refusal is the app's envelope {error: {code, message, details}} (errors.py:92-93, api/deps.py:81-86); a refusal of
  *  POST /api/teams names its field in `details.field` (team_admin.py:57-59, 120, 151, 263, 286). */
 import { api, ApiError } from './client'
+import { fetchEngineSettings, fmtUsd } from './engineSettings'
 
 /* ---------------- limits, each the server's own ---------------- */
 
@@ -206,9 +207,71 @@ export function newClientId(): string {
   return raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64)
 }
 
-/** Where a project with no chosen folder keeps its work (team_admin.py:288-294; the old box's words, create_project.js:30-33). */
+/** Where a project with no chosen folder keeps its work (team_admin.py:288-294; the old box's words, create_project.js:30-33).
+ *  Before a name is typed the folder has none yet, so the line says it will be named after the project instead of printing a placeholder. */
 export function savedIn(name: string, win: boolean): string {
-  return 'Saved in ' + ['Documents', 'Sutra Pro', cleanName(name) || '<project name>'].join(win ? '\\' : '/')
+  const clean = cleanName(name)
+  if (!clean) return 'Saved in ' + ['Documents', 'Sutra Pro'].join(win ? '\\' : '/') + ', in a folder named after the project'
+  return 'Saved in ' + ['Documents', 'Sutra Pro', clean].join(win ? '\\' : '/')
+}
+
+/** The folder a project with no folder of its own gets, as the server stores it (`~/Documents/Sutra Pro/<name>`; on Windows the old box
+ *  wrote it from Documents, with no `~`). '' until a name is typed: the folder is named for it. */
+export function sutraFolder(name: string, win: boolean): string {
+  const clean = cleanName(name)
+  if (!clean) return ''
+  return win ? ['Documents', 'Sutra Pro', clean].join('\\') : ['~', 'Documents', 'Sutra Pro', clean].join('/')
+}
+
+/* ---------------- what Sutra will and will not do on its own for this project ----------------
+ *
+ *  The confirmation after Create says only what the settings of THIS project say. GET /api/engine/settings?dept=<team id> answers
+ *  `effective` = the values a run of that team reads (engine/api/settings.py settings_view: defaults < all-teams file < the team's file),
+ *  and that includes the locked ones. D452 (docs/DECISIONS.md:3201): a planned real run goes without approval, so "nothing runs until
+ *  you say yes" is never written here. What a team does ask for is a decision, a permission, or a limit it hits (api/projects.py
+ *  approvals; the usd_budget hint, engineSettings.ts), and what an email does is `send_mode` (engine/j2_send.py MODES). */
+
+export type SendMode = 'dry-run' | 'mock' | 'live'
+
+/** The three settings the confirmation reads; null for one the answer did not hold in a readable form. */
+export interface RunPromises {
+  /** `effective.usd_budget`: what one run may use, in dollars at API price. */
+  usd: number | null
+  /** `effective.send_mode` (locked). */
+  send: SendMode | null
+  /** `effective.decide_for_me`: the team answers its own questions with the suggested option. */
+  decideForMe: boolean | null
+}
+
+/** Pure: GET /api/engine/settings?dept= -> the three settings, each null when it is missing or not of the type the engine writes. */
+export function runPromisesOf(raw: unknown): RunPromises {
+  const eff = isObj(raw) && isObj(raw.effective) ? raw.effective : {}
+  const usd = eff.usd_budget
+  const send = eff.send_mode
+  return {
+    usd: typeof usd === 'number' && Number.isFinite(usd) && usd > 0 ? usd : null,
+    send: send === 'dry-run' || send === 'mock' || send === 'live' ? send : null,
+    decideForMe: typeof eff.decide_for_me === 'boolean' ? eff.decide_for_me : null,
+  }
+}
+
+/** Pure: the sentences of the confirmation, in order, each one a fact of the settings (nothing for a setting that could not be read).
+ *  `usd` is the amount the owner set on the Budget chip for this one request, null when they left the team's own. */
+export function runPromiseLines(p: RunPromises, usd: number | null): string[] {
+  const lines: string[] = []
+  if (usd != null) lines.push(`This request may use up to ${fmtUsd(usd)} (API price) and asks you before it goes over.`)
+  else if (p.usd != null) lines.push(`A run stays inside ${fmtUsd(p.usd)} (API price) and asks you before it goes over.`)
+  if (p.decideForMe === true) lines.push('Decide for me is on for this team: it answers its own questions with the suggested option.')
+  else if (p.decideForMe === false) lines.push('When the team needs a decision or hits a limit, it asks you in Attention and waits.')
+  if (p.send === 'dry-run') lines.push('Emails a team writes are drafts: nothing is sent.')
+  else if (p.send === 'live') lines.push('Emails a team writes are sent for real, because the locked setting send_mode is live.')
+  else if (p.send === 'mock') lines.push('Emails a team writes are not sent: send_mode is mock, which only records them.')
+  return lines
+}
+
+/** GET /api/engine/settings?dept=<team id> (a read: no token): what a run of the new project will use. */
+export async function fetchRunPromises(teamId: string): Promise<RunPromises> {
+  return runPromisesOf(await fetchEngineSettings(teamId))
 }
 
 /** Why each chosen file would be refused, '' when it can go: the server's own sentences, checked before

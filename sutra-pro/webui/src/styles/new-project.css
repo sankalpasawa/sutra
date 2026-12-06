@@ -60,9 +60,10 @@
 /* ---------------- where the work lives ---------------- */
 .npf-where {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-1);
   max-width: 100%;
 }
 .npf .np-folder {
@@ -96,6 +97,7 @@
   border-left: 1px solid var(--line-2);
   color: var(--ink-soft);
 }
+/* the round x of the Attention screen's source picker (components/ui/ProjectSourcePick.tsx) */
 .npf-x {
   flex: none;
   display: inline-flex;
@@ -108,6 +110,78 @@
 .npf-x:hover:not(:disabled) {
   background: var(--hover);
   color: var(--ink);
+}
+
+/* the where chip's menu: two explicit choices under the chip (WhereMenu) */
+.npf-menu {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  display: inline-flex;
+}
+.npf-menu-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--space-1));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(380px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.npf-opt {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.npf-opt:hover {
+  background: var(--hover);
+}
+.npf-opt-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+}
+.npf-opt[aria-checked='true'] .npf-opt-dot {
+  border: 5px solid var(--accent);
+}
+.npf-opt-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.npf-opt-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.npf-opt-sub {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .npf-pathrow {
@@ -277,6 +351,46 @@
 }
 .npf-said {
   font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+/* the owner's request, echoed back as written */
+.npf-echo {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.npf-echo figcaption {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.npf-echo blockquote {
+  margin: 0;
+  min-width: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--line-2);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* what Sutra will and will not do on its own, read from the project's settings */
+.npf-promises {
+  width: 100%;
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
   line-height: 1.5;
   color: var(--ink-soft);
 }

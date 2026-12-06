@@ -39,6 +39,10 @@ export interface NewProjectResult {
   added: number
   /** "<file>: <the server's sentence>" for each file that could not be added. */
   failed: string[]
+  /** The request as it was written (trimmed), '' when none was: the confirmation echoes it back. */
+  brief: string
+  /** The dollars the owner set on the Budget chip for that request, null for the team's own. */
+  usd: number | null
   start: StartState
   turn: 'started' | 'queued' | null
   startError: string
@@ -145,6 +149,8 @@ export function useNewProject(): {
           ...made,
           added,
           failed,
+          brief: start ? start.text : '',
+          usd: start && start.usd_budget != null ? start.usd_budget : null,
           start: 'none',
           turn: null,
           startError: '',

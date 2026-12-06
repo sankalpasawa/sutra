@@ -6,6 +6,7 @@ import { useAppearance, useWriter } from '../../hooks/useSettings'
 import { setTheme, useTheme, type Theme } from '../../lib/theme'
 import { START_STYLES, setStartStyle, useStartStyle } from '../../lib/startPrefs'
 import { Group, LoadState, WriteLine } from './parts'
+import { NEW_PROJECT_STYLES, setNewProjectStyle, useNewProjectStyle } from '../new/newProjectStyle'
 
 const THEMES: { key: Theme; label: string }[] = [
   { key: 'system', label: 'System' },
@@ -79,6 +80,7 @@ export function AppearanceGroup(): ReactElement {
   const w = useWriter()
   const data = res.state.status === 'ready' ? res.state.data : null
   const style = data?.avatars ?? 'classic'
+  const newProject = useNewProjectStyle()
 
   const pick = (next: AvatarStyle): void => {
     if (next === style) return
@@ -154,6 +156,22 @@ export function AppearanceGroup(): ReactElement {
           <WriteLine note={w.note} target="avatars" />
         </>
       )}
+
+      <h3 className="sg-sub">New project</h3>
+      <p className="sg-lede">How New project asks: one form, or a conversation where Asha asks one question at a time. Kept in this browser only.</p>
+      <div className="set-seg" role="group" aria-label="New project">
+        {NEW_PROJECT_STYLES.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            className={`set-seg-btn ${newProject === s.key ? 'on' : ''}`}
+            aria-pressed={newProject === s.key}
+            onClick={() => setNewProjectStyle(s.key)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
     </Group>
   )
 }
