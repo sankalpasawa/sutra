@@ -258,16 +258,6 @@
 /* ---------------- the rail's peek (deck 02) ----------------
    The collapsed rail keeps its own place in the row; the pointer resting on the strip along its left edge, or focus
    entering it, floats the full sidebar over the page. "Keep sidebar open" makes it the sidebar again. */
-.sidebar.collapsed {
-  position: relative;
-}
-.sb-edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 14px;
-}
 .sidebar-peek {
   position: fixed;
   z-index: 40;

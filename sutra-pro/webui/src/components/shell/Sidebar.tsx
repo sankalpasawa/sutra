@@ -14,6 +14,8 @@ import { applyAvatarStyle, bootAvatarStyle } from '../../api/appearance'
 /** How long the pointer rests on the rail's left edge before the sidebar peeks out, and how long after it leaves before it goes. */
 export const PEEK_OPEN_MS = 220
 export const PEEK_CLOSE_MS = 280
+/** The strip along the rail's left edge, in px, that the pointer must rest on. */
+export const PEEK_EDGE_PX = 14
 
 /** The full 264px sidebar (deck screen 10): brand, New project, primary nav, then the
  *  projects (SidebarProjects: the Find a project box, the owner's sections, All projects, the multi-team plans, the Archived group),
@@ -125,7 +127,19 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
         aria-label="Projects and sections"
         data-rail={collapsed ? '' : undefined}
         onMouseEnter={() => collapsed && peeking && cancel()}
-        onMouseLeave={() => collapsed && peeking && later(PEEK_CLOSE_MS, false)}
+        onMouseMove={(e) => {
+          // resting on the left edge brings the sidebar out; moving off it (or on) takes the wait back. No element is drawn for
+          // the edge: the rail's icons stay the only children on one x-centre (layout audit R7).
+          if (!collapsed || peeking) return
+          if (e.clientX - e.currentTarget.getBoundingClientRect().left <= PEEK_EDGE_PX) {
+            if (!timer.current) later(PEEK_OPEN_MS, true)
+          } else cancel()
+        }}
+        onMouseLeave={() => {
+          if (!collapsed) return
+          if (peeking) later(PEEK_CLOSE_MS, false)
+          else cancel()
+        }}
         onMouseDown={() => {
           pressed.current = true
           setTimeout(() => {
@@ -155,16 +169,6 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
           >
             <Icon name="collapse" />
           </button>,
-        )}
-        {collapsed && (
-          // the strip along the rail's left edge: the pointer resting on it brings the sidebar out
-          <span
-            className="sb-edge"
-            aria-hidden="true"
-            data-peek-edge=""
-            onMouseEnter={() => !peeking && later(PEEK_OPEN_MS, true)}
-            onMouseLeave={() => !peeking && cancel()}
-          />
         )}
       </nav>
       {collapsed && peeking && (

@@ -34,7 +34,8 @@ async function mountRail(): Promise<void> {
 }
 
 const rail = (): HTMLElement => screen.getByRole('navigation', { name: 'Projects and sections' })
-const edge = (): HTMLElement => rail().querySelector('.sb-edge') as HTMLElement
+const onEdge = (): void => void fireEvent.mouseMove(rail(), { clientX: 3 }) // jsdom's rail starts at x = 0
+const offEdge = (): void => void fireEvent.mouseMove(rail(), { clientX: 40 })
 const peekPanel = (): HTMLElement | null => screen.queryByRole('navigation', { name: 'Projects and sections (peeking)' })
 const advance = (ms: number): void => {
   act(() => {
@@ -58,14 +59,14 @@ describe('the rail peeks', () => {
     await mountRail()
     expect(rail()).toHaveClass('collapsed')
     expect(peekPanel()).toBeNull()
-    expect(edge()).toBeInTheDocument()
   })
 
   it('the pointer resting on the left edge brings the full sidebar out after a short delay', async () => {
     await mountRail()
     vi.useFakeTimers()
-    fireEvent.mouseEnter(edge())
+    onEdge()
     advance(PEEK_OPEN_MS - 1)
+    onEdge() // moving about on the edge does not start the wait again
     expect(peekPanel()).toBeNull() // not yet: passing over the edge is not resting on it
     advance(1)
     const panel = peekPanel()
@@ -79,10 +80,23 @@ describe('the rail peeks', () => {
   it('a pointer that passes over the edge and leaves brings nothing out', async () => {
     await mountRail()
     vi.useFakeTimers()
-    fireEvent.mouseEnter(edge())
+    onEdge()
     advance(PEEK_OPEN_MS - 50)
-    fireEvent.mouseLeave(edge())
+    fireEvent.mouseLeave(rail())
     advance(PEEK_OPEN_MS * 2)
+    expect(peekPanel()).toBeNull()
+  })
+
+  it('the pointer anywhere but the left edge of the rail brings nothing out (it is the rail\'s icons there)', async () => {
+    await mountRail()
+    vi.useFakeTimers()
+    offEdge()
+    advance(PEEK_OPEN_MS * 3)
+    expect(peekPanel()).toBeNull()
+    onEdge()
+    advance(PEEK_OPEN_MS - 50)
+    offEdge() // slid off the edge before the wait was up
+    advance(PEEK_OPEN_MS)
     expect(peekPanel()).toBeNull()
   })
 
@@ -113,7 +127,7 @@ describe('the rail peeks', () => {
   it('leaving it closes it after a moment, and coming back in time keeps it', async () => {
     await mountRail()
     vi.useFakeTimers()
-    fireEvent.mouseEnter(edge())
+    onEdge()
     advance(PEEK_OPEN_MS)
     const panel = peekPanel() as HTMLElement
     fireEvent.mouseLeave(panel)
@@ -133,7 +147,6 @@ describe('the rail peeks', () => {
     expect(peekPanel()).toBeNull()
     expect(rail()).not.toHaveClass('collapsed')
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
-    expect(rail().querySelector('.sb-edge')).toBeNull() // nothing left to peek from
   })
 
   it('opening a page from the peek closes it', async () => {
