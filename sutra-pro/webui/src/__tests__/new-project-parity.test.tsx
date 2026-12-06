@@ -11,6 +11,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
+import { chooseOwnFolder } from '../test/newProjectDriver'
 import { routeFetch, type Harness } from '../test/liveHarness'
 
 let net: Harness | null = null
@@ -66,7 +67,7 @@ describe('the backdrop', () => {
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
 
     fireEvent.click(nameBox())
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
 
     expect(screen.queryByText('the page behind the box')).not.toBeInTheDocument()
     expect(theBox()).toBeInTheDocument()
@@ -175,7 +176,7 @@ describe('on Windows (navigator.platform)', () => {
 
     expect(screen.getByText('Saved in Documents\\Sutra Pro\\Pulse')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     expect(screen.getByRole('textbox', { name: 'Source folder path' })).toHaveAttribute(
       'placeholder',
       'C:\\Users\\you\\Documents\\my-project',
@@ -189,7 +190,7 @@ describe('on Windows (navigator.platform)', () => {
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
 
     expect(screen.getByText('Saved in Documents/Sutra Pro/Pulse')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     expect(screen.getByRole('textbox', { name: 'Source folder path' })).toHaveAttribute('placeholder', '~/Documents/my-project')
   })
 })

@@ -9,6 +9,7 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
+import { chooseOwnFolder } from '../test/newProjectDriver'
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -70,7 +71,7 @@ describe('after a refusal the focus goes to the field it is about', () => {
     refusal = { status: 422, code: 'validation', message: 'That folder is not on this computer', field: 'folder' }
     show()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     fireEvent.change(screen.getByRole('textbox', { name: 'Source folder path' }), { target: { value: '~/nope' } })
     fireEvent.click(screen.getByRole('button', { name: 'Use folder' }))
     fireEvent.click(screen.getByRole('button', { name: 'Read and edit' }))

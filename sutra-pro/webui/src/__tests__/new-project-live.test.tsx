@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
+import { chooseOwnFolder } from '../test/newProjectDriver'
 
 interface Call {
   method: string
@@ -85,7 +86,7 @@ describe('NewProjectScreen in the served app', () => {
     expect(screen.getByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('~/Documents/Sutra Pro/Pulse')).toBeInTheDocument()
     expect(screen.getByText('1 added')).toBeInTheDocument()
-    expect(screen.getByText(/Your first request is with the team\. Its project is in the sidebar\./)).toBeInTheDocument()
+    expect(await screen.findByText('Got it. A plan for Pulse is being drafted. The project is in the sidebar.')).toBeInTheDocument()
 
     const sent = writes()
     expect(sent.map((c) => `${c.method} ${c.url.split('?')[0]}`)).toEqual([
@@ -127,7 +128,7 @@ describe('NewProjectScreen in the served app', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Another amount, in dollars' }), { target: { value: '12.50' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
-    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
     const start = writes().find((c) => c.method === 'POST' && c.url === '/api/projects')
     const body = start?.body as { client_id: string; text: string; usd_budget?: number }
     expect(body).toEqual({ client_id: body.client_id, text: 'A landing page', usd_budget: 12.5 })
@@ -148,14 +149,14 @@ describe('NewProjectScreen in the served app', () => {
     fireEvent.click(screen.getByRole('button', { name: /^\$20/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
 
-    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
     expect(writes().find((c) => c.method === 'POST' && c.url === '/api/projects')?.body).not.toHaveProperty('usd_budget')
   })
 
   it('makes a project with no first request without starting anything', async () => {
     answer = (c) => (c.url === '/api/teams' ? json(201, { ...MADE, folder: '~/work/pulse', access: 'read' }) : undefined)
     fill('Pulse')
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     fireEvent.change(screen.getByRole('textbox', { name: 'Source folder path' }), { target: { value: '~/work/pulse' } })
     fireEvent.click(screen.getByRole('button', { name: 'Use folder' }))
     fireEvent.click(screen.getByRole('button', { name: 'Read only' }))
@@ -192,7 +193,7 @@ describe('NewProjectScreen in the served app', () => {
     expect(calls.some((c) => c.url === '/api/projects')).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Send it anyway' }))
-    expect(await screen.findByText(/Your first request is queued behind another request\./)).toBeInTheDocument()
+    expect(await screen.findByText(/It is queued behind another request\./)).toBeInTheDocument()
     expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/projects')).toHaveLength(1)
   })
 
@@ -214,7 +215,7 @@ describe('NewProjectScreen in the served app', () => {
 
     expect(await screen.findByText('Your first request could not be sent: No provider is ready. Sign in to one in Settings.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
 
     const sent = calls.filter((c) => c.method === 'POST' && c.url === '/api/projects').map((c) => (c.body as { client_id: string }).client_id)
     expect(sent).toHaveLength(2)
@@ -288,7 +289,7 @@ describe('NewProjectScreen in the served app', () => {
     await answer(1, json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true }))
     expect(await screen.findByRole('button', { name: 'Sending your request…' })).toBeInTheDocument()
     await answer(2, json(202, { message_id: 9, turn: 'started', duplicate: false }))
-    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
   })
 
   /* ---------------- the made project can always be opened ---------------- */

@@ -112,7 +112,7 @@ describe('words', () => {
   it('says where a project with no folder keeps its work', () => {
     expect(savedIn('Pulse', false)).toBe('Saved in Documents/Sutra Pro/Pulse')
     expect(savedIn('Pulse', true)).toBe('Saved in Documents\\Sutra Pro\\Pulse')
-    expect(savedIn('  ', false)).toBe('Saved in Documents/Sutra Pro/<project name>')
+    expect(savedIn('  ', false)).toBe('Saved in Documents/Sutra Pro, in a folder named after the project')
   })
 
   it('names a refused file once', () => {
