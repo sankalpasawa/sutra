@@ -8,7 +8,7 @@
  *   icon         .icon  .ic-row  .ic-lines
  *   badge        .badge-anchor  .badge-dot
  *   cards        .cards  .card  .card-title  .card-foot
- *   text         .trunc  .nowrap  .clamp-2  .clamp-3  .clamp-5
+ *   text         .trunc  .nowrap  .clamp-2  .clamp-3  .clamp-5  .clamp-8
  */
 
 /* Toolbar: one wrapping row; children may shrink; hints take their own row. */
@@ -166,6 +166,13 @@
 }
 .clamp-5 {
   -webkit-line-clamp: 5;
+}
+/* 8 lines: the user's prompt in a session (the design's number). Its own rule, so the 2/3/5 group above is untouched. */
+.clamp-8 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 8;
 }
 /* ClampText's Show more / Show less button: a quiet text link. */
 .clamp-toggle {

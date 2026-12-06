@@ -329,7 +329,7 @@ describe('raw mode: following a live session', () => {
     const box = container.querySelector('.as-scroll') as HTMLElement
     box.scrollTop = 100
     fireEvent.scroll(box)
-    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull() // nothing new yet
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument() // D537: scrolled up on a live tail, nothing new yet: no count
     await flush(1000)
     expect(rows(container)).toHaveLength(9)
     expect(box.scrollTop).toBe(100)
