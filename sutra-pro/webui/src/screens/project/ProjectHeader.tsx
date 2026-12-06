@@ -10,6 +10,7 @@ import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
 import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
 import { isTeamId, teamRoute } from '../../lib/routes'
 import { FINAL, POLICY_WORDS, STATUS_WORDS, clean, sentence, stopWords, word } from './projectText'
+import { useCrumb } from '../team/crumb'
 import { useControl } from './useControl'
 
 const STATUS_TONE: Record<string, PillTone> = {
@@ -64,12 +65,14 @@ export function ProjectHeader({
   const showWhy = why && ['stopped', 'failed', 'done_with_open_items', 'done'].includes(p.status)
   const live_over = final
   const dept = deptOf(snapshot)
+  // above the title: the section and the team the plan runs in ("Clients / sutra-pulse"); never the title again
+  const crumb = useCrumb(isTeamId(dept) ? dept : undefined, name)
 
   return (
     <header className="proj-head proj-head-rich">
       <div className="ph-row">
         <div className="ph-left">
-          <div className="ph-crumb">{name}</div>
+          {crumb && <div className="ph-crumb trunc">{crumb}</div>}
           <h1 className="ph-title bric">{name}</h1>
         </div>
 
@@ -93,23 +96,23 @@ export function ProjectHeader({
           )}
         </div>
 
-        <div className="ph-right">
+        <div className="ph-right tb">
           <button
             type="button"
-            className="iconbtn"
+            className="iconbtn ctl ctl-icon"
             aria-label={attention > 0 ? `Attention, ${attention} waiting` : 'Attention'}
             onClick={() => navigate('/attention')}
           >
             <BadgeAnchor icon="bell" count={attention} />
           </button>
           {isTeamId(dept) && (
-            <Link className="btn ghost ph-team" to={teamRoute(dept)}>
+            <Link className="btn ghost ctl ph-team" to={teamRoute(dept)}>
               Open the team
             </Link>
           )}
           <button
             type="button"
-            className="btn ghost ph-agentview"
+            className="btn ghost ctl ph-agentview"
             title="Every message and call"
             onClick={(e) => {
               e.currentTarget.focus()
@@ -120,11 +123,11 @@ export function ProjectHeader({
           </button>
           <button
             type="button"
-            className={`btn ghost ph-chat${chatOpen ? ' active' : ''}`}
+            className={`btn ghost ctl ph-chat${chatOpen ? ' active' : ''}`}
             aria-pressed={chatOpen}
             onClick={onToggleChat}
           >
-            <Avatar initials="I" color={AGENT_COLOR.identity} size={20} />
+            <Avatar initials="I" color={AGENT_COLOR.identity} size={26} />
             Chat with Identity
           </button>
         </div>

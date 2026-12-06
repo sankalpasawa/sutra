@@ -45,14 +45,6 @@ export interface AttentionItem {
 
 /** The five function agents (architecture doc). */
 export type AgentKey = 'identity' | 'adaptation' | 'priority' | 'coordination' | 'audit'
-export type AgentState = 'done' | 'working' | 'idle'
-export interface Agent {
-  key: AgentKey
-  name: string
-  worker: string
-  blurb: string
-  state: AgentState
-}
 
 export type FileGroup = 'documents' | 'code' | 'results'
 export interface ProjectFile {
@@ -75,18 +67,6 @@ export interface ProjectDoc {
   sections: DocSection[]
 }
 
-export type AtomState = 'done' | 'working' | 'todo'
-export interface WorkAtom {
-  n: string
-  title: string
-  worker: string
-  state: AtomState
-}
-export interface WorkPhase {
-  label: string
-  atoms: WorkAtom[]
-}
-
 export type ChatRole = 'user' | 'agent'
 export interface ChatMessage {
   id: string
@@ -98,29 +78,11 @@ export interface ChatLogLine {
   id: string
   text: string
 }
-export interface DecisionOption {
-  title: string
-  detail: string
-}
-/** Where a decision's answer goes (live projects): a step's own question, by its
- *  chat message id, or an approval at a gate, by its approval id. */
-export interface DecisionTarget {
-  kind: 'question' | 'approval'
-  projectId: string
-  id: string
-}
-export interface Decision {
-  title: string
-  options: DecisionOption[]
-  /** Set for a live project: choosing an option POSTs the answer here. */
-  answer?: DecisionTarget
-}
 export interface ChatThread {
   who: string
   blurb: string
   messages: ChatMessage[]
   log: ChatLogLine[]
-  decision?: Decision
 }
 
 export type ProjectType = 'agent' | 'website'
@@ -131,7 +93,6 @@ export interface ProjectDetail {
    *  From the frozen plan's caps; undefined for a brand-new project still being planned. */
   deptId?: string
   name: string
-  breadcrumb: string
   type: ProjectType
   status: string
   statusTone: StatusTone
@@ -139,14 +100,10 @@ export interface ProjectDetail {
   partsTotal: number
   spent: number
   budget: number
-  agents: Agent[]
   files: ProjectFile[]
   doc: ProjectDoc
-  work: WorkPhase[]
-  /** The General tab's chat (Identity). */
+  /** The chat column's handed-in thread (Identity), shown read-only until the team's chat session resolves. */
   chat: ChatThread
-  /** The Agent/Website tabs' chat (Asha, the Client Lead) — carries decisions. */
-  asha?: ChatThread
 }
 
 /* ---------------- graph (Three.js views) ---------------- */

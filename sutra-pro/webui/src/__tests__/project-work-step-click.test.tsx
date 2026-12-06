@@ -86,6 +86,8 @@ const TABLE: RouteTable = {
   [`GET /api/teams/${DEPT}/memory`]: { enabled: true, entries: [], rev: 'r', max_entries: 30, entry_chars: 300 },
   [`GET /api/teams/${DEPT}/context`]: CTX,
   'GET /api/needs-you': [],
+  'GET /api/departments': [],
+  'GET /api/sections': { version: 1, sections: [] },
   [`GET /api/chats?node_id=${DEPT}`]: [],
   'GET /api/tasks/tsk_000000000002': task('tsk_000000000002', 'run_2'),
   'GET /api/tasks/tsk_000000000003': task('tsk_000000000003', 'run_3'),
