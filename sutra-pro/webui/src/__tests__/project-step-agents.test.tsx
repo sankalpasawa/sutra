@@ -77,6 +77,10 @@ const OTHER_RUN = agent({ agent: 'a9', label: 'Old Timer', session_id: 'cs_old',
 
 const TASK_URL = 'GET /api/tasks/t_1'
 const AGENTS_URL = 'GET /api/teams/d_1/agents?run=r_1'
+// what an opened step reads under its agents (project-step-story.test.tsx is about these three)
+const STORY_URL = 'GET /api/state?dept=d_1&since=0&run=r_1'
+const LIBRARY_URL = 'GET /api/run-templates?dept=d_1&run=r_1'
+const MADE_URL = 'GET /api/artifacts?dept=d_1&run=r_1'
 
 let h: Harness | null = null
 let errors: ReturnType<typeof vi.spyOn>
@@ -100,6 +104,9 @@ function boot(extra: RouteTable = {}): void {
   h = routeFetch({
     [TASK_URL]: TASK,
     [AGENTS_URL]: [READER, WRITER, OTHER_RUN],
+    [STORY_URL]: { status: 'idle', outcome: '', paused: null, chat: [], live: {} },
+    [LIBRARY_URL]: { decisions: [] },
+    [MADE_URL]: { deliverables: [], records: [] },
     [tailUrl('cs_writer')]: page({ session_id: 'cs_writer', events: [userPrompt(1, 'write the digest')] }),
     [tailUrl('cs_reader')]: page({ session_id: 'cs_reader', events: [userPrompt(1, 'read the mail')] }),
     ...extra,
@@ -118,12 +125,15 @@ describe('a plan step opens onto the agents of its run', () => {
     expect(h!.calls()).toEqual([])
   })
 
-  it('reads exactly the task, then that run’s agents, once opened', async () => {
+  it('reads exactly the task, then that run’s agents, then what the step shows under them, once opened', async () => {
     boot()
     fireEvent.click(stepButton('Read Gmail'))
     await screen.findByRole('list', { name: 'The agents of this run' })
     expect(stepButton('Read Gmail')).toHaveAttribute('aria-expanded', 'true')
-    expect(h!.calls().map((c) => `${c.method} ${c.url}`)).toEqual([TASK_URL, AGENTS_URL])
+    await waitFor(() => expect(h!.calls()).toHaveLength(5))
+    const asked = h!.calls().map((c) => `${c.method} ${c.url}`)
+    expect(asked.slice(0, 2)).toEqual([TASK_URL, AGENTS_URL])
+    expect(asked.slice(2).sort()).toEqual([LIBRARY_URL, MADE_URL, STORY_URL].sort())
   })
 
   it('shows only the agents of that run', async () => {
@@ -163,13 +173,49 @@ describe('a plan step opens onto the agents of its run', () => {
     fireEvent.mouseEnter(reader.closest('li') as HTMLElement)
     const hover = screen.getByRole('tooltip')
     expect(hover).toHaveTextContent('claude · sonnet · high')
-    expect(hover).toHaveTextContent('4 calls · $0.50')
+    expect(hover).toHaveTextContent('Calls4')
+    expect(hover).toHaveTextContent('Spend$0.50')
     expect(hover).toHaveTextContent('Click to see everything it did')
     fireEvent.mouseLeave(reader.closest('li') as HTMLElement)
     expect(screen.queryByRole('tooltip')).toBeNull()
 
     fireEvent.focus(within(chips).getByRole('button', { name: /Writer/ }))
     expect(screen.getByRole('tooltip')).toHaveTextContent('Click to see everything it did')
+  })
+
+  it('the hover card is a role card: name, role, what it is for, the facts the row holds, and the closing sentence', async () => {
+    boot({
+      [AGENTS_URL]: [agent({ agent: 'audit', label: 'Audit', kind: 'function', title: '', session_id: 'cs_audit' }), READER],
+    })
+    fireEvent.click(stepButton('Read Gmail'))
+    const chips = await screen.findByRole('list', { name: 'The agents of this run' })
+
+    fireEvent.mouseEnter(within(chips).getByRole('button', { name: /Audit/ }).closest('li') as HTMLElement)
+    const fn = screen.getByRole('tooltip')
+    expect(fn).toHaveTextContent('Checks every result') // its role, the product's own words
+    expect(fn).toHaveTextContent('Reads each result in full, scores it against its done-test and the charter') // what it is for
+    expect(fn).toHaveTextContent('Calls4')
+    expect(fn).toHaveTextContent('Spend$0.50')
+    expect(fn).toHaveTextContent('Last active')
+    expect(fn).toHaveTextContent('Click to see everything it did')
+    fireEvent.mouseLeave(within(chips).getByRole('button', { name: /Audit/ }).closest('li') as HTMLElement)
+
+    // a builder is a step: its role is "Step" and what it is for is the step's own title; a fact the row lacks is left out
+    fireEvent.mouseEnter(within(chips).getByRole('button', { name: /Reader/ }).closest('li') as HTMLElement)
+    const st = screen.getByRole('tooltip')
+    expect(st).toHaveTextContent('Step')
+    expect(st).toHaveTextContent('Read Gmail')
+  })
+
+  it('a card of an agent with no recorded spend says nothing about spend', async () => {
+    boot({ [AGENTS_URL]: [agent({ usage: { calls: 0, usd: null as unknown as number, tokens_in: 0, tokens_out: 0, by_purpose: {} }, last_at: null })] })
+    fireEvent.click(stepButton('Read Gmail'))
+    const chips = await screen.findByRole('list', { name: 'The agents of this run' })
+    fireEvent.mouseEnter(within(chips).getByRole('button', { name: /Reader/ }).closest('li') as HTMLElement)
+    const hover = screen.getByRole('tooltip')
+    expect(hover).toHaveTextContent('Calls0')
+    expect(hover).not.toHaveTextContent('Spend')
+    expect(hover).not.toHaveTextContent('Last active')
   })
 
   it('clicking an agent opens its own session, not the first agent’s', async () => {

@@ -14,6 +14,7 @@ import { ProjectScreen } from '../screens/ProjectScreen'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { page, tailUrl, userPrompt } from '../test/sessionKit'
+import { stripRoutes } from '../test/stripKit'
 
 /* The plan page (ProjectScreen) header: "Agent view" (every message and call), "Open the team" (a React Router link to the native
  * team page, never a server page), the bell on the shared badge primitive, and the agent cards' "See everything it did".
@@ -77,6 +78,8 @@ function table(needs: unknown[], extra: RouteTable = {}): RouteTable {
     [`GET /api/projects/${PID}`]: SNAP,
     [`GET /api/projects/${PID}/audit?after=0&limit=500`]: [],
     [`GET /api/projects/${PID}/messages?after=0&limit=500`]: [],
+    ...stripRoutes(DEPT),
+    [`GET /api/artifacts?dept=${DEPT}`]: { deliverables: [], records: [] }, // the Files tab's "What the team made"
     [`GET /api/teams/${DEPT}/files`]: FILES,
     [`GET /api/teams/${DEPT}/instructions`]: { text: '', rev: 'r', updated_at: null, max_chars: 4000 },
     [`GET /api/teams/${DEPT}/memory`]: { enabled: true, entries: [], rev: 'r', max_entries: 30, entry_chars: 300 },
@@ -193,6 +196,7 @@ describe('"Agent view"', () => {
     )
     await screen.findByRole('button', { name: 'Agent view' })
     fireEvent.click(screen.getByRole('tab', { name: 'Files' }))
+    fireEvent.click(await screen.findByRole('button', { name: /The agents of each step/ }))
     const strip = await screen.findByRole('group', { name: 'The agents on this project' })
     const card = strip.querySelector('[data-node="nd_000000000002"]') as HTMLElement
     fireEvent.click(within(card).getByRole('button', { name: 'See everything it did' }))

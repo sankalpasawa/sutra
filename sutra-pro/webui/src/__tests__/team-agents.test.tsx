@@ -63,6 +63,15 @@ describe('TeamAgents', () => {
     expect(h.calls()).toEqual([{ method: 'GET', url: '/api/teams/d_1/agents' }])
   })
 
+  it('draws a card each: a letter badge in the agent’s own colour, its name, and what it is for (a function’s role, a step’s title)', async () => {
+    h = routeFetch({ [LIST]: ROWS })
+    render(<TeamAgents deptId="d_1" />)
+    const list = await screen.findByRole('list')
+    const items = within(list).getAllByRole('button')
+    expect(items.map((b) => b.querySelector('.avatar')?.textContent)).toEqual(['I', 'A', 'W'])
+    expect(items.map((b) => b.querySelector('.team-ag-sub')?.textContent)).toEqual(['Talks with you, keeps the brief', 'Plans the work', 'Build the hero'])
+  })
+
   it('reads one saved run with ?run=', async () => {
     h = routeFetch({ 'GET /api/teams/d_1/agents?run=j2-1': ROWS })
     render(<TeamAgents deptId="d_1" runId="j2-1" />)
@@ -78,7 +87,7 @@ describe('TeamAgents', () => {
   })
 
   it('a row opens that agent\'s session', async () => {
-    h = routeFetch({ [LIST]: ROWS, [ROW]: ROWS })
+    h = routeFetch({ [LIST]: ROWS, [ROW]: ROWS, 'GET /api/activity?dept=d_1&run=j2-1&who=W-3': { schema: 'activity/1', who: 'W-3', found: false, events: [] } })
     render(<TeamAgents deptId="d_1" />)
     fireEvent.click(await screen.findByRole('button', { name: /W-3 Builder/ }))
     const dialog = await screen.findByRole('dialog', { name: 'W-3 Builder session' })

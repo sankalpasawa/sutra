@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { TeamAgent } from '../../api/chat'
-import { deptOf, nodeName, stopNode, type ProjectNode, type ProjectSnapshot } from '../../api/project'
-import { AgentSessionPanel } from '../../components/session/AgentSessionPanel'
+import { deptOf, nodeName, stopNode, type AuditRow, type ProjectNode, type ProjectSnapshot } from '../../api/project'
 import { Fold } from '../../components/ui/Fold'
 import { Icon } from '../../components/ui/Icon'
 import { useDisclosure } from '../../hooks/useDisclosure'
+import { AgentRecord } from './AgentRecord'
 import { StepAgents } from './StepAgents'
+import { StepStory } from './StepStory'
 import { ACTIVE, STATE_WORDS, clean, sentence, stopWords, usedWords, word } from './projectText'
+import { MARK_GLYPH, MARK_WORD, phaseGroups, stepRows, type StepRow } from './planPhases'
 import { useControl } from './useControl'
+import './step-story.css'
 
-/** One step. Its row opens (closed on first paint) onto the agents of its run: nothing is read until it is opened. */
+/** One step. Its row opens (closed on first paint) onto the agents of its run and what they did: nothing is read until it is opened. */
 function Step({
-  n,
+  row,
   snapshot,
   byId,
   asking,
@@ -22,7 +25,7 @@ function Step({
   onPick,
   picked,
 }: {
-  n: ProjectNode
+  row: StepRow
   snapshot: ProjectSnapshot
   byId: Map<string, ProjectNode>
   asking: boolean
@@ -34,6 +37,7 @@ function Step({
   onPick: (a: TeamAgent) => void
   picked: string | undefined
 }): ReactElement {
+  const n = row.node
   const d = useDisclosure()
   const after = (n.depends_on ?? []).map((id) => byId.get(id)).filter(Boolean).map((x) => nodeName(x))
   const waits = (snapshot.edges ?? [])
@@ -49,9 +53,24 @@ function Step({
         <span className="pw-step-chev" aria-hidden="true">
           <Icon name="chevron" size={14} />
         </span>
+        <span className="pw-mark" data-mark={row.mark} role="img" aria-label={MARK_WORD[row.mark]}>
+          {MARK_GLYPH[row.mark]}
+        </span>
+        <span className="pw-id">{row.id}</span>
         <b className="pw-step-name" title={nodeName(n)}>
           {nodeName(n)}
         </b>
+        {row.checking && (
+          <span className="pw-audit" data-kind="checking">
+            Audit · checking
+          </span>
+        )}
+        {row.sentBack > 0 && (
+          <span className="pw-audit" data-kind="back">
+            {row.sentBack > 1 ? `Sent back ${row.sentBack} times` : 'Sent back'}
+          </span>
+        )}
+        {row.verdict && <span className="pw-audit">{row.verdict}</span>}
         <span className="pw-state">{asking ? 'Waiting for your answer' : word(STATE_WORDS, n.state, '')}</span>
         {(n.attempt ?? 1) > 1 && <span className="pw-note">(try {n.attempt})</span>}
       </button>
@@ -67,31 +86,38 @@ function Step({
       )}
       <Fold open={d.open}>
         <div id={d.panelProps.id} role="region" aria-labelledby={d.panelProps['aria-labelledby']} className="pw-step-body">
-          <StepAgents taskId={n.task_id} stamp={n.state} onPick={onPick} selectedSession={picked} />
+          <StepAgents taskId={n.task_id} stamp={n.state} onPick={onPick} selectedSession={picked}>
+            {(run) => <StepStory run={run} onPick={onPick} />}
+          </StepAgents>
         </div>
       </Fold>
     </li>
   )
 }
 
-/** The per-step detail list (project_view.js `stepsHtml`): each step's plain-word state, its
- *  attempt, what it used (calls / minutes / about $), what it starts after, which steps it shares
- *  files with, the files it may change, why it did not finish, and a Stop button while it runs. */
+/** The per-step detail list (project_view.js `stepsHtml`): the plan's steps in phases, each with its id (W-1, W-2, ...), a mark, its plain-word state, its
+ *  attempt, what Audit's rows say of it (checking now, sent back, its opinion), what it used (calls / minutes / about $), what it starts after, which steps
+ *  it shares files with, the files it may change, why it did not finish, and a Stop button while it runs. A step opens onto its agents and their story. */
 export function StepList({
   snapshot,
+  audit = [],
   reload,
 }: {
   snapshot: ProjectSnapshot
+  /** the project's audit rows (GET /api/projects/{id}/audit): what Audit sent back and what the reviewer said */
+  audit?: readonly AuditRow[]
   reload: () => void
 }): ReactElement | null {
   const { busy, error, run } = useControl(reload)
   const [opened, setOpened] = useState<TeamAgent | null>(null)
-  const nodes = (snapshot.nodes ?? []).filter((n) => n.role !== 'planner')
-  if (nodes.length === 0) return null
+  const rows = stepRows(snapshot, audit)
+  if (rows.length === 0) return null
 
-  const byId = new Map(nodes.map((n) => [n.id, n] as [string, ProjectNode]))
+  const byId = new Map(rows.map((r) => [r.node.id, r.node] as [string, ProjectNode]))
   const asking: Record<string, boolean> = {}
   for (const q of snapshot.questions ?? []) asking[q.node_id] = true
+  const groups = phaseGroups(rows)
+  const dept = deptOf(snapshot) ?? ''
 
   return (
     <section className="pw-steps-sec" aria-labelledby="pw-steps-h">
@@ -101,23 +127,28 @@ export function StepList({
           {error}
         </p>
       )}
-      <ul className="pw-steps">
-        {nodes.map((n) => (
-          <Step
-            key={n.id}
-            n={n}
-            snapshot={snapshot}
-            byId={byId}
-            asking={asking[n.id] === true}
-            anyBusy={busy !== null}
-            stopping={busy === n.id}
-            onStop={() => run(n.id, () => stopNode(n.id))}
-            onPick={setOpened}
-            picked={opened?.session_id}
-          />
-        ))}
-      </ul>
-      {opened && <AgentSessionPanel agent={opened} deptId={deptOf(snapshot)} onClose={() => setOpened(null)} />}
+      {groups.map((g) => (
+        <div key={g.key} className="pw-phase-group">
+          <h3 className="pw-phase">{g.label}</h3>
+          <ul className="pw-steps">
+            {g.rows.map((r) => (
+              <Step
+                key={r.node.id}
+                row={r}
+                snapshot={snapshot}
+                byId={byId}
+                asking={asking[r.node.id] === true}
+                anyBusy={busy !== null}
+                stopping={busy === r.node.id}
+                onStop={() => run(r.node.id, () => stopNode(r.node.id))}
+                onPick={setOpened}
+                picked={opened?.session_id}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
+      {opened && <AgentRecord agent={opened} dept={dept} run={dept ? (opened.run_id ?? '') : ''} onClose={() => setOpened(null)} />}
     </section>
   )
 }

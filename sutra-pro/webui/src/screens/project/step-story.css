@@ -1,0 +1,237 @@
+/* What a step shows when it opens: the story of its agents, the library entries it used and the files it made (StepStory), and the plan's phases, step ids
+   and marks (StepList). Colours, sizes and type are tokens. Alignment contract: a line is one grid (tag, text, time) on one centre line of the tag;
+   every grid child has min-width 0 and the text column is the only one that shrinks; nothing wraps word by word. */
+.ss {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-top: var(--space-3);
+}
+.ss-kicker {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ss-sub {
+  margin: var(--space-2) 0 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.ss-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.ss-lines,
+.ss-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ss-line {
+  display: grid;
+  grid-template-columns: minmax(96px, 160px) minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-2);
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.ss-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 8px 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ss-tag:hover {
+  background: var(--hover);
+}
+.ss-tag .avatar {
+  flex: 0 0 18px;
+}
+.ss-who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ss-text {
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  line-height: 24px;
+}
+.ss-text .clamp-text {
+  line-height: 1.4;
+  padding-top: 2px;
+}
+.ss-time {
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.ss-line.live .ss-text::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ss-line.live .ss-text {
+    animation: ss-breathe 1.6s ease-in-out infinite;
+  }
+}
+@keyframes ss-breathe {
+  50% {
+    opacity: 0.6;
+  }
+}
+.ss-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+button.ss-open {
+  cursor: pointer;
+}
+button.ss-open:hover {
+  background: var(--hover);
+}
+.ss-item-text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ss-item-text b {
+  font-size: 12.5px;
+}
+.ss-item-text small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ss-chip {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ss-chip[data-action='reused'] {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.ss-chip[data-action='extended'] {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.ss-chip[data-action='created'] {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+/* the plan's phases, ids and marks (StepList) */
+.pw-phase {
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pw-id {
+  flex: 0 0 auto;
+  color: var(--muted-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pw-mark {
+  display: inline-flex;
+  flex: 0 0 18px;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.pw-mark[data-mark='done'] {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.pw-mark[data-mark='back'] {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.pw-mark[data-mark='ask'] {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.pw-mark[data-mark='live'] {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.pw-audit {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pw-audit[data-kind='checking'] {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.pw-audit[data-kind='back'] {
+  background: var(--red-bg);
+  color: var(--red);
+}
+/* the state sits at the right edge of the step row */
+.pw-step-head .pw-state {
+  margin-left: auto;
+}

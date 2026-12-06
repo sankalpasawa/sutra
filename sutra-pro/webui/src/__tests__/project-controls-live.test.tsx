@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ProjectScreen } from '../screens/ProjectScreen'
 import type { AuditRow, NodeMessage, ProjectSnapshot } from '../api/project'
+import { FIVE, QUIET_STATE } from '../test/stripKit'
 
 /* The served project page (LIVE), fetch and the SSE stream both stubbed: every call is answered
  * here and recorded, nothing reaches a server and nothing starts or advances a run.
@@ -153,6 +154,8 @@ function reads(snaps: ProjectSnapshot[], writes: Answer = () => undefined): Answ
     if (c.method === 'GET' && c.url === `/api/teams/${DEPT}/instructions`) return json(200, INSTR)
     if (c.method === 'GET' && c.url === `/api/teams/${DEPT}/memory`) return json(200, MEM)
     if (c.method === 'GET' && c.url.startsWith(`/api/teams/${DEPT}/context`)) return json(200, CTX)
+    if (c.method === 'GET' && c.url === `/api/teams/${DEPT}/agents`) return json(200, FIVE)
+    if (c.method === 'GET' && c.url === `/api/state?dept=${DEPT}&since=0`) return json(200, QUIET_STATE)
     if (c.method === 'GET' && c.url === '/api/needs-you') return json(200, [])
     if (c.method === 'GET' && c.url.startsWith('/api/chats?node_id=')) return json(200, [])
     return undefined
@@ -245,8 +248,13 @@ describe('the agent strip on the Files tab', () => {
     answer = reads([SNAP])
     renderScreen()
     await screen.findAllByText('Build the digest')
+    const agentReads = (): number => calls.filter((c) => c.url.includes('/agents')).length
+    await waitFor(() => expect(agentReads()).toBe(1)) // The work tab's own strip of the five
     fireEvent.click(screen.getByRole('tab', { name: 'Files' }))
 
+    // closed on arrival, like every dropdown: the cards are not in the page until it is opened
+    expect(screen.queryByRole('group', { name: 'The agents on this project' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /The agents of each step/ }))
     const strip = await screen.findByRole('group', { name: 'The agents on this project' })
     // one card per agent of GET /api/projects/{id} — the planner is not one
     expect(strip.querySelectorAll('.agent-card')).toHaveLength(2)
@@ -263,8 +271,8 @@ describe('the agent strip on the Files tab', () => {
     expect(within(build).getByText('Working')).toBeInTheDocument()
     expect(within(build).getByText('Used: 9 calls, 5.1 minutes, about $1.41')).toBeInTheDocument()
 
-    // the strip is fed by the snapshot alone — no route of its own was invented for it
-    expect(calls.some((c) => c.url.includes('/agents'))).toBe(false)
+    // the cards are fed by the snapshot alone: opening them asked for no agent list
+    expect(agentReads()).toBe(1)
   })
 
   it('shows no card while the plan has no step yet', async () => {

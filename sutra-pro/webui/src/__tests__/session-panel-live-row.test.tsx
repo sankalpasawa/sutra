@@ -173,6 +173,8 @@ describe('the team list opens the dialog with its own team and run', () => {
       [tailUrl(GOLDEN_SID)]: GOLDEN,
       'GET /api/teams/pulse/agents': [ROW],
       [`GET ${AGENTS}`]: [{ ...ROW, state: 'failed' }],
+      // the record panel's "What it did" log of that agent in that run
+      'GET /api/activity?dept=pulse&run=run-1&who=writer': { schema: 'activity/1', who: 'writer', found: false, events: [] },
     })
     unboot = bootServed()
     vi.resetModules()
