@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
-// The cap itself (1,500 events) is the feed hook's, proven in use-session-feed.test.tsx. What the VIEW does with a windowed feed
-// is proven here with a canned feed, because drawing 1,500 rows in jsdom would only prove that jsdom is slow.
+// The ring itself (500 events) is the feed hook's, proven in use-session-feed.test.tsx. What the VIEW does with a windowed feed
+// is proven here with a canned feed, because drawing the rows of every window in jsdom would only prove that jsdom is slow.
 const feedBox = vi.hoisted(() => ({ feed: null as unknown }))
 vi.mock('../hooks/useSessionFeed', async (importOriginal) => {
   const real = await importOriginal<typeof import('../hooks/useSessionFeed')>()
@@ -32,6 +32,7 @@ function feed(over: Partial<SessionFeed> = {}): SessionFeed {
     skipped: {},
     error: null,
     hasEarlier: true,
+    droppedOldest: 0,
     loadingEarlier: false,
     windowed: false,
     loadEarlier,
