@@ -58,6 +58,7 @@ sutra_app = [
     "engine/capabilities/data/*",
     "engine/run_output.json",
     "engine/dry_run_writes.json",      # D502 (P80): the write calls a real-data dry run may never make
+    "engine/model_choice.json",
     "engine/dry_run_guard/*",
     "orchestrator/agent/templates/*.md",
     "nodes/templates/*.md",

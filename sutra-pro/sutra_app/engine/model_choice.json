@@ -1,0 +1,15 @@
+{
+  "schema": "model-choice/1",
+  "provider": "claude",
+  "decided_zones": ["operate"],
+  "open_zones": ["analyze", "experiment", "stabilize"],
+  "test_signals": ["test-passed", "named-test", "behavior-steps", "test", "behavior"],
+  "table": {
+    "decided": {"code": {"model": "haiku", "effort": "low", "backup": "sonnet"},
+                "judge": {"model": "sonnet", "effort": "medium", "backup": "opus"}},
+    "open": {"code": {"model": "sonnet", "effort": "high", "backup": "opus"},
+             "judge": {"model": "opus", "effort": "high", "backup": "fable"}}
+  },
+  "tools_min_effort": {"haiku": "medium"},
+  "backup_after_fails": 2
+}
