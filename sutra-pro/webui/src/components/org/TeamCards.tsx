@@ -3,6 +3,7 @@
  *  the team's own page in the app (/team/<id>), never the old server page. */
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
+import { StatusDot } from '../shell/StatusDot'
 import { useTeamList } from '../../hooks/useTeamList'
 import { teamRoute } from '../../lib/routes'
 
@@ -17,8 +18,8 @@ export function TeamCards(): ReactElement | null {
         <Link key={t.id} className="orgcard" to={teamRoute(t.id)} data-dept={t.id} aria-label={`${t.name}, ${t.word}. Open its team page`}>
           <span className="orgcardhead">
             <b className="orgname">{t.name}</b>
-            <span className={`orgstate oc-${t.tone}`}>
-              <i aria-hidden="true" />
+            <span className="orgstate">
+              <StatusDot tone={t.tone} decorative />
               {t.word}
             </span>
           </span>
@@ -27,7 +28,7 @@ export function TeamCards(): ReactElement | null {
             <span className="orgagents">
               {t.functions.map((f) => (
                 <span key={f.fn} className="orgagent">
-                  <i className={`oc-dot oc-${f.tone}`} aria-hidden="true" />
+                  <StatusDot tone={f.tone} small decorative />
                   {f.who}
                   <small>{f.word}</small>
                 </span>

@@ -3,20 +3,28 @@ import type { ProjectStatus } from '../../api/types'
 import { TEAM_WORDS } from '../../api/orgTeams'
 import type { TeamTone } from '../../api/orgTeams'
 
-/** A team's tone -> its dot class (shell.css .dot.*). Every list that shows a team's state draws the same dot, and
- *  api/orgTeams.ts teamTone is the one source of the tone. */
+/** The one dot for the state of a team, drawn the same in the sidebar, the Agent Org cards and list, and the team page (the
+ *  concept deck's dots, screens 02 to 09). api/orgTeams.ts `teamTone` is the one source of the tone; this file only draws it:
+ *
+ *    needs     amber, solid          waiting for your answer
+ *    making    a ring that spins     being made now (a still ring when the person asks for reduced motion)
+ *    done      green, solid          finished
+ *    idle      a hollow ring         not started yet
+ *    problem   red, solid            something broke (not in the deck: a team the deck never shows broken)
+ *
+ *  The class names are the tone's own (shell.css `.dot.needs` ...), so a style and a test read what the dot means. */
 const TONE_CLASS: Record<TeamTone, string> = {
-  needs: 'warn',
-  making: 'ok',
-  problem: 'bad',
+  needs: 'needs',
+  making: 'making',
+  problem: 'problem',
   done: 'done',
   idle: 'idle',
 }
 
-/** The plan statuses (api/live.ts mapStatus) the sidebar's plans group draws with `status` (SidebarProjects.tsx). */
-const STATUS_CLASS: Record<ProjectStatus, string> = {
-  running: 'ok',
-  attention: 'warn',
+/** The plan statuses (api/live.ts mapStatus) the sidebar's plans group draws with `status`: a plan runs, asks, or rests. */
+const STATUS_TONE: Record<ProjectStatus, TeamTone> = {
+  running: 'making',
+  attention: 'needs',
   idle: 'idle',
 }
 const STATUS_LABEL: Record<ProjectStatus, string> = {
@@ -25,7 +33,10 @@ const STATUS_LABEL: Record<ProjectStatus, string> = {
   idle: 'Idle',
 }
 
-export type StatusDotProps =
+/** What each dot means, appended to the dot's tooltip so nobody has to guess (a screen reader gets the state in the label). */
+export const DOT_LEGEND = 'Amber: needs you. Green: done. Spinning ring: being made. Hollow ring: not started. Red: something broke.'
+
+export type StatusDotProps = (
   | {
       /** A team's tone (TeamRow.tone). */
       tone: TeamTone
@@ -36,9 +47,16 @@ export type StatusDotProps =
       /** A plan's status: the dot of a plan in the sidebar's plans group (a team's dot takes `tone`). */
       status: ProjectStatus
     }
+) & {
+  /** The smaller dot of a function agent on a card (the card's own text says the state, so it is hidden from a screen reader). */
+  small?: boolean
+  /** The words beside the dot already say the state: no label, no tooltip, hidden from a screen reader. */
+  decorative?: boolean
+}
 
 export function StatusDot(props: StatusDotProps): ReactElement {
-  const [cls, word] =
-    'tone' in props ? [TONE_CLASS[props.tone], props.word ?? TEAM_WORDS[props.tone]] : [STATUS_CLASS[props.status], STATUS_LABEL[props.status]]
-  return <span className={`dot ${cls}`} role="img" aria-label={word} title={word} />
+  const [tone, word] = 'tone' in props ? [props.tone, props.word ?? TEAM_WORDS[props.tone]] : [STATUS_TONE[props.status], STATUS_LABEL[props.status]]
+  const cls = `dot ${TONE_CLASS[tone]}${props.small ? ' small' : ''}`
+  if (props.decorative) return <span className={cls} aria-hidden="true" />
+  return <span className={cls} role="img" aria-label={word} title={`${word}. ${DOT_LEGEND}`} />
 }

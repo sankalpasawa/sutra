@@ -10,6 +10,7 @@ import { ORG_SESSION_ID, sendOrgMessage } from '../api/orgChat'
 import { WorkflowGraphPane } from '../components/graph/WorkflowGraphPane'
 import { WebGLBoundary } from '../three/WebGLBoundary'
 import { Icon } from '../components/ui/Icon'
+import { StatusDot } from '../components/shell/StatusDot'
 import { useOrgChart } from '../hooks/useOrgChart'
 import { useTeamList } from '../hooks/useTeamList'
 import { teamRoute } from '../lib/routes'
@@ -38,7 +39,7 @@ function TeamList({ teams }: { teams: TeamRow[] }): ReactElement {
     <ul className="org-list" aria-label="Teams">
       {teams.map((t) => (
         <li key={t.id}>
-          <i className={`oc-dot oc-${t.tone}`} role="img" aria-label={t.word} title={t.word} />
+          <StatusDot tone={t.tone} word={t.word} />
           <Link to={teamRoute(t.id)}>{t.name}</Link>
         </li>
       ))}

@@ -55,7 +55,7 @@ const AGENTS: Record<FunctionName, string> = {
 }
 const AGENT_ORDER: FunctionName[] = ['identity', 'adaptation', 'priority', 'coordination', 'audit']
 /** A node state → [a dot tone, the words]. */
-const STATE: Record<string, [string, string]> = {
+const STATE: Record<string, [TeamTone, string]> = {
   running: ['making', 'Working'],
   waiting: ['making', 'Waiting its turn'],
   waiting_on_you: ['needs', 'Needs your answer'],
@@ -71,7 +71,7 @@ const ID = /^[A-Za-z0-9_.:-]{1,120}$/
 export interface TeamFunctionView {
   fn: FunctionName
   who: string
-  tone: string
+  tone: TeamTone
   word: string
 }
 const clean = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '')
@@ -135,7 +135,7 @@ function functionViews(d: DepartmentWire): TeamFunctionView[] {
     .filter((f): f is FunctionChipWire & { fn: FunctionName } => !!f && typeof f.fn === 'string' && (f.fn as string) in AGENTS)
     .sort((a, b) => AGENT_ORDER.indexOf(a.fn) - AGENT_ORDER.indexOf(b.fn))
     .map((f) => {
-      const [tone, word] = (f.status && f.status in STATE ? STATE[f.status] : STATE.idle) as [string, string]
+      const [tone, word] = (f.status && f.status in STATE ? STATE[f.status] : STATE.idle) as [TeamTone, string]
       return { fn: f.fn, who: AGENTS[f.fn], tone, word }
     })
 }

@@ -114,10 +114,10 @@ describe('D531-2: the header dot is the team\'s one tone, the sidebar\'s dot', (
   // every row: the department as /api/departments gives it, the open items, the run snapshot, and the dot BOTH places must draw. The
   // snapshot's own answer (the old header tone) is given where it differs: that was the bug.
   it.each([
-    ['a running team whose run snapshot is waiting on an answer (the old header said "asking")', { node_status: 'running' }, [], { status: 'waiting', paused: ASK }, 'dot ok'],
-    ['a team waiting on the owner whose snapshot says running (the old header said "working")', { node_status: 'waiting_on_you' }, [], { status: 'running' }, 'dot warn'],
-    ['a faulted team whose snapshot is ready (the old header said "done")', { node_status: 'fault' }, [], { status: 'waiting', outcome: 'Done' }, 'dot bad'],
-    ['an idle team with an open item the snapshot does not hold', { node_status: 'idle' }, [NEED], { status: 'waiting' }, 'dot warn'],
+    ['a running team whose run snapshot is waiting on an answer (the old header said "asking")', { node_status: 'running' }, [], { status: 'waiting', paused: ASK }, 'dot making'],
+    ['a team waiting on the owner whose snapshot says running (the old header said "working")', { node_status: 'waiting_on_you' }, [], { status: 'running' }, 'dot needs'],
+    ['a faulted team whose snapshot is ready (the old header said "done")', { node_status: 'fault' }, [], { status: 'waiting', outcome: 'Done' }, 'dot problem'],
+    ['an idle team with an open item the snapshot does not hold', { node_status: 'idle' }, [NEED], { status: 'waiting' }, 'dot needs'],
     ['an idle team whose last run finished', { node_status: 'idle', last_status: 'done' }, [], { status: 'waiting' }, 'dot done'],
     ['a team that never ran', { node_status: 'idle' }, [], { status: 'waiting' }, 'dot idle'],
   ])('%s', async (_name, deptOver, needs, state, want) => {
