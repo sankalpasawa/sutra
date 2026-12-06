@@ -11,17 +11,15 @@ import { useNavigate } from 'react-router-dom'
 import { projectRoute } from '../lib/routes'
 import { Icon } from '../components/ui/Icon'
 import { BudgetChip } from '../components/ui/BudgetChip'
+import { FileChipMarks } from '../components/FileChipMarks'
 import {
   ACCESS_WORDS,
   BRIEF_CHARS,
   FOLDER_CHARS,
-  KIND_TILE,
   NAME_CHARS,
   canCreate,
   checkFiles,
   desktopFolderPicker,
-  fileKind,
-  fileSize,
   filesOf,
   hasFiles,
   isWindows,
@@ -479,12 +477,8 @@ export function NewProjectScreen(): ReactElement {
                 >
                   <Icon name="attach" size={13} />
                   <span className="fc-name">{f.name}</span>
-                  {/* the old chip's own two marks (attach_bar.js:59-61): what the file weighs, and a
-                      tile for what it is. The tile is decoration — the name already says it. */}
-                  <small className="fc-size">{`(${fileSize(f.size)})`}</small>
-                  <span className="fc-tile" aria-hidden="true">
-                    {KIND_TILE[fileKind(f.name)]}
-                  </span>
+                  {/* the old chip's own two marks (attach_bar.js:59-61), the same component Start's chips use */}
+                  <FileChipMarks name={f.name} size={f.size} />
                   <button
                     type="button"
                     aria-label={`Remove ${f.name}`}

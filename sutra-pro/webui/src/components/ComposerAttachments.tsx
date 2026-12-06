@@ -1,6 +1,7 @@
 import type { ChangeEvent, ReactElement } from 'react'
 import { useRef } from 'react'
 import { Icon } from './ui/Icon'
+import { FileChipMarks } from './FileChipMarks'
 import type { ComposerFile } from '../api/attachments'
 
 /** The composer's attach bar (old start_files.js / attach_bar.js chips): the paperclip button, a
@@ -44,6 +45,7 @@ export function AttachmentChips({
         <span className={`file-chip file-chip-${f.status}`} key={f.key} title={f.error ?? f.name}>
           <Icon name={f.kind === 'image' ? 'file' : 'attach'} size={13} />
           <span className="fc-name">{f.name}</span>
+          <FileChipMarks name={f.name} size={f.size} />
           {f.status === 'uploading' && <span className="fc-state">uploading…</span>}
           {f.status === 'error' && (
             <span className="fc-state fc-state-bad">{f.error ?? 'failed'}</span>
