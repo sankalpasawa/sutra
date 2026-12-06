@@ -49,6 +49,8 @@ describe('the five cards', () => {
   it('a run that ended Done makes every agent Done, but not while it still runs', () => {
     expect(functionCards([], story({ outcome: 'Done: all ready' }), null).map((c) => c.state)).toEqual(['done', 'done', 'done', 'done', 'done'])
     expect(functionCards([], story({ status: 'running', outcome: 'Done: all ready' }), null)[0].state).toBe('waiting')
+    // any other ending is not Done
+    expect(functionCards([], story({ outcome: 'Stopped: you stopped it' }), null).map((c) => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
   })
 
   it('only Audit is Sent back, and only while the step it sent back has not been handed in again', () => {

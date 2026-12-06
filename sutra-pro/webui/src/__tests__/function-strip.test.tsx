@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { AuditRow, ProjectSnapshot } from '../api/project'
 import { FunctionStrip } from '../screens/project/FunctionStrip'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
@@ -113,6 +113,38 @@ describe('the five cards', () => {
   })
 })
 
+describe('the strip stays current', () => {
+  it('reads again every 10 s while it is on screen, and a failed refresh keeps the cards it has', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      let n = 0
+      mount({
+        ...stripRoutes(DEPT, AGENTS, STATE),
+        'GET /api/teams/pulse/agents': () => {
+          n += 1
+          if (n === 1) return AGENTS
+          if (n === 2) return [fnRow('identity'), fnRow('adaptation'), fnRow('priority'), fnRow('coordination', { live: true }), fnRow('audit')]
+          return errorEnvelope(500, 'internal', 'busy')
+        },
+      })
+      const pr = await card('priority')
+      expect(pr).toHaveAttribute('data-state', 'working')
+      await act(async () => {
+        vi.advanceTimersByTime(10_000)
+      })
+      await waitFor(async () => expect(await card('coordination')).toHaveAttribute('data-state', 'working'))
+      await act(async () => {
+        vi.advanceTimersByTime(10_000)
+      })
+      await waitFor(() => expect(n).toBe(3))
+      expect(screen.queryByRole('alert')).toBeNull() // the failed third read changed nothing
+      expect(await card('coordination')).toHaveAttribute('data-state', 'working')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('Audit sending a step back', () => {
   it('shows no rework line unless the audit rows record a send-back', async () => {
     mount(stripRoutes(DEPT, AGENTS, STATE), SNAP(), [{ seq: 1, at: 'x', action: 'node.retry', node_id: 'nd_2' }])
@@ -170,6 +202,14 @@ describe('See everything it did', () => {
     expect(second[1]).toHaveTextContent('misses forwarded replies')
     expect(within(second[1]).getByRole('img', { name: 'Fell short' })).toHaveTextContent('✗')
     expect(h!.calls().filter((c) => c.url.startsWith('/api/activity'))).toEqual([{ method: 'GET', url: '/api/activity?dept=pulse&run=run_1&who=audit' }])
+  })
+
+  it('an agent that belongs to no run has no log to read: the record says so and asks for nothing', async () => {
+    mount({ ...stripRoutes(DEPT, [fnRow('audit', { run_id: null })], { ...QUIET_STATE, run_id: '' }) })
+    fireEvent.click(within(await card('audit')).getByRole('button', { name: 'See everything it did' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Audit session' })
+    expect(within(dialog).getByText('This agent has no run yet, so nothing is logged.')).toBeInTheDocument()
+    expect(h!.calls().some((c) => c.url.startsWith('/api/activity'))).toBe(false)
   })
 
   it('says when the run recorded nothing for the agent, and when the log cannot be read', async () => {

@@ -164,6 +164,16 @@ describe('an opened step: what its agents said', () => {
     expect(rows.map((r) => r.classList.contains('live'))).toEqual([false, false, true, false])
   })
 
+  it('only the NEWEST line of an agent that works now is live: its earlier lines are history', async () => {
+    const twice = { ...STATE, chat: [...STATE.chat.slice(0, 5), { id: 20, who: 'W-2', t: '09:01:40', text: 'Read the first mail.' }, ...STATE.chat.slice(5)] }
+    boot({ [STORY]: twice })
+    await open(/Read Gmail/)
+    const rows = await lines()
+    const writer = rows.filter((r) => r.querySelector('.ss-who')?.textContent === 'Writer')
+    expect(writer.map((r) => r.textContent)).toEqual([expect.stringContaining('Read the first mail.'), expect.stringContaining('Ran it, 12 mails read.')])
+    expect(writer.map((r) => r.classList.contains('live'))).toEqual([false, true])
+  })
+
   it('an agent that works now and has said nothing yet gets a live line of its own: the tool the run names, else Working', async () => {
     const quiet = { ...STATE, chat: [], live: { 'W-2': { tool: 'Write' } } }
     boot({ [STORY]: quiet })
