@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// START-CLIP: the Start page is never cut off at the top. Narrow on purpose (a later task adds a general "nothing above the scroll origin" rule to
-// the layout audit); it answers one question about one screen: with the scroller at scrollTop 0, is the heading, and everything else on the page, at
+// START-CLIP: the Start page is never cut off at the top. Narrow on purpose (rule R17 clipped-top of the layout audit is the general "nothing above the scroll origin" rule, proven on every page; this one stays as the fast check of one
+// screen at five window sizes); it answers one question about one screen: with the scroller at scrollTop 0, is the heading, and everything else on the page, at
 // or below the scroller's top edge? A column centred with plain `justify-content: center` on a scroller fails it as soon as the page is taller than the
 // window: the part above the top cannot be scrolled to (measured: h1 top -11.6px at 1280x600).
 //
