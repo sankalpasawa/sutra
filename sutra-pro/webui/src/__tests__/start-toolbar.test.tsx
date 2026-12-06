@@ -17,7 +17,7 @@ const TYPES = [
   { name: 'report', label: 'Report', form: 'doc', pin: true },
 ]
 
-/** Exactly the URLs the Start screen calls today (the brief's six, plus the first-run welcome read <Welcome> makes). */
+/** Exactly the URLs the Start screen calls today (the brief's six, plus the first-run welcome read <Welcome> makes and the project last picked, S02-LAST). */
 const table = {
   'GET /api/engine/settings': { output_types: TYPES, effective: { output: 'auto', usd_budget: 20 } },
   'GET /api/chats/cs_org': sessionWire({ id: 'cs_org' }),
@@ -26,6 +26,7 @@ const table = {
   'GET /api/departments': [],
   'GET /api/needs-you': [],
   'GET /api/ops/welcome': { seen: true, facts: null },
+  'GET /api/teams/last': { dept: '' },
 }
 
 async function mount(): Promise<HTMLElement> {

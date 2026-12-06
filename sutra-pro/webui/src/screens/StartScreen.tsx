@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DragEvent, ClipboardEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
@@ -15,11 +15,12 @@ import { teamRoute } from '../lib/routes'
 import { useAttachments } from '../hooks/useAttachments'
 import { OutputPick } from '../components/OutputPick'
 import { AttachButton, AttachmentChips } from '../components/ComposerAttachments'
-import { ProjectPicker } from './start/ProjectPicker'
+import { ProjectPicker, pickOf } from './start/ProjectPicker'
 import { Welcome } from './start/Welcome'
 import { LiveChat } from '../components/chat/LiveChat'
 import { ORG_SESSION_ID } from '../api/orgChat'
 import { AUTO_VALUE, saveLastProject } from '../api/output'
+import { fetchLastProject } from '../api/lastProject'
 import '../styles/start-home.css'
 import '../styles/start-live.css'
 // The Budget chip's own look (.bchip*) still lives beside the Settings screen's styles, where the
@@ -68,9 +69,32 @@ export function StartScreen(): ReactElement {
   const [error, setError] = useState('')
   const navigate = useNavigate()
   const { doc: sectionsDoc } = useSectionsStore()
-  const { teams } = useTeamList()
+  const { teams, status: teamsStatus } = useTeamList()
   const attach = useAttachments(pick)
   const dropRef = useRef<HTMLFormElement>(null)
+
+  /** The project last picked on this heading (GET /api/teams/last), read once: null until it has been read, '' for none (or a read that
+   *  failed). It is applied once, when the team list is in, and never over a pick the owner made first. */
+  const [last, setLast] = useState<string | null>(null)
+  const lastApplied = useRef(false)
+  const ownerPicked = useRef(false)
+  useEffect(() => {
+    let alive = true
+    fetchLastProject().then(
+      (id) => alive && setLast(id),
+      () => alive && setLast(''),
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
+  useEffect(() => {
+    if (lastApplied.current || last === null || teamsStatus !== 'ready') return
+    lastApplied.current = true
+    // a stale id (the project was deleted since) is ignored: the heading stays plain
+    const id = pickOf(teams, last)
+    if (id && !ownerPicked.current) setPick(id)
+  }, [last, teams, teamsStatus])
 
   /** Where the project lives: the sidebar section the picked project is filed under, or — with none
    *  picked — the one being held for the project picked next. null is "All projects". The chip below
@@ -89,6 +113,7 @@ export function StartScreen(): ReactElement {
   }
 
   function choosePick(id: string): void {
+    ownerPicked.current = true
     setPick(id)
     setPicked(null) // a pick made for the org brief is not the project's (its own is pinned on its team)
     setError('')

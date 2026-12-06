@@ -43,8 +43,8 @@ describe('Start org conversation when the server cannot answer', () => {
     // nothing can be sent to a session that was never read
     expect(screen.getByText('This chat is read-only.')).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: /message company/i })).toBeNull()
-    // every request the screen made is a read from the table (the output pick, the org chat, the sections, the welcome flag, the team list), and none is a write
-    await waitFor(() => expect([...new Set(h.calls().map((c) => `${c.method} ${c.url}`))].sort()).toEqual([SESSION, MESSAGES, 'GET /api/departments', 'GET /api/engine/settings', 'GET /api/needs-you', 'GET /api/ops/welcome', 'GET /api/sections'].sort()))
+    // every request the screen made is a read from the table (the output pick, the org chat, the sections, the welcome flag, the team list, the project last picked), and none is a write
+    await waitFor(() => expect([...new Set(h.calls().map((c) => `${c.method} ${c.url}`))].sort()).toEqual([SESSION, MESSAGES, 'GET /api/departments', 'GET /api/engine/settings', 'GET /api/needs-you', 'GET /api/ops/welcome', 'GET /api/sections', 'GET /api/teams/last'].sort()))
     expect(h.calls().every((c) => c.method === 'GET')).toBe(true)
     expect(h.unmatched()).toEqual([])
   })

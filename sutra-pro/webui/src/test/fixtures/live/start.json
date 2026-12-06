@@ -1,4 +1,7 @@
 {
+  "/api/teams/last": {
+    "dept": ""
+  },
   "/api/ops/welcome": {
     "seen": true,
     "facts": null
