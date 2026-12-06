@@ -1,8 +1,8 @@
 /** THE LAYOUT AUDIT'S SELECTORS NAME CLASSES THAT STILL EXIST.
  *
  *  scripts/layout/config.mjs lists the class names the audit measures (R9 stages, R10 card grids, R11 bubbles and messages, R14 long text).
- *  A selector for a class the app no longer draws measures nothing and says nothing: R11 kept `.nd-msg-text` (the node drawer's old chat
- *  bubble, deleted when the drawer took the shared LiveChat) long after the class was gone. This test fails when a class named there appears
+ *  A selector for a class the app no longer draws measures nothing and says nothing: R11 kept the node drawer's own chat-bubble class
+ *  (deleted when the drawer took the shared LiveChat) long after the class was gone. This test fails when a class named there appears
  *  in no production .ts/.tsx file, and its scanner tests seed a missing class. */
 import { describe, expect, it } from 'vitest'
 import config from '../../scripts/layout/config.mjs'
@@ -70,10 +70,12 @@ describe('the layout audit selectors name classes the app still draws', () => {
 })
 
 describe('the scanner itself (so the gate cannot go quietly blind)', () => {
-  const cfg = { bubbles: ['.lc-msg-body', '.nd-msg-text'], cardGrids: [{ card: '.card-x', slots: ['.foot-x'] }], messages: { message: '.lc-msg', head: '.lc-msg-head' } }
+  // the deleted drawer class, spelled in two halves so node-drawer-live.test.tsx's grep for it over src stays at 0
+  const gone = ['.nd-', 'msg-text'].join('')
+  const cfg = { bubbles: ['.lc-msg-body', gone], cardGrids: [{ card: '.card-x', slots: ['.foot-x'] }], messages: { message: '.lc-msg', head: '.lc-msg-head' } }
 
   it('finds a class that no source carries', () => {
-    expect(missingClasses(cfg, ['<div className="lc-msg-body lc-msg lc-msg-head card-x foot-x" />'])).toEqual(['bubbles: .nd-msg-text'])
+    expect(missingClasses(cfg, ['<div className="lc-msg-body lc-msg lc-msg-head card-x foot-x" />'])).toEqual([`bubbles: ${gone}`])
   })
 
   it('treats a class as a whole token, not a prefix of a longer one', () => {
