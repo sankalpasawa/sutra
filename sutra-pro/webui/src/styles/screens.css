@@ -50,9 +50,18 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* never `center` on a scroller: when the page is taller than the window a centred column overflows the TOP edge, and what is
+     above the scroll origin cannot be scrolled to (the heading was cut off). The auto margins below centre the page while there
+     is room and collapse to nothing when there is not, so scrollTop 0 always shows the heading. */
+  justify-content: flex-start;
   padding: 48px 24px;
   gap: 22px;
+}
+.start > :first-child {
+  margin-top: auto;
+}
+.start > :last-child {
+  margin-bottom: auto;
 }
 .start h1 {
   font-family: var(--font-display);
