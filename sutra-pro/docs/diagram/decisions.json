@@ -2487,7 +2487,8 @@
  {
   "id": "D539",
   "label": "a skill is an agent's work or not shown",
-  "anchor": null
+  "anchor": null,
+  "note": "Amendment 2026-12-06: the graph and the typed links are stricter than \"unchanged\": they leave packaged packs and mock demos out too (a note the lists hide is no node and no typed relation), so the graph draws what the tree, the search and the Library show; a hidden note stays readable by path and a [[wikilink]] someone wrote still resolves to it (D538, review of the vault fixes)."
  },
  {
   "id": "D540",

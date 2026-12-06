@@ -3766,6 +3766,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Decided: the Skills tab lists only `origin=agent` skills (zero today: an honest empty state with a pointer to Rules). The Vault tree stops listing packaged items; they stay readable by path, and links and the graph are unchanged.
 - Why: showing a packaged pack as a skill is the mock the owner named.
 - Rejected: hard-coding two skills; deleting the packs.
+- Amendment 2026-12-06: the graph and the typed links are stricter than "unchanged": they leave packaged packs and mock demos out too (a note the lists hide is no node and no typed relation), so the graph draws what the tree, the search and the Library show; a hidden note stays readable by path and a `[[wikilink]]` someone wrote still resolves to it (D538, review of the vault fixes).
 - Diagram: key label "a skill is an agent's work or not shown" (key only).
 
 ## D540 — The served bundle holds no sample data

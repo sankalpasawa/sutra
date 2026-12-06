@@ -4,8 +4,8 @@ The owner's rule: an item is shown only if the server can PROVE an agent wrote i
 an `origin`:
 
     base         a packaged generic template (`engine/templates/<artifact>/generic.json`)                                  listed, "Built-in"
-    starter      a data-dir version that EQUALS a shipped seed version: same `artifact/section_slug/slug/vN` and a `meta.sha`
-                 that is absent or the seed row's                                                                           listed, "Built-in example"
+    starter      a data-dir version that EQUALS a shipped seed version: same `artifact/section_slug/slug/vN` AND the same
+                 `meta.sha` (a version with no stamp cannot be shown to equal it: it is judged by its maker)               listed, "Built-in example"
     agent        a version that is not the seed's and whose `meta.made_by.run` names the run that made it, and not mock       listed, "Made by agents"
     mock         `meta.mock` is true (the seed's demo versions)                                                              hidden, counted
     unverified   not the seed's and no `made_by.run`: nothing proves an agent wrote it                                       hidden, counted
@@ -76,7 +76,7 @@ def classify_version(key: SeedKey, meta: Any, seed: Mapping[SeedKey, tuple[str |
     made_by = made_by_of(meta)
     seeded = seed.get(key)
     sha = meta.get("sha") if isinstance(meta, dict) else None
-    equals_seed = seeded is not None and (sha is None or sha == seeded[0])           # the same key AND the same content, or no content stamp to contradict it
+    equals_seed = seeded is not None and sha is not None and sha == seeded[0]       # the same key AND the same stamped content (D538); no stamp proves nothing, so it falls to its maker
     if (isinstance(meta, dict) and meta.get("mock") is True) or (equals_seed and seeded is not None and seeded[1]):
         return MOCK, made_by, True
     if equals_seed:
