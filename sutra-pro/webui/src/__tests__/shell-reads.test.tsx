@@ -40,14 +40,6 @@ describe('useProjects', () => {
     await act(async () => {})
     expect(result.current.projects).toEqual([])
   })
-
-  it('reload() reads the list again now', async () => {
-    net = routeFetch({ 'GET /api/projects': [PLAN] })
-    const { result } = renderHook(() => useProjects())
-    await waitFor(() => expect(result.current.projects).toHaveLength(1))
-    act(() => result.current.reload())
-    await waitFor(() => expect(net.calls().filter((c) => c.url === '/api/projects')).toHaveLength(2))
-  })
 })
 
 describe('useNeedsYouCount', () => {

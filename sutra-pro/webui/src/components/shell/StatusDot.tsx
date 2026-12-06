@@ -13,7 +13,7 @@ const TONE_CLASS: Record<TeamTone, string> = {
   idle: 'idle',
 }
 
-/** The plan statuses (api/live.ts mapStatus) the Agent Org list still draws with `status`. */
+/** The plan statuses (api/live.ts mapStatus) the sidebar's plans group draws with `status` (SidebarProjects.tsx). */
 const STATUS_CLASS: Record<ProjectStatus, string> = {
   running: 'ok',
   attention: 'warn',
@@ -33,7 +33,7 @@ export type StatusDotProps =
       word?: string
     }
   | {
-      /** A plan's status: the Agent Org list's own dot (N-ORG moves it to `tone`; then this branch goes). */
+      /** A plan's status: the dot of a plan in the sidebar's plans group (a team's dot takes `tone`). */
       status: ProjectStatus
     }
 

@@ -59,7 +59,7 @@ interface Answer {
 }
 
 const DISMISS_KEY = 'sutra.attention.dismissed'
-/** Finished rows on one page of "Finished lately" (D530 pager; the old "+N more" is gone). */
+/** Finished rows on one page of "Finished lately" (D537 pager; the old "+N more" is gone). */
 const FINISHED_PAGE = 10
 
 function readDismissed(): Set<string> {
