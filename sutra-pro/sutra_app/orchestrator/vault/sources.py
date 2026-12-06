@@ -129,6 +129,7 @@ class _Builder:
         self.corpus = Corpus(generated_at=int(time.time()))
         self.lib_index: dict[tuple[str, str, str], dict[int, str]] = {}      # (artifact, section, name) lower-cased -> {version: note id}
         self.generic_ids: dict[str, str] = {}                                # artifact -> the id of its generic template note
+        self.recorded: dict[str, frozenset[str]] = {}                        # template note id -> the runs its own meta.json says used it (`LIB.recorded_runs`)
         self.keys: set[str] = set()                                          # lower-cased ids listed so far: on a case-sensitive disk `Plan.md` and `plan.md` are two files and one key
 
     # ---- the whole pass
@@ -158,6 +159,10 @@ class _Builder:
         self._apply_cap()
         for note in self._all_notes():
             c.notes[note.key] = note
+        for nid, used in LIB.reuse_counts(c, self.recorded).items():       # once per build, from the relations the corpus holds: a request never counts
+            found = c.notes.get(nid.lower())
+            if found is not None:
+                found.reused = used
         return c
 
     def _all_notes(self) -> list[Note]:
@@ -230,8 +235,9 @@ class _Builder:
                                         mtime=int(os.stat(spec_path).st_mtime), size=os.stat(spec_path).st_size, version=number, artifact=artifact,
                                         section=str(spec.get("section") or section), template_kind=str(spec.get("kind") or "specialised"), source="template",
                                         root=os.path.realpath(vdir), handle=(spec_path, meta_path), type_label=(self.types.get(artifact, {}).get("label") or None),
-                                        origin=origin, made_by=made_by, business=LIB.business_of(meta), mock=mock)
+                                        origin=origin, made_by=made_by, business=LIB.business_of(meta), mock=mock, fields=LIB.field_count(spec), extends=LIB.extends_of(spec))
                             c.templates.append(note)
+                            self.recorded[note_id] = LIB.recorded_runs(meta, origin)
                             self.lib_index.setdefault((artifact.lower(), note.section.lower(), name.lower()), {})[number] = note.id
         self._generics()
         for note in list(c.templates):                       # a specialised template extends its generic
@@ -256,7 +262,7 @@ class _Builder:
                 continue
             note = Note(id=f"library/{artifact}{GENERIC_SUFFIX}", kind="template", title=f"{artifact.upper()} generic template", mtime=int(os.stat(path).st_mtime),
                         version=_int(doc.get("version"), 1), artifact=artifact, template_kind="generic", source="generic", root=gen_root, handle=path,
-                        type_label=(self.types.get(artifact, {}).get("label") or None), origin=LIB.BASE)
+                        type_label=(self.types.get(artifact, {}).get("label") or None), origin=LIB.BASE, fields=LIB.field_count(doc))
             self.corpus.templates.append(note)
             self.generic_ids[artifact] = note.id
 

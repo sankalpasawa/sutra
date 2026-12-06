@@ -16,7 +16,7 @@ from sutra_app.orchestrator.vault import library as LIB
 from sutra_app.orchestrator.vault import render as R
 from sutra_app.orchestrator.vault import service as service_module
 from sutra_app.orchestrator.vault import sources
-from sutra_app.orchestrator.vault.model import Corpus, Note
+from sutra_app.orchestrator.vault.model import Corpus, Note, Relation
 from sutra_app.orchestrator.vault.service import VaultService
 
 RUN = "j2-20261201-100000-1"
@@ -244,8 +244,8 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     (vdir / "meta.json").write_text(json.dumps({**meta, "business": {"name": "Corner Shop", "type": "retail"}}))
     item = body(get(client, "/api/vault/library?kind=template&origin=agent"))["items"][0]
     assert item == {"path": "library/prd/problem/checkout/v2.md", "title": "Checkout problem", "name": "v2", "kind": "template", "origin": "agent",
-                    "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "artifact": "prd", "type_label": item["type_label"],
-                    "section": "Problem", "version": 2, "template_kind": "specialised", "business": "Corner Shop"}
+                    "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "prd", "type_label": item["type_label"],
+                    "section": "Problem", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None}
     assert isinstance(item["mtime"], int) and item["type_label"]
 
 
@@ -385,3 +385,100 @@ def test_two_thousand_versions_read_their_meta_once_per_derived_state(db, settin
     svc.library(limit=100)
     assert sum(1 for p in reads if p.endswith("meta.json")) == first, "within the cache time no request reads a meta.json again"
     assert svc.library(limit=100)["counts"]["agent"] == sources.LIBRARY_VERSIONS_CAP and service_module.CACHE_TTL_S > 0
+
+
+# ---- l: a card says how many fields a template has, what it extends and how many runs reused it (LIB-8, LIB-10) -----------------------------------------
+FIELDS3 = [{"name": n, "type": "string", "required": False, "description": n} for n in ("a", "b", "c")]
+
+
+def item_of(client, title, **query):
+    answer = body(get(client, "/api/vault/library?kind=template&limit=100" + "".join(f"&{k}={v}" for k, v in query.items())))
+    return next(i for i in answer["items"] if i["title"] == title)
+
+
+def test_a_template_item_carries_its_field_count_and_the_exact_id_it_extends(lib):
+    client, data, _ = lib
+    make_library_version(data, "prd", "problem", "checkout", 1, name="Checkout problem", section="Problem", fields=FIELDS3, extends="prd/problem@generic/1")
+    make_library_version(data, "prd", "problem", "plain", 1, name="Plain problem", section="Problem")
+    bare = make_library_version(data, "prd", "problem", "bare", 1, name="Bare problem", section="Problem")
+    spec = json.loads((bare / "spec.json").read_text())
+    del spec["fields"]
+    (bare / "spec.json").write_text(json.dumps(spec))
+    got = item_of(client, "Checkout problem", origin="agent")
+    assert (got["fields"], got["extends"]) == (3, "prd/problem@generic/1")
+    plain = item_of(client, "Plain problem", origin="agent")
+    assert (plain["fields"], plain["extends"]) == (1, None), "a record that extends nothing says null, not an empty id"
+    assert (item_of(client, "Bare problem", origin="agent")["fields"], ) == (None, ), "a record that lists no fields has an unknown count, not a zero"
+    generic = item_of(client, "PRD generic template", origin="base")
+    doc = json.loads((sources.GENERIC_DIR / "prd" / "generic.json").read_text())
+    assert generic["fields"] == sum(len(t["fields"]) for t in doc["templates"]) > 0 and generic["extends"] is None, "a generic holds the fields of all its sections"
+
+
+def test_field_count_and_extends_read_a_record_that_is_not_what_it_should_be():
+    assert LIB.field_count({"fields": [{"name": "a"}, "junk", 3, {"name": "b"}]}) == 2 and LIB.field_count({"fields": []}) == 0
+    assert LIB.field_count({"fields": "no"}) is None and LIB.field_count(None) is None and LIB.field_count([]) is None
+    assert LIB.field_count({"templates": [{"fields": [{"name": "a"}]}, {"fields": [{"name": "b"}, {"name": "c"}]}, {"name": "no fields"}]}) == 3
+    assert LIB.extends_of({"extends": "  prd/goals@generic/1 "}) == "prd/goals@generic/1" and LIB.extends_of({"extends": 4}) is None and LIB.extends_of({"extends": " "}) is None
+
+
+def used_world(client, data):
+    """One template an agent made (run `j2-made`), used by two runs that follow it and a third run recorded only in its own meta.json; the PRD generic is used by all three disk runs."""
+    vdir = make_library_version(data, "prd", "problem", "made", 1, name="Made by an agent", section="Problem")
+    meta = json.loads((vdir / "meta.json").read_text())
+    meta["used_by"] = [{"run": "j2-made", "action": "created"}, {"run": "j2-older", "action": "extended"}, {"run": "j2-older", "action": "reused"}, {"run": "j2-used-1", "action": "reused"}]
+    (vdir / "meta.json").write_text(json.dumps(meta))
+    follows = [{"artifact": "prd", "section": "Problem", "kind": "specialised", "template": "Made by an agent", "version": 1},
+               {"artifact": "prd", "section": "Users", "kind": "generic", "template": "PRD/1 \u00b7 Users", "version": 1}]
+    rows = [{"file": "prd.md", "type": "prd", "kind": "type"}, {"file": "hld.md", "type": "prd", "kind": "type"}]      # two documents of the run follow the same decisions
+    for n in (1, 2):
+        make_run(data, "web", f"j2-used-{n}", {"prd.md": "# PRD\n", "hld.md": "# HLD\n"}, artifacts=rows, templates=follows)
+    make_run(data, "web", "j2-used-3", {"prd.md": "# PRD\n"}, artifacts=rows[:1], templates=follows[1:])
+    return "library/prd/problem/made/v1.md"
+
+
+def test_an_item_says_how_many_runs_used_it_counting_a_run_once_and_never_its_maker(lib):
+    client, data, _ = lib
+    used_world(client, data)
+    made = item_of(client, "Made by an agent", origin="agent")
+    assert made["reused"] == 3, "runs j2-used-1 and j2-used-2 (relations), j2-older (its own record, twice), once each; j2-made made it and j2-used-1 is in both records"
+    assert item_of(client, "PRD generic template", origin="base")["reused"] == 3, "the generic base was the template of the Users section of three runs"
+
+
+def test_a_built_in_example_counts_no_run_of_the_machine_that_shipped_it(lib, monkeypatch):
+    client, data, tmp = lib
+    shutil.rmtree(data / "library", ignore_errors=True)
+    monkeypatch.setattr(sources, "SEED_INDEX", seed_index(tmp / "seed.json", [("same", 1, SHA_A)]))
+    vdir = make_library_version(data, "prd", "problem", "same", 1, name="Same as the seed", section="Problem", sha=SHA_A)
+    meta = json.loads((vdir / "meta.json").read_text())
+    meta["used_by"] = [{"run": "j2-elsewhere-1", "action": "reused"}, {"run": "j2-elsewhere-2", "action": "reused"}]
+    (vdir / "meta.json").write_text(json.dumps(meta))
+    starter = item_of(client, "Same as the seed", origin="starter")
+    assert starter["origin"] == "starter" and starter["reused"] == 0
+
+
+def test_reuse_counts_reads_runs_not_documents_and_not_lineage():
+    def note(nid, kind, run=None, made_by=None):
+        return Note(id=nid, kind=kind, title=nid, run=run, made_by=made_by)
+    tpl, gen = note("library/prd/g/s/v1.md", "template", made_by={"run": "j2-maker"}), note("library/prd/generic.md", "template")
+    docs = [note(f"d/{i}.md", "artifact", run=run) for i, run in enumerate(("j2-a", "j2-a", "j2-b", "j2-maker"))]
+    corpus = Corpus(notes={n.key: n for n in (tpl, gen, *docs)})
+    corpus.relations = [Relation(d.id, tpl.id, "note", "extends") for d in docs] + [Relation(tpl.id, gen.id, "note", "extends"), Relation(docs[0].id, f"run:web/j2-a", "run", "produced_by"),
+                                                                                   Relation(docs[0].id, gen.id, "note", "refs")]
+    assert LIB.reuse_counts(corpus) == {tpl.id: 2}, "documents j2-a twice is one run, the maker's own run is no reuse, lineage and refs are not use"
+    assert LIB.reuse_counts(corpus, {tpl.id: {"j2-b", "j2-c"}}) == {tpl.id: 3}, "a run both records name counts once"
+    assert LIB.reuse_counts(Corpus(), {}) == {}
+    assert LIB.recorded_runs({"used_by": [{"run": "j2-a", "action": "created"}, {"run": "j2-b"}, "junk", {"run": 4}]}, "agent") == {"j2-b"}
+    assert LIB.recorded_runs({"used_by": [{"run": "j2-b"}]}, "starter") == frozenset() and LIB.recorded_runs(None, "agent") == frozenset()
+
+
+def test_the_reuse_count_is_derived_once_per_build_not_per_page(lib, monkeypatch):
+    client, data, _ = lib
+    used_world(client, data)
+    calls: list[int] = []
+    real = LIB.reuse_counts
+    monkeypatch.setattr(LIB, "reuse_counts", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    client.app.state.vault.cache_ttl = 60.0
+    client.app.state.vault._snap = None                                              # the next request builds, and the two after it reuse that build
+    for offset in (0, 24, 48):
+        body(get(client, f"/api/vault/library?kind=template&limit=24&offset={offset}"))
+    assert len(calls) <= 1, "one count for three pages"

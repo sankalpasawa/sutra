@@ -15,7 +15,10 @@ token is needed or checked, as for every read of the app.
     GET /api/vault/library?kind=template|skill[&origin=base,starter,agent&q=&offset=0&limit=24]
                                                  -> `items`, `total`, `offset`, `limit`, `counts`, `truncated`: only what the server can prove an agent made (`agent`)
                                                     or that is built in (`base`, `starter`); the mock and the unproven are counted in `counts`, never listed; only an
-                                                    `agent` item has a `made_by`; `truncated` says versions beyond the listing cap were left out
+                                                    `agent` item has a `made_by`; `truncated` says versions beyond the listing cap were left out. Every item has `mtime` and
+                                                    `reused` (how many runs, other than the one that made it, used it: counted once per build from the runs' relations and the
+                                                    version's own record, never per request); a template also has `fields` (how many its record lists, a generic across its
+                                                    sections) and `extends` (the id of the template it extends), each null when the record says none
     GET /api/vault/resolve?ref=[&source=]        -> `{target: {type: doc|department|run|agent, ...}, also?}`: a path, a `[[name]]`, a department, a run id or a typed ref
     GET /api/vault/filing?path=                  -> where the note is filed: department, run, builder
     GET /api/vault/links?path=                   -> `outgoing` (wikilinks and typed relations), `backlinks` with a quote, the note's `run` with its transcripts
