@@ -351,10 +351,12 @@ describe('WEB-PAGE: the frame reloads as the team works', () => {
     const second = frame()
     expect(second.getAttribute('src')).toBe(FRAME)
     expect(second.getAttribute('sandbox')).toBe('')
-    // one more burst moves it once more, and the page's source is read again for its parts each time
+    // five frames made ONE reload: the page's source was read twice (when the tab opened, and once for the burst), not six times
+    expect(urls().filter((u) => u === SOURCE)).toHaveLength(2)
+    // one more frame moves it once more
     act(() => h!.emit('task.updated', {}))
     await waitFor(() => expect(frame()).not.toBe(second), { timeout: PAGE_RELOAD_MS + 3000 })
-    expect(urls().filter((u) => u === SOURCE).length).toBeGreaterThanOrEqual(3)
+    await waitFor(() => expect(urls().filter((u) => u === SOURCE)).toHaveLength(3))
   }, 15000)
 
   it('a frame that is not the run\'s (a chat message) does not reload it', async () => {
