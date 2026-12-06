@@ -36,6 +36,8 @@
   /* accent (the deck's terracotta) + wikilink */
   --accent: #9a4a2f;
   --accent-fg: #ffffff;
+  /* the text on a FILLED agent colour (the initials chip of an agent): white in both themes, because the agent colours are mid-tones */
+  --on-color: #ffffff;
   --link: #2b4566;
 
   /* project status dots */
