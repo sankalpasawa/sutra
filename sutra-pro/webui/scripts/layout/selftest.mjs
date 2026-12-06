@@ -95,6 +95,8 @@ export const GOOD_HTML = `${HEAD}<body>
 <pre>{"x": null, "y": undefined}</pre><code>## not a heading</code><textarea>[object Object]</textarea>
 <p class="atc-q" style="width:260px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen</p>
 <button style="font-size:12px">or pick a project</button>
+<!-- a long question the reader expanded with its own Show less button (aria-controls), which sits BESIDE the text, not around it: R14 lets it through -->
+<p class="atc-q" id="q-open" data-clamped="false" style="width:150px">${LONG}</p><button aria-expanded="true" aria-controls="q-open">Show less</button>
 <!-- the same tall column done right: it starts at the top (auto margins centre it when it fits), and a fixed box over a scroller is never cut by it -->
 <div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:flex-start"><div style="flex:none;height:200px;background:#ccc;margin-block:auto">tall child</div></div>
 <div style="height:100px;overflow-y:auto"><div style="position:fixed;top:-30px;left:0;width:10px;height:10px"></div><p>text</p></div>

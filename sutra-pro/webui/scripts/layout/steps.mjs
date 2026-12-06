@@ -11,8 +11,9 @@
 //   { wait: ms }                       a plain pause (the app's own timers; fetched content is waited for by the click that needs it)
 //
 //   TARGET = 'css selector'
-//          | { role, name, within?, nth?, contains? }   an element of that ARIA role whose accessible name is exactly `name` (`contains: true`: includes it)
-//          | { text, within?, nth? }                    the smallest element whose own text is exactly `text`
+//          | { role, name, within?, nth?, contains?, at? }   an element of that ARIA role whose accessible name is exactly `name` (`contains: true`: includes it)
+//          | { text, within?, nth?, at? }                    the element whose own text is exactly `text`
+//          `at: { x, y }` clicks or hovers that point inside the element, from its top-left corner, instead of its centre
 //
 // A target that is not there (after a wait of up to 4s for the app to draw it) or is covered by something else is a FAILED STEP, reported as an
 // `interaction-failed` finding: a step that silently does nothing would let the audit pass while measuring the wrong page.
@@ -26,6 +27,7 @@ const ROLES = {
   checkbox: 'input[type="checkbox"], [role="checkbox"]',
   switch: '[role="switch"]',
   radio: 'input[type="radio"], [role="radio"]',
+  navigation: 'nav, [role="navigation"]',
   textbox: 'input:not([type]), input[type="text"], input[type="search"], textarea, [role="textbox"], [role="searchbox"]',
 }
 
@@ -55,8 +57,8 @@ export function validateSteps(steps) {
 
 const describeTarget = (t) => {
   if (typeof t === 'string') return t
-  if (t.role) return `${t.role} "${t.name}"${t.nth ? ` #${t.nth + 1}` : ''}${t.within ? ` in ${t.within}` : ''}`
-  return `text "${t.text}"${t.nth ? ` #${t.nth + 1}` : ''}${t.within ? ` in ${t.within}` : ''}`
+  const tail = `${t.nth ? ` #${t.nth + 1}` : ''}${t.within ? ` in ${t.within}` : ''}${t.at ? ` at ${t.at.x},${t.at.y}` : ''}`
+  return t.role ? `${t.role} "${t.name}"${tail}` : `text "${t.text}"${tail}`
 }
 
 /** One step as a short sentence, for a report: `click button "Start from this"`. */
@@ -112,8 +114,9 @@ export function locate(target, roles) {
   if (!el) return { ok: false, reason: matches.length ? `only ${matches.length} match(es)` : 'not on the page' }
   el.scrollIntoView({ block: 'center', inline: 'center' })
   const r = el.getBoundingClientRect()
-  const x = Math.round(r.left + r.width / 2)
-  const y = Math.round(r.top + r.height / 2)
+  const point = typeof target === 'object' ? target.at : null // a point inside the element, from its top-left (the rail's peek opens at its left edge)
+  const x = Math.round(r.left + (point ? point.x : r.width / 2))
+  const y = Math.round(r.top + (point ? point.y : r.height / 2))
   const at = document.elementFromPoint(x, y)
   const covered = !at || !(el === at || el.contains(at) || at.contains(el))
   const tag = (e) => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '')
@@ -139,11 +142,11 @@ export function assertionDetail(value) {
  *    - every interaction whose `states` include this state (all of them when it names none).
  *  `label` is what the report prints and the baseline keys on (the route, or `route [name]` for an interaction). `pinned` (LAYOUT_ROUTES) keeps only
  *  the pages whose label or route it names; a name that matches no page is a plain route of its own (a live server's route the config does not
- *  list). A live server gets plain routes only: interactions and assertions are written against the fixtures. */
-export function pagesOf(cfg, { state, live = false, pinned = null }) {
+ *  list). `only: 'interactions'` (LAYOUT_ONLY) drops the plain routes. A live server gets plain routes only: interactions and assertions are written against the fixtures. */
+export function pagesOf(cfg, { state, live = false, pinned = null, only = null }) {
   const plain = (route) => ({ label: route, route, storage: {}, steps: [], assertions: live ? [] : (cfg.assertions?.[route] ?? []).filter((a) => a.when !== 'after-steps'), after: [] })
   const routes = state === 'empty' ? [...cfg.routes, ...cfg.emptyRoutes] : cfg.routes
-  const all = routes.map(plain)
+  const all = only === 'interactions' ? [] : routes.map(plain)
   if (!live) {
     for (const it of cfg.interactions ?? []) {
       if (!(it.states ?? ['full', 'empty']).includes(state)) continue

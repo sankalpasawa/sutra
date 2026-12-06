@@ -8,6 +8,7 @@
 // Env: LAYOUT_STATE (fixture mode: `full` (default), `empty`, or `full,empty`; also --state=... on the command line) -- `full` serves src/test/fixtures/live, `empty` serves it with
 //      src/test/fixtures/live-empty laid over it (what the real server sends when there is nothing), so the empty screens are drawn too; a live server has the data it has (state `live`)
 //      LAYOUT_WIDTHS (default 1280,1024,768)  LAYOUT_THEMES (dark,light)  LAYOUT_ROUTES (comma list: a route, or a page label `route [interaction name]`; a route also selects its interactions)
+//      LAYOUT_ONLY=interactions (only the pages that open something, not the plain routes)
 //      LAYOUT_OUT (report dir, default webui/.layout)  CHROME_PATH  LAYOUT_REQUIRE=1 (no Chrome / no fixtures is a failure, not a skip)  LAYOUT_STRICT=0 (unmapped fixture reads are not findings)  LAYOUT_BASELINE (another baseline file: the selftest uses it)
 //      LAYOUT_FAIL_ON_WARNING=1 (a warning, e.g. mixed control heights in a flex row, fails the run too; CI sets it so warnings stay at zero)
 // Exit: 0 pass or skipped, 1 findings beyond the baseline (or a warning with LAYOUT_FAIL_ON_WARNING=1), 2 harness error.
@@ -93,7 +94,7 @@ async function main() {
   const pinnedRoutes = list(process.env.LAYOUT_ROUTES, null)
   // the pages of one state (steps.mjs pagesOf): every route, the ones that only exist when there is nothing (config.emptyRoutes), and the interactions
   // that open what a still page hides; LAYOUT_ROUTES keeps the pages that name a label or a route
-  const pagesFor = (state) => pagesOf(config, { state, live, pinned: pinnedRoutes })
+  const pagesFor = (state) => pagesOf(config, { state, live, pinned: pinnedRoutes, only: process.env.LAYOUT_ONLY ?? null })
   for (const it of live ? [] : config.interactions ?? []) {
     const bad = validateSteps(it.steps)
     if (bad.length) {

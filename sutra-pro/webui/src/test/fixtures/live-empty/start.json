@@ -27,7 +27,7 @@
       },
       "autonomy": {
         "budget": 100,
-        "usd_budget": 20.0,
+        "usd_budget": 20,
         "send_mode": "dry-run",
         "asks": true
       }
@@ -55,5 +55,23 @@
   "/api/decided?limit=20": {
     "total": 0,
     "rows": []
+  },
+  "/api/chats/cs_org/transcript?limit=100": {
+    "session_id": "cs_org",
+    "source": "none",
+    "reason": "no_turn_yet",
+    "agent": null,
+    "live": false,
+    "provider_session_id": null,
+    "resume": null,
+    "events": [],
+    "next_after": 0,
+    "prev_before": null,
+    "size": 0,
+    "reset": false,
+    "skipped": {},
+    "meta": null,
+    "live_call": null,
+    "truncated": false
   }
 }

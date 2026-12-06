@@ -314,7 +314,8 @@ export function collect(cfg) {
         lines: round(Math.max(0, r.height - pad) / lineHeight),
         maxLines: lt.maxLines,
         dataClamped: el.getAttribute('data-clamped'),
-        expanded: el.closest('[aria-expanded="true"]') !== null,
+        // expanded by the reader: an ancestor that is open, or a toggle that says it controls this element and is open ("Show more" sits beside its text)
+        expanded: el.closest('[aria-expanded="true"]') !== null || Array.from(document.querySelectorAll('[aria-expanded="true"][aria-controls]')).some((b) => b.getAttribute('aria-controls') === el.id),
       })
     }
   }

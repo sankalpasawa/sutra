@@ -64,6 +64,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/decided?limit=20',
         '/api/departments',
         '/api/graph?level=chart',
+        '/api/graph?level=full',
         '/api/heads-up',
         '/api/limits',
         '/api/needs-you',

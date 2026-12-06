@@ -2,8 +2,8 @@
 
 export type Target =
   | string
-  | { role: string; name: string; within?: string; nth?: number; contains?: boolean }
-  | { text: string; within?: string; nth?: number }
+  | { role: string; name: string; within?: string; nth?: number; contains?: boolean; at?: { x: number; y: number } }
+  | { text: string; within?: string; nth?: number; at?: { x: number; y: number } }
 
 export type Step = { click: Target } | { hover: Target } | { type: { into: Target; text: string } } | { wait: number }
 
@@ -43,5 +43,5 @@ export function assertionExpression(expr: string, ctx: Record<string, unknown>):
 export function assertionDetail(value: unknown): string | null
 export function pagesOf(
   cfg: { routes: string[]; emptyRoutes: string[]; interactions?: Interaction[]; assertions?: Record<string, Assertion[]> },
-  opts: { state: string; live?: boolean; pinned?: string[] | null },
+  opts: { state: string; live?: boolean; pinned?: string[] | null; only?: string | null },
 ): PageSpec[]

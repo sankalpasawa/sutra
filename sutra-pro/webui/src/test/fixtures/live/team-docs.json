@@ -1,0 +1,278 @@
+{
+  "/api/departments/studio-docs": {
+    "id": "studio-docs",
+    "name": "Studio documents",
+    "purpose": "Write the product requirements, the high-level design and the agent that sorts the front desk inbox for a pilates studio.",
+    "node_status": "idle"
+  },
+  "/api/state?dept=studio-docs&since=0": {
+    "status": "waiting",
+    "thinking": null,
+    "step": 1,
+    "goal": {},
+    "chat": [
+      {
+        "id": 1,
+        "who": "system",
+        "t": "09:00:01",
+        "text": "A new run started."
+      },
+      {
+        "id": 2,
+        "who": "user",
+        "t": "09:00:02",
+        "text": "Take the decisions for me."
+      },
+      {
+        "id": 3,
+        "who": "identity",
+        "t": "09:00:05",
+        "to_user": true,
+        "text": "Got it. I will read what you asked for and start planning."
+      },
+      {
+        "id": 4,
+        "who": "identity",
+        "t": "09:00:09",
+        "text": "The charter is recorded.",
+        "artifact": "charter"
+      },
+      {
+        "id": 5,
+        "who": "adaptation",
+        "t": "09:00:15",
+        "text": "Proposed the workflows."
+      },
+      {
+        "id": 6,
+        "who": "priority",
+        "t": "09:00:18",
+        "text": "Pricing the proposal."
+      }
+    ],
+    "total": 6,
+    "workflows": [],
+    "sections": [],
+    "audits": [],
+    "versions": 0,
+    "outcome": "Done: the three documents are written and every check passed.",
+    "error": null,
+    "paused": null,
+    "output": "site",
+    "output_label": "website",
+    "doc": false,
+    "docset": [],
+    "docset_files": [],
+    "files": [],
+    "decide_for_me": false,
+    "studio": {
+      "schema": "studio/1",
+      "parts": [],
+      "stream": [
+        {
+          "id": 4,
+          "t": "09:00",
+          "role": "Planner",
+          "text": "proposed the parts to make."
+        }
+      ],
+      "qsec": null,
+      "done": 0,
+      "total": 0
+    },
+    "saved": null,
+    "run_id": "j2-20261202-090000-0002",
+    "dept_id": "studio-docs",
+    "host": {
+      "pid": 1,
+      "alive": true
+    },
+    "live": {}
+  },
+  "/api/artifacts?dept=studio-docs": {
+    "deliverables": [
+      {
+        "name": "Product requirements",
+        "label": "Product requirements",
+        "form": "document",
+        "file": "prd.md",
+        "type": "prd",
+        "tag": "PRD",
+        "version": 8,
+        "time": "2026-11-30T19:01:00",
+        "workflows": [
+          "W-3"
+        ]
+      },
+      {
+        "name": "High-level design",
+        "label": "High-level design",
+        "form": "document",
+        "file": "hld.md",
+        "type": "hld",
+        "tag": "HLD",
+        "version": 3,
+        "time": "2026-11-30T19:20:00",
+        "workflows": [
+          "W-4"
+        ]
+      },
+      {
+        "name": "agent.py",
+        "label": "agent.py",
+        "form": "code",
+        "file": "out/agent.py",
+        "type": "agent",
+        "tag": "AGENT",
+        "version": null,
+        "time": "",
+        "workflows": [
+          "W-6"
+        ]
+      }
+    ],
+    "records": []
+  },
+  "/api/artifacts/groups?dept=studio-docs": {
+    "schema": "artifacts-groups/1",
+    "main": "prd",
+    "groups": [
+      {
+        "id": "documents",
+        "label": "Documents",
+        "rows": [
+          {
+            "id": "prd",
+            "kind": "document",
+            "name": "PRD",
+            "file": "site/prd-v8.md",
+            "doc_file": "prd.md",
+            "maker": "Analyst",
+            "made_in": [
+              "W-3"
+            ],
+            "docs": [
+              {
+                "label": "v7",
+                "file": "site/prd-v7.md",
+                "workflow": null
+              },
+              {
+                "label": "v8",
+                "file": "site/prd-v8.md",
+                "workflow": null
+              }
+            ],
+            "versions": []
+          },
+          {
+            "id": "hld",
+            "kind": "document",
+            "name": "HLD",
+            "file": "site/hld-v3.md",
+            "doc_file": "hld.md",
+            "maker": "Architect",
+            "made_in": [
+              "W-4"
+            ],
+            "docs": [],
+            "versions": []
+          }
+        ]
+      }
+    ]
+  },
+  "/api/artifact?name=summary.json&dept=studio-docs": "{\"run\":\"j2-20261202-090000-0002\",\"outcome\":\"Done: the three documents are written and every check passed.\",\"status\":\"done\",\"brief\":\"Write the product requirements, the high-level design and the inbox agent.\",\"verification\":{\"checks_run\":14,\"passed\":14,\"failed\":0,\"could_not_run\":0},\"necessary_conditions\":{\"met\":6,\"total\":6,\"warnings\":0},\"audits\":[{\"cycle\":1,\"version\":8,\"all_pass\":true,\"verdicts\":[{},{},{}]}],\"site_versions\":3}",
+  "/api/artifact?name=receipts.jsonl&dept=studio-docs": "{\"atom\":\"W-3.a1\",\"check\":\"has a Problem heading\",\"type\":\"heading-present\",\"target\":\"Problem\",\"expect\":1,\"actual\":1,\"pass\":true,\"evidence\":\"found\",\"attempt\":1,\"by\":\"code\"}\n{\"atom\":\"W-3.a1\",\"check\":\"has a Users heading\",\"type\":\"heading-present\",\"target\":\"Users\",\"expect\":1,\"actual\":1,\"pass\":true,\"evidence\":\"found\",\"attempt\":1,\"by\":\"code\"}\n{\"atom\":\"W-6.a1\",\"check\":\"sorting handles forwarded replies\",\"type\":\"grep-count\",\"target\":\"x\",\"expect\":1,\"actual\":1,\"pass\":false,\"evidence\":\"found\",\"attempt\":1,\"by\":\"code\"}\n{\"atom\":\"W-6.a1\",\"check\":\"sorting handles forwarded replies\",\"type\":\"grep-count\",\"target\":\"x\",\"expect\":1,\"actual\":1,\"pass\":true,\"evidence\":\"found\",\"attempt\":2,\"by\":\"code\"}\n{\"atom\":\"W-10.a1\",\"check\":\"the agent's tests pass\",\"type\":\"test-passed\",\"target\":\"test_agent.py\",\"expect\":1,\"actual\":1,\"pass\":true,\"evidence\":\"python3 -m pytest test_agent.py exited 0 on a copy, without a sandbox (14 passed in 0.31s)\",\"attempt\":1,\"by\":\"code\"}",
+  "/api/record?dept=studio-docs&art=Product%20requirements": {
+    "schema": "studio/1",
+    "name": "Product requirements",
+    "method": [
+      {
+        "sec": "s1",
+        "name": "Problem",
+        "person": "mira",
+        "st": "done"
+      },
+      {
+        "sec": "s2",
+        "name": "Users",
+        "person": "mira",
+        "st": "done"
+      }
+    ],
+    "output": {
+      "file": "prd.md",
+      "version": 8
+    },
+    "check": {
+      "parts_done": 2,
+      "parts": 2,
+      "items_met": 5,
+      "items": 5,
+      "fixed": 0
+    }
+  },
+  "/api/record?dept=studio-docs&art=High-level%20design": {
+    "schema": "studio/1",
+    "name": "High-level design",
+    "method": [
+      {
+        "sec": "s1",
+        "name": "Problem",
+        "person": "mira",
+        "st": "done"
+      },
+      {
+        "sec": "s2",
+        "name": "Users",
+        "person": "mira",
+        "st": "done"
+      }
+    ],
+    "output": {
+      "file": "prd.md",
+      "version": 8
+    },
+    "check": {
+      "parts_done": 2,
+      "parts": 2,
+      "items_met": 5,
+      "items": 5,
+      "fixed": 0
+    }
+  },
+  "/api/record?dept=studio-docs&art=agent.py": {
+    "schema": "studio/1",
+    "name": "agent.py",
+    "method": [
+      {
+        "sec": "s1",
+        "name": "Problem",
+        "person": "mira",
+        "st": "done"
+      },
+      {
+        "sec": "s2",
+        "name": "Users",
+        "person": "mira",
+        "st": "done"
+      }
+    ],
+    "output": {
+      "file": "prd.md",
+      "version": 8
+    },
+    "check": {
+      "parts_done": 2,
+      "parts": 2,
+      "items_met": 5,
+      "items": 5,
+      "fixed": 0
+    }
+  },
+  "/api/artifact?name=prd.md&dept=studio-docs": "# Agent product requirements\n\n## Problem\n\nMail goes quiet when a studio has more than one front desk. People wait, and nobody knows who owns the reply.\n\n## Users\n\nThe studio lead, the front desk and the instructors. A very long unbroken token follows to check that nothing escapes its column: abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\n\n| Role | Needs | Says |\n|------|-------|------|\n| Lead | a weekly summary | \"Tell me only what changed.\" |\n| Front desk | one inbox | \"I answer once.\" |\n\n### Open questions\n\n- Who answers after hours?\n- Which booking tool is the source of truth?\n\n```\nnpm run build\n```\n",
+  "/api/artifact?name=hld.md&dept=studio-docs": "# High-level design\n\n## Problem\n\nMail goes quiet when a studio has more than one front desk. People wait, and nobody knows who owns the reply.\n\n## Users\n\nThe studio lead, the front desk and the instructors. A very long unbroken token follows to check that nothing escapes its column: abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\n\n| Role | Needs | Says |\n|------|-------|------|\n| Lead | a weekly summary | \"Tell me only what changed.\" |\n| Front desk | one inbox | \"I answer once.\" |\n\n### Open questions\n\n- Who answers after hours?\n- Which booking tool is the source of truth?\n\n```\nnpm run build\n```\n",
+  "/api/artifact?name=site%2Fprd-v7.md&dept=studio-docs": "# Agent product requirements, version 7\n\n## Problem\n\nMail goes quiet when a studio has more than one front desk. People wait, and nobody knows who owns the reply.\n\n## Users\n\nThe studio lead, the front desk and the instructors. A very long unbroken token follows to check that nothing escapes its column: abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\n\n| Role | Needs | Says |\n|------|-------|------|\n| Lead | a weekly summary | \"Tell me only what changed.\" |\n| Front desk | one inbox | \"I answer once.\" |\n\n### Open questions\n\n- Who answers after hours?\n- Which booking tool is the source of truth?\n\n```\nnpm run build\n```\n",
+  "/api/artifact?name=out%2Fagent.py&dept=studio-docs": "import os\n\n\ndef sort_inbox(mail):\n    \"\"\"Sort the front desk inbox: replies first, then new mail.\"\"\"\n    return sorted(mail, key=lambda m: (not m.is_reply, m.received))\n\n\nif __name__ == \"__main__\":\n    print(os.getcwd())\n"
+}

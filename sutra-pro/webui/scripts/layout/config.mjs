@@ -38,7 +38,38 @@ export default {
   /** Pages a still load never shows: a route, the localStorage it needs before boot, and an ordered list of READ-ONLY steps that opens what the page
    *  hides (see steps.mjs for the grammar). The audit measures the OPEN state, at every width and theme, in every state named in `states` (both when
    *  it names none). `assertions` are checked on the opened page. A step that finds nothing is a finding, never a silent no-op. */
-  interactions: [],
+  interactions: [
+    // ---- Start (src/screens/start/*): the three styles, and what each closed control hides
+    { name: 'calm style', route: '/', storage: { 'sutra:start-style': 'calm' }, steps: [] },
+    { name: 'asha style', route: '/', storage: { 'sutra:start-style': 'asha' }, steps: [] },
+    { name: 'questions tray open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: '1 question waits for you' } }] },
+    { name: 'decided disclosure open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Sutra decided 2 things for you' } }] },
+    { name: 'calm style, questions line open', route: '/', states: ['full'], storage: { 'sutra:start-style': 'calm' }, steps: [{ click: { role: 'button', name: '1 question waits for you' } }] },
+    { name: 'project picker open', route: '/', steps: [{ click: { role: 'button', name: 'or pick a project' } }] },
+    {
+      name: 'project picker with a recent project and a search',
+      route: '/',
+      states: ['full'],
+      storage: { 'sutra:start-recent': '["web-design"]' },
+      steps: [{ click: { role: 'button', name: 'or pick a project' } }, { type: { into: { role: 'textbox', name: 'Find a project' }, text: 'sut' } }],
+    },
+    { name: 'budget menu open', route: '/', steps: [{ click: { role: 'button', name: '$20 budget, default, API price' } }] },
+    // ---- Attention: a finished row with a very long title, and the Start-from-this form (WS-3)
+    {
+      name: 'finished row with a long title, start-from form open',
+      route: '/attention',
+      states: ['full'],
+      steps: [{ click: { role: 'button', name: 'Finished lately (1)' } }, { click: { role: 'button', name: 'Start from this' } }],
+    },
+    { name: 'question expanded', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Show more' } }] },
+    // ---- Agent Org: the three views, each as a graph and as a list
+    { name: 'workflow list', route: '/agent-org', steps: [{ click: { role: 'button', name: 'List' } }] },
+    { name: 'org chart list', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Org chart' } }, { click: { role: 'button', name: 'List' } }] },
+    { name: 'map', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Map' } }] },
+    { name: 'detail view', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Detail' } }] },
+    // ---- Library: how it works, a card's rules
+    { name: 'how the library works open', route: '/library', steps: [{ click: { role: 'button', name: 'How the library works' } }] },
+  ],
   /** Per route, checks on the page as it first paints (route -> [{ name, expr }]); an `expr` reads `ctx` ({ theme, width, state }) and passes on `true`. */
   assertions: {},
   widths: [1280, 1024, 768],
