@@ -11,8 +11,8 @@
 
 /* ---------------- full sidebar ---------------- */
 .sidebar {
-  width: 264px;
-  flex: 0 0 264px;
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
   height: 100%;
   padding: 18px 14px 14px;
   display: flex;

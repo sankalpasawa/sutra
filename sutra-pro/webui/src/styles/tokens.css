@@ -135,7 +135,7 @@
 }
 
 /*
- * Layout system tokens (F1-LAYOUT): spacing, control heights, icon scale,
+ * Layout system tokens (F1-LAYOUT): spacing, control heights,
  * badge, shell widths, focus ring, text measure. Not themed: one :root block.
  * The primitives that use them live in layout.css.
  */
@@ -151,22 +151,13 @@
   /* control heights (buttons, chips, inputs inside a .tb toolbar) */
   --control-h-sm: 30px;
   --control-h: 36px;
-  --control-h-lg: 44px;
   --control-pad-x: 12px;
-
-  /* icon scale (Icon snaps to 12/14/16/18/20) */
-  --icon-xs: 12px;
-  --icon-sm: 14px;
-  --icon: 16px;
-  --icon-md: 18px;
-  --icon-lg: 20px;
 
   /* badge on an icon corner */
   --badge-size: 16px;
   --badge-ring: var(--bg);
 
   /* shell widths */
-  --rail-w: 56px;
   --sidebar-w: 264px;
   --sidebar-w-collapsed: 68px;
   --chat-w: 340px;
@@ -177,5 +168,4 @@
 
   /* text */
   --measure: 68ch;
-  --clamp-lines: 5;
 }

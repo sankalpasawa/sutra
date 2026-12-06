@@ -132,6 +132,24 @@ describe('Models: Make first', () => {
   })
 })
 
+describe('Models: equal-height cards keep the On / Make first row on one line', () => {
+  // mutation: ModelsGroup's `sg-row sg-model-acts card-foot` -> `sg-row sg-model-acts` (the row sits right under the note, so a longer note pushes it down: R10)
+  it('gives every model card the card class and pins its On / Make first row as the card footer, a direct child of the card', async () => {
+    fakeServer()
+    renderScreen()
+    await within(group('models')).findByText('Codex')
+    for (const name of ['claude', 'codex']) {
+      const c = card(name)
+      expect(c).toHaveClass('card')
+      const foot = c.querySelector(':scope > .card-foot') as HTMLElement
+      expect(foot).not.toBeNull()
+      expect(foot).toHaveClass('sg-model-acts')
+      expect(within(foot).getByRole('button', { name: 'Make first' })).toBeInTheDocument()
+      expect(within(foot).getByRole('switch', { name: `${name === 'claude' ? 'Claude' : 'Codex'} on` })).toBeInTheDocument()
+    }
+  })
+})
+
 describe('Models: the line under a first model that cannot answer now', () => {
   // mutation: firstModelNote's `providerReady(of(first.provider)) !== false` -> `=== true` (a model the connectors did not report is called unable)
   it('says nothing when the first model is ready, or when the connectors did not report it at all', async () => {

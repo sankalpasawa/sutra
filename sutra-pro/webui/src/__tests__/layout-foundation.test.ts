@@ -2,6 +2,10 @@ import tokens from '../styles/tokens.css?raw'
 import layout from '../styles/layout.css?raw'
 import base from '../styles/base.css?raw'
 import a11y from '../styles/a11y.css?raw'
+import shell from '../styles/shell.css?raw'
+import vault from '../styles/vault.css?raw'
+import livechat from '../styles/livechat.css?raw'
+import team from '../styles/team.css?raw'
 import main from '../main.tsx?raw'
 
 /** The layout system is CSS, and jsdom does no layout: this proves the
@@ -29,23 +33,15 @@ const TOKENS: Record<string, string> = {
   '--space-6': '32px',
   '--control-h-sm': '30px',
   '--control-h': '36px',
-  '--control-h-lg': '44px',
   '--control-pad-x': '12px',
-  '--icon-xs': '12px',
-  '--icon-sm': '14px',
-  '--icon-md': '18px',
-  '--icon-lg': '20px',
-  '--icon': '16px',
   '--badge-size': '16px',
   '--badge-ring': 'var(--bg)',
-  '--rail-w': '56px',
   '--sidebar-w': '264px',
   '--sidebar-w-collapsed': '68px',
   '--chat-w': '340px',
   '--ring': '2px solid var(--accent)',
   '--ring-offset': '2px',
   '--measure': '68ch',
-  '--clamp-lines': '5',
 }
 
 describe('layout foundation: tokens.css', () => {
@@ -106,7 +102,6 @@ describe('layout foundation: layout.css primitives', () => {
   it('icons do not shrink and rows centre; .ic-lines puts the icon on the first line (1lh)', () => {
     expect(rule(layout, '.icon')).toContain('flex: none')
     expect(rule(layout, '.icon')).toContain('vertical-align: -0.125em')
-    expect(rule(layout, '.ic-row')).toContain('align-items: center')
     expect(rule(layout, '.ic-lines')).toContain('grid-template-columns: auto minmax(0, 1fr)')
     expect(rule(layout, '.ic-lines > .icon')).toContain('1lh')
     expect(rule(layout, '.ic-lines > .icon')).toContain('var(--ic, 16px)')
@@ -123,16 +118,30 @@ describe('layout foundation: layout.css primitives', () => {
     expect(dot).toContain('0 0 0 2px var(--badge-ring)')
   })
 
-  it('cards are an auto-fill grid of equal, shrinkable columns with a pinned footer', () => {
-    expect(rule(layout, '.cards')).toContain('repeat(auto-fill, minmax(var(--card-min, 260px), 1fr))')
+  it('a card is a shrinkable flex column with a pinned footer', () => {
+    expect(rule(layout, '.card')).toContain('display: flex')
+    expect(rule(layout, '.card')).toContain('flex-direction: column')
     expect(rule(layout, '.card')).toContain('min-width: 0')
-    expect(rule(layout, '.card-title')).toContain('min-height: calc(2 * 1.3em)')
-    expect(rule(layout, '.card-foot')).toContain('margin-top: auto')
+    expect(rule(layout, '.card > .card-foot')).toContain('margin-top: auto')
   })
 
-  it('truncate / nowrap / clamp utilities', () => {
+  it('no layout token and no primitive is defined without a user (each deletion is a grep that finds nothing)', () => {
+    const unused = ['--icon', '--rail-w', '--icon-xs', '--icon-sm', '--icon-md', '--icon-lg', '--clamp-lines', '--control-h-lg']
+    for (const name of unused) expect(tokens).not.toContain(`${name}:`)
+    for (const cls of ['.ic-row', '.cards', '.card-title', '.nowrap']) expect(squash(layout)).not.toContain(`${cls} `)
+  })
+
+  it('the shell widths are used where the shell sets them, not written out again', () => {
+    expect(rule(shell, '.sidebar')).toContain('width: var(--sidebar-w)')
+    expect(rule(shell, '.sidebar')).toContain('flex: 0 0 var(--sidebar-w)')
+    expect(rule(vault, '.vtree')).toContain('width: var(--sidebar-w)')
+    expect(rule(livechat, '.lc')).toContain('width: var(--chat-w)')
+    expect(rule(livechat, '.lc')).toContain('flex: 0 0 var(--chat-w)')
+    expect(rule(team, '.team-body')).toContain('grid-template-columns: var(--chat-w) minmax(0, 1fr)')
+  })
+
+  it('truncate / clamp utilities', () => {
     expect(rule(layout, '.trunc')).toContain('text-overflow: ellipsis')
-    expect(rule(layout, '.nowrap')).toContain('white-space: nowrap')
     expect(rule(layout, '.clamp-2')).toContain('-webkit-line-clamp: 2')
     expect(rule(layout, '.clamp-3')).toContain('-webkit-line-clamp: 3')
     expect(rule(layout, '.clamp-5')).toContain('-webkit-line-clamp: 5')
