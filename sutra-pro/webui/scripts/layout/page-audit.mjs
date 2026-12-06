@@ -78,6 +78,12 @@ export function collect(cfg) {
   const isCaption = (el) => el.matches('label') && !el.querySelector('input, select, textarea, button')
   const isFlexRow = (cs) => (cs.display === 'flex' || cs.display === 'inline-flex') && cs.flexDirection.startsWith('row')
 
+  // R17 measures every box at scrollTop 0, the way a page is when it opens: a steps.mjs click may have scrolled a pane to reach its target
+  window.scrollTo(0, 0)
+  for (const el of document.body.querySelectorAll('*')) {
+    if (el.scrollTop !== 0 && /^(auto|scroll)$/.test(getComputedStyle(el).overflowY)) el.scrollTop = 0
+  }
+
   const rec = {
     viewport: { width: vw, height: vh },
     docScrollWidth: root.scrollWidth,
@@ -95,6 +101,7 @@ export function collect(cfg) {
     smallText: [],
     textNodes: [],
     hscrollers: [],
+    clippedTop: [],
   }
 
   const all = Array.from(document.body.querySelectorAll('*')).filter((e) => !/^(script|style|noscript|meta|link)$/i.test(e.tagName) && visible(e) && !srOnly(e))
@@ -162,6 +169,46 @@ export function collect(cfg) {
         rec.toolbars.push({ sel: sel(el), kind: 'generic', heights: ctl.map((c) => round(c.getBoundingClientRect().height)) })
       }
     }
+  }
+
+  // R17: a visible box whose top edge is above the top of the scroll container that holds it, at scrollTop 0: content that cannot be scrolled to
+  // (a column centred with plain `justify-content: center` inside a scroller that is shorter than it). The container is the nearest ancestor that
+  // scrolls vertically (`overflow-y: auto|scroll`), or the page. An absolutely positioned box is held by its containing block, not by its parent chain,
+  // and a fixed box by the viewport (never clipped by a scroller), so those are walked the way CSS clips them.
+  {
+    const styleOf = new Map()
+    const cstyle = (e) => {
+      let c = styleOf.get(e)
+      if (!c) {
+        c = getComputedStyle(e)
+        styleOf.set(e, c)
+      }
+      return c
+    }
+    const holderOf = (el) => {
+      let cur = el
+      for (;;) {
+        const p = cstyle(cur).position
+        if (p === 'fixed') return 'fixed'
+        let up = cur.parentElement
+        if (p === 'absolute') up = cur.offsetParent
+        if (!up || up === document.body || up === root) return null // the page
+        if (/^(auto|scroll)$/.test(cstyle(up).overflowY)) return up
+        cur = up
+      }
+    }
+    const tolerance = cfg.thresholds.clipTopTolerance ?? 1
+    const clipped = new Map()
+    for (const el of all) {
+      if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue
+      const holder = holderOf(el)
+      if (holder === 'fixed') continue
+      const top = el.getBoundingClientRect().top
+      const edge = holder ? holder.getBoundingClientRect().top + holder.clientTop : 0
+      if (top < edge - tolerance) clipped.set(el, { sel: sel(el), top: round(top), containerTop: round(edge), container: holder ? sel(holder) : 'page' })
+    }
+    // only the outermost box of a clipped group: its children are cut off with it
+    for (const [el, c] of clipped) if (!clipped.has(el.parentElement)) rec.clippedTop.push(c)
   }
 
   // R8 (declared): every control inside one declared toolbar

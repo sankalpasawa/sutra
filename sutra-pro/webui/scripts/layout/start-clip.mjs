@@ -97,7 +97,7 @@ async function run() {
           browser,
           (id) => openAuditTab(pageWsUrl(chrome.port, id)),
           async (tab) => {
-            await tab.setTheme(config.themeKey, theme)
+            await tab.setStorage({ [config.themeKey]: theme })
             await tab.session.send('Emulation.setDeviceMetricsOverride', { width: viewport[0], height: viewport[1], deviceScaleFactor: 1, mobile: false })
             await tab.session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
             await navigate(tab.session, 'about:blank')

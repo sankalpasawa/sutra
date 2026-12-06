@@ -12,5 +12,19 @@
       "hidden_mock": 0,
       "unverified": 0
     }
+  },
+  "/api/vault/library?kind=skill&offset=0&limit=12": {
+    "kind": "skill",
+    "items": [],
+    "total": 0,
+    "offset": 0,
+    "limit": 12,
+    "counts": {
+      "base": 0,
+      "starter": 0,
+      "agent": 0,
+      "hidden_mock": 0,
+      "unverified": 0
+    }
   }
 }

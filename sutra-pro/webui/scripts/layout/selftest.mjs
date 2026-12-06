@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from './config.mjs'
-import { auditPage, evaluate, findChrome, launchChrome, navigate, openAuditTab, setDocument } from './cdp.mjs'
+import { auditPage, evaluate, findChrome, launchChrome, navigate, openAuditTab, runAssertions, runSteps, setDocument } from './cdp.mjs'
 import { collectExpression } from './page-audit.mjs'
 import { RULE_IDS, judge } from './rules.mjs'
 
@@ -64,6 +64,8 @@ export const BROKEN_HTML = `${HEAD}<body>
 <div class="chat-chips" style="width:200px;overflow-x:auto;white-space:nowrap"><span style="display:inline-block;width:600px;height:20px;background:#ccc"></span></div>
 <!-- R14 unclamped-long-text: a long question, far over its line limit, not clamped -->
 <p class="atc-q" style="width:150px">${LONG}</p>
+<!-- R17 clipped-top: a column centred with plain \`justify-content: center\` in a scroller shorter than it: its first child starts 50px above the top, where no scrolling reaches -->
+<div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:center"><div style="flex:none;height:200px;background:#ccc">tall child</div></div>
 </body>`
 
 /** The same shapes done right. */
@@ -93,6 +95,9 @@ export const GOOD_HTML = `${HEAD}<body>
 <pre>{"x": null, "y": undefined}</pre><code>## not a heading</code><textarea>[object Object]</textarea>
 <p class="atc-q" style="width:260px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen</p>
 <button style="font-size:12px">or pick a project</button>
+<!-- the same tall column done right: it starts at the top (auto margins centre it when it fits), and a fixed box over a scroller is never cut by it -->
+<div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:flex-start"><div style="flex:none;height:200px;background:#ccc;margin-block:auto">tall child</div></div>
+<div style="height:100px;overflow-y:auto"><div style="position:fixed;top:-30px;left:0;width:10px;height:10px"></div><p>text</p></div>
 <svg width="200" height="20"><text x="0" y="12" font-size="7">scaled svg text is not body text</text></svg>
 <!-- a badge pinned over its icon is not the row's label (R6), and a caption beside controls is not a control (R8) -->
 <span class="badge-anchor" style="position:relative;display:inline-flex;margin:12px"><svg width="18" height="18"></svg><span class="badge-dot" role="img" style="position:absolute;top:0;right:0;transform:translate(60%,-60%);display:inline-flex;min-width:16px;height:16px;font-size:11px;line-height:1">2</span></span>
@@ -113,6 +118,16 @@ export const SHIFTED_GLYPH_HTML = `${HEAD}<body>
 export const WRAPPED_BUTTON_HTML = `${HEAD}<body>
 <button style="width:70px">Logs &amp; diagnostics</button>
 <div style="width:70px">Logs &amp; diagnostics</div>
+</body>`
+
+/** A page that hides things: a menu behind a button, a hover that sets a flag, a field that mirrors its text, and a button under a full-screen overlay. */
+export const STEPS_HTML = `${HEAD}<body>
+<button onclick="document.getElementById('menu').hidden=false">Open menu</button>
+<div id="menu" hidden><a href="#x" role="menuitem" onclick="document.title='renamed'">Rename</a></div>
+<div id="h" onmouseover="this.dataset.on='1'" style="width:120px;height:30px">Hover me</div>
+<input placeholder="Find" oninput="document.title=this.value">
+<button id="under" style="position:absolute;left:300px;top:200px">Under</button>
+<div style="position:fixed;left:280px;top:180px;width:200px;height:100px;background:#fff"></div>
 </body>`
 
 const results = []
@@ -192,6 +207,25 @@ async function main() {
     // 2. GOOD: nothing fires
     const good = await judgeDocument(tab, GOOD_HTML)
     check('good twin trips no rule', good.length === 0, good.map((f) => `${f.rule}[${f.selector}: ${f.detail}]`).join('; '))
+
+    // 2b. STEPS: a click opens what a still page hides; a step that cannot be done is a finding and not a silent no-op
+    const fast = { findWithinMs: 400 }
+    const state = (js) => evaluate(tab.session, js)
+    await setDocument(tab.session, STEPS_HTML)
+    const opened = await runSteps(tab, [{ click: { role: 'button', name: 'Open menu' } }, { click: { role: 'menuitem', name: 'Rename' } }], config.settle, fast)
+    check('a click opens a hidden menu and the next step clicks inside it', opened.length === 0 && (await state("!document.getElementById('menu').hidden && document.title === 'renamed'")), JSON.stringify(opened))
+    await setDocument(tab.session, STEPS_HTML)
+    const missing = await runSteps(tab, [{ click: { role: 'button', name: 'No such button' } }], config.settle, fast)
+    check('a step whose target is not on the page is an interaction-failed finding', missing.length === 1 && missing[0].rule === 'interaction-failed' && missing[0].selector === 'click button "No such button"', JSON.stringify(missing))
+    const covered = await runSteps(tab, [{ click: '#under' }], config.settle, fast)
+    check('a target covered by something else cannot be clicked, as for a person', covered.length === 1 && /covered by/.test(covered[0].detail), JSON.stringify(covered))
+    await setDocument(tab.session, STEPS_HTML)
+    const hovered = await runSteps(tab, [{ hover: { text: 'Hover me' } }], config.settle, fast)
+    check('a hover moves the real mouse onto the element', hovered.length === 0 && (await state("document.getElementById('h').dataset.on === '1'")), JSON.stringify(hovered))
+    const typed = await runSteps(tab, [{ type: { into: { role: 'textbox', name: 'Find' }, text: 'abc' } }], config.settle, fast)
+    check('a type step fills the field and its input events fire', typed.length === 0 && (await state('document.title')) === 'abc', JSON.stringify(typed))
+    const asserted = await runAssertions(tab.session, [{ name: 'passes with ctx', expr: "ctx.theme === 'dark'" }, { name: 'fails', expr: 'document.querySelectorAll("button").length === 0' }, { name: 'says why', expr: "'no team link'" }, { name: 'throws', expr: 'nope.nope' }], { theme: 'dark', width: 1000, state: 'full' })
+    check('an assertion that is not true is a first-paint finding named after it (a string result is its detail)', asserted.map((a) => `${a.rule}|${a.selector}|${a.detail.slice(0, 30)}`).join(' ; ') === 'first-paint|fails|evaluated to false, not true ; first-paint|says why|no team link ; first-paint|throws|threw: page script failed: Ref', asserted.map((a) => a.selector + ':' + a.detail).join(' ; '))
 
     // 3a. GUARD in the browser: the POST is failed before it leaves, the GET goes through
     const stubUrl = `${stub.url}/webui/`

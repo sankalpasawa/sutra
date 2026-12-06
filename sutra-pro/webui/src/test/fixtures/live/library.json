@@ -449,5 +449,276 @@
       "hidden_mock": 26,
       "unverified": 0
     }
-  }
+  },
+  "/api/vault/library?kind=skill&offset=0&limit=12": {
+    "kind": "skill",
+    "items": [
+      {
+        "path": "library/skills/skill-1.md",
+        "title": "Money movement",
+        "name": "skill-1",
+        "kind": "skill",
+        "origin": "agent",
+        "made_by": {
+          "run": "j2-20261101-032237-632e",
+          "workflow": "W-3",
+          "date": "2026-11-01 03:22:37"
+        },
+        "mtime": 1,
+        "reused": 4,
+        "rules": [
+          {
+            "function": "identity",
+            "tag": "always",
+            "text": "Rule number 1: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "audit",
+            "tag": "ask",
+            "text": "Rule number 2: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "identity",
+            "tag": "never",
+            "text": "Rule number 3: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "audit",
+            "tag": "always",
+            "text": "Rule number 4: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "identity",
+            "tag": "ask",
+            "text": "Rule number 5: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "audit",
+            "tag": "never",
+            "text": "Rule number 6: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "identity",
+            "tag": "always",
+            "text": "Rule number 7: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "audit",
+            "tag": "ask",
+            "text": "Rule number 8: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "identity",
+            "tag": "never",
+            "text": "Rule number 9: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "audit",
+            "tag": "always",
+            "text": "Rule number 10: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "identity",
+            "tag": "ask",
+            "text": "Rule number 11: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "audit",
+            "tag": "never",
+            "text": "Rule number 12: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          }
+        ],
+        "rule_count": 14,
+        "functions": [
+          "audit",
+          "identity",
+          "payments"
+        ]
+      },
+      {
+        "path": "library/skills/skill-2.md",
+        "title": "Product build with a very long name that must clamp to two lines and never push the card wider than its column",
+        "name": "skill-2",
+        "kind": "skill",
+        "origin": "agent",
+        "made_by": {
+          "run": "j2-20261102-032237-632e",
+          "workflow": "W-3",
+          "date": "2026-11-02 03:22:37"
+        },
+        "mtime": 1,
+        "reused": 0,
+        "rules": [
+          {
+            "function": "identity",
+            "tag": "always",
+            "text": "Rule number 1: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          },
+          {
+            "function": "audit",
+            "tag": "ask",
+            "text": "Rule number 2: keep a written record of who approved it before the money moves, and say so in the weekly summary."
+          }
+        ],
+        "rule_count": 2,
+        "functions": [
+          "design"
+        ]
+      },
+      {
+        "path": "library/skills/skill-3.md",
+        "title": "Reading a request",
+        "name": "skill-3",
+        "kind": "skill",
+        "origin": "agent",
+        "made_by": {
+          "run": "j2-20261103-032237-632e",
+          "workflow": "W-3",
+          "date": "2026-11-03 03:22:37"
+        },
+        "mtime": 1,
+        "reused": 0,
+        "rules": [],
+        "rule_count": 0,
+        "functions": []
+      }
+    ],
+    "total": 3,
+    "offset": 0,
+    "limit": 12,
+    "counts": {
+      "base": 9,
+      "starter": 81,
+      "agent": 3,
+      "hidden_mock": 26,
+      "unverified": 0
+    }
+  },
+  "/api/shared-library?dept=web-design": {
+    "connected": false,
+    "repo": "",
+    "counts": {},
+    "items": []
+  },
+  "/api/catalog?dept=web-design": {
+    "schema": "library/1",
+    "artifacts": [
+      {
+        "id": "j2-20261105-032237-632e/landing-page",
+        "run": "j2-20261105-032237-632e",
+        "type": "landing-page",
+        "label": "Landing page for the pilates studio with a long label that must not push the card",
+        "tag": "PAGE",
+        "listing": {
+          "folder": "site",
+          "files": [
+            {
+              "path": "index.html",
+              "bytes": 4200
+            },
+            {
+              "path": "app.js",
+              "bytes": 900
+            }
+          ]
+        },
+        "business": "Studio Quiet",
+        "business_type": "B2C",
+        "date": "2026-11-05",
+        "status": "done",
+        "checks": {
+          "workflows": {
+            "done": 3,
+            "of": 3
+          },
+          "done_when": {
+            "passed": 2,
+            "of": 2
+          },
+          "data_valid": true
+        },
+        "file": "site/",
+        "files": [
+          "index.html",
+          "app.js"
+        ],
+        "form": "page",
+        "is_program": false
+      },
+      {
+        "id": "j2-20261106-032237-632e/tool",
+        "run": "j2-20261106-032237-632e",
+        "type": "tool",
+        "label": "CSV tool",
+        "data_file": "tool.json",
+        "listing": {
+          "folder": "program",
+          "files": [
+            {
+              "path": "main.py"
+            },
+            {
+              "path": "test_main.py"
+            },
+            {
+              "path": "README.md"
+            },
+            {
+              "path": "data.csv"
+            }
+          ]
+        },
+        "business": "Ops",
+        "date": "2026-11-06",
+        "status": "done",
+        "checks": {},
+        "file": "program/",
+        "files": [
+          "main.py",
+          "test_main.py",
+          "README.md",
+          "data.csv"
+        ],
+        "form": "program",
+        "is_program": true
+      }
+    ]
+  },
+  "/api/departments/web-design/rules": {
+    "dept_id": "web-design",
+    "rules": [
+      {
+        "tag": "always",
+        "text": "Keep the tone warm and plain, and say what the next step is."
+      },
+      {
+        "tag": "ask",
+        "text": "Ask before changing the price list, the opening hours or the booking tool."
+      },
+      {
+        "tag": "never",
+        "text": "Publish a page that has not been read on a phone."
+      }
+    ],
+    "pack": null,
+    "declined": [],
+    "rev": "rev-1",
+    "max_rules": 20,
+    "max_chars": 300
+  },
+  "/api/packs": [
+    {
+      "id": "money-movement",
+      "name": "Money movement",
+      "use_case": "Teams that move money.",
+      "fits": "Payments.",
+      "lines": [
+        {
+          "function": "audit",
+          "tag": "always",
+          "text": "Record every transfer with who approved it."
+        }
+      ]
+    }
+  ]
 }

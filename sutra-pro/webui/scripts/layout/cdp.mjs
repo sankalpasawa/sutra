@@ -10,6 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { collectExpression } from './page-audit.mjs'
+import { assertionDetail, assertionExpression, describeStep, locateExpression, targetOf } from './steps.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -260,16 +261,16 @@ export async function openAuditTab(wsUrl) {
   await session.send('Runtime.enable')
   const guard = await installReadOnlyGuard(session)
   const net = await trackNetwork(session)
-  let themeScript = null
+  let storageScript = null
   return {
     session,
     guard,
     net,
-    async setTheme(themeKey, theme) {
-      if (themeScript) await session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: themeScript })
-      // exact (unlike emulated media): the app reads this key before it boots
-      const source = `try { localStorage.setItem(${JSON.stringify(themeKey)}, ${JSON.stringify(theme)}) } catch (e) {}`
-      themeScript = (await session.send('Page.addScriptToEvaluateOnNewDocument', { source })).identifier
+    /** localStorage entries set on every new document BEFORE the app boots (exact, unlike emulated media: the app reads its theme and its Start style at boot). */
+    async setStorage(entries) {
+      if (storageScript) await session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: storageScript })
+      const source = `try { for (const [k, v] of Object.entries(${JSON.stringify(entries)})) localStorage.setItem(k, v) } catch (e) {}`
+      storageScript = (await session.send('Page.addScriptToEvaluateOnNewDocument', { source })).identifier
     },
     close: () => session.close(),
   }
@@ -314,13 +315,64 @@ export async function navigate(session, url, { timeoutMs = 30000 } = {}) {
   }
 }
 
-/** Load `url` at a viewport and theme, wait until it is settled, and return what the collector measured.
- *  `tab` comes from openAuditTab. Returns { records, writes } (writes = non-GET requests the page tried).
- *  Every page starts from about:blank, so the theme script runs on a brand-new document and no screen inherits the
- *  previous route's state; because of that one invocation can walk every route and width. */
-export async function auditPage(tab, { url, width, height, theme, config }) {
+const mouse = (session, type, x, y, extra = {}) => session.send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...extra })
+
+/** Locate `target`, waiting up to `withinMs` for the app to draw it (a fetched list, a menu that animates in). A covered target is not waited for. */
+async function locateWithWait(session, target, withinMs = 4000) {
+  const start = Date.now()
+  for (;;) {
+    const hit = await evaluate(session, locateExpression(target))
+    if (hit.ok || hit.covered || Date.now() - start >= withinMs) return hit
+    await sleep(100)
+  }
+}
+
+/** Run read-only steps (steps.mjs) in order with real mouse events; stops at the first step that cannot be done. Returns the problems, as findings. */
+export async function runSteps(tab, steps, settle, { findWithinMs = 4000 } = {}) {
   const { session } = tab
-  await tab.setTheme(config.themeKey, theme)
+  for (const step of steps) {
+    if ('wait' in step) {
+      await sleep(step.wait)
+      continue
+    }
+    const hit = await locateWithWait(session, targetOf(step), findWithinMs)
+    if (!hit.ok) return [{ rule: 'interaction-failed', selector: describeStep(step), detail: hit.reason, severity: 'error' }]
+    await mouse(session, 'mouseMoved', hit.x, hit.y)
+    if (!('hover' in step)) {
+      await mouse(session, 'mousePressed', hit.x, hit.y, { button: 'left', buttons: 1, clickCount: 1 })
+      await mouse(session, 'mouseReleased', hit.x, hit.y, { button: 'left', buttons: 0, clickCount: 1 })
+    }
+    if ('type' in step) await session.send('Input.insertText', { text: step.type.text })
+    await tab.net.idle({ quietMs: 250, capMs: Math.min(settle.capMs, 4000) })
+    await sleep(settle.afterMs)
+  }
+  return []
+}
+
+/** Evaluate assertions in the page; a failing one is a `first-paint` finding named after it. */
+export async function runAssertions(session, list, ctx) {
+  const out = []
+  for (const a of list) {
+    let detail
+    try {
+      detail = assertionDetail(await evaluate(session, assertionExpression(a.expr, ctx)))
+    } catch (err) {
+      detail = `threw: ${err instanceof Error ? err.message : err}`
+    }
+    if (detail !== null) out.push({ rule: 'first-paint', selector: a.name, detail, severity: 'error' })
+  }
+  return out
+}
+
+/** Load `url` at a viewport and theme, wait until it is settled, and return what the collector measured.
+ *  `tab` comes from openAuditTab. `page` is one entry of steps.mjs pagesOf: its `storage` is set before boot, its `assertions` run at first paint,
+ *  its `steps` open what the page hides, its `after` assertions run on the opened page, and then the collector measures what is on screen.
+ *  Returns { records, writes, problems } (writes = non-GET requests the page tried; problems = failed assertions and failed steps, as findings).
+ *  Every page starts from about:blank, so the storage script runs on a brand-new document and no screen inherits the
+ *  previous route's state; because of that one invocation can walk every route and width. */
+export async function auditPage(tab, { url, width, height, theme, config, state = 'live', page = { storage: {}, steps: [], assertions: [], after: [] } }) {
+  const { session } = tab
+  await tab.setStorage({ [config.themeKey]: theme, ...page.storage })
   await session.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
   await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   const writesBefore = tab.guard.writes.length
@@ -331,8 +383,17 @@ export async function auditPage(tab, { url, width, height, theme, config }) {
   await tab.net.idle(config.settle)
   await sleep(config.settle.afterMs)
 
+  const ctx = { theme, width, state }
+  const problems = await runAssertions(session, page.assertions, ctx)
+  if (page.steps.length) {
+    problems.push(...(await runSteps(tab, page.steps, config.settle)))
+    await tab.net.idle(config.settle)
+    await sleep(config.settle.afterMs)
+    problems.push(...(await runAssertions(session, page.after, ctx)))
+  }
+
   const records = await evaluate(session, collectExpression(config))
-  return { records, writes: tab.guard.writes.slice(writesBefore) }
+  return { records, writes: tab.guard.writes.slice(writesBefore), problems }
 }
 
 /** Replace the current document with static HTML (used by the selftest: no server, no network). */

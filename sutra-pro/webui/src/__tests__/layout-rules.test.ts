@@ -22,6 +22,7 @@ const empty = (over: Partial<PageRecords> = {}): PageRecords => ({
   smallText: [],
   textNodes: [],
   hscrollers: [],
+  clippedTop: [],
   ...over,
 })
 const rulesOf = (r: PageRecords): string[] => judge(r).map((f) => f.rule)
@@ -29,7 +30,7 @@ const box = (left: number, top: number, right: number, bottom: number) => ({ lef
 const label = (over: Partial<PageRecords['labels'][number]> = {}) => ({ sel: 'span.lbl', text: 'Add files', chars: 9, words: 2, lines: 1, width: 80, fontSize: 14, control: false, ...over })
 
 describe('the rules cover every id the brief names, and an empty page is clean', () => {
-  it('lists R1-R16 exactly', () => {
+  it('lists R1-R17 exactly', () => {
     expect(RULE_IDS).toEqual([
       'page-hscroll',
       'clipped-x',
@@ -47,6 +48,7 @@ describe('the rules cover every id the brief names, and an empty page is clean',
       'unclamped-long-text',
       'min-font',
       'unexpected-hscroll',
+      'clipped-top',
     ])
   })
   it('finds nothing on a page with nothing wrong', () => {
@@ -321,6 +323,26 @@ describe('R16 unexpected-hscroll', () => {
       expect(a.reason.trim().length, a.selector).toBeGreaterThan(20)
       for (const part of a.selector.split(',').map((x) => x.trim())) expect(broad, a.selector).not.toContain(part)
     }
+  })
+})
+
+describe('R17 clipped-top', () => {
+  const head = { sel: 'h1', top: -11.6, containerTop: 0, container: 'div.start' }
+  it('flags a box that starts above the top of its scroll container, with how far and where', () => {
+    expect(judge(empty({ clippedTop: [head] }))).toEqual([
+      { rule: 'clipped-top', selector: 'h1', detail: 'top -11.6 is 11.6px above the top of div.start (0) at scrollTop 0: it cannot be scrolled to', severity: 'error' },
+    ])
+  })
+  it('names the page when no scroller holds the box', () => {
+    expect(judge(empty({ clippedTop: [{ ...head, sel: 'div.hero', top: -40, container: 'page' }] }))[0]!.detail).toBe('top -40 is 40.0px above the top of page (0) at scrollTop 0: it cannot be scrolled to')
+  })
+  it('lets a box at the top, or one pixel above it (rounding), through, and flags anything beyond that', () => {
+    expect(rulesOf(empty({ clippedTop: [{ ...head, top: 0 }] }))).toEqual([])
+    expect(rulesOf(empty({ clippedTop: [{ ...head, top: -1 }] }))).toEqual([])
+    expect(rulesOf(empty({ clippedTop: [{ ...head, top: -1.1 }] }))).toEqual(['clipped-top'])
+  })
+  it('the tolerance is the one config.mjs names', () => {
+    expect(config.thresholds.clipTopTolerance).toBe(1)
   })
 })
 

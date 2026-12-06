@@ -7,12 +7,40 @@ export default {
   themeKey: 'sutra:theme',
 
   /** Hash routes of the webui (src/App.tsx). */
-  routes: ['/', '/attention', '/agent-org', '/work', '/recipes', '/library', '/vault', '/raw', '/settings', '/logs', '/new', '/chat/cs_org', '/chat/cs_org_files', '/project/prj_0a1b2c3d4e5f', '/team/bean-there?tab=page'],
+  routes: [
+    '/',
+    '/attention',
+    '/agent-org',
+    '/agent-org?view=chart',
+    '/work',
+    '/recipes',
+    '/library',
+    '/library?tab=skills',
+    '/library?tab=catalog',
+    '/library?tab=rules',
+    '/vault',
+    '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
+    '/raw',
+    '/settings',
+    '/logs',
+    '/new',
+    '/chat/cs_org',
+    '/chat/cs_org_files',
+    '/project/prj_0a1b2c3d4e5f',
+    '/team/bean-there?tab=page',
+    '/team/web-design',
+  ],
   /** What each fixture state serves: folders under src/test/fixtures, laid over each other in this order (a later folder's URL replaces an earlier one's; see
    *  fixture-server.mjs loadFixtures). `empty` is `full` with the URLs a server answers differently when it has nothing to show. */
   states: { full: ['live'], empty: ['live', 'live-empty'] },
   /** Routes audited ONLY in the empty state (LAYOUT_STATE=empty): screens whose empty state needs an id the full fixtures do not give (a team that has not run yet). */
   emptyRoutes: ['/team/sutra-pulse'],
+  /** Pages a still load never shows: a route, the localStorage it needs before boot, and an ordered list of READ-ONLY steps that opens what the page
+   *  hides (see steps.mjs for the grammar). The audit measures the OPEN state, at every width and theme, in every state named in `states` (both when
+   *  it names none). `assertions` are checked on the opened page. A step that finds nothing is a finding, never a silent no-op. */
+  interactions: [],
+  /** Per route, checks on the page as it first paints (route -> [{ name, expr }]); an `expr` reads `ctx` ({ theme, width, state }) and passes on `true`. */
+  assertions: {},
   widths: [1280, 1024, 768],
   themes: ['dark', 'light'],
   /** Viewport height. R9 only judges stages when the viewport is at least `minViewportHeight` tall. */
@@ -78,6 +106,7 @@ export default {
     cardSlotTop: 1, //                  R10
     minFontPx: 11, //                   R15
     hscrollTolerance: 1, //             R16
+    clipTopTolerance: 1, //            R17
   },
 
   /** Page settling before the DOM is measured. */
