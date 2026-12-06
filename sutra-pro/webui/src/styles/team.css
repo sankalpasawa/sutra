@@ -130,9 +130,6 @@
   font-size: 14px;
   color: var(--ink-soft);
 }
-.team-status-text {
-  min-width: 0;
-}
 .team-crumb {
   min-width: 0;
   font-size: 12px;

@@ -70,8 +70,18 @@
 .team-switch.on .team-switch-track {
   background: var(--accent);
 }
-.team-switch.on .team-switch-track i {
+.team-switch.on .team-switch-track i,
+.team-menu-switch.on .team-switch-track i {
   transform: translateX(12px);
+}
+.team-menu-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.team-menu-switch.on .team-switch-track {
+  background: var(--accent);
 }
 .team-switch:focus-visible,
 .team-menu-btn:focus-visible,
@@ -117,7 +127,7 @@
   right: 0;
   display: flex;
   flex-direction: column;
-  min-width: 160px;
+  min-width: 240px;
   padding: var(--space-1);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -127,9 +137,12 @@
 .team-menu-item {
   box-sizing: border-box;
   display: flex;
-  align-items: center;
-  height: var(--control-h-sm);
-  padding: 0 var(--space-3);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: var(--control-h-sm);
+  padding: var(--space-1) var(--space-3);
+  text-decoration: none;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -142,6 +155,14 @@
 }
 .team-menu-item:hover {
   background: var(--hover);
+}
+.team-menu-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.team-menu-sub {
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
 /* ---------------- a person in the crew rail ---------------- */

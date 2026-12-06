@@ -23,7 +23,7 @@ import { TeamEmpty } from './team/TeamEmpty'
 import { TeamHeader } from './team/TeamHeader'
 import { crew } from './team/crew'
 import { progressOf } from './team/journey'
-import { addressText, ashaProgress, chatPlaceholder, isRunning, phase, titleOf } from './team/phase'
+import { addressText, ashaProgress, chatPlaceholder, isRunning, titleOf } from './team/phase'
 import { useCrumb } from './team/crumb'
 import { useTeamAsks } from './team/useTeamAsks'
 import '../styles/team.css'
@@ -217,11 +217,13 @@ function TeamRunView({
         deptId={deptId}
         run={run}
         title={title}
-        phase={phase(state, chat, asks.items)}
         row={row}
         crumb={crumb}
         progress={progressOf(state)}
         state={state}
+        chat={chat}
+        asks={asks.items}
+        fileCount={(artifacts.list?.deliverables.length ?? 0) + (artifacts.list?.records ?? 0)}
         archived={archived.archived}
         liveTaskId={typeof dept.live_task_id === 'string' ? dept.live_task_id : null}
         chatOpen={openChat}

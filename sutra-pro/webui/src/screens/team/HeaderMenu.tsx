@@ -1,81 +1,56 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactElement } from 'react'
-import { actionRefusal, isTaskId, resetTeam, stopTask } from '../../api/teamActions'
+import { useState } from 'react'
+import type { ReactElement } from 'react'
+import { actionRefusal, isTaskId, stopTask } from '../../api/teamActions'
 import { fetchDepartment } from '../../api/teamRun'
-import { Icon } from '../../components/ui/Icon'
+import { MenuShell } from './MenuShell'
+import { CopyFolderItem, DownloadItem, START_OVER_CONFIRM, StartOverItem } from './menuItems'
 import '../../styles/team-chat.css'
 
-export const START_OVER_CONFIRM = 'Start over? The team forgets this run and begins again. What it already made stays in its saved runs.'
+export { START_OVER_CONFIRM }
 
-/** The header's "..." menu: Start over (after a confirm), and Stop while the run is running. Both are the owner's click only; the
- *  words they answer with go to `onNote`. The task to stop is read again when the menu opens, because the page read the team
- *  once and a run may have started since. */
+/** The header's "..." menu: Stop while the run is running, Download all files (one zip), Copy folder path, and Start over (after a
+ *  confirm, with what it throws away). Stop and Start over are the owner's click only and are off for a project that was deleted or a
+ *  saved run (`disabled`); the downloads still work there. The words they answer with go to `onNote`. The task to stop is read again when
+ *  the menu opens, because the page read the team once and a run may have started since. */
 export function HeaderMenu({
   deptId,
+  run,
   running,
   liveTaskId,
   disabled,
+  fileCount,
+  partsDone,
   onNote,
   onReset,
 }: {
   deptId: string
+  /** The saved run the page shows (`?run=`), when it shows one. */
+  run?: string
   running: boolean
   /** `DepartmentOut.live_task_id` as the page first read it. */
   liveTaskId: string | null
   /** Archived or saved: nothing here can change the team. */
   disabled: boolean
+  /** How many files the run's Files tab lists (what "Download all files" would hold). */
+  fileCount: number
+  /** How many parts of the plan are finished (what Start over throws away). */
+  partsDone: number
   onNote: (text: string) => void
   /** Start over went through: read the run again. */
   onReset: () => void
 }): ReactElement {
-  const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
   const [taskId, setTaskId] = useState<string | null>(liveTaskId)
-  const root = useRef<HTMLDivElement>(null)
-  const menuId = useId()
-
-  useEffect(() => {
-    if (!open) return
-    let alive = true
-    fetchDepartment(deptId)
-      .then((d) => alive && setTaskId(typeof d.live_task_id === 'string' ? d.live_task_id : null))
-      .catch(() => undefined) // keep the id the page read; a refused stop says so
-    const away = (e: MouseEvent): void => {
-      if (root.current && !root.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', away)
-    return () => {
-      alive = false
-      document.removeEventListener('mousedown', away)
-    }
-  }, [open, deptId])
-
+  const [busy, setBusy] = useState(false)
   const canStop = running && isTaskId(taskId)
 
-  const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') {
-      e.stopPropagation()
-      setOpen(false)
-    }
+  function read(): void {
+    fetchDepartment(deptId)
+      .then((d) => setTaskId(typeof d.live_task_id === 'string' ? d.live_task_id : null))
+      .catch(() => undefined) // keep the id the page read; a refused stop says so
   }
 
-  async function startOver(): Promise<void> {
-    setOpen(false)
-    if (!window.confirm(START_OVER_CONFIRM)) return
-    setBusy(true)
-    onNote('')
-    try {
-      await resetTeam(deptId)
-      onReset()
-    } catch (err) {
-      onNote(actionRefusal('reset', err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function stop(): Promise<void> {
-    setOpen(false)
+  async function stop(close: () => void): Promise<void> {
+    close()
     if (!isTaskId(taskId)) return
     setBusy(true)
     onNote('')
@@ -90,31 +65,19 @@ export function HeaderMenu({
   }
 
   return (
-    <div className="team-menu" ref={root} onKeyDown={onKeyDown}>
-      <button
-        type="button"
-        className="iconbtn team-menu-btn"
-        aria-label="More actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        disabled={disabled || busy}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <Icon name="more" size={16} />
-      </button>
-      {open && (
-        <div id={menuId} className="team-menu-pop" role="menu" aria-label="More actions">
-          {canStop && (
-            <button type="button" role="menuitem" className="team-menu-item" onClick={() => void stop()}>
+    <MenuShell disabled={busy} onOpen={read}>
+      {(close) => (
+        <>
+          {canStop && !disabled && (
+            <button type="button" role="menuitem" className="team-menu-item" onClick={() => void stop(close)}>
               Stop
             </button>
           )}
-          <button type="button" role="menuitem" className="team-menu-item" onClick={() => void startOver()}>
-            Start over
-          </button>
-        </div>
+          <DownloadItem dept={deptId} run={run} count={fileCount} onDone={close} />
+          <CopyFolderItem dept={deptId} onNote={onNote} onDone={close} />
+          <StartOverItem dept={deptId} finished={partsDone} disabled={disabled} onNote={onNote} onDone={close} onReset={onReset} />
+        </>
       )}
-    </div>
+    </MenuShell>
   )
 }

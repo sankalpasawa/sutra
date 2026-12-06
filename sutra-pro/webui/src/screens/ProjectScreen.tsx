@@ -95,6 +95,7 @@ function ProjectView({
       <ArchivedBanner archived={archived.archived} note={archived.note} />
       <ProjectHeader
         snapshot={snapshot}
+        audit={audit}
         reload={reload}
         chatOpen={chatOpen}
         onToggleChat={() => setChatOpen((o) => !o)}
