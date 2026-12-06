@@ -126,7 +126,7 @@ function ProjectView({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: DUR.fast, ease: EASE_OUT }}
         >
-          {tab === 'The work' && <WorkView projectId={projectId} snapshot={snapshot} reload={reload} />}
+          {tab === 'The work' && <WorkView projectId={projectId} snapshot={snapshot} audit={audit} reload={reload} />}
           {tab === 'Result' && <ResultView snapshot={snapshot} messages={messages} />}
           {tab === 'Files' && <GeneralView detail={detail} snapshot={snapshot} filesError={filesError} />}
           {tab === 'How it was made' && (

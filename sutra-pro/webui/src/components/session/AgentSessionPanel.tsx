@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactElement } from 'react'
+import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import type { TeamAgent } from '../../api/chat'
 import { AgentSession } from './AgentSession'
 import { fmtCost, fmtCount, fmtStarted } from './format'
@@ -28,11 +28,14 @@ export function AgentSessionPanel({
   agent: opened,
   deptId,
   runId,
+  aside,
   onClose,
 }: {
   agent: TeamAgent
   deptId?: string
   runId?: string
+  /** drawn under the facts (what the agent is for and what it did, newest first): the dialog is wider while it is there */
+  aside?: ReactNode
   onClose: () => void
 }): ReactElement {
   const { agent, unlisted } = useLiveAgentRow(opened, deptId, runId)
@@ -76,7 +79,7 @@ export function AgentSessionPanel({
   return (
     <div className="as-overlay" onMouseDown={onClose}>
       <aside
-        className="as-dialog"
+        className={`as-dialog${aside ? ' has-aside' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={`${agent.label} session`}
@@ -103,6 +106,7 @@ export function AgentSessionPanel({
             <Fact label="Cost" value={cost} />
             <Fact label="Last active" value={fmtStarted(agent.last_at)} />
           </dl>
+          {aside}
         </div>
         <div className="as-dialog-main">
           <AgentSession sessionId={agent.session_id} agentState={agent.state} variant="panel" onClose={onClose} />

@@ -3,6 +3,7 @@
  *  import this from production source. */
 import type { AuditRow, NodeMessage, ProjectSnapshot } from '../../../api/project'
 import type { RouteTable } from '../../liveHarness'
+import { stripRoutes } from '../../stripKit'
 
 export const PID = 'prj_0000000a1b2c'
 export const DEPT = 'pulse'
@@ -64,6 +65,8 @@ export function projectPageRoutes(snapshot: ProjectSnapshot = projectSnapshot())
       mode: 'whole',
       limits: { max_files: 50, max_bytes: 20971520, max_chars: 400000, instructions_chars: 4000, memory_entries: 30, entry_chars: 300, whole_chars: 50000 },
     },
+    // The work tab's five-agent strip
+    ...stripRoutes(DEPT),
     [`GET /api/chats?node_id=${DEPT}`]: [],
     'GET /api/needs-you': [],
     // the crumb above the title: the team list and the owner's sections (the team "Pulse" is filed under no section)

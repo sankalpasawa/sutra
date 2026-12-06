@@ -24,7 +24,8 @@
         "id": "n_build",
         "role": "worker",
         "title": "Build the digest",
-        "state": "running"
+        "state": "running",
+        "attempt": 2
       },
       {
         "id": "n_audit",
@@ -129,7 +130,18 @@
     ],
     "next_after": 2
   },
-  "/api/projects/prj_0a1b2c3d4e5f/audit?after=0&limit=500": [],
+  "/api/projects/prj_0a1b2c3d4e5f/audit?after=0&limit=500": [
+    {
+      "seq": 1,
+      "at": "2026-12-04T09:40:00Z",
+      "action": "node.rework",
+      "actor": "conductor",
+      "role": "worker",
+      "node_id": "n_build",
+      "decision": "allow",
+      "reason": "the reviewer asked for changes"
+    }
+  ],
   "/api/projects/prj_0a1b2c3d4e5f/messages?after=0&limit=500": [
     {
       "v": 1,
@@ -161,5 +173,154 @@
         "ok": true
       }
     }
-  ]
+  ],
+  "/api/teams/web-design/agents": [
+    {
+      "agent": "identity",
+      "label": "Identity",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_identity_web",
+      "node_id": "web-design.identity",
+      "run_id": "j2-20261201-090000-0001",
+      "task_id": "tsk_000000000001",
+      "state": "idle",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 3,
+        "usd": 0.21,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T09:05:00Z"
+    },
+    {
+      "agent": "adaptation",
+      "label": "Adaptation",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_adaptation_web",
+      "node_id": "web-design.adaptation",
+      "run_id": "j2-20261201-090000-0001",
+      "task_id": "tsk_000000000001",
+      "state": "idle",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 2,
+        "usd": 0.4,
+        "tokens_in": 8100,
+        "tokens_out": 2200,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T09:05:00Z"
+    },
+    {
+      "agent": "priority",
+      "label": "Priority",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_priority_web",
+      "node_id": "web-design.priority",
+      "run_id": "j2-20261201-090000-0001",
+      "task_id": "tsk_000000000001",
+      "state": "running",
+      "live": true,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 1,
+        "usd": 0.05,
+        "tokens_in": 900,
+        "tokens_out": 120,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T09:05:00Z"
+    },
+    {
+      "agent": "coordination",
+      "label": "Coordination",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_coordination_web",
+      "node_id": "web-design.coordination",
+      "run_id": "j2-20261201-090000-0001",
+      "task_id": "tsk_000000000001",
+      "state": "idle",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 0,
+        "usd": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T09:05:00Z"
+    },
+    {
+      "agent": "audit",
+      "label": "Audit",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_audit_web",
+      "node_id": "web-design.audit",
+      "run_id": "j2-20261201-090000-0001",
+      "task_id": "tsk_000000000001",
+      "state": "idle",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 0,
+        "usd": null,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T09:05:00Z"
+    }
+  ],
+  "/api/projects/prj_0a1b2c3d4e5f/audit?after=1&limit=500": [],
+  "/api/projects/prj_0a1b2c3d4e5f/messages?after=2&limit=500": []
 }

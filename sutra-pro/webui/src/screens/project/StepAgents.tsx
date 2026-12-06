@@ -1,30 +1,25 @@
 import { useId, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import type { TeamAgent } from '../../api/chat'
-import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
-import { fmtCost, fmtCount } from '../../components/session/format'
+import type { TaskOut } from '../../api/sessionFeed'
+import { Avatar } from '../../components/ui/Avatar'
 import { useRunAgents } from '../../hooks/useRunAgents'
+import { colorOfAgent } from './agentCopy'
+import { RoleCard } from './RoleCard'
 import './agent-view.css'
 
-/** The sentence every agent chip says on hover and focus. */
-export const SEE_ALL = 'Click to see everything it did'
+export { SEE_ALL } from './RoleCard'
 
-const COLORS: Record<string, string> = AGENT_COLOR
-const colorOf = (a: TeamAgent): string => COLORS[a.agent] ?? AGENT_COLOR.coordination
+const colorOf = (a: TeamAgent): string => colorOfAgent(a.agent)
 
 const stateWord = (state: string): string => (state ? state.charAt(0).toUpperCase() + state.slice(1).replace(/_/g, ' ') : '')
 
-/** What the chip's card says it used: the recorded calls and cost, never an estimate. */
-function usedLine(a: TeamAgent): string {
-  const u = a.usage
-  if (!u || u.calls === 0) return 'No calls yet'
-  const calls = `${fmtCount(u.calls)} ${u.calls === 1 ? 'call' : 'calls'}`
-  return typeof u.usd === 'number' ? `${calls} · ${fmtCost(u.usd)}` : calls
-}
-
-function modelLine(a: TeamAgent): string {
-  const eff = a.effective ?? {}
-  return [eff.provider, eff.model, eff.effort].filter(Boolean).join(' · ') || 'Model not recorded'
+/** The run a step's agents belong to: what a story, a library list or a file list of that step is asked by. */
+export interface StepRun {
+  task: TaskOut
+  dept: string
+  run: string
+  agents: TeamAgent[]
 }
 
 function Chip({ agent, selected, onPick }: { agent: TeamAgent; selected: boolean; onPick: (a: TeamAgent) => void }): ReactElement {
@@ -54,15 +49,7 @@ function Chip({ agent, selected, onPick }: { agent: TeamAgent; selected: boolean
         <span className="sa-state">{stateWord(agent.state)}</span>
         {agent.live && <span className="sa-live" role="img" aria-label="Running now" />}
       </button>
-      {hot && (
-        <div className="sa-card" role="tooltip" id={cardId}>
-          <b className="sa-card-name">{agent.label}</b>
-          <span className="sa-card-line">{agent.kind === 'step' ? 'Step' : 'Function'}</span>
-          <span className="sa-card-line">{modelLine(agent)}</span>
-          <span className="sa-card-line">{usedLine(agent)}</span>
-          <span className="sa-card-go">{SEE_ALL}</span>
-        </div>
-      )}
+      {hot && <RoleCard agent={agent} id={cardId} />}
     </li>
   )
 }
@@ -74,6 +61,7 @@ export function StepAgents({
   stamp,
   onPick,
   selectedSession,
+  children,
 }: {
   taskId?: string | null
   /** changes when the step moves (its state): the agents are read again */
@@ -81,6 +69,8 @@ export function StepAgents({
   onPick: (agent: TeamAgent) => void
   /** the session id of the agent the host is showing */
   selectedSession?: string
+  /** drawn under the chips once the run is read: the step's story, its library and its files */
+  children?: (run: StepRun) => ReactNode
 }): ReactElement {
   const { read, retry } = useRunAgents(taskId, stamp)
   if (read.status === 'not-started') return <p className="sa-note">Not started yet.</p>
@@ -103,10 +93,13 @@ export function StepAgents({
   }
   if (read.agents.length === 0) return <p className="sa-note">No agent has started on this run yet.</p>
   return (
-    <ul className="sa-chips" aria-label="The agents of this run">
-      {read.agents.map((a) => (
-        <Chip key={a.session_id} agent={a} selected={selectedSession === a.session_id} onPick={onPick} />
-      ))}
-    </ul>
+    <>
+      <ul className="sa-chips" aria-label="The agents of this run">
+        {read.agents.map((a) => (
+          <Chip key={a.session_id} agent={a} selected={selectedSession === a.session_id} onPick={onPick} />
+        ))}
+      </ul>
+      {children?.({ task: read.task, dept: read.task.dept_id, run: read.run, agents: read.agents })}
+    </>
   )
 }

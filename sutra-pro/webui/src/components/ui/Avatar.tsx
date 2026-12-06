@@ -27,7 +27,7 @@ export function Avatar({
         background: color,
         width: size,
         height: size,
-        fontSize: Math.round(size * 0.42),
+        fontSize: Math.max(11, Math.round(size * 0.42)),
         borderRadius: Math.max(5, Math.round(size * 0.28)),
       }}
       aria-hidden="true"
