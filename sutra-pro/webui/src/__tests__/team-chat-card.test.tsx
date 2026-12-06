@@ -183,7 +183,7 @@ describe('the waiting banner', () => {
     h = routeFetch(
       reads({
         'GET /api/needs-you': [ROW()],
-        'GET /api/state?dept=web-design&since=0&run=j2-20261101-100000-aaaa': { ...WAITING, saved: 'j2-20261101-100000-aaaa' },
+        'GET /api/state?dept=web-design&since=0&run=j2-20261101-100000-aaaa': { ...WAITING, saved: 'j2-20261101-100000-aaaa', paused: { kind: 'fact', msg: '7', questions: [{ question: 'Which colours?', options: [] }], label: 'a fact' } },
         'GET /api/artifacts?dept=web-design&run=j2-20261101-100000-aaaa': { deliverables: [], records: [] },
       }),
     )
