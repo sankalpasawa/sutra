@@ -1,4 +1,4 @@
-import { agentOrgRoute, isPlanId, isTeamId, libraryRoute, projectRoute, rawRoute, routeOfRef, teamRoute } from '../lib/routes'
+import { agentOrgRoute, isPlanId, isTeamId, projectRoute, routeOfRef, teamRoute } from '../lib/routes'
 
 describe('teamRoute / projectRoute', () => {
   it('builds the exact team and plan routes', () => {
@@ -32,15 +32,10 @@ describe('routeOfRef decides by id shape', () => {
 })
 
 describe('the other builders', () => {
-  it('agentOrgRoute, libraryRoute, rawRoute give exact strings with sorted keys', () => {
+  it('agentOrgRoute gives exact strings with sorted keys', () => {
     expect(agentOrgRoute()).toBe('/agent-org')
     expect(agentOrgRoute({ view: 'chart', node: 'web-design.adaptation' })).toBe('/agent-org?node=web-design.adaptation&view=chart')
     expect(agentOrgRoute({ change: 7 })).toBe('/agent-org?change=7')
-    expect(libraryRoute({ team: 'web-design', tab: 'catalog' })).toBe('/library?tab=catalog&team=web-design')
-    expect(libraryRoute({ q: 'a b', origin: 'agent', page: 2, size: 24 })).toBe('/library?origin=agent&page=2&q=a%20b&size=24')
-    expect(libraryRoute()).toBe('/library')
-    expect(rawRoute({ team: 'web-design', run: 'j2-1' })).toBe('/raw?run=j2-1&team=web-design')
-    expect(rawRoute()).toBe('/raw')
   })
 })
 

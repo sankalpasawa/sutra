@@ -12,7 +12,7 @@
 import { DEPT_ID_RE } from '../api/teams'
 
 /** `prj_` plus 12 lowercase hex digits: an orchestrator project (a multi-team plan). */
-export const PLAN_ID_RE = /^prj_[0-9a-f]{12}$/
+const PLAN_ID_RE = /^prj_[0-9a-f]{12}$/
 
 export const isPlanId = (id: unknown): id is string => typeof id === 'string' && PLAN_ID_RE.test(id)
 /** engine/spec.py:36 — a department id (a team). Plan ids contain `_`, which a team id never does. */
@@ -62,25 +62,6 @@ export interface AgentOrgRouteOpts {
 /** `/agent-org` with an optional view, selected node and change. */
 export function agentOrgRoute(o: AgentOrgRouteOpts = {}): string {
   return `/agent-org${query({ change: o.change, node: o.node, view: o.view })}`
-}
-
-export interface LibraryRouteOpts {
-  team?: string
-  tab?: 'templates' | 'skills' | 'catalog' | 'rules'
-  q?: string
-  origin?: string
-  page?: number
-  size?: number
-}
-
-/** `/library` with its filters. */
-export function libraryRoute(o: LibraryRouteOpts = {}): string {
-  return `/library${query({ origin: o.origin, page: o.page, q: o.q, size: o.size, tab: o.tab, team: o.team })}`
-}
-
-/** `/raw` — the raw agent output of a team, optionally of one saved run. */
-export function rawRoute(o: { team?: string; run?: string } = {}): string {
-  return `/raw${query({ run: o.run, team: o.team })}`
 }
 
 /** Where to open a thing that can be a plan, a team, or both: a plan id wins (it is the more specific page), then a
