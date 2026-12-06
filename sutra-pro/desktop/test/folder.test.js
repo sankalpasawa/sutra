@@ -58,10 +58,45 @@ test('a destroyed window is not used and the channel is registered once under it
   assert.equal(dialog.calls[0].length, 1, 'no window argument');
 });
 
-test('the preload bridges exactly the one function, over the same channel, and main.js loads it', () => {
-  const preload = fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8');
-  assert.match(preload, /exposeInMainWorld\('sutraDesktop', \{\s*chooseFolder: \(\) => ipcRenderer\.invoke\('sutra:choose-folder'\),\s*\}\)/);
+/* Run src/preload.js against a fake electron and hand back what it exposes to the page, the channels it invoked and the modules it asked for. */
+function runPreload({ getPathForFile }) {
+  const source = fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8');
+  const exposed = {};
+  const invoked = [];
+  const asked = [];
+  const electron = {
+    contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } },
+    ipcRenderer: { invoke: (channel) => { invoked.push(channel); return Promise.resolve('/chosen'); } },
+    webUtils: { getPathForFile },
+  };
+  const fakeRequire = (name) => { asked.push(name); return electron; };
+  new Function('require', source)(fakeRequire);
+  return { exposed, invoked, asked };
+}
+
+test('the preload bridges exactly chooseFolder (over the same channel) and pathForFile, and main.js loads it', async () => {
+  const { exposed, invoked, asked } = runPreload({ getPathForFile: () => '/Users/me/cafe-site' });
+  assert.deepEqual(Object.keys(exposed), ['sutraDesktop']);
+  assert.deepEqual(Object.keys(exposed.sutraDesktop), ['chooseFolder', 'pathForFile']);
+  assert.deepEqual(asked, ['electron'], 'the sandboxed preload asks for the one module');
+  assert.equal(await exposed.sutraDesktop.chooseFolder(), '/chosen');
+  assert.deepEqual(invoked, [CHANNEL]);
   const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
   assert.match(main, /preload: path\.join\(__dirname, 'preload\.js'\)/);
   assert.match(main, /registerFolderPicker\(/);
+});
+
+test('pathForFile says where a dropped file or folder lives, and gives an empty string for anything else', () => {
+  const dropped = { name: 'cafe-site' };
+  const seen = [];
+  const { exposed } = runPreload({ getPathForFile: (file) => { seen.push(file); return '/Users/me/cafe-site'; } });
+  assert.equal(exposed.sutraDesktop.pathForFile(dropped), '/Users/me/cafe-site');
+  assert.deepEqual(seen, [dropped], 'the page\'s own File goes to webUtils untouched');
+
+  const refuses = runPreload({ getPathForFile: () => { throw new Error('not a file'); } });
+  assert.equal(refuses.exposed.sutraDesktop.pathForFile({}), '');
+  for (const odd of [undefined, null, 42, {}]) {
+    const answers = runPreload({ getPathForFile: () => odd });
+    assert.equal(answers.exposed.sutraDesktop.pathForFile({}), '', String(odd));
+  }
 });
