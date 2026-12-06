@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchFileList } from '../../api/teamResult'
-import type { FileList, RunFile } from '../../api/teamResult'
+import type { DocRow, FileList, RunFile } from '../../api/teamResult'
+import { testsLine, testsOf } from '../../api/teamDocs'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { FileView } from './FileView'
+import { TestsView } from './TestsView'
+import { useReceipts } from './useDocData'
 import { baseName, plural, WORDS } from './result'
 import '../../styles/team-result.css'
 
 const FORM_MARK: Record<string, string> = { page: '▣', doc: '¶', image: '◩', data: '{ }' }
 
 type Read = { status: 'loading' } | { status: 'ready'; files: FileList } | { status: 'failed' }
+type Open = { kind: 'file'; row: RunFile; deliverable: boolean } | { kind: 'tests' }
 
 /** The run's files as `GET /api/artifacts` lists them: a page of rows at a time. */
 function FileRows({ rows, label, onOpen }: { rows: RunFile[]; label: string; onOpen: (f: RunFile) => void }): ReactElement {
@@ -38,11 +42,13 @@ function FileRows({ rows, label, onOpen }: { rows: RunFile[]; label: string; onO
   )
 }
 
-/** The Files tab: what the team made and the run's records, each opened in the viewer for its kind. Everything is read from the engine's own
- *  routes (`/api/artifacts`, then `/api/artifact` or `/view` for one file). */
-export function FilesTab({ dept, run, live }: { dept: string; run: string | undefined; live: boolean }): ReactElement {
+/** The Files tab: what the team made and the run's records, each opened in the viewer for its kind, and, when the run recorded test runs, the
+ *  Tests view. Everything is read from the engine's own routes (`/api/artifacts`, then `/api/artifact` or `/view` for one file). */
+export function FilesTab({ dept, run, live, docs = [] }: { dept: string; run: string | undefined; live: boolean; docs?: readonly DocRow[] }): ReactElement {
   const [read, setRead] = useState<Read>({ status: 'loading' })
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<Open | null>(null)
+  const receipts = useReceipts(dept, run)
+  const tests = receipts ? testsOf(receipts) : null
 
   // read again when the run stops being live: the files it made are listed by then
   useEffect(() => {
@@ -71,7 +77,23 @@ export function FilesTab({ dept, run, live }: { dept: string; run: string | unde
     )
   }
   const { deliverables, records } = read.files
-  if (open !== null) return <FileView dept={dept} run={run} file={open} onBack={() => setOpen(null)} />
+  if (open?.kind === 'tests' && tests) return <TestsView tests={tests} onBack={() => setOpen(null)} />
+  if (open?.kind === 'file') {
+    const row = open.row
+    return (
+      <FileView
+        dept={dept}
+        run={run}
+        file={row.file}
+        row={row}
+        doc={docs.find((d) => d.id === row.type) ?? null}
+        deliverable={open.deliverable}
+        onBack={() => setOpen(null)}
+        receipts={receipts}
+        onTests={tests ? () => setOpen({ kind: 'tests' }) : undefined}
+      />
+    )
+  }
   if (!deliverables.length && !records.length) return <p className="team-none">{WORDS.noFiles}</p>
   return (
     <div className="tr-list">
@@ -80,12 +102,32 @@ export function FilesTab({ dept, run, live }: { dept: string; run: string | unde
           <h3 id="tr-made-h" className="team-kicker" data-paged-heading tabIndex={-1}>
             What the team made
           </h3>
-          <FileRows rows={deliverables} label="Files" onOpen={(f) => setOpen(f.file)} />
+          <FileRows rows={deliverables} label="Files" onOpen={(f) => setOpen({ kind: 'file', row: f, deliverable: true })} />
+        </section>
+      )}
+      {tests && (
+        <section aria-labelledby="tr-tests-h">
+          <h3 id="tr-tests-h" className="team-kicker">
+            Tests
+          </h3>
+          <ul className="tr-files">
+            <li>
+              <button type="button" className="tr-filerow" onClick={() => setOpen({ kind: 'tests' })}>
+                <span className="tr-form" aria-hidden="true">
+                  ✓
+                </span>
+                <span className="tr-filetext">
+                  <b className="trunc">Tests</b>
+                  <small className="trunc">{`${plural(tests.checks.length, 'test run')}: ${testsLine(tests)}`}</small>
+                </span>
+              </button>
+            </li>
+          </ul>
         </section>
       )}
       {records.length > 0 && (
         <Disclosure title="Proof and records" meta={plural(records.length, 'file')}>
-          <FileRows rows={records} label="Records" onOpen={(f) => setOpen(f.file)} />
+          <FileRows rows={records} label="Records" onOpen={(f) => setOpen({ kind: 'file', row: f, deliverable: false })} />
         </Disclosure>
       )}
     </div>

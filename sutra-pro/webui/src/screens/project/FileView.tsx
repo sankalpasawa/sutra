@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react'
 import type { ProjectFile } from '../../api/types'
-import { Icon } from '../../components/ui/Icon'
+import { DocBar } from '../../components/ui/DocBar'
 import { TextBody } from '../../components/ui/FileBody'
-import { canRead, fileView } from './projectFiles'
+import { canRead, extOf, fileView } from './projectFiles'
+import { when } from '../team/result'
 import { useFileContent } from '../../hooks/useFileContent'
 import type { ProjectContextState } from '../../hooks/useProjectContext'
 
@@ -45,17 +46,17 @@ export function FileView({
 
   return (
     <div className="doc-view">
-      <div className="dv-bar">
-        <span className="dv-file">
-          <Icon name="file" size={14} />
-          {file.name}
-        </span>
-        <span className="dv-meta">{file.meta}</span>
-        <span className="spacer" />
-        <button type="button" className="btn ghost" onClick={onClose}>
-          Close
-        </button>
-      </div>
+      <DocBar
+        badge={(extOf(file.name) || 'file').toUpperCase().slice(0, 5)}
+        name={file.name}
+        provenance={row?.addedAt && when(row.addedAt) ? `Added ${when(row.addedAt)}` : undefined}
+        actions={
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Close
+          </button>
+        }
+        meta={file.meta}
+      />
       <div className="dv-body dv-body-file">
         {reading && (
           <p className="pw-note" role="status">
