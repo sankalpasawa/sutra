@@ -37,6 +37,17 @@
   background: var(--line);
 }
 
+/* The sidebar's New project button while the New project page is open: the same tint as the selected row of the primary nav
+   (.navrow.active, shell.css). NavLink puts `active` on it, and aria-current="page" for assistive technology. */
+.newbtn.active {
+  background: var(--blue-bg);
+  border-color: transparent;
+  color: var(--blue-ink);
+}
+.newbtn.active:hover {
+  background: var(--blue-bg);
+}
+
 .scope-wrap {
   position: relative;
   display: inline-flex;
