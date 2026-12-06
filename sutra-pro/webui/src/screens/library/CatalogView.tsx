@@ -38,7 +38,7 @@ export function artifactMatches(a: Artifact, query: string): boolean {
 }
 
 /** The Library catalog of a team's finished work (D475/D500/D501): the Shared library line, then the
- *  artifacts shelf — every whole artifact a saved run produced, searchable and 12 to a page — and, when one is opened, its three
+ *  artifacts shelf — every whole artifact a saved run produced, searchable and 12 to a page (the page is in the address) — and, when one is opened, its three
  *  shelves (Summary / Agent-readable / Human-readable), a per-file viewer, the grouped Scripts view
  *  for a program, and Share for a program artifact. The search and the pager work on the list already read: no further request. */
 export function CatalogView({ dept, query = '' }: { dept: string; query?: string }): ReactElement {
@@ -47,7 +47,9 @@ export function CatalogView({ dept, query = '' }: { dept: string; query?: string
   const artifacts = cat.status === 'ready' ? cat.catalog.artifacts : []
   const selected = useMemo(() => artifacts.find((a) => a.id === openId) ?? null, [artifacts, openId])
   const found = useMemo(() => artifacts.filter((a) => artifactMatches(a, query)), [artifacts, query])
-  const list = usePagedList({ total: found.length, defaultSize: CATALOG_PAGE, mode: 'state', resetOn: [query.trim().toLowerCase(), dept] })
+  // The page is in the address (`?page=`): a team or a search change drops it there, so the list needs no reset of its own. While the
+  // catalog is on its way there is no total, so a deep link's page is not clamped against an empty list.
+  const list = usePagedList({ total: cat.status === 'ready' ? found.length : null, defaultSize: CATALOG_PAGE, mode: 'url' })
   const heading = useRef<HTMLHeadingElement>(null)
 
   // keep a selection valid as the list changes

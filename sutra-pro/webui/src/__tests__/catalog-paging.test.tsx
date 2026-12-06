@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { DEPARTMENTS, SHARED_STATUS, wireArtifact } from '../test/fixtures/library'
-import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
+import { back, mountLibrary, teardownLibrary, trail, where } from '../test/libraryKit'
 
 /** The Catalog tab: the team's finished work, 12 to a page and searchable, all on the one list already read. */
 
@@ -45,6 +45,36 @@ describe('Catalog paging', () => {
     expect(count()).toBe('25–30 of 30')
     // the deep link asked its team and nothing else
     expect(net.calls().map((c) => c.url).sort()).toEqual(['/api/catalog?dept=web', '/api/departments', '/api/needs-you', '/api/shared-library?dept=web'])
+  })
+
+  it('the page is in the address: a click pushes ?page=, Back walks the pages, and a deep link opens that page', async () => {
+    await mountLibrary('/library?tab=catalog&team=web', table(many(30)))
+    await screen.findByText('Artifact 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
+    expect(where()).toBe('/library?tab=catalog&team=web&page=2')
+    fireEvent.click(screen.getByRole('button', { name: 'Page 3' }))
+    expect(where()).toBe('/library?tab=catalog&team=web&page=3')
+    expect(trail()).toEqual(['POP /library?tab=catalog&team=web', 'PUSH /library?tab=catalog&team=web&page=2', 'PUSH /library?tab=catalog&team=web&page=3'])
+    act(() => back())
+    await waitFor(() => expect(count()).toBe('13–24 of 30'))
+    expect(titles()[0]).toBe('Artifact 13')
+    act(() => back())
+    await waitFor(() => expect(count()).toBe('1–12 of 30'))
+    expect(where()).toBe('/library?tab=catalog&team=web')
+  })
+
+  it('a deep link to page 3 shows it at once, and keeps it while the catalog is loading (no clamp against an empty list)', async () => {
+    await mountLibrary('/library?tab=catalog&team=web&page=3', table(many(30)))
+    await screen.findByText('Artifact 25')
+    expect(count()).toBe('25–30 of 30')
+    expect(trail()).toEqual(['POP /library?tab=catalog&team=web&page=3']) // nothing was replaced on the way
+  })
+
+  it('a page past the end is replaced (not pushed) by the last page', async () => {
+    await mountLibrary('/library?tab=catalog&team=web&page=9', table(many(30)))
+    await screen.findByText('Artifact 25')
+    await waitFor(() => expect(where()).toBe('/library?tab=catalog&team=web&page=3'))
+    expect(trail()).toEqual(['POP /library?tab=catalog&team=web&page=9', 'REPLACE /library?tab=catalog&team=web&page=3'])
   })
 
   it('12 or fewer artifacts show no pager', async () => {
