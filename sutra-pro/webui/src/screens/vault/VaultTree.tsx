@@ -58,7 +58,9 @@ function NoteRow({ node, level, ctx }: { node: VaultNode; level: number; ctx: Ct
       }}
     >
       <Icon name="file" size={14} className="vmd" />
-      <span className="vlabel">{node.label}</span>
+      <span className="vlabel" title={node.label}>
+        {node.label}
+      </span>
     </button>
   )
 }
@@ -89,7 +91,9 @@ function GroupRow({ node, level, ctx }: { node: VaultNode; level: number; ctx: C
         ) : (
           <Icon name="folder" size={14} className="vficon" />
         )}
-        <span className="vlabel">{node.label}</span>
+        <span className="vlabel" title={node.label}>
+          {node.label}
+        </span>
         <span className="vcount">{node.count.toLocaleString()}</span>
       </button>
       <Fold open={open}>

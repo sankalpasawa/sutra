@@ -44,8 +44,7 @@ export default {
     { name: 'asha style', route: '/', storage: { 'sutra:start-style': 'asha' }, steps: [] },
     { name: 'questions tray open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: '1 question waits for you' } }] },
     { name: 'decided disclosure open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Sutra decided 2 things for you' } }] },
-    { name: 'calm style, questions line open', route: '/', states: ['full'], storage: { 'sutra:start-style': 'calm' }, steps: [{ click: { role: 'button', name: '1 question waits for you' } }] },
-    { name: 'project picker open', route: '/', steps: [{ click: { role: 'button', name: 'or pick a project' } }] },
+    { name: 'project picker open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'or pick a project' } }] },
     {
       name: 'project picker with a recent project and a search',
       route: '/',
@@ -53,7 +52,7 @@ export default {
       storage: { 'sutra:start-recent': '["web-design"]' },
       steps: [{ click: { role: 'button', name: 'or pick a project' } }, { type: { into: { role: 'textbox', name: 'Find a project' }, text: 'sut' } }],
     },
-    { name: 'budget menu open', route: '/', steps: [{ click: { role: 'button', name: '$20 budget, default, API price' } }] },
+    { name: 'budget menu open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: '$20 budget, default, API price' } }] },
     // ---- Attention: a finished row with a very long title, and the Start-from-this form (WS-3)
     {
       name: 'finished row with a long title, start-from form open',
@@ -69,6 +68,47 @@ export default {
     { name: 'detail view', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Detail' } }] },
     // ---- Library: how it works, a card's rules
     { name: 'how the library works open', route: '/library', steps: [{ click: { role: 'button', name: 'How the library works' } }] },
+    { name: 'a skill with many rules opened', route: '/library?tab=skills', states: ['full'], steps: [{ click: { role: 'button', name: '+10 more rules' } }] },
+    // ---- Vault: an agent group (a run two agents wrote notes in), and the pager of a group of more than 50 rows
+    { name: 'a run with an agent group open', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Web Design3' } }, { click: { role: 'treeitem', name: 'Take the decisions for me', contains: true } }] },
+    { name: 'a long group open with its pager', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Library60' } }, { click: { role: 'treeitem', name: 'Templates60' } }] },
+    // ---- Sidebar: the collapsed rail with its hover peek, the Archived group, a section being renamed, a project's menu, the Find box
+    { name: 'collapsed rail with the hover peek open', route: '/vault', steps: [{ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } }, { wait: 700 }] },
+    { name: 'archived group open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Archived(1)' } }, { click: { role: 'button', name: 'Finished studio sites from the last three years(1)' } }] },
+    { name: 'section menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }] },
+    { name: 'project menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse' } }] },
+    { name: 'a section being renamed', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }, { click: { role: 'menuitem', name: 'Rename' } }] },
+    { name: 'the find box with a match', route: '/attention', states: ['full'], steps: [{ type: { into: { role: 'textbox', name: 'Find a project' }, text: 'sut' } }] },
+    // ---- New project: the conversation style mid-dialogue and at the summary card, and the form's "where" menu
+    { name: 'form: where menu open', route: '/new', steps: [{ click: { role: 'button', name: 'Saved in', contains: true } }] },
+    { name: 'conversation: asked where', route: '/new', storage: { 'sutra:new-project-style': 'conversation' }, steps: [{ type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } }, { click: { role: 'button', name: 'Next' } }] },
+    // ---- the Session view of a chat that used tools (the golden Claude transcript), conversation and raw
+    { name: 'company chat session, conversation', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Session' } }] },
+    { name: 'company chat session, raw', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Session' } }, { click: { role: 'button', name: 'Raw' } }] },
+    // ---- Team page (a team with a run): the header, the live line, Asha's chat and decision card, an agent's session
+    { name: 'header menu open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More actions' } }] },
+    { name: 'live line decisions popover open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Waiting for your answer' } }] },
+    { name: 'chat with Asha open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }] },
+    { name: 'Asha session, conversation', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }, { click: { role: 'button', name: 'Session' } }] },
+    { name: 'Asha session, raw', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }, { click: { role: 'button', name: 'Session' } }, { click: { role: 'button', name: 'Raw' } }] },
+    { name: 'Asha agent panel open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Asha · Client Lead', contains: true } }] },
+    // ---- Team page with documents (a finished run): a tab per document, the Digest, the viewer with its bar, the Markdown source, the tests view
+    { name: 'document tab', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'PRD' } }] },
+    { name: 'document tab, Markdown source and outline', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'PRD' } }, { click: { role: 'button', name: 'Markdown' } }] },
+    { name: 'digest tab', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Digest' } }] },
+    { name: 'files tab, a document opened with its bar', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'Product requirements', contains: true } }] },
+    { name: 'files tab, code opened with its tests strip', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'agent.py', contains: true } }] },
+    { name: 'files tab, the tests view', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'Tests', contains: true } }] },
+    // ---- Team page with a built page: the Phone switch, the parts of the page and of the plan
+    { name: 'page tab, phone switch on, parts of the page open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Phone' } }, { click: { role: 'button', name: 'Parts of the page5 parts' } }] },
+    { name: 'page tab, parts of the plan open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Parts of the plan2 of 5 made' } }] },
+    // ---- Project page (a multi-team plan): the header, the live line, a step opened with an agent tag's role card, the agent record, the session
+    { name: 'header menu open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'More actions' } }] },
+    { name: 'live line popover open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'A step is working on “Build the digest”' } }] },
+    { name: 'a step opened', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'W-2Build the digest', contains: true } }] },
+    { name: 'agent record dialog open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }] },
+    { name: 'agent record, raw', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }, { click: { role: 'button', name: 'Raw' } }] },
+    { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Session' } }] },
   ],
   /** Per route, checks on the page as it first paints (route -> [{ name, expr }]); an `expr` reads `ctx` ({ theme, width, state }) and passes on `true`. */
   assertions: {},

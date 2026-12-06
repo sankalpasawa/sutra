@@ -125,7 +125,8 @@ export function collect(cfg) {
     // R4/R5: text that wraps (an element with 2+ lines of its OWN text; inline boxes have no column of their own)
     const own = ownText(el)
     if (own && cs.display !== 'inline') {
-      const lines = ownLines(el)
+      // `white-space: pre` keeps the author's own line breaks and never wraps (a line-number gutter is one number per line): not wrapped text
+      const lines = cs.whiteSpace === 'pre' ? 1 : ownLines(el)
       if (lines >= 2) {
         rec.labels.push({ sel: sel(el), text: own.slice(0, 80), chars: own.length, words: own.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14, control: !!el.closest(cfg.controls) })
       }

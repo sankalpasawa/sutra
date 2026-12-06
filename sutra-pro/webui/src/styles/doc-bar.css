@@ -23,7 +23,7 @@
   border-radius: var(--radius-sm);
   background: var(--blue-bg);
   color: var(--blue-ink);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.03em;
   line-height: 1;
@@ -41,6 +41,18 @@
   color: var(--muted);
   font-size: 12.5px;
   line-height: 26px;
+}
+/* the three controls of the bar (back, version, download) are one height: a link-button, a labelled select and a ghost button used to be 20, 30 and 40px */
+.doc-bar > .team-link,
+.doc-bar > .btn.ghost {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-sm);
+  padding-block: 0;
+  line-height: 1;
+}
+.doc-ver {
+  height: var(--control-h-sm);
 }
 .doc-gap {
   flex: 1 1 0;

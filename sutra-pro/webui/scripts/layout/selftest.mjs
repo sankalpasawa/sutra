@@ -93,6 +93,11 @@ export const GOOD_HTML = `${HEAD}<body>
 <p>Total 3 items</p>
 <!-- raw JSON, code and inputs may hold null, undefined and markdown: exempt -->
 <pre>{"x": null, "y": undefined}</pre><code>## not a heading</code><textarea>[object Object]</textarea>
+<!-- a line-number gutter: one number per authored line in a 40px column (white-space: pre) is not wrapped text -->
+<pre style="width:40px;margin:0">1
+2
+3
+4</pre>
 <p class="atc-q" style="width:260px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen</p>
 <button style="font-size:12px">or pick a project</button>
 <!-- a long question the reader expanded with its own Show less button (aria-controls), which sits BESIDE the text, not around it: R14 lets it through -->

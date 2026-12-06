@@ -266,10 +266,11 @@ export async function openAuditTab(wsUrl) {
     session,
     guard,
     net,
-    /** localStorage entries set on every new document BEFORE the app boots (exact, unlike emulated media: the app reads its theme and its Start style at boot). */
+    /** localStorage entries (after clearing it) set on every new document BEFORE the app boots (exact, unlike emulated media: the app reads its theme and its Start style at boot). */
     async setStorage(entries) {
       if (storageScript) await session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: storageScript })
-      const source = `try { for (const [k, v] of Object.entries(${JSON.stringify(entries)})) localStorage.setItem(k, v) } catch (e) {}`
+      // cleared first: every tab of one run shares Chrome's profile, so the Start style one page set would otherwise reach the next page
+      const source = `try { localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(entries)})) localStorage.setItem(k, v) } catch (e) {}`
       storageScript = (await session.send('Page.addScriptToEvaluateOnNewDocument', { source })).identifier
     },
     close: () => session.close(),

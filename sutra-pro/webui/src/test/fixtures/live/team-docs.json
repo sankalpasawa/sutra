@@ -274,5 +274,50 @@
   "/api/artifact?name=prd.md&dept=studio-docs": "# Agent product requirements\n\n## Problem\n\nMail goes quiet when a studio has more than one front desk. People wait, and nobody knows who owns the reply.\n\n## Users\n\nThe studio lead, the front desk and the instructors. A very long unbroken token follows to check that nothing escapes its column: abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\n\n| Role | Needs | Says |\n|------|-------|------|\n| Lead | a weekly summary | \"Tell me only what changed.\" |\n| Front desk | one inbox | \"I answer once.\" |\n\n### Open questions\n\n- Who answers after hours?\n- Which booking tool is the source of truth?\n\n```\nnpm run build\n```\n",
   "/api/artifact?name=hld.md&dept=studio-docs": "# High-level design\n\n## Problem\n\nMail goes quiet when a studio has more than one front desk. People wait, and nobody knows who owns the reply.\n\n## Users\n\nThe studio lead, the front desk and the instructors. A very long unbroken token follows to check that nothing escapes its column: abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\n\n| Role | Needs | Says |\n|------|-------|------|\n| Lead | a weekly summary | \"Tell me only what changed.\" |\n| Front desk | one inbox | \"I answer once.\" |\n\n### Open questions\n\n- Who answers after hours?\n- Which booking tool is the source of truth?\n\n```\nnpm run build\n```\n",
   "/api/artifact?name=site%2Fprd-v7.md&dept=studio-docs": "# Agent product requirements, version 7\n\n## Problem\n\nMail goes quiet when a studio has more than one front desk. People wait, and nobody knows who owns the reply.\n\n## Users\n\nThe studio lead, the front desk and the instructors. A very long unbroken token follows to check that nothing escapes its column: abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\n\n| Role | Needs | Says |\n|------|-------|------|\n| Lead | a weekly summary | \"Tell me only what changed.\" |\n| Front desk | one inbox | \"I answer once.\" |\n\n### Open questions\n\n- Who answers after hours?\n- Which booking tool is the source of truth?\n\n```\nnpm run build\n```\n",
-  "/api/artifact?name=out%2Fagent.py&dept=studio-docs": "import os\n\n\ndef sort_inbox(mail):\n    \"\"\"Sort the front desk inbox: replies first, then new mail.\"\"\"\n    return sorted(mail, key=lambda m: (not m.is_reply, m.received))\n\n\nif __name__ == \"__main__\":\n    print(os.getcwd())\n"
+  "/api/artifact?name=out%2Fagent.py&dept=studio-docs": "import os\n\n\ndef sort_inbox(mail):\n    \"\"\"Sort the front desk inbox: replies first, then new mail.\"\"\"\n    return sorted(mail, key=lambda m: (not m.is_reply, m.received))\n\n\nif __name__ == \"__main__\":\n    print(os.getcwd())\n",
+  "/api/state?dept=studio-docs&since=6": {
+    "status": "waiting",
+    "thinking": null,
+    "step": 1,
+    "goal": {},
+    "chat": [],
+    "total": 6,
+    "workflows": [],
+    "sections": [],
+    "audits": [],
+    "versions": 0,
+    "outcome": "Done: the three documents are written and every check passed.",
+    "error": null,
+    "paused": null,
+    "output": "site",
+    "output_label": "website",
+    "doc": false,
+    "docset": [],
+    "docset_files": [],
+    "files": [],
+    "decide_for_me": false,
+    "studio": {
+      "schema": "studio/1",
+      "parts": [],
+      "stream": [
+        {
+          "id": 4,
+          "t": "09:00",
+          "role": "Planner",
+          "text": "proposed the parts to make."
+        }
+      ],
+      "qsec": null,
+      "done": 0,
+      "total": 0
+    },
+    "saved": null,
+    "run_id": "j2-20261202-090000-0002",
+    "dept_id": "studio-docs",
+    "host": {
+      "pid": 1,
+      "alive": true
+    },
+    "live": {}
+  }
 }
