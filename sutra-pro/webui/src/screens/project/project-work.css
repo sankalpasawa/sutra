@@ -403,10 +403,6 @@
 }
 
 /* ---------- one project file, opened from the Files tab's tree ---------- */
-.dv-meta {
-  font-size: 11.5px;
-  color: var(--muted-2);
-}
 .dv-body-file {
   display: flex;
   flex-direction: column;

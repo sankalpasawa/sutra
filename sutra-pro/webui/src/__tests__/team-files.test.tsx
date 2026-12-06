@@ -63,7 +63,7 @@ describe('Files tab', () => {
     await waitFor(() => expect(frame()).not.toBeNull())
     expect(frame()!.getAttribute('src')).toBe('/view?name=index.html&dept=web-design')
     expect(frame()!.getAttribute('sandbox')).toBe('')
-    expect(urls().some((u) => u.startsWith('GET /api/artifact?'))).toBe(false)
+    expect(urls().some((u) => u.startsWith('GET /api/artifact?') && !u.includes('receipts.jsonl'))).toBe(false)
   })
 
   it('opens a CSV as a table, a cell at a time as text (no formula is run)', async () => {

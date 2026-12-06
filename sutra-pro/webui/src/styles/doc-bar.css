@@ -1,0 +1,254 @@
+/* The bar over an opened file, and the viewer's strip, outline, code and tests parts. Tokens only; every flex child that holds text has min-width:0. */
+.doc-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.doc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.doc-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+.doc-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 26px;
+}
+.doc-prov {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 26px;
+}
+.doc-gap {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.doc-chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.doc-ver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.doc-ver select {
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.doc-meta {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* "Tests: 14 passed / Made by ... / Fixed once: ..." */
+.doc-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+  min-width: 0;
+}
+.doc-strip > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doc-strip b {
+  font-weight: 700;
+}
+.doc-strip .team-link {
+  min-width: 0;
+}
+.doc-strip [data-tone='bad'] {
+  color: var(--red);
+}
+.doc-fixes {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* the outline and the Read / Markdown switch */
+.tr-mdoc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.tr-mdtools {
+  display: flex;
+  justify-content: flex-end;
+}
+.tr-mdtools .seg button {
+  white-space: nowrap;
+}
+.tr-outline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.tr-outline .team-link {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* code with its line numbers */
+.tr-code {
+  display: flex;
+  min-width: 0;
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.tr-gutter,
+.tr-codetext {
+  margin: 0;
+  padding: var(--space-3) 0;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+.tr-gutter {
+  position: sticky;
+  left: 0;
+  flex: 0 0 auto;
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted-2);
+  text-align: right;
+  user-select: none;
+}
+.tr-codetext {
+  flex: 1 0 auto;
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+}
+
+/* the Tests view */
+.tr-tests {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.tr-testrow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.tr-testmark {
+  flex: 0 0 auto;
+  font-weight: 800;
+}
+.tr-testrow[data-result='pass'] .tr-testmark {
+  color: var(--green);
+}
+.tr-testrow[data-result='fail'] .tr-testmark {
+  color: var(--red);
+}
+.tr-testrow[data-result='none'] .tr-testmark {
+  color: var(--muted);
+}
+.tr-testbody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.tr-testbody small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* the Digest tab */
+.tr-digest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.tr-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-facts li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.tr-facts b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.tr-facts small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
