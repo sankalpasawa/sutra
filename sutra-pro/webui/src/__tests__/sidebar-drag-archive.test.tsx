@@ -23,13 +23,15 @@ let h: Harness
 let store: { settled: () => Promise<void> }
 let kept: object
 
-async function mount(doc: object = START, entry = '/'): Promise<void> {
+const PLAN = { id: 'prj_0123456789ab', title: 'Launch', status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' }
+
+async function mount(doc: object = START, entry = '/', plans: object[] = []): Promise<void> {
   h?.restore()
   kept = JSON.parse(JSON.stringify(doc))
   h = routeFetch({
     'GET /api/departments': TEAMS,
     'GET /api/needs-you': [],
-    'GET /api/projects': [],
+    'GET /api/projects': plans,
     'GET /api/sections': () => kept,
     'PUT /api/sections': ({ body }) => {
       kept = JSON.parse(String(body)) as object
@@ -274,11 +276,12 @@ describe('archiving a section', () => {
   })
 
   it('the Archived group is closed until the owner opens it, and is last in the list', async () => {
-    await mount(wire([sec(CLIENTS, 'Clients', ['p2'])], ['p3']))
+    await mount(wire([sec(CLIENTS, 'Clients', ['p2'])], ['p3']), '/', [PLAN])
     const archived = await screen.findByRole('button', { name: 'Archived' })
     expect(archived).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('Hiring plan')).not.toBeInTheDocument()
-    expect(archived.closest('.sb-sec')?.nextElementSibling).toBeNull()
+    const order = [...document.querySelectorAll('.sb-projects > .sb-sec')].map((g) => g.querySelector('.sb-secname')?.textContent)
+    expect(order).toEqual(['Clients', 'All projects', 'Multi-team plans', 'Archived'])
     fireEvent.click(archived)
     expect(await screen.findByText('Hiring plan')).toBeInTheDocument()
   })
@@ -326,6 +329,7 @@ describe('double-click a section name to rename it', () => {
     expect(await screen.findByRole('button', { name: 'Clients' })).toBeInTheDocument()
     await act(() => store.settled())
     expect(puts()).toEqual([])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument() // dropped quietly, not refused with a sentence
   })
 
   it('the two clicks of the double-click fold and unfold the section, so it ends as it was', async () => {
