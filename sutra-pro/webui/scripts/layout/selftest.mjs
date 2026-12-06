@@ -241,6 +241,10 @@ async function main() {
     check('a hover moves the real mouse onto the element', hovered.length === 0 && (await state("document.getElementById('h').dataset.on === '1'")), JSON.stringify(hovered))
     const typed = await runSteps(tab, [{ type: { into: { role: 'textbox', name: 'Find' }, text: 'abc' } }], config.settle, fast)
     check('a type step fills the field and its input events fire', typed.length === 0 && (await state('document.title')) === 'abc', JSON.stringify(typed))
+    const skipped = await runSteps(tab, [{ click: '#no-such-button', unless: 'input' }], config.settle, fast)
+    check('a step with `unless` is skipped when its selector matches, and not a failure', skipped.length === 0, JSON.stringify(skipped))
+    const notSkipped = await runSteps(tab, [{ click: '#no-such-button', unless: '#no-such-either' }], config.settle, fast)
+    check('a step with `unless` still runs, and still fails, when its selector matches nothing', notSkipped.length === 1 && notSkipped[0].rule === 'interaction-failed', JSON.stringify(notSkipped))
     const asserted = await runAssertions(tab.session, [{ name: 'passes with ctx', expr: "ctx.theme === 'dark'" }, { name: 'fails', expr: 'document.querySelectorAll("button").length === 0' }, { name: 'says why', expr: "'no team link'" }, { name: 'throws', expr: 'nope.nope' }], { theme: 'dark', width: 1000, state: 'full' })
     check('an assertion that is not true is a first-paint finding named after it (a string result is its detail)', asserted.map((a) => `${a.rule}|${a.selector}|${a.detail.slice(0, 30)}`).join(' ; ') === 'first-paint|fails|evaluated to false, not true ; first-paint|says why|no team link ; first-paint|throws|threw: page script failed: Ref', asserted.map((a) => a.selector + ':' + a.detail).join(' ; '))
 

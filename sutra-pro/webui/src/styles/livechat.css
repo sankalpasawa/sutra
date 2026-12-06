@@ -777,7 +777,25 @@
   .lc {
     display: none;
   }
-  .lc-page .lc {
+  /* a chat that IS the content of its place stays: the standalone page, the Home card, Asha's drawer on the team page. Its "Session" button, its message box and
+     its transcript were not on the page at 768px (the layout audit could not find them). */
+  .lc-page .lc,
+  .start-org > .lc,
+  .team-chat > .lc {
     display: flex;
+  }
+  /* the project's chat (its header button says "Chat with ...") is a drawer over the page instead of a 340px column that would leave the work 160px */
+  .proj-body {
+    position: relative;
+  }
+  .proj-body > .lc {
+    display: flex;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    width: min(var(--chat-w), 100%);
+    box-shadow: var(--shadow-lg);
   }
 }

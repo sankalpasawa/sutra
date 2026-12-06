@@ -39,6 +39,8 @@ const REQUIRED_INTERACTIONS = [
   '/vault [a long group open with its pager]',
   // New project
   '/new [conversation: asked where]',
+  '/new [conversation: asked what to make]',
+  '/new [conversation: the summary card]',
   '/new [form: where menu open]',
   // Sidebar
   '/vault [collapsed rail with the hover peek open]',

@@ -14,6 +14,7 @@ describe('validateSteps: the grammar', () => {
       { hover: { text: 'Hover me' } },
       { type: { into: { role: 'textbox', name: 'Find' }, text: 'bean' } },
       { wait: 250 },
+      { click: { role: 'button', name: 'Chat with Identity', contains: true }, unless: '.proj-body > .lc' },
     ]
     expect(validateSteps(steps)).toEqual([])
   })
@@ -30,6 +31,7 @@ describe('validateSteps: the grammar', () => {
       'step 7 must have exactly one of click, hover, type, wait',
       'step 8: click needs a selector, { role, name } or { text }',
     ])
+    expect(validateSteps([{ click: '.a', unless: '' }])).toEqual(['step 1: unless is a CSS selector'])
   })
 })
 
@@ -41,6 +43,7 @@ describe('describeStep and targetOf', () => {
     expect(describeStep({ type: { into: { role: 'textbox', name: 'Find' }, text: 'bean' } })).toBe('type "bean" into textbox "Find"')
     expect(describeStep({ click: { text: 'Archived' } })).toBe('click text "Archived"')
     expect(describeStep({ wait: 300 })).toBe('wait 300ms')
+    expect(describeStep({ click: '.open', unless: '.proj-body > .lc' })).toBe('click .open unless .proj-body > .lc')
     expect(describeStep({ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } })).toBe('hover navigation "Projects and sections" at 2,300')
   })
 

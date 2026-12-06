@@ -9,6 +9,7 @@
 //   { hover: TARGET }                  a real mouse move onto it (the rail's hover-peek opens on this)
 //   { type: { into: TARGET, text } }   click the field, then insert the text (input events fire; nothing is sent until the app sends it)
 //   { wait: ms }                       a plain pause (the app's own timers; fetched content is waited for by the click that needs it)
+//   any step may add `unless: 'css'`: it is skipped when that selector matches something on the page (a chat that is open at one width and closed at another)
 //
 //   TARGET = 'css selector'
 //          | { role, name, within?, nth?, contains?, at? }   an element of that ARIA role whose accessible name is exactly `name` (`contains: true`: includes it)
@@ -46,7 +47,8 @@ export function validateSteps(steps) {
     const at = `step ${i + 1}`
     if (s === null || typeof s !== 'object' || Array.isArray(s)) return void problems.push(`${at} is not an object`)
     const kinds = Object.keys(s).filter((k) => STEP_KINDS.includes(k))
-    if (kinds.length !== 1 || Object.keys(s).length !== 1) return void problems.push(`${at} must have exactly one of ${STEP_KINDS.join(', ')}`)
+    if (kinds.length !== 1 || Object.keys(s).filter((k) => k !== 'unless').length !== 1) return void problems.push(`${at} must have exactly one of ${STEP_KINDS.join(', ')}`)
+    if ('unless' in s && !(typeof s.unless === 'string' && s.unless.trim() !== '')) problems.push(`${at}: unless is a CSS selector`)
     const kind = kinds[0]
     if (kind === 'wait' && !(Number.isFinite(s.wait) && s.wait >= 0 && s.wait <= 10000)) problems.push(`${at}: wait is a number of ms, 0 to 10000`)
     if ((kind === 'click' || kind === 'hover') && !isTarget(s[kind])) problems.push(`${at}: ${kind} needs a selector, { role, name } or { text }`)
@@ -63,6 +65,11 @@ const describeTarget = (t) => {
 
 /** One step as a short sentence, for a report: `click button "Start from this"`. */
 export function describeStep(step) {
+  const base = describeKind(step)
+  return 'unless' in step ? `${base} unless ${step.unless}` : base
+}
+
+function describeKind(step) {
   if ('wait' in step) return `wait ${step.wait}ms`
   if ('type' in step) return `type "${step.type.text}" into ${describeTarget(step.type.into)}`
   const kind = 'click' in step ? 'click' : 'hover'

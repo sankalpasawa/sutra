@@ -5,7 +5,7 @@ export type Target =
   | { role: string; name: string; within?: string; nth?: number; contains?: boolean; at?: { x: number; y: number } }
   | { text: string; within?: string; nth?: number; at?: { x: number; y: number } }
 
-export type Step = { click: Target } | { hover: Target } | { type: { into: Target; text: string } } | { wait: number }
+export type Step = ({ click: Target } | { hover: Target } | { type: { into: Target; text: string } } | { wait: number }) & { unless?: string }
 
 export interface Assertion {
   name: string

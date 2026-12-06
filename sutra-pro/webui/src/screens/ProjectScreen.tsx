@@ -50,6 +50,9 @@ export function ProjectScreen(): ReactElement {
   return <ProjectView key={state.data.snapshot.project.id} data={state.data} reload={reload} />
 }
 
+/** The chat opens with the page where it is a column beside the work; under 981px (livechat.css) it is a drawer over the work, so it starts closed and its header button opens it. */
+const chatStartsOpen = (): boolean => typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 981px)').matches
+
 function ProjectView({
   data,
   reload,
@@ -59,7 +62,7 @@ function ProjectView({
 }): ReactElement {
   const { snapshot, audit, messages, detail, filesError } = data
   const [tab, setTab] = useState<Tab>('The work')
-  const [chatOpen, setChatOpen] = useState(true)
+  const [chatOpen, setChatOpen] = useState(chatStartsOpen)
   const [agentViewOpen, setAgentViewOpen] = useState(false)
 
   // The project's live chat is the team's own chat session, keyed on the dept id (the snapshot

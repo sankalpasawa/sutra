@@ -332,6 +332,7 @@ async function locateWithWait(session, target, withinMs = 10000) {
 export async function runSteps(tab, steps, settle, { findWithinMs = 10000 } = {}) {
   const { session } = tab
   for (const step of steps) {
+    if ('unless' in step && (await evaluate(session, `document.querySelector(${JSON.stringify(step.unless)}) !== null`))) continue
     if ('wait' in step) {
       await sleep(step.wait)
       continue

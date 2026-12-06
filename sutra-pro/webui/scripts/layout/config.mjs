@@ -119,6 +119,27 @@ export default {
     // ---- New project: the conversation style mid-dialogue and at the summary card, and the form's "where" menu
     { name: 'form: where menu open', route: '/new', steps: [{ click: { role: 'button', name: 'Saved in', contains: true } }] },
     { name: 'conversation: asked where', route: '/new', storage: { 'sutra:new-project-style': 'conversation' }, steps: [{ type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } }, { click: { role: 'button', name: 'Next' } }] },
+    {
+      name: 'conversation: asked what to make',
+      route: '/new',
+      storage: { 'sutra:new-project-style': 'conversation' },
+      steps: [
+        { type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } },
+        { click: { role: 'button', name: 'Next' } },
+        { click: { role: 'button', name: 'A new folder in Sutra', contains: true } },
+      ],
+    },
+    {
+      name: 'conversation: the summary card',
+      route: '/new',
+      storage: { 'sutra:new-project-style': 'conversation' },
+      steps: [
+        { type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } },
+        { click: { role: 'button', name: 'Next' } },
+        { click: { role: 'button', name: 'A new folder in Sutra', contains: true } },
+        { click: { role: 'button', name: 'Skip this' } },
+      ],
+    },
     // ---- the Session view of a chat that used tools (the golden Claude transcript), conversation and raw
     { name: 'company chat session, conversation', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Session' } }] },
     { name: 'company chat session, raw', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Session' } }, { click: { role: 'button', name: 'Raw' } }] },
@@ -145,7 +166,8 @@ export default {
     { name: 'a step opened', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'W-2Build the digest', contains: true } }] },
     { name: 'agent record dialog open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }] },
     { name: 'agent record, raw', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }, { click: { role: 'button', name: 'Raw' } }] },
-    { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Session' } }] },
+    // the chat is a column beside the work from 981px and a drawer that starts closed below it
+    { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Chat with Identity', contains: true }, unless: '.proj-body > .lc' }, { click: { role: 'button', name: 'Session' } }] },
   ],
   /** Per route, checks on the page as it first paints (route -> [{ name, expr }]); an `expr` reads `ctx` ({ theme, width, state }) and passes on `true`. */
   assertions: {
