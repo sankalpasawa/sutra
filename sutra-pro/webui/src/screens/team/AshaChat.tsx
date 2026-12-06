@@ -1,6 +1,14 @@
+import { useState } from 'react'
 import type { ReactElement } from 'react'
+import { actionRefusal, isTaskId, stopTask } from '../../api/teamActions'
+import { fetchDepartment } from '../../api/teamRun'
+import type { ChatRow, TeamState } from '../../api/teamRun'
+import { ChatControls } from '../../components/chat/ChatControls'
 import { LiveChat } from '../../components/chat/LiveChat'
 import { TeamAsk } from './TeamAsk'
+import { TeamAvatar } from './TeamAvatar'
+import { ashaStatus, progressLines } from './chatStatus'
+import { isRunning } from './phase'
 import type { AshaProgress } from './phase'
 import type { TeamAskList } from './useTeamAsks'
 import '../../styles/team-chat.css'
@@ -20,10 +28,30 @@ function ChatProgress({ progress }: { progress: AshaProgress }): ReactElement {
   )
 }
 
+/** What the people did, newest at the end: each line with its person's face and the time ("Kabir finished the PRD  9:41"). */
+function PersonLines({ state }: { state: TeamState }): ReactElement | null {
+  const lines = progressLines(state)
+  if (lines.length === 0) return null
+  return (
+    <ul className="team-lines" aria-label="What the team did">
+      {lines.map((l) => (
+        <li key={l.id} className="team-line">
+          <TeamAvatar who={l.who} size={20} />
+          <span className="team-line-text trunc">{l.text}</span>
+          {l.time && <time className="team-line-time">{l.time}</time>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Chat with Asha: the one shared `LiveChat`, on the team's own chat session (`DepartmentOut.session_id`, never a `needs-you` row),
- *  with Asha's open questions and the run's progress at the end of the thread, and a message box whose hint follows the run. */
+ *  with her live status under her name, Asha's open questions, what the people did and the run's progress at the end of the thread, a
+ *  Stop control above the message box while the run runs, and a message box whose hint follows the run. */
 export function AshaChat({
   asks,
+  state,
+  chat,
   sessionId,
   archived,
   progress,
@@ -32,6 +60,8 @@ export function AshaChat({
   onClose,
 }: {
   asks: TeamAskList
+  state: TeamState
+  chat: ChatRow[]
   /** The team's chat session, or null when the engine has not made one. */
   sessionId: string | null
   archived: boolean
@@ -41,6 +71,9 @@ export function AshaChat({
   deptId: string
   onClose: () => void
 }): ReactElement {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
   if (!sessionId) {
     return (
       <div className="team-chat">
@@ -51,10 +84,40 @@ export function AshaChat({
       </div>
     )
   }
+
+  /** Stop the run. The task is read again now, because the page read the team once and a run may have started since. */
+  async function stop(): Promise<void> {
+    setBusy(true)
+    setError('')
+    setNote('')
+    try {
+      const d = await fetchDepartment(deptId)
+      const task = typeof d.live_task_id === 'string' ? d.live_task_id : null
+      if (!isTaskId(task)) return setError('Nothing is running to stop.')
+      await stopTask(task)
+      setNote('Stopping. The team will stop in a moment.')
+    } catch (err) {
+      setError(actionRefusal('stop', err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const canStop = isRunning(state) && !state.saved && !archived
   return (
     <div className="team-chat">
-      <LiveChat variant="team" sid={sessionId} who="Asha" blurb="Your Client Lead" deptId={deptId} placeholder={placeholder} onClose={onClose}>
+      <LiveChat
+        variant="team"
+        sid={sessionId}
+        who="Asha"
+        blurb={ashaStatus(state, chat, asks.items)}
+        deptId={deptId}
+        placeholder={placeholder}
+        onClose={onClose}
+        controls={canStop ? <ChatControls label="Stop" busy={busy} error={error} note={note} onClick={() => void stop()} /> : undefined}
+      >
         <TeamAsk asks={asks} disabled={archived} />
+        <PersonLines state={state} />
         <ChatProgress progress={progress} />
       </LiveChat>
     </div>

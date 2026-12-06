@@ -1,6 +1,7 @@
+import { useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { deptOf, pauseProject, stopProject, type ProjectSnapshot } from '../../api/project'
+import { deptOf, pauseProject, stopProject, type AuditRow, type ProjectSnapshot } from '../../api/project'
 import { saveAsRecipe } from '../../api/recipes'
 import { BadgeAnchor } from '../../components/ui/BadgeAnchor'
 import { Pill } from '../../components/ui/Pill'
@@ -8,10 +9,15 @@ import type { PillTone } from '../../components/ui/Pill'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
 import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
+import { useTeamList } from '../../hooks/useTeamList'
 import { isTeamId, teamRoute } from '../../lib/routes'
 import { FINAL, POLICY_WORDS, STATUS_WORDS, clean, sentence, stopWords, word } from './projectText'
 import { useCrumb } from '../team/crumb'
 import { useControl } from './useControl'
+import { decisionRows } from './decisions'
+import { projectLiveLine } from './liveLine'
+import { LiveLineButton } from './LiveLineButton'
+import { ProjectMenu } from './ProjectMenu'
 
 const STATUS_TONE: Record<string, PillTone> = {
   planning: 'building',
@@ -25,16 +31,20 @@ const STATUS_TONE: Record<string, PillTone> = {
 }
 
 /** The project header (project_view.js `header` + `whyHtml`): the title, the status in the owner's
- *  words, the parts bar, the spend, and the project controls — Pause/Continue and Stop everything,
- *  with the failure policy and Decide-for-me in plain words. */
+ *  words, the parts bar, the spend, the live line (who is doing what; it opens "Decisions so far"), and the project controls —
+ *  Pause/Continue and Stop everything, the "..." menu (Decide for me, Download all files, Copy folder path, Start over), with the
+ *  failure policy in plain words. */
 export function ProjectHeader({
   snapshot,
+  audit,
   reload,
   onToggleChat,
   chatOpen,
   onAgentView,
 }: {
   snapshot: ProjectSnapshot
+  /** Every audit row of the project (the page reads them all): "Decisions so far" is drawn from them. */
+  audit?: AuditRow[]
   reload: () => void
   onToggleChat?: () => void
   chatOpen?: boolean
@@ -44,6 +54,8 @@ export function ProjectHeader({
   const navigate = useNavigate()
   const attention = useNeedsYouCount()
   const { busy, error, run } = useControl(reload)
+  const { teams } = useTeamList()
+  const [note, setNote] = useState('')
   const p = snapshot.project
   const name = clean(p.title) || 'A project'
   const final = FINAL.indexOf(p.status) >= 0
@@ -67,6 +79,8 @@ export function ProjectHeader({
   const dept = deptOf(snapshot)
   // above the title: the section and the team the plan runs in ("Clients / sutra-pulse"); never the title again
   const crumb = useCrumb(isTeamId(dept) ? dept : undefined, name)
+  const line = projectLiveLine(snapshot, (id) => teams.find((t) => t.id === id)?.name ?? '')
+  const moments = useMemo(() => decisionRows(audit, snapshot.nodes, p), [audit, snapshot.nodes, p])
 
   return (
     <header className="proj-head proj-head-rich">
@@ -130,7 +144,12 @@ export function ProjectHeader({
             <Avatar initials="I" color={AGENT_COLOR.identity} size={26} />
             Chat with Identity
           </button>
+          <ProjectMenu dept={isTeamId(dept) ? dept : undefined} decideForMe={p.decide_for_me === true} partsDone={partsDone} onNote={setNote} onReset={reload} />
         </div>
+      </div>
+
+      <div className="ph-livebar">
+        <LiveLineButton line={line} feed={{ status: 'ready', rows: moments }} />
       </div>
 
       <div className="ph-controls">
@@ -191,6 +210,11 @@ export function ProjectHeader({
           <summary>Your request</summary>
           <p>{request}</p>
         </details>
+      )}
+      {note && (
+        <p className="ph-note" role="status">
+          {note}
+        </p>
       )}
       {error && (
         <p className="pw-err" role="alert">

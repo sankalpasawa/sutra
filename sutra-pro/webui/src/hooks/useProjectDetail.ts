@@ -133,7 +133,7 @@ function buildThread(request: string, messages: NodeMessage[], names: Map<string
     who: 'Identity',
     blurb: 'Keeps the team on your brief',
     messages: request ? [{ id: 'request', role: 'user', text: request }] : [],
-    log: messages.slice(-12).map((m) => ({ id: `seq-${m.seq}`, text: handoffLine(m, names) })),
+    log: messages.slice(-12).map((m) => ({ id: `seq-${m.seq}`, text: handoffLine(m, names), at: m.at, who: names.get(m.from?.node_id ?? '') })),
   }
 }
 

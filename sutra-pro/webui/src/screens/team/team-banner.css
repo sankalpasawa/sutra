@@ -1,0 +1,23 @@
+/* The waiting banner at the top of the team page's centre pane. Tokens only. */
+.team-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  background: var(--amber-bg);
+  color: var(--ink);
+}
+.team-banner-text {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.team-banner .btn {
+  flex: none;
+}

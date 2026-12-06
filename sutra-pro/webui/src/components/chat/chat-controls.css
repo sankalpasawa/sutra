@@ -1,0 +1,20 @@
+/* The Pause / Stop control above a chat's message box (ChatControls). Tokens only. */
+.chat-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3) 0;
+}
+.chat-controls .btn {
+  flex: none;
+}
+.chat-controls-note {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.chat-controls-note.ok {
+  color: var(--muted);
+}

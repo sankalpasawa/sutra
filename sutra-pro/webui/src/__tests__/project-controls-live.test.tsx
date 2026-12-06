@@ -175,6 +175,16 @@ const snapshotReads = (): number => calls.filter((c) => c.method === 'GET' && c.
 const PAUSED: ProjectSnapshot = { ...SNAP, project: { ...SNAP.project, paused: true } }
 const pauseUrl = `/api/projects/${PID}/pause`
 
+/** The header's own control row. The chat column carries a Pause of its own (project-chat-card.test.tsx), so the header's is asked for by place. */
+const header = async () =>
+  within(
+    await waitFor(() => {
+      const row = document.querySelector<HTMLElement>('.ph-controls')
+      if (!row) throw new Error('the header has no control row yet')
+      return row
+    }),
+  )
+
 describe('the header’s Pause / Continue', () => {
   it('Pause posts {resume: false} to the project’s pause route, then reads the project again', async () => {
     answer = reads([SNAP, PAUSED], (c) =>
@@ -182,7 +192,7 @@ describe('the header’s Pause / Continue', () => {
     )
     renderScreen()
 
-    const button = await screen.findByRole('button', { name: 'Pause' })
+    const button = await (await header()).findByRole('button', { name: 'Pause' })
     const before = snapshotReads()
     fireEvent.click(button)
 
@@ -190,7 +200,7 @@ describe('the header’s Pause / Continue', () => {
     expect(posts(pauseUrl)[0]).toEqual({ method: 'POST', url: pauseUrl, body: { resume: false } })
     // the write is followed by a re-read, and the page now says the project is paused
     await waitFor(() => expect(snapshotReads()).toBeGreaterThan(before))
-    expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(await (await header()).findByRole('button', { name: 'Continue' })).toBeInTheDocument()
     expect(await screen.findByText(/\(paused\)/)).toBeInTheDocument()
   })
 
@@ -200,11 +210,11 @@ describe('the header’s Pause / Continue', () => {
     )
     renderScreen()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+    fireEvent.click(await (await header()).findByRole('button', { name: 'Continue' }))
 
     await waitFor(() => expect(posts(pauseUrl)).toHaveLength(1))
     expect(posts(pauseUrl)[0]).toEqual({ method: 'POST', url: pauseUrl, body: { resume: true } })
-    expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(await (await header()).findByRole('button', { name: 'Pause' })).toBeInTheDocument()
   })
 
   it('says the server’s own words when the pause is refused, and the button comes back', async () => {
@@ -214,10 +224,10 @@ describe('the header’s Pause / Continue', () => {
         : undefined,
     )
     renderScreen()
-    fireEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+    fireEvent.click(await (await header()).findByRole('button', { name: 'Pause' }))
 
     expect(await screen.findByText('that project is already over')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled()
+    expect((await header()).getByRole('button', { name: 'Pause' })).toBeEnabled()
   })
 
   it('a project that is over offers no Pause at all', async () => {

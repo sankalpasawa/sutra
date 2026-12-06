@@ -1,15 +1,23 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { actionRefusal, setDecideForMe } from '../../api/teamActions'
 import { fileHref } from '../../api/teamRun'
-import type { TeamState } from '../../api/teamRun'
+import type { ChatRow, TeamState } from '../../api/teamRun'
 import type { TeamRow } from '../../api/orgTeams'
 import { StatusDot } from '../../components/shell/StatusDot'
+import { BadgeAnchor } from '../../components/ui/BadgeAnchor'
 import { Icon } from '../../components/ui/Icon'
+import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
+import { LiveLineButton } from '../project/LiveLineButton'
+import { teamLiveLine } from '../project/liveLine'
 import { HeaderMenu } from './HeaderMenu'
+import { TeamAvatar } from './TeamAvatar'
 import type { Progress } from './journey'
 import { isReady, isRunning } from './phase'
+import type { TeamAsks } from './phase'
+import { useTeamDecisions } from './useTeamDecisions'
 import '../../styles/team-chat.css'
 
 export interface OutputLink {
@@ -67,18 +75,20 @@ function DecideSwitch({ deptId, value, disabled, onNote }: { deptId: string; val
   )
 }
 
-/** The bar above the page: the project's title under its crumb, where the run is in one plain sentence (with the team's own dot, the
- *  one the sidebar draws for it), how far along it is, and what the owner can do: Decide for me, Chat with Asha, Agent view, the output, and the menu
- *  (Start over, Stop). */
+/** The bar above the page: the project's title under its crumb, the live line (who is doing what, with the team's own dot, the one the
+ *  sidebar draws for it; it opens "Decisions so far"), how far along it is, and what the owner can do: Decide for me, the attention bell,
+ *  Chat with Asha, Agent view, the output, and the menu (Download all files, Copy folder path, Start over, Stop). */
 export function TeamHeader({
   deptId,
   run,
   title,
-  phase,
   row,
   crumb,
   progress,
   state,
+  chat,
+  asks,
+  fileCount,
   archived,
   liveTaskId,
   chatOpen,
@@ -90,13 +100,17 @@ export function TeamHeader({
   deptId: string
   run: string | undefined
   title: string
-  phase: string
   /** The team as every list shows it (useTeamList): its dot is the one the sidebar draws. Null until that list has the team. */
   row: TeamRow | null
   /** Where the team sits, "Clients / sutra-pulse" (crumb.ts); '' draws none. */
   crumb: string
   progress: Progress | null
   state: TeamState
+  /** The run's chat rows and the team's open items: what the live line says follows them. */
+  chat: ChatRow[]
+  asks: TeamAsks
+  /** How many files the run's Files tab lists: what "Download all files" holds. */
+  fileCount: number
   archived: boolean
   liveTaskId: string | null
   chatOpen: boolean
@@ -106,6 +120,10 @@ export function TeamHeader({
   onReset: () => void
 }): ReactElement {
   const [note, setNote] = useState('')
+  const navigate = useNavigate()
+  const attention = useNeedsYouCount()
+  const decisions = useTeamDecisions(deptId)
+  const line = teamLiveLine(state, chat, asks)
   const frozen = archived || !!state.saved
   const out = outputLink(state, deptId, run)
   return (
@@ -115,10 +133,10 @@ export function TeamHeader({
         <h1 className="team-title bric trunc" title={title}>
           {title}
         </h1>
-        <p className="team-status" role="status">
+        <div className="team-status">
           {row && <StatusDot tone={row.tone} word={row.word} />}
-          <span className="team-status-text trunc">{phase}</span>
-        </p>
+          <LiveLineButton line={line} feed={decisions.feed} onOpen={decisions.load} />
+        </div>
       </div>
       {progress && (
         <div className="team-progress">
@@ -127,8 +145,16 @@ export function TeamHeader({
       )}
       <div className="team-actions tb">
         <DecideSwitch deptId={deptId} value={state.decideForMe} disabled={frozen} onNote={setNote} />
+        <button
+          type="button"
+          className="iconbtn ctl ctl-icon"
+          aria-label={attention > 0 ? `Attention, ${attention} waiting` : 'Attention'}
+          onClick={() => navigate('/attention')}
+        >
+          <BadgeAnchor icon="bell" count={attention} />
+        </button>
         <button type="button" className={`btn ctl${chatOpen ? ' on' : ''}`} aria-pressed={chatOpen} onClick={onChat}>
-          <Icon name="send" size={15} />
+          <TeamAvatar who="asha" size={22} />
           <span className="lbl">Chat with Asha</span>
         </button>
         <button type="button" className={`btn ctl${agentsOpen ? ' on' : ''}`} aria-pressed={agentsOpen} onClick={onAgents}>
@@ -141,7 +167,17 @@ export function TeamHeader({
             <span className="lbl">{out.label}</span>
           </a>
         )}
-        <HeaderMenu deptId={deptId} running={isRunning(state)} liveTaskId={liveTaskId} disabled={frozen} onNote={setNote} onReset={onReset} />
+        <HeaderMenu
+          deptId={deptId}
+          run={run}
+          running={isRunning(state)}
+          liveTaskId={liveTaskId}
+          disabled={frozen}
+          fileCount={fileCount}
+          partsDone={state.partsDone}
+          onNote={setNote}
+          onReset={onReset}
+        />
         {note && (
           <p className="tb-note team-act-note" role="status">
             {note}

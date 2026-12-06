@@ -77,6 +77,10 @@ export interface ChatMessage {
 export interface ChatLogLine {
   id: string
   text: string
+  /** When it happened (ISO), when the row says. */
+  at?: string
+  /** Who did it: the step's name, when the row names one. */
+  who?: string
 }
 export interface ChatThread {
   who: string
