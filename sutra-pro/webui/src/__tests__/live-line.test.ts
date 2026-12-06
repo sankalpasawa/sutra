@@ -119,6 +119,15 @@ describe('teamLiveLine: every state of a team run', () => {
     expect(teamLiveLine(st({ status: 'waiting', step: 1 }), NONE)).toEqual({ kind: 'idle', text: 'Waiting for your message' })
   })
 
+  it('a team that is running with a question open is waiting: the line and the page\'s sentence agree', () => {
+    const asks = [{ messageId: 3, kind: 'question' as const, text: 'Which colours?' }]
+    expect(teamLiveLine(st({ status: 'running', step: 6 }), NONE, asks)).toEqual({ kind: 'asking', text: 'Waiting for your answer' })
+  })
+
+  it('a saved run that waited only remembers it', () => {
+    expect(teamLiveLine(st({ status: 'saved', saved: 'j2-1', paused: ASK }), NONE)).toEqual({ kind: 'idle', text: 'Saved while it waited for you' })
+  })
+
   it('a question held only in the open items still means waiting', () => {
     const asks = [{ messageId: 3, kind: 'question' as const, text: 'Which colours?' }]
     expect(teamLiveLine(st({ status: 'waiting', step: 1 }), NONE, asks)).toEqual({ kind: 'asking', text: 'Waiting for your answer' })

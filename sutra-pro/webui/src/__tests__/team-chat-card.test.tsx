@@ -159,6 +159,13 @@ describe('the waiting banner', () => {
     expect(await screen.findByRole('button', { name: 'Green' })).toBeInTheDocument()
   })
 
+  it('is there too while the run is still running with a question open, as the header\'s line says', async () => {
+    h = routeFetch(reads({ [STATE]: { ...fixture, status: 'running', step: 6 }, 'GET /api/needs-you': [ROW()] }))
+    mount('/team/web-design')
+    expect(await screen.findByText('Asha has a question for you.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Waiting for your answer' })).toBeInTheDocument()
+  })
+
   it('asks for an OK when the open item is an approval', async () => {
     h = routeFetch(reads({ 'GET /api/needs-you': [ROW({ kind: 'approval', options: [] })] }))
     mount('/team/web-design')

@@ -15,7 +15,7 @@ import { nodeName } from '../../api/project'
 import type { ChatRow, PersonKey, TeamState } from '../../api/teamRun'
 import { PERSONAS, plain } from '../team/persona'
 import { STEP_PERSON, STEP_WORDS } from '../team/crew'
-import { isAsking, isFailed, isReady, isRunning, phase } from '../team/phase'
+import { isFailed, isReady, isRunning, needsYou, phase } from '../team/phase'
 import type { TeamAsks } from '../team/phase'
 import { ACTIVE, FINAL, clean } from './projectText'
 
@@ -80,7 +80,9 @@ export function teamLiveLine(s: TeamState, chat: ChatRow[], asks: TeamAsks = [])
   const sentence = phase(s, chat, asks)
   if (isFailed(s)) return { kind: 'failed', text: sentence }
   if (isReady(s)) return { kind: 'done', text: sentence }
-  if (!isRunning(s)) return { kind: isAsking(s, chat, asks) || s.paused ? 'asking' : 'idle', text: sentence }
+  // something waits on the owner (the page's own sentence says so, running or not): a saved run only remembers that it did
+  if (needsYou(s, chat, asks).length > 0) return { kind: s.saved ? 'idle' : 'asking', text: sentence }
+  if (!isRunning(s)) return { kind: 'idle', text: sentence }
   const said = new Set<PersonKey>()
   const doing: string[] = []
   for (const part of s.parts) {

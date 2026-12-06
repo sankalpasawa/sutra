@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import type { ChatRow, TeamState } from '../../api/teamRun'
-import { isApproval, isAsking } from './phase'
+import { isApproval, needsYou } from './phase'
 import type { TeamAsks } from './phase'
 import './team-banner.css'
 
@@ -16,7 +16,8 @@ export function focusAnswer(tries = 40): void {
  *  question. Nothing is drawn when nothing waits (and never on a saved run, which does not wait). `onAnswer` opens the chat; the banner
  *  then moves focus to the question's card. */
 export function TeamBanner({ state, chat, asks, onAnswer }: { state: TeamState; chat: ChatRow[]; asks: TeamAsks; onAnswer: () => void }): ReactElement | null {
-  if (!isAsking(state, chat, asks)) return null
+  // the page's own reading of "the team waits" (phase.ts): an open question, running or not; a saved run never waits
+  if (state.saved || needsYou(state, chat, asks).length === 0) return null
   const ok = isApproval(state, asks)
   return (
     <div className="team-banner" role="status">
