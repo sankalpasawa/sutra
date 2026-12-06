@@ -2534,5 +2534,40 @@
   "id": "D549",
   "label": "builder calls keep their Claude session",
   "anchor": null
+ },
+ {
+  "id": "D550",
+  "label": "the deck's remaining features, drawn from real rows",
+  "anchor": null
+ },
+ {
+  "id": "D551",
+  "label": "Start and New project styles are per-viewer",
+  "anchor": null
+ },
+ {
+  "id": "D552",
+  "label": "sections v2: archive, drag, peek, one status dot",
+  "anchor": null
+ },
+ {
+  "id": "D553",
+  "label": "download all files as one guarded zip",
+  "anchor": null
+ },
+ {
+  "id": "D554",
+  "label": "page preview: sandboxed frame, parts from source",
+  "anchor": null
+ },
+ {
+  "id": "D555",
+  "label": "library cards: fields, extends, reuse counts",
+  "anchor": null
+ },
+ {
+  "id": "D556",
+  "label": "decision cards show only what the wire says",
+  "anchor": null
  }
 ]

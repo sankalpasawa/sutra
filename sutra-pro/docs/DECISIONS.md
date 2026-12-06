@@ -3831,3 +3831,52 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: without the session file the exact record of an engine agent does not exist to be read.
 - Rejected: persisting every one-shot; reading outside the run folder.
 - Diagram: key label "builder calls keep their Claude session" (key only).
+
+## D550 — The deck's remaining features are built in the app's own design system; four items are deliberately not built
+- Sources: the owner, 2026-12-06: "implement all the remaining features, then bump and release"; the design audit of 0.14.0 (`DESIGN-AUDIT-2026-12-06.md`, 698 items, 131 gaps).
+- Decided: the project page shows the five function agents, phases with step ids, per-step agent stories, library entries and made files; the header carries a live line, a decisions feed, a Decide for me switch, Start over with its cost and Download all files; documents show maker, check chip, version, a Markdown source view and an outline, one tab per design document and a Digest; a team that builds a page gets a Page tab; Start, the sidebar, New project, the Library and the Vault gained what the deck shows. Everything on screen is drawn from real rows: where a row does not exist nothing is drawn. NOT built, on purpose: (1) the deck's copyable share link (the app serves only 127.0.0.1, so a link leads nowhere; "Copy folder path" replaces it); (2) "Open in <app>" on a document (the desktop bridge exposes only `chooseFolder` and `pathForFile`); (3) a numeric audit score per step or per document (no row carries one; the verdict, the send-back and "checking" are drawn); (4) Research / The agent phases (the plan snapshot cannot tell them apart from The work).
+- Why: the owner asked for the deck's features, and the standing rule is no mock data, so a feature without data draws nothing and says so.
+- Rejected: copying the deck's sample content; inventing scores or phases; a hosted share link.
+- Diagram: key label "the deck's remaining features, drawn from real rows" (key only).
+
+## D551 — Start and New project have per-viewer styles; Decide for me sits on the composer
+- Sources: deck screens 02, 05, 06, 07, 08, 09; the owner, 2026-12-06.
+- Decided: Settings > Appearance offers "Start screen: Combined / Calm / Asha" and "New project: Form / Conversation", each kept in this browser's localStorage (try/catch, default Combined and Form). Calm is the heading, the box, the budget, attach and send with one "N questions wait" link; Asha adds her portrait, "Your client lead" and a greeting that never guesses a name. The Conversation style collects the same fields as the form one question at a time and finishes through the same create call, so the request bodies are identical; no model is called. A Decide for me switch sits beside the budget and rides `decide_for_me` on `POST /api/projects` and `POST /api/chats/cs_org/messages`. The Start project picker has a Find box, a Recent group (this browser's memory, seeded from `GET /api/teams/last`, because the server keeps only one last pick), status dots, "All N projects" and "New project". A dropped folder opens `/new?folder=&name=&files=` in the desktop app; a browser says so and shows no hint.
+- Why: the deck shows three Start styles and two New project flows; they are explorations of one screen, so the owner chooses, per viewer, without a server setting.
+- Rejected: server-side style settings; guessing the owner's name; a hover-titled clear button.
+- Diagram: key label "Start and New project styles are per-viewer" (key only).
+
+## D552 — The sections document has a version 2 with archive flags; the sidebar can peek
+- Sources: deck screen 02; the owner, 2026-12-06.
+- Decided: the sections document (`PUT /api/sections`) is version 2: sections gain `archived` and the document gains `archived_teams`, validated like the other fields; version 1 documents are read unchanged and saved as 2. A project row drags onto a section, an empty section's "Drag projects here" zone, All projects or the Archived group (the menu "Move to section" stays as the keyboard path). Every move or archive shows a 10 s Undo that is one `PUT` of the previous document. Double-clicking a section name renames it. The collapsed rail shows the full sidebar as a floating panel when the pointer rests on its left edge (220 ms) or keyboard focus enters it, with a "Keep sidebar open" pin; the peek is measured from the pointer, not an element, so the rail keeps one x-centre. One StatusDot draws every team dot (amber asks, green done, spinning ring making, hollow ring idle, red broke).
+- Why: the deck's drag, archive, rename and peek; one dot component so a team has one colour everywhere.
+- Rejected: an extra rail child as the peek trigger (it failed the layout audit's rail rule); a second status function.
+- Diagram: key label "sections v2: archive, drag, peek, one status dot" (key only).
+
+## D553 — Download all files is one guarded zip; Copy folder path replaces a share link
+- Sources: deck screens 03 and 04; the owner, 2026-12-06.
+- Decided: `GET /api/teams/{dept}/archive[?run=]` streams a zip of exactly the list the Files tab shows: at most 2 MB a file and 20 MB in all (the limits the file reads use), names relative, no links out of the folder, content redacted like the other reads; `GET /api/teams/{dept}/folder` gives the team folder as `~/...`. "Download all files" is a plain anchor with `download`; "Copy folder path" copies that path.
+- Why: a download needs no hosting; a path is the honest local equivalent of a share link.
+- Rejected: a hosted share link; zipping outside the artifact list; absolute paths in the zip.
+- Diagram: key label "download all files as one guarded zip" (key only).
+
+## D554 — A page being built is previewed in a sandbox; "ask for a change" works from its source, never by running it
+- Sources: deck screen 04; the owner, 2026-12-06.
+- Decided: a team that builds a page has a Page tab (first): the page in a frame with `sandbox=""` exactly and a `src` only (never `srcDoc`, never scripts, never the app's origin), reloaded at most once every 2 s on `task.updated` / `atom.updated` while the run is live, and a parts list (done, working, up next). A Laptop / Phone switch changes the frame's width with a CSS transform only, on every page view (Page tab, a page result, a page file). "Ask for a change" reads the page's source as text through `GET /api/artifact`, parses it with `DOMParser` in a detached document into landmarks (`header`, `nav`, `main`, `section[id]`, `footer`, `h1`, `h2`) drawn as React text; asking opens Asha's chat prefilled with "On the <part>: " and sends nothing.
+- Why: the frame is opaque by design; the source gives the parts without executing untrusted markup.
+- Rejected: `allow-scripts` or `allow-same-origin`; injecting a script to pick elements; inserting the parsed page into the app's DOM.
+- Diagram: key label "page preview: sandboxed frame, parts from source" (key only).
+
+## D555 — Library cards say what they extend and how often they were reused, counted by the server
+- Sources: deck screen 10; the owner, 2026-12-06.
+- Decided: `GET /api/vault/library` rows gain `reused` (runs that used the item, counted once per corpus build from run `extends` relations plus a version's own `used_by`, a run once, never its maker) and templates gain `fields` and `extends` (null when unknown). A card shows "N fields · extends <id>" with only the parts it has, and "reused N×", "not reused yet" or "new today" (agent items written in the last 24 h). `followed` relations are not counted, because they name the practice pack a team follows now and no run records which pack it used; skills therefore show only a server count or "new today". In the Vault tree a run where two or more agents wrote notes gains an `agent` level (label and initials from the note's agent value, session colours for function agents); a run with one agent stays flat.
+- Why: reuse is the Library's stated point and must come from the server, never the client.
+- Rejected: counting `followed`; inventing role names the wire does not serve.
+- Diagram: key label "library cards: fields, extends, reuse counts" (key only).
+
+## D556 — A decision card shows only what the wire says
+- Sources: deck screens 00, 01, 03; the owner, 2026-12-06.
+- Decided: a question in Asha's chat and in the project chat renders as a card ("<NAME> needs you", the question, each option as a button, an own-words box and "Answer later", which folds it and sends nothing). "Recommended" is drawn only when the engine marked the option with its own " (recommended)" suffix, and the one consequence line is the "[adds $Z]" tail; options are plain strings on the wire, so no per-option description is invented and no `option_notes` field exists. Decide for me on the project page writes the team's switch (`POST /api/settings?dept=`): the server applies ON to open projects and OFF only to later ones. Start over reuses `POST /api/reset?dept=`; the team page has Stop (the engine has no team pause), the project chat has Pause / Continue.
+- Why: the owner's data rule: nothing on screen the data does not say.
+- Rejected: an `option_notes` field with no backend source; a pause button for a team run the engine cannot pause.
+- Diagram: key label "decision cards show only what the wire says" (key only).
