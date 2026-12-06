@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { actionRefusal, resetTeam } from '../../api/teamActions'
 import { archiveHref, copyText, fetchFolderPath } from '../../api/teamExports'
 
-export const START_OVER_CONFIRM = 'Start over? The team forgets this run and begins again. What it already made stays in its saved runs.'
+const START_OVER_CONFIRM = 'Start over? The team forgets this run and begins again. What it already made stays in its saved runs.'
 
 /** The cost line under "Start over": what the owner loses, counted from the plan's own parts. */
 export function startOverCost(finished: number): string {

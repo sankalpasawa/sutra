@@ -291,10 +291,12 @@ export interface LiveChatProps {
   placeholder?: string
   /** extra content (a decision card, a progress log) rendered at the end of the transcript. */
   children?: ReactNode
+  /** A control that sits just above the message box (Pause, Stop), outside the scrolling transcript. */
+  controls?: ReactNode
 }
 
 export function LiveChat(props: LiveChatProps): ReactElement {
-  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, placeholder, children } = props
+  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, placeholder, children, controls } = props
   const chat = useLiveChat(sid, fallback)
   const [panel, setPanel] = useState<'none' | 'search' | 'model' | 'agents' | 'session'>('none')
   const [wide, setWide] = useState(false)
@@ -483,6 +485,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
               {pill}
             </button>
           )}
+          {controls}
           <Composer
             sid={sid}
             who={title}

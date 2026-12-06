@@ -144,6 +144,8 @@ function ProjectView({
             thread={detail.chat}
             sid={chatSid}
             deptId={detail.deptId}
+            snapshot={snapshot}
+            reload={reload}
             onClose={() => setChatOpen(false)}
           />
         )}

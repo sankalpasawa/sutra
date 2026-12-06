@@ -19,6 +19,7 @@ import { MadeTab } from './team/MadeTab'
 import { PartDrawer } from './team/PartDrawer'
 import type { DrawerSubject } from './team/PartDrawer'
 import { PlanRail } from './team/PlanRail'
+import { TeamBanner } from './team/TeamBanner'
 import { TeamEmpty } from './team/TeamEmpty'
 import { TeamHeader } from './team/TeamHeader'
 import { crew } from './team/crew'
@@ -244,6 +245,7 @@ function TeamRunView({
           <PlanRail state={state} phoneOpen={planOpen} onOpenPart={openPart} />
         </aside>
         <section className="team-main" aria-label="The work">
+          <TeamBanner state={state} chat={chat} asks={asks.items} onAnswer={() => onSide({ chat: true, agent: null })} />
           <CenterTabs tab={tab} onTab={onTab} live={isRunning(state)} address={addressText(state)}>
             <MadeTab dept={deptId} run={run} state={state} chat={chat} asks={asks.items} artifacts={artifacts} onOpenPart={openPart} onOpenArt={openArt} />
           </CenterTabs>
@@ -260,6 +262,8 @@ function TeamRunView({
               <AshaChat
                 deptId={deptId}
                 asks={asks}
+                state={state}
+                chat={chat}
                 sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null}
                 archived={archived.archived}
                 progress={ashaProgress(state, chat, asks.items)}

@@ -3,10 +3,8 @@ import type { ReactElement } from 'react'
 import { actionRefusal, isTaskId, stopTask } from '../../api/teamActions'
 import { fetchDepartment } from '../../api/teamRun'
 import { MenuShell } from './MenuShell'
-import { CopyFolderItem, DownloadItem, START_OVER_CONFIRM, StartOverItem } from './menuItems'
+import { CopyFolderItem, DownloadItem, StartOverItem } from './menuItems'
 import '../../styles/team-chat.css'
-
-export { START_OVER_CONFIRM }
 
 /** The header's "..." menu: Stop while the run is running, Download all files (one zip), Copy folder path, and Start over (after a
  *  confirm, with what it throws away). Stop and Start over are the owner's click only and are off for a project that was deleted or a
