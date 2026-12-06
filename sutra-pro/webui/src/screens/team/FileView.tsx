@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchFileText, fileFrameSrc, fileSrc } from '../../api/teamResult'
 import { FileImage, TextBody } from '../../components/ui/FileBody'
+import { PageFrame } from '../../components/ui/PageFrame'
 import { baseName, fileKind, WORDS } from './result'
 import '../../styles/team-result.css'
 
@@ -48,7 +49,7 @@ export function FileView({ dept, run, file, onBack }: { dept: string; run: strin
         </a>
       </div>
       {kind === 'frame' ? (
-        <iframe className="tr-frame" sandbox="" title={baseName(file)} src={fileFrameSrc(dept, file, run)} />
+        <PageFrame title={baseName(file)} src={fileFrameSrc(dept, file, run)} />
       ) : kind === 'image' ? (
         <FileImage src={fileSrc(dept, file, run)} file={file} alt={baseName(file)} />
       ) : kind === 'download' ? (
