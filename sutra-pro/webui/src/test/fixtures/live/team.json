@@ -92,5 +92,38 @@
   "/api/artifacts?dept=web-design": {
     "deliverables": [],
     "records": []
+  },
+  "/api/artifacts/groups?dept=web-design": {
+    "schema": "artifacts-groups/1",
+    "documents": {},
+    "site": null,
+    "main": null,
+    "groups": [
+      {
+        "id": "plan",
+        "label": "Run plan",
+        "rows": []
+      },
+      {
+        "id": "guides",
+        "label": "Guides the makers read",
+        "rows": []
+      },
+      {
+        "id": "site",
+        "label": "Page sections",
+        "rows": []
+      },
+      {
+        "id": "documents",
+        "label": "Documents",
+        "rows": []
+      },
+      {
+        "id": "records",
+        "label": "Run records",
+        "rows": []
+      }
+    ]
   }
 }

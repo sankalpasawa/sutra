@@ -59,12 +59,12 @@ describe('the team page, for the captured payload', () => {
     expect(screen.getByText('The plan appears here as the team writes it.')).toBeInTheDocument()
     expect(screen.getByText('Reading what you asked for')).toBeInTheDocument()
     expect(screen.getByText('Asha is reading this')).toBeInTheDocument()
-    // the listing is read a tick after the page draws, so wait for it; an extra URL still fails (exact list, and nothing unmatched)
+    // the listing and the run's groups (the tab strip) are read a tick after the page draws, so wait for them; an extra URL still fails (exact list, and nothing unmatched)
     // the shared team list (the header dot, the crumb) reads /api/departments and /api/needs-you; the page reads the team's open items
     // itself (the status sentence, Asha's line), so /api/needs-you is read twice; the crumb reads the sections
     await waitFor(() =>
       expect(urls().sort()).toEqual(
-        [ARTS, 'GET /api/departments', 'GET /api/departments/web-design', 'GET /api/needs-you', 'GET /api/needs-you', 'GET /api/sections', STATE].sort(),
+        [ARTS, 'GET /api/artifacts/groups?dept=web-design', 'GET /api/departments', 'GET /api/departments/web-design', 'GET /api/needs-you', 'GET /api/needs-you', 'GET /api/sections', STATE].sort(),
       ),
     )
     expect(h.unmatched()).toEqual([])

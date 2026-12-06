@@ -7,6 +7,10 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
 import { routeFetch, type Harness } from '../test/liveHarness'
+import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
+
+/** The tab strip's two reads (the run's groups and, once it is not running, its summary): an empty answer and a 404 for each. */
+const DOC_READS = Object.fromEntries(Object.entries(TEAM_NEIGHBOURS).filter(([k]) => k.includes('artifacts/groups') || k.includes('summary.json') || k.includes('receipts.jsonl')))
 
 // The chat is replaced IN THIS TEST ONLY: it records what the team page hands it (the box's hint, the children under the thread).
 vi.mock('../components/chat/LiveChat', () => ({
@@ -83,6 +87,7 @@ async function mount(s: Setup = {}): Promise<void> {
     'GET /api/projects': [],
     [STATE]: { ...fixture, ...s.state },
     'GET /api/artifacts?dept=web-design': EMPTY_ARTS,
+    ...DOC_READS,
   })
   vi.resetModules()
   const { TeamScreen } = await import('../screens/TeamScreen')
