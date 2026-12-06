@@ -42,7 +42,7 @@ def test_only_the_rule_tables_answers_count_newest_first_with_the_project_title(
             (last, PROJECT_B, "Hiring report", "deny"),
             (first, PROJECT_A, "Cafe site", "allow"),
         ]
-        assert got["rows"][1]["reason"] == RULE and got["rows"][1]["at"].endswith("Z")
+        assert got["rows"][1]["reason"] == RULE and got["rows"][1]["at"].endswith("Z") and got["rows"][1]["action"] == "gate.decided"
 
 
 def test_limit_cuts_the_rows_but_not_the_total_and_a_bad_limit_is_refused(tmp_path):

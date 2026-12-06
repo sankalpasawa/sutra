@@ -286,11 +286,11 @@ class NodeStore:
 
     def decided_rows(self, *, limit: int = 20) -> dict[str, Any]:
         """What Decide for me answered for the owner, across every project: `{total, rows}`, the newest `limit` rows (1 to 100), newest first. A row is the audit row
-        (`seq, at, project_id, node_id, decision, reason`) with its project's `project_title`. Only the rows the rule table wrote count (`gate.decided` whose reason starts
+        (`seq, at, project_id, node_id, action, decision, reason`) with its project's `project_title`. Only the rows the rule table wrote count (`gate.decided` whose reason starts
         `decided_by rule:decide_for_me`): the same test the project page's "Sutra decided for you" makes."""
         total = self.db.conn().execute("SELECT COUNT(*) FROM node_audit WHERE action = 'gate.decided' AND substr(reason, 1, ?) = ?", (len(_DECIDED_BY), _DECIDED_BY)).fetchone()[0]
         found = self.db.conn().execute(
-            "SELECT a.seq, a.at, a.project_id, a.node_id, a.decision, a.reason, COALESCE(p.title, '') AS project_title FROM node_audit a LEFT JOIN projects p ON p.id = a.project_id "
+            "SELECT a.seq, a.at, a.project_id, a.node_id, a.action, a.decision, a.reason, COALESCE(p.title, '') AS project_title FROM node_audit a LEFT JOIN projects p ON p.id = a.project_id "
             "WHERE a.action = 'gate.decided' AND substr(a.reason, 1, ?) = ? ORDER BY a.seq DESC LIMIT ?", (len(_DECIDED_BY), _DECIDED_BY, max(1, min(int(limit), 100)))).fetchall()
         return {"total": int(total), "rows": [{**{key: row[key] for key in row.keys() if key != "at"}, "at": iso_z(row["at"])} for row in found]}
 
