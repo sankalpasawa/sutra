@@ -7,7 +7,9 @@ import { Icon } from '../../components/ui/Icon'
 import { Pill } from '../../components/ui/Pill'
 import { ApiError } from '../../api/client'
 import { useProjectContext, type ProjectContextState } from '../../hooks/useProjectContext'
-import { AgentStrip } from './AgentStrip'
+import { Disclosure } from '../../components/ui/Disclosure'
+import { AgentStrip, agentCards } from './AgentStrip'
+import { MadeFiles } from './MadeFiles'
 import { FileView } from './FileView'
 import {
   addFile,
@@ -75,18 +77,20 @@ function FileTree({
   if (files.length === 0) {
     return (
       <div className="file-tree">
+        <div className="ft-title">Your files</div>
         {error ? (
           <p className="ft-empty" role="alert">
             The project’s files could not be read. {error}
           </p>
         ) : (
-          <p className="ft-empty">No files yet — they appear here as the team makes them.</p>
+          <p className="ft-empty">No files yet. The files you add to this project appear here; what the team made is listed above.</p>
         )}
       </div>
     )
   }
   return (
     <div className="file-tree">
+      <div className="ft-title">Your files</div>
       {GROUPS.map((g) => {
         const items = files.filter((f) => f.group === g)
         if (items.length === 0) return null
@@ -791,7 +795,14 @@ export function GeneralView({
           Project files &amp; memory
         </button>
       </div>
-      <AgentStrip snapshot={snapshot} />
+      <div className="general-extras">
+        {agentCards(snapshot).length > 0 && (
+          <Disclosure title="The agents of each step" meta={String(agentCards(snapshot).length)}>
+            <AgentStrip snapshot={snapshot} />
+          </Disclosure>
+        )}
+        {dept && <MadeFiles dept={dept} />}
+      </div>
       <div className="general-work">
         <FileTree
           files={detail.files}
