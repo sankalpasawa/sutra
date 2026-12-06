@@ -2,7 +2,23 @@ import { describe, expect, it } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
 import { mapStateRead, mapTeamState } from '../api/teamRun'
 import type { ChatRow } from '../api/teamRun'
-import { chipLabel, finishedLine, freshlyDone, needsYou, partNote, phase, planGroups, statusTone, talk, titleOf, workedWords } from '../screens/team/phase'
+import {
+  addressText,
+  ashaProgress,
+  chatPlaceholder,
+  chipLabel,
+  finishedLine,
+  freshlyDone,
+  isApproval,
+  isAsking,
+  needsYou,
+  partNote,
+  phase,
+  planGroups,
+  talk,
+  titleOf,
+  workedWords,
+} from '../screens/team/phase'
 import { plain } from '../screens/team/persona'
 
 const st = (over: Record<string, unknown> = {}) => mapTeamState({ ...fixture, ...over })
@@ -103,16 +119,56 @@ describe('titleOf(): the page title', () => {
   })
 })
 
-describe('statusTone(): the dot', () => {
+// a question that only GET /api/needs-you holds: the run's own state (paused, the chat rows) says nothing
+const HELD = { messageId: 41, kind: 'question' as const, text: 'Which colours?\nOption 1: Warm\nOption 2: Cool' }
+const HELD_OK = { messageId: 42, kind: 'approval' as const, text: 'Send the email?' }
+
+describe('a question only the team\'s open items hold (GET /api/needs-you)', () => {
+  it('is an open question: its words without the option lines, and the status sentence waits for the answer', () => {
+    expect(needsYou(st({ status: 'waiting' }), [], [HELD])).toEqual([{ msg: '41', line: 'Which colours?' }])
+    expect(phase(st({ status: 'waiting' }), [], [HELD])).toBe('Waiting for your answer')
+    expect(isAsking(st({ status: 'waiting' }), [], [HELD])).toBe(true)
+  })
+  it('an approval there says Waiting for your OK', () => {
+    expect(phase(st({ status: 'waiting' }), [], [HELD_OK])).toBe('Waiting for your OK')
+    expect(isApproval(st({ status: 'waiting' }), [HELD_OK])).toBe(true)
+    expect(isApproval(st({ status: 'waiting' }), [HELD])).toBe(false)
+  })
+  it('without open items the same run is "Waiting for your message"', () => {
+    expect(phase(st({ status: 'waiting' }), [], [])).toBe('Waiting for your message')
+    expect(isAsking(st({ status: 'waiting' }), [], [])).toBe(false)
+  })
+  it('the run\'s own pause comes first, and a saved run never waits on the live team\'s items', () => {
+    expect(needsYou(st({ status: 'waiting', paused: ASK }), [], [HELD])).toEqual([{ msg: '7', line: 'Which colours?' }])
+    expect(needsYou(st({ status: 'saved', saved: 'j2-1' }), [], [HELD])).toEqual([])
+    expect(phase(st({ status: 'saved', saved: 'j2-1' }), [], [HELD])).toBe('Saved project')
+  })
+})
+
+describe('the chat column under Asha: progress, the box\'s hint, the address text', () => {
+  it('the progress is the sentence, the parts built and the track (8 + 84 * done / total, 100 when ready, 4 while reading)', () => {
+    const parts = [part({ sec: 'a', st: 'done' }), part({ sec: 'b', name: 'Hero copy', st: 'doing' }), part({ sec: 'c' }), part({ sec: 'd' })]
+    expect(ashaProgress(withParts(parts, { status: 'running', step: 6 }), [])).toEqual({ sentence: 'Building hero copy', built: '1 of 4 parts built', pct: 29 })
+    expect(ashaProgress(st({ status: 'running', step: 1 }), [])).toEqual({ sentence: 'Reading your request', built: '', pct: 4 })
+    expect(ashaProgress(st({ status: 'running', step: 3 }), [])).toEqual({ sentence: 'Planning the work', built: '', pct: 8 })
+    expect(ashaProgress(st({ status: 'waiting', step: 8, outcome: 'Done' }), [])).toEqual({ sentence: 'Your website is ready', built: '', pct: 100 })
+  })
   it.each([
-    ['failed', { status: 'waiting', error: 'x' }, 'bad'],
-    ['failed while a question is open: failed wins', { status: 'waiting', error: 'x', paused: ASK }, 'bad'],
-    ['asking', { status: 'waiting', paused: ASK }, 'ask'],
-    ['working', { status: 'running' }, 'on'],
-    ['ready', { status: 'waiting', outcome: 'Done' }, 'done'],
-    ['quiet', { status: 'waiting' }, ''],
-  ])('%s', (_n, over, tone) => {
-    expect(statusTone(st(over), [])).toBe(tone)
+    ['a question open', { status: 'waiting', paused: ASK }, 'Or type your answer here…'],
+    ['ready', { status: 'waiting', step: 8, outcome: 'Done' }, 'Ask for a change…'],
+    ['working', { status: 'running', step: 6 }, 'The team is working…'],
+    ['nothing under way', { status: 'waiting', step: 1 }, 'Write a message…'],
+    ['a saved run keeps the chat\'s own hint', { status: 'saved', saved: 'j2-1' }, undefined],
+  ])('the hint when %s', (_n, over, words) => {
+    expect(chatPlaceholder(st(over), [])).toBe(words)
+  })
+  it('the hint follows a question only the open items hold', () => {
+    expect(chatPlaceholder(st({ status: 'waiting', step: 1 }), [], [HELD])).toBe('Or type your answer here…')
+  })
+  it('the address text: your team, live, until the run is ready or saved', () => {
+    expect(addressText(st({ status: 'running' }))).toBe('your team, live')
+    expect(addressText(st({ status: 'waiting', outcome: 'Done' }))).toBe('how your project was made')
+    expect(addressText(st({ status: 'saved', saved: 'j2-1' }))).toBe('how your project was made')
   })
 })
 

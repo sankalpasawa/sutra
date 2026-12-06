@@ -10,7 +10,8 @@
  *  its maker ("Parked on your answer"). Pure; the backstage roles (Planner, Budget lead, ...) never get a line. */
 import type { ChatRow, PersonKey, TeamState } from '../../api/teamRun'
 import { CREW, FUNCTION_PERSON, PERSONAS, plain } from './persona'
-import { APPROVE, isAsking, talk } from './phase'
+import { isApproval, isAsking, talk } from './phase'
+import type { TeamAsks } from './phase'
 
 /** Whose step it is: planning, pricing, rulings and the workable check are the Client Lead's, Audit is Nora's. Building (6) shows each
  *  builder's own live line instead. */
@@ -55,7 +56,7 @@ export function liveWork(s: TeamState): Array<{ key: string; person: PersonKey |
   })
 }
 
-export function crew(s: TeamState, chat: ChatRow[]): Record<PersonKey, CrewLine> {
+export function crew(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): Record<PersonKey, CrewLine> {
   const lines = talk(s)
   const live = liveWork(s)
   const running = s.status === 'running'
@@ -72,8 +73,8 @@ export function crew(s: TeamState, chat: ChatRow[]): Record<PersonKey, CrewLine>
       parked: false,
     }
   }
-  if (isAsking(s, chat)) {
-    out.asha = { ...out.asha, line: APPROVE.includes(s.paused?.kind ?? '') ? 'Needs your OK' : 'Has a question for you', busy: false, ask: true }
+  if (isAsking(s, chat, asks)) {
+    out.asha = { ...out.asha, line: isApproval(s, asks) ? 'Needs your OK' : 'Has a question for you', busy: false, ask: true }
   }
   const parked = s.parts.find((p) => p.st === 'ask')
   if (parked) out[parked.person] = { ...out[parked.person], line: 'Parked on your answer', busy: false, ask: true, parked: true }

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
+import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 import { bootServed, errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { TeamScreen } from '../screens/TeamScreen'
 
@@ -46,7 +47,7 @@ const urls = (): string[] => h!.calls().map((c) => `${c.method} ${c.url}`)
 
 describe('the team page, for the captured payload', () => {
   it('shows the title, the status, the progress, the five people and the empty plan, in the app (no request outside the table)', async () => {
-    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
+    h = routeFetch({ ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
     mount()
     expect(await screen.findByRole('heading', { level: 1, name: 'Take the decisions for me' })).toBeInTheDocument()
     expect(screen.getByText('Reading your request')).toBeInTheDocument()
@@ -59,13 +60,19 @@ describe('the team page, for the captured payload', () => {
     expect(screen.getByText('Reading what you asked for')).toBeInTheDocument()
     expect(screen.getByText('Asha is reading this')).toBeInTheDocument()
     // the listing is read a tick after the page draws, so wait for it; an extra URL still fails (exact list, and nothing unmatched)
-    await waitFor(() => expect(urls().sort()).toEqual([ARTS, 'GET /api/departments/web-design', STATE].sort()))
+    // the shared team list (the header dot, the crumb) reads /api/departments and /api/needs-you; the page reads the team's open items
+    // itself (the status sentence, Asha's line), so /api/needs-you is read twice; the crumb reads the sections
+    await waitFor(() =>
+      expect(urls().sort()).toEqual(
+        [ARTS, 'GET /api/departments', 'GET /api/departments/web-design', 'GET /api/needs-you', 'GET /api/needs-you', 'GET /api/sections', STATE].sort(),
+      ),
+    )
     expect(h.unmatched()).toEqual([])
     expect(where()).toBe('/team/web-design')
   })
 
   it('the tab lives in the URL: an unknown ?tab= falls back to How it was made, and choosing it writes ?tab=how', async () => {
-    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
+    h = routeFetch({ ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
     mount('/team/web-design?tab=nope')
     const tab = await screen.findByRole('tab', { name: /How it was made/ })
     expect(tab).toHaveAttribute('aria-selected', 'true')
@@ -75,14 +82,14 @@ describe('the team page, for the captured payload', () => {
   })
 
   it('opens "How the team works" in a dialog', async () => {
-    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
+    h = routeFetch({ ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'How the team works' }))
     expect(screen.getByText('You talk to Asha, your Client Lead. The others do the work and never message you directly.')).toBeInTheDocument()
   })
 
   it('draws illustrated faces as pictures and classic ones as drawn faces, by <html data-avatars>', async () => {
-    h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
+    h = routeFetch({ ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS })
     const { container } = mount()
     await screen.findByRole('heading', { level: 1 })
     expect(container.querySelectorAll('.team-crew .tav-face')).toHaveLength(5)

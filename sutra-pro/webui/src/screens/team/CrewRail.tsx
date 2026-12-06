@@ -5,18 +5,36 @@ import { CREW, PERSONAS } from './persona'
 import type { CrewLine } from './crew'
 import { HowTeamWorks } from './HowTeamWorks'
 
+export interface DockPlan {
+  done: number
+  total: number
+  open: boolean
+  onToggle: () => void
+}
+export interface DockChat {
+  open: boolean
+  /** Asha has a question: the Chat button carries a pip and says so. */
+  ask: boolean
+  onToggle: () => void
+}
+
 /** YOUR TEAM: the five people, each with a face and one line of what they are doing. Below 820px the rail is a dock of faces
- *  (the lines stay in each face's accessible name). */
+ *  (the lines stay in each face's accessible name) with a Plan button, which opens the plan, and a Chat button (j2_ui.html sDock
+ *  :1331-1335). Above 820px the two buttons are not drawn: the plan is in the rail and Chat is in the header. */
 export function CrewRail({
   lines,
   open,
   onOpen,
+  plan,
+  chat,
 }: {
   lines: Record<PersonKey, CrewLine>
   /** The person whose Claude session is open in the side panel, when one is. */
   open: PersonKey | null
   /** A person is a button: it opens their Claude session. */
   onOpen: (who: PersonKey) => void
+  plan: DockPlan
+  chat: DockChat
 }): ReactElement {
   return (
     <section className="team-crew" aria-labelledby="team-crew-h">
@@ -57,6 +75,21 @@ export function CrewRail({
           )
         })}
       </ul>
+      <div className="team-dock-btns">
+        <button type="button" className={`btn ctl${plan.open ? ' on' : ''}`} aria-expanded={plan.open} aria-controls="team-plan" onClick={plan.onToggle}>
+          <span className="lbl">{plan.total > 0 ? `Plan ${plan.done}/${plan.total}` : 'Plan'}</span>
+        </button>
+        <button
+          type="button"
+          className={`btn ctl${chat.open ? ' on' : ''}`}
+          aria-pressed={chat.open}
+          aria-label={chat.ask ? 'Chat, 1 question' : undefined}
+          onClick={chat.onToggle}
+        >
+          <span className="lbl">Chat</span>
+          {chat.ask && <i className="team-dock-pip" aria-hidden="true" />}
+        </button>
+      </div>
       <HowTeamWorks />
     </section>
   )

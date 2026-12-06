@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
+import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { TeamScreen } from '../screens/TeamScreen'
 
@@ -27,7 +28,7 @@ const DEPT_URL = 'GET /api/departments/web-design'
 const STATE = 'GET /api/state?dept=web-design&since=0'
 const ARTS = 'GET /api/artifacts?dept=web-design'
 const EMPTY_ARTS = { deliverables: [], records: [] }
-const READS = { [DEPT_URL]: DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS }
+const READS = { ...TEAM_NEIGHBOURS, [DEPT_URL]: DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS }
 const SETTINGS = 'POST /api/settings?dept=web-design'
 const RESET = 'POST /api/reset?dept=web-design'
 const STOP = `POST /api/tasks/${TASK}/stop`

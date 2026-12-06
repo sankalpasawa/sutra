@@ -1,48 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
-import { subscribeEvents } from '../../api/events'
-import { answerQuestion, cardOptions, decideCard, decideSession, fetchNeedsYou, optionText, questionBody } from '../../api/attention'
+import { answerQuestion, cardOptions, decideCard, decideSession, optionText, questionBody } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
 import { ClampText } from '../../components/ui/ClampText'
+import type { TeamAskList } from './useTeamAsks'
 import '../../styles/team-chat.css'
-
-/** The stream frames that can add or remove a question of this team. */
-const ASK_EVENTS: ReadonlySet<string> = new Set(['needs_you.changed', 'chat.message', 'server.resync'])
-const ASK_TOPICS = ['needs_you', 'chat', 'server']
 
 type Sent = { status: 'pending' } | { status: 'done' } | { status: 'error'; message: string }
 
-/** What waits on the owner from one team: `GET /api/needs-you` rows whose `dept_id` is this team, read again on the stream frames
- *  above and after an answer. */
-function useTeamAsks(deptId: string): { items: NeedsYouItem[]; reload: () => void } {
-  const [items, setItems] = useState<NeedsYouItem[]>([])
-  const [tick, setTick] = useState(0)
-  const reload = useCallback(() => setTick((t) => t + 1), [])
-
-  useEffect(() => {
-    let alive = true
-    fetchNeedsYou()
-      .then((rows) => alive && setItems(rows.filter((r) => r.deptId === deptId)))
-      .catch(() => undefined) // a failed refresh keeps what is shown
-    return () => {
-      alive = false
-    }
-  }, [deptId, tick])
-
-  useEffect(
-    () =>
-      subscribeEvents((e) => {
-        if (ASK_EVENTS.has(e.type)) reload()
-      }, ASK_TOPICS),
-    [reload],
-  )
-  return { items, reload }
-}
-
 /** Asha's open questions, at the end of her chat: the question, its suggested answers as buttons, and a box for the owner's own
- *  words. An answer is posted to the chat the question belongs to (`item.sessionId`), exactly as the Attention page does. */
-export function TeamAsk({ deptId, disabled = false }: { deptId: string; disabled?: boolean }): ReactElement | null {
-  const { items, reload } = useTeamAsks(deptId)
+ *  words. An answer is posted to the chat the question belongs to (`item.sessionId`), exactly as the Attention page does. The
+ *  questions are the page's own read of the team's open items (useTeamAsks), so the status line and this chat never disagree. */
+export function TeamAsk({ asks: { items, reload }, disabled = false }: { asks: TeamAskList; disabled?: boolean }): ReactElement | null {
   const [sent, setSent] = useState<Record<number, Sent>>({})
   const [drafts, setDrafts] = useState<Record<number, string>>({})
 
