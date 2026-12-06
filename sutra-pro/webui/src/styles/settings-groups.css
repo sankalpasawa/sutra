@@ -136,7 +136,7 @@
 .sg-input:focus,
 .sg-select:focus,
 .sg-textarea:focus {
-  border-color: var(--blue);
+  border-color: var(--accent);
 }
 .sg-input::placeholder,
 .sg-textarea::placeholder {

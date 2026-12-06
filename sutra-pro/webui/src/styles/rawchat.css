@@ -52,7 +52,7 @@
 }
 .rc-field select:focus-visible,
 .rc-search input:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: 1px;
 }
 .rc-search-wrap {
@@ -189,7 +189,7 @@
   border-color: var(--blue);
 }
 .rc-row:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: 1px;
 }
 
@@ -310,7 +310,7 @@
   box-shadow: var(--shadow);
 }
 .rc-seg-btn:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: 1px;
 }
 /* the whole session takes the height of the pane under the bar (the session scrolls inside itself) */
@@ -403,7 +403,7 @@
   background: var(--hover);
 }
 .rc-copy:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: 1px;
 }
 .rc-pre {

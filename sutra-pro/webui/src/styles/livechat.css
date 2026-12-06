@@ -656,7 +656,7 @@
 }
 .lc-area:focus {
   outline: none;
-  border-color: var(--blue);
+  border-color: var(--accent);
 }
 .lc-send,
 .lc-stop {

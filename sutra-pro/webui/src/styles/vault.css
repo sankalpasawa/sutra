@@ -64,7 +64,7 @@
   color: var(--muted-2);
 }
 .vsearch:focus-within {
-  border-color: var(--blue);
+  border-color: var(--accent);
 }
 .vsearch input {
   flex: 1;
@@ -123,7 +123,7 @@
   background: var(--hover);
 }
 .vrow:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: -2px;
 }
 .vlabel {
