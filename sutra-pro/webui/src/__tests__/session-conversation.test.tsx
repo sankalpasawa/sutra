@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 
+import layoutCss from '../styles/layout.css?raw'
 import sessionCss from '../styles/session.css?raw'
 import engineEvents from './fixtures/session/engine-calls.events.json'
 import { AgentSession } from '../components/session/AgentSession'
@@ -300,12 +301,45 @@ describe('tool cards and thinking', () => {
     expect(container.querySelectorAll('.as-assistant .as-text')).toHaveLength(1)
   })
 
-  it('a long prompt is clamped behind Show more', async () => {
+  it('a long prompt is clamped to 8 lines behind Show more, and Show less folds it again', async () => {
     serve([userPrompt(0, `${'long line of a prompt '.repeat(30)}end`)])
     const { container } = mount()
     await screen.findByText(/long line of a prompt/)
-    expect(container.querySelector('.as-bubble [data-clamped="true"]')).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument()
+    const body = container.querySelector('.as-bubble [data-clamped="true"]') as HTMLElement
+    expect(body).toHaveClass('clamp-8')
+    expect(body).not.toHaveClass('clamp-5')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+    expect(container.querySelector('.as-bubble [data-clamped="false"]')).not.toHaveClass('clamp-8')
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }))
+    expect(container.querySelector('.as-bubble [data-clamped="true"]')).toHaveClass('clamp-8')
+  })
+
+  it('a prompt of 7 lines shows whole, with no Show more (it fits in 8)', async () => {
+    const seven = Array.from({ length: 7 }, (_, i) => `line ${i + 1}`).join('\n')
+    serve([userPrompt(0, seven)])
+    const { container } = mount()
+    await screen.findByText(/line 1/)
+    expect(container.querySelector('.as-bubble [data-clamped="false"]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
+  })
+
+  it("the 8-line clamp has its CSS rule in the shared layout sheet (a class with no rule would clamp nothing)", () => {
+    const at = layoutCss.search(/^\.clamp-8 \{/m)
+    expect(at).toBeGreaterThanOrEqual(0)
+    const rule = layoutCss.slice(at, layoutCss.indexOf('}', at))
+    expect(rule).toContain('-webkit-line-clamp: 8')
+    expect(rule).toContain('overflow: hidden')
+    expect(rule).toContain('display: -webkit-box')
+  })
+
+  it('the subagent task prompt, which is not the owner\'s prompt, keeps its 5-line clamp', async () => {
+    serve([
+      userPrompt(0, 'Go'),
+      event(1, { type: 'user', uuid: 'su1', isSidechain: true, message: { role: 'user', content: `${'task text for the subagent '.repeat(20)}end` } }),
+    ])
+    const { container } = mount()
+    await screen.findByText(/task text for the subagent/)
+    expect(container.querySelector('.as-user-text-entry [data-clamped="true"]')).toHaveClass('clamp-5')
   })
 })
 
@@ -438,7 +472,7 @@ describe('the engine source', () => {
   })
 
   it('footer and other-record words come from pure helpers', () => {
-    const turns = buildConversation(GOLDEN.events as never, 'claude')
+    const turns = buildConversation(GOLDEN.events as never, 'claude', 'ended')
     expect(footerText(turns[0])).toBe('')
     expect(otherCount(turns[0])).toBe(1)
   })
@@ -600,14 +634,104 @@ describe('layout contract (alignment)', () => {
 })
 
 describe('waiting for a result', () => {
-  it('a call with no result yet is Running with a spinner and says there is no output yet', async () => {
-    serve([userPrompt(0, 'Wait'), toolUse(1, 'toolu_w', 'Bash', { command: 'sleep 9' })])
+  const waiting = [userPrompt(0, 'Wait'), toolUse(1, 'toolu_w', 'Bash', { command: 'sleep 9' })]
+
+  it('in a live session a call with no result yet is Running with a spinner and says there is no output yet', async () => {
+    serve(waiting, { live: true })
     const { container } = mount()
     await screen.findByText('Wait')
     const card = container.querySelector('.as-tool') as HTMLElement
     expect(card.querySelector('.as-status')).toHaveTextContent('Running')
     expect(card.querySelector('.as-spin')).not.toBeNull()
+    expect(card).toHaveAttribute('data-status', 'running')
     fireEvent.click(card.querySelector('.as-head') as HTMLElement)
     await waitFor(() => expect(card).toHaveTextContent('No output yet.'))
+  })
+
+  it('in a session that is not live the same call is Interrupted: no spinner, no pulsing dots, no Running anywhere', async () => {
+    serve(waiting, { live: false })
+    const { container } = mount()
+    await screen.findByText('Wait')
+    const card = container.querySelector('.as-tool') as HTMLElement
+    expect(card).toHaveAttribute('data-status', 'interrupted')
+    expect(card.querySelector('.as-status')).toHaveTextContent('Interrupted')
+    expect(card.querySelector('.as-spin')).toBeNull()
+    expect(container.querySelector('.as-dots')).toBeNull()
+    expect(container.querySelector('.as-live')).toBeNull()
+    expect(container).not.toHaveTextContent('Running')
+    fireEvent.click(card.querySelector('.as-head') as HTMLElement)
+    expect(card).toHaveTextContent('No output was recorded.')
+    expect(card).not.toHaveTextContent('No output yet.')
+  })
+
+  it('Interrupted is neutral: the stylesheet gives it no colour of its own', () => {
+    expect(sessionCss).not.toMatch(/\.as-status-interrupted\s*\{/)
+  })
+
+  it('a session that was live and then stops turns its spinner into Interrupted on the final read', async () => {
+    let n = 0
+    h = routeFetch({
+      [tailUrl(GOLDEN_SID)]: page({ live: true, events: waiting, next_after: 200 }),
+      [`GET /api/chats/${GOLDEN_SID}/transcript?after=200&limit=100`]: () => {
+        n += 1
+        return page({ live: false, events: [], next_after: 200 })
+      },
+    })
+    vi.useFakeTimers()
+    const { container } = mount()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('Wait')).toBeInTheDocument()
+    expect((container.querySelector('.as-tool') as HTMLElement).getAttribute('data-status')).toBe('running')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(n).toBe(1)
+    expect((container.querySelector('.as-tool') as HTMLElement).getAttribute('data-status')).toBe('interrupted')
+    expect(container.querySelector('.as-spin')).toBeNull()
+  })
+
+  describe('on the golden page (every call there has its result), with one more call that no result answers', () => {
+    const lastOff = Math.max(...GOLDEN.events.map((e) => e.end ?? 0)) / 100
+    const extra = toolUse(Math.ceil(lastOff) + 1, 'toolu_tail', 'Bash', { command: 'sleep 99' })
+    const statusesOf = (c: HTMLElement): string[] => Array.from(c.querySelectorAll('.as-tool')).map((n) => n.getAttribute('data-status') ?? '')
+
+    it('not live: the finished calls stay Done / Failed and only the unanswered one is Interrupted', async () => {
+      serve([...GOLDEN.events, extra], { live: false })
+      const { container } = mount()
+      await screen.findByText('I will read the page first.')
+      const statuses = statusesOf(container)
+      expect(statuses.length).toBeGreaterThanOrEqual(3)
+      expect(statuses.filter((x) => x === 'interrupted')).toHaveLength(1)
+      expect(statuses[statuses.length - 1]).toBe('interrupted')
+      expect(statuses.filter((x) => x === 'running')).toEqual([])
+      expect(container.querySelectorAll('.as-spin')).toHaveLength(0)
+    })
+
+    it('live: the same page keeps the spinner on exactly that one call', async () => {
+      serve([...GOLDEN.events, extra], { live: true })
+      const { container } = mount()
+      await screen.findByText('I will read the page first.')
+      const statuses = statusesOf(container)
+      expect(statuses.filter((x) => x === 'running')).toHaveLength(1)
+      expect(statuses[statuses.length - 1]).toBe('running')
+      expect(statuses.filter((x) => x === 'interrupted')).toEqual([])
+      expect(container.querySelectorAll('.as-spin')).toHaveLength(1)
+    })
+
+    it('the page with no extra call: no card is Running or Interrupted, live or not', async () => {
+      serve(GOLDEN.events, { live: false })
+      const { container } = mount()
+      await screen.findByText('I will read the page first.')
+      expect(statusesOf(container).every((x) => x === 'done' || x === 'failed')).toBe(true)
+    })
+  })
+
+  it('a call that has its result is Done in a session that is not live', async () => {
+    serve([userPrompt(0, 'Wait'), toolUse(1, 'toolu_w', 'Bash', { command: 'true' }), toolResult(2, 'toolu_w', 'ok')], { live: false })
+    const { container } = mount()
+    await screen.findByText('Wait')
+    expect(container.querySelector('.as-tool')).toHaveAttribute('data-status', 'done')
   })
 })

@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { PAGE_LIMIT, reasonCopy, transcriptDownloadHref } from '../../api/sessionFeed'
-import { useSessionFeed } from '../../hooks/useSessionFeed'
+import { RING_EVENTS, useSessionFeed } from '../../hooks/useSessionFeed'
 import type { SessionFeed } from '../../hooks/useSessionFeed'
 import { SLOP, distance } from '../chat/scroll'
 import { CopyButton } from '../ui/CopyButton'
-import { ConversationView } from './ConversationView'
+import { ConversationView, noneKept } from './ConversationView'
 import { RawView, matchTotal, rawLine, withheldText } from './RawView'
 import { SessionHeader } from './SessionHeader'
 import { useStableList } from './stableList'
 import type { SessionMode, SessionState } from './SessionHeader'
 import { fmtCost, fmtDuration, resumeCommand, startedLabel } from './format'
-import { buildConversation } from './sessionModel'
-import type { Turn } from './sessionModel'
+import { ENGINE_NOT_KEPT, buildConversation } from './sessionModel'
+import type { SessionTail, Turn } from './sessionModel'
 import '../../styles/session.css'
 
 export interface AgentSessionProps {
@@ -110,7 +110,9 @@ export function AgentSession({
   }
 
   // ---- what to draw
-  const turns = useMemo(() => (feed.source === 'none' ? [] : buildConversation(events, feed.source)), [events, feed.source])
+  // a tool call with no result is Running only while the session is: the model is told where the loaded events stand
+  const tail: SessionTail = feed.windowed ? 'cut' : feed.live ? 'live' : 'ended'
+  const turns = useMemo(() => (feed.source === 'none' ? [] : buildConversation(events, feed.source, tail)), [events, feed.source, tail])
 
   // ---- raw toolbar state
   const [wrap, setWrap] = useState(false)
@@ -224,6 +226,11 @@ export function AgentSession({
             Showing an older window. Jump to latest reloads the tail.
           </p>
         )}
+        {feed.droppedOldest > 0 && !feed.windowed && (
+          <p className="as-note as-ring" role="status">
+            {`Showing the newest ${numberWord(RING_EVENTS)} events. ${numberWord(feed.droppedOldest)} older ${feed.droppedOldest === 1 ? 'event' : 'events'} left this view.`}
+          </p>
+        )}
         {feed.hasEarlier && (
           <div className="as-earlier">
             <button type="button" className="as-btn" onClick={loadEarlier} disabled={feed.loadingEarlier}>
@@ -231,6 +238,7 @@ export function AgentSession({
             </button>
           </div>
         )}
+        {noneKept(turns) && <p className="as-note as-not-kept">{ENGINE_NOT_KEPT}</p>}
         {mode === 'raw' ? (
           events.length === 0 ? (
             <p className="as-msg">No event matches that search.</p>
@@ -315,7 +323,7 @@ export function AgentSession({
         <div className="as-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={0} role="region" aria-label={mode === 'raw' ? 'Raw events' : 'Conversation'}>
           {body}
         </div>
-        {ready && ((!following && unseen > 0) || feed.windowed) && (
+        {ready && (feed.windowed || (!following && (feed.live || unseen > 0))) && (
           <button type="button" className="as-jump" onClick={jumpToLatest}>
             Jump to latest{unseen > 0 ? ` (${unseen} new)` : ''}
           </button>

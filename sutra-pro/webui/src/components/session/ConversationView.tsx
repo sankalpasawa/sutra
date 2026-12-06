@@ -9,7 +9,7 @@ import { Icon } from '../ui/Icon'
 import { OrphanCard, ToolCard } from './ToolCard'
 import { ThinkingRow } from './ThinkingRow'
 import { clockLabel, fmtCost, fmtCount, fmtDuration } from './format'
-import { buildConversation } from './sessionModel'
+import { ENGINE_CALL_NOT_KEPT, buildConversation } from './sessionModel'
 import type { AssistantEntry, Block, Entry, Turn } from './sessionModel'
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
@@ -172,7 +172,7 @@ function DrillCard({ sid, call }: { sid: string; call: number }): ReactElement {
         }
         setState({
           status: 'ready',
-          turns: buildConversation(page.events, 'claude'),
+          turns: buildConversation(page.events, 'claude', page.live ? 'live' : 'ended'),
           note: page.prev_before !== null ? `Showing the newest ${PAGE_LIMIT} events of this call's session.` : '',
         })
       },
@@ -214,7 +214,7 @@ function DrillCard({ sid, call }: { sid: string; call: number }): ReactElement {
   )
 }
 
-function TurnView({ turn, sid }: { turn: Turn; sid: string | null }): ReactElement {
+function TurnView({ turn, sid, othersKept }: { turn: Turn; sid: string | null; othersKept: boolean }): ReactElement {
   const footer = footerText(turn)
   const other = otherCount(turn)
   const time = turn.user ? clockLabel(turn.user.ts) : ''
@@ -224,7 +224,7 @@ function TurnView({ turn, sid }: { turn: Turn; sid: string | null }): ReactEleme
       {turn.user && (
         <div className="as-user">
           <div className="as-bubble">
-            <ClampText text={turn.user.text} lines={5} className="as-user-text">
+            <ClampText text={turn.user.text} lines={8} className="as-user-text">
               {turn.user.text}
             </ClampText>
           </div>
@@ -233,6 +233,7 @@ function TurnView({ turn, sid }: { turn: Turn; sid: string | null }): ReactEleme
       )}
       <Entries entries={turn.entries} />
       {turn.drillCall !== null && sid !== null && <DrillCard sid={sid} call={turn.drillCall} />}
+      {turn.source === 'engine' && turn.drillCall === null && othersKept && <p className="as-note as-not-kept">{ENGINE_CALL_NOT_KEPT}</p>}
       {other > 0 && <p className="as-other">{plural(other, 'other record', 'other records')} (see Raw)</p>}
       {footer !== '' && <p className="as-foot as-num">{footer}</p>}
     </section>
@@ -261,6 +262,11 @@ export function LiveRow({ text }: { text?: string }): ReactElement {
   )
 }
 
+/** An engine session whose calls all kept no Claude session: the whole session is missing the exact record (not one call of it). */
+export function noneKept(turns: Turn[]): boolean {
+  return turns.length > 0 && turns.every((t) => t.source === 'engine' && t.drillCall === null)
+}
+
 /** The conversation, oldest to newest: one block per turn. `sid` lets an engine call drill into its Claude session. */
 export function ConversationView({
   turns,
@@ -273,10 +279,13 @@ export function ConversationView({
   live: boolean
   liveCall: TranscriptLiveCall | null
 }): ReactElement {
+  // an engine session where some calls kept their Claude session and some did not: the ones that did not say so (when none kept one, the
+  // session says it once, above the conversation: see `noneKept`)
+  const someKept = turns.some((t) => t.drillCall !== null)
   return (
     <div className="as-conversation">
       {turns.map((t) => (
-        <TurnView key={t.id} turn={t} sid={sid} />
+        <TurnView key={t.id} turn={t} sid={sid} othersKept={someKept} />
       ))}
       {live && <LiveRow text={liveCall?.text} />}
     </div>

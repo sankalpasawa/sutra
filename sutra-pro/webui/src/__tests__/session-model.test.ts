@@ -12,6 +12,7 @@ import {
   usageOf,
   type AssistantEntry,
   type Entry,
+  type SessionTail,
   type SessionEvent,
   type ToolBlock,
   type Turn,
@@ -24,7 +25,7 @@ const engine = engineEvents as SessionEvent[]
 // text, Read, Bash), 8 Bash result, 9 Read result (the opposite order), 10-11 Edit + result, 12 Task, 13 subagent prompt,
 // 14 subagent Grep, 15 stop hook, 16 cost-state, 17 attachment, 18 custom-title, 19 unknown kind, 20 reply, 21 second prompt,
 // 22-23 one message (msg_e: text, an unknown block type).
-const turnsOf = (events: SessionEvent[]): Turn[] => buildConversation(events, 'claude')
+const turnsOf = (events: SessionEvent[], tail: SessionTail = 'live'): Turn[] => buildConversation(events, 'claude', tail)
 const messages = (t: Turn): AssistantEntry[] => t.entries.filter((e): e is AssistantEntry => e.kind === 'assistant')
 const toolsOf = (t: Turn): ToolBlock[] => messages(t).flatMap((m) => m.blocks.filter((b): b is ToolBlock => b.kind === 'tool'))
 const tool = (t: Turn, id: string): ToolBlock => {
@@ -99,9 +100,38 @@ describe('buildConversation: tool calls and results', () => {
     expect(tool(turnsOf(events)[0], 'toolu_9').status).toBe('interrupted')
   })
 
-  it('leaves a call with no result yet as running', () => {
-    const events = chat.slice(3, 8)
-    expect(tool(turnsOf(events)[0], 'toolu_0001').status).toBe('running')
+  describe('a call no result answered: what it is depends on where the session stands', () => {
+    const events = chat.slice(3, 8) // the prompt and one message whose Read and Bash have no result among these events
+    const ids = ['toolu_0001', 'toolu_0002']
+    const statuses = (tail: SessionTail): string[] => ids.map((id) => tool(turnsOf(events, tail)[0], id).status)
+
+    it('is Running while the session is live', () => {
+      expect(statuses('live')).toEqual(['running', 'running'])
+    })
+
+    it('is Interrupted when the session is not live: no result will come', () => {
+      expect(statuses('ended')).toEqual(['interrupted', 'interrupted'])
+    })
+
+    it('is Not loaded when the events are an older window that stops short of the end', () => {
+      expect(statuses('cut')).toEqual(['unloaded', 'unloaded'])
+    })
+
+    it('never changes a call that has its result, whatever the tail', () => {
+      for (const tail of ['live', 'ended', 'cut'] as const) {
+        const t = turnsOf(chat, tail)[1]
+        expect(tool(t, 'toolu_0001').status).toBe('done')
+        expect(tool(t, 'toolu_0002').status).toBe('failed')
+      }
+    })
+
+    it('a call without an id is unanswered too', () => {
+      const noId: SessionEvent[] = [
+        { kind: 'assistant', raw: { type: 'assistant', uuid: 'a1', message: { id: 'm1', content: [{ type: 'tool_use', name: 'Bash', input: { command: 'ls' } }] } } },
+      ]
+      expect(toolsOf(turnsOf(noId, 'ended')[0])[0].status).toBe('interrupted')
+      expect(toolsOf(turnsOf(noId, 'live')[0])[0].status).toBe('running')
+    })
   })
 
   it('marks isSidechain blocks as subagent and nothing else', () => {
@@ -250,7 +280,7 @@ describe('hidden and counted records', () => {
     expect(claude[0].entries[0]).toMatchObject({ kind: 'unreadable', reason: 'too long' })
     expect(claude[0].otherRecords).toBe(0)
     // a gap with no reason still draws; an engine feed too
-    const engine = buildConversation([{ kind: 'unreadable', raw: { type: 'unreadable' }, off: 0 }], 'engine')
+    const engine = buildConversation([{ kind: 'unreadable', raw: { type: 'unreadable' }, off: 0 }], 'engine', 'ended')
     expect(engine[0].entries).toEqual([{ kind: 'unreadable', id: 'x:off0', reason: '' }])
     expect(engine[0].otherRecords).toBe(0)
   })
@@ -273,7 +303,7 @@ describe('rawLabel', () => {
 })
 
 describe('engine source', () => {
-  const turns = buildConversation(engine, 'engine')
+  const turns = buildConversation(engine, 'engine', 'ended')
 
   it('turns each call into system prompt, prompt, reply and tool cards', () => {
     expect(turns).toHaveLength(2)
@@ -315,7 +345,7 @@ describe('engine source', () => {
     const row = (session: unknown): Turn => {
       const ev = JSON.parse(JSON.stringify(engine[1])) as SessionEvent
       ;(ev.raw as { tools: { session: unknown } }).tools.session = session
-      return buildConversation([ev], 'engine')[0]
+      return buildConversation([ev], 'engine', 'ended')[0]
     }
     for (const s of [null, '', { id: 's-0002' }]) {
       const t = row(s)
@@ -325,7 +355,7 @@ describe('engine source', () => {
   })
 
   it('counts a non-call event instead of drawing it', () => {
-    const t = buildConversation([...engine, { kind: 'note', raw: {} }], 'engine')
+    const t = buildConversation([...engine, { kind: 'note', raw: {} }], 'engine', 'ended')
     expect(t[1].otherRecords).toBe(1)
   })
 })

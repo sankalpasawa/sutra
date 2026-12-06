@@ -570,9 +570,6 @@
 .as-status-running {
   color: var(--blue-ink);
 }
-.as-status-interrupted {
-  color: var(--amber);
-}
 .as-dur {
   min-width: 44px;
   text-align: right;
