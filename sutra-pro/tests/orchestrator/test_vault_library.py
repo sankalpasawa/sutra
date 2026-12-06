@@ -108,6 +108,14 @@ def test_a_skill_carries_at_most_twelve_rules_and_the_whole_count():
     assert LIB.library_page(corpus, "skill", q="rule 13")["total"] == 1, "a skill is found by the text of its rules, even past the twelfth"
 
 
+def test_a_skill_item_carries_its_version_and_none_when_it_has_none():
+    lines = [SimpleNamespace(function="pay", tag="always", text="rule")]
+    skills = [Note(id=f"library/skills/{name}.md", kind="skill", title=name, origin="agent", made_by={"run": "j2-x"}, version=version, handle=SimpleNamespace(lines=lines))
+              for name, version in (("versioned", 2), ("plain", None))]
+    items = {i["title"]: i for i in LIB.library_page(Corpus(skills=skills), "skill")["items"]}
+    assert items["versioned"]["version"] == 2 and items["plain"]["version"] is None and items["versioned"]["functions"] == ["pay"]
+
+
 # ---- c: every rule of the classification --------------------------------------------------------------------------------------------------------
 def test_each_version_is_classified_by_the_seed_by_its_stamp_by_mock_and_by_who_made_it(lib, monkeypatch):
     client, data, tmp = lib

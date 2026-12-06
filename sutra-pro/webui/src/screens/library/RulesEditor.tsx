@@ -27,6 +27,9 @@ export function RulesEditor({ deptId, query = '' }: { deptId: string | null; que
   if (rules.status === 'missing') {
     return <div className="rl-state" role="status">Pick a team to see its standing rules.</div>
   }
+  if (rules.status === 'notfound') {
+    return <div className="rl-state" role="status">No rules were found for this team.</div>
+  }
   if (rules.status === 'error') {
     return (
       <div className="rl-state" role="alert">

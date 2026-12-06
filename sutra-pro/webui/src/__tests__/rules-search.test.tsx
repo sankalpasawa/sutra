@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { DEPARTMENTS, PACKS, teamRules } from '../test/fixtures/library'
+import { errorEnvelope } from '../test/liveHarness'
 import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
 
 /** The Rules tab has its own search: it hides the standing rules and the picked pack's lines that do not match. */
@@ -79,5 +80,20 @@ describe('Rules search', () => {
       url: '/api/departments/web/rules',
       body: { rules: RULES.slice(0, 2), rev: 'rev-1' },
     })
+  })
+})
+
+describe('Rules: a team the server has no rules for', () => {
+  it('a 404 for the chosen team says no rules were found for it, and is not "Pick a team"', async () => {
+    await mountLibrary('/library?tab=rules&team=web', table({ 'GET /api/departments/web/rules': () => errorEnvelope(404, 'not_found', 'no such team') }))
+    expect(await screen.findByText('No rules were found for this team.')).toBeInTheDocument()
+    expect(screen.queryByText('Pick a team to see its standing rules.')).toBeNull()
+    expect(screen.queryByText('Standing rules')).toBeNull()
+  })
+
+  it('with no team at all it still asks for one', async () => {
+    await mountLibrary('/library?tab=rules', { 'GET /api/departments': [], 'GET /api/needs-you': [] })
+    expect(await screen.findByText('Pick a team to see its standing rules.')).toBeInTheDocument()
+    expect(screen.queryByText('No rules were found for this team.')).toBeNull()
   })
 })

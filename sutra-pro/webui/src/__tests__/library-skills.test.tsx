@@ -44,7 +44,45 @@ describe('Skills tab', () => {
     expect(within(card).getByText(/Rule number 5\b/)).toBeInTheDocument()
     expect(within(card).getByText(/Rule number 12\b/)).toBeInTheDocument()
     expect(within(card).getByText('2 more not listed here.')).toBeInTheDocument()
-    expect(within(card).getByText('2 functions')).toBeInTheDocument()
+    expect(within(card).getByText('audit, identity')).toBeInTheDocument()
+  })
+
+  it('the pill names the function; three or more are named two and then counted; no function is "Skill"; the card carries its version only when the server sent one', async () => {
+    await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage(
+        'skill',
+        [
+          wireSkill(1, 1, { functions: ['payments'], version: 2 }),
+          wireSkill(2, 1, { functions: ['audit', 'identity', 'payments', 'design'] }),
+          wireSkill(3, 1, { functions: [] }),
+        ],
+        3,
+        0,
+        12,
+      ),
+    })
+    await screen.findByText('Skill 1')
+    const card = (n: number): HTMLElement => screen.getByText(`Skill ${n}`).closest('.lib-card') as HTMLElement
+    expect(card(1).querySelector('.pill')?.textContent).toBe('payments')
+    expect(card(1).querySelector('.ver')?.textContent).toBe('v2')
+    expect(card(2).querySelector('.pill')?.textContent).toBe('audit, identity +2')
+    expect(card(2).querySelector('.pill')).toHaveAttribute('title', 'audit, identity, payments, design')
+    expect(card(2).querySelector('.ver')).toBeNull()
+    expect(card(3).querySelector('.pill')?.textContent).toBe('Skill')
+  })
+
+  it('has the same closed "How the library works" explainer as Templates, with the line about skills', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [], 0, 0, 12) })
+    const head = await screen.findByRole('button', { name: 'How the library works' })
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Create')).toBeNull()
+    fireEvent.click(head)
+    const panel = screen.getByRole('region', { name: 'How the library works' })
+    expect(panel.querySelectorAll('.lib-step')).toHaveLength(3)
+    expect([...panel.querySelectorAll('.lib-how-tag')].map((p) => p.textContent)).toEqual([
+      'Templates and skills fill the library the same way \u2014 reuse first, create last.',
+      'A skill is listed only when an agent wrote it; nothing is shown that an agent did not make.',
+    ])
   })
 
   it('a skill with 4 rules has no "more" row; the maker is the run, and the rule words are the three tags', async () => {

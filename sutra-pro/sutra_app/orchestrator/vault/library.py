@@ -115,7 +115,7 @@ def _item(note: Note, kind: str) -> dict[str, Any]:
     base: dict[str, Any] = {"path": note.id, "title": note.title, "name": note.stem, "kind": kind, "origin": note.origin, "made_by": note.made_by, "mtime": note.mtime}
     if kind == "skill":
         rules = _rules(note)
-        return {**base, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]})}
+        return {**base, "version": note.version, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]})}
     return {**base, "artifact": note.artifact, "type_label": note.type_label, "section": note.section, "version": note.version, "template_kind": note.template_kind,
             "business": note.business}
 

@@ -1,11 +1,10 @@
 import { useCallback, useRef } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
 import { originsOf } from '../../api/libraryItems'
 import type { LibraryCounts, LibraryOrigin, LibraryTemplate, OriginFilter } from '../../api/libraryItems'
-import { LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
+import { LibraryHow, LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
 import { addressOf, libraryParams, originFilterOf, queryOf } from './libraryParams'
 import { useLibraryPager } from './useLibraryPager'
 
@@ -118,20 +117,9 @@ export function TemplatesTab(): ReactElement {
       </div>
 
       <div className="lib-scroll">
-        <Disclosure title="How the library works">
-          <ul className="lib-how">
-            <li>
-              <b>Reuse.</b> A job needs a shape. If a template in the library fits, the agent takes it as it is.
-            </li>
-            <li>
-              <b>Extend.</b> Close but not exact? It copies the nearest one and adds only what is missing; the original stays as it was.
-            </li>
-            <li>
-              <b>Create.</b> Nothing fits? It writes a new one from the base and saves it.
-            </li>
-            <li>Built-in templates ship with Sutra. A template an agent made is listed only when the library recorded which run made it.</li>
-          </ul>
-        </Disclosure>
+        <LibraryHow>
+          Built-in templates ship with Sutra. A template an agent made is listed only when the library recorded which run made it.
+        </LibraryHow>
 
         <div className="grouphd">
           <h2 className="bric" tabIndex={-1} ref={heading}>

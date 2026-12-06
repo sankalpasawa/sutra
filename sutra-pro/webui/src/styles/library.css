@@ -290,13 +290,61 @@
 }
 .lib-how {
   margin: 0;
-  padding: 0 0 0 18px;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   line-height: 1.45;
   color: var(--muted);
+}
+.lib-how li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.lib-how-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.lib-how-text b {
+  color: var(--ink);
+}
+/* the three steps of how the library fills, numbered and coloured as the deck: 1 Reuse green, 2 Extend blue, 3 Create amber */
+.lib-step {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+.lib-step.reuse {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.lib-step.extend {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.lib-step.create {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.lib-how-tag {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: break-word;
 }
 .lib-state p {
   margin: 0 0 8px;
