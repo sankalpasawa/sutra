@@ -211,7 +211,7 @@ describe('StartScreen — the pick rides the brief on both send paths', () => {
     await waitFor(() => expect(posts().map((c) => c.url)).toEqual(['/api/output?dept=landing']))
     // back to "no project"
     fireEvent.click(await screen.findByRole('button', { name: /landing page/i }))
-    fireEvent.click(within(screen.getByRole('menu', { name: /where this goes/i })).getByRole('menuitem', { name: /new project/i }))
+    fireEvent.click(within(screen.getByRole('menu', { name: /where this goes/i })).getByRole('menuitem', { name: /^no project/i }))
     await waitFor(() => expect(screen.queryByText(/^sent with this request/i)).not.toBeInTheDocument())
     say('another one')
     start()
