@@ -122,6 +122,7 @@ class RouteContext(M):
     allowance: Allowance = Field(default_factory=Allowance)
     avoid: list[Provider] = []
     pick: Optional[Pick] = None
+    plan_pick: Optional[Pick] = None             # the plan's pick the engine's request carried: used only when nobody else chose (the owner's pick, the session's pill)
     budget: Any = Field(None, exclude=True)      # the run's `run_budget.CallGate` (D467): every process of the request passes it; None: no dollar limit
 
 

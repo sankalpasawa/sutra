@@ -59,12 +59,12 @@ def test_ask_signature_is_j2s_plus_a_keyword_only_tag():
     sig = inspect.signature(llm.ask)
     params = list(sig.parameters.values())
     assert [p.name for p in params] == ["system", "user", "mock", "max_tokens", "effort", "on_progress", "json_mode", "images",
-                                        "schema", "timeout", "tools", "tag"]
+                                        "schema", "timeout", "tools", "tag", "provider", "model"]
     assert {p.name: p.default for p in params if p.default is not p.empty} == {
         "max_tokens": 1500, "effort": "high", "on_progress": None, "json_mode": False, "images": None, "schema": None,
-        "timeout": None, "tools": None, "tag": None}
-    assert all(p.kind is p.POSITIONAL_OR_KEYWORD for p in params[:-1])
-    assert params[-1].kind is params[-1].KEYWORD_ONLY
+        "timeout": None, "tools": None, "tag": None, "provider": None, "model": None}
+    assert all(p.kind is p.POSITIONAL_OR_KEYWORD for p in params[:-3])
+    assert all(p.kind is p.KEYWORD_ONLY for p in params[-3:])
 
 
 def test_ask_builds_the_request_from_j2s_arguments():
@@ -79,6 +79,16 @@ def test_ask_builds_the_request_from_j2s_arguments():
     assert (req.json_schema, req.images, req.timeout_s, req.allowance) == ({"type": "object"}, [], None, None)
     assert req.scripted is mock
     assert port.progress == [progress]
+
+
+def test_ask_carries_the_plans_pick_into_the_request():
+    port = Recorder()
+    llm.configure(port)
+    llm.ask("s", "u", None, effort="medium", provider="claude", model="haiku")
+    llm.ask("s", "u", None)
+    first, second = port.requests
+    assert (first.effort, first.provider, first.model) == ("medium", "claude", "haiku")
+    assert second.provider is None and second.model is None
 
 
 def test_ask_defaults_are_j2s():
@@ -168,7 +178,7 @@ def test_bad_arguments_fail_before_the_port_is_called():
     port = Recorder()
     llm.configure(port)
     with pytest.raises(ValidationError):
-        llm.ask("s", "u", None, effort="medium")
+        llm.ask("s", "u", None, effort="turbo")
     with pytest.raises(ValidationError):
         llm.ask("s", "u", None, max_tokens=0)
     assert port.requests == []

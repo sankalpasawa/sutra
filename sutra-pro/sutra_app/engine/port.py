@@ -117,7 +117,7 @@ class CompletionRequest(BaseModel):
     system: str
     user: str
     max_tokens: int = Field(1500, ge=1)
-    effort: Literal["low", "high"] = "high"
+    effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
     json_mode: bool = False
     images: list[str] = []                        # PNG paths that exist (llm.ask drops the others)
     json_schema: Optional[dict] = None            # draft-07, advisory: connectors enforce when they can; the engine validates
@@ -127,6 +127,9 @@ class CompletionRequest(BaseModel):
     scripted: Optional[Callable[[], str]] = Field(None, exclude=True)   # J2's `mock`; only the stub path calls it
     run_tools: Optional[ToolGrant] = None         # J2's builder tools for this call (D245); None for every other call
     budget: Any = Field(None, exclude=True)       # a `run_budget.CallGate` every process of this call passes (D467); None: no dollar limit
+    # the plan's pick for this call (a provider and a model of it; `effort` above is its effort): the router uses it only when the owner made no pick for the agent, the run or the team
+    provider: Optional[str] = None
+    model: Optional[str] = Field(None, max_length=100)
 
 
 class CompletionResult(BaseModel):

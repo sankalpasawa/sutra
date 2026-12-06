@@ -124,9 +124,9 @@ def test_completion_request_defaults_match_j2_ask():
 
 def test_completion_request_field_list_and_closed():
     assert list(CompletionRequest.model_fields) == ["system", "user", "max_tokens", "effort", "json_mode", "images",
-                                                    "json_schema", "timeout_s", "tag", "allowance", "scripted", "run_tools", "budget"]      # run_tools: D245; budget: D467
+                                                    "json_schema", "timeout_s", "tag", "allowance", "scripted", "run_tools", "budget", "provider", "model"]      # run_tools: D245; budget: D467; provider and model: the plan's pick
     with pytest.raises(ValidationError):
-        CompletionRequest(system="s", user="u", model="sonnet")
+        CompletionRequest(system="s", user="u", color="red")
     for name in ("system", "user"):
         with pytest.raises(ValidationError):
             CompletionRequest(**{"system": "s", "user": "u", name: None})
@@ -153,10 +153,16 @@ def test_completion_request_budget_is_the_runs_gate_and_never_dumped():
     assert req.budget is gate and "budget" not in req.model_dump() and CompletionRequest(system="s", user="u").budget is None
 
 
-@pytest.mark.parametrize("bad", [{"effort": "medium"}, {"max_tokens": 0}, {"timeout_s": 0}, {"timeout_s": -1}, {"images": "a.png"}])
+@pytest.mark.parametrize("bad", [{"effort": "turbo"}, {"max_tokens": 0}, {"timeout_s": 0}, {"timeout_s": -1}, {"images": "a.png"}])
 def test_completion_request_refuses_bad_values(bad):
     with pytest.raises(ValidationError):
         CompletionRequest(system="s", user="u", **bad)
+
+
+def test_a_request_carries_a_plan_pick_and_the_five_efforts():
+    req = CompletionRequest(system="s", user="u", effort="medium", provider="claude", model="haiku")
+    assert (req.effort, req.provider, req.model) == ("medium", "claude", "haiku")
+    assert CompletionRequest(system="s", user="u").model is None
 
 
 def test_completion_result_fields():

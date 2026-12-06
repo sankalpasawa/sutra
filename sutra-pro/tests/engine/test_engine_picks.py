@@ -127,6 +127,19 @@ def test_a_pick_for_a_provider_that_cannot_run_answers_by_policy_with_the_note(r
     assert rig.claude.got == [{"model": "sonnet", "effort": "high"}]
 
 
+def test_a_request_with_a_plan_pick_reaches_the_connector_when_the_owner_made_none(rig):
+    AgentPicksCapability().install(rig.ctx)
+    rig.port.complete(CompletionRequest(system="s", user="u", tag=CallTag(function="W-3"), provider="claude", model="haiku", effort="medium"))
+    assert rig.claude.got == [{"model": "haiku", "effort": "medium"}]
+
+
+def test_the_owners_choices_file_beats_the_plan_pick(rig):
+    AgentPicksCapability().install(rig.ctx)
+    rig.choose(default=Pick(provider="claude", model="opus", effort="low"))
+    rig.port.complete(CompletionRequest(system="s", user="u", tag=CallTag(function="W-3"), provider="claude", model="haiku", effort="medium"))
+    assert rig.claude.got == [{"model": "opus", "effort": "low"}]
+
+
 def test_the_router_is_found_through_the_port_llm_was_configured_with(rig):
     context = SimpleNamespace(paths=SimpleNamespace(run_dir=rig.run_dir), data_dir=rig.run_dir)         # no port of its own, as the host's context has none
     llm.configure(rig.port, mock=False)

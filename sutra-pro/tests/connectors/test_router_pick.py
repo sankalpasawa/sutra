@@ -67,11 +67,11 @@ class Rig:
         self.asked.append(tag.function)
         return self.current(tag) if callable(self.current) else self.current
 
-    def ask(self, function="identity", purpose="agent_turn", session_id=None, progress=None, pick=None):
+    def ask(self, function="identity", purpose="agent_turn", session_id=None, progress=None, pick=None, plan_pick=None):
         """One text call; the answer is the name of the provider that answered (the stubs all say `stub` in the turn, the usage row says who).
-        `pick` is the pick the caller resolved and carries in the context (D149)."""
+        `pick` is the pick the caller resolved and carries in the context (D149); `plan_pick` is the plan's pick the engine's request carried."""
         self.router.ask(AskRequest(user="hello", kind="text",
-                                   ctx=RouteContext(tag=CallTag(function=function, purpose=purpose), session_id=session_id, pick=pick)), progress)
+                                   ctx=RouteContext(tag=CallTag(function=function, purpose=purpose), session_id=session_id, pick=pick, plan_pick=plan_pick)), progress)
         return self.row().provider
 
     def row(self):
@@ -161,6 +161,40 @@ def test_a_pick_that_cannot_run_falls_back_by_policy_and_the_note_says_so(rig):
     assert rig.row().detail["note"] == note and {"note": note} in progress
     event, = [d for t, d in rig.events if t == "connector.choice_unavailable"]
     assert event["agent"] == "identity" and event["wanted"] == "codex" and event["used"] == "claude" and "not signed in" in event["reason"]
+
+
+# ---- the plan's pick: used only when the owner made none --------------------------------------------------------------------------------------
+
+def test_a_plan_pick_is_used_when_the_owner_made_none(rig):
+    rig.current = None
+    assert rig.ask(plan_pick=Pick(provider="claude", model="haiku", effort="medium")) == "claude"
+    assert rig.claude.got == [{"model": "haiku", "effort": "medium"}]
+
+
+def test_the_owners_pick_beats_the_plan_pick(rig):
+    rig.current = Pick(provider="claude", model="opus", effort="low")
+    rig.ask(plan_pick=Pick(provider="claude", model="haiku", effort="medium"))
+    assert rig.claude.got == [{"model": "opus", "effort": "low"}]
+
+
+def test_a_context_pick_beats_the_plan_pick(rig):
+    rig.ask(pick=Pick(provider="claude", model="opus", effort="low"), plan_pick=Pick(provider="claude", model="haiku", effort="medium"))
+    assert rig.claude.got == [{"model": "opus", "effort": "low"}]
+
+
+def test_a_plan_pick_that_cannot_run_is_noted_as_the_plans_choice(rig):
+    rig.codex.signed_in = False
+    rig.current = None
+    progress = []
+    answered = rig.ask(progress=progress.append, plan_pick=Pick(provider="codex", model="gpt-5.6-luna", effort="low"))
+    note = rig.row().detail["note"]
+    assert answered == "claude" and rig.claude.got == [{"model": "sonnet", "effort": "high"}]
+    assert note.startswith("the plan's choice for identity (codex) could not run:") and "your choice" not in note and {"note": note} in progress
+
+
+def test_a_plan_pick_outside_the_governed_purposes_is_ignored(rig):
+    rig.current = None
+    assert rig.ask(purpose="summary", plan_pick=Pick(provider="codex", model="gpt-5.6-luna")) == "claude" and rig.codex.got == []
 
 
 def test_a_picked_model_the_provider_refuses_falls_back_too(tmp_path):

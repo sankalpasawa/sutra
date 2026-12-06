@@ -512,12 +512,12 @@ def _hooked_progress(tag: CallTag, on_progress: Optional[Callable[[dict], None]]
 
 
 def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, json_mode=False, images=None,
-        schema=None, timeout=None, tools=None, *, tag=None) -> str:
+        schema=None, timeout=None, tools=None, *, tag=None, provider=None, model=None) -> str:
     """One model call. `mock` is J2's scripted reply (a callable); only the stub path calls it. `images` are PNG paths and
     the ones that do not exist are dropped. `schema` is a JSON Schema the reply should follow (advisory: the engine checks
     the reply itself). `timeout` is J2's per-call limit in seconds (D170): it becomes `CompletionRequest.timeout_s`, which the
     router honours and cuts to the envelope's deadline; a `ModelError` with code `timeout` is re-raised as `CallTimeout`.
-    `tag` names the call; default `current_tag()`. Raises a `ModelError` when the port does. `tools` is J2's tools request (D245): checked as J2 checks it,
+    `tag` names the call; default `current_tag()`. `provider` and `model` are the plan's pick for this call (with `effort`): the router uses them only when the owner made no pick. Raises a `ModelError` when the port does. `tools` is J2's tools request (D245): checked as J2 checks it,
     then sent as a `ToolGrant` with the sandbox choice; LAST_META then gets J2's tool record ("tool_calls", "denied", "stop"). Mock mode
     ignores it, as J2 does."""
     grant = None
@@ -546,7 +546,7 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
             allowance = Allowance(max_usd=hold.cap)
     request = CompletionRequest(system=system, user=user, max_tokens=max_tokens, effort=effort, json_mode=json_mode,
                                 images=images, json_schema=schema, timeout_s=timeout or None, tag=tag, allowance=allowance,
-                                scripted=mock, run_tools=grant, budget=gate if hold is None else None)
+                                scripted=mock, run_tools=grant, budget=gate if hold is None else None, provider=provider, model=model)
     try:
         result = port.complete(request, _hooked_progress(tag, on_progress))
     except ModelError as exc:

@@ -161,7 +161,7 @@ class PortSpec(BaseModel):                         # frozen, extra="forbid"; wha
     run_id: str; dept_id: str; task_id: Optional[str] = None; data_dir: str
 
 class CompletionRequest(BaseModel):                # extra="forbid", arbitrary_types_allowed
-    system: str; user: str; max_tokens: int = 1500; effort: Literal["low", "high"] = "high"
+    system: str; user: str; max_tokens: int = 1500; effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"; provider: Optional[str] = None; model: Optional[str] = None   # the last two: the plan's pick, used only when the owner made none
     json_mode: bool = False; images: List[str] = []             # PNG paths that exist
     json_schema: Optional[dict] = None             # draft-07, advisory: connectors enforce when they can; the engine always validates
     timeout_s: Optional[float] = None; tag: CallTag = CallTag()

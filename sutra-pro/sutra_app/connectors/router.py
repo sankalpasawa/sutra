@@ -125,6 +125,7 @@ class Plan:
     tools: tuple[str, ...] = ()
     pick: Optional[Pick] = None                           # the owner's pick for this agent, as asked (D131); None when nobody chose
     pick_miss: Optional[tuple[str, str]] = None           # (the picked provider, why it cannot run) when the pick fell back to the policy
+    pick_from_plan: bool = False                          # `pick` is the plan's (`ctx.plan_pick`), not the owner's: the note never calls it "your choice"
 
     def effort_for(self, provider: str) -> str:
         """The effort of a call that goes to `provider`: the pick's own, for the picked provider only (another provider's levels differ, so a
@@ -523,6 +524,7 @@ class Router:
 
     def _plan(self, resolved: Resolved, req: Any, pinned: Optional[str] = None) -> Plan:
         chosen = pick = None
+        from_plan = False
         if pinned is None:
             if getattr(req.ctx, "pick", None) is not None:         # the caller's own cascade (own, run, team) already took the session's provider into account: it decides
                 pick = self._pick_for(req)
@@ -532,6 +534,9 @@ class Router:
                 if chosen is None:
                     pick = self._pick_for(req)
                     pinned = pick.provider if pick is not None else None
+                    plan_pick = getattr(req.ctx, "plan_pick", None)
+                    if pick is None and plan_pick is not None and plan_pick.provider and req.ctx.tag.purpose in PICK_PURPOSES:
+                        pick, pinned, from_plan = plan_pick, plan_pick.provider, True      # the owner made no pick: the plan's own choice
         order = list(resolved.order)
         if self._restrict is not None:
             order = [self._restrict]
@@ -576,7 +581,8 @@ class Router:
             miss = (pick.provider, _short(reason))
             self._emit("connector.choice_unavailable", {"session_id": req.ctx.session_id, "agent": req.ctx.tag.function, "wanted": pick.provider,
                                                          "reason": reason, "used": usable[0]})
-        return Plan(order=tuple(usable), skipped=tuple(skipped), resolved=resolved, models=models, tools=tools, pick=pick, pick_miss=miss)
+        return Plan(order=tuple(usable), skipped=tuple(skipped), resolved=resolved, models=models, tools=tools, pick=pick, pick_miss=miss,
+                    pick_from_plan=from_plan)
 
     def _skip_reason(self, provider: str, need_images: bool, need_tools: bool, need_pdf: bool = False) -> Optional[str]:
         connector = self._connectors.get(provider)
@@ -641,7 +647,8 @@ class Router:
         if plan.pick_miss is None:
             return note
         agent = state.ctx.tag.function or "this agent"
-        mine = f"your choice for {agent} ({plan.pick_miss[0]}) could not run: {plan.pick_miss[1]}; {answered_by} answered"
+        whose = "the plan's choice" if plan.pick_from_plan else "your choice"
+        mine = f"{whose} for {agent} ({plan.pick_miss[0]}) could not run: {plan.pick_miss[1]}; {answered_by} answered"
         return f"{mine}; {note}" if note else mine
 
     def _note(self, failures: Sequence[tuple[str, ConnectorError]], answered_by: str) -> Optional[str]:
@@ -904,8 +911,9 @@ class Router:
         """`CompletionRequest` in, `CompletionResult` out (connectors 3.10). With a `json_schema` only the native step runs and the
         reply text comes back as it is; the router never repairs here, so every call the engine pays for is a call it sees."""
         run_tools = self.tools_for(req.tag, req.run_tools, req.allowance)
+        plan_pick = Pick(provider=req.provider, model=req.model, effort=req.effort) if req.provider and req.model else None
         ask = AskRequest(
-            system=req.system, user=req.user, ctx=RouteContext(tag=req.tag, allowance=req.allowance or Allowance(), budget=req.budget),
+            system=req.system, user=req.user, ctx=RouteContext(tag=req.tag, allowance=req.allowance or Allowance(), budget=req.budget, plan_pick=plan_pick),
             kind="json" if (req.json_mode or req.json_schema is not None) else "text", effort=req.effort, images=list(req.images),
             schema=req.json_schema, timeout_s=req.timeout_s, partials=on_progress is not None and req.json_schema is None,
             scripted=req.scripted, run_tools=run_tools, tools=tuple(tools) if req.run_tools is None else ())
