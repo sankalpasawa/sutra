@@ -1,0 +1,275 @@
+/* New project as a conversation with Asha (screens/new/AshaDialogue.tsx; deck screen 08). The look is the chat's: Asha's mark and a bubble
+   on the left, the owner's answer in a tinted bubble on the right. Colours, sizes and type come from tokens.css; every flex or grid child
+   that holds text has min-width:0; an icon and its text sit on one centre line and no label wraps word by word. The frame (.np.npf) and the
+   file chips, the trust buttons and the error line are the form's own (new-project.css), so the two variants cannot drift apart. */
+
+.npd.npf {
+  justify-content: flex-start;
+  align-items: center;
+}
+.npd-chat {
+  width: min(680px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.npd .npd-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(26px, 4vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.npd-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.npd-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Asha's line */
+.npd-asha {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.npd-asha .avatar {
+  flex: none;
+  color: var(--on-color);
+}
+.npd-bubble {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* the owner's answer, with Change beside it */
+.npd-me {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.npd-bubble.npd-bubble-me {
+  max-width: min(520px, 100%);
+  background: var(--blue-bg);
+  border-color: var(--line);
+  align-self: flex-end;
+  white-space: pre-wrap;
+}
+.npd-extra {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.npd-change {
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.npd-change:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* the question that is open: its answer controls sit under Asha's bubble, in line with it */
+.npd-input,
+.npd-make,
+.npd-choices,
+.npd-card,
+.npd-foot,
+.npd-working,
+.npd-err {
+  margin-left: 36px;
+}
+.npd-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.npd-input input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+.npd-input input:focus {
+  border-color: var(--accent);
+}
+.npd-input input::placeholder {
+  color: var(--muted-2);
+}
+.npd-make {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.npd-make textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 84px;
+  padding: var(--space-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.npd-make textarea:focus {
+  border-color: var(--accent);
+}
+.npd-make textarea::placeholder {
+  color: var(--muted-2);
+}
+.npd-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.npd-tools .spacer {
+  flex: 1 1 auto;
+}
+
+/* the two where choices */
+.npd-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.npd-choices.npd-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.npd .npd-choice {
+  height: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-3);
+  text-align: left;
+  white-space: normal;
+}
+.npd .npd-choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.npd-choice-title {
+  font-weight: 600;
+}
+.npd-choice-sub {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* the summary card */
+.npd-card {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: var(--space-2) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.npd-card > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.npd-card > div:last-child {
+  border-bottom: 0;
+}
+.npd-card dt {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.npd-card dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.npd-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.npd-working {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.npd-err {
+  text-align: left;
+}
+
+@media (max-width: 620px) {
+  .npd-input,
+  .npd-make,
+  .npd-choices,
+  .npd-card,
+  .npd-foot,
+  .npd-working,
+  .npd-err {
+    margin-left: 0;
+  }
+  .npd-input {
+    flex-wrap: wrap;
+  }
+}
