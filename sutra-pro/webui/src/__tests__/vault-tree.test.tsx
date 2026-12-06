@@ -87,8 +87,9 @@ describe('Vault tree: closed, nothing selected', () => {
     h = routeFetch({ [TREE_URL]: TREE })
     mount('/vault')
     await screen.findByRole('tree')
-    expect(items().map((el) => el.getAttribute('data-node'))).toEqual(['d:web', 'd:ops', 'lib', 'notes', 'tr'])
-    expect(node('d:web').textContent).toBe('Web4') // 3 documents in its runs + 1 of its own
+    expect(items().map((el) => el.getAttribute('data-node'))).toEqual(['d:web', 'd:ops', 'unfiled', 'lib', 'notes', 'tr'])
+    expect(node('d:web').textContent).toBe('Web3') // the 3 documents of its runs; its loose file is in Unfiled
+    expect(node('unfiled').textContent).toBe('Unfiled1')
     expect(node('lib').textContent).toBe('Library1')
   })
 })

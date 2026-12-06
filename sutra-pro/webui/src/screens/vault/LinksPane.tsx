@@ -40,7 +40,9 @@ export function LinksPane({ state, onSelect }: { state: VaultNoteState; onSelect
           </p>
         ) : (
           <div className="vgraph-wrap">
-            <GraphView data={note.graph} selectedId={note.id} onSelect={onSelect} fallbackSize={300} />
+            <div className="vgraph-canvas">
+              <GraphView data={note.graph} selectedId={note.id} onSelect={onSelect} fallbackSize={300} />
+            </div>
             <span className="vglabel">this note and its neighbours · color = department</span>
           </div>
         )}
