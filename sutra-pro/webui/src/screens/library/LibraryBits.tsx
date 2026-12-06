@@ -1,9 +1,38 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { Disclosure } from '../../components/ui/Disclosure'
 import { Icon } from '../../components/ui/Icon'
 import type { MadeBy } from '../../api/libraryItems'
 import { SEARCH_DELAY_MS, SEARCH_MAX, addressOf, libraryParams } from './libraryParams'
+
+/** How the library fills, for templates AND skills (deck 10): reuse first, create last. Closed on mount; the three steps are numbered and coloured
+ *  (1 Reuse green, 2 Extend blue, 3 Create amber). `children` is a line about what this tab lists. */
+export function LibraryHow({ children }: { children?: ReactNode }): ReactElement {
+  const steps: ReadonlyArray<{ tone: 'reuse' | 'extend' | 'create'; name: string; text: string }> = [
+    { tone: 'reuse', name: 'Reuse', text: 'A job needs a shape or a rule. If one in the library already fits, the agent takes it as-is.' },
+    { tone: 'extend', name: 'Extend', text: 'Close but not exact? It copies the nearest one and adds only what’s missing — the original stays intact.' },
+    { tone: 'create', name: 'Create', text: 'Nothing fits? It writes a new one from the generic base, checks it, and saves it as v1.' },
+  ]
+  return (
+    <Disclosure title="How the library works">
+      <ol className="lib-how">
+        {steps.map((s, i) => (
+          <li key={s.tone}>
+            <span className={`lib-step ${s.tone}`} aria-hidden="true">
+              {i + 1}
+            </span>
+            <span className="lib-how-text">
+              <b>{s.name}</b> {s.text}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="lib-how-tag">Templates and skills fill the library the same way — reuse first, create last.</p>
+      {children && <p className="lib-how-tag">{children}</p>}
+    </Disclosure>
+  )
+}
 
 /** Put the settled search text in the address (replacing the entry, so Back does not walk through every word) and start at page 1. */
 export function useCommitSearch(): (text: string) => void {

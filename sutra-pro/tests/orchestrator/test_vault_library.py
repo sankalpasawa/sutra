@@ -108,15 +108,23 @@ def test_a_skill_carries_at_most_twelve_rules_and_the_whole_count():
     assert LIB.library_page(corpus, "skill", q="rule 13")["total"] == 1, "a skill is found by the text of its rules, even past the twelfth"
 
 
+def test_a_skill_item_carries_its_version_and_none_when_it_has_none():
+    lines = [SimpleNamespace(function="pay", tag="always", text="rule")]
+    skills = [Note(id=f"library/skills/{name}.md", kind="skill", title=name, origin="agent", made_by={"run": "j2-x"}, version=version, handle=SimpleNamespace(lines=lines))
+              for name, version in (("versioned", 2), ("plain", None))]
+    items = {i["title"]: i for i in LIB.library_page(Corpus(skills=skills), "skill")["items"]}
+    assert items["versioned"]["version"] == 2 and items["plain"]["version"] is None and items["versioned"]["functions"] == ["pay"]
+
+
 # ---- c: every rule of the classification --------------------------------------------------------------------------------------------------------
 def test_each_version_is_classified_by_the_seed_by_its_stamp_by_mock_and_by_who_made_it(lib, monkeypatch):
     client, data, tmp = lib
     synthetic(data, tmp, monkeypatch)
     got, answer = origins(client)
     generics = {f"{a.upper()} generic template": "base" for a in GENERICS}
-    assert got == {**generics, "Same as the seed": "starter", "Seed key, no stamp": "starter", "Same key, other content": "agent", "Made here": "agent"}
-    assert answer["counts"] == {"base": len(GENERICS), "starter": 2, "agent": 2, "hidden_mock": 1, "unverified": 2}, "the demo, the unclaimed and the edited-without-a-run are counted, not listed"
-    assert answer["total"] == len(GENERICS) + 4 and len(GENERICS) >= 5
+    assert got == {**generics, "Same as the seed": "starter", "Same key, other content": "agent", "Made here": "agent"}, "a seed key with no stamp and no maker is NOT a built-in example (D538)"
+    assert answer["counts"] == {"base": len(GENERICS), "starter": 1, "agent": 2, "hidden_mock": 1, "unverified": 3}, "the demo, the unclaimed, the unstamped and the edited-without-a-run are counted, not listed"
+    assert answer["total"] == len(GENERICS) + 3 and len(GENERICS) >= 5
 
 
 # ---- c2: the shipped seed library, copied as an install holds it ---------------------------------------------------------------------------------
@@ -290,6 +298,31 @@ def test_links_list_no_typed_relation_to_a_hidden_note_and_keep_the_wikilink_som
     assert sorted((b["source"], b["relation"]) for b in into_generic["backlinks"]) == sorted([(made, "extends"), (prd, "extends"), (prd, "wikilink")]), "of what extends the generic, only the visible: the demos and examples are left out"
     assert sum(1 for r in client.app.state.vault.corpus().relations if r.relation == "extends" and r.target == "library/prd/generic.md") > 3, "not vacuous: many hidden templates extend it"
     assert into_generic["counts"] == {"outgoing": 0, "backlinks": 3}
+
+
+# ---- c2: `starter` needs the seed's key AND its sha (D538) -----------------------------------------------------------------------------------------
+KEY = ("prd", "problem", "x", 1)
+SEED = {KEY: (SHA_A, False)}
+
+
+@pytest.mark.parametrize(
+    ("key", "meta", "expected"),
+    [
+        (KEY, {"made_by": {"run": "r1"}, "sha": SHA_A}, ("starter", None, False)),                                  # key and sha equal: the shipped example, its seed maker dropped
+        (KEY, {"made_by": {"run": "r1"}}, ("agent", {"run": "r1"}, False)),                                         # key equal, NO sha: nothing proves it is the seed's, so its maker decides
+        (KEY, {}, ("unverified", None, False)),                                                                    # key equal, no sha, no maker: hidden
+        (KEY, {"made_by": {"run": "r1"}, "sha": SHA_B}, ("agent", {"run": "r1"}, False)),                           # key equal, another sha: edited
+        (("prd", "problem", "y", 1), {"made_by": {"run": "r1"}}, ("agent", {"run": "r1"}, False)),                  # key differs: an agent's
+        (("prd", "problem", "y", 1), {"sha": SHA_A}, ("unverified", None, False)),                                  # key differs, nobody claims it
+    ],
+)
+def test_classify_version_starter_needs_the_seed_key_and_the_seed_sha(key, meta, expected):
+    assert LIB.classify_version(key, meta, SEED) == expected
+
+
+def test_a_stampless_version_of_a_mock_seed_row_is_not_called_mock_either():
+    assert LIB.classify_version(KEY, {"made_by": {"run": "r1"}}, {KEY: (SHA_A, True)}) == ("agent", {"run": "r1"}, False)
+    assert LIB.classify_version(KEY, {"sha": SHA_A}, {KEY: (SHA_A, True)}) == ("mock", None, True), "the stamped copy of a demo row still is"
 
 
 # ---- l: a built-in example names no maker (review 6) ----------------------------------------------------------------------------------------------

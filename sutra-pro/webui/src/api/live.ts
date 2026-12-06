@@ -1,6 +1,7 @@
 import { api } from './client'
 import { outputBody } from './output'
 import { crumbParts } from './vaultCrumb'
+import { agoLabel } from '../lib/ago'
 import { prepareNoteBody } from '../lib/noteBody'
 import type {
   AppInfo,
@@ -98,6 +99,8 @@ interface LiveRow {
 interface LiveRun {
   id?: string
   title?: string
+  /** The notes the run holds (a struck row is not counted): more than `docs` lists when the block was cut. */
+  count?: number
   docs?: LiveRow[]
 }
 interface LiveDept {
@@ -121,7 +124,17 @@ export interface LiveTree {
   truncated?: boolean
 }
 
+const enc = encodeURIComponent
+
 const asList = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : [])
+
+/** One note row as a tree node; a row with no path is no note. */
+function noteNode(row: LiveRow): VaultNode | null {
+  const path = typeof row.path === 'string' ? row.path : ''
+  if (!path) return null
+  const missing = row.missing === true
+  return { key: path, kind: 'note', label: String(row.label ?? row.title ?? row.name ?? path), count: missing ? 0 : 1, noteId: path, missing, children: [] }
+}
 
 /** Pure: the server's grouped tree -> the node model. Keys: `d:<ref>` a department, `r:<ref>/<run>` a run, `lib` (+ `lib:templates`,
  *  `lib:skills`), `notes`, `tr` (+ `tr:<ref>/<run>`), `unfiled`, and a note's own path. A path that is listed twice is kept once. */
@@ -131,13 +144,12 @@ export function buildVaultTree(raw: LiveTree): VaultTree {
   let rows = 0
 
   const note = (row: LiveRow, parent: string): VaultNode | null => {
-    const path = typeof row.path === 'string' ? row.path : ''
-    if (!path || seen.has(path)) return null
-    seen.add(path)
-    parentOf.set(path, parent)
-    const missing = row.missing === true
+    const node = noteNode(row)
+    if (!node || seen.has(node.key)) return null
+    seen.add(node.key)
+    parentOf.set(node.key, parent)
     rows += 1
-    return { key: path, kind: 'note', label: String(row.label ?? row.title ?? row.name ?? path), count: missing ? 0 : 1, noteId: path, missing, children: [] }
+    return node
   }
   const notes = (list: LiveRow[] | undefined, parent: string): VaultNode[] =>
     asList(list)
@@ -148,27 +160,29 @@ export function buildVaultTree(raw: LiveTree): VaultTree {
     return { key, kind: 'group', label, count: children.reduce((n, c) => n + c.count, 0), children }
   }
 
-  const unfiledOf = new Map<string, LiveRow[]>()
-  for (const row of asList(raw.unfiled)) {
-    const ref = String(row.department ?? '')
-    unfiledOf.set(ref, [...(unfiledOf.get(ref) ?? []), row])
-  }
-
   const roots: VaultNode[] = []
   for (const d of asList(raw.departments)) {
     const ref = String(d.ref ?? '')
     if (!ref) continue
     const key = `d:${ref}`
     const runs = asList(d.runs).map((r) => {
-      const runKey = `r:${ref}/${String(r.id ?? '')}`
-      return group(runKey, String(r.title ?? r.id ?? 'Run'), key, notes(r.docs, runKey))
+      const id = String(r.id ?? '')
+      const runKey = `r:${ref}/${id}`
+      const kids = notes(r.docs, runKey)
+      const node = group(runKey, String(r.title ?? r.id ?? 'Run'), key, kids)
+      // the server counts more notes than it listed: the rest is read a page at a time (`GET /api/vault/tree?run=`)
+      const loaded = kids.reduce((n, c) => n + c.count, 0)
+      if (id && typeof r.count === 'number' && r.count > loaded) {
+        node.count = r.count
+        node.more = { ref: `run:${ref}/${id}`, offset: asList(r.docs).length }
+      }
+      return node
     })
-    const own = notes(unfiledOf.get(ref), key)
-    unfiledOf.delete(ref)
-    roots.push(group(key, String(d.name ?? ref), null, [...runs, ...own]))
+    roots.push(group(key, String(d.name ?? ref), null, runs))
   }
-  const orphans = [...unfiledOf.values()].flat()
-  if (orphans.length) roots.push(group('unfiled', 'Unfiled', null, notes(orphans, 'unfiled')))
+  // every note that belongs to no run sits in one top-level folder, whatever its department
+  const unfiled = notes(raw.unfiled, 'unfiled')
+  if (unfiled.length) roots.push(group('unfiled', 'Unfiled', null, unfiled))
 
   const lib = raw.library ?? {}
   const libParts: VaultNode[] = []
@@ -201,17 +215,60 @@ export async function fetchVaultTree(): Promise<VaultTree> {
   return buildVaultTree(await api.get<LiveTree>('/api/vault/tree'))
 }
 
+/** The page size a run's next notes are read at (the route's own default, vault/library.py `PAGE_DEFAULT`). */
+export const RUN_PAGE = 24
+
+interface LiveRunPage {
+  docs?: LiveRow[]
+  /** Every row of the run, struck ones too. */
+  total?: number
+  offset?: number
+}
+
+/** One page of the notes the tree did not list for a run: `GET /api/vault/tree?run=<ref>&offset=&limit=` (read → no token). `next` is the
+ *  offset of the page after this one, or null when the run has no more rows. */
+export async function fetchVaultRunPage(ref: string, offset: number, limit: number = RUN_PAGE): Promise<{ nodes: VaultNode[]; next: number | null }> {
+  const r = await api.get<LiveRunPage>(`/api/vault/tree?run=${enc(ref)}&offset=${offset}&limit=${limit}`)
+  const rows = asList(r.docs)
+  const nodes = rows.map(noteNode).filter((n): n is VaultNode => n !== null)
+  const end = offset + rows.length
+  return { nodes, next: rows.length > 0 && typeof r.total === 'number' && end < r.total ? end : null }
+}
+
 interface LiveDoc {
   path?: string
   title?: string
   kind?: string
   filing?: unknown
   frontmatter?: Record<string, unknown>
+  meta?: { mtime?: number | null }
   content?: string
   linked_from?: Array<{ path?: string; title?: string; label?: string }>
 }
 
-const enc = encodeURIComponent
+
+const textOf = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '')
+/** The first two letters or digits of a name, upper-case: "W-3" is "W3", "identity" is "ID". */
+const initialsOf = (name: string): string => name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase()
+/** A stable colour for a name: the same agent is the same colour on every note. */
+const colorOfName = (name: string): string => vaultColor([...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7))
+
+/** The chips of a note, from what the server says of it and nothing else: its kind, the agent that wrote it (coloured initials), the run, the
+ *  version and when it was last written. A fact the server does not give is no chip. */
+function noteChips(d: LiveDoc, kind: string): VaultChip[] {
+  const fm = d.frontmatter ?? {}
+  const filing = (d.filing ?? {}) as { agent?: { name?: unknown } | null; run?: { id?: unknown } | null }
+  const chips: VaultChip[] = [{ label: kind, tone: 'type' }]
+  const agent = textOf(fm.agent) || textOf(filing.agent?.name)
+  if (agent) chips.push({ label: agent, tone: 'agent', initials: initialsOf(agent), color: colorOfName(agent) })
+  const run = textOf(fm.run) || textOf(filing.run?.id)
+  if (run) chips.push({ label: `run ${run}`, tone: 'plain' })
+  const version = textOf(fm.version)
+  if (version) chips.push({ label: `v${version}`, tone: 'plain' })
+  const mtime = typeof fm.mtime === 'number' ? fm.mtime : (d.meta?.mtime ?? null)
+  if (typeof mtime === 'number' && mtime > 0) chips.push({ label: `updated ${agoLabel(mtime, Date.now())}`, tone: 'plain' })
+  return chips
+}
 
 /** GET /api/vault/doc?path= (read → no token): one note in the reader's shape. Its links, backlinks and local graph are loaded by
  *  `fetchVaultLinks` / `fetchVaultLocalGraph`; until they arrive the backlinks are the doc's own `linked_from` and the graph is the note alone. */
@@ -221,8 +278,7 @@ export async function fetchVaultNote(id: string): Promise<VaultNote> {
   const title = String(d.title ?? self)
   const kind = String(d.kind ?? (d.frontmatter?.kind as string | undefined) ?? 'note')
   const { lede, body } = prepareNoteBody(String(d.content ?? ''), title)
-  const chips: VaultChip[] = [{ label: kind, tone: 'type' }]
-  if (d.frontmatter?.version) chips.push({ label: `v${String(d.frontmatter.version)}`, tone: 'plain' })
+  const chips = noteChips(d, kind)
   const backlinks: VaultRef[] = asList(d.linked_from)
     .filter((b) => typeof b.path === 'string' && b.path !== '')
     .map((b) => ({ id: String(b.path), title: String(b.label ?? b.title ?? b.path), note: 'links here' }))
@@ -262,6 +318,7 @@ interface LiveGraphNode {
   id?: string
   label?: string
   group?: string
+  kind?: string
   color?: number | string
   size?: number
   /** A cluster super-node (vault/graph.py `_super_node`): how many notes the group holds. */
@@ -299,6 +356,7 @@ export function mapVaultGraph(g: LiveGraph): GraphData {
           : g.center !== undefined && n.id === g.center ? 1.3
           : undefined,
         group: n.group ? String(n.group) : undefined,
+        kind: n.kind ? String(n.kind) : undefined,
       }
     }),
     edges: asList(g.edges).map((e) => ({

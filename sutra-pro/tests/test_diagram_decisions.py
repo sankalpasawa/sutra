@@ -68,3 +68,12 @@ def test_every_entry_has_an_id_a_label_and_an_anchor():
     """A missing field is a KeyError in gen.py: a failure when somebody draws the figure, not here."""
     bad = [str(entry.get("id", entry)) for entry in entries() if not well_formed(entry)]
     assert not bad, f"docs/diagram/decisions.json: these entries need an id D<number>, a non-empty label and an anchor (a box name or null): {', '.join(bad)}"
+
+
+def test_d539_records_its_amendment_in_both_places():
+    """D539 said "links and the graph are unchanged"; they now also leave packs and mock demos out (stricter). The log and the diagram data both say so."""
+    text = DECISIONS_MD.read_text(encoding="utf-8")
+    section = text[text.index("## D539"):text.index("## D540")]
+    assert "Amendment 2026-12-06:" in section and "leave packaged packs and mock demos out" in section
+    entry = next(e for e in entries() if e["id"] == "D539")
+    assert str(entry.get("note", "")).startswith("Amendment 2026-12-06:")

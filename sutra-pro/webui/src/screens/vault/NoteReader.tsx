@@ -11,7 +11,7 @@ function Chip({ chip }: { chip: VaultChip }): ReactElement {
   if (chip.tone === 'agent') {
     return (
       <span className="vchip">
-        <span className="vwho sm" style={{ background: chip.color }}>
+        <span className="vwho" style={{ background: chip.color }}>
           {chip.initials}
         </span>
         {chip.label}

@@ -185,10 +185,28 @@ describe('Templates tab: what a card says', () => {
     await screen.findByText('Template 1')
     const head = screen.getByRole('button', { name: 'How the library works' })
     expect(head).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText(/Reuse\./)).toBeNull()
+    expect(screen.queryByText('Reuse')).toBeNull()
     fireEvent.click(head)
     expect(head).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText(/Reuse\./)).toBeInTheDocument()
+    expect(screen.getByText('Reuse')).toBeInTheDocument()
+  })
+
+  it('the explainer numbers and colours its three steps as the deck, with the deck\'s copy, and ends on "reuse first, create last"', async () => {
+    await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 2, 0, 24) })
+    await screen.findByText('Template 1')
+    fireEvent.click(screen.getByRole('button', { name: 'How the library works' }))
+    const panel = screen.getByRole('region', { name: 'How the library works' })
+    const steps = [...panel.querySelectorAll('ol.lib-how > li')].map((li) => [li.querySelector('.lib-step')?.className, li.querySelector('.lib-step')?.textContent, li.querySelector('.lib-how-text')?.textContent])
+    expect(steps).toEqual([
+      ['lib-step reuse', '1', 'Reuse A job needs a shape or a rule. If one in the library already fits, the agent takes it as-is.'],
+      ['lib-step extend', '2', 'Extend Close but not exact? It copies the nearest one and adds only what\u2019s missing \u2014 the original stays intact.'],
+      ['lib-step create', '3', 'Create Nothing fits? It writes a new one from the generic base, checks it, and saves it as v1.'],
+    ])
+    const tags = [...panel.querySelectorAll('.lib-how-tag')].map((p) => p.textContent)
+    expect(tags).toEqual([
+      'Templates and skills fill the library the same way \u2014 reuse first, create last.',
+      'Built-in templates ship with Sutra. A template an agent made is listed only when the library recorded which run made it.',
+    ])
   })
 })
 

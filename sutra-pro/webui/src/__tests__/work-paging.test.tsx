@@ -109,12 +109,74 @@ describe('numbered pages over the server', () => {
     expect(screen.queryByRole('button', { name: /show more/i })).toBeNull()
   })
 
-  it('a list that fits one page shows no pager', async () => {
+  it('a list that fits one page has no page buttons, only its count and the rows-per-page choice', async () => {
     await openWork({ 'GET /api/work?limit=50': slice(0, 3), 'GET /api/work/count': { total: 3 }, [TAGS]: [] })
     await ready()
     expect(titles()).toHaveLength(3)
-    expect(document.querySelector('.ui-pager')).toBeNull()
+    expect(document.querySelector('.ui-pager-nav')).toBeNull()
+    expect(counter()).toBe('1–3 of 3')
+    expect(screen.getByRole('combobox', { name: 'Work per page' })).toHaveValue('50')
     expect(screen.getByText('3 items')).toBeInTheDocument()
+  })
+})
+
+describe('rows per page: 25, 50 or 100, in the address', () => {
+  const sizeBox = (): HTMLElement => screen.getByRole('combobox', { name: 'Work per page' })
+
+  it('offers exactly 25, 50 and 100, with 50 chosen', async () => {
+    await openWork(unfiltered)
+    await ready()
+    expect(within(sizeBox()).getAllByRole('option').map((o) => o.textContent)).toEqual(['25', '50', '100'])
+    expect(sizeBox()).toHaveValue('50')
+  })
+
+  it('choosing 25 reads limit=25 from page 1 and puts size=25 in the address; 100 reads limit=100; 50 clears it', async () => {
+    const h = await openWork({
+      ...unfiltered,
+      'GET /api/work?limit=25': slice(0, 25),
+      'GET /api/work?limit=100': slice(0, 100),
+    })
+    await ready()
+    fireEvent.change(sizeBox(), { target: { value: '25' } })
+    await waitFor(() => expect(titles()).toHaveLength(25))
+    expect(reads(h)).toContain('GET /api/work?limit=25')
+    expect(where()).toBe('/work?size=25')
+    expect(counter()).toBe('1–25 of 230')
+    fireEvent.change(sizeBox(), { target: { value: '100' } })
+    await waitFor(() => expect(titles()).toHaveLength(100))
+    expect(reads(h)).toContain('GET /api/work?limit=100')
+    expect(where()).toBe('/work?size=100')
+    fireEvent.change(sizeBox(), { target: { value: '50' } })
+    await waitFor(() => expect(titles()).toHaveLength(50))
+    expect(where()).toBe('/work')
+  })
+
+  it('a deep link to size=25 page 3 reads limit=25&offset=50 at once', async () => {
+    const h = await openWork({ ...unfiltered, 'GET /api/work?limit=25&offset=50': slice(50, 75) }, { entry: '/work?size=25&page=3' })
+    await waitFor(() => expect(titles()[0]).toBe('Project 51'))
+    expect(reads(h)).toEqual(['GET /api/work/count', 'GET /api/work?limit=25&offset=50'])
+    expect(titles()).toHaveLength(25)
+    expect(counter()).toBe('51–75 of 230')
+    expect(where()).toBe('/work?size=25&page=3')
+  })
+
+  it('a size that is not on offer is replaced by 50 (Back does not walk through it)', async () => {
+    await openWork(unfiltered, { entry: '/work?size=30' })
+    await ready()
+    expect(titles()).toHaveLength(50)
+    await waitFor(() => expect(where()).toBe('/work'))
+  })
+
+  it('choosing a state keeps the page size and drops the page', async () => {
+    const h = await openWork(
+      { ...unfiltered, 'GET /api/work?limit=25&offset=25': slice(25, 50), 'GET /api/work?status=done&limit=25': slice(0, 20), 'GET /api/work/count?status=done': { total: 20 } },
+      { entry: '/work?size=25&page=2' },
+    )
+    await waitFor(() => expect(titles()[0]).toBe('Project 26'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Show work by state' }), { target: { value: 'done' } })
+    await waitFor(() => expect(titles()).toHaveLength(20))
+    expect(reads(h)).toContain('GET /api/work?status=done&limit=25')
+    expect(where()).toBe('/work?status=done&size=25')
   })
 })
 

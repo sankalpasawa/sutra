@@ -117,6 +117,8 @@ export interface GraphNode {
   group?: string
   /** Relative node size, 1 = default. */
   size?: number
+  /** What the node is, as the server names it (`note`, `artifact`, `template`, `skill`, `run`, `agent`...): the Vault's links name their target by it. */
+  kind?: string
 }
 export interface GraphEdge {
   source: string
@@ -149,6 +151,8 @@ export interface VaultNode {
   noteId?: string
   /** A note the engine lists and the disk lacks: drawn struck, not openable. */
   missing?: boolean
+  /** A run the server holds more notes of than the tree listed: read the rest from `GET /api/vault/tree?run=<ref>&offset=<offset>`. */
+  more?: { ref: string; offset: number }
   children: VaultNode[]
 }
 export interface VaultTree {

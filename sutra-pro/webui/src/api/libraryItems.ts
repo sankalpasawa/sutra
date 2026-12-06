@@ -61,6 +61,8 @@ export interface LibrarySkill {
   /** All the rules the skill holds; `rules` carries only the first ones the server sent. */
   ruleCount: number
   rules: LibrarySkillRule[]
+  /** `v2`, when the skill is versioned; null when the server sent none (a version is never invented). */
+  version: string | null
   madeBy: MadeBy | null
 }
 
@@ -189,6 +191,7 @@ export function mapSkill(raw: WireItem): LibrarySkill | null {
     functions: list(raw.functions).map(text).filter(Boolean),
     ruleCount: Math.max(whole(raw.rule_count, rules.length), rules.length),
     rules,
+    version: whole(raw.version, 0) >= 1 ? `v${whole(raw.version, 0)}` : null,
     madeBy: madeByOf(raw.made_by),
   }
 }

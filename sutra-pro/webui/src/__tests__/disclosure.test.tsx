@@ -88,6 +88,37 @@ describe('Disclosure: toggling', () => {
     expect(panel).toHaveAttribute('aria-labelledby', btn.id)
   })
 
+  it('closed (lazy or not) aria-controls still names a role=region element in the DOM; it is hidden and holds no children', async () => {
+    render(
+      <>
+        <Disclosure title="Lazy">
+          <p>lazy body</p>
+        </Disclosure>
+        <Disclosure title="Kept" lazy={false}>
+          <p>kept body</p>
+        </Disclosure>
+      </>,
+    )
+    for (const name of ['Lazy', 'Kept']) {
+      const btn = header(name)
+      const panel = document.getElementById(btn.getAttribute('aria-controls') ?? '')
+      expect(panel, `${name}: aria-controls resolves`).not.toBeNull()
+      expect(panel).toHaveAttribute('role', 'region')
+      expect(panel).toHaveAttribute('aria-labelledby', btn.id)
+      expect(panel).toHaveAttribute('hidden')
+    }
+    expect(screen.queryByText('lazy body')).not.toBeInTheDocument()
+    const lazyBtn = header('Lazy')
+    fireEvent.click(lazyBtn)
+    const panel = document.getElementById(lazyBtn.getAttribute('aria-controls') ?? '')
+    expect(panel).not.toHaveAttribute('hidden')
+    expect(panel).toContainElement(screen.getByText('lazy body'))
+    fireEvent.click(lazyBtn)
+    await waitFor(() => expect(screen.queryByText('lazy body')).not.toBeInTheDocument())
+    // after the closing tween the same element is still there, hidden again
+    await waitFor(() => expect(document.getElementById(lazyBtn.getAttribute('aria-controls') ?? '')).toHaveAttribute('hidden'))
+  })
+
   it('shows the title with its count, and tells the caller when it toggles', () => {
     const seen: boolean[] = []
     render(

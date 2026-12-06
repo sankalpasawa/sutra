@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { VaultNote, VaultTree } from '../api/types'
+import type { GraphData, VaultNode, VaultNote, VaultRef, VaultTree } from '../api/types'
 import type { VaultGlobalGraph } from '../api/live'
-import { fetchVaultGlobalGraph, fetchVaultLinks, fetchVaultLocalGraph, fetchVaultNote, fetchVaultTree } from '../api/live'
+import { fetchVaultGlobalGraph, fetchVaultLinks, fetchVaultLocalGraph, fetchVaultNote, fetchVaultRunPage, fetchVaultTree } from '../api/live'
 
 /** The vault views, read from /api/vault/* only (SUTRA_VAULT_V1): they start loading, then are ready or say why not. There is no
  *  sample vault to fall back on, so a server without the vault shows the server's own words. */
@@ -14,9 +14,36 @@ export interface Loaded<T> {
 
 const failure = (e: unknown): string => (e instanceof Error && e.message ? e.message : 'The vault could not be read.')
 
+export interface VaultTreeState extends Loaded<VaultTree> {
+  /** Read the next page of a run the tree did not list in full (the group's `more`); a second call while one is on its way is ignored. */
+  loadMore: (groupKey: string) => void
+  /** The groups being read now, and the groups whose last read failed (with the reason). */
+  moreBusy: ReadonlySet<string>
+  moreError: Readonly<Record<string, string>>
+}
+
+/** The same tree with `added` notes at the end of the group `key`; the group's `more` moves on to `next` (or goes when there is no more). */
+function withMore(tree: VaultTree, key: string, added: VaultNode[], next: number | null): VaultTree {
+  const parentOf = new Map(tree.parentOf)
+  const walk = (nodes: VaultNode[]): VaultNode[] =>
+    nodes.map((n) => {
+      if (n.kind !== 'group') return n
+      if (n.key !== key) return { ...n, children: walk(n.children) }
+      const have = new Set(n.children.map((c) => c.key))
+      const fresh = added.filter((c) => !have.has(c.key) && !parentOf.has(c.key))
+      for (const c of fresh) parentOf.set(c.key, key)
+      const { more, ...rest } = n
+      void more
+      return { ...rest, ...(next !== null && n.more ? { more: { ref: n.more.ref, offset: next } } : {}), children: [...n.children, ...fresh] }
+    })
+  return { ...tree, roots: walk(tree.roots), parentOf, rows: tree.rows + added.length }
+}
+
 /** The tree, fetched once when the screen opens. */
-export function useVaultTree(): Loaded<VaultTree> {
+export function useVaultTree(): VaultTreeState {
   const [state, setState] = useState<Loaded<VaultTree>>({ status: 'loading', data: null, error: '' })
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
+  const [errors, setErrors] = useState<Record<string, string>>({})
   useEffect(() => {
     let alive = true
     fetchVaultTree().then(
@@ -27,7 +54,32 @@ export function useVaultTree(): Loaded<VaultTree> {
       alive = false
     }
   }, [])
-  return state
+  const find = (nodes: VaultNode[], key: string): VaultNode | null => {
+    for (const n of nodes) {
+      if (n.key === key) return n
+      const hit = n.kind === 'group' ? find(n.children, key) : null
+      if (hit) return hit
+    }
+    return null
+  }
+  const loadMore = (groupKey: string): void => {
+    const group = state.data ? find(state.data.roots, groupKey) : null
+    if (!group?.more || busy.has(groupKey)) return
+    const { ref, offset } = group.more
+    setBusy((b) => new Set(b).add(groupKey))
+    setErrors(({ [groupKey]: _gone, ...rest }) => rest)
+    fetchVaultRunPage(ref, offset).then(
+      ({ nodes, next }) => {
+        setState((cur) => (cur.data ? { ...cur, data: withMore(cur.data, groupKey, nodes, next) } : cur))
+        setBusy((b) => new Set([...b].filter((k) => k !== groupKey)))
+      },
+      (e: unknown) => {
+        setErrors((cur) => ({ ...cur, [groupKey]: failure(e) }))
+        setBusy((b) => new Set([...b].filter((k) => k !== groupKey)))
+      },
+    )
+  }
+  return { ...state, loadMore, moreBusy: busy, moreError: errors }
 }
 
 export interface VaultNoteState {
@@ -37,6 +89,16 @@ export interface VaultNoteState {
   error: string
   /** The note itself arrived but its links or its local graph did not. */
   problems: { links?: string; graph?: string }
+}
+
+/** A link row names WHAT it points at (its kind and department, as the note's local graph knows them); until the graph is read, or for a target it
+ *  does not hold, the row says how it links, which is all the links read tells. */
+export function describeLinks(links: VaultRef[], graph: GraphData): VaultRef[] {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+  return links.map((l) => {
+    const target = byId.get(l.id)
+    return target?.kind ? { ...l, note: [target.kind, target.group].filter(Boolean).join(' · ') } : l
+  })
 }
 
 const IDLE: VaultNoteState = { status: 'idle', note: null, error: '', problems: {} }
@@ -54,11 +116,11 @@ export function useVaultNote(id: string): VaultNoteState {
         if (!alive) return
         patch(() => ({ status: 'ready', note, error: '', problems: {} }))
         fetchVaultLinks(id).then(
-          (l) => patch((s) => (s.note ? { ...s, note: { ...s.note, links: l.links, backlinks: l.backlinks } } : s)),
+          (l) => patch((s) => (s.note ? { ...s, note: { ...s.note, links: describeLinks(l.links, s.note.graph), backlinks: l.backlinks } } : s)),
           (e: unknown) => patch((s) => ({ ...s, problems: { ...s.problems, links: failure(e) } })),
         )
         fetchVaultLocalGraph(id).then(
-          (graph) => patch((s) => (s.note ? { ...s, note: { ...s.note, graph } } : s)),
+          (graph) => patch((s) => (s.note ? { ...s, note: { ...s.note, graph, links: describeLinks(s.note.links, graph) } } : s)),
           (e: unknown) => patch((s) => ({ ...s, problems: { ...s.problems, graph: failure(e) } })),
         )
       },

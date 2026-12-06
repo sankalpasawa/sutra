@@ -9,15 +9,18 @@ export function Fold({
   open,
   children,
   className,
+  onExitComplete,
 }: {
   open: boolean
   children: ReactNode
   className?: string
+  /** Called once the closing tween has finished and the children are gone (at once under reduced motion). */
+  onExitComplete?: () => void
 }): ReactElement {
   const still = useReducedMotion() === true
   const transition = { duration: still ? 0 : DUR.fast, ease: EASE_OUT }
   return (
-    <AnimatePresence initial={false}>
+    <AnimatePresence initial={false} onExitComplete={onExitComplete}>
       {open && (
         <motion.div
           key="fold"

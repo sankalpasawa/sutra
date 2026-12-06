@@ -17,8 +17,9 @@ import type { WorkFilter, WorkItem, WorkSummary, WorkTag } from '../api/work'
 import { usePagedList, useRequestSequence, withPaging } from './usePagedList'
 import type { PagedList } from './usePagedList'
 
-/** Rows on a page of the list. */
+/** Rows on a page of the list, and the sizes the person may pick (in the address as `size=`). */
 export const WORK_PAGE_SIZE = 50
+export const WORK_PAGE_SIZES: readonly number[] = [25, 50, 100]
 /** The search box writes its words into the address after a short pause; a tag or a state does at once. */
 export const SEARCH_MS = 300
 /** Events that change the list, and how long a burst of them is gathered before one refresh. */
@@ -82,7 +83,9 @@ function withFilter(from: URLSearchParams, f: WorkFilter): URLSearchParams {
     if (value) next.set(key, value)
     else next.delete(key)
   }
-  return withPaging(next, undefined, { page: 1, size: WORK_PAGE_SIZE }, WORK_PAGE_SIZE)
+  // a filter changes WHICH rows are listed, not how many a page holds: the page size the person chose stays
+  const asked = Number(from.get('size'))
+  return withPaging(next, undefined, { page: 1, size: WORK_PAGE_SIZES.includes(asked) ? asked : WORK_PAGE_SIZE }, WORK_PAGE_SIZE)
 }
 
 /** The Work list: everything Sutra Pro did, with search, tag and status filters, tag editing and "How did it go?".
@@ -109,7 +112,7 @@ export function useWork(): WorkView {
   // the count is kept with the filters it was made for: another filter has no total yet, so its page is never clamped by an old one
   const [counted, setCounted] = useState<{ key: string; total: number } | null>(null)
   const total = counted && counted.key === key ? counted.total : null
-  const pager = usePagedList({ total, defaultSize: WORK_PAGE_SIZE, mode: 'url' })
+  const pager = usePagedList({ total, defaultSize: WORK_PAGE_SIZE, sizes: WORK_PAGE_SIZES, mode: 'url' })
   const { page, limit } = pager
 
   // the counts of the state menu, kept with the search + tag + refresh they were read for
