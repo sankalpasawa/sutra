@@ -35,7 +35,7 @@
 }
 .usage-period.on {
   background: var(--blue);
-  color: #fff;
+  color: var(--bg);
 }
 .usage-period:focus-visible {
   outline: var(--ring);
