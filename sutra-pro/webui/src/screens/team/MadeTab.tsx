@@ -6,6 +6,7 @@ import { ActivityLog } from './ActivityLog'
 import { PartCard, PartSkeleton } from './PartCard'
 import { TeamAvatar } from './TeamAvatar'
 import { isAsking, isReady, isRunning, noun, planGroups, stage, titleOf } from './phase'
+import { partPhases } from './partPhases'
 import type { TeamAsks } from './phase'
 
 const FORM_MARK: Record<string, string> = { page: '▣', doc: '¶', image: '◩', data: '{ }' }
@@ -62,15 +63,20 @@ export function MadeTab({
           <h2 className="bric trunc">{titleOf(state, chat)}</h2>
         </div>
         {groups.length > 0 ? (
-          groups.map((g) => (
-            <div key={g.key ?? 'all'}>
-              {g.key && <h3 className="team-group">{g.label}</h3>}
-              <div className="team-parts">
-                {g.parts.map((p) => (
-                  <PartCard key={p.sec} part={p} index={++n} waiting={waiting} onOpen={onOpenPart} />
-                ))}
-              </div>
-            </div>
+          partPhases(groups).map((ph) => (
+            <section key={ph.key} className="team-phase-block">
+              {ph.label && <h3 className="team-phase">{ph.label}</h3>}
+              {ph.groups.map((g) => (
+                <div key={g.key ?? 'all'}>
+                  {g.key && ph.key !== 'page' && <h4 className="team-group">{g.label}</h4>}
+                  <div className="team-parts">
+                    {g.parts.map((p) => (
+                      <PartCard key={p.sec} part={p} index={++n} waiting={waiting} onOpen={onOpenPart} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
           ))
         ) : waiting ? (
           <PartSkeleton running={running} planning={stage(state) > 0} />

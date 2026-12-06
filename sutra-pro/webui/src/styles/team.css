@@ -284,6 +284,7 @@
   min-width: 0;
 }
 .team-plan-list,
+.team-plan-list ol,
 .team-plan-list ul {
   display: flex;
   flex-direction: column;
@@ -291,6 +292,14 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.team-phase {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-2);
 }
 .team-group {
   margin: var(--space-3) 0 var(--space-1);
@@ -489,21 +498,42 @@ button.team-part:hover {
   border: 1px solid var(--c, var(--line));
   font-size: 12px;
 }
-.team-ok {
-  position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
-  display: inline-flex;
+.team-part-head {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--green-bg);
-  color: var(--green);
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+.team-state {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 1px var(--space-2);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
   font-size: 11px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.team-state[data-st='done'] {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.team-state[data-st='doing'],
+.team-state[data-st='fix'] {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.team-state[data-st='ask'] {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.team-state[data-st='bad'] {
+  background: var(--red-bg);
+  color: var(--red);
 }
 .team-lines {
   display: flex;
