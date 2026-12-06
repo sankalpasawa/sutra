@@ -247,7 +247,71 @@
   display: none;
 }
 @media (max-width: 760px) {
-  .sidebar .sb-projects {
+  .sidebar:not(.sidebar-peek) .sb-projects {
     display: none;
   }
+}
+
+/* dragging a project (components/shell/SidebarProjects.tsx): the group it is over is marked, an empty section shows a dashed target */
+.projrow-wrap[draggable='true'] {
+  cursor: grab;
+}
+.sb-sec.sb-over > .sb-secrow {
+  background: var(--blue-bg);
+  box-shadow: inset 0 0 0 1.5px var(--blue);
+}
+.sb-dropzone {
+  margin: 2px 4px 6px 28px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+.sb-sec.sb-over .sb-dropzone {
+  border-color: var(--blue);
+  color: var(--blue-ink);
+}
+/* the Archived group: last in the list, its sections nested one step in and a little quieter */
+.sb-archived {
+  margin-top: 4px;
+}
+.sb-sec-archived {
+  margin-left: 14px;
+  opacity: 0.85;
+}
+
+/* the Undo toast after a move or an archive: sticks to the bottom of the list while it is on screen (10 seconds) */
+.sb-undo {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 2px 0;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.sb-undo-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sb-undo-btn {
+  flex: none;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  font-weight: 600;
+}
+.sb-undo-btn:hover {
+  background: var(--hover);
 }

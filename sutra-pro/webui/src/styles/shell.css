@@ -179,27 +179,56 @@
   white-space: nowrap;
 }
 
+/* the status dot (components/shell/StatusDot.tsx), the deck's meaning: amber asks, green is done, a spinning ring is being made,
+   a hollow ring has not started. One look everywhere a team's state is drawn. */
 .dot {
   flex: none;
+  box-sizing: border-box;
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: var(--dot-idle);
 }
-.dot.ok {
-  background: var(--dot-ok);
+.dot.small {
+  width: 6px;
+  height: 6px;
 }
-.dot.warn {
+.dot.needs {
   background: var(--dot-warn);
 }
-.dot.idle {
-  background: var(--dot-idle);
+.dot.done {
+  background: var(--dot-ok);
 }
-.dot.bad {
+.dot.problem {
   background: var(--red);
 }
-.dot.done {
-  background: var(--blue);
+.dot.idle {
+  background: transparent;
+  border: 1.5px solid var(--dot-idle);
+}
+.dot.making {
+  background: transparent;
+  border: 2px solid var(--blue);
+  border-right-color: transparent;
+}
+.dot.small.making,
+.dot.small.idle {
+  border-width: 1.5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dot.making {
+    animation: dot-spin 0.9s linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot.making {
+    border-right-color: var(--blue); /* a still, whole ring: blue and thick, where idle is grey and thin */
+  }
+}
+@keyframes dot-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .sidebar-foot {
@@ -226,6 +255,36 @@
   color: var(--ink);
 }
 
+/* ---------------- the rail's peek (deck 02) ----------------
+   The collapsed rail keeps its own place in the row; the pointer resting on the strip along its left edge, or focus
+   entering it, floats the full sidebar over the page. "Keep sidebar open" makes it the sidebar again. */
+.sidebar-peek {
+  position: fixed;
+  z-index: 40;
+  top: 8px;
+  bottom: 8px;
+  left: 8px;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-peek {
+    animation: sb-peek-in 0.16s ease-out 1;
+  }
+}
+@keyframes sb-peek-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* ---------------- main pane ---------------- */
 .main {
   flex: 1;
@@ -241,19 +300,19 @@
 /* Below this width the full sidebar auto-collapses to the icon rail (the deck's
    own index used 760px). The collapse button overrides it at any width. */
 @media (max-width: 760px) {
-  .sidebar {
+  .sidebar:not(.sidebar-peek) {
     width: 68px;
     flex-basis: 68px;
   }
-  .sidebar .label,
-  .sidebar .sechead,
-  .sidebar .sidebar-projects,
-  .sidebar .newbtn span,
-  .sidebar .sidebar-foot .label {
+  .sidebar:not(.sidebar-peek) .label,
+  .sidebar:not(.sidebar-peek) .sechead,
+  .sidebar:not(.sidebar-peek) .sidebar-projects,
+  .sidebar:not(.sidebar-peek) .newbtn span,
+  .sidebar:not(.sidebar-peek) .sidebar-foot .label {
     display: none;
   }
-  .sidebar .navrow,
-  .sidebar .newbtn {
+  .sidebar:not(.sidebar-peek) .navrow,
+  .sidebar:not(.sidebar-peek) .newbtn {
     justify-content: center;
   }
 }

@@ -97,7 +97,7 @@ describe('Sidebar sections', () => {
     fireEvent.click(plus)
     submit(screen.getByRole('textbox', { name: 'Name of the new section' }))
     expect(screen.queryByRole('textbox', { name: 'Name of the new section' })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /^Rename or delete / })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: /^More for section / })).toHaveLength(1)
 
     fireEvent.click(plus)
     expect(plus).toHaveAttribute('aria-expanded', 'true')
@@ -108,18 +108,18 @@ describe('Sidebar sections', () => {
   it('opens a section (folded shut at first) and folds it shut again', async () => {
     await renderSidebar()
     expect(screen.getByRole('button', { name: 'People & HR' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('No projects in this section.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Drag projects here')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'People & HR' }))
     expect(screen.getByRole('button', { name: 'People & HR' })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('No projects in this section.')).toBeInTheDocument()
+    expect(screen.getByText('Drag projects here')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'People & HR' }))
     expect(screen.getByRole('button', { name: 'People & HR' })).toHaveAttribute('aria-expanded', 'false')
-    await waitFor(() => expect(screen.queryByText('No projects in this section.')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Drag projects here')).not.toBeInTheDocument())
   })
 
   it('renames and deletes a section from its menu', async () => {
     await renderSidebar()
-    fireEvent.click(screen.getByRole('button', { name: 'Rename or delete People & HR' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More for section People & HR' }))
     const menu = screen.getByRole('menu', { name: 'People & HR options' })
     const rename = within(menu).getByRole('menuitem', { name: 'Rename' })
     expect(rename).toHaveFocus()
@@ -132,7 +132,7 @@ describe('Sidebar sections', () => {
     expect(screen.getByRole('button', { name: 'People' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'People & HR' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename or delete People' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More for section People' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Delete section/ }))
     expect(screen.queryByRole('button', { name: 'People' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New section' })).toHaveFocus()
@@ -140,9 +140,11 @@ describe('Sidebar sections', () => {
 
   it('closes the menu on Escape and goes back to its button; arrows move between the items', async () => {
     await renderSidebar()
-    const more = screen.getByRole('button', { name: 'Rename or delete People & HR' })
+    const more = screen.getByRole('button', { name: 'More for section People & HR' })
     fireEvent.click(more)
     const menu = screen.getByRole('menu')
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(within(menu).getByRole('menuitem', { name: /Archive section/ })).toHaveFocus()
     fireEvent.keyDown(menu, { key: 'ArrowDown' })
     expect(within(menu).getByRole('menuitem', { name: /Delete section/ })).toHaveFocus()
     fireEvent.keyDown(menu, { key: 'Escape' })
