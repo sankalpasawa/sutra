@@ -7,7 +7,7 @@ import '../styles/settings-extras.css'
 import '../styles/new-project-chips.css'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent, ReactElement } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { projectRoute } from '../lib/routes'
 import { Icon } from '../components/ui/Icon'
 import { BudgetChip } from '../components/ui/BudgetChip'
@@ -26,6 +26,7 @@ import {
   savedIn,
 } from '../api/newProject'
 import type { Access } from '../api/newProject'
+import { folderSeed, folderSummary } from './start/folderDrop'
 import { useNewProject } from '../hooks/useNewProject'
 import type { NewProjectResult } from '../hooks/useNewProject'
 
@@ -40,8 +41,12 @@ const withStop = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`)
  *  is sent). Create makes the project with no model call; only a written first request starts work. */
 export function NewProjectScreen(): ReactElement {
   const { state, create, sendStart, dismissError, reset } = useNewProject()
-  const [name, setName] = useState('')
-  const [folder, setFolder] = useState('')
+  /** A folder dropped on Start arrives as `/new?folder=&name=` (start/folderDrop.ts newFolderRoute). It is read ONCE, when the page opens:
+   *  the project is named for the folder and lives in it, and the trust question below is still the owner's to answer. */
+  const { search } = useLocation()
+  const [seed] = useState(() => folderSeed(search))
+  const [name, setName] = useState(seed?.name ?? '')
+  const [folder, setFolder] = useState(seed?.folder ?? '')
   const [access, setAccess] = useState<Access | null>(null)
   /** The trust question re-opened on a folder that already has an answer, so the owner can flip it in one click. */
   const [changingAccess, setChangingAccess] = useState(false)
@@ -331,6 +336,13 @@ export function NewProjectScreen(): ReactElement {
           </p>
         )}
 
+        {/* the folder that was dropped on Start: its name, and how many files it holds when the drop could say */}
+        {seed && folder === seed.folder && (
+          <p className="npf-hint" role="status">
+            {folderSummary(seed)}
+          </p>
+        )}
+
         {editingFolder ? (
           <>
             <div className="npf-pathrow" role="group" aria-label="Source folder">
@@ -457,7 +469,7 @@ export function NewProjectScreen(): ReactElement {
             maxLength={BRIEF_CHARS}
             readOnly={busy}
             onChange={(e) => setBrief(e.target.value)}
-            placeholder="What should we make first? (optional)"
+            placeholder={seed && folder === seed.folder ? 'What should we do with what is in this folder?' : 'What should we make first? (optional)'}
             aria-label="What should we make first?"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {

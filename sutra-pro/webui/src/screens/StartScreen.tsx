@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ClipboardEvent, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../components/ui/Icon'
@@ -17,10 +17,22 @@ import { OutputPick } from '../components/OutputPick'
 import { AttachButton, AttachmentChips } from '../components/ComposerAttachments'
 import { ProjectPicker, pickOf } from './start/ProjectPicker'
 import { Welcome } from './start/Welcome'
+import {
+  FOLDER_HINT,
+  FOLDER_NEEDS_DESKTOP,
+  FOLDER_NOT_READ,
+  countFiles,
+  desktopPathReader,
+  dragKind,
+  newFolderRoute,
+  readDrop,
+} from './start/folderDrop'
+import type { DragKind, DroppedFolder } from './start/folderDrop'
 import { LiveChat } from '../components/chat/LiveChat'
 import { ORG_SESSION_ID } from '../api/orgChat'
 import { AUTO_VALUE, saveLastProject } from '../api/output'
 import { fetchLastProject } from '../api/lastProject'
+import { hasFiles } from '../api/newProject'
 import '../styles/start-home.css'
 import '../styles/start-live.css'
 // The Budget chip's own look (.bchip*) still lives beside the Settings screen's styles, where the
@@ -35,7 +47,8 @@ export const ALL_PROJECTS = 'All projects'
  *  straight to that project. The composer carries files (paperclip, chips, drag/drop/paste, "Add to
  *  project"), an output-type pick and the scope chip, which files the picked project under one of
  *  the owner's sidebar sections (PUT /api/sections). The first-run welcome card and the ongoing
- *  org conversation mount here too. Every control is live: a send spends quota, so it is reached only by the
+ *  org conversation mount here too. The whole page takes a drop: files attach, and a folder starts the folder-first flow on
+ *  New project (desktop app only, start/folderDrop.ts). Every control is live: a send spends quota, so it is reached only by the
  *  owner's own submit. */
 export function StartScreen(): ReactElement {
   const [text, setText] = useState('')
@@ -71,7 +84,11 @@ export function StartScreen(): ReactElement {
   const { doc: sectionsDoc } = useSectionsStore()
   const { teams, status: teamsStatus } = useTeamList()
   const attach = useAttachments(pick)
-  const dropRef = useRef<HTMLFormElement>(null)
+  /** The desktop app's way from a dropped folder to its path; null in a browser, where a folder cannot be started. */
+  const readPath = useMemo(() => desktopPathReader(), [])
+  /** What the drag over the page carries (it draws the overlay), and the one line a drop that could not start a project leaves. */
+  const [drag, setDrag] = useState<DragKind | null>(null)
+  const [dropNote, setDropNote] = useState('')
 
   /** The project last picked on this heading (GET /api/teams/last), read once: null until it has been read, '' for none (or a read that
    *  failed). It is applied once, when the team list is in, and never over a pick the owner made first. */
@@ -183,12 +200,40 @@ export function StartScreen(): ReactElement {
     }
   }
 
+  /** A drag that carries files is the page's (without this the browser opens the file). A folder is promised only where one can be
+   *  started: in a browser the overlay says it will attach files, which is all it can do. */
+  function onDragOver(e: DragEvent): void {
+    const kind = dragKind(e.dataTransfer)
+    if (!kind) return
+    e.preventDefault()
+    setDropNote('')
+    setDrag(kind === 'folder' && readPath ? 'folder' : 'files')
+  }
+  function onDragLeave(e: DragEvent): void {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return // moving between parts of the page, not leaving it
+    setDrag(null)
+  }
   function onDrop(e: DragEvent): void {
-    const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : []
-    if (files.length) {
-      e.preventDefault()
-      attach.addFiles(files)
+    if (!hasFiles(e.dataTransfer)) return
+    e.preventDefault()
+    setDrag(null)
+    const dropped = readDrop(e.dataTransfer) // synchronous: the browser empties the drop when this handler returns
+    const [folder] = dropped.folders
+    if (folder && readPath) {
+      void startFromFolder(folder, readPath)
+      return
     }
+    if (folder) setDropNote(FOLDER_NEEDS_DESKTOP)
+    if (dropped.files.length) attach.addFiles(dropped.files)
+  }
+  /** A dropped folder starts the folder-first flow: the New project page, with the folder and its name already filled in. */
+  async function startFromFolder(folder: DroppedFolder, pathOf: (file: File) => string): Promise<void> {
+    const path = pathOf(folder.file)
+    if (!path) {
+      setDropNote(FOLDER_NOT_READ)
+      return
+    }
+    navigate(newFolderRoute(path, await countFiles(folder.entry)))
   }
   function onPaste(e: ClipboardEvent): void {
     const files = e.clipboardData?.files ? Array.from(e.clipboardData.files) : []
@@ -199,148 +244,156 @@ export function StartScreen(): ReactElement {
   }
 
   return (
-    <div className="start">
-      <Welcome />
+    <div className="start-frame" onDragEnter={onDragOver} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      <div className="start">
+        <Welcome />
 
-      <ProjectPicker
-        teams={teams}
-        pick={pick}
-        onPick={choosePick}
-        onNew={() => choosePick('')}
-        onFiles={(id) => navigate(teamRoute(id))}
-      />
-
-      <form
-        className="composer"
-        ref={dropRef}
-        onDragOver={(e) => {
-          if (e.dataTransfer?.types?.includes('Files')) e.preventDefault()
-        }}
-        onDrop={onDrop}
-        onPaste={onPaste}
-        onSubmit={(e) => {
-          e.preventDefault()
-          void submit()
-        }}
-      >
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={
-            pick
-              ? 'Say what this project should do next…'
-              : 'Describe what you want: a café website, an inbox agent, a hiring report…'
-          }
-          aria-label="Describe what to make"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault()
-              void submit()
-            }
-          }}
+        <ProjectPicker
+          teams={teams}
+          pick={pick}
+          onPick={choosePick}
+          onNew={() => choosePick('')}
+          onFiles={(id) => navigate(teamRoute(id))}
         />
 
-        <AttachmentChips files={attach.files} canPromote={pick !== ''} onRemove={attach.removeFile} onPromote={attach.promote} />
-
-        {blocked && (
-          <p className="composer-note" role="status">
-            {blocked}
-          </p>
-        )}
-        {error && (
-          <p className="composer-note composer-note-bad" role="alert">
-            {error}
-          </p>
-        )}
-
-        {/* One wrapping toolbar of equal 36px controls (styles/layout.css `.tb` / `.ctl`): at a narrow width it
-            takes a second row instead of squeezing a label, and the output pick's hint is its own full-width line. */}
-        <div className="composer-tools tb">
-          <AttachButton onPick={attach.addFiles} />
-
-          <OutputPick
-            key={`output-${outputSeq}`}
-            dept={pick}
-            value={output}
-            onChange={setOutput}
-            onPending={setPinning}
-            picked={picked}
-            onPick={setPicked}
+        <form
+          className="composer"
+          onPaste={onPaste}
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submit()
+          }}
+        >
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={
+              pick
+                ? 'Say what this project should do next…'
+                : 'Describe what you want: a café website, an inbox agent, a hiring report…'
+            }
+            aria-label="Describe what to make"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                void submit()
+              }
+            }}
           />
 
-          {/* D423: what this run may spend, in dollars (API price). The default is the picked
-              project's own effective budget, or every team's with none picked; a pick rides with
-              this one request. */}
-          <BudgetChip
-            key={`budget-${pick}-${budgetSeq}`}
-            scope={pick}
-            source={pick ? 'team' : 'default'}
-            onChange={setUsd}
-          />
+          <AttachmentChips files={attach.files} canPromote={pick !== ''} onRemove={attach.removeFile} onPromote={attach.promote} />
 
-          {/* Where this project lives: the sidebar section the project is filed under. The rows are
-              the owner's own sections (GET /api/sections), and a pick is a real write —
-              sectionsStore.move → PUT /api/sections with the whole document (api/sections.py:35-37),
-              the same store and the same route the sidebar's own "File under…" uses. With no project
-              picked yet the choice is held and written on the one picked next, exactly as the output
-              pick above is. */}
-          <div className="scope-wrap">
-            <button
-              type="button"
-              className="ctx-chip ctl"
-              aria-haspopup="menu"
-              aria-expanded={scopeOpen}
-              title="Where this project lives"
-              onClick={() => setScopeOpen((o) => !o)}
-            >
-              <Icon name="folder" size={14} />
-              <span className="lbl">{scope}</span>
-              <Icon name="chevron" size={14} />
+          {blocked && (
+            <p className="composer-note" role="status">
+              {blocked}
+            </p>
+          )}
+          {error && (
+            <p className="composer-note composer-note-bad" role="alert">
+              {error}
+            </p>
+          )}
+
+          {/* One wrapping toolbar of equal 36px controls (styles/layout.css `.tb` / `.ctl`): at a narrow width it
+              takes a second row instead of squeezing a label, and the output pick's hint is its own full-width line. */}
+          <div className="composer-tools tb">
+            <AttachButton onPick={attach.addFiles} />
+
+            <OutputPick
+              key={`output-${outputSeq}`}
+              dept={pick}
+              value={output}
+              onChange={setOutput}
+              onPending={setPinning}
+              picked={picked}
+              onPick={setPicked}
+            />
+
+            {/* D423: what this run may spend, in dollars (API price). The default is the picked
+                project's own effective budget, or every team's with none picked; a pick rides with
+                this one request. */}
+            <BudgetChip
+              key={`budget-${pick}-${budgetSeq}`}
+              scope={pick}
+              source={pick ? 'team' : 'default'}
+              onChange={setUsd}
+            />
+
+            {/* Where this project lives: the sidebar section the project is filed under. The rows are
+                the owner's own sections (GET /api/sections), and a pick is a real write —
+                sectionsStore.move → PUT /api/sections with the whole document (api/sections.py:35-37),
+                the same store and the same route the sidebar's own "File under…" uses. With no project
+                picked yet the choice is held and written on the one picked next, exactly as the output
+                pick above is. */}
+            <div className="scope-wrap">
+              <button
+                type="button"
+                className="ctx-chip ctl"
+                aria-haspopup="menu"
+                aria-expanded={scopeOpen}
+                title="Where this project lives"
+                onClick={() => setScopeOpen((o) => !o)}
+              >
+                <Icon name="folder" size={14} />
+                <span className="lbl">{scope}</span>
+                <Icon name="chevron" size={14} />
+              </button>
+              {scopeOpen && (
+                <div className="scope-menu" role="menu" aria-label="Where this project lives">
+                  {[{ id: '', name: ALL_PROJECTS }, ...sections].map((s) => (
+                    <button
+                      key={s.id || '+all'}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={(filedUnder ?? '') === s.id}
+                      className={(filedUnder ?? '') === s.id ? 'on' : ''}
+                      onClick={() => {
+                        setScopeOpen(false)
+                        const to = s.id === '' ? null : s.id
+                        if (!pick) {
+                          setHeldScope(to)
+                          return
+                        }
+                        const out = sectionsStore.move(pick, to)
+                        if (!out.ok) setError(out.problem)
+                      }}
+                    >
+                      {s.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button type="submit" className="btn primary ctl ctl-icon tb-end" aria-label="Start" disabled={!canSend}>
+              <Icon name="send" size={16} />
             </button>
-            {scopeOpen && (
-              <div className="scope-menu" role="menu" aria-label="Where this project lives">
-                {[{ id: '', name: ALL_PROJECTS }, ...sections].map((s) => (
-                  <button
-                    key={s.id || '+all'}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={(filedUnder ?? '') === s.id}
-                    className={(filedUnder ?? '') === s.id ? 'on' : ''}
-                    onClick={() => {
-                      setScopeOpen(false)
-                      const to = s.id === '' ? null : s.id
-                      if (!pick) {
-                        setHeldScope(to)
-                        return
-                      }
-                      const out = sectionsStore.move(pick, to)
-                      if (!out.ok) setError(out.problem)
-                    }}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
+        </form>
 
-          <button type="submit" className="btn primary ctl ctl-icon tb-end" aria-label="Start" disabled={!canSend}>
-            <Icon name="send" size={16} />
-          </button>
+        {readPath && <p className="start-hint">{FOLDER_HINT}</p>}
+        {dropNote && (
+          <p className="start-hint" role="status">
+            {dropNote}
+          </p>
+        )}
+
+        {/* The persistent org-level conversation (cs_org) — parity with the old Home (home.js #schat),
+            on the app's ONE chat component. It was a second live-chat stack (screens/start/OrgChat.tsx
+            + hooks/useOrgChat.ts); both are gone. <LiveChat variant="org"> reads the same
+            GET /api/chats/cs_org (+ /messages), streams the reply, shows the agent's phase, and its
+            composer opens on "Tell the team" — POST /api/chats/cs_org/messages, the staged path the
+            old composer opened on too (home.js:557 `mode: "team"`, labelled "Plan with Sutra"). */}
+        <div className="start-org">
+          <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" />
         </div>
-      </form>
-
-      <p className="start-hint">Drop a folder anywhere to start from what you have.</p>
-
-      {/* The persistent org-level conversation (cs_org) — parity with the old Home (home.js #schat),
-          on the app's ONE chat component. It was a second live-chat stack (screens/start/OrgChat.tsx
-          + hooks/useOrgChat.ts); both are gone. <LiveChat variant="org"> reads the same
-          GET /api/chats/cs_org (+ /messages), streams the reply, shows the agent's phase, and its
-          composer opens on "Tell the team" — POST /api/chats/cs_org/messages, the staged path the
-          old composer opened on too (home.js:557 `mode: "team"`, labelled "Plan with Sutra"). */}
-      <div className="start-org">
-        <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" />
       </div>
+      {drag && (
+        <div className="start-drop" role="status">
+          <strong>{drag === 'folder' ? 'Drop to start a project from this folder' : 'Drop files to attach them'}</strong>
+          <span>Your originals stay where they are.</span>
+        </div>
+      )}
     </div>
   )
 }

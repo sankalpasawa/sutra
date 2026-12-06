@@ -33,7 +33,7 @@ beforeEach(() => {
     'GET /api/projects': [],
     'GET /api/needs-you': [],
     // what the Start screen (rendered beside the sidebar in the first test) reads once
-    ...tableFor(['/api/ops/welcome', '/api/engine/settings', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200']),
+    ...tableFor(['/api/ops/welcome', '/api/teams/last', '/api/engine/settings', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200']),
     'GET /api/sections': () => held as object,
     'PUT /api/sections': (init: FetchInit) => {
       held = JSON.parse(String(init.body))
