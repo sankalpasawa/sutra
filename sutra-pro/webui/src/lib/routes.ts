@@ -31,7 +31,7 @@ function query(params: Record<string, Param>): string {
 
 /** The agent panels a team page can open (`?agent=`): the five engine roles and the five named helpers. */
 export type TeamAgent = 'identity' | 'adaptation' | 'priority' | 'coordination' | 'audit' | 'asha' | 'mira' | 'kabir' | 'dev' | 'nora'
-export type TeamTab = 'result' | 'files' | 'how'
+export type TeamTab = 'page' | 'result' | 'files' | 'how'
 
 export interface TeamRouteOpts {
   agent?: TeamAgent | string

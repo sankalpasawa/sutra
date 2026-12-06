@@ -1,0 +1,123 @@
+{
+  "/api/departments/bean-there": {
+    "id": "bean-there",
+    "name": "bean-there",
+    "purpose": "A one-page website for a small cafe: the menu, the opening hours with a map, and a few photos.",
+    "node_status": "running"
+  },
+  "/api/state?dept=bean-there&since=0": {
+    "status": "running",
+    "thinking": null,
+    "step": 1,
+    "goal": {},
+    "chat": [
+      {
+        "id": 1,
+        "who": "system",
+        "t": "09:00:01",
+        "text": "A new run started."
+      }
+    ],
+    "total": 1,
+    "workflows": [],
+    "sections": [],
+    "audits": [],
+    "versions": 0,
+    "outcome": "",
+    "error": null,
+    "paused": null,
+    "output": "site",
+    "output_label": "website",
+    "doc": false,
+    "docset": [],
+    "docset_files": [],
+    "files": [],
+    "decide_for_me": true,
+    "studio": {
+      "schema": "studio/1",
+      "parts": [
+        {
+          "sec": "a",
+          "name": "Top of the page",
+          "doc": "site",
+          "kind": "developer",
+          "person": "kabir",
+          "st": "done",
+          "fixing": false,
+          "fixes": 0,
+          "workflows": []
+        },
+        {
+          "sec": "b",
+          "name": "Menu",
+          "doc": "site",
+          "kind": "developer",
+          "person": "mira",
+          "st": "done",
+          "fixing": false,
+          "fixes": 0,
+          "workflows": []
+        },
+        {
+          "sec": "c",
+          "name": "Hours and map",
+          "doc": "site",
+          "kind": "developer",
+          "person": "dev",
+          "st": "doing",
+          "fixing": false,
+          "fixes": 0,
+          "workflows": []
+        },
+        {
+          "sec": "d",
+          "name": "Photos",
+          "doc": "site",
+          "kind": "developer",
+          "person": "kabir",
+          "st": "next",
+          "fixing": false,
+          "fixes": 0,
+          "workflows": []
+        },
+        {
+          "sec": "e",
+          "name": "Contact",
+          "doc": "site",
+          "kind": "developer",
+          "person": "mira",
+          "st": "next",
+          "fixing": false,
+          "fixes": 0,
+          "workflows": []
+        }
+      ],
+      "stream": [],
+      "qsec": null,
+      "done": 2,
+      "total": 5
+    },
+    "saved": null,
+    "run_id": "j2-20261201-090000-0002",
+    "dept_id": "bean-there",
+    "host": {
+      "pid": 1,
+      "alive": true
+    },
+    "live": {},
+    "page": "website"
+  },
+  "/api/artifacts?dept=bean-there": {
+    "deliverables": [
+      {
+        "name": "Website",
+        "label": "Website",
+        "form": "page",
+        "file": "site/index.html",
+        "version": 2
+      }
+    ],
+    "records": []
+  },
+  "/api/artifact?name=site%2Findex.html&dept=bean-there": "<!doctype html><html><body><header id=top><h1>Bean There</h1></header><nav aria-label=Menu><a href=#menu>Menu</a></nav><main><section id=menu><h2>Menu</h2><p>Filter coffee</p></section><section id=hours-and-map><h2>Hours and map</h2></section></main><footer><p>Open every day</p></footer></body></html>"
+}

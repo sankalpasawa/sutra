@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import type { DraftSeed } from '../../components/chat/Composer'
 import { LiveChat } from '../../components/chat/LiveChat'
 import { TeamAsk } from './TeamAsk'
 import type { AshaProgress } from './phase'
@@ -28,6 +29,7 @@ export function AshaChat({
   archived,
   progress,
   placeholder,
+  seed,
   deptId,
   onClose,
 }: {
@@ -38,6 +40,8 @@ export function AshaChat({
   progress: AshaProgress
   /** The message box's hint; undefined keeps the chat's own. */
   placeholder: string | undefined
+  /** Words the message box starts with (an "Ask for a change" on the Page tab); null when nobody asked. */
+  seed: DraftSeed | null
   deptId: string
   onClose: () => void
 }): ReactElement {
@@ -53,7 +57,7 @@ export function AshaChat({
   }
   return (
     <div className="team-chat">
-      <LiveChat variant="team" sid={sessionId} who="Asha" blurb="Your Client Lead" deptId={deptId} placeholder={placeholder} onClose={onClose}>
+      <LiveChat variant="team" sid={sessionId} who="Asha" blurb="Your Client Lead" deptId={deptId} placeholder={placeholder} draftSeed={seed ?? undefined} onClose={onClose}>
         <TeamAsk asks={asks} disabled={archived} />
         <ChatProgress progress={progress} />
       </LiveChat>
