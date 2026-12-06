@@ -1,11 +1,13 @@
 import { api } from './client'
 import { outputBody } from './output'
 import { crumbParts } from './vaultCrumb'
+import { AGENT_COLOR } from '../components/ui/Avatar'
 import { agoLabel } from '../lib/ago'
 import { prepareNoteBody } from '../lib/noteBody'
 import type {
   AppInfo,
   AttentionItem,
+  AgentKey,
   AttentionKind,
   GraphData,
   Project,
@@ -95,6 +97,8 @@ interface LiveRow {
   name?: string
   missing?: boolean
   department?: string
+  /** The agent that last wrote the note ("W-3", or a function: "identity"), when the run recorded one. */
+  agent?: string
 }
 interface LiveRun {
   id?: string
@@ -136,7 +140,8 @@ function noteNode(row: LiveRow): VaultNode | null {
   return { key: path, kind: 'note', label: String(row.label ?? row.title ?? row.name ?? path), count: missing ? 0 : 1, noteId: path, missing, children: [] }
 }
 
-/** Pure: the server's grouped tree -> the node model. Keys: `d:<ref>` a department, `r:<ref>/<run>` a run, `lib` (+ `lib:templates`,
+/** Pure: the server's grouped tree -> the node model. Keys: `d:<ref>` a department, `r:<ref>/<run>` a run, `a:<ref>/<run>/<agent>` the notes one agent
+ *  wrote (only inside a run that two or more agents wrote notes in), `lib` (+ `lib:templates`,
  *  `lib:skills`), `notes`, `tr` (+ `tr:<ref>/<run>`), `unfiled`, and a note's own path. A path that is listed twice is kept once. */
 export function buildVaultTree(raw: LiveTree): VaultTree {
   const parentOf = new Map<string, string | null>()
@@ -159,6 +164,34 @@ export function buildVaultTree(raw: LiveTree): VaultTree {
     parentOf.set(key, parent)
     return { key, kind: 'group', label, count: children.reduce((n, c) => n + c.count, 0), children }
   }
+  /** A run's notes: grouped by the agent that wrote each (`a:<ref>/<run>/<agent>`, in the order each agent first appears) when two or more agents wrote
+   *  notes in the run; a note no agent is recorded for stays directly under the run, after the groups. One agent, or none, is today's flat list. */
+  const notesByAgent = (list: LiveRow[] | undefined, runKey: string): VaultNode[] => {
+    const kept: Array<{ node: VaultNode; agent: string }> = []
+    for (const row of asList(list)) {
+      const n = note(row, runKey)
+      if (n) kept.push({ node: n, agent: typeof row.agent === 'string' ? row.agent.trim() : '' })
+    }
+    if (new Set(kept.map((k) => k.agent).filter(Boolean)).size < 2) return kept.map((k) => k.node)
+    const groups = new Map<string, VaultNode>()
+    const loose: VaultNode[] = []
+    for (const { node, agent } of kept) {
+      if (!agent) {
+        loose.push(node)
+        continue
+      }
+      let g = groups.get(agent)
+      if (!g) {
+        g = { key: `a:${runKey.slice(2)}/${agent}`, kind: 'agent', label: agent, count: 0, initials: initialsOf(agent), color: colorOfName(agent), children: [] }
+        groups.set(agent, g)
+        parentOf.set(g.key, runKey)
+      }
+      parentOf.set(node.key, g.key)
+      g.children.push(node)
+      g.count += node.count
+    }
+    return [...groups.values(), ...loose]
+  }
 
   const roots: VaultNode[] = []
   for (const d of asList(raw.departments)) {
@@ -168,13 +201,16 @@ export function buildVaultTree(raw: LiveTree): VaultTree {
     const runs = asList(d.runs).map((r) => {
       const id = String(r.id ?? '')
       const runKey = `r:${ref}/${id}`
-      const kids = notes(r.docs, runKey)
-      const node = group(runKey, String(r.title ?? r.id ?? 'Run'), key, kids)
       // the server counts more notes than it listed: the rest is read a page at a time (`GET /api/vault/tree?run=`)
-      const loaded = kids.reduce((n, c) => n + c.count, 0)
-      if (id && typeof r.count === 'number' && r.count > loaded) {
-        node.count = r.count
-        node.more = { ref: `run:${ref}/${id}`, offset: asList(r.docs).length }
+      const listed = asList(r.docs).length
+      const loadedRows = asList(r.docs).filter((d) => d.missing !== true && typeof d.path === 'string' && d.path !== '').length
+      const hasMore = id !== '' && typeof r.count === 'number' && r.count > loadedRows
+      // a run that two or more agents wrote notes in is grouped by agent; a run with one agent, none, or notes still to read stays one flat list
+      const kids = hasMore ? notes(r.docs, runKey) : notesByAgent(r.docs, runKey)
+      const node = group(runKey, String(r.title ?? r.id ?? 'Run'), key, kids)
+      if (hasMore) {
+        node.count = r.count as number
+        node.more = { ref: `run:${ref}/${id}`, offset: listed }
       }
       return node
     })
@@ -250,8 +286,13 @@ interface LiveDoc {
 const textOf = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '')
 /** The first two letters or digits of a name, upper-case: "W-3" is "W3", "identity" is "ID". */
 const initialsOf = (name: string): string => name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase()
-/** A stable colour for a name: the same agent is the same colour on every note. */
-const colorOfName = (name: string): string => vaultColor([...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7))
+/** A stable colour for a name: the same agent is the same colour on every note. One of the five function agents ("identity", "Audit") has the colour it has in
+ *  the session views (`AGENT_COLOR`); any other agent ("W-3") a colour of its own, from its name. */
+const colorOfName = (name: string): string => {
+  const fn = name.trim().toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(AGENT_COLOR, fn)) return AGENT_COLOR[fn as AgentKey]
+  return vaultColor([...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7))
+}
 
 /** The chips of a note, from what the server says of it and nothing else: its kind, the agent that wrote it (coloured initials), the run, the
  *  version and when it was last written. A fact the server does not give is no chip. */

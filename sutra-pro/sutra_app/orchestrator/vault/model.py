@@ -60,7 +60,7 @@ class Note:
     mock: bool = False                          # a template whose meta.json says `mock: true`
     fields: int | None = None                   # a template: how many fields its record lists (a generic: across its sections); None when the record lists none
     extends: str | None = None                  # a template: the id of the template it extends (`prd/goals@generic/1`), as its record says; None for a generic or a record without one
-    reused: int = 0                             # a template or skill: how many runs other than its maker used it (`library.reuse_counts`)
+    reused: int = 0                             # a template: how many runs other than its maker used it (`library.reuse_counts`); 0 for a skill: no run records which skill it used
 
     def __post_init__(self) -> None:
         if not self.label:

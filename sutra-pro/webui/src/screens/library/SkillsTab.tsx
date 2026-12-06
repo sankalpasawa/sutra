@@ -63,7 +63,7 @@ function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
       </div>
       <div className="foot-row">
         <Maker by={s.madeBy} />
-        <ReuseNote item={s} />
+        <ReuseNote item={s} counted={false} />
       </div>
     </article>
   )

@@ -465,6 +465,12 @@ def test_reuse_counts_reads_runs_not_documents_and_not_lineage():
     corpus.relations = [Relation(d.id, tpl.id, "note", "extends") for d in docs] + [Relation(tpl.id, gen.id, "note", "extends"), Relation(docs[0].id, f"run:web/j2-a", "run", "produced_by"),
                                                                                    Relation(docs[0].id, gen.id, "note", "refs")]
     assert LIB.reuse_counts(corpus) == {tpl.id: 2}, "documents j2-a twice is one run, the maker's own run is no reuse, lineage and refs are not use"
+    pack = note("library/skills/money.md", "skill")
+    corpus.notes[pack.key] = pack
+    corpus.relations.append(Relation(docs[0].id, pack.id, "note", "followed", {"basis": "team_pack"}))
+    assert LIB.reuse_counts(corpus) == {tpl.id: 2}, "`followed` is the pack a team follows now, not a run's use of it: no run records which pack it used"
+    corpus.relations.append(Relation(docs[1].id, pack.id, "note", "extends"))
+    assert LIB.reuse_counts(corpus) == {tpl.id: 2}, "only a template is reused: a skill note is never counted, whatever points at it"
     assert LIB.reuse_counts(corpus, {tpl.id: {"j2-b", "j2-c"}}) == {tpl.id: 3}, "a run both records name counts once"
     assert LIB.reuse_counts(Corpus(), {}) == {}
     assert LIB.recorded_runs({"used_by": [{"run": "j2-a", "action": "created"}, {"run": "j2-b"}, "junk", {"run": 4}]}, "agent") == {"j2-b"}

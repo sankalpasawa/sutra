@@ -139,16 +139,17 @@ def recorded_runs(meta: Any, origin: str | None) -> frozenset[str]:
 
 
 def reuse_counts(corpus: Corpus, recorded: Mapping[str, Iterable[str]] | None = None) -> dict[str, int]:
-    """`{note id: how many distinct runs used it}` for every template and skill a run points at. A run counts once however many of its documents followed the item, and
-    the run that made an item never counts as reusing it. Two records are read and joined by run id: the typed relations of the corpus (`extends`: a document followed a
-    template; `followed`: a team's practice pack, from a run document) and `recorded`, the runs each version's own `meta.used_by` names (`recorded_runs`). The corpus's
-    relations are already bounded by its cap, so this is one pass over them: it is made once, when the corpus is built, never per request."""
+    """`{note id: how many distinct runs used it}` for every template a run points at. A run counts once however many of its documents followed the template, and
+    the run that made a template never counts as reusing it. Two records are read and joined by run id: the typed `extends` relations of the corpus (a document of a run
+    followed the template: its `templates.json`) and `recorded`, the runs each version's own `meta.used_by` names (`recorded_runs`). `followed` is not read: it is the
+    practice pack a team follows NOW, and no run records which pack it used. The corpus's relations are already bounded by its cap, so this is one pass over them: it
+    is made once, when the corpus is built, never per request."""
     runs: dict[str, set[str]] = {nid: set(r) for nid, r in (recorded or {}).items()}
     for rel in corpus.relations:
-        if rel.relation not in ("extends", "followed") or rel.target_type != "note":
+        if rel.relation != "extends" or rel.target_type != "note":
             continue
         source, target = corpus.notes.get(rel.source.lower()), corpus.notes.get(rel.target.lower())
-        if source is None or target is None or not source.run or target.kind not in ("template", "skill"):
+        if source is None or target is None or not source.run or target.kind != "template":
             continue                                                                      # a template that extends its generic has no run: that is lineage, not use
         runs.setdefault(target.id, set()).add(source.run)
     out: dict[str, int] = {}

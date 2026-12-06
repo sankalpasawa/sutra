@@ -80,7 +80,15 @@ function GroupRow({ node, level, ctx }: { node: VaultNode; level: number; ctx: C
         <span className="vchev" data-open={open ? 'true' : 'false'} aria-hidden="true">
           <Icon name="chevron" size={14} />
         </span>
-        {node.key === 'unfiled' ? <UnfiledIcon /> : <Icon name="folder" size={14} className="vficon" />}
+        {node.kind === 'agent' ? (
+          <span className="vwho" style={{ background: node.color }} data-agent-badge aria-hidden="true">
+            {node.initials}
+          </span>
+        ) : node.key === 'unfiled' ? (
+          <UnfiledIcon />
+        ) : (
+          <Icon name="folder" size={14} className="vficon" />
+        )}
         <span className="vlabel">{node.label}</span>
         <span className="vcount">{node.count.toLocaleString()}</span>
       </button>
@@ -173,7 +181,7 @@ function Message({ children, alert = false }: { children: string; alert?: boolea
   )
 }
 
-/** The department > run > note tree (read-only projection of the run folders), the library, the owner's notes and the transcripts.
+/** The department > run > note tree (read-only projection of the run folders; inside a run that two or more agents wrote notes in, an agent level with its initials badge), the library, the owner's notes and the transcripts.
  *  Every group starts CLOSED and nothing is selected for you: a selection (from the address, a link or the graph) opens exactly the
  *  groups above it, once, and the person's own opens and closes are never undone. The search box replaces the tree with a paged
  *  result list while it holds text, and the tree comes back, as it was, when it is cleared. */

@@ -32,14 +32,15 @@ describe('Skills tab', () => {
     await screen.findByText('Standing rules')
   })
 
-  it('a skill card says how often it was reused and when it is new today, from the server (LIB-10)', async () => {
+  it('a skill card says how often the server counted it reused and when it is new today, and never "not reused yet": no run records which skill it used (LIB-10)', async () => {
     const now = Math.floor(Date.now() / 1000)
     await mountLibrary('/library?tab=skills', {
       [S]: libraryPage('skill', [wireSkill(1, 2, { reused: 4, mtime: now - 5 * 86400 }), wireSkill(2, 2, { reused: 0, mtime: now - 60 }), wireSkill(3, 2, { reused: 0, mtime: now - 9 * 86400 })], 3, 0, 12, { agent: 3 }),
     })
     await screen.findByText('Skill 1')
     const foot = (title: string): string => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.foot-row .reuse')?.textContent ?? ''
-    expect([foot('Skill 1'), foot('Skill 2'), foot('Skill 3')]).toEqual(['reused 4×', 'new today', 'not reused yet'])
+    expect([foot('Skill 1'), foot('Skill 2'), foot('Skill 3')]).toEqual(['reused 4×', 'new today', ''])
+    expect((screen.getByText('Skill 3').closest('.lib-card') as HTMLElement).querySelector('.reuse')).toBeNull()
   })
 
   it('a skill with 14 rules shows 4 and "+10 more rules", which opens the rest', async () => {

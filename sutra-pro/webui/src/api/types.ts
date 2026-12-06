@@ -143,8 +143,12 @@ export interface VaultChip {
  *  and unique: `d:<ref>`, `r:<ref>/<run>`, `lib`, `lib:templates`, `lib:skills`, `notes`, `tr`, `tr:<ref>/<run>`, or a note's own path. */
 export interface VaultNode {
   key: string
-  kind: 'group' | 'note'
+  /** `agent`: the notes one agent wrote inside a run that two or more agents wrote notes in (`a:<ref>/<run>/<agent>`); it opens like a group and carries `initials` and `color`. */
+  kind: 'group' | 'note' | 'agent'
   label: string
+  /** An `agent` node: the badge, as the note's own agent chip draws it. */
+  initials?: string
+  color?: string
   /** The notes under a group (struck rows are not counted); 1 for a note, 0 for a struck one. */
   count: number
   /** A note: its vault path (what `?note=` carries). */
