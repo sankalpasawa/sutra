@@ -5,6 +5,7 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
 import type { LibrarySkill, LibrarySkillRule } from '../../api/libraryItems'
 import { LibraryHow, LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
+import { ReuseNote } from './ReuseNote'
 import { addressOf, libraryParams, queryOf } from './libraryParams'
 import { useLibraryPager } from './useLibraryPager'
 
@@ -62,6 +63,7 @@ function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
       </div>
       <div className="foot-row">
         <Maker by={s.madeBy} />
+        <ReuseNote item={s} />
       </div>
     </article>
   )

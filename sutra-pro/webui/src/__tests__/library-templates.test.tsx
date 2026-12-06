@@ -168,6 +168,67 @@ describe('Templates tab: what a card says', () => {
     expect(within(byTitle('Studio PRD')).queryByText(/^Run /)).toBeNull()
   })
 
+  it('the meta line says "N fields · extends <id>" with the id in monospace, and only the parts the record has (LIB-8)', async () => {
+    await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage(
+        'template',
+        [
+          wireTemplate(1, { title: 'Both', fields: 14, extends: 'prd/overview@generic/1' }),
+          wireTemplate(2, { title: 'Fields only', fields: 1 }),
+          wireTemplate(3, { title: 'Parent only', extends: 'prd/goals@generic/1', business: 'Corner Shop' }),
+          wireTemplate(4, { title: 'Neither' }),
+          wireTemplate(5, { title: 'Zero fields', fields: 0, extends: 'x/y@generic/1' }),
+          wireTemplate(6, { title: 'The base', origin: 'base', template_kind: 'generic', fields: 34, path: 'library/prd/generic.md' }),
+        ],
+        6,
+        0,
+        24,
+      ),
+    })
+    await screen.findByText('Both')
+    const meta = (title: string): HTMLElement => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.cmeta') as HTMLElement
+    expect(meta('Both').textContent).toBe('14 fields · extends prd/overview@generic/1')
+    expect(meta('Both').querySelector('code')?.textContent).toBe('prd/overview@generic/1')
+    expect(meta('Fields only').textContent).toBe('1 field')
+    expect(meta('Fields only').querySelector('code')).toBeNull()
+    expect(meta('Parent only').textContent).toBe('extends prd/goals@generic/1 · for Corner Shop')
+    expect(meta('Neither').textContent).toBe('Extends the PRD base')
+    expect(meta('Zero fields').textContent).toBe('0 fields · extends x/y@generic/1')
+    expect(meta('The base').textContent).toBe('34 fields · The base every PRD template extends')
+  })
+
+  it('the footer says how often the item was reused, "not reused yet" for none, and "new today" only for an agent item written in the last day (LIB-10)', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const made = { run: 'j2-20261205-aaaa' }
+    await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage(
+        'template',
+        [
+          wireTemplate(1, { title: 'Used six', origin: 'agent', made_by: made, reused: 6, mtime: now - 3 * 86400 }),
+          wireTemplate(2, { title: 'Used none', origin: 'agent', made_by: made, reused: 0, mtime: now - 3 * 86400 }),
+          wireTemplate(3, { title: 'Brand new', origin: 'agent', made_by: made, reused: 0, mtime: now - 3600 }),
+          wireTemplate(4, { title: 'New and used', origin: 'agent', made_by: made, reused: 1, mtime: now - 3600 }),
+          wireTemplate(5, { title: 'Day old', origin: 'agent', made_by: made, reused: 0, mtime: now - 86400 - 60 }),
+          wireTemplate(6, { title: 'Built in today', origin: 'starter', reused: 11, mtime: now - 60 }),
+          wireTemplate(7, { title: 'Built in unused', origin: 'starter', reused: 0, mtime: now - 60 }),
+        ],
+        7,
+        0,
+        24,
+      ),
+    })
+    await screen.findByText('Used six')
+    const foot = (title: string): string => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.reuse')?.textContent ?? ''
+    expect(foot('Used six')).toBe('reused 6×')
+    expect(foot('Used none')).toBe('not reused yet')
+    expect(foot('Brand new')).toBe('new today')
+    expect(foot('New and used')).toBe('reused 1× · new today')
+    expect(foot('Day old')).toBe('not reused yet')
+    expect(foot('Built in today')).toBe('reused 11×')
+    expect(foot('Built in unused')).toBe('not reused yet')
+    expect((screen.getByText('Used six').closest('.lib-card') as HTMLElement).querySelector('.reuse')).toHaveAttribute('title', '6 runs used this; the run that made it is not counted')
+  })
+
   it('says how many templates are not shown, from the counts', async () => {
     await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 2, 0, 24, { hidden_mock: 26, unverified: 3 }) })
     expect(await screen.findByText('26 templates made by test runs are not shown.')).toBeInTheDocument()

@@ -26,6 +26,9 @@ export function wireTemplate(n: number, over: Record<string, unknown> = {}): Rec
     version: 1,
     template_kind: 'specialised',
     business: null,
+    fields: null,
+    extends: null,
+    reused: 0,
     ...over,
   }
 }
@@ -47,6 +50,7 @@ export function wireSkill(n: number, ruleCount: number, over: Record<string, unk
     origin: 'agent',
     made_by: { run: `j2-2026-skill-${n}` },
     mtime: 1,
+    reused: 0,
     rules,
     rule_count: ruleCount,
     functions: ['audit', 'identity'],

@@ -5,6 +5,7 @@ import { Pagination } from '../../components/ui/Pagination'
 import { originsOf } from '../../api/libraryItems'
 import type { LibraryCounts, LibraryOrigin, LibraryTemplate, OriginFilter } from '../../api/libraryItems'
 import { LibraryHow, LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
+import { ReuseNote } from './ReuseNote'
 import { addressOf, libraryParams, originFilterOf, queryOf } from './libraryParams'
 import { useLibraryPager } from './useLibraryPager'
 
@@ -17,10 +18,25 @@ const ORIGIN_BADGE: Record<LibraryOrigin, string> = {
   agent: 'Made by an agent',
 }
 
-/** The line under a template's name, from what the server recorded (nothing invented). */
-function metaOf(t: LibraryTemplate): string {
-  if (t.kind === 'generic') return `The base every ${t.type} template extends`
-  return t.business ? `Extends the ${t.type} base, for ${t.business}` : `Extends the ${t.type} base`
+const fieldsOf = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'field' : 'fields'}`
+
+/** The line under a template's name, from what the server recorded (nothing invented): "14 fields · extends prd/overview@generic" with the id in
+ *  monospace, and only the parts the record has. A generic is the base the others extend; a specialised template whose record says neither
+ *  its fields nor its parent says only what it is. */
+export function TemplateMeta({ t }: { t: LibraryTemplate }): ReactElement {
+  if (t.kind === 'generic') return <>{`${t.fields !== null ? `${fieldsOf(t.fields)} · ` : ''}The base every ${t.type} template extends`}</>
+  const parts: ReactElement[] = []
+  if (t.fields !== null) parts.push(<span key="fields">{fieldsOf(t.fields)}</span>)
+  if (t.extends) {
+    parts.push(
+      <span key="extends">
+        extends <code>{t.extends}</code>
+      </span>,
+    )
+  }
+  if (t.business) parts.push(<span key="business">{`for ${t.business}`}</span>)
+  if (parts.length === 0) return <>{`Extends the ${t.type} base`}</>
+  return <>{parts.flatMap((p, i) => (i === 0 ? [p] : [' · ', p]))}</>
 }
 
 function TemplateCard({ t }: { t: LibraryTemplate }): ReactElement {
@@ -35,10 +51,13 @@ function TemplateCard({ t }: { t: LibraryTemplate }): ReactElement {
       <div className="cname clamp-2" title={t.name}>
         {t.name}
       </div>
-      <div className="cmeta clamp-3">{metaOf(t)}</div>
+      <div className="cmeta clamp-3">
+        <TemplateMeta t={t} />
+      </div>
       <div className="foot-row">
         <span className={`origin-badge origin-${t.origin}`}>{ORIGIN_BADGE[t.origin]}</span>
         <Maker by={t.madeBy} />
+        <ReuseNote item={t} />
       </div>
     </article>
   )
