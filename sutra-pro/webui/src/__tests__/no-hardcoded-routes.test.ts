@@ -141,6 +141,9 @@ describe('the scanner itself (so the guard cannot go quietly blind)', () => {
   it('catches the top-level screens written out, and leaves API paths, imports and comments about them alone', () => {
     expect(hit("navigate('/agent-org')")).toBe(1)
     expect(hit("const to = '/library?tab=skills'")).toBe(1)
+    expect(hit('<Link to={`/library?entry=${name}&tab=templates`}>x</Link>')).toBe(1) // a step's library row links by libraryRoute (D570), never by hand
+    expect(hit("const href = '#/library?entry=prd-problem%402'")).toBe(1)
+    expect(hit("navigate(`/project/${id}?tab=page`)")).toBe(1)
     expect(hit('<Link to="/raw">x</Link>')).toBe(1)
     expect(hit("api.get('/api/library/skills')")).toBe(0)
     expect(hit("api.get('/api/raw/calls')")).toBe(0)

@@ -10,6 +10,7 @@
  *  (`isPlanId` / `isTeamId`). Query keys are alphabetical and empty or undefined params are left out, so one target is
  *  always one string. */
 import { DEPT_ID_RE } from '../api/teams'
+import type { LibraryTab } from '../screens/library/libraryParams'
 
 /** `prj_` plus 12 lowercase hex digits: an orchestrator project (a multi-team plan). */
 const PLAN_ID_RE = /^prj_[0-9a-f]{12}$/
@@ -47,9 +48,36 @@ export function teamRoute(id: string, o: TeamRouteOpts = {}): string {
   return `/team/${encodeURIComponent(id)}${query({ agent: o.agent, chat: o.chat ? '1' : undefined, run: o.run, tab: o.tab })}`
 }
 
-/** `/project/:prjId` — a multi-team plan (plan ids only). */
-export function projectRoute(prj: string): string {
-  return `/project/${encodeURIComponent(prj)}`
+/** The tabs of a plan's page: the work, the Page tab (only when a team of the plan has made a page), the Result, the Files and how it was made. */
+export type ProjectTab = 'work' | 'page' | 'result' | 'files' | 'how'
+
+export interface ProjectRouteOpts {
+  tab?: ProjectTab
+  /** The team whose page the Page tab shows, when the plan has more than one that made a page. */
+  team?: string
+}
+
+/** `/project/:prjId` — a multi-team plan (plan ids only), on a tab and, for the Page tab, a team. */
+export function projectRoute(prj: string, o: ProjectRouteOpts = {}): string {
+  return `/project/${encodeURIComponent(prj)}${query({ tab: o.tab, team: o.team })}`
+}
+
+/** The query of a plan page's address as the page itself writes it when a tab or a team is picked (the path stays where it is): the very string
+ *  `projectRoute` ends with. */
+export function projectParams(o: ProjectRouteOpts = {}): URLSearchParams {
+  return new URLSearchParams(query({ tab: o.tab, team: o.team }))
+}
+
+export interface LibraryRouteOpts {
+  /** The tab the Library opens on; none is the Templates tab. */
+  tab?: LibraryTab
+  /** The template or skill to show and select on the Templates or Skills tab, as the Library writes it (`libraryEntry`: `name@version`). */
+  entry?: string
+}
+
+/** `/library` — the Library on a tab, with an entry opened on it. */
+export function libraryRoute(o: LibraryRouteOpts = {}): string {
+  return `/library${query({ entry: o.entry, tab: o.tab })}`
 }
 
 export interface AgentOrgRouteOpts {

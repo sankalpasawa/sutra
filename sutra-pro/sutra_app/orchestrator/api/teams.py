@@ -7,6 +7,8 @@
     PUT    /api/teams/last       {dept}                                   -> {dept}
     GET    /api/teams/{dept_id}/archive[?run=j2-...]                      -> a zip         every file of the team's run that its Files tab lists (the current run, or the saved `run`); 404 when there is none. A read: no token
     GET    /api/teams/{dept_id}/folder                                    -> {path}        the team's own folder as `~/...` (or as it is outside the home folder), "" when it has none; a read
+    GET    /api/teams/{dept_id}/file-path?name=<file>[&run=j2-...]        -> {path}        where one file of the run's own list is on this computer, a full real path; 404 for a file `GET /api/artifact` would not serve.
+                                                                                           A read (D570: the desktop app's "Open in default app" sends this path to the app, which checks it again)
 
 A project made here is its own world (D564): its first request is sent with `POST /api/projects {team_id}`, which plans it inside that team alone (the planner sees only the owner's words and the team's name and
 purpose), and its chats are told neither the owner's standing notes nor the names of other projects (a `pworld:<dept>` flag is written with the team). The project's own rules are its instructions (D451).
@@ -25,7 +27,7 @@ from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import NotFound
-from sutra_app.orchestrator.team_archive import archive_of, tilde
+from sutra_app.orchestrator.team_archive import archive_of, real_path_of, tilde
 from sutra_app.orchestrator.team_admin import TeamAdmin, team_admin_of
 
 __all__ = ["router", "build_router"]
@@ -101,6 +103,22 @@ def build_router() -> APIRouter:
         return Response(content=data, media_type="application/zip", headers={
             "Content-Disposition": f'attachment; filename="{dept_id}-files.zip"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
             "X-Archive-Skipped": str(skipped)})
+
+    @router.get("/{dept_id}/file-path", summary="Where one file the team made is on this computer")
+    async def get_file_path(request: Request, dept_id: str = Path(pattern=DEPT_ID_RE), name: str = Query(min_length=1, max_length=500),
+                            run: Optional[str] = Query(None, pattern=RUN_PARAM_RE)) -> RedactedJSONResponse:
+        services = services_of(request)
+
+        def read() -> str:
+            if services.department(dept_id) is None:
+                raise NotFound("that project")
+            ref = services.resolve_run(run, dept_id) if run else current_ref(services, dept_id)
+            folder = run_dir_of(services, dept_id, ref) if ref is not None and ref.dept_id == dept_id else None
+            found = real_path_of(folder, name)
+            if found is None:
+                raise NotFound("a file of that project")
+            return found
+        return _json(request, {"path": await run_blocking(read)})
 
     @router.get("/{dept_id}/folder", summary="The project's own folder, written ~/...")
     async def get_folder(request: Request, dept_id: str = Path(pattern=DEPT_ID_RE)) -> RedactedJSONResponse:

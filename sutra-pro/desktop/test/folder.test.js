@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { CHANNEL, TITLE, chooseFolder, folderHandler, registerFolderPicker } = require('../src/folder');
+const { CHANNEL: OPEN_CHANNEL } = require('../src/open');
 
 const ORIGIN = 'http://127.0.0.1:8781';
 const fakeDialog = (answer) => {
@@ -63,24 +64,28 @@ function runPreload({ getPathForFile }) {
   const source = fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8');
   const exposed = {};
   const invoked = [];
+  const sent = [];
   const asked = [];
   const electron = {
     contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } },
-    ipcRenderer: { invoke: (channel) => { invoked.push(channel); return Promise.resolve('/chosen'); } },
+    ipcRenderer: { invoke: (channel, ...args) => { invoked.push(channel); sent.push(args); return Promise.resolve('/chosen'); } },
     webUtils: { getPathForFile },
   };
   const fakeRequire = (name) => { asked.push(name); return electron; };
   new Function('require', source)(fakeRequire);
-  return { exposed, invoked, asked };
+  return { exposed, invoked, asked, sent };
 }
 
-test('the preload bridges exactly chooseFolder (over the same channel) and pathForFile, and main.js loads it', async () => {
-  const { exposed, invoked, asked } = runPreload({ getPathForFile: () => '/Users/me/cafe-site' });
+test('the preload bridges exactly chooseFolder, pathForFile and openPath (each over its own channel), and main.js loads it', async () => {
+  const { exposed, invoked, asked, sent } = runPreload({ getPathForFile: () => '/Users/me/cafe-site' });
   assert.deepEqual(Object.keys(exposed), ['sutraDesktop']);
-  assert.deepEqual(Object.keys(exposed.sutraDesktop), ['chooseFolder', 'pathForFile']);
+  assert.deepEqual(Object.keys(exposed.sutraDesktop), ['chooseFolder', 'pathForFile', 'openPath']);
   assert.deepEqual(asked, ['electron'], 'the sandboxed preload asks for the one module');
   assert.equal(await exposed.sutraDesktop.chooseFolder(), '/chosen');
   assert.deepEqual(invoked, [CHANNEL]);
+  assert.equal(await exposed.sutraDesktop.openPath('/Users/me/Documents/Pulse/plan.txt'), '/chosen');
+  assert.deepEqual(invoked, [CHANNEL, OPEN_CHANNEL], 'openPath goes over the open channel');
+  assert.deepEqual(sent, [[], ['/Users/me/Documents/Pulse/plan.txt']], 'and carries the path exactly as the page gave it');
   const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
   assert.match(main, /preload: path\.join\(__dirname, 'preload\.js'\)/);
   assert.match(main, /registerFolderPicker\(/);

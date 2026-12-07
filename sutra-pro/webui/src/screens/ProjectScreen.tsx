@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { ReactElement } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { fetchNodeChatSessions } from '../api/chat'
+import { deptsOf } from '../api/project'
 import { useProjectDetail, type ProjectData } from '../hooks/useProjectDetail'
 import { DUR, EASE_OUT, pageTransition } from '../motion/transitions'
 import { ProjectHeader } from './project/ProjectHeader'
@@ -13,12 +14,29 @@ import { AuditTimeline } from './project/AuditTimeline'
 import { HandoffLog } from './project/HandoffLog'
 import { ChatPanel } from './project/ChatPanel'
 import { AgentViewPanel } from './project/AgentViewPanel'
+import { PageTab } from './project/PageTab'
+import { FINAL } from './project/projectText'
+import { usePlanPages } from './project/usePlanPages'
+import { projectParams } from '../lib/routes'
+import type { ProjectTab } from '../lib/routes'
 import { ArchivedBanner } from '../components/ArchivedBanner'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import './project/project-work.css'
 
-const TABS = ['The work', 'Result', 'Files', 'How it was made'] as const
-type Tab = (typeof TABS)[number]
+/** The tabs of the page, in order; the address's `?tab=` names one by its key. The Page tab is there only when a team of the plan has made a page. */
+const TABS: ReadonlyArray<{ key: ProjectTab; label: string }> = [
+  { key: 'work', label: 'The work' },
+  { key: 'page', label: 'Page' },
+  { key: 'result', label: 'Result' },
+  { key: 'files', label: 'Files' },
+  { key: 'how', label: 'How it was made' },
+]
+
+/** The tab a `?tab=` value names: one of the tabs (`?tab=page` on a plan that made no page is no tab at all), else The work. */
+export function resolveProjectTab(param: string | null, hasPage: boolean): ProjectTab {
+  const found = TABS.find((t) => t.key === param)
+  return found && (found.key !== 'page' || hasPage) ? found.key : 'work'
+}
 
 /** Project — the multi-agent project page (MAN-13, D326). It reads the live snapshot, audit and
  *  hand-off log (GET /api/projects/{id} + /audit + /messages) and refetches them, coalesced, on the
@@ -62,7 +80,6 @@ function ProjectView({
   reload: () => void
 }): ReactElement {
   const { snapshot, audit, messages, detail, filesError } = data
-  const [tab, setTab] = useState<Tab>('The work')
   const [chatOpen, setChatOpen] = useState(true)
   useLayoutEffect(() => {
     if (isNarrow()) setChatOpen(false)
@@ -97,6 +114,19 @@ function ProjectView({
   const projectId = snapshot.project.id
   const archived = useArchivedBanner()
 
+  // The tab lives in the address (`?tab=`, and `?team=` on the Page tab), so a link, a reload and Back find it. The Page tab is the page of a team of the plan
+  // (the team page's own Page tab): there only when one of them has made a page, so the plan's teams are asked before the tab is drawn.
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab')
+  const going = FINAL.indexOf(snapshot.project.status) < 0
+  const pages = usePlanPages(deptsOf(snapshot), (snapshot.nodes ?? []).map((n) => `${n.id}:${n.state}`).join(','), going)
+  const pageTeams = pages.status === 'ready' ? pages.teams : []
+  const tab = resolveProjectTab(asked, pageTeams.length > 0)
+  const looking = asked === 'page' && pages.status === 'loading'
+  const tabs = TABS.filter((t) => t.key !== 'page' || pageTeams.length > 0)
+  const openTab = (key: ProjectTab): void => setParams(projectParams({ tab: key }), { replace: true })
+  const pickTeam = (dept: string): void => setParams(projectParams({ tab: 'page', team: dept }), { replace: true })
+
   return (
     <div className="proj">
       <ArchivedBanner archived={archived.archived} note={archived.note} />
@@ -111,17 +141,17 @@ function ProjectView({
       {agentViewOpen && <AgentViewPanel snapshot={snapshot} onClose={() => setAgentViewOpen(false)} />}
 
       <div className="tabs" role="tablist" aria-label="Project views">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
-            key={t}
+            key={t.key}
             type="button"
             role="tab"
-            aria-selected={tab === t}
-            className={`tab${tab === t ? ' active' : ''}`}
-            onClick={() => setTab(t)}
+            aria-selected={tab === t.key}
+            className={`tab${tab === t.key ? ' active' : ''}`}
+            onClick={() => openTab(t.key)}
           >
-            {t}
-            {tab === t && <motion.span layoutId="tab-underline" className="tab-underline" transition={pageTransition} />}
+            {t.label}
+            {tab === t.key && <motion.span layoutId="tab-underline" className="tab-underline" transition={pageTransition} />}
           </button>
         ))}
       </div>
@@ -134,10 +164,16 @@ function ProjectView({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: DUR.fast, ease: EASE_OUT }}
         >
-          {tab === 'The work' && <WorkView projectId={projectId} snapshot={snapshot} audit={audit} reload={reload} />}
-          {tab === 'Result' && <ResultView snapshot={snapshot} messages={messages} />}
-          {tab === 'Files' && <GeneralView detail={detail} snapshot={snapshot} filesError={filesError} />}
-          {tab === 'How it was made' && (
+          {looking && (
+            <p className="pw-note" role="status">
+              Looking for the page…
+            </p>
+          )}
+          {!looking && tab === 'work' && <WorkView projectId={projectId} snapshot={snapshot} audit={audit} reload={reload} />}
+          {tab === 'page' && <PageTab teams={pageTeams} team={params.get('team')} onTeam={pickTeam} />}
+          {!looking && tab === 'result' && <ResultView snapshot={snapshot} messages={messages} />}
+          {!looking && tab === 'files' && <GeneralView detail={detail} snapshot={snapshot} filesError={filesError} />}
+          {!looking && tab === 'how' && (
             <div className="pw-history">
               <AuditTimeline audit={audit} project={snapshot.project} />
               <HandoffLog messages={messages} snapshot={snapshot} />

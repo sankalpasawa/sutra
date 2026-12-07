@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { Link } from 'react-router-dom'
 import type { TeamAgent } from '../../api/chat'
 import { fetchLibraryUses, fetchMade, fetchStory } from '../../api/agentStory'
 import type { LibraryUse, MadeFile, Story, StoryRow } from '../../api/agentStory'
@@ -9,6 +10,8 @@ import { Pagination } from '../../components/ui/Pagination'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { resultOf } from '../../api/auditScores'
 import type { AuditScores } from '../../api/auditScores'
+import { libraryRoute } from '../../lib/routes'
+import { libraryEntry } from '../library/libraryParams'
 import { ArtifactDialog } from './ArtifactDialog'
 import { FileChip, StepScores } from './AuditScores'
 import { colorOfAgent } from './agentCopy'
@@ -108,23 +111,26 @@ function Lines({ story, run, onPick }: { story: Story; run: StepRun; onPick: (a:
 const ACTION_WORD: Record<string, string> = { created: 'Made new', extended: 'Extended', reused: 'Reused', generic: 'Generic' }
 
 /** The library entries the step's run used: what was done with each (reused, extended, made new), the entry and its version, the section it filled
- *  and the workflow that asked. Read from `GET /api/run-templates`; a run that used none says so. */
+ *  and the workflow that asked. Read from `GET /api/run-templates`; a run that used none says so. Each row is a link to the entry in the Library
+ *  (the Templates tab, with that template and version selected): what a run records of its library use is its templates. */
 function Library({ uses }: { uses: LibraryUse[] }): ReactElement {
   if (uses.length === 0) return <p className="ss-note">It used nothing from the library.</p>
   return (
     <ul className="ss-items">
       {uses.map((u, i) => (
-        <li key={`${u.workflow}-${u.section}-${i}`} className="ss-item">
-          <span className="ss-chip" data-action={u.action}>
-            {ACTION_WORD[u.action] ?? u.action}
-          </span>
-          <span className="ss-item-text">
-            <b className="trunc" title={u.template}>
-              {u.template}
-              {u.version ? ` v${u.version}` : ''}
-            </b>
-            <small className="trunc">{[u.section, u.workflow].filter(Boolean).join(' · ')}</small>
-          </span>
+        <li key={`${u.workflow}-${u.section}-${i}`}>
+          <Link className="ss-item ss-open" to={libraryRoute({ tab: 'templates', entry: libraryEntry(u.template, u.version) })} title="Open it in the Library">
+            <span className="ss-chip" data-action={u.action}>
+              {ACTION_WORD[u.action] ?? u.action}
+            </span>
+            <span className="ss-item-text">
+              <b className="trunc" title={u.template}>
+                {u.template}
+                {u.version ? ` v${u.version}` : ''}
+              </b>
+              <small className="trunc">{[u.section, u.workflow].filter(Boolean).join(' · ')}</small>
+            </span>
+          </Link>
         </li>
       ))}
     </ul>

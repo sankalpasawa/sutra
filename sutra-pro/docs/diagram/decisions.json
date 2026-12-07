@@ -2609,5 +2609,10 @@
   "id": "D569",
   "label": "audit scores are read from what the engine wrote, never made up",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D570",
+  "label": "library entries link; a document opens in its own app; project Page tab",
+  "anchor": null
  }
 ]

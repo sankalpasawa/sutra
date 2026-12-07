@@ -39,6 +39,12 @@
       "plan": [
         {
           "dept": "web-design"
+        },
+        {
+          "dept": "bean-there"
+        },
+        {
+          "dept": "studio-site"
         }
       ]
     },

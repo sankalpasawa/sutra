@@ -1,0 +1,95 @@
+{
+  "/api/artifacts?dept=studio-site": {
+    "deliverables": [
+      {
+        "name": "Studio site",
+        "label": "Studio site",
+        "form": "page",
+        "file": "site/index.html",
+        "version": 1
+      }
+    ],
+    "records": []
+  },
+  "/api/state?dept=studio-site&since=0": {
+    "status": "waiting",
+    "thinking": null,
+    "step": 1,
+    "goal": {},
+    "chat": [
+      {
+        "id": 1,
+        "who": "system",
+        "t": "09:00:01",
+        "text": "A new run started."
+      }
+    ],
+    "total": 1,
+    "workflows": [],
+    "sections": [],
+    "audits": [],
+    "versions": 1,
+    "outcome": "Done: the page is written.",
+    "error": null,
+    "paused": null,
+    "output": "site",
+    "output_label": "website",
+    "doc": false,
+    "docset": [],
+    "docset_files": [],
+    "files": [],
+    "decide_for_me": true,
+    "studio": {
+      "schema": "studio/1",
+      "parts": [
+        {
+          "sec": "a",
+          "name": "Top of the page",
+          "doc": "site",
+          "kind": "developer",
+          "person": "kabir",
+          "st": "done",
+          "fixing": false,
+          "fixes": 0,
+          "workflows": []
+        },
+        {
+          "sec": "b",
+          "name": "Our work",
+          "doc": "site",
+          "kind": "developer",
+          "person": "mira",
+          "st": "done",
+          "fixing": false,
+          "fixes": 0,
+          "workflows": []
+        },
+        {
+          "sec": "c",
+          "name": "Contact",
+          "doc": "site",
+          "kind": "developer",
+          "person": "dev",
+          "st": "done",
+          "fixing": false,
+          "fixes": 0,
+          "workflows": []
+        }
+      ],
+      "stream": [],
+      "qsec": null,
+      "done": 3,
+      "total": 3
+    },
+    "saved": null,
+    "run_id": "j2-20261201-090000-0003",
+    "dept_id": "studio-site",
+    "host": {
+      "pid": 1,
+      "alive": true
+    },
+    "live": {},
+    "page": "website"
+  },
+  "/api/artifact?name=site%2Findex.html&dept=studio-site": "<!doctype html><html><body><header id=top><h1>Studio</h1></header><nav aria-label=Menu><a href=#work>Work</a></nav><main><section id=work><h2>Our work</h2><p>Branding and print.</p></section><section id=contact><h2>Contact</h2></section></main><footer><p>Hello at studio</p></footer></body></html>"
+}

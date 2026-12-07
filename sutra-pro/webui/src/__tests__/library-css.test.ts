@@ -22,8 +22,8 @@ function rule(css: string, selector: string): string {
 describe('Library cards are the shared .card primitive', () => {
   it('both tabs draw `card` (a flex column that may shrink) and name no `lib-card` anywhere in screens/library', () => {
     expect(Object.keys(libraryScreens).length).toBeGreaterThan(5)
-    expect(templatesTab).toMatch(/<article className="card">/)
-    expect(skillsTab).toMatch(/<article className="card">/)
+    expect(templatesTab).toMatch(/<article className="card"[\s>]/)
+    expect(skillsTab).toMatch(/<article className="card"[\s>]/)
     expect(Object.entries(libraryScreens).filter(([, code]) => code.includes('lib-card')).map(([file]) => file)).toEqual([])
     const primitive = rule(layout, '.card')
     expect(primitive).toContain('display: flex')

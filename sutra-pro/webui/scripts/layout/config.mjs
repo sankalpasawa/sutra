@@ -18,6 +18,9 @@ export default {
     '/library?tab=skills',
     '/library?tab=catalog',
     '/library?tab=rules',
+    // a step's story links a library entry: the Library opens on it (D570), and says so when it is not listed
+    '/library?entry=Template%203%401&tab=templates',
+    '/library?entry=Missing%20template%404&tab=templates',
     '/vault',
     '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
     '/raw',
@@ -27,6 +30,7 @@ export default {
     '/chat/cs_org',
     '/chat/cs_org_files',
     '/project/prj_0a1b2c3d4e5f',
+    '/project/prj_0a1b2c3d4e5f?tab=page',
     '/team/bean-there?tab=page',
     '/team/web-design',
     '/team/studio-docs',
@@ -188,6 +192,8 @@ export default {
     },
     { name: 'agent record dialog open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }] },
     { name: 'agent record, raw', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }, { click: { role: 'button', name: 'Raw' } }] },
+    // the Page tab of a plan whose teams (bean-there, studio-site) both made a page: the choice of whose page, and the other team's page
+    { name: 'page tab, the other team chosen', route: '/project/prj_0a1b2c3d4e5f?tab=page', states: ['full'], steps: [{ click: { role: 'radio', name: 'studio-site' } }] },
     // the chat is a column beside the work from 981px and a drawer that starts closed below it
     { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Chat with Identity', contains: true }, unless: '.proj-body > .lc' }, { click: { role: 'button', name: 'Session' } }] },
   ],
