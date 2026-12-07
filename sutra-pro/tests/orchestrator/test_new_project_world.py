@@ -33,6 +33,20 @@ def assert_clean(w, prompts: list[str]) -> None:
             assert word.lower() not in prompt.lower(), f"{word!r} reached a prompt of the new project:\n{prompt[:600]}"
 
 
+# ---- the template: what the team plan may be given, and nothing else ---------------------------------------------------------------------------
+
+def test_the_team_plan_template_has_no_place_for_a_chart_a_conversation_pending_changes_or_notes():
+    from sutra_app.orchestrator.agent import prompts
+    assert "teamplan" in prompts.TEMPLATES and prompts.fields_of("teamplan") == prompts.PLACEHOLDERS["teamplan"]
+    assert prompts.PLACEHOLDERS["teamplan"] == {"dept", "team", "purpose", "message", "field_digest", "schema"}
+    for absent in ("digest", "conversation", "pending", "notes", "revision", "decision", "runs"):
+        assert absent not in prompts.PLACEHOLDERS["teamplan"]
+    text = prompts.template("teamplan")
+    assert "reply" not in text.lower().replace("one json object", "") and "Prefer reuse" not in text and "CHART" not in text
+    with pytest.raises(prompts.PromptError, match="missing"):
+        prompts.render("teamplan", dept="tea-stall", team="Tea stall", purpose="x", message="m", schema="{}")
+
+
 # ---- the owner's bugs: the new project runs in its own team and sees nothing of the old one -------------------------------------------------------
 
 def test_the_first_request_is_planned_inside_its_own_team_and_nothing_of_the_old_world_reaches_a_prompt_a_task_or_a_run(tmp_path):

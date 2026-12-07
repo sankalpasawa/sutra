@@ -93,8 +93,14 @@ def _team(client: TestClient, name: str) -> str:
 
 def _old_world(w: World) -> None:
     """The OLD project: its purpose, a finished task, a task that ended with an open question, a line of the company chat and an active note of the owner."""
+    from sutra_app.library.gate import GATE
+    from sutra_app.library.org_chart import ChartChange, ChartChangeRequest, RenameOp
     from sutra_app.orchestrator.chats import ChatStore
-    w.sql("UPDATE org_nodes SET purpose = ? WHERE id = ?", OLD_PURPOSE, w.old)
+    from sutra_app.orchestrator.models import ChangeContext
+    chart = w.services.chart                                                    # the purpose lives in the chart (`org_nodes` is its projection): written the way the chart changes
+    request = ChartChangeRequest(reason="the purpose of the old project", ops=[RenameOp(node=w.old, purpose=OLD_PURPOSE)])
+    change = GATE.check("chart_change", ChartChange.from_request(request, id=chart.next_change_id(), task_id="owner-teams", base_revision=chart.head().model.revision))
+    assert chart.apply(change, actor="user", ctx=ChangeContext(session_id=ORG, request_id="owner-teams", request_title="purpose")).status == "applied"
     w.sql("INSERT INTO tasks(id, dept_id, title, user_text, status, outcome, created_at, ended_at) VALUES (?,?,?,?,?,?,?,?)",
           "tsk_000000000001", w.old, "Swim timetable", "Make the swim school timetable", "done", "The swim school timetable is ready.", 100, 200)
     w.sql("INSERT INTO tasks(id, dept_id, title, user_text, status, created_at) VALUES (?,?,?,?,?,?)", "tsk_000000000002", w.old, "Swim booking page", "Make the swim school booking page", "done_with_open_items", 300)

@@ -8,6 +8,9 @@
     GET    /api/teams/{dept_id}/archive[?run=j2-...]                      -> a zip         every file of the team's run that its Files tab lists (the current run, or the saved `run`); 404 when there is none. A read: no token
     GET    /api/teams/{dept_id}/folder                                    -> {path}        the team's own folder as `~/...` (or as it is outside the home folder), "" when it has none; a read
 
+A project made here is its own world (D564): its first request is sent with `POST /api/projects {team_id}`, which plans it inside that team alone (the planner sees only the owner's words and the team's name and
+purpose), and its chats are told neither the owner's standing notes nor the names of other projects (a `pworld:<dept>` flag is written with the team). The project's own rules are its instructions (D451).
+
 A refusal names the field it is about in `details.field` (`name` or `folder`) so the Create project box shows it under that field.
 `/api/teams/{dept}/agents` (agent_chats.py) is another route under the same prefix; `/api/projects` belongs to SUTRA_NODES_V1.
 """

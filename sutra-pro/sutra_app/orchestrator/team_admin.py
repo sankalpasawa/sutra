@@ -8,6 +8,9 @@ the owner's own changes, made by code through `ChartStore.apply` with `actor="us
 
 Every project has a folder (Q11): the one the owner chose, checked like the app-wide working folder, else `Documents/Sutra Pro/<name>`, made
 here with a name every system accepts and never one that already holds files.
+
+A project made here starts as its own world (D564): `create` also writes the `meta` row `pworld:<dept>` (`is_own_world`), which keeps the owner's standing notes and the names of the other projects out of its
+chats (`chat_ground`). Its first request is planned inside it by `POST /api/projects {team_id}`. A project that exists from before has no such row.
 """
 from __future__ import annotations
 
