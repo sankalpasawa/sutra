@@ -14,9 +14,9 @@
 #   evidence from them were removed on 2026-12-04 so the stable migration release could ship; they stay out of this file.
 #
 # WHAT RESTORES THE FULL GATE: fix the 29 engine failures and make tests/engine finish (it must not hang), fix the three library
-#   files and the one e2e test, delete the RED_FILES list in scripts/backend_smoke.sh, then bring back the sharded `test` job
-#   running scripts/gate.sh (and the `evidence` job the release gate reads, sutra-pro-release-gate.yml). Until then, run
-#   `scripts/gate.sh` locally before trusting a change to the engine.
+#   files and the one e2e test, delete the RED_FILES list in scripts/backend_smoke.sh, then bring back a `test` job running
+#   scripts/gate.sh (the separate release gate and its evidence were deleted, D567). Until then, run `scripts/gate.sh` locally
+#   before trusting a change to the engine.
 #
 # `desktop` runs the node tests of the Electron window (sutra-pro/desktop) on three systems. Electron itself is not downloaded
 # (npm ci --ignore-scripts). `package` builds the sdist and the wheel the way a release does, looks inside the wheel, installs

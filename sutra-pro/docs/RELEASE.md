@@ -1,6 +1,6 @@
 # Releasing sutra-pro
 
-sutra-pro lives in the `sutra-pro/` folder of the Sutra repository (D98); its workflows are the four `.github/workflows/sutra-pro-*.yml` files,
+sutra-pro lives in the `sutra-pro/` folder of the Sutra repository (D98); its workflows are the `.github/workflows/sutra-pro-*.yml` files,
 modelled on the old product's (`test-native.yml`, `plugin-release-gate.yml`, `release-dmg.yml`, `release-windows.yml`, D89). The old product has
 workflows of its own in the same folder; none of them starts on a change to this folder or on a tag of this product, and none of this
 product's starts on a change to the old one (`tests/release/` checks both directions against the old files).
@@ -104,20 +104,11 @@ default branch; a tag push runs the workflow files of the tagged commit.
 | `sutra-pro-release-wheel` | push of a tag `sutra-pro-v*`, manual (input `tag`) | `guard`, `build`, `verify` (ubuntu-latest, macos-15 and windows-latest) |
 | `sutra-pro-release-macos` | the same tag, manual | `guard`, `dmg` (arm64 and x86_64), `verify` |
 | `sutra-pro-release-windows` | the same tag, manual | `guard`, `exe`, `verify` |
-| `sutra-pro-release-gate` | manual (input `tag`) | `guard`, `promote` (ubuntu-latest) |
 
-**The two-level release (D514), as it stands.** Level A is `sutra-pro-ci`: it runs on every branch push and pull request. The design had it seal one
-**signed, commit- and checksum-pinned** document (the `evidence` job, from a sharded `test` job) for Level B, `sutra-pro-release-gate`, which verifies that
-evidence and the prebuilt wheel's checksum in seconds (a hard ten-second budget) and **promotes the prevalidated wheel** without rebuilding or re-testing. Both
-Level A jobs were removed on 2026-12-04 (see `backend-smoke` below), so today no evidence is sealed and the gate refuses every commit for want of it: a release is
-blocked, never faked. Signing would use the repository secret `SUTRA_EVIDENCE_KEY`.
-
-**Not yet the release path.** `scripts/release.py` still waits for a green `sutra-pro-ci` and lets the tag push rebuild the wheel
-(`sutra-pro-release-wheel`); the gate is a tool and a manual workflow beside it. Making it the way a release ships is release work
-with three open decisions (D514): which workflow owns the wheel assets, how the version commit is validated before it is tagged
-(land the version bump on `main` first), and where the evidence key lives. Until then, do not dispatch `sutra-pro-release-gate`
-for a tag that `sutra-pro-release-wheel` has built: the gate refuses to overwrite a wheel already on the release. A change to it,
-as to every `sutra-pro-*` workflow, needs a beta tag first; `release.py` checks all of them.
+**There is no separate release gate (D567).** A second, dispatch-only workflow once promoted a prebuilt wheel after verifying signed test evidence (D514). Nothing
+sealed that evidence after the sharded test jobs were removed, so it refused every commit; the workflow, its scripts and their tests are deleted. The gates are the
+`sutra-pro-ci` jobs below, and `scripts/release.py` tags a commit only when `sutra-pro-ci` is green on exactly that commit. A change to any `sutra-pro-*` workflow
+needs a beta tag first; `release.py` checks all of them.
 
 **sutra-pro-ci / backend-smoke.** The reduced backend gate (owner decision, 2026-12-05), one unsharded job on ubuntu-latest: Python 3.11 in `.venv` (`uv venv`, then
 `uv pip install -e ".[dev]"`, uv's cache kept between runs), Node 22, then `scripts/backend_smoke.sh` (about 5,800 tests, 8 to 11 minutes). It runs `tests/test_*.py`,
@@ -125,8 +116,7 @@ as to every `sutra-pro-*` workflow, needs a beta tag first; `release.py` checks 
 (the React host and its CSP) and `tests/connectors/test_claude_argv_persist.py` (the D549 pin); a new test file in those folders joins the
 gate by itself, and a failing test fails the job. `tests/engine` is not in it: that suite is slow (about 18 minutes and one hang) rather than red, and is tracked
 separately; `scripts/gate.sh` still runs everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
-A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04;
-`sutra-pro-release-gate` still reads evidence that nothing seals now, so it refuses until the full gate and the evidence job are restored.
+A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04.
 
 **sutra-pro-ci / webui.** The web app, one job on ubuntu-latest (20 minutes at most): Node 22, `npm ci` in `webui/`, then `npx tsc --noEmit`, `npx vitest run` (it includes the
 UI stack gates and the no-sample-data guard), `npm run build` (the build also scans the bundle for sample strings), the layout audit's selftest (`npm run test:layout:selftest`:
@@ -165,19 +155,6 @@ artifact. **sutra-pro-release-macos / verify.** Both architectures are on the re
 `resources\python`), proves it runs, compiles the installer, proves the installer installs, runs and uninstalls, zips the folder, attaches the four files.
 **sutra-pro-release-windows / verify.** Installs the *published* installer and proves the installed copy, and proves the published zip. Details in
 `docs/RELEASE-windows.md`.
-
-**sutra-pro-release-gate / guard.** The same `scripts/check_release_tag.py` tag check (the tag must match `[project].version` and already exist), writing
-the release name the promote job uses.
-
-**sutra-pro-release-gate / promote** (the only job allowed to write; manual, input `tag`). It resolves the tag's commit, finds the green `sutra-pro-ci` **push** run of
-that commit (a `pull_request` run seals its evidence for GitHub's merge commit, not the tag's, so it is skipped) and downloads its `evidence` and `dist`
-artifacts, then `scripts/release_gate.py` verifies the signed evidence and the wheel's checksum under a hard **ten-second** budget and **promotes the
-prevalidated wheel** — no `uv build`, no tests, no reinstall. On any check the gate itself fails, or on the deadline, it attaches nothing (the current release is
-preserved) and keeps a `gate-report` artifact with the failing stage and the real per-stage timings; a failure *before* the gate runs (no green run, no evidence
-artifact) stops the job earlier and writes no gate report. On success it writes the
-two wheel names and their checksums, exactly as `sutra-pro-release-wheel / build` does, checks that the release carries no wheel yet (it never overwrites
-one), and `softprops/action-gh-release@v2` attaches them. (The DMGs and the
-Windows installer are still built and signed by `sutra-pro-release-macos` / `-windows`, whose signing secrets live on those runners.)
 
 ## Assets
 

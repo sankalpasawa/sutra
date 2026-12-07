@@ -2422,7 +2422,8 @@
  {
   "id": "D514",
   "label": "two-level release: signed commit-pinned evidence + <10s promotion gate",
-  "anchor": null
+  "anchor": null,
+  "note": "Amendment 2026-12-07: Level B (the gate workflow and scripts) and the evidence emission were removed by D567; Level A's test and evidence jobs had been removed on 2026-12-04."
  },
  {
   "id": "D515",
@@ -2604,5 +2605,10 @@
   "id": "D564",
   "label": "a new project is its own world: planned inside its team (D564)",
   "anchor": "Chat agent (orchestrator)"
+ },
+ {
+  "id": "D567",
+  "label": "the dormant release gate is removed; the gates are the CI jobs",
+  "anchor": null
  }
 ]

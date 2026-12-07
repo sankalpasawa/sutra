@@ -21,8 +21,5 @@ dist/
 build/
 docs/diagram/arch.html
 proof/
-# release evidence a gate run writes (SUTRA_EVIDENCE_DIR, D514): a junit carries the machine's host name and absolute paths
-/evidence/
-/sealed/
 # the bundled srt (D462) is vendored whole, its node_modules/ and dist/ included: scripts/vendor_srt.py writes it
 !/sutra_app/vendor/srt/**

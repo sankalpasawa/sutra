@@ -256,9 +256,20 @@ def synthetic(*steps, env=None, job_env=None, permissions=None, job_permissions=
 
 # ---------------------------------------------------------------- every workflow in the folder
 
-def test_the_expected_workflows_exist():
+# mutation: add a file sutra-pro-x.yml to .github/workflows (or restore sutra-pro-release-gate.yml) -> this test goes red
+def test_the_expected_workflows_exist_and_no_other_sutra_pro_workflow_does():
     names = {p.name for p in workflow_paths()}
-    assert {"sutra-pro-ci.yml", "sutra-pro-release-wheel.yml", "sutra-pro-release-macos.yml"} <= names
+    assert names == {"sutra-pro-ci.yml", "sutra-pro-release-wheel.yml", "sutra-pro-release-macos.yml", "sutra-pro-release-windows.yml"}, \
+        "a new sutra-pro workflow needs its own pinned shape tests and a row in docs/RELEASE.md"
+
+
+# mutation: recreate scripts/release_gate.py (or the workflow, or one of the others) -> this test goes red
+def test_the_dormant_release_gate_stays_deleted():
+    """D567: the gate workflow, the evidence and gate scripts, the benchmark and their tests are gone; the gates are the sutra-pro-ci jobs."""
+    assert not (WORKFLOWS / "sutra-pro-release-gate.yml").exists()
+    for gone in ("scripts/release_evidence.py", "scripts/release_gate.py", "scripts/bench_release_gate.py",
+                 "tests/release/test_release_evidence.py", "tests/release/test_release_gate.py"):
+        assert not (ROOT / gone).exists(), gone
 
 
 @pytest.mark.parametrize("path", workflow_paths(), ids=lambda p: p.name)
@@ -750,13 +761,20 @@ def test_release_wheel_names_the_two_assets_it_promises(rel):
 
 
 # mutation: add a secrets.SUTRA_EVIDENCE_KEY env entry to the ci job -> this test goes red
-def test_ci_and_release_wheel_use_no_secret_and_only_the_gate_uses_the_evidence_key():
-    # ci.yml no longer seals evidence, so it holds no secret at all; the release gate still verifies and re-signs with
-    # SUTRA_EVIDENCE_KEY (D514); release-wheel.yml uses none. (release-macos signs with the Apple secrets, release-windows uses none;
-    # each is pinned by its own test.)
+def test_ci_and_release_wheel_use_no_secret():
+    # ci.yml seals no evidence and release-wheel.yml attaches with the workflow token only. (release-macos signs with the Apple secrets,
+    # release-windows uses none; each is pinned by its own test.)
     assert [text for text in strings(named("ci.yml")) if "secrets." in text] == []
-    assert {text for text in strings(named("release-gate.yml")) if "secrets." in text} == {"${{ secrets.SUTRA_EVIDENCE_KEY }}"}
     assert [text for text in strings(named("release-wheel.yml")) if "secrets." in text] == []
+
+
+# mutation: add `SUTRA_EVIDENCE_KEY: x` to any step env of a sutra-pro workflow -> this test goes red for that file
+@pytest.mark.parametrize("path", workflow_paths(), ids=lambda p: p.name)
+def test_no_workflow_still_speaks_of_the_removed_release_evidence(path):
+    """The signed evidence and the gate that read it were removed (D567): nothing may name them again."""
+    text = "\n".join(strings(load(path)))
+    for gone in ("SUTRA_EVIDENCE", "release_evidence", "release_gate", "evidence.json"):
+        assert gone not in text, f"{path.name} names {gone}, which was removed with the dormant release gate"
 
 
 # ---------------------------------------------------------------- docs/RELEASE.md
@@ -765,8 +783,7 @@ def test_ci_and_release_wheel_use_no_secret_and_only_the_gate_uses_the_evidence_
 def test_the_release_doc_names_the_workflows_jobs_assets_and_commands_that_exist():
     doc = (ROOT / "docs" / "RELEASE.md").read_text()
     for workflow, wf in (("sutra-pro-ci", named("ci.yml")), ("sutra-pro-release-wheel", named("release-wheel.yml")),
-                         ("sutra-pro-release-macos", named("release-macos.yml")), ("sutra-pro-release-windows", named("release-windows.yml")),
-                         ("sutra-pro-release-gate", named("release-gate.yml"))):
+                         ("sutra-pro-release-macos", named("release-macos.yml")), ("sutra-pro-release-windows", named("release-windows.yml"))):
         assert wf["name"] == workflow
         for job_id in wf["jobs"]:
             assert f"**{workflow} / {job_id}" in doc, f"docs/RELEASE.md does not describe {workflow} / {job_id}"
@@ -969,96 +986,3 @@ def test_the_installer_is_built_with_the_flags_the_script_requires(win):
     step = next(s for s in steps_of(win["jobs"]["exe"]) if "sutra-pro-desktop.iss" in s.get("run", ""))
     for define in ("/DAppVersion=$VERSION", "/DSourceDir=", "/DOutputDir=", "/DIconFile="):
         assert define in step["run"], define
-
-
-# ---------------------------------------------------------------- ci.yml evidence job + release-gate.yml (D514)
-
-@pytest.fixture(scope="module")
-def gatewf():
-    return named("release-gate.yml")
-
-
-def test_release_gate_is_dispatch_only_with_a_required_tag_input(gatewf):
-    assert gatewf["name"] == "sutra-pro-release-gate"
-    on = triggers(gatewf)
-    assert set(on) == {"workflow_dispatch"}, "the gate promotes an existing tag by hand; it never runs on a push"
-    assert list(on["workflow_dispatch"]["inputs"]) == ["tag"] and on["workflow_dispatch"]["inputs"]["tag"]["required"] is True
-
-
-def test_release_gate_reads_only_and_never_cancels_a_release_in_flight(gatewf):
-    assert gatewf["permissions"] == {"contents": "read"}
-    assert gatewf["concurrency"] == {"group": "sutra-pro-release-gate-${{ inputs.tag }}", "cancel-in-progress": False}
-
-
-def test_release_gate_has_guard_then_promote_with_time_limits(gatewf):
-    assert list(gatewf["jobs"]) == ["guard", "promote"]
-    assert needs_of(gatewf["jobs"]["promote"]) == ["guard"] and not needs_of(gatewf["jobs"]["guard"])
-    for job in gatewf["jobs"].values():
-        assert isinstance(job["timeout-minutes"], int) and 0 < job["timeout-minutes"] <= 30
-
-
-def test_release_gate_guard_checks_the_tag_against_pyproject_through_env(gatewf):
-    step = next(s for s in steps_of(gatewf["jobs"]["guard"]) if "check_release_tag.py" in s.get("run", ""))
-    assert step["env"] == {"TAG": "${{ inputs.tag }}"}
-    assert 'check_release_tag.py "$TAG"' in step["run"]
-
-
-def test_release_gate_only_the_promote_job_can_write(gatewf):
-    assert "permissions" not in gatewf["jobs"]["guard"]
-    assert gatewf["jobs"]["promote"]["permissions"] == {"contents": "write", "actions": "read"}
-
-
-def test_release_gate_runs_the_gate_under_a_ten_second_budget_and_never_rebuilds(gatewf):
-    promote = gatewf["jobs"]["promote"]
-    gate = next(s for s in steps_of(promote) if "release_gate.py" in s.get("run", ""))
-    assert gate["env"]["SUTRA_EVIDENCE_KEY"] == "${{ secrets.SUTRA_EVIDENCE_KEY }}"
-    assert "--deadline 10" in gate["run"] and '--require-version "$VERSION"' in gate["run"]
-    run = [s.get("run", s.get("uses", "")) for s in steps_of(promote)]
-    positions = {key: next(i for i, text in enumerate(run) if key in text) for key in ("release_gate.py", "shasum", "softprops/action-gh-release")}
-    assert positions["release_gate.py"] < positions["shasum"] < positions["softprops/action-gh-release"], "verify and promote, then checksum, then attach"
-    assert not any("uv build" in (s.get("run") or "") for s in steps_of(promote)), "the gate promotes a prebuilt wheel; it never rebuilds"
-
-
-def test_release_gate_promotes_the_wheel_and_its_checksums_under_the_tag(gatewf):
-    (upload,) = action_steps(gatewf["jobs"]["promote"], "softprops/action-gh-release@")
-    assert upload["uses"] == "softprops/action-gh-release@v2"
-    with_ = upload["with"]
-    assert with_["tag_name"] == "${{ inputs.tag }}" and with_["make_latest"] == "false" and with_["fail_on_unmatched_files"] is True
-    assert with_["files"].split() == ["sutra-pro/release/*.whl", "sutra-pro/release/*.whl.sha256"]
-    assert with_["prerelease"] == "${{ contains(inputs.tag, '-beta.') }}"
-
-
-def test_release_gate_never_overwrites_a_wheel_already_on_the_release(gatewf):
-    """sutra-pro-release-wheel attaches wheels with the same names on every tag push: the gate checks the release first and
-    stops rather than replace them, through env only."""
-    steps = steps_of(gatewf["jobs"]["promote"])
-    guard = next(i for i, s in enumerate(steps) if "must not already carry a wheel" in s.get("name", ""))
-    attach = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("softprops/action-gh-release@"))
-    assert guard < attach
-    step = steps[guard]
-    assert step["env"] == {"GH_TOKEN": "${{ github.token }}", "TAG": "${{ inputs.tag }}"}
-    assert 'select(endswith(".whl"))' in step["run"] and "exit 1" in step["run"] and "if" not in step
-    assert "releases/tags/$TAG" in step["run"] and "HTTP 404" in step["run"], "fail closed: only a 404 means no release"
-
-
-# ---------------------------------------------------------------- round-2 review: pin what the shape tests had stopped pinning
-
-# mutation: give the ci smoke step an env SUTRA_EVIDENCE_KEY -> this test goes red
-def test_the_evidence_key_appears_only_where_it_verifies(ci, gatewf):
-    """The signing secret must reach exactly one step: the gate in release-gate. A secret in env on any other step is a leak surface."""
-    def steps_with_secret(wf):
-        return [f"{job_id}.steps[{i}]" for job_id, job in wf["jobs"].items()
-                for i, s in enumerate(steps_of(job)) if "SUTRA_EVIDENCE_KEY" in (s.get("env") or {})]
-    assert steps_with_secret(ci) == []
-    assert steps_with_secret(gatewf) == [f"promote.steps[{next(i for i, s in enumerate(steps_of(gatewf['jobs']['promote'])) if s.get('id') == 'gate')}]"]
-
-
-def test_release_gate_selects_only_push_runs_whose_evidence_can_match_the_tag(gatewf):
-    """A pull_request run seals evidence for the merge commit, never the tag's commit, so the gate must not pick one."""
-    step = next(s for s in steps_of(gatewf["jobs"]["promote"]) if "gh run list" in s.get("run", ""))
-    assert "--event push" in step["run"]
-    assert "-n evidence" in step["run"] and "break" in step["run"], "it walks green push runs until one carries evidence"
-
-
-def test_release_gate_promote_can_read_actions_to_download_the_ci_run(gatewf):
-    assert gatewf["jobs"]["promote"]["permissions"] == {"contents": "write", "actions": "read"}
