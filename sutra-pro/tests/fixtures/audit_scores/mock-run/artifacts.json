@@ -1,0 +1,239 @@
+{
+ "schema": "artifacts/1",
+ "rows": [
+  {
+   "name": "Website",
+   "type": "website",
+   "kind": "type",
+   "form": "page",
+   "file": "site/index.html",
+   "deliverable": true,
+   "workflows": [
+    "W-2",
+    "W-3",
+    "W-4",
+    "W-6",
+    "W-7",
+    "W-8"
+   ],
+   "depends_on": [],
+   "version": 8,
+   "sha256": "fe9af0c08dc04572b3beff3e8aa06fcdbf50fa3b075077760e3b9a0274103506",
+   "time": "2026-12-07T17:12:56",
+   "workflow": "W-8",
+   "workflow_name": "Build item 7",
+   "stage": "build",
+   "zone": "operate",
+   "document": false,
+   "writes": [
+    {
+     "workflow": "W-2",
+     "sha256": "bbc6a8ab29e7af0ca247235a62c66cd0fa7ea30e743ff8e8fc19a81bea61ffdc",
+     "time": "2026-12-07T17:12:54",
+     "version": 1
+    },
+    {
+     "workflow": "W-3",
+     "sha256": "eb275d562fbc7ae78f735614f7159368d798cdd7381007a67fa27a4e4faf609f",
+     "time": "2026-12-07T17:12:54",
+     "version": 2
+    },
+    {
+     "workflow": "W-4",
+     "sha256": "2e8c158516bb1df59dac54616c8692cc4c5a532eed4fc402f13d3c685b689b5a",
+     "time": "2026-12-07T17:12:54",
+     "version": 3
+    },
+    {
+     "workflow": "W-6",
+     "sha256": "9f231165a1cc1ac0b1376174f77ea00fec0e03f8ffe89da0bffc624b8cd5ae85",
+     "time": "2026-12-07T17:12:55",
+     "version": 4
+    },
+    {
+     "workflow": "W-7",
+     "sha256": "42cce4ad1bd1e84555b6ea2dbab54e23a75e3183e6b80f5cdf06abcb71dcf34e",
+     "time": "2026-12-07T17:12:55",
+     "version": 5
+    },
+    {
+     "workflow": "W-8",
+     "sha256": "fe9af0c08dc04572b3beff3e8aa06fcdbf50fa3b075077760e3b9a0274103506",
+     "time": "2026-12-07T17:12:56",
+     "version": 6
+    }
+   ]
+  },
+  {
+   "name": "Work atoms",
+   "type": "atoms",
+   "kind": "record",
+   "form": "data",
+   "file": "atoms.json",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "33a0c4a7b2019a167bf754e961a3ffffa3290be6caeb39eed30c7417aa0d006d",
+   "time": "2026-12-07T17:12:56"
+  },
+  {
+   "name": "Audits",
+   "type": "audits",
+   "kind": "record",
+   "form": "data",
+   "file": "audits.json",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "0f56447aecf8b5c1d69ec7d547a13e59046d261356f0ff3a38445c6a8b234a7d",
+   "time": "2026-12-07T17:12:56"
+  },
+  {
+   "name": "Receipts",
+   "type": "receipts",
+   "kind": "record",
+   "form": "data",
+   "file": "receipts.jsonl",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "bdd718003f2cc887eab90a02fc876bb34bad7234b69e627c8ea1ec8ece5a19c9",
+   "time": "2026-12-07T17:12:56"
+  },
+  {
+   "name": "Necessary conditions",
+   "type": "conditions",
+   "kind": "record",
+   "form": "data",
+   "file": "conditions.json",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "6e7d7a3cddc4d7190bbe77769cf6843804ec672051bc8c06cd8425f49db4661e",
+   "time": "2026-12-07T17:12:56"
+  },
+  {
+   "name": "Charter",
+   "type": "goal",
+   "kind": "record",
+   "form": "data",
+   "file": "goal.json",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "853bc74352e55b86be7854cf11201824088e11263547cca289c0986b638dda13",
+   "time": "2026-12-07T17:12:53"
+  },
+  {
+   "name": "Workflows",
+   "type": "workflows",
+   "kind": "record",
+   "form": "data",
+   "file": "workflows.json",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "42ab909e44c9b43d494c8fd41367119aac8fa2c53632dfb60b1ba41fe2ee5619",
+   "time": "2026-12-07T17:12:56"
+  },
+  {
+   "name": "Run summary",
+   "type": "summary",
+   "kind": "record",
+   "form": "data",
+   "file": "summary.json",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "b7b0563a43541e1b012a6b1bac05583677293b94b35a196dbba74c470663b22a",
+   "time": "2026-12-07T17:12:56"
+  },
+  {
+   "name": "Run report",
+   "type": "report",
+   "kind": "record",
+   "form": "document",
+   "file": "report.md",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "8c40758893968bb177fa2ed51c723c8c449026d037c9d692003eea57f53ff217",
+   "time": "2026-12-07T17:12:56"
+  },
+  {
+   "name": "Chat log",
+   "type": "chat",
+   "kind": "record",
+   "form": "data",
+   "file": "chat.jsonl",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "5ac9c9c78b90b4931df40e8a753f0e0c8e3f4e819f43223f15a295513520dd3f",
+   "time": "2026-12-07T17:12:56"
+  },
+  {
+   "name": "Realization plan",
+   "type": "realization",
+   "kind": "record",
+   "form": "data",
+   "file": "realization.json",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "1b4744713f655f81ad056aa87b2e6ff0acb9f7d424e73e48d16c5c8fc7d7074e",
+   "time": "2026-12-07T17:12:53"
+  },
+  {
+   "name": "Deliverables",
+   "type": "deliverables",
+   "kind": "record",
+   "form": "data",
+   "file": "deliverables.json",
+   "deliverable": false,
+   "workflows": [],
+   "depends_on": [],
+   "version": null,
+   "sha256": "e1234581a10b3fe2c5304b114a5d0db0026a4be90b2018971738ce2011c9e7c4",
+   "time": "2026-12-07T17:12:53"
+  },
+  {
+   "name": "Workflow file",
+   "type": "workflow_files",
+   "kind": "record",
+   "form": "data",
+   "file": "artifacts/plan.md",
+   "deliverable": false,
+   "workflows": [
+    "W-1"
+   ],
+   "depends_on": [],
+   "version": null,
+   "sha256": "2802d464454a853d783e5fbb6cac633fe228df6de8154972f006a66e9c9a590e",
+   "time": "2026-12-07T17:12:54",
+   "workflow": "W-1",
+   "workflow_name": "Plan",
+   "stage": "product",
+   "zone": "analyze",
+   "document": false,
+   "writes": [
+    {
+     "workflow": "W-1",
+     "sha256": "2802d464454a853d783e5fbb6cac633fe228df6de8154972f006a66e9c9a590e",
+     "time": "2026-12-07T17:12:54",
+     "version": 1
+    }
+   ]
+  }
+ ]
+}

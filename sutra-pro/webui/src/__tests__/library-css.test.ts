@@ -1,7 +1,12 @@
 import library from '../styles/library.css?raw'
 import libraryPro from '../styles/library-pro.css?raw'
+import layout from '../styles/layout.css?raw'
 import templatesTab from '../screens/library/TemplatesTab.tsx?raw'
 import skillsTab from '../screens/library/SkillsTab.tsx?raw'
+
+/** Every stylesheet and every Library source file, by path under src/ (a gate that scans nothing proves nothing). */
+const stylesheets = import.meta.glob('../**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const libraryScreens = import.meta.glob('../screens/library/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 /** The alignment contract of the Library cards (class names are stable; audit rule R10). jsdom has no layout, so the rules that
  *  make the heights equal and the badges one column are asserted in the stylesheet itself. */
@@ -14,16 +19,43 @@ function rule(css: string, selector: string): string {
   return m[1].replace(/\s+/g, ' ').trim()
 }
 
-describe('Library card alignment contract', () => {
-  it('a grid row stretches its cards, and a card is a four-row grid with the foot last', () => {
-    expect(rule(library, '.grid')).toContain('align-items: stretch')
-    const card = rule(library, '.lib-card')
-    expect(card).toContain('display: grid')
-    expect(card).toContain('grid-template-rows: auto auto 1fr auto')
+describe('Library cards are the shared .card primitive', () => {
+  it('both tabs draw `card` (a flex column that may shrink) and name no `lib-card` anywhere in screens/library', () => {
+    expect(Object.keys(libraryScreens).length).toBeGreaterThan(5)
+    expect(templatesTab).toMatch(/<article className="card"[\s>]/)
+    expect(skillsTab).toMatch(/<article className="card"[\s>]/)
+    expect(Object.entries(libraryScreens).filter(([, code]) => code.includes('lib-card')).map(([file]) => file)).toEqual([])
+    const primitive = rule(layout, '.card')
+    expect(primitive).toContain('display: flex')
+    expect(primitive).toContain('flex-direction: column')
+    expect(primitive).toContain('min-width: 0')
   })
 
-  it('the foot row is pinned to the bottom of the card', () => {
-    expect(rule(library, '.foot-row')).toContain('margin-top: auto')
+  it('no stylesheet defines `.lib-card`: the card contract has one home, layout.css', () => {
+    expect(Object.keys(stylesheets).length).toBeGreaterThan(40)
+    expect(Object.entries(stylesheets).filter(([, css]) => /\.lib-card\b/.test(css)).map(([file]) => file)).toEqual([])
+  })
+
+  it('the Library adds only its look to a card of its grid: no second display or row template', () => {
+    const look = rule(library, '.grid > .card')
+    expect(look).toContain('border-radius: var(--radius-lg)')
+    expect(look).toContain('padding: 16px 17px')
+    expect(look).toContain('gap: 10px')
+    expect(look).not.toMatch(/display|grid-template|align-content|min-width/)
+    expect(rule(library, '.grid > .card:hover')).toContain('box-shadow: var(--shadow)')
+  })
+})
+
+describe('Library card alignment contract', () => {
+  it('a grid row stretches its cards', () => {
+    expect(rule(library, '.grid')).toContain('align-items: stretch')
+  })
+
+  it('the foot row is the primitive\'s `.card-foot`: pinned to the bottom of the card by layout.css, not by a rule of its own', () => {
+    expect(rule(layout, '.card > .card-foot')).toContain('margin-top: auto')
+    expect(library).not.toMatch(/\.foot-row\s*\{[^}]*margin-top/)
+    expect(templatesTab).toMatch(/<div className="foot-row card-foot">/)
+    expect(skillsTab).toMatch(/<div className="foot-row card-foot">/)
   })
 
   it('a name holds two lines whatever it says; the meta clamps in the markup', () => {

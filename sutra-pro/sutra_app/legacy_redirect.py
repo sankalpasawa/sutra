@@ -1,7 +1,7 @@
 """Old page addresses -> the React app (server side). Used only while the React app is really served.
 
 The old server-rendered pages (`/`, `/d/<team>/...`, `/console`, `/work`, `/recipes`, `/p/<id>`) stay in the repo for a build without the React bundle. While `SUTRA_WEBUI` is on
-and `webui/dist/index.html` exists, `main.create_app` includes `build_router()` BEFORE the plugin loop (routes match first-come), so every one of those addresses answers
+(the default wherever a built app is installed, D566) and the built app's `index.html` exists, `main.create_app` includes `build_router()` BEFORE the plugin loop (routes match first-come), so every one of those addresses answers
 `307` to the matching `/webui/#/...` route and a bookmark, an Electron link or `sutra-pro open` can never land on the old, light page. With the switch off, or the bundle missing, this
 module is not included and the old pages answer exactly as before.
 

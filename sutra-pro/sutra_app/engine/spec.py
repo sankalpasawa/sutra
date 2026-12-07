@@ -266,6 +266,9 @@ class EngineSettings(BaseModel):
     # False / True force it (J2_AGENT_TOOLS, J2_SANDBOX). Locked: they decide whether builders run commands and whether those are fenced.
     agent_tools: Optional[bool] = None
     sandbox: Optional[bool] = None
+    # D565: the five function agents' turns, the planner and the judge keep their Claude session, as a builder's tools call does (D549). Off by default; Sutra's own, not J2's: `llm.ask` reads it
+    # (`llm.keep_sessions_on`). Its variable is SUTRA_KEEP_SESSIONS (see ENV_NAMES), the one engine setting that is not J2_*: it is the app's switch, not J2's
+    keep_sessions: bool = False
 
     def effective(self) -> "EffectiveFlags":
         """The flags as J2 computes them, once (D178): `auto_reuse` is on when `artifact_library` is; `run_templates` and `template_library` when
@@ -314,6 +317,7 @@ LOCKED_FIELDS = ("send_mode", "send_cap", "milestone_emails", "test_email", "tes
                  "force_audit_fail", "force_audit_note", "force_question", "memory_test_lessons", "agent_tools", "sandbox")
 EDITABLE_FIELDS = tuple(name for name in EngineSettings.model_fields if name not in LOCKED_FIELDS)
 ENV_NAMES: dict[str, str] = {name: "J2_" + name.upper() for name in EngineSettings.model_fields}
+ENV_NAMES["keep_sessions"] = "SUTRA_KEEP_SESSIONS"      # D565: the app's own switch (`llm.KEEP_ENV`), named as the app's variables are; every other field is J2_<FIELD>
 _FIELD_OF_ENV = {env_name: name for name, env_name in ENV_NAMES.items()}
 
 if not set(LOCKED_FIELDS) <= set(EngineSettings.model_fields):       # a typo here would unlock a dangerous switch

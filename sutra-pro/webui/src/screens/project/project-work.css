@@ -274,10 +274,6 @@
   text-align: left;
   cursor: pointer;
 }
-.pw-step-head:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
-}
 .pw-step-chev {
   display: inline-flex;
   flex: 0 0 14px;

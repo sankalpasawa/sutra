@@ -1,6 +1,6 @@
 // How the full audit is split across processes. Pure: no I/O, so a unit test can pin it (src/__tests__/layout-shards.test.ts).
 //
-// One process audits about 1.6 s a page on a CI runner and the audit is 678 pages (two states x three widths x two themes x ~56 pages), which is
+// One process audits about 1.6 s a page on a CI runner and the audit is 708 pages (two states x three widths x two themes x ~59 pages), which is
 // longer than the CI job's 20 minutes. So `npm run test:layout` runs one child process per (state, theme), each with its own Chrome and its own
 // fixture server, a few at a time. The union of the shards is exactly the pages one process would audit: nothing is dropped by splitting.
 //

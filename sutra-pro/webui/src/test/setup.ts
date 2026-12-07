@@ -1,9 +1,13 @@
 import '@testing-library/jest-dom/vitest'
 import { configure } from '@testing-library/react'
+import { flushEffectsAfterAsyncUtils } from './asyncUtils'
 
 // findBy* and waitFor give up after 1s by default. A lazy chunk (a Three.js scene, a screen) imported while 200+ test files run in parallel
 // takes longer than that without anything being wrong, so the default turned green tests red under load. A real failure still fails at 5s.
 configure({ asyncUtilTimeout: 5000 })
+
+// A timeout cannot close the other way a loaded runner fails a test: acting on a screen whose effects have not run yet (src/test/asyncUtils.ts).
+flushEffectsAfterAsyncUtils()
 
 // The app holds ONE shared /api/events connection per document (api/events.ts) and closes it a second after the last subscriber leaves.
 // Between two tests that second has not passed, so the next test would reuse the previous test's stream instead of opening its own.

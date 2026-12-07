@@ -1,0 +1,1300 @@
+{
+ "goal": "A one-page website for Brew Lab where visitors find what they need and come in",
+ "web": false,
+ "provider": null,
+ "model": null,
+ "mock": true,
+ "checklist": [
+  {
+   "id": "K1",
+   "item": 1,
+   "question": "Is item 1 checked?"
+  },
+  {
+   "id": "K2",
+   "item": 2,
+   "question": "Is item 2 checked?"
+  },
+  {
+   "id": "K3",
+   "item": 3,
+   "question": "Is item 3 checked?"
+  },
+  {
+   "id": "K4",
+   "item": 4,
+   "question": "Is item 4 checked?"
+  },
+  {
+   "id": "K5",
+   "item": 5,
+   "question": "Is item 5 checked?"
+  },
+  {
+   "id": "K6",
+   "item": 6,
+   "question": "Is item 6 checked?"
+  },
+  {
+   "id": "K7",
+   "item": 7,
+   "question": "Is item 7 checked?"
+  }
+ ],
+ "plan": {
+  "certainty_assessment": {
+   "zone": "analyze",
+   "signals": {
+    "broken": {
+     "answer": "no",
+     "evidence": "mock"
+    },
+    "reaction": {
+     "answer": "no",
+     "evidence": "mock"
+    },
+    "facts_given": {
+     "answer": "yes",
+     "evidence": "mock"
+    },
+    "known_pattern": {
+     "answer": "yes",
+     "evidence": "mock"
+    },
+    "open_choices": {
+     "answer": "yes",
+     "evidence": "mock"
+    }
+   },
+   "rationale": "Mock reading."
+  },
+  "analysis": {
+   "options": [
+    "a",
+    "b"
+   ],
+   "chosen": "a",
+   "why": "mock",
+   "assumptions": []
+  },
+  "deferred": [],
+  "factors": [
+   {
+    "name": "the goal",
+    "source": "brief",
+    "quote": "A one-page website for Brew Lab where visitors find what the",
+    "citation": null,
+    "why": "mock",
+    "stages": [
+     "product"
+    ]
+   }
+  ],
+  "unplaced": [],
+  "stages": [
+   {
+    "id": "product",
+    "thinking": "users",
+    "tiers": [
+     "capability",
+     "feature"
+    ],
+    "goal": "A plan",
+    "done_test": "Plan covers every item",
+    "method": "story mapping",
+    "owns_factors": [
+     "the goal"
+    ],
+    "inputs_from": []
+   },
+   {
+    "id": "build",
+    "thinking": "making",
+    "tiers": [
+     "implementation"
+    ],
+    "goal": "Every item built",
+    "done_test": "Checks pass",
+    "method": "builder checks",
+    "owns_factors": [],
+    "inputs_from": [
+     "product"
+    ]
+   }
+  ],
+  "workflows": [
+   {
+    "name": "Plan",
+    "stage": "product",
+    "certainty": "analyze",
+    "certainty_signals": [
+     "mock"
+    ],
+    "approach": "Weigh the options and choose the structure first.",
+    "goal": "One plan every build follows",
+    "done_test": "Every done-when item has a place in the plan",
+    "delivers": [],
+    "informs": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "inputs_from": [],
+    "experiment": null,
+    "research": null
+   },
+   {
+    "name": "Build item 1",
+    "stage": "build",
+    "certainty": "operate",
+    "certainty_signals": [
+     "mock"
+    ],
+    "approach": "Direct build from the plan.",
+    "goal": "Item 1 is real",
+    "done_test": "Item 1 is on the page and its check passes",
+    "delivers": [
+     1
+    ],
+    "informs": [],
+    "inputs_from": [
+     "Plan"
+    ],
+    "experiment": null,
+    "research": null
+   },
+   {
+    "name": "Build item 2",
+    "stage": "build",
+    "certainty": "operate",
+    "certainty_signals": [
+     "mock"
+    ],
+    "approach": "Direct build from the plan.",
+    "goal": "Item 2 is real",
+    "done_test": "Item 2 passes its check",
+    "delivers": [
+     2
+    ],
+    "informs": [],
+    "inputs_from": [
+     "Plan"
+    ],
+    "experiment": null,
+    "research": null
+   },
+   {
+    "name": "Build item 3",
+    "stage": "build",
+    "certainty": "operate",
+    "certainty_signals": [
+     "mock"
+    ],
+    "approach": "Direct build from the plan.",
+    "goal": "Item 3 is real",
+    "done_test": "Item 3 passes its check",
+    "delivers": [
+     3
+    ],
+    "informs": [],
+    "inputs_from": [
+     "Plan"
+    ],
+    "experiment": null,
+    "research": null
+   },
+   {
+    "name": "Build item 4",
+    "stage": "build",
+    "certainty": "operate",
+    "certainty_signals": [
+     "mock"
+    ],
+    "approach": "Direct build from the plan.",
+    "goal": "Item 4 is real",
+    "done_test": "Item 4 passes its check",
+    "delivers": [
+     4
+    ],
+    "informs": [],
+    "inputs_from": [
+     "Plan"
+    ],
+    "experiment": null,
+    "research": null
+   },
+   {
+    "name": "Build item 5",
+    "stage": "build",
+    "certainty": "operate",
+    "certainty_signals": [
+     "mock"
+    ],
+    "approach": "Direct build from the plan.",
+    "goal": "Item 5 is real",
+    "done_test": "Item 5 passes its check",
+    "delivers": [
+     5
+    ],
+    "informs": [],
+    "inputs_from": [
+     "Plan"
+    ],
+    "experiment": null,
+    "research": null
+   },
+   {
+    "name": "Build item 6",
+    "stage": "build",
+    "certainty": "operate",
+    "certainty_signals": [
+     "mock"
+    ],
+    "approach": "Direct build from the plan.",
+    "goal": "Item 6 is real",
+    "done_test": "Item 6 passes its check",
+    "delivers": [
+     6
+    ],
+    "informs": [],
+    "inputs_from": [
+     "Plan"
+    ],
+    "experiment": null,
+    "research": null
+   },
+   {
+    "name": "Build item 7",
+    "stage": "build",
+    "certainty": "operate",
+    "certainty_signals": [
+     "mock"
+    ],
+    "approach": "Direct build from the plan.",
+    "goal": "Item 7 is real",
+    "done_test": "Item 7 passes its check",
+    "delivers": [
+     7
+    ],
+    "informs": [],
+    "inputs_from": [
+     "Plan"
+    ],
+    "experiment": null,
+    "research": null
+   }
+  ],
+  "open_facts": [],
+  "not_ready": [],
+  "changes": [
+   {
+    "workflow": "Build item 1",
+    "weakest": "done_test",
+    "remedy": "mock: named what to check",
+    "axis": "rewrite"
+   }
+  ]
+ },
+ "scores": {
+  "Plan": {
+   "score": 0.95,
+   "weakest": null,
+   "capped": false,
+   "checks": {
+    "inputs": "yes",
+    "method": "yes",
+    "done_test": "yes",
+    "factors": "yes",
+    "zone_fit": "yes",
+    "size": "yes",
+    "fits": "yes"
+   },
+   "missing": [],
+   "failed": [],
+   "compare": "better"
+  },
+  "Build item 1": {
+   "score": 0.95,
+   "weakest": null,
+   "capped": false,
+   "checks": {
+    "inputs": "yes",
+    "method": "yes",
+    "done_test": "yes",
+    "factors": "yes",
+    "zone_fit": "yes",
+    "size": "yes",
+    "fits": "yes"
+   },
+   "missing": [],
+   "failed": [],
+   "compare": "better"
+  },
+  "Build item 2": {
+   "score": 0.95,
+   "weakest": null,
+   "capped": false,
+   "checks": {
+    "inputs": "yes",
+    "method": "yes",
+    "done_test": "yes",
+    "factors": "yes",
+    "zone_fit": "yes",
+    "size": "yes",
+    "fits": "yes"
+   },
+   "missing": [],
+   "failed": [],
+   "compare": "better"
+  },
+  "Build item 3": {
+   "score": 0.95,
+   "weakest": null,
+   "capped": false,
+   "checks": {
+    "inputs": "yes",
+    "method": "yes",
+    "done_test": "yes",
+    "factors": "yes",
+    "zone_fit": "yes",
+    "size": "yes",
+    "fits": "yes"
+   },
+   "missing": [],
+   "failed": [],
+   "compare": "better"
+  },
+  "Build item 4": {
+   "score": 0.95,
+   "weakest": null,
+   "capped": false,
+   "checks": {
+    "inputs": "yes",
+    "method": "yes",
+    "done_test": "yes",
+    "factors": "yes",
+    "zone_fit": "yes",
+    "size": "yes",
+    "fits": "yes"
+   },
+   "missing": [],
+   "failed": [],
+   "compare": "better"
+  },
+  "Build item 5": {
+   "score": 0.95,
+   "weakest": null,
+   "capped": false,
+   "checks": {
+    "inputs": "yes",
+    "method": "yes",
+    "done_test": "yes",
+    "factors": "yes",
+    "zone_fit": "yes",
+    "size": "yes",
+    "fits": "yes"
+   },
+   "missing": [],
+   "failed": [],
+   "compare": "better"
+  },
+  "Build item 6": {
+   "score": 0.95,
+   "weakest": null,
+   "capped": false,
+   "checks": {
+    "inputs": "yes",
+    "method": "yes",
+    "done_test": "yes",
+    "factors": "yes",
+    "zone_fit": "yes",
+    "size": "yes",
+    "fits": "yes"
+   },
+   "missing": [],
+   "failed": [],
+   "compare": "better"
+  },
+  "Build item 7": {
+   "score": 0.95,
+   "weakest": null,
+   "capped": false,
+   "checks": {
+    "inputs": "yes",
+    "method": "yes",
+    "done_test": "yes",
+    "factors": "yes",
+    "zone_fit": "yes",
+    "size": "yes",
+    "fits": "yes"
+   },
+   "missing": [],
+   "failed": [],
+   "compare": "better"
+  }
+ },
+ "history": {
+  "Plan": [
+   0.95,
+   0.95
+  ],
+  "Build item 1": [
+   0.7,
+   0.95
+  ],
+  "Build item 2": [
+   0.95,
+   0.95
+  ],
+  "Build item 3": [
+   0.95,
+   0.95
+  ],
+  "Build item 4": [
+   0.95,
+   0.95
+  ],
+  "Build item 5": [
+   0.95,
+   0.95
+  ],
+  "Build item 6": [
+   0.95,
+   0.95
+  ],
+  "Build item 7": [
+   0.95,
+   0.95
+  ]
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "plan": {
+    "certainty_assessment": {
+     "zone": "analyze",
+     "signals": {
+      "broken": {
+       "answer": "no",
+       "evidence": "mock"
+      },
+      "reaction": {
+       "answer": "no",
+       "evidence": "mock"
+      },
+      "facts_given": {
+       "answer": "yes",
+       "evidence": "mock"
+      },
+      "known_pattern": {
+       "answer": "yes",
+       "evidence": "mock"
+      },
+      "open_choices": {
+       "answer": "yes",
+       "evidence": "mock"
+      }
+     },
+     "rationale": "Mock reading."
+    },
+    "analysis": {
+     "options": [
+      "a",
+      "b"
+     ],
+     "chosen": "a",
+     "why": "mock",
+     "assumptions": []
+    },
+    "deferred": [],
+    "factors": [
+     {
+      "name": "the goal",
+      "source": "brief",
+      "quote": "A one-page website for Brew Lab where visitors find what the",
+      "citation": null,
+      "why": "mock",
+      "stages": [
+       "product"
+      ]
+     }
+    ],
+    "unplaced": [],
+    "stages": [
+     {
+      "id": "product",
+      "thinking": "users",
+      "tiers": [
+       "capability",
+       "feature"
+      ],
+      "goal": "A plan",
+      "done_test": "Plan covers every item",
+      "method": "story mapping",
+      "owns_factors": [
+       "the goal"
+      ],
+      "inputs_from": []
+     },
+     {
+      "id": "build",
+      "thinking": "making",
+      "tiers": [
+       "implementation"
+      ],
+      "goal": "Every item built",
+      "done_test": "Checks pass",
+      "method": "builder checks",
+      "owns_factors": [],
+      "inputs_from": [
+       "product"
+      ]
+     }
+    ],
+    "workflows": [
+     {
+      "name": "Plan",
+      "stage": "product",
+      "certainty": "analyze",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Weigh the options and choose the structure first.",
+      "goal": "One plan every build follows",
+      "done_test": "Every done-when item has a place in the plan",
+      "delivers": [],
+      "informs": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "inputs_from": [],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 1",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 1 is real",
+      "done_test": "Item 1 passes its check",
+      "delivers": [
+       1
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 2",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 2 is real",
+      "done_test": "Item 2 passes its check",
+      "delivers": [
+       2
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 3",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 3 is real",
+      "done_test": "Item 3 passes its check",
+      "delivers": [
+       3
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 4",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 4 is real",
+      "done_test": "Item 4 passes its check",
+      "delivers": [
+       4
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 5",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 5 is real",
+      "done_test": "Item 5 passes its check",
+      "delivers": [
+       5
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 6",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 6 is real",
+      "done_test": "Item 6 passes its check",
+      "delivers": [
+       6
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 7",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 7 is real",
+      "done_test": "Item 7 passes its check",
+      "delivers": [
+       7
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     }
+    ],
+    "open_facts": [],
+    "not_ready": []
+   },
+   "plan_faults": [],
+   "changes": [],
+   "scores": {
+    "Plan": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 1": {
+     "score": 0.7,
+     "weakest": "done_test",
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "no",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [
+      "no step for the goal"
+     ],
+     "failed": [
+      "D1"
+     ],
+     "compare": "better"
+    },
+    "Build item 2": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 3": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 4": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 5": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 6": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 7": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    }
+   },
+   "judge_faults": []
+  },
+  {
+   "round": 1,
+   "plan": {
+    "certainty_assessment": {
+     "zone": "analyze",
+     "signals": {
+      "broken": {
+       "answer": "no",
+       "evidence": "mock"
+      },
+      "reaction": {
+       "answer": "no",
+       "evidence": "mock"
+      },
+      "facts_given": {
+       "answer": "yes",
+       "evidence": "mock"
+      },
+      "known_pattern": {
+       "answer": "yes",
+       "evidence": "mock"
+      },
+      "open_choices": {
+       "answer": "yes",
+       "evidence": "mock"
+      }
+     },
+     "rationale": "Mock reading."
+    },
+    "analysis": {
+     "options": [
+      "a",
+      "b"
+     ],
+     "chosen": "a",
+     "why": "mock",
+     "assumptions": []
+    },
+    "deferred": [],
+    "factors": [
+     {
+      "name": "the goal",
+      "source": "brief",
+      "quote": "A one-page website for Brew Lab where visitors find what the",
+      "citation": null,
+      "why": "mock",
+      "stages": [
+       "product"
+      ]
+     }
+    ],
+    "unplaced": [],
+    "stages": [
+     {
+      "id": "product",
+      "thinking": "users",
+      "tiers": [
+       "capability",
+       "feature"
+      ],
+      "goal": "A plan",
+      "done_test": "Plan covers every item",
+      "method": "story mapping",
+      "owns_factors": [
+       "the goal"
+      ],
+      "inputs_from": []
+     },
+     {
+      "id": "build",
+      "thinking": "making",
+      "tiers": [
+       "implementation"
+      ],
+      "goal": "Every item built",
+      "done_test": "Checks pass",
+      "method": "builder checks",
+      "owns_factors": [],
+      "inputs_from": [
+       "product"
+      ]
+     }
+    ],
+    "workflows": [
+     {
+      "name": "Plan",
+      "stage": "product",
+      "certainty": "analyze",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Weigh the options and choose the structure first.",
+      "goal": "One plan every build follows",
+      "done_test": "Every done-when item has a place in the plan",
+      "delivers": [],
+      "informs": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "inputs_from": [],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 1",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 1 is real",
+      "done_test": "Item 1 is on the page and its check passes",
+      "delivers": [
+       1
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 2",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 2 is real",
+      "done_test": "Item 2 passes its check",
+      "delivers": [
+       2
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 3",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 3 is real",
+      "done_test": "Item 3 passes its check",
+      "delivers": [
+       3
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 4",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 4 is real",
+      "done_test": "Item 4 passes its check",
+      "delivers": [
+       4
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 5",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 5 is real",
+      "done_test": "Item 5 passes its check",
+      "delivers": [
+       5
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 6",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 6 is real",
+      "done_test": "Item 6 passes its check",
+      "delivers": [
+       6
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     },
+     {
+      "name": "Build item 7",
+      "stage": "build",
+      "certainty": "operate",
+      "certainty_signals": [
+       "mock"
+      ],
+      "approach": "Direct build from the plan.",
+      "goal": "Item 7 is real",
+      "done_test": "Item 7 passes its check",
+      "delivers": [
+       7
+      ],
+      "informs": [],
+      "inputs_from": [
+       "Plan"
+      ],
+      "experiment": null,
+      "research": null
+     }
+    ],
+    "open_facts": [],
+    "not_ready": [],
+    "changes": [
+     {
+      "workflow": "Build item 1",
+      "weakest": "done_test",
+      "remedy": "mock: named what to check",
+      "axis": "rewrite"
+     }
+    ]
+   },
+   "plan_faults": [],
+   "changes": [
+    {
+     "workflow": "Build item 1",
+     "weakest": "done_test",
+     "remedy": "mock: named what to check",
+     "axis": "rewrite"
+    }
+   ],
+   "scores": {
+    "Plan": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 1": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 2": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 3": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 4": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 5": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 6": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    },
+    "Build item 7": {
+     "score": 0.95,
+     "weakest": null,
+     "capped": false,
+     "checks": {
+      "inputs": "yes",
+      "method": "yes",
+      "done_test": "yes",
+      "factors": "yes",
+      "zone_fit": "yes",
+      "size": "yes",
+      "fits": "yes"
+     },
+     "missing": [],
+     "failed": [],
+     "compare": "better"
+    }
+   },
+   "judge_faults": []
+  }
+ ],
+ "not_ready": [],
+ "held": {},
+ "waiting_on_identity": [],
+ "stages": {
+  "product": {
+   "confidence": 0.95,
+   "zone": "analyze"
+  },
+  "build": {
+   "confidence": 0.95,
+   "zone": "operate"
+  }
+ },
+ "plan_confidence": 0.95,
+ "plan_faults": [],
+ "calls": 5,
+ "seconds": 0.0
+}

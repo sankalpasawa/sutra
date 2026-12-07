@@ -7,6 +7,7 @@ the app: nothing the running app opens lives under `docs/` (a wheel has no `docs
 import ast
 import builtins
 import glob
+import importlib.util
 import io
 import os
 import shutil
@@ -23,6 +24,7 @@ PACKAGE = REPO / "sutra_app"
 PYPROJECT = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
 GLOBS: list[str] = PYPROJECT["tool"]["setuptools"]["package-data"]["sutra_app"]
 NOT_DATA = {"engine/VENDORED.md"}                  # the vendoring log is documentation: intentionally not shipped (S3-web-08)
+STAGED = {"webui_dist/**/*"}                       # D566: the built React app, copied in by scripts/stage_webui.py right before `uv build`: a checkout has none until then
 JUNK = {".DS_Store"}
 # files the app cannot run without (design: ui 4, engine 3.1, orchestrator 2 and 5.2, library 10, connectors 5.2)
 MUST_SHIP = [
@@ -57,8 +59,17 @@ def test_every_data_file_is_matched_by_a_package_data_glob():
 
 
 def test_no_glob_is_dead():
-    dead = [p for p in GLOBS if not matched_by(p)]
+    dead = [p for p in GLOBS if p not in STAGED and not matched_by(p)]
     assert not dead, f"these package-data globs match no file (a glob that ships nothing is a mistake or a leftover): {dead}"
+
+
+def test_the_only_globs_without_files_in_a_checkout_are_the_ones_the_stager_fills():
+    """A glob may stay empty in a checkout only when scripts/stage_webui.py writes its folder; the exemption cannot hide a glob that is simply dead."""
+    spec = importlib.util.spec_from_file_location("stage_webui", REPO / "scripts" / "stage_webui.py")
+    stage = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stage)
+    assert STAGED <= set(GLOBS) and STAGED == {f"{stage.DEST.relative_to(PACKAGE).as_posix()}/**/*"}
+    assert not [p for p in STAGED if matched_by(p)], "a staged copy is left in the tree (scripts/stage_webui.py --clean): the tests of a checkout assume none"
 
 
 def test_the_vendoring_log_is_documentation_and_no_glob_names_it():
@@ -184,8 +195,19 @@ def test_a_built_wheel_holds_every_data_file_and_the_command(tmp_path):
     if uv is None:
         pytest.skip("uv is not installed: no wheel can be built here")
     tree = tmp_path / "tree"
-    shutil.copytree(REPO, tree, ignore=shutil.ignore_patterns(".git", ".venv", "data", "docs", "tests", "dist", "build", "*.egg-info", "__pycache__",
-                                                            "node_modules", ".pytest_cache", "scripts"))
+    # the checkout's own top-level folders that are not the package (runtime data, docs, tests, build output) are left out. The names are ignored AT THE TOP only, so the
+    # package's own package data (`engine/capabilities/data`, the vendored srt's `node_modules` and `dist`) is copied and the wheel can be compared with it
+    top = {".git", ".venv", "data", "docs", "tests", "dist", "build", "node_modules", ".pytest_cache", "scripts"}
+    everywhere = shutil.ignore_patterns("*.egg-info", "__pycache__")
+    shutil.copytree(REPO, tree, ignore=lambda folder, names: [*everywhere(folder, names), *(top & set(names) if Path(folder) == REPO else ())])
+    stand_in = tmp_path / "stand-in-app"          # the app npm builds and scripts/stage_webui.py stages before `uv build` (D566): a stand-in, staged the same way
+    (stand_in / "assets").mkdir(parents=True)
+    (stand_in / "index.html").write_text("<!doctype html><html><head><!--SUTRA-BOOT--></head><body></body></html>\n", encoding="utf-8")
+    (stand_in / "assets" / "index-abc123.js").write_text("export const x = 1\n", encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("stage_webui", REPO / "scripts" / "stage_webui.py")
+    stage = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stage)
+    stage.stage(stand_in, tree / "sutra_app" / "webui_dist")
     out = tmp_path / "dist"
     proc = subprocess.run([uv, "build", "--wheel", "--offline", "--out-dir", str(out), str(tree)], capture_output=True, text=True, timeout=600)
     if proc.returncode != 0:
@@ -198,6 +220,6 @@ def test_a_built_wheel_holds_every_data_file_and_the_command(tmp_path):
     expected = {f"sutra_app/{f}" for f in data_files() if f not in NOT_DATA}
     assert sorted(expected - names)[:10] == []
     assert "sutra_app/main.py" in names and "sutra_app/__main__.py" in names and "sutra_app/orchestrator/wiring.py" in names
-    assert not [n for n in names if n.startswith(("docs/", "tests/", "scripts/")) or "/tests/" in n]
+    assert not [n for n in names if n.startswith(("docs/", "tests/", "scripts/")) or ("/tests/" in n and not n.startswith("sutra_app/vendor/"))]     # (a vendored package may carry its own tests)
     check = subprocess.run([sys.executable, str(REPO / "scripts" / "check_wheel.py"), str(wheel), "--root", str(tree)], capture_output=True, text=True)
     assert check.returncode == 0, check.stdout + check.stderr

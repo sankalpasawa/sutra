@@ -2422,7 +2422,8 @@
  {
   "id": "D514",
   "label": "two-level release: signed commit-pinned evidence + <10s promotion gate",
-  "anchor": null
+  "anchor": null,
+  "note": "Amendment 2026-12-07: Level B (the gate workflow and scripts) and the evidence emission were removed by D567; Level A's test and evidence jobs had been removed on 2026-12-04."
  },
  {
   "id": "D515",
@@ -2604,6 +2605,36 @@
   "id": "D564",
   "label": "a new project is its own world: planned inside its team (D564)",
   "anchor": "Chat agent (orchestrator)"
+ },
+ {
+  "id": "D565",
+  "label": "the function agents, planner and judge keep their Claude session (P95)",
+  "anchor": null
+ },
+ {
+  "id": "D566",
+  "label": "the wheel ships the React UI and serves it by default",
+  "anchor": null
+ },
+ {
+  "id": "D567",
+  "label": "the dormant release gate is removed; the gates are the CI jobs",
+  "anchor": null
+ },
+ {
+  "id": "D568",
+  "label": "CI: layout audit as a four-cell matrix, a real-server e2e job",
+  "anchor": null
+ },
+ {
+  "id": "D569",
+  "label": "audit scores are read from what the engine wrote, never made up",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D570",
+  "label": "library entries link; a document opens in its own app; project Page tab",
+  "anchor": null
  },
  {
   "id": "D571",

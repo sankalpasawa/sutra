@@ -1,14 +1,31 @@
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
+import type { JudgedFile } from '../../api/auditScores'
 import { Icon } from '../../components/ui/Icon'
 import { FileView } from '../team/FileView'
+import { FileChip } from './AuditScores'
 import './agent-record.css'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /** One file a step made, opened in the shared viewer (`team/FileView` -> `components/ui/FileBody`: a page in a sandboxed frame, a picture as its bytes,
- *  text, code, a table, JSON and Markdown in the app). Esc closes it, Tab stays inside, and focus goes back to what opened it. */
-export function ArtifactDialog({ dept, run, file, title, onClose }: { dept: string; run?: string; file: string; title: string; onClose: () => void }): ReactElement {
+ *  text, code, a table, JSON and Markdown in the app). Esc closes it, Tab stays inside, and focus goes back to what opened it. The bar over it carries the
+ *  result Audit wrote for the file (`result`, from `GET /api/audit-scores`) when the caller has one. */
+export function ArtifactDialog({
+  dept,
+  run,
+  file,
+  title,
+  result = null,
+  onClose,
+}: {
+  dept: string
+  run?: string
+  file: string
+  title: string
+  result?: JudgedFile | null
+  onClose: () => void
+}): ReactElement {
   const panelRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -44,6 +61,7 @@ export function ArtifactDialog({ dept, run, file, title, onClose }: { dept: stri
           <h2 className="ar-file-title trunc" title={title}>
             {title}
           </h2>
+          <FileChip result={result} />
           <button type="button" className="iconbtn" aria-label="Close the file" onClick={onClose}>
             <Icon name="close" size={16} />
           </button>

@@ -211,12 +211,12 @@ describe('R9 collapsed-stage', () => {
 
 describe('R10 card-rows', () => {
   const card = (sel: string, height: number, nameTop: number) => ({ sel, top: 100, height, slots: { '.cname': nameTop, '.foot-row': 100 + height - 20 } })
-  const grid = (cards: ReturnType<typeof card>[]) => ({ cardGrids: [{ card: '.lib-card', rows: [{ cards }] }] })
+  const grid = (cards: ReturnType<typeof card>[]) => ({ cardGrids: [{ card: '.grid > .card', rows: [{ cards }] }] })
   it('flags cards of different heights in one row, and slots that start at different y', () => {
     const found = judge(empty(grid([card('a', 118, 110), card('b', 160, 110), card('c', 166, 110)])))
     expect(found.map((f) => [f.rule, f.selector])).toEqual([
-      ['card-rows', '.lib-card'],
-      ['card-rows', '.lib-card .foot-row'],
+      ['card-rows', '.grid > .card'],
+      ['card-rows', '.grid > .card .foot-row'],
     ])
     expect(found[0]?.detail).toBe('card heights 118/160/166')
     expect(rulesOf(empty(grid([card('a', 120, 110), card('b', 120, 140)])))).toEqual(['card-rows']) // .cname top differs

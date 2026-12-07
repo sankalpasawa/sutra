@@ -2,6 +2,28 @@
 // page-audit.mjs reads the selectors, rules.mjs reads the thresholds. A new screen adds a route here, a new component
 // class adds a selector here — never a rule.
 
+/** An assertion of the New project confirmation (the "Project made" card drawn after Create). `body` is the rest of a function body that reads `card`, `text(selector)`,
+ *  `open` (the Open the project button) and `org` (is See it in Agent Org offered); it returns true, or the sentence that says what is wrong. */
+const confirmation = (body) => `(() => {
+  const card = document.querySelector('.npf-done')
+  if (!card) return 'the Project made card is not on the page: Create did not reach the confirmation'
+  const text = (sel) => (card.querySelector(sel)?.textContent ?? '').replace(/\\s+/g, ' ').trim()
+  const buttons = Array.from(card.querySelectorAll('.npf-acts button'))
+  const open = buttons.find((b) => b.textContent.trim() === 'Open the project')
+  const org = buttons.some((b) => b.textContent.trim() === 'See it in Agent Org')
+  if (!open) return 'there is no Open the project button'
+  if (text('.npf-badge') !== 'Project made') return 'the badge says ' + JSON.stringify(text('.npf-badge'))
+  if (text('#npf-done-h') !== 'Pilates studio') return 'the heading says ' + JSON.stringify(text('#npf-done-h'))
+  ${body}
+})()`
+
+/** The steps that make a project with a first request: the name, the request, Create. The scopes of the interaction answer the two writes this makes (POST /api/teams, POST /api/projects). */
+const MAKE_WITH_REQUEST = [
+  { type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } },
+  { type: { into: { role: 'textbox', name: 'What should we make first?' }, text: 'Plan the autumn class timetable and a gentle pricing page.' } },
+  { click: { role: 'button', name: 'Create and start' } },
+]
+
 export default {
   /** localStorage key the app reads its theme from (src/lib/theme.ts KEY). Set before boot so the theme is exact. */
   themeKey: 'sutra:theme',
@@ -18,6 +40,9 @@ export default {
     '/library?tab=skills',
     '/library?tab=catalog',
     '/library?tab=rules',
+    // a step's story links a library entry: the Library opens on it (D570), and says so when it is not listed
+    '/library?entry=Template%203%401&tab=templates',
+    '/library?entry=Missing%20template%404&tab=templates',
     '/vault',
     '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
     '/raw',
@@ -27,6 +52,7 @@ export default {
     '/chat/cs_org',
     '/chat/cs_org_files',
     '/project/prj_0a1b2c3d4e5f',
+    '/project/prj_0a1b2c3d4e5f?tab=page',
     '/team/bean-there?tab=page',
     '/team/web-design',
     '/team/studio-docs',
@@ -36,6 +62,8 @@ export default {
   states: { full: ['live'], empty: ['live', 'live-empty'] },
   /** Routes audited ONLY in the empty state (LAYOUT_STATE=empty): screens whose empty state needs an id the full fixtures do not give (a team that has not run yet). */
   emptyRoutes: ['/team/sutra-pulse'],
+  /** Where the scopes an interaction names live (under src/test/fixtures): the only place the audit lets a page write, for that page alone (steps.mjs, fixture-server.mjs). */
+  scopeDir: 'layout-scopes',
   /** Pages a still load never shows: a route, the localStorage it needs before boot, and an ordered list of READ-ONLY steps that opens what the page
    *  hides (see steps.mjs for the grammar). The audit measures the OPEN state, at every width and theme, in every state named in `states` (both when
    *  it names none). `assertions` are checked on the opened page. A step that finds nothing is a finding, never a silent no-op. */
@@ -140,9 +168,117 @@ export default {
         { click: { role: 'button', name: 'Skip this' } },
       ],
     },
+    // ---- New project AFTER Create: the "Project made" card in each state it can be in. The only pages of the audit that write: each names the scopes
+    //      (src/test/fixtures/layout-scopes) that answer POST /api/teams and POST /api/projects; no other write is allowed on them or anywhere else (steps.mjs).
+    //      Empty state only: the card does not depend on the data around it, a first project is made on an empty server, and the full-state shards are already the long ones
+    {
+      name: 'made: request sent and the plan is being drafted',
+      route: '/new',
+      states: ['empty'],
+      scopes: ['new-project-made', 'new-project-sent'],
+      steps: MAKE_WITH_REQUEST,
+      assertions: [
+        {
+          name: 'the card waits for the plan: Open the project is a real disabled button with its reason beside it, and no project is offered yet',
+          expr: confirmation(`
+            if (!open.disabled) return 'Open the project is enabled while the plan is being drafted'
+            if (open.getAttribute('aria-describedby') !== 'npf-open-why') return 'the disabled button does not point at its reason'
+            if (text('#npf-open-why') !== 'Plan is being drafted. This opens the project when it is made.') return 'the hint says ' + JSON.stringify(text('#npf-open-why'))
+            if (org) return 'See it in Agent Org is offered before a project exists'
+            return true`),
+        },
+        {
+          name: 'the card echoes the request, says a plan is being drafted, and lists what Sutra does on its own for this project (three settings)',
+          expr: confirmation(`
+            if (!text('.npf-echo blockquote').includes('Plan the autumn class timetable')) return 'the request is not echoed back: ' + JSON.stringify(text('.npf-echo'))
+            if (!text('.npf-said').startsWith('Got it. A plan for Pilates studio is being drafted.')) return 'the status line says ' + JSON.stringify(text('.npf-said'))
+            const promises = card.querySelectorAll('.npf-promises li').length
+            return promises === 3 ? true : promises + ' promise line(s), not the 3 the settings of this project give'`),
+        },
+      ],
+    },
+    {
+      name: 'made: the project is found',
+      route: '/new',
+      states: ['empty'],
+      scopes: ['new-project-made', 'new-project-sent', 'new-project-found'],
+      steps: MAKE_WITH_REQUEST,
+      assertions: [
+        {
+          name: 'the card opens the project it found: Open the project is enabled, says so, and See it in Agent Org is offered',
+          expr: confirmation(`
+            if (open.disabled) return 'Open the project is disabled although the project exists'
+            if (text('#npf-open-why') !== 'The plan is made. This opens the project.') return 'the hint says ' + JSON.stringify(text('#npf-open-why'))
+            if (!org) return 'See it in Agent Org is not offered for a project that exists'
+            if (!text('.npf-said').endsWith('The project is in the sidebar.')) return 'the status line says ' + JSON.stringify(text('.npf-said'))
+            return true`),
+        },
+      ],
+    },
+    {
+      name: 'made: the plan could not be made',
+      route: '/new',
+      states: ['empty'],
+      scopes: ['new-project-made', 'new-project-sent', 'new-project-failed'],
+      steps: MAKE_WITH_REQUEST,
+      assertions: [
+        {
+          name: 'the card says the plan could not be made in the words the server gave, as an alert, and Open the project opens the team page now',
+          expr: confirmation(`
+            const said = card.querySelector('.npf-said')
+            if (!said || said.getAttribute('role') !== 'alert') return 'the failure is not an alert: ' + JSON.stringify(text('.npf-said'))
+            if (text('.npf-said') !== 'The plan could not be made: The planner could not read the folder, so no plan was made.') return 'the status line says ' + JSON.stringify(text('.npf-said'))
+            if (open.disabled) return 'Open the project still waits for a plan that failed'
+            if (text('#npf-open-why') !== 'No project was made, so this opens the team page.') return 'the hint says ' + JSON.stringify(text('#npf-open-why'))
+            if (org) return 'See it in Agent Org is offered with no project'
+            return true`),
+        },
+      ],
+    },
+    {
+      name: 'made: no first request',
+      route: '/new',
+      states: ['empty'],
+      scopes: ['new-project-made'],
+      steps: [{ type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } }, { click: { role: 'button', name: 'Create project' } }],
+      assertions: [
+        {
+          name: 'a project made with no request says nothing about a plan: no status line, no hint, no promises, and Open the project opens the team at once',
+          expr: confirmation(`
+            if (open.disabled) return 'Open the project waits for a plan that was never asked for'
+            if (card.querySelector('.npf-said')) return 'a status line is shown: ' + JSON.stringify(text('.npf-said'))
+            if (card.querySelector('#npf-open-why')) return 'a hint is shown: ' + JSON.stringify(text('#npf-open-why'))
+            if (card.querySelector('.npf-promises')) return 'promises are listed for a request that was not made'
+            if (card.querySelector('.npf-echo')) return 'a request is echoed that was not written'
+            if (org) return 'See it in Agent Org is offered with no project'
+            return true`),
+        },
+      ],
+    },
     // ---- the Session view of a chat that used tools (the golden Claude transcript), conversation and raw
     { name: 'company chat session, conversation', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Session' } }] },
     { name: 'company chat session, raw', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Session' } }, { click: { role: 'button', name: 'Raw' } }] },
+    // the same Session view when there is no Claude session to show (the empty fixtures' transcript says `no_turn_yet`): the panel's honest sentence, drawn alone
+    {
+      name: 'company chat session, no session yet',
+      route: '/',
+      states: ['empty'],
+      // a first-run server shows the welcome card over the page: "Not now" closes it for this load and writes nothing ("Got it" would POST)
+      steps: [{ click: { role: 'button', name: 'Not now' } }, { click: { role: 'button', name: 'Session' } }],
+      assertions: [
+        {
+          name: 'the Session panel says in one sentence that the chat has not started a Claude session yet: no skeleton, no error, no turns',
+          expr: `(() => {
+            const panel = document.querySelector('section[aria-label="Claude session"]')
+            if (!panel) return 'the Session panel is not open'
+            const said = (panel.querySelector('.as-msg')?.textContent ?? '').replace(/\\s+/g, ' ').trim()
+            if (said !== 'This chat has not started a Claude session yet.') return 'the panel says ' + JSON.stringify(said || panel.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120))
+            if (panel.querySelector('.as-skeleton, [role="alert"], .as-turn')) return 'a skeleton, an error or a turn is drawn beside the sentence'
+            return true
+          })()`,
+        },
+      ],
+    },
     // ---- Team page (a team with a run): the header, the live line, Asha's chat and decision card, an agent's session
     { name: 'header menu open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More actions' } }] },
     { name: 'live line decisions popover open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Waiting for your answer' } }] },
@@ -164,8 +300,32 @@ export default {
     { name: 'header menu open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'More actions' } }] },
     { name: 'live line popover open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'A step is working on “Build the digest”' } }] },
     { name: 'a step opened', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'W-2Build the digest', contains: true } }] },
+    // D569: the opened step's story holds the plan's score as a meter with the gate marked, a disclosure of each workflow's score (closed first, 12 to a page) and a result chip on each file it made
+    {
+      name: 'a step opened, its score and the workflows scored',
+      route: '/project/prj_0a1b2c3d4e5f',
+      states: ['full'],
+      steps: [{ click: { role: 'button', name: 'W-2Build the digest', contains: true } }, { click: { role: 'button', name: 'Each workflow', contains: true } }],
+      assertions: [
+        {
+          name: 'the plan score is a meter with its exact number and the gate on its bar, the workflows are paged 12 to a page, and the files carry Audit’s word',
+          expr: `(() => {
+            const m = document.querySelector('.aud-run [role="meter"]')
+            if (!m) return 'no score meter in the step story'
+            if (m.getAttribute('aria-valuenow') !== '0.62') return 'the meter says ' + m.getAttribute('aria-valuenow') + ', the fixture scored 0.62'
+            if (!m.querySelector('.aud-gate')) return 'the gate is not marked on the bar'
+            const rows = document.querySelectorAll('.aud-row').length
+            if (rows !== 12) return rows + ' workflow rows on the first page, not 12'
+            if (!document.querySelector('.ss-made .aud-chip')) return 'no result chip on the files the step made'
+            return true
+          })()`,
+        },
+      ],
+    },
     { name: 'agent record dialog open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }] },
     { name: 'agent record, raw', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }, { click: { role: 'button', name: 'Raw' } }] },
+    // the Page tab of a plan whose teams (bean-there, studio-site) both made a page: the choice of whose page, and the other team's page
+    { name: 'page tab, the other team chosen', route: '/project/prj_0a1b2c3d4e5f?tab=page', states: ['full'], steps: [{ click: { role: 'radio', name: 'studio-site' } }] },
     // the chat is a column beside the work from 981px and a drawer that starts closed below it
     { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Chat with Identity', contains: true }, unless: '.proj-body > .lc' }, { click: { role: 'button', name: 'Session' } }] },
   ],
@@ -232,7 +392,7 @@ export default {
   stages: ['canvas', 'svg.wgsvg', '.org-stage-main', '.wgpane', '.vglobal-stage'],
   /** R10: grids of cards whose rows must line up. */
   cardGrids: [
-    { card: '.lib-card', slots: ['.cname', '.cmeta', '.foot-row'] },
+    { card: '.grid > .card', slots: ['.cname', '.cmeta', '.foot-row'] },
     // Settings > Models: the Claude and Codex cards are one height and their On / Make first row (the card's pinned footer) starts at one y
     { card: '.sg-model', slots: ['.sg-model-acts'] },
   ],

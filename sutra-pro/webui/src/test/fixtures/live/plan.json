@@ -25,7 +25,8 @@
         "role": "worker",
         "title": "Build the digest",
         "state": "running",
-        "attempt": 2
+        "attempt": 2,
+        "task_id": "tsk_000000000001"
       },
       {
         "id": "n_audit",
@@ -38,6 +39,12 @@
       "plan": [
         {
           "dept": "web-design"
+        },
+        {
+          "dept": "bean-there"
+        },
+        {
+          "dept": "studio-site"
         }
       ]
     },
@@ -947,6 +954,359 @@
         "t": "09:00:30",
         "title": "Revised the charter once",
         "text": "Added who answers the contact form."
+      }
+    ]
+  },
+  "/api/tasks/tsk_000000000001": {
+    "id": "tsk_000000000001",
+    "dept_id": "web-design",
+    "dept_name": "Web Design",
+    "scope_node_id": null,
+    "title": "Build the digest",
+    "status": "running",
+    "run_id": "j2-20261201-090000-0001",
+    "parent_task_id": null,
+    "depends_on": [],
+    "outcome": "",
+    "created_at": "2026-12-01T09:00:00Z",
+    "started_at": "2026-12-01T09:00:05Z",
+    "ended_at": null,
+    "usage": {
+      "calls": 3,
+      "usd": 0.21,
+      "tokens_in": 5200,
+      "tokens_out": 900,
+      "by_purpose": {}
+    }
+  },
+  "/api/state?dept=web-design&since=0&run=j2-20261201-090000-0001": {
+    "status": "running",
+    "outcome": "",
+    "paused": null,
+    "live": {},
+    "chat": [
+      {
+        "id": 1,
+        "who": "system",
+        "t": "09:00:00",
+        "text": "A new run started."
+      },
+      {
+        "id": 2,
+        "who": "identity",
+        "t": "09:00:05",
+        "text": "Planned it: read the mail, sort it, build the digest and send it to Slack."
+      },
+      {
+        "id": 3,
+        "who": "adaptation",
+        "t": "09:01:00",
+        "text": "Split the charter into 14 workflows, each with a goal, inputs and a done-test."
+      },
+      {
+        "id": 4,
+        "who": "audit",
+        "t": "09:03:00",
+        "text": "Checking W-4 Sorting against the LLD and its tests."
+      }
+    ]
+  },
+  "/api/run-templates?dept=web-design&run=j2-20261201-090000-0001": {
+    "decisions": [
+      {
+        "workflow": "W-3",
+        "artifact": "prd",
+        "section": "Problem",
+        "action": "reused",
+        "template": "prd-problem",
+        "version": 2
+      }
+    ]
+  },
+  "/api/artifacts?dept=web-design&run=j2-20261201-090000-0001": {
+    "deliverables": [
+      {
+        "name": "Product requirements",
+        "label": "PRD",
+        "file": "prd.md",
+        "form": "document",
+        "workflows": [
+          "W-3"
+        ],
+        "version": 2
+      },
+      {
+        "name": "A deliverable whose name is long enough to need a truncation on a narrow step list so the chip stays in view",
+        "file": "agent.py",
+        "form": "data",
+        "workflows": [
+          "W-4",
+          "W-5"
+        ],
+        "version": null
+      },
+      {
+        "name": "Notes",
+        "file": "notes.md",
+        "form": "document",
+        "workflows": [
+          "W-6"
+        ],
+        "version": null
+      },
+      {
+        "name": "Digest",
+        "file": "digest.csv",
+        "form": "data",
+        "workflows": [],
+        "version": null
+      }
+    ],
+    "records": []
+  },
+  "/api/audit-scores?dept=web-design&run=j2-20261201-090000-0001": {
+    "workflow": {
+      "score": 0.62,
+      "gate": 0.8,
+      "passed": false
+    },
+    "steps": [
+      {
+        "ref": "W-1",
+        "name": "Plan",
+        "score": 0.95,
+        "passed": true,
+        "verdict": null,
+        "verdict_passed": null,
+        "items": []
+      },
+      {
+        "ref": "W-2",
+        "name": "Research Gmail read-only access",
+        "score": 0.9,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 1,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-3",
+        "name": "Product requirements",
+        "score": 0.95,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 2,
+            "verdict": "PASS",
+            "passed": true
+          },
+          {
+            "item": 3,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-4",
+        "name": "Sorting that treats forwarded replies as waiting on someone, with a very long workflow name that has to truncate",
+        "score": 0.62,
+        "passed": false,
+        "verdict": "NEEDS_REVISION",
+        "verdict_passed": false,
+        "items": [
+          {
+            "item": 4,
+            "verdict": "NEEDS_REVISION",
+            "passed": false
+          }
+        ]
+      },
+      {
+        "ref": "W-5",
+        "name": "Digest builder",
+        "score": 0.81,
+        "passed": true,
+        "verdict": "PASS_WITH_WARNING",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 5,
+            "verdict": "PASS_WITH_WARNING",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-6",
+        "name": "Slack sender",
+        "score": null,
+        "passed": null,
+        "verdict": "TO_BE_CONFIRMED",
+        "verdict_passed": null,
+        "items": [
+          {
+            "item": 6,
+            "verdict": "TO_BE_CONFIRMED",
+            "passed": null
+          }
+        ]
+      },
+      {
+        "ref": "W-7",
+        "name": "Scheduler",
+        "score": 0.8,
+        "passed": true,
+        "verdict": null,
+        "verdict_passed": null,
+        "items": []
+      },
+      {
+        "ref": "W-8",
+        "name": "Fix 8",
+        "score": 0.85,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 8,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-9",
+        "name": "Fix 9",
+        "score": 0.85,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 9,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-10",
+        "name": "Fix 10",
+        "score": 0.85,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 10,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-11",
+        "name": "Fix 11",
+        "score": 0.85,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 11,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-12",
+        "name": "Fix 12",
+        "score": 0.85,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 12,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-13",
+        "name": "Fix 13",
+        "score": 0.85,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 13,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      },
+      {
+        "ref": "W-14",
+        "name": "Fix 14",
+        "score": 0.85,
+        "passed": true,
+        "verdict": "PASS",
+        "verdict_passed": true,
+        "items": [
+          {
+            "item": 14,
+            "verdict": "PASS",
+            "passed": true
+          }
+        ]
+      }
+    ],
+    "files": [
+      {
+        "path": "prd.md",
+        "result": "PASS",
+        "passed": true,
+        "items": [
+          2,
+          3
+        ]
+      },
+      {
+        "path": "agent.py",
+        "result": "NEEDS_REVISION",
+        "passed": false,
+        "items": [
+          4,
+          5
+        ]
+      },
+      {
+        "path": "notes.md",
+        "result": "TO_BE_CONFIRMED",
+        "passed": null,
+        "items": [
+          6
+        ]
+      },
+      {
+        "path": "digest.csv",
+        "result": null,
+        "passed": null,
+        "items": []
       }
     ]
   }

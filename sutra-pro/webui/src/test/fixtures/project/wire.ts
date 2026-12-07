@@ -67,6 +67,8 @@ export function projectPageRoutes(snapshot: ProjectSnapshot = projectSnapshot())
     },
     // The work tab's five-agent strip
     ...stripRoutes(DEPT),
+    // the Page tab: does the plan's team have a page? (this one made none, so the tab is absent)
+    [`GET /api/artifacts?dept=${DEPT}`]: { deliverables: [], records: [] },
     [`GET /api/chats?node_id=${DEPT}`]: [],
     'GET /api/needs-you': [],
     // the crumb above the title: the team list and the owner's sections (the team "Pulse" is filed under no section)

@@ -42,7 +42,7 @@ in with your subscriptions; `sutra-pro doctor` tells you what is missing.
 ```bash
 uv tool install https://github.com/sankalpasawa/sutra/releases/download/sutra-pro-v0.2.0/sutra_pro-0.2.0-py3-none-any.whl
 sutra-pro doctor                   # checks Python, the data folder, the database, both CLIs, Chrome, the port
-sutra-pro                          # starts the app and opens Chrome at http://127.0.0.1:8780/
+sutra-pro                          # starts the app (the React app: the wheel carries it, D566) and opens Chrome at http://127.0.0.1:8780/
 sutra-pro --offline                # a demo with no model and no login: a message creates a team and a mock run finishes
 sutra-pro stop                     # stops the running app
 ```

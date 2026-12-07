@@ -136,6 +136,14 @@ jobs:
       - name: Create the virtual environment (scripts/py needs it)
         run: uv venv .venv --python 3.11
 
+      # The wheel carries the React app (D566): the app is built and staged into the package first (check_wheel.py fails a wheel without it). The app build
+      # below (scripts/build_desktop_app.py) builds it once more for the desktop copy; that is a minute, not a risk.
+      - name: Build the React app and stage it into the package
+        run: |
+          set -euo pipefail
+          (cd webui && npm ci --no-audit --no-fund && npm run build)
+          scripts/py scripts/stage_webui.py
+
       - name: Build the wheel
         run: |
           set -euo pipefail

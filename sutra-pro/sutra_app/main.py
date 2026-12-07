@@ -272,7 +272,7 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
     if services.settings.recipes_v1 and app.state.plugins.get("sutra_app.ui"):
         importlib.import_module("sutra_app.ui").mount_recipes_page(app, services)               # the Recipes page exists only with its switch on (DV-3)
     if services.settings.webui and app.state.plugins.get("sutra_app.ui"):
-        importlib.import_module("sutra_app.ui").mount_webui(app, services)                      # SUTRA_WEBUI: serve the React app at /webui (default off; today's UI is unchanged)
+        importlib.import_module("sutra_app.ui").mount_webui(app, services)                      # SUTRA_WEBUI: serve the React app at /webui (on wherever a built app is installed, D566)
     inner = app.build_middleware_stack
     app.build_middleware_stack = lambda: logsetup.RequestIdMiddleware(inner())       # outermost: the Host guard's 400 and a 500 carry the id too
     return app

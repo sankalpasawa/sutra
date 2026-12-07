@@ -11,6 +11,8 @@ host calls `configure(...)` BEFORE the vendored `j2` module is imported because 
     tools_on, can_use_tools, TOOLS   builder tools (D245, superseding D240): on for a live run when the provider that would take a builder
                                      call can run one (the Claude CLI), unless J2_AGENT_TOOLS=0; else J2 takes its section path. Offline,
                                      J2_AGENT_TOOLS=1 turns J2's general path on with scripted replies, as in J2
+    keep_sessions_on, kept_session   one-shot calls that keep their Claude session (D565): the engine setting `keep_sessions` (default off) turns it on for the five function agents'
+                                     turns, the planner and the judge, in a folder of the run (`configure(run_dir=...)`); `ask` then sets LAST_META `session` and `session_cwd`
     sandbox_on, sandbox_status       the sandbox (D245, D462, D571): J2_SANDBOX decides when it is set; unset, a live engine has it on for macOS, Linux and
                                      Windows (the bundled srt; a broken bundle, or on Windows a sandbox that is not set up yet, keeps it on and every launch
                                      fails closed); offline it is J2's (J2_SANDBOX=1)
@@ -62,12 +64,12 @@ from sutra_app.library.types import clip
 
 from .port import (
     Allowance, CallTag, CompletionRequest, CompletionResult, ModelError, ModelPort, NoModelAvailable, PortInfo, PreflightResult,
-    ToolGrant, UsageRecorder,
+    SessionKeep, ToolGrant, UsageRecorder,
 )
 from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
-    "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
+    "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
     "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
@@ -99,6 +101,7 @@ _METER: "Optional[NodeMeter]" = None
 _BUDGET: Optional[RunBudget] = None      # the run's dollar limit (SUT-20, D467); None: dollar mode is off
 _DEFAULT_PORT: Optional["ScriptedPort"] = None     # mock mode with no port configured: made on first use
 _BASE_TAG: CallTag = CallTag()
+_RUN_DIR: Optional[str] = None           # the run's folder (D565): where a call that keeps its session runs, in a folder of its own below it; None: no call keeps one
 _BOUND_ATOM: Optional[str] = None
 _TAG: ContextVar[Optional[CallTag]] = ContextVar("sutra_engine_call_tag", default=None)
 
@@ -379,6 +382,45 @@ def real_run_refusal(mock: Optional[bool] = None, environ: Optional[Mapping[str,
     return f"{REAL_RUN_REFUSAL_MARK} ({cause}), so the real run was not started. {state.hint}"
 
 
+# D565: which one-shot calls keep their Claude session when the engine setting `keep_sessions` is on. A builder's tools call always does (D549, its own grant); these are the others
+# the owner asked for: a function agent's turn, and the planner and the judge (`Session.ask` names their `role`). Every other one-shot (the summary, the reviewer, the template and
+# change calls, a builder's call on J2's section path) stays one-shot, as D549 left it.
+KEEP_ENV = "SUTRA_KEEP_SESSIONS"          # the engine setting `keep_sessions` as the host exports it (`EngineSettings.to_env`); "1" is on
+KEEP_FUNCTIONS = ("identity", "adaptation", "priority", "coordination", "audit")
+KEEP_ROLES = ("planner", "judge")
+KEEP_PURPOSES = ("agent_turn", "plan", "judge")
+KEEP_FOLDER = "agent-sessions"            # below the run folder: one folder for each of them, the cwd its calls run in, so the CLI keys their session files by it
+
+
+def keep_sessions_on() -> bool:
+    """The engine setting `keep_sessions` (D565), off unless it is exactly "1"; never offline (a scripted call has no session). The host exports the setting once, when the run starts."""
+    return not MOCK and os.getenv(KEEP_ENV) == "1"
+
+
+def _keep_for(tag: CallTag) -> Optional[SessionKeep]:
+    """The folder a call keeps its session in (D565), or None when it keeps none: the switch is off, the host named no run folder, the call is not one of the kinds above, or the folder
+    could not be made (the call then runs as it always did, and its row says no session)."""
+    if _RUN_DIR is None or not keep_sessions_on() or tag.purpose not in KEEP_PURPOSES:
+        return None
+    name = tag.role if tag.role in KEEP_ROLES else tag.function if tag.function in KEEP_FUNCTIONS else ""
+    if not name:
+        return None
+    root = os.path.realpath(_RUN_DIR)
+    cwd = os.path.join(root, KEEP_FOLDER, name)
+    try:
+        os.makedirs(cwd, mode=0o700, exist_ok=True)
+    except OSError:
+        return None
+    return SessionKeep(cwd=cwd, root=root)
+
+
+def kept_session(meta: Mapping) -> Optional[dict]:
+    """The `tools` of a `calls.jsonl` row of a one-shot that kept its session (D565), from the LAST_META of its call: `{"cwd": <its folder, relative to the run folder>, "session": <id>}`, the two
+    keys the transcript route reads in a builder's row; None when it kept none."""
+    session, cwd = meta.get("session"), meta.get("session_cwd")
+    return {"cwd": cwd, "session": session} if isinstance(session, str) and session and isinstance(cwd, str) and cwd else None
+
+
 # D446: the whole environment of a script the engine runs (real run, dry run, test rerun) is an allowlist, never a blocklist.
 # Common, never secret; Windows' own (USERNAME, USERPROFILE, TEMP, ...) come from WINDOWS_PASS_NAMES. Proxies stay out, and a plan may not set them either (D449).
 RUN_PASS_NAMES: tuple[str, ...] = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TZ", "TERM", "LANG", "LC_ALL", "LC_CTYPE",
@@ -525,14 +567,14 @@ class NodeMeter:
 
 
 def configure(port: Optional[ModelPort] = None, *, mock: Optional[bool] = None,
-              base_tag: Optional[CallTag | Mapping] = None, meter: "Optional[NodeMeter]" = None) -> None:
+              base_tag: Optional[CallTag | Mapping] = None, meter: "Optional[NodeMeter]" = None, run_dir: "Optional[str | os.PathLike]" = None) -> None:
     """Set the model port, mock mode and the tag every call starts from. Each call replaces the whole configuration:
     `configure()` is the environment's default (mock only if `env_mock()`, no port, an empty tag).
 
     mock: True/False, else the port's `describe().mock`, else `env_mock()`. In mock mode `PROVIDER` and `MODEL` stay None
     (J2 wrote null provider and model into its run files in mock mode); otherwise they come from `port.describe()`.
-    With `mock` true and no port, `ask` uses a `ScriptedPort` made on first use."""
-    global _PORT, _BASE_TAG, MOCK, PROVIDER, MODEL, _METER, _BUDGET
+    With `mock` true and no port, `ask` uses a `ScriptedPort` made on first use. `run_dir` is the run's folder (D565): the calls that keep their session run in a folder of their own below it."""
+    global _PORT, _BASE_TAG, MOCK, PROVIDER, MODEL, _METER, _BUDGET, _RUN_DIR
     info: Optional[PortInfo] = port.describe() if port is not None else None
     if mock is not None:
         is_mock = bool(mock)
@@ -544,6 +586,7 @@ def configure(port: Optional[ModelPort] = None, *, mock: Optional[bool] = None,
     _BUDGET = None                       # a run sets its own when it works (`set_budget`)
     _METER = meter                       # a node's meter, or None: every run that is not a node (MAN-9)
     _BASE_TAG = _as_tag(base_tag)
+    _RUN_DIR = os.fspath(run_dir) if run_dir is not None else None
     MOCK = is_mock
     PROVIDER, MODEL = (None, None) if is_mock or info is None else (info.provider, info.model)
 
@@ -659,6 +702,7 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     if tag.atom is None and _BOUND_ATOM is not None:
         tag = tag.model_copy(update={"atom": _BOUND_ATOM})
     tag = _hooked_tag(tag)
+    keep = _keep_for(tag) if tools is None else None        # D565: a builder's tools call keeps its session on its own (D549)
     meter, budget = _METER, _BUDGET
     allowance = meter.begin() if meter is not None else None       # a node past its calls, dollars or time makes no call (raises `NodeCapReached`); the call is counted here, under a lock
     gate = CallGate(budget, tag.purpose, len(system) + len(user)) if budget is not None else None      # SUT-20 (D467)
@@ -671,7 +715,7 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
             allowance = Allowance(max_usd=hold.cap)
     request = CompletionRequest(system=system, user=user, max_tokens=max_tokens, effort=effort, json_mode=json_mode,
                                 images=images, json_schema=schema, timeout_s=timeout or None, tag=tag, allowance=allowance,
-                                scripted=mock, run_tools=grant, budget=gate if hold is None else None, provider=provider, model=model)
+                                scripted=mock, run_tools=grant, keep=keep, budget=gate if hold is None else None, provider=provider, model=model)
     try:
         result = port.complete(request, _hooked_progress(tag, on_progress))
     except ModelError as exc:
@@ -705,6 +749,8 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     LAST_META.update({key: value for key, value in meta.items() if value is not None})
     if grant is not None:
         LAST_META.update(result.tool_record or {"tool_calls": [], "denied": 0, "stop": "no result"})
+    elif keep is not None and isinstance((result.tool_record or {}).get("session"), str):      # D565: only when the answering connector kept it (Codex, a call in the owner's folder: none)
+        LAST_META.update(session=result.tool_record["session"], session_cwd=os.path.relpath(keep.cwd, keep.root))
     if not result.text.strip():
         raise EmptyReply(f"{result.provider or 'the model'} returned no text")
     return result.text.strip()

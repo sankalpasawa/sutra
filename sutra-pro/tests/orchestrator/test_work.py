@@ -252,7 +252,7 @@ def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_of
     assert '<span class="rtname">Work</span>' in bodies["both"] and '<span class="rtname">Recipes</span>' in bodies["both"]
 
 
-# ---- the count and the team of a task (F10-WORK-BE; D547 is written by F15) -------------------------------------------------------------
+# ---- the Work list is paged on the server: the count (GET /api/work/count) and the team (`dept`) a task row carries (F10-WORK-BE; D547) ----
 TASK_KEYS = {"kind", "id", "title", "status", "status_word", "team", "dept", "created_at", "ended_at", "tags", "link"}
 PROJECT_KEYS = TASK_KEYS - {"dept"}
 

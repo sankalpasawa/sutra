@@ -187,7 +187,7 @@ def release_tags() -> list[str]:
 
 
 # Every workflow of this product, not a list that must remember to grow: AGENTS.md asks for a beta tag after a change to any
-# `sutra-pro-*` workflow, sutra-pro-release-gate (D514) included. `:/` names a path from the top of the repository, not from this folder.
+# `sutra-pro-*` workflow, one added later included. `:/` names a path from the top of the repository, not from this folder.
 WORKFLOW_PATHSPEC = ":/.github/workflows/sutra-pro-*.yml"
 
 

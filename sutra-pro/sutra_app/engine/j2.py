@@ -5784,7 +5784,7 @@ class J2Run:
                **({"atom": self.atom} if self.atom else {}),
                **({"timeouts": self.call_timeouts} if getattr(self, "call_timeouts", 0) else {}),
                **({"usd": meta["usd"]} if meta.get("usd") is not None else {}),      # what the CLI says it cost
-               **({"tools": tools} if tools else {}),
+               **({"tools": tools} if tools else {"tools": kept} if (kept := llm.kept_session(meta)) else {}),      # P95 (D565): a one-shot that kept its Claude session names it (`session`, `cwd`), as a builder's row does
                **({"artifact_schema": art} if art else {})}
         self._count_usd(rec)      # P26 (D421): before the row is written, so calls.jsonl says what was counted
         self.call_log.append(rec)

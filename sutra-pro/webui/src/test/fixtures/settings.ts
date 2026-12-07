@@ -244,6 +244,7 @@ const ENGINE_DEFAULTS: Record<string, EngineValue> = {
   reviewer_wait: 120,
   agent_tools: null,
   sandbox: null,
+  keep_sessions: false,
 }
 const ENGINE_LOCKED = [
   'send_mode',

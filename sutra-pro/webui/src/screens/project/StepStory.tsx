@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { Link } from 'react-router-dom'
 import type { TeamAgent } from '../../api/chat'
 import { fetchLibraryUses, fetchMade, fetchStory } from '../../api/agentStory'
 import type { LibraryUse, MadeFile, Story, StoryRow } from '../../api/agentStory'
@@ -7,11 +8,17 @@ import { Avatar } from '../../components/ui/Avatar'
 import { ClampText } from '../../components/ui/ClampText'
 import { Pagination } from '../../components/ui/Pagination'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
+import { resultOf } from '../../api/auditScores'
+import type { AuditScores } from '../../api/auditScores'
+import { libraryRoute } from '../../lib/routes'
+import { libraryEntry } from '../library/libraryParams'
 import { ArtifactDialog } from './ArtifactDialog'
+import { FileChip, StepScores } from './AuditScores'
 import { colorOfAgent } from './agentCopy'
 import { shortTime } from './AgentLog'
 import { GROUPS, GROUP_WORD, madeSub } from './madeWords'
 import type { StepRun } from './StepAgents'
+import { useAuditScores } from './useAuditScores'
 import './step-story.css'
 
 /** Lines of a step's story to a page. */
@@ -104,31 +111,34 @@ function Lines({ story, run, onPick }: { story: Story; run: StepRun; onPick: (a:
 const ACTION_WORD: Record<string, string> = { created: 'Made new', extended: 'Extended', reused: 'Reused', generic: 'Generic' }
 
 /** The library entries the step's run used: what was done with each (reused, extended, made new), the entry and its version, the section it filled
- *  and the workflow that asked. Read from `GET /api/run-templates`; a run that used none says so. */
+ *  and the workflow that asked. Read from `GET /api/run-templates`; a run that used none says so. Each row is a link to the entry in the Library
+ *  (the Templates tab, with that template and version selected): what a run records of its library use is its templates. */
 function Library({ uses }: { uses: LibraryUse[] }): ReactElement {
   if (uses.length === 0) return <p className="ss-note">It used nothing from the library.</p>
   return (
     <ul className="ss-items">
       {uses.map((u, i) => (
-        <li key={`${u.workflow}-${u.section}-${i}`} className="ss-item">
-          <span className="ss-chip" data-action={u.action}>
-            {ACTION_WORD[u.action] ?? u.action}
-          </span>
-          <span className="ss-item-text">
-            <b className="trunc" title={u.template}>
-              {u.template}
-              {u.version ? ` v${u.version}` : ''}
-            </b>
-            <small className="trunc">{[u.section, u.workflow].filter(Boolean).join(' · ')}</small>
-          </span>
+        <li key={`${u.workflow}-${u.section}-${i}`}>
+          <Link className="ss-item ss-open" to={libraryRoute({ tab: 'templates', entry: libraryEntry(u.template, u.version) })} title="Open it in the Library">
+            <span className="ss-chip" data-action={u.action}>
+              {ACTION_WORD[u.action] ?? u.action}
+            </span>
+            <span className="ss-item-text">
+              <b className="trunc" title={u.template}>
+                {u.template}
+                {u.version ? ` v${u.version}` : ''}
+              </b>
+              <small className="trunc">{[u.section, u.workflow].filter(Boolean).join(' · ')}</small>
+            </span>
+          </Link>
         </li>
       ))}
     </ul>
   )
 }
 
-/** The files the step's run made, in groups; a click opens the file in the shared viewer. */
-function Made({ files, onOpen }: { files: MadeFile[]; onOpen: (f: MadeFile) => void }): ReactElement {
+/** The files the step's run made, in groups, each with the result Audit wrote for it when it judged one; a click opens the file in the shared viewer. */
+function Made({ files, scores, onOpen }: { files: MadeFile[]; scores: AuditScores | null; onOpen: (f: MadeFile) => void }): ReactElement {
   if (files.length === 0) return <p className="ss-note">It has made no file yet.</p>
   return (
     <div className="ss-made">
@@ -147,6 +157,7 @@ function Made({ files, onOpen }: { files: MadeFile[]; onOpen: (f: MadeFile) => v
                       </b>
                       <small className="trunc">{madeSub(f)}</small>
                     </span>
+                    <FileChip result={resultOf(scores, f.file)} />
                   </button>
                 </li>
               ))}
@@ -173,25 +184,32 @@ function Slot<T>({ read, children }: { read: Read<T>; children: (data: T) => Rea
   return children(read.data)
 }
 
-/** What a step's expansion shows under its agent tags: the story of the run's agents, the library entries it used, and the files it made. Each
- *  part is its own read, so one that fails says so without hiding the others. */
+/** What a step's expansion shows under its agent tags: the story of the run's agents, what the judge and Audit scored (the plan's score with the gate
+ *  marked, each workflow's score), the library entries it used, and the files it made, each with Audit's result. Each part is its own read, so one that
+ *  fails says so without hiding the others. */
 export function StepStory({ run, onPick }: { run: StepRun; onPick: (a: TeamAgent) => void }): ReactElement {
   const story = useRead(() => fetchStory(run.dept, run.run), [run.dept, run.run], 'What the agents said could not be read.')
   const library = useRead(() => fetchLibraryUses(run.dept, run.run), [run.dept, run.run], 'The library entries could not be read.')
   const made = useRead(() => fetchMade(run.dept, run.run), [run.dept, run.run], 'The files could not be read.')
+  const scores = useAuditScores(run.dept, run.run)
+  const scored = scores.status === 'ready' ? scores.data : null
   const [open, setOpen] = useState<MadeFile | null>(null)
   return (
     <div className="ss">
       <Slot read={story}>{(s) => <Lines story={s} run={run} onPick={onPick} />}</Slot>
+      <section aria-label="Score">
+        <h4 className="ss-kicker">Score</h4>
+        <Slot read={scores}>{(s) => <StepScores scores={s} />}</Slot>
+      </section>
       <section aria-label="Library">
         <h4 className="ss-kicker">Library</h4>
         <Slot read={library}>{(u) => <Library uses={u} />}</Slot>
       </section>
       <section aria-label="Files it made">
         <h4 className="ss-kicker">Files it made</h4>
-        <Slot read={made}>{(f) => <Made files={f} onOpen={setOpen} />}</Slot>
+        <Slot read={made}>{(f) => <Made files={f} scores={scored} onOpen={setOpen} />}</Slot>
       </section>
-      {open && <ArtifactDialog dept={run.dept} run={run.run} file={open.file} title={open.name} onClose={() => setOpen(null)} />}
+      {open && <ArtifactDialog dept={run.dept} run={run.run} file={open.file} title={open.name} result={resultOf(scored, open.file)} onClose={() => setOpen(null)} />}
     </div>
   )
 }

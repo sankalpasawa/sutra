@@ -435,13 +435,13 @@ class ClaudeParser(LineParser):
             subtype=res.get("subtype") if isinstance(res.get("subtype"), str) else None, tool_record=self.tool_record(res))
 
     def tool_record(self, res: Optional[dict], stop: Optional[str] = None) -> Optional[dict]:
-        """J2's LAST_META record of a builder tools call (J2 `llm._tool_meta`), None for any other call: the tool calls in order, how many the rules
-        refused, and why it stopped (done, budget, timeout, or the CLI's own subtype)."""
-        if self.plan.run_tools is None:
-            return None
+        """J2's LAST_META record of a builder tools call (J2 `llm._tool_meta`): the tool calls in order, how many the rules refused, and why it stopped (done, budget,
+        timeout, or the CLI's own subtype). A one-shot that kept its session without a builder grant (D565) has only `{"session"}`; any other call has none."""
         res = res or {}
-        sub = res.get("subtype")
         session = res.get("session_id") if isinstance(res.get("session_id"), str) else self.session_id
+        if self.plan.run_tools is None:
+            return {"session": session} if self.plan.persist and session else None
+        sub = res.get("subtype")
         return {"tool_calls": list(self.tool_calls), "denied": len(res.get("permission_denials") or []), "session": session,
                 "stop": stop or ("done" if sub == "success" else "budget" if sub == "error_max_budget_usd" else sub or "no result")}
 
@@ -476,7 +476,7 @@ def _exit_label(exit: ExitInfo) -> Any:
 class ClaudeConnector(ModelConnector):
     name = "claude"
     default_model = "sonnet"
-    capabilities = Capabilities(native_schema=True, resume=True, images=True, partials=True, mcp=True, run_tools=True)
+    capabilities = Capabilities(native_schema=True, resume=True, images=True, partials=True, mcp=True, run_tools=True, keeps_session=True)
 
     def _env(self) -> dict[str, str]:
         """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off."""

@@ -91,6 +91,7 @@ const TABLE: RouteTable = {
   'GET /api/departments': [],
   'GET /api/sections': { version: 1, sections: [] },
   [`GET /api/chats?node_id=${DEPT}`]: [],
+  [`GET /api/artifacts?dept=${DEPT}`]: { deliverables: [], records: [] }, // the Page tab: this plan's team made no page
   'GET /api/tasks/tsk_000000000002': task('tsk_000000000002', 'run_2'),
   'GET /api/tasks/tsk_000000000003': task('tsk_000000000003', 'run_3'),
   [`GET /api/teams/${DEPT}/agents?run=run_2`]: [],

@@ -1,6 +1,7 @@
 """One zip of every file a team made (the header menu's "Download all files"), and the team folder's path for "Copy folder path".
 
     archive_of(run_dir, scrub)  -> Archive   the files the run's artifact list names (the Files tab's own list), as one zip
+    real_path_of(run_dir, name) -> str|None  where one such file is on this computer (D570: the desktop app's "Open in default app")
     tilde(path, home)           -> str       a path under the owner's home folder written `~/...`
 
 The files are exactly the ones `GET /api/artifacts` lists and `GET /api/artifact` would serve one at a time: the same list
@@ -22,7 +23,7 @@ from typing import Callable
 from sutra_app.engine import j2_artifacts
 from sutra_app.engine.views import served_inside
 
-__all__ = ["Archive", "MAX_FILE", "MAX_TOTAL", "archive_of", "tilde"]
+__all__ = ["Archive", "MAX_FILE", "MAX_TOTAL", "archive_of", "real_path_of", "tilde"]
 
 MAX_FILE = j2_artifacts.MAX_BYTES                 # 2 MB a file: the cap `GET /api/artifact` reads with
 MAX_TOTAL = 20 * 1024 * 1024                      # 20 MB the zip's files together: the cap of an upload (connectors/attachments.py MAX_BYTES)
@@ -71,6 +72,16 @@ def archive_of(run_dir: str | None, scrub: Callable[[str], str]) -> Archive:
             names.append(name)
             zf.writestr(zipfile.ZipInfo.from_file(path, arcname=name), body, compress_type=zipfile.ZIP_DEFLATED)
     return Archive(out.getvalue(), tuple(names), skipped)
+
+
+def real_path_of(run_dir: str | None, name: str) -> str | None:
+    """The real path of the file `name` of the run, or None when the app would not serve it. The guard is the one `GET /api/artifact` reads with
+    (`views.served_inside`: a name from the run's own lists, no `..`, no absolute path, a regular file of at most `MAX_FILE` bytes whose real place is inside
+    the run folder), so this names no file the app would not show: a link out of the run folder, a file of another run, a missing file and a folder give None."""
+    if not run_dir:
+        return None
+    path = served_inside(run_dir, name)
+    return os.path.realpath(path) if path else None
 
 
 def tilde(path: str, home: str) -> str:

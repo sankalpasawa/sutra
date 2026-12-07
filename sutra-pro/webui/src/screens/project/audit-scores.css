@@ -1,0 +1,160 @@
+/* What the judge and Audit wrote for a run (AuditScores): the score as a meter with its number and the gate marked, a verdict chip with Audit's own word, and the
+   rows of the run's workflows. Colours, sizes and type are tokens. Alignment contract: a row wraps instead of overflowing (its name is the only part that
+   shrinks, and it truncates); the number, the bar and the chip are one centre line; a chip never wraps. */
+.aud {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.aud-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.aud-gate-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.aud-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.aud-md {
+  flex: 0 1 260px;
+}
+.aud-sm {
+  flex: 0 0 190px;
+}
+.aud-num {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.aud-bar {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 56px;
+  height: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.aud-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--green);
+}
+.aud-meter[data-state='below'] .aud-fill {
+  background: var(--red);
+}
+.aud-meter[data-state='none'] .aud-fill {
+  background: var(--muted-2);
+}
+/* the gate: a tick across the bar at the score a workflow needs to pass */
+.aud-gate {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+.aud-chip {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.aud-chip[data-tone='ok'] {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.aud-chip[data-tone='warn'] {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.aud-chip[data-tone='bad'] {
+  background: var(--red-bg);
+  color: var(--red);
+}
+/* the workflows of the run, in a disclosure that starts closed */
+.aud-top {
+  display: grid;
+  min-width: 0;
+  outline: none;
+}
+.aud-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.aud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.aud-ref {
+  flex: 0 0 auto;
+  min-width: 36px;
+  color: var(--muted-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.aud-name {
+  display: grid;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.aud-name b {
+  font-size: 12.5px;
+}
+.aud-name small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.aud-none {
+  flex: 0 0 190px;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* the chip's own place in the row, so the meters of the rows above one another start at one x whatever word each chip says */
+.aud-slot {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  min-width: 132px;
+}
+/* a file's result chip: at the end of its row in the Files tab's list (a step's list of files and the viewer's bar already put it there) */
+.mf .ft-row .aud-chip {
+  margin-left: auto;
+}
