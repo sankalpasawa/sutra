@@ -382,6 +382,25 @@ describe('nothing is heard: the button stops waiting after 120 seconds', () => {
     expect(window.location.hash).toBe(`#/team/${TEAM}`)
   })
 
+  // mutation: let `late` outrank a project that was found (drop `!result.projectId` from it in Confirmation.tsx) -> still the team page, still "taking longer"
+  it('a project that turns up after the bound is still the page to open', async () => {
+    let made = false
+    net = routeFetch(table({ [OWN_PROJECTS]: () => (made ? [{ id: MINE, title: 'Landing page', status: 'planning' }] : []) }))
+    await createFaked()
+    await tick(PLAN_WAIT_MS)
+    expect(openButton()).toBeEnabled()
+    expect(screen.getByText('Taking longer than expected. This opens the team page for now.')).toBeInTheDocument()
+
+    made = true
+    await act(async () => {
+      net.emit('project.updated', { id: MINE })
+    })
+    await until(() => expect(screen.getByText('The plan is made. This opens the project.')).toBeInTheDocument())
+    expect(screen.queryByText(/Taking longer than expected/)).not.toBeInTheDocument()
+    fireEvent.click(openButton())
+    expect(window.location.hash).toBe(`#/project/${MINE}`)
+  })
+
   // mutation: do not clear the timer when the project is found -> the late flag could flip the line back after a project exists
   it('a project found before the bound never shows it', async () => {
     let made = false
