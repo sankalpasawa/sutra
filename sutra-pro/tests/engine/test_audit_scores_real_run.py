@@ -4,11 +4,11 @@
 vendored engine in this process, so a change in the way the engine writes realization.json, workflows.json, audits.json or artifacts.json that the
 reader no longer understands turns it red. Mock mode: no model is called. The mock judge marks every workflow 0.95 and the mock Audit passes every item."""
 import json
+from types import SimpleNamespace
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from conftest import FakeRunRef
 from test_engine_host import BREW_LAB, QUIET, CountingPort, Running, j2   # noqa: F401  (the fixture and helpers of the host tests)
 
 from sutra_app.engine import audit_scores
@@ -27,8 +27,8 @@ def test_the_reader_understands_a_run_the_engine_just_wrote(j2, make_run_dir, fa
 
     svc = fake_services
     svc.add_department("web")
-    ref = FakeRunRef(run_dir.name, "tsk_000000000000", "web", f"departments/web/runs/{run_dir.name}")
-    svc.runs.append(ref)
+    # the run the host just wrote, as the orchestrator's run list would name it (conftest.py is not importable by name: the suite has several)
+    svc.runs.append(SimpleNamespace(run_id=run_dir.name, task_id="tsk_000000000000", dept_id="web", dir=f"departments/web/runs/{run_dir.name}", status="done"))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     mount(app, svc)
     body = TestClient(app, raise_server_exceptions=False).get(f"/api/audit-scores?dept=web&run={run_dir.name}").json()
