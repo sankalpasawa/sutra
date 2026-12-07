@@ -100,7 +100,7 @@ default branch; a tag push runs the workflow files of the tagged commit.
 
 | Workflow | Runs on | Jobs |
 |---|---|---|
-| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `backend-smoke`, `webui`, `e2e`, `package` (ubuntu-latest), `layout` (four cells, ubuntu-latest) and `desktop` (three systems) |
+| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `backend-smoke`, `webui`, `e2e`, `package` (ubuntu-latest), `layout` (four cells, ubuntu-latest), `desktop` (three systems) and `windows-sandbox` (two Windows images) |
 | `sutra-pro-release-wheel` | push of a tag `sutra-pro-v*`, manual (input `tag`) | `guard`, `build`, `verify` (ubuntu-latest, macos-15 and windows-latest) |
 | `sutra-pro-release-macos` | the same tag, manual | `guard`, `dmg` (arm64 and x86_64), `verify` |
 | `sutra-pro-release-windows` | the same tag, manual | `guard`, `exe`, `verify` |
@@ -143,6 +143,19 @@ build `webui/`, start `scripts/run.sh` with those variables on a free port, seed
 here starts it), then `npm test`: the supervisor against a fake server (attach, start, crash, slow start, the stop ladder), the navigation guard, the
 pages, the menu, the log, the self-test's verdict and the packager's options. The same tests run on three systems; those that need POSIX signals say so
 and skip on Windows. That the packaged app really runs is proved by the release workflows (D120).
+
+**sutra-pro-ci / windows-sandbox.** The Windows sandbox of D571 proved on GitHub's real Windows machines (D573): a matrix job of two images, `windows-latest` (Windows Server 2025, x64) and
+`windows-11-arm` (Windows 11 Enterprise, ARM64), 20 minutes at most each, both GitHub-hosted (a rule over every workflow refuses a self-hosted label). Each is a throwaway VM with an
+administrator account whose consent prompt elevates without asking, so the one-time setup needs no click. Steps: Python 3.11 in `.venv` (`uv venv`, uv's own Pythons kept in the runner's temp
+folder, which every user can read), `uv pip install -e .`, Node 22, then `.venv/Scripts/python.exe scripts/windows_sandbox_ci.py --out "$RUNNER_TEMP/windows-sandbox"`. That script starts the
+app's own server on a free port with a throwaway data folder, `SUTRA_OFFLINE=1` (no model call, and it asks only `/api/health` and the sandbox routes), `J2_SANDBOX=1` and the e2e job's flags,
+and asserts, step by step, each as one exact value: the state before the setup, the engine's refusal of a real run, the real `srt-win.exe user status` JSON, the one-time setup through
+`POST /api/engine/sandbox/setup` (the route the button uses) and the local user, group and registry key it makes, `scripts/windows_sandbox_check.py --assert` (a real sandboxed launch: argv with
+spaces, the environment, the account, a refused read and write, a blocked host) from a folder with a space and one with an accented letter, as an administrator without the administrator's token
+and as a standard user, then `windows-uninstall` and the state again, and what a standard user gets when the setup was not done. A red step fails the job; the next steps that do not depend on it
+still run. The job then stops what it started, writes the table to the job summary and uploads `windows-sandbox-<image>` (`results.json` with the seconds of every step, `summary.md`, the raw
+answers and the server logs), whether it passed or not. What a GitHub machine cannot show, and what the app does there, is in [WINDOWS-SANDBOX-CHECK.md](WINDOWS-SANDBOX-CHECK.md). Because it is a
+change to a `sutra-pro-*` workflow, a beta tag must show this job green on both images (and the Windows legs of the three release workflows) before a release.
 
 **sutra-pro-ci / package.** The wheel carries the React app and serves it by default (D566), so the app comes first: Node 22, `npm ci` and `npm run build` in `webui/`, then
 `scripts/stage_webui.py` copies `webui/dist` (without source maps) into `sutra_app/webui_dist`, which `pyproject.toml` lists as package data and `MANIFEST.in` puts in the

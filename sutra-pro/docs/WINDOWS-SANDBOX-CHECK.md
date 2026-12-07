@@ -1,83 +1,108 @@
-# Windows sandbox: the 10-minute check (D571)
+# The Windows sandbox: what CI proves, and the optional check for what only your own PC can show (D571, D573)
 
-Everything about the sandbox on Windows that a Mac can prove has been proved (see D571 and the PR). This list is for a person on a **real Windows PC**
-who proves the rest and pastes the results back. It never installs anything by itself, never elevates silently and never calls a model. Use a normal
-(non-administrator) account: that is how the owner's colleagues run Sutra Pro.
+**Nobody has to run anything here.** Every change to Sutra Pro is tried on GitHub's own Windows machines by the `windows-sandbox` job of `sutra-pro-ci`
+(D573): the real `srt-win.exe` the app ships, the real server, the real one-time setup, a real sandboxed launch, an ordinary user, the undo. Every expected
+value is an assertion that fails the job, and what a run saw is kept as a workflow artifact. This page says what that proves, what a GitHub machine cannot
+show (and what the app does in each case), and an **optional** check for anyone whose PC differs from those machines (a work PC, Windows 10, a big profile).
 
-What a Mac cannot show, and so what each step settles:
+## What CI proves on every push
 
-| # | Step | Settles |
+Two machines, both throwaway VMs with an administrator account whose consent prompt is set to elevate without asking, so the setup needs no click:
+
+| image | system | seen |
 |---|---|---|
-| 1 | read the state | the app tells the truth about this PC |
-| 2 | ask srt-win directly | the format of `user status`, and which form of the command answers |
-| 3 | the one-time setup (the click) | the install completes; how long it takes; what a managed PC says |
-| 4 | the script `scripts/windows_sandbox_check.py` | a launch from a folder with a space; the environment arrives; the program runs as `srt-sandbox`; the bundled Python is readable; a file outside the folder is not; a write outside is refused; a host that is not allowed is blocked; what the home-folder deny costs |
-| 5 | a refused real run (optional) | the card in the project chat |
-| 6 | undo (optional) | `windows-uninstall` |
+| `windows-latest` | Windows Server 2025 Datacenter 10.0.26100, x64 | the job's first green run: [47876476377](https://github.com/sankalpasawa/sutra/actions/runs/47876476377) |
+| `windows-11-arm` | Windows 11 Enterprise 10.0.26200, ARM64 (a client system, `srt-win.exe` of arm64) | the same job, second leg |
 
-## 1. Read the state (30 seconds)
-Open Sutra Pro, Settings, Engine, the **Sandbox** section. Paste what it says. With the server's port from the title bar or `app.log`:
-`curl.exe http://127.0.0.1:<port>/api/engine/sandbox` (a read; no token). Expect `"platform": "win32"` and, on a PC that was never set up,
-`"state": "needs_setup"`, `"setup_possible": true`. Paste the JSON. Also paste the line that starts `Builder tools:` from `<data folder>\logs\app.log`;
-it must end "Builder commands on this PC are not fenced."
-
-## 2. Ask srt-win directly (1 minute)
-In PowerShell, in the folder that holds `sutra_app` (a checkout, or the installed app's resources folder):
-```
-$exe = ".\sutra_app\vendor\srt\node_modules\@anthropic-ai\sandbox-runtime\vendor\srt-win\x64\srt-win.exe"   # arm64 on an ARM PC
-& $exe user status
-& $exe --srt-win user status
-```
-Paste both outputs and the exit codes (`$LASTEXITCODE`). Expect JSON with `user.exists`, `cred_present`, `seclogon` and `setup_version`. Sutra tries
-the plain form first and then the second; tell me which one answered, and if the field names differ from these, paste the whole JSON.
-
-## 3. The setup (2 to 30 minutes, one Windows prompt)
-Press **Yes, set it up** in the dialog "Set up the sandbox on this PC?" (or **Set up the sandbox** in Settings, Engine). Note:
-- how many Windows prompts you saw (expect one) and on which screen;
-- the sentence the dialog or card ended with (expect "The sandbox is set up. Windows asked for permission once and will not ask again.");
-- how long it took (the first run reads your whole profile folder);
-- on a PC that blocks it: the sentence ("This PC does not allow it: ...") and whether Settings, Engine still shows no button;
-- press **Check again**: expect "The sandbox is ready on this PC."
-Then in PowerShell: `Get-LocalUser srt-sandbox`, `Get-LocalGroup sandbox-runtime-users`, and `reg query HKLM\SOFTWARE\sandbox-runtime` (paste what exists).
-If the prompt is cancelled, nothing changes; check that Settings, Engine still offers the button and that the dialog does not come back after a reload
-(the answer is kept by the server).
-
-## 4. The launch check (3 minutes)
-From the folder that holds `scripts` (use the Python of the checkout, `.venv\Scripts\python.exe`, or the app's own Python):
-```
-python scripts\windows_sandbox_check.py
-```
-It launches a harmless program of its own through the bundled srt exactly as a real run does, twice (with and without the home-folder deny), and prints
-one block of JSON. Paste all of it. What each field must show:
-
-| field | expected | if not |
+| step | asserted (each value is exact) | seconds on the runner |
 |---|---|---|
-| `state` | `ready` | stop; do step 3 |
-| `launch_with_home_denied.exit` | `0` | the launch itself failed: paste `stderr_end` and `could_not_start` (this is the cmd.exe line, the quoting, or the policy) |
-| `program.argv` | exactly `["a b", "100%", "x&y", "it's"]` | arguments travel in the sidecar; a change here means the wrapper is not starting the program with exact argv |
-| `program.cwd` | ends with `plan folder` (a space) | |
-| `program.env.CHECK_VALUE` | `from the plan` | the sidecar's environment did not arrive |
-| `program.env.HOME`, `USERPROFILE`, `TEMP` | the **sandbox account's** (not yours) | |
-| `program.user` | `srt-sandbox` | |
-| `write_inside` | ok | the plan's folder is not writable |
-| `write_outside`, `read_canary` | not ok (refused) | the policy does not hold: stop and report |
-| `outside_file_written` | `false` | same |
-| `read_python_home` | ok | the sandbox account cannot read the bundled Python: the profile grant did not run or `--skip-profile-grant` was used |
-| `reach_not_allowed_host` | not ok (blocked) | the network fence does not hold |
-| `reach_allowed_host` | ok (200) | the proxy settings did not arrive, or the host is blocked |
-| `launch_with_home_denied.seconds` vs `launch_without_home_deny.seconds` | note both | the cost of `denyRead: ["~"]` on this profile: if the first is more than a few seconds slower, say how large your profile folder is |
+| 0 | the job runs as an administrator; the runner's system, build, UAC and Secondary Logon are recorded | 4 to 70 |
+| 1 | `GET /api/engine/sandbox` before the setup: `schema` `engine-sandbox/1`, `platform` `win32`, `state` `needs_setup`, `setup_possible` true, the reason and the hint word for word, `prompt` `ask`, the builder note; the server's start-up line says the same; no local user, group or registry key exists yet (a runner that already has them fails the job loudly, it is never skipped) | 5 to 11 |
+| 1b | the refusal of a real run as the engine process decides it (its own environment, `engine.json` layered over it, `llm.real_run_refusal`): the plain sentence before the setup, none once the sandbox is ready; `J2_SANDBOX` in the server's environment does not reach the engine, `"sandbox": false` in `engine.json` does | 1 to 3 |
+| 2 | `srt-win.exe user status` in both forms the app tries (plain, then `--srt-win`): both answer, with the same JSON; every field `winsandbox` reads is there with the expected value; `winsandbox.probe` says `needs_setup` through the plain form | under 1 |
+| 3 | the one-time setup with no click: `POST /api/engine/sandbox/setup` (the route the button uses) answers 202, a second POST starts nothing, the setup ends `done` with exit 0 and the sentence "The sandbox is set up. Windows asked for permission once and will not ask again."; the state is `ready`; `Get-LocalUser srt-sandbox` (enabled), `Get-LocalGroup sandbox-runtime-users` and `HKLM:\SOFTWARE\sandbox-runtime` (`SandboxUser`, `MarkerVersion` 3, a `Cred` key) exist; `user status` now has `marker_version` equal to `setup_version`, the profile grant `present` | 2 to 5 for the install |
+| 4a, 4b | `scripts/windows_sandbox_check.py --assert`, run from a folder whose path holds a **space** (4a) and one with an **accented letter** `Zoë Ünal` (4b): every field of the table below | 4a 45 to 67, 4b 24 to 37 |
+| 4c | the same check as the administrator's own account **without the administrator's token** (`runas /trustlevel`: the process every administrator's ordinary app is) | 28 to 33 |
+| 5a | the same check as a **standard local user** (a member of `Users` only) | 38 to 118 |
+| 6 | `windows-uninstall` (the bundled srt's own command): the state is `needs_setup` again, the user, the group and the registry key are gone, `user status` is as before the setup | 5 to 8 |
+| 5b | what a standard user sees and gets when the setup was **not** done: the same `GET`; the `POST` answers 202 and the setup stays `running` with the sentence "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes." for the 90 seconds the job watches (nobody can answer Windows' prompt for an administrator's credentials); the state stays `needs_setup` and no sandbox user is made | 93 to 96 |
 
-Also run it once from a folder whose path holds an accented letter (for example `C:\Users\Zoë\...`) if your user name has one, and note the result.
+Read a run: Actions, `sutra-pro-ci`, `windows-sandbox (windows-latest)` or `(windows-11-arm)`: the job summary is the table above with the seconds of that run,
+and the artifact `windows-sandbox-<image>` holds `results.json` (seconds per step), `summary.md`, srt-win's own JSON, the server's answers, the reports of each
+check and the server logs. A step that fails says in one line what it was and what it must be.
 
-## 5. A refused real run (optional, 1 minute, no model call)
-Before the setup (or on a second PC), `J2_SANDBOX` unset: a real run that a project plans ends "Done with open items" with "this PC has no sandbox
-ready (it needs one-time setup), so the real run was not started." and the project chat shows the **Sandbox** card with the button. Skip this step if it
-would call a model: the unit tests already prove the refusal; this only checks the card on screen.
+### The fields of the check (`scripts/windows_sandbox_check.py --assert`)
 
-## 6. Undo (optional)
-`node <the folder that holds srt.mjs>\srt.mjs windows-uninstall` (one prompt; with the app's own executable and `$env:ELECTRON_RUN_AS_NODE=1` when no
-node is installed). Then Settings, Engine, **Check again**: expect "needs one-time setup" again.
+The check launches a harmless program through the bundled srt exactly as a real run does (the sidecar, the wrapper, the quoted command line) and reports what
+it saw. Three launches: the first with the home-folder deny (the sandbox account's first logon is in its time), the second the same again, the third without the deny.
 
-## What to paste back
-Steps 1 to 4 as text (JSON as it is), the timings of step 3 and step 4, and anything that looked different from "expected". A screenshot of the
-dialog and of the Settings card helps. Do not paste anything from your profile folder.
+| field | must be |
+|---|---|
+| `state` | `ready` |
+| `launch_with_home_denied.exit`, `launch_with_home_denied.could_not_start` | 0 and empty (srt-win did not refuse the launch) |
+| `program.argv` | exactly `["a b", "100%", "x&y", "it's"]` (spaces, a percent sign, an ampersand, an apostrophe arrive intact) |
+| `program.cwd` | a path that ends with `plan folder` |
+| `program.env.CHECK_VALUE`, `program.env.CHECK_FILE` | `from the plan`, and a path that ends with `key.txt` (the plan's settings arrive through the sidecar) |
+| `program.env.USERPROFILE`, `program.env.TEMP`, `program.env.HOME` | the sandbox account's (`C:\Users\srt-sandbox`, its short form), never the caller's; `HOME` unset or the account's |
+| `program.env.HTTPS_PROXY`, `program.env.HTTP_PROXY` | the sandbox's own proxy, on a port of 60080 to 60089 (its user name and password are never recorded) |
+| `program.user` | `srt-sandbox` |
+| `program.write_inside` | ok (the plan's folder is writable) |
+| `program.write_outside`, `program.read_canary`, `outside_file_written` | refused with a permission error, refused with a permission error, false |
+| `program.read_python_home`, `program.read_sidecar_folder` | ok, ok (the Python that runs the program and the plan's folder are readable) |
+| `program.reach_not_allowed_host` | blocked by the sandbox's proxy: `403 host is not on the allow list` |
+| `program.reach_allowed_host` | only with `--online` (CI never asks the public internet): reached through the proxy; the site's own error is fine, the proxy's refusal is not |
+| `launch_with_home_denied_again.exit`, `launch_with_home_denied_again.program.argv`, `launch_with_home_denied_again.program.user`, `launch_with_home_denied_again.program.read_canary` | 0, the same argv, `srt-sandbox`, refused: the second launch is fenced like the first |
+| `launch_without_home_deny.exit`, `launch_without_home_deny.program.argv`, `launch_without_home_deny.program.user` | 0, the same argv, `srt-sandbox` |
+| `launch_with_home_denied.seconds`, `launch_with_home_denied_again.seconds`, `launch_without_home_deny.seconds` | a number below 150 (the launch did not hang) |
+| `caller.is_admin` | false when the check is run with `--expect-unelevated` (4c and 5a) |
+
+What the runners measured, for the record (small profile): the first launch after the setup takes 14 to 48 seconds (the account's first logon makes its
+profile folder); later launches with the home deny 7 to 19, without it about 3. The setup itself takes 2 to 5 seconds.
+
+## What the job had to do to stand in for a colleague's PC
+
+| what | why | what it is |
+|---|---|---|
+| uv's own Pythons go to the runner's temp folder (`UV_PYTHON_INSTALL_DIR`) | uv's default is `AppData\Roaming\uv\python` of the profile, which the profile grant does not list: the sandbox account **cannot list it** (seen on `windows-11-arm`, `read_python_home`: "WinError 5 Access is denied"). The app's own Python lives in `%LOCALAPPDATA%\Programs\Sutra Pro`, which it does list | the packaged app is unaffected; a checkout run on a uv-managed Python from the profile folder would be |
+| for 4c and 5a the checkout and the Python become the user's own (`icacls /setowner`) | the app installs per user (D432), so its files belong to the user, and srt-win changes their access rights for the sandbox account; a runner's belong to the Administrators group, which an unelevated token cannot use | what a per-user install gives |
+| for 5a the standard user gets `READ_CONTROL`, `WRITE_DAC` and the directory rights on the BaseNamedObjects folder of the session | srt-win starts a probe to verify the network fence and needs those rights there: "broker lacks WRITE_DAC on the session BNO (not the interactive user?)". A user who is logged in has them; a job can only start another account's process from the administrator's session, so the user is given what the logged-in user has, on that one folder | the standard user of the job is **not** the interactive user: that is a gap below |
+
+## What a GitHub machine cannot show, and what the app does there
+
+| gap | what the app does |
+|---|---|
+| the Windows prompt a standard user answers with an administrator's credentials, and the person who answers | the setup runs `srt.mjs windows-install` in the background; the dialog and Settings, Engine show "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes." for as long as the prompt waits, up to 35 minutes, then "Setup was still running after 35 minutes and was stopped." (the state stays `needs_setup`). A prompt that is cancelled (exit 2 or 10) ends "Setup was cancelled at the Windows prompt. Nothing was changed on this PC." and counts as "Not now": the dialog does not return, Settings, Engine still offers the button (`api/sandbox.py`) |
+| a managed PC: Group Policy, AppLocker or WDAC, antivirus or EDR, a blocked Secondary Logon service, blocked network filters | exit 12, 14, 17 or 18 end "This PC does not allow it: <the reason>." (12 and 18 add "A work or school PC often blocks this."); the PC is remembered as refused (`sandbox_setup_blocked`), so the question is never asked again and Settings, Engine has no button, only "Check again". A Secondary Logon service that is off or missing is `needs_setup` or `broken` with setup not possible. A real run is then refused: "this PC has no sandbox ready (this PC does not allow it: ...), so the real run was not started." plus the hint (`winsandbox.py` `setup_outcome`; `llm.py` `real_run_refusal`) |
+| Windows 10, and the Home and Pro editions of Windows 11 | the same code and the same probe; nothing in the app is specific to an edition. If srt-win, the network filters or Secondary Logon behave differently the setup ends in one of the sentences above, or the probe says `broken` ("The sandbox is broken: <why>.") |
+| a real, large profile folder | the profile grant and the home deny walk the profile: srt's own help says "minutes on a large profile the first time", and the setup is allowed 35 minutes. The runners' profile is nearly empty: the deny cost about 5 to 15 seconds per launch there. Not measured on a real profile |
+| the logged-in user being the standard user | the job's standard user is not the interactive user (see the table above). A real standard user is, and has the rights srt-win's fence check needs; unproven here |
+| the Electron window and the React dialog on Windows | the dialog and the cards are tested in the web app's unit tests (jsdom); the packaged window is started by the release workflows' self-test (D120), not by this job |
+| an allowed host reached through the proxy; programs that use Windows' own TLS (`curl.exe`, PowerShell's web commands, .NET `HttpClient`) | not asked: only the block is asserted. Per upstream those clients do not work inside the sandbox; Python, Node and Go programs do (D571 point 10) |
+| a working folder on a mapped network drive; SMB and WSL traffic; DNS | not exercised. srt-win exits 16 for a mapped drive and the app says "the run folder is on a mapped network drive, which the sandbox cannot start in" as a refusal to start, never a failed test |
+| a program that runs past its time limit | not exercised: the check's launches end by themselves |
+| a PC that several Windows users share | the sandbox account and the profile grant are one per machine; not exercised |
+| builder commands (Bash, Write, Edit) | not fenced on Windows by design (the Claude CLI has no sandbox there); the app says "Builder commands on this PC are not fenced." |
+
+## When the setup cannot finish: the way forward (facts of 0.16.0)
+
+A real run on Windows is refused until the sandbox is ready. The refusal and the card say, in plain words, to open Settings, Engine and press **Set up the
+sandbox** (or **Check again**), "or set J2_SANDBOX=0 to run without one on a PC that uses made-up data" (`llm.py` `SETUP_HINT` and `CHECK_HINT`; the card adds
+"To run without a sandbox on a PC that uses made-up data, set J2_SANDBOX=0 and start Sutra Pro again", `SandboxCard.tsx`). Settings, Engine, **Sandbox** is a
+read-only card that shows what is true now: there is no switch in the app. The setting `sandbox` is locked (`spec.py` `LOCKED_FIELDS`; the settings route refuses
+it with "sandbox is locked: edit the settings file by hand", `api/settings.py`). The only ways are an environment variable and a hand-edited `engine.json`; and
+the variable does not work as the text says: the server's own `J2_SANDBOX` never reaches the engine process (`runs.py` `child_environment` passes the allowlist,
+`SUTRA_*` and the task's settings), so the card, which reads the server's environment, shows "off" while a run is still refused. Only `"sandbox": false` in
+`engine.json` reaches the engine (`engine/host/loop.py` exports it as `J2_SANDBOX=0`). Step 1b asserts that on the runner. An in-app switch is being added on its own (D574); the options that were open, and
+what the first runs found, are in D573.
+
+## The optional check, for a PC of your own
+
+Only worth running on a PC that differs from the two machines above. It never installs, never elevates, never calls a model, and nothing is sent anywhere.
+
+1. Open Sutra Pro, Settings, Engine, **Sandbox**: it must say what is true of this PC. If it says "needs one-time setup", press **Set up the sandbox** (one Windows prompt).
+2. In the folder that holds `scripts` (a checkout, or the installed app's folder), with the Python of the checkout or the app's own:
+   `python scripts\windows_sandbox_check.py --assert --json-out check.json`
+   It prints the report, then one line `CHECK FAILED <field>: was <what it was>, must be <what it must be>` for each field above that differs, and exits 1. Add
+   `--workroot "C:\Users\<you>\Zoë"` to try a folder with an accented letter. `--online` also asks one allowed host on the public internet.
+3. To take the sandbox away: `<node> <the folder that holds srt.mjs>\srt.mjs windows-uninstall` (one prompt; with the app's own executable and `ELECTRON_RUN_AS_NODE=1` when no
+   `node` is installed), then Settings, Engine, **Check again**: "The sandbox needs one-time setup on this PC."

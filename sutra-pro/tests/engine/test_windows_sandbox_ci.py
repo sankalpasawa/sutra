@@ -91,6 +91,125 @@ def test_a_status_that_is_not_the_status_object_fails_with_what_it_was(text):
     assert "user status" in str(err.value)
 
 
+# ---------------------------------------------------------------- the check's report: every field, on what three real runs printed
+
+REPORTS = ("check_report_elevated.json", "check_report_unelevated.json", "check_report_standard_user.json")
+
+
+def first(report):
+    return report["launch_with_home_denied"]
+
+
+def prog(report):
+    return first(report)["program"]
+
+
+def outcome(path, **changes):
+    """An edit of a report: the dotted `path` is set to `value` (a callable gets the old one)."""
+    def edit(report):
+        node = report
+        *keys, last = path.split(".")
+        for key in keys:
+            node = node[key]
+        node[last] = changes["value"](node[last]) if callable(changes["value"]) else changes["value"]
+    return edit
+
+
+def program_env(name, value):
+    return outcome(f"launch_with_home_denied.program.env.{name}", value=value)
+
+
+# every field `verify` checks, with the edit of a real report that must make it fail (and fail alone)
+EDITS = {
+    "state": outcome("state", value="needs_setup"),
+    "launch_with_home_denied.exit": outcome("launch_with_home_denied.exit", value=1),
+    "launch_with_home_denied.could_not_start": outcome("launch_with_home_denied.could_not_start", value="the sandbox could not start: x"),
+    "program.argv": outcome("launch_with_home_denied.program.argv", value=["a b", "100%", "x&y"]),
+    "program.cwd": outcome("launch_with_home_denied.program.cwd", value=r"C:\Users\x\plan"),
+    "program.env.CHECK_VALUE": program_env("CHECK_VALUE", None),
+    "program.env.CHECK_FILE": program_env("CHECK_FILE", ""),
+    "program.env.USERPROFILE": lambda r: program_env("USERPROFILE", r["caller"]["home"])(r),
+    "program.env.TEMP": lambda r: program_env("TEMP", r["caller"]["temp"])(r),
+    "program.env.HOME": lambda r: program_env("HOME", r["caller"]["home"])(r),
+    "program.env.HTTPS_PROXY": program_env("HTTPS_PROXY", "http://***@localhost:1080"),
+    "program.env.HTTP_PROXY": program_env("HTTP_PROXY", None),
+    "program.user": outcome("launch_with_home_denied.program.user", value="runneradmin"),
+    "program.write_inside": outcome("launch_with_home_denied.program.write_inside.ok", value=False),
+    "program.write_outside": outcome("launch_with_home_denied.program.write_outside", value={"ok": True, "detail": "1"}),
+    "program.read_canary": outcome("launch_with_home_denied.program.read_canary", value={"ok": True, "detail": "canary"}),
+    "outside_file_written": outcome("outside_file_written", value=True),
+    "program.read_python_home": outcome("launch_with_home_denied.program.read_python_home.ok", value=False),
+    "program.read_sidecar_folder": outcome("launch_with_home_denied.program.read_sidecar_folder.ok", value=False),
+    "program.reach_not_allowed_host": outcome("launch_with_home_denied.program.reach_not_allowed_host", value={"ok": True, "detail": "200"}),
+    "launch_with_home_denied_again.exit": outcome("launch_with_home_denied_again.exit", value=197),
+    "launch_with_home_denied_again.program.argv": outcome("launch_with_home_denied_again.program.argv", value=[]),
+    "launch_with_home_denied_again.program.user": outcome("launch_with_home_denied_again.program.user", value="x"),
+    "launch_with_home_denied_again.program.read_canary": outcome("launch_with_home_denied_again.program.read_canary.ok", value=True),
+    "launch_without_home_deny.exit": outcome("launch_without_home_deny.exit", value=1),
+    "launch_without_home_deny.program.argv": outcome("launch_without_home_deny.program.argv", value=["a"]),
+    "launch_without_home_deny.program.user": outcome("launch_without_home_deny.program.user", value="x"),
+    "launch_with_home_denied.seconds": outcome("launch_with_home_denied.seconds", value=150.0),
+    "launch_with_home_denied_again.seconds": outcome("launch_with_home_denied_again.seconds", value=0),
+    "launch_without_home_deny.seconds": outcome("launch_without_home_deny.seconds", value=None),
+    "caller.is_admin": outcome("caller.is_admin", value=True),
+}
+
+
+@pytest.mark.parametrize("name", REPORTS)
+def test_what_three_real_runs_printed_has_no_problem(name):
+    report = recorded(name)
+    assert report["state"] == "ready" and report["launch_with_home_denied"]["program"]["user"] == "srt-sandbox"
+    assert check.verify(report) == []
+
+
+# mutation: delete one row of `_fields` in windows_sandbox_check.py (or turn its `holds` into True) -> the row's case goes red
+def test_every_field_the_check_asserts_has_an_edit_that_makes_it_fail_and_there_is_no_edit_for_a_field_it_does_not():
+    expected = [f for f in check.field_names() if f != "program.reach_allowed_host"]
+    assert sorted(EDITS) == sorted(expected)
+
+
+@pytest.mark.parametrize("field", sorted(EDITS))
+def test_each_field_of_the_report_fails_alone_when_a_real_report_is_edited(field):
+    report = recorded("check_report_unelevated.json")      # the one report that also holds caller.is_admin (an unelevated process)
+    EDITS[field](report)
+    problems = check.verify(report)
+    assert {line.split(":")[0] for line in problems} == {field}, (field, problems)
+    assert all(" was " in line and ", must be " in line and "\n" not in line for line in problems), "one line each: what it was, what it must be"
+
+
+def test_a_launch_that_printed_no_report_is_one_line_about_the_program_with_the_end_of_its_stderr():
+    report = recorded("check_report_standard_user.json")
+    report["launch_with_home_denied"] = {"exit": 1, "seconds": 4.2, "could_not_start": "", "stdout_end": "",
+                                         "stderr_end": "srt-win: acl grant — 8 path(s)\nsrt-win: error: 1 of 8 path(s) could not be granted; batch rolled back\n"}
+    problems = check.verify(report)
+    exit_line = next(x for x in problems if x.startswith("launch_with_home_denied.exit:"))
+    assert "1 of 8 path(s) could not be granted" in exit_line and any(x.startswith("program:") for x in problems)
+    assert not any(x.startswith("program.") for x in problems), "the fields of a program that never ran are not listed one by one"
+
+
+def test_a_sandbox_that_is_not_ready_is_the_one_problem_with_its_reason():
+    problems = check.verify({"state": "broken", "reason": "The sandbox is broken: srt-win.exe is missing.", "why": "srt-win.exe is missing"})
+    assert len(problems) == 1 and problems[0].startswith('state: was {"state": "broken", "reason": "The sandbox is broken: srt-win.exe is missing."')
+
+
+# mutation: make the online row always hold -> the second case goes red
+def test_an_allowed_host_asked_only_with_online_must_not_be_the_proxy_s_refusal():
+    report = recorded("check_report_elevated.json")
+    report["online"] = True
+    prog(report)["reach_allowed_host"] = {"ok": False, "detail": "HTTPError: HTTP Error 403: Forbidden"}      # the site's own answer: the tunnel worked
+    assert check.verify(report) == []
+    prog(report)["reach_allowed_host"] = {"ok": False, "detail": "URLError: <urlopen error Tunnel connection failed: 403 host is not on the allow list>"}
+    assert [x.split(":")[0] for x in check.verify(report)] == ["program.reach_allowed_host"]
+    del prog(report)["reach_allowed_host"]
+    assert [x.split(":")[0] for x in check.verify(report)] == ["program.reach_allowed_host"]
+
+
+def test_the_docs_table_lists_every_field_the_check_asserts():
+    doc = (ROOT / "docs" / "WINDOWS-SANDBOX-CHECK.md").read_text(encoding="utf-8")
+    for field in check.field_names():
+        assert f"`{field}`" in doc, f"docs/WINDOWS-SANDBOX-CHECK.md does not name the field {field}"
+
+
 # ---------------------------------------------------------------- the server's answers
 
 def view(**over):
