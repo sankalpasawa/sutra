@@ -39,7 +39,7 @@ export function VerdictChip({ verdict, passed, items = [], what = 'Audit' }: { v
   )
 }
 
-/** The score as a meter: its exact number, a bar filled to it, and the gate marked on the bar. A score that is null draws no bar (an empty bar would claim 0). */
+/** The score as a meter: its exact number, a bar filled to it, and the gate marked on the bar. Only a real score is drawn here; a missing one is "Not scored", never a bar at 0. */
 export function ScoreMeter({ score, gate, label, size = 'md' }: { score: number; gate: number | null; label: string; size?: 'md' | 'sm' }): ReactElement {
   const below = gate !== null && score < gate
   const said = `${scoreText(score)}${gate === null ? '' : below ? `, below the gate of ${scoreText(gate)}` : `, at or above the gate of ${scoreText(gate)}`}`
@@ -66,7 +66,7 @@ function StepRow({ step, gate }: { step: StepScore; gate: number | null }): Reac
         {items.length > 0 && <small className="trunc">{itemsText(items)}</small>}
       </span>
       {step.score === null ? <span className="aud-none">Not scored</span> : <ScoreMeter score={step.score} gate={gate} label={`${step.ref} score`} size="sm" />}
-      {step.verdict !== null && <VerdictChip verdict={step.verdict} passed={step.verdictPassed} items={items} />}
+      <span className="aud-slot">{step.verdict !== null && <VerdictChip verdict={step.verdict} passed={step.verdictPassed} items={items} />}</span>
     </li>
   )
 }

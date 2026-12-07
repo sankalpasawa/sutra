@@ -91,7 +91,28 @@
     "live": {}
   },
   "/api/artifacts?dept=web-design": {
-    "deliverables": [],
+    "deliverables": [
+      {
+        "name": "Product requirements",
+        "label": "PRD",
+        "file": "prd.md",
+        "form": "document",
+        "workflows": [
+          "W-3"
+        ],
+        "version": 2
+      },
+      {
+        "name": "Agent",
+        "file": "agent.py",
+        "form": "data",
+        "workflows": [
+          "W-4",
+          "W-5"
+        ],
+        "version": null
+      }
+    ],
     "records": []
   },
   "/api/artifacts/groups?dept=web-design": {

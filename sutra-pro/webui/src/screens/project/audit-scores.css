@@ -27,7 +27,7 @@
   flex: 0 1 260px;
 }
 .aud-sm {
-  flex: 0 1 170px;
+  flex: 0 0 190px;
 }
 .aud-num {
   flex: 0 0 auto;
@@ -124,6 +124,7 @@
 }
 .aud-ref {
   flex: 0 0 auto;
+  min-width: 36px;
   color: var(--muted-2);
   font-size: 11.5px;
   font-weight: 700;
@@ -142,9 +143,16 @@
   font-size: 11.5px;
 }
 .aud-none {
-  flex: 0 0 auto;
+  flex: 0 0 190px;
   color: var(--muted);
   font-size: 12px;
+}
+/* the chip's own place in the row, so the meters of the rows above one another start at one x whatever word each chip says */
+.aud-slot {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  min-width: 132px;
 }
 /* a file's result chip: at the end of its row in the Files tab's list (a step's list of files and the viewer's bar already put it there) */
 .mf .ft-row .aud-chip {

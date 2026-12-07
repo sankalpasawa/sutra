@@ -1303,5 +1303,62 @@
         "items": []
       }
     ]
+  },
+  "/api/teams/web-design/instructions": {
+    "text": "",
+    "rev": "r1",
+    "updated_at": null,
+    "max_chars": 4000
+  },
+  "/api/teams/web-design/memory": {
+    "enabled": true,
+    "entries": [],
+    "rev": "r1",
+    "max_entries": 30,
+    "entry_chars": 300
+  },
+  "/api/teams/web-design/context": {
+    "off": false,
+    "mode": "whole",
+    "sig": "s",
+    "chat_stable": "",
+    "chat_context": "",
+    "run_block": "",
+    "parts": [],
+    "files_used": [],
+    "files_total": 0,
+    "memory_on": true,
+    "sizes": {
+      "chat_stable": 0,
+      "chat_context": 0,
+      "run_block": 0
+    }
+  },
+  "/api/audit-scores?dept=web-design": {
+    "workflow": {
+      "score": 0.91,
+      "gate": 0.8,
+      "passed": true
+    },
+    "steps": [],
+    "files": [
+      {
+        "path": "prd.md",
+        "result": "PASS",
+        "passed": true,
+        "items": [
+          1,
+          2
+        ]
+      },
+      {
+        "path": "agent.py",
+        "result": "NEEDS_REVISION",
+        "passed": false,
+        "items": [
+          3
+        ]
+      }
+    ]
   }
 }

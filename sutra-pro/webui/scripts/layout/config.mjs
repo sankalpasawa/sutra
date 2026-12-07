@@ -186,6 +186,25 @@ export default {
         },
       ],
     },
+    // D569: the Files tab's "What the team made" with Audit's word on each file it judged
+    {
+      name: 'files tab, what the team made open with the results',
+      route: '/project/prj_0a1b2c3d4e5f',
+      states: ['full'],
+      steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'What the team made', contains: true } }],
+      assertions: [
+        {
+          name: 'each made file Audit judged carries a result chip at the end of its row',
+          expr: `(() => {
+            const chips = Array.from(document.querySelectorAll('.mf .ft-row .aud-chip'))
+            if (chips.length !== 2) return chips.length + ' result chips on the made files, the fixture judged 2'
+            const row = chips[0].closest('.ft-row').getBoundingClientRect()
+            const c = chips[0].getBoundingClientRect()
+            return c.right <= row.right + 1 && c.left >= row.left ? true : 'the chip is outside its row'
+          })()`,
+        },
+      ],
+    },
     { name: 'agent record dialog open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }] },
     { name: 'agent record, raw', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }, { click: { role: 'button', name: 'Raw' } }] },
     // the chat is a column beside the work from 981px and a drawer that starts closed below it
