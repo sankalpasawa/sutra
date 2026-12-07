@@ -245,7 +245,6 @@ def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), 
     fs["denyWrite"] = [p for p in fs.get("denyWrite") or [] if not _posix_only(str(p))]
     if fs.get("denyRead"):
         fs["allowRead"] = list(dict.fromkeys([*(fs.get("allowRead") or []), *reads]))
-        fs["denyRead"] = deny_roots(fs["denyRead"], home)
     return {**settings, "filesystem": fs}
 
 
