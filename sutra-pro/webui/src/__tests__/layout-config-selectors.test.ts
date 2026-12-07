@@ -43,13 +43,15 @@ export function missingClasses(cfg: Record<string, unknown>, source: string[]): 
 }
 
 const raw = import.meta.glob('../**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+// The glob is relative to this file, so a sibling in __tests__ has the key `./x.test.ts`, which the directory test below cannot see: it is a test.
 const production = Object.entries(raw)
-  .filter(([key]) => !/\/(__tests__|e2e|test)\//.test(key))
+  .filter(([key]) => !key.startsWith('./') && !/\/(__tests__|e2e|test)\//.test(key))
   .map(([, code]) => code)
 
 describe('the layout audit selectors name classes the app still draws', () => {
   it('reads the real config and the real source (a gate that scans nothing proves nothing)', () => {
     expect(production.length).toBeGreaterThan(100)
+    expect(production.filter((code) => /\bdescribe\(/.test(code)), 'a test file was read as production source').toEqual([])
     const named = auditedSelectors(config).map((s) => s.selector)
     expect(named).toContain('.grid > .card')
     expect(named).toContain('.sg-model')

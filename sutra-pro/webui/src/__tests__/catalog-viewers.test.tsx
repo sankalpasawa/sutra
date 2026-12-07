@@ -2,6 +2,11 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { DEPARTMENTS, SHARED_STATUS, wireArtifact } from '../test/fixtures/library'
 import { mountLibrary, teardownLibrary } from '../test/libraryKit'
 import type { RouteTable } from '../test/liveHarness'
+import pageFrame from '../components/ui/PageFrame.tsx?raw'
+
+/** Every Library source file and every stylesheet, by path (a scan that reads nothing proves nothing). */
+const libraryScreens = import.meta.glob('../screens/library/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const stylesheets = import.meta.glob('../**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 /** The Library catalog's file viewer: a document, a table and a picture are React; only a page a team built is a (sandboxed) frame.
  *  Every read is by exact method + path + query; nothing here starts a run. */
@@ -80,7 +85,40 @@ describe('Catalog file viewer: a document is React, never the server page', () =
     expect(frame.getAttribute('sandbox')).toBe('')
     expect(frame.getAttribute('src')).toBe(`/view?name=docs%2Fsite%2Findex.html${Q}`)
     expect(frame.hasAttribute('srcdoc')).toBe(false)
+    expect(document.querySelectorAll('iframe')).toHaveLength(1)
     expect(reads(net)).toEqual([])
+  })
+
+  it('the frame is the shared PageFrame: its stage, its title and its Laptop / Phone switch, not a frame of the Library\'s own', async () => {
+    await open({}, 'site/index.html')
+    const frame = await waitFor(() => {
+      const el = document.querySelector('iframe')
+      if (!el) throw new Error('no frame')
+      return el
+    })
+    expect(frame.className).toBe('pf-frame')
+    expect(frame.closest('.pf-stage')).not.toBeNull()
+    expect(frame.getAttribute('title')).toBe('site/index.html')
+    const switcher = screen.getByRole('group', { name: 'Page width' })
+    expect(within(switcher).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['Laptop', 'true'],
+      ['Phone', 'false'],
+    ])
+    fireEvent.click(within(switcher).getByRole('button', { name: 'Phone' }))
+    expect(document.querySelector('.pf-stage')).toHaveAttribute('data-device', 'phone')
+    // still the one frame, still no permission
+    expect(document.querySelectorAll('iframe')).toHaveLength(1)
+    expect(document.querySelector('iframe')?.getAttribute('sandbox')).toBe('')
+  })
+
+  it('no raw <iframe> is left in screens/library, no `fv-frame` in any source or stylesheet, and PageFrame owns the empty sandbox', () => {
+    expect(Object.keys(libraryScreens).length).toBeGreaterThan(5)
+    expect(Object.entries(libraryScreens).filter(([, code]) => /<iframe/i.test(code)).map(([file]) => file)).toEqual([])
+    expect(Object.entries(libraryScreens).filter(([, code]) => code.includes('fv-frame')).map(([file]) => file)).toEqual([])
+    expect(Object.keys(stylesheets).length).toBeGreaterThan(40)
+    expect(Object.entries(stylesheets).filter(([, css]) => css.includes('fv-frame')).map(([file]) => file)).toEqual([])
+    expect(libraryScreens['../screens/library/CatalogView.tsx']).toMatch(/import \{ PageFrame \} from '\.\.\/\.\.\/components\/ui\/PageFrame'/)
+    expect(pageFrame.match(/<iframe[^>]*>/g)).toEqual(['<iframe key={reload} className="pf-frame" sandbox="" title={title} src={src} />'])
   })
 
   it('a file the server refuses (over its 2 MB read) says so; it is not cut to a part and shown as the whole', async () => {
