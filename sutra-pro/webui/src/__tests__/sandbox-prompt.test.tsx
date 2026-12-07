@@ -75,6 +75,12 @@ describe('the question is asked in exactly one state', () => {
     ['Windows, broken', SANDBOX_WIN_BROKEN],
     ['Windows, needs setup, the owner said Not now', { ...SANDBOX_WIN_NEEDS_SETUP, prompt: 'not_now' }],
     ['Windows, needs setup, a setup already runs', withSetup(SANDBOX_WIN_NEEDS_SETUP, 'running', RUNNING)],
+    // the page decides for itself: an answer that says setup is possible does not make a question outside Windows, or outside needs_setup
+    ['macOS, whatever the answer says about setup', { ...SANDBOX_WIN_NEEDS_SETUP, platform: 'darwin' }],
+    ['Linux, whatever the answer says about setup', { ...SANDBOX_WIN_NEEDS_SETUP, platform: 'linux' }],
+    ['Windows, ready, even if setup is said to be possible', { ...SANDBOX_WIN_READY, setup_possible: true }],
+    ['Windows, off on purpose, even if setup is said to be possible', { ...SANDBOX_WIN_OFF, setup_possible: true }],
+    ['Windows, broken, even if setup is said to be possible', { ...SANDBOX_WIN_BROKEN, setup_possible: true }],
   ])('%s: no dialog, one read, no write', async (_name, body) => {
     await mount({ [GET]: body as unknown as Json })
     await waitFor(() => expect(calls()).toEqual([GET]))

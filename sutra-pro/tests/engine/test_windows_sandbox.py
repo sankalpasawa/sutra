@@ -665,3 +665,29 @@ def test_the_windows_check_script_launches_through_the_one_launch_every_run_uses
     assert first["program"]["argv"] == ["a b", "100%", "x&y", "it's"] and first["program"]["env"]["CHECK_VALUE"] == "from the plan"
     assert first["program"]["write_inside"]["ok"] is True and out["launch_without_home_deny"]["exit"] == 0
     assert not list(home.iterdir()), "the canary and the outside file are removed (a Mac has no sandbox, so the outside write succeeded here and was cleaned up)"
+
+
+def test_the_startup_line_on_windows_says_what_is_true_and_that_builder_commands_are_not_fenced(win, monkeypatch):
+    from sutra_app.connectors import engine_port
+    note = "Builder commands on this PC are not fenced."
+    tools = "Builder tools: off (J2_AGENT_TOOLS=0): J2 builds through its section path. "
+    win(True, reason="the sandbox user is not set up on this PC", state=winsandbox.NEEDS_SETUP)
+    assert engine_port.builder_tools_line(None, offline=False, agent_tools=False) == (
+        tools + f"Sandbox: needs one-time setup on this PC (the sandbox user is not set up on this PC). {note}")
+    win()
+    assert engine_port.builder_tools_line(None, offline=False, agent_tools=False) == (
+        tools + f"Sandbox: ready (bundled srt 0.0.83 at C:\\srt, node 24.22.1; the sandbox user is set up). {note}")
+    win(False, reason="srt-win.exe is missing", state=winsandbox.BROKEN)
+    assert engine_port.builder_tools_line(None, offline=False, agent_tools=False).endswith(f"Sandbox: broken (srt-win.exe is missing). {note}")
+    assert engine_port.builder_tools_line(None, offline=False, agent_tools=False, sandbox=False) == tools + f"Sandbox: off (J2_SANDBOX=0). {note}"
+    assert engine_port.builder_tools_line(None, offline=True, agent_tools=False) .endswith(f"Sandbox: off (offline: J2's default (J2_SANDBOX=1 turns it on)). {note}")
+
+
+def test_the_startup_line_on_macos_is_the_one_it_always_was(monkeypatch):
+    from sutra_app.connectors import engine_port
+    for name in ("J2_SANDBOX", "J2_SANDBOX_CMD"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(llm.sys, "platform", "darwin")
+    monkeypatch.setattr(llm, "bundled_srt", lambda environ=None: (["node", "srt.mjs"], None, "bundled srt 0.0.83 at /opt/srt, node 24.22.1"))
+    assert engine_port.builder_tools_line(None, offline=False, agent_tools=False) == (
+        "Builder tools: off (J2_AGENT_TOOLS=0): J2 builds through its section path. Sandbox: on (bundled srt 0.0.83 at /opt/srt, node 24.22.1).")
