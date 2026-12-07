@@ -9612,6 +9612,8 @@ class J2Run:
             if ok:
                 topic = "finding" if other == "audit" else "hold"
                 src = next((x for x in fails if x["id"] == sid), None) if topic == "finding" else self._wf(sid)
+                if topic == "hold" and isinstance(src, dict):          # P89 (D557): the held workflow goes into the dispute's prompts
+                    src = {k: v for k, v in src.items() if k not in self.HOW_KEYS}
                 c = self._open_conflict(topic, ["adaptation", other], sid,
                                         f"{'finding' if topic == 'finding' else 'HOLD on'} {sid}",
                                         detail=json.dumps(src, ensure_ascii=False))
