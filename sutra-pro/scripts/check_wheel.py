@@ -8,7 +8,11 @@ For every wheel given it asserts that
      exists in the tree under --root (default: this checkout). A data file the wheel forgot is found by the first user: from
      the checkout it is simply there, so no test run from the checkout can see it missing;
   2. entry_points.txt declares  sutra-pro = sutra_app.__main__:main  under [console_scripts] (the command of D88);
-  3. METADATA Name is sutra-pro.
+  3. METADATA Name is sutra-pro;
+  4. the wheel is the React app's (D566): sutra_app/webui_dist/ holds an index.html with the one `<!--SUTRA-BOOT-->` marker the server injects its
+     launch token at and at least one assets/*.js (scripts/stage_webui.py puts webui/dist there before `uv build`; a wheel built without it would
+     start and serve nothing), the wheel's sutra_app/config.py defaults the React app on (it names REACT_SWITCHES), and none of the wheel's
+     config.py, ui/webui.py or main.py still says the React UI is off by default.
 It reports every problem it finds, not only the first, as `::error::` lines (GitHub Actions annotations). Exit status: 0 when
 every wheel is clean, 1 when any is not, 2 for a bad command line.
 
@@ -24,6 +28,7 @@ import glob
 import sys
 import tomllib
 import zipfile
+from collections.abc import Callable
 from email.parser import Parser
 from pathlib import Path, PurePosixPath
 
@@ -31,6 +36,16 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST_NAME = "sutra-pro"
 SCRIPT_NAME = "sutra-pro"
 SCRIPT_TARGET = "sutra_app.__main__:main"
+WEBUI_DIR = "sutra_app/webui_dist"                           # the built React app inside the package (sutra_app/config.py WEBUI_BUNDLE)
+BOOT_MARKER = "<!--SUTRA-BOOT-->"                            # sutra_app/ui/boot.py: where the server injects the launch token into the page
+REACT_DEFAULT = "REACT_SWITCHES"                             # sutra_app/config.py: the five switches that make the React app the default (D566)
+# what the sources said while the React UI was off by default: a wheel that still says it did not take the change
+OLD_UI_DEFAULT_STRINGS = (
+    "off (default) the desktop app serves today's static HTML UI",    # config.py
+    "behind SUTRA_WEBUI, default OFF",                                # ui/webui.py
+    "(default off; today's UI is unchanged)",                         # main.py
+)
+OLD_UI_DEFAULT_FILES = ("sutra_app/config.py", "sutra_app/ui/webui.py", "sutra_app/main.py")
 
 
 def _dig(data: object, *keys: str) -> object:
@@ -109,6 +124,28 @@ def name_problems(text: str | None) -> list[str]:
     return []
 
 
+def react_problems(names: set[str], text_of: Callable[[str], str | None]) -> list[str]:
+    """Check 4: the wheel carries the React app and defaults it on. `text_of(member)` is a member's text, None when it is not in the wheel."""
+    index = f"{WEBUI_DIR}/index.html"
+    if index not in names:
+        return [f"the wheel carries no React app: {index} is not in it (scripts/stage_webui.py puts webui/dist there before `uv build`)"]
+    problems = []
+    markers = (text_of(index) or "").count(BOOT_MARKER)
+    if markers != 1:
+        problems.append(f"{index} holds {BOOT_MARKER} {markers} time(s), not once: the server injects its launch token there")
+    if not any(n.startswith(f"{WEBUI_DIR}/assets/") and n.endswith(".js") for n in names):
+        problems.append(f"the wheel's {WEBUI_DIR}/assets/ holds no .js file: the React app was built or staged incompletely")
+    config = text_of("sutra_app/config.py")
+    if config is None:
+        problems.append("the wheel has no sutra_app/config.py")
+    elif REACT_DEFAULT not in config:
+        problems.append(f"the wheel's sutra_app/config.py does not default the React app on ({REACT_DEFAULT} is missing from it)")
+    for member in OLD_UI_DEFAULT_FILES:
+        text = text_of(member) or ""
+        problems += [f"the wheel's {member} still says the React UI is off by default ({old!r})" for old in OLD_UI_DEFAULT_STRINGS if old in text]
+    return problems
+
+
 def check_wheel(wheel: Path, root: Path = ROOT) -> list[str]:
     """Every problem found in `wheel`, checked against the tree at `root`. An empty list means the wheel is clean."""
     try:
@@ -121,6 +158,7 @@ def check_wheel(wheel: Path, root: Path = ROOT) -> list[str]:
                 return archive.read(path).decode("utf-8") if path in names else None
 
             metadata, entry_points = read("METADATA"), read("entry_points.txt")
+            react_files = {m: archive.read(m).decode("utf-8") for m in (f"{WEBUI_DIR}/index.html", "sutra_app/config.py", *OLD_UI_DEFAULT_FILES) if m in names}
     except (OSError, ValueError, zipfile.BadZipFile) as err:  # ValueError: a member that is not UTF-8 text
         return [f"cannot read the wheel: {err}"]
     problems = []
@@ -133,7 +171,7 @@ def check_wheel(wheel: Path, root: Path = ROOT) -> list[str]:
     if len(dist_infos) != 1:
         found = f": {', '.join(dist_infos)}" if dist_infos else ""
         problems.append(f"expected exactly one *.dist-info directory in the wheel, found {len(dist_infos)}{found}")
-    return problems + entry_point_problems(entry_points) + name_problems(metadata)
+    return problems + entry_point_problems(entry_points) + name_problems(metadata) + react_problems(names, react_files.get)
 
 
 def annotation(message: str) -> str:
@@ -153,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
             print(annotation(f"{wheel.name}: {problem}"))
         if not problems:
             print(f"ok: {wheel.name}: every package-data glob has its files, console script {SCRIPT_NAME} -> {SCRIPT_TARGET}, "
-                  f"Name {DIST_NAME}")
+                  f"Name {DIST_NAME}, the React app in {WEBUI_DIR}/ and on by default")
         failed = failed or bool(problems)
     return 1 if failed else 0
 

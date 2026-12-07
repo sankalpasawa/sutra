@@ -19,6 +19,8 @@ runs/
 *.sqlite3-shm
 dist/
 build/
+# the built React app staged into the package for a wheel (D566): scripts/stage_webui.py writes it, `uv build` reads it
+/sutra_app/webui_dist/
 docs/diagram/arch.html
 proof/
 # the bundled srt (D462) is vendored whole, its node_modules/ and dist/ included: scripts/vendor_srt.py writes it

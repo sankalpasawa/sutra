@@ -16,3 +16,4 @@ global-exclude __pycache__ *.py[cod] .DS_Store
 recursive-include sutra_app/assets *
 recursive-include sutra_app/nodes/templates *.md
 recursive-include sutra_app/vendor/srt *
+recursive-include sutra_app/webui_dist *

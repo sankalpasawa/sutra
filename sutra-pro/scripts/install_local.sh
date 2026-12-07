@@ -4,10 +4,11 @@
 #   sh scripts/install_local.sh               build the wheel, check it, install it with `uv tool`, then verify the installed command
 #   sh scripts/install_local.sh --dry-run     print the steps and do nothing (no build, no install, no files)
 #
-# Steps: uv build --wheel -> scripts/check_wheel.py -> uv tool install --reinstall <wheel> (non-editable: the wheel must carry every
-# data file, D86) -> verify with a throw-away data folder, so ~/.sutra-pro is never touched by the check:
+# Steps: scripts/stage_webui.py --build (the wheel carries the React app, D566: `npm ci` and `npm run build` in webui/, copied into
+# sutra_app/webui_dist for the build and removed again) -> uv build --wheel -> scripts/check_wheel.py -> uv tool install --reinstall <wheel>
+# (non-editable: the wheel must carry every data file, D86) -> verify with a throw-away data folder, so ~/.sutra-pro is never touched by the check:
 #   sutra-pro --help, sutra-pro doctor --offline, then an offline start on a free port that must answer /api/health inside
-#   20 s, serve the Home page, accept one chat message, and stop with `sutra-pro stop`.
+#   20 s, serve the React app (the page `/` leads to, with its launch token), accept one chat message, and stop with `sutra-pro stop`.
 # It prints the installed version and the data folder (~/.sutra-pro, unless SUTRA_DATA_DIR says otherwise when you run the app).
 #
 # Environment: SUTRA_DIST_DIR (where the wheel is built; default ./dist), SUTRA_INSTALL_START_WAIT (seconds the offline start may
@@ -41,13 +42,14 @@ fail() {
 
 if [ "$DRY" = 1 ]; then
   say "dry run: nothing is built, installed or written. The steps would be:"
+  say "  0. stage_webui.py --build   (npm ci and npm run build in webui/, copied into sutra_app/webui_dist for the build, D566)"
   say "  1. uv build --wheel --out-dir $DIST $HERE"
-  say "  2. check_wheel.py $DIST/sutra_pro-*.whl   (every package-data glob, the sutra-pro command, the distribution name)"
+  say "  2. check_wheel.py $DIST/sutra_pro-*.whl   (every package-data glob, the sutra-pro command, the distribution name, the React app)"
   say "  3. uv tool install --reinstall $DIST/sutra_pro-*.whl   (non-editable, D88)"
   say "  4. sutra-pro --help"
   say "  5. sutra-pro doctor --offline   (on a throw-away data folder)"
   say "  6. sutra-pro --offline --no-browser --port <free>   (must answer /api/health within ${WAIT} s)"
-  say "  7. GET /api/health, GET /, POST one chat message"
+  say "  7. GET /api/health, GET / (it leads to the React app), POST one chat message"
   say "  8. sutra-pro stop"
   say "  then it prints the installed version and the data folder ($HOME/.sutra-pro)."
   command -v uv >/dev/null 2>&1 || say "note: 'uv' is not installed here; a real run needs it (https://docs.astral.sh/uv/)."
@@ -57,19 +59,7 @@ fi
 command -v uv >/dev/null 2>&1 || fail "'uv' is not installed (https://docs.astral.sh/uv/)"
 command -v curl >/dev/null 2>&1 || fail "'curl' is not installed"
 
-# ---- 1. build ------------------------------------------------------------------------------------------------------------------
-had_build=0
-[ -d "$HERE/build" ] && had_build=1
-mkdir -p "$DIST"
-rm -f "$DIST"/sutra_pro-*.whl      # a stale wheel must never be the one that gets installed
-say "building the wheel into $DIST"
-uv build --wheel --out-dir "$DIST" "$HERE" || fail "uv build"
-[ "$had_build" = 0 ] && rm -rf "$HERE/build"     # setuptools' scratch folder; leave the tree as it was
-set -- "$DIST"/sutra_pro-*.whl
-[ "$#" = 1 ] && [ -f "$1" ] || fail "expected exactly one wheel in $DIST, found: $*"
-WHEEL=$1
-
-# ---- 2. look inside the wheel --------------------------------------------------------------------------------------------------
+# the Python of this checkout's virtualenv when there is one (the stager and the checker are plain scripts), else uv's own
 PY=""
 if [ -x "$HERE/.venv/bin/python" ]; then
   PY="$HERE/.venv/bin/python"
@@ -78,12 +68,40 @@ else
   common=$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
   [ -n "$common" ] && [ -x "$(dirname "$common")/${prefix%/}/.venv/bin/python" ] && PY="$(dirname "$common")/${prefix%/}/.venv/bin/python"
 fi
+run_script() {
+  if [ -n "$PY" ]; then
+    "$PY" "$@"
+  else
+    uv run --no-project --python ">=3.11" python "$@"
+  fi
+}
+
+# ---- 0. the React app ----------------------------------------------------------------------------------------------------------
+# The wheel carries the React app and serves it by default (D566): build it and copy it into the package for the build. The copy is
+# ignored by git and removed again below, so a checkout never keeps one (a staged copy would make every Settings.load() read the app).
+had_stage=0
+[ -e "$HERE/sutra_app/webui_dist" ] && had_stage=1
+say "building the React app and staging it into the package (npm ci, npm run build)"
+run_script "$HERE/scripts/stage_webui.py" --build || fail "stage_webui.py: the React app was not built and staged"
+
+# ---- 1. build ------------------------------------------------------------------------------------------------------------------
+had_build=0
+[ -d "$HERE/build" ] && had_build=1
+mkdir -p "$DIST"
+rm -f "$DIST"/sutra_pro-*.whl      # a stale wheel must never be the one that gets installed
+say "building the wheel into $DIST"
+built_ok=1
+uv build --wheel --out-dir "$DIST" "$HERE" || built_ok=0
+[ "$had_stage" = 0 ] && rm -rf "$HERE/sutra_app/webui_dist"     # the staged copy was for this build only
+[ "$built_ok" = 1 ] || fail "uv build"
+[ "$had_build" = 0 ] && rm -rf "$HERE/build"     # setuptools' scratch folder; leave the tree as it was
+set -- "$DIST"/sutra_pro-*.whl
+[ "$#" = 1 ] && [ -f "$1" ] || fail "expected exactly one wheel in $DIST, found: $*"
+WHEEL=$1
+
+# ---- 2. look inside the wheel --------------------------------------------------------------------------------------------------
 say "checking the wheel ($WHEEL)"
-if [ -n "$PY" ]; then
-  "$PY" "$HERE/scripts/check_wheel.py" "$WHEEL" --root "$HERE" || fail "check_wheel.py found a problem in the wheel"
-else
-  uv run --no-project --python ">=3.11" python "$HERE/scripts/check_wheel.py" "$WHEEL" --root "$HERE" || fail "check_wheel.py found a problem in the wheel"
-fi
+run_script "$HERE/scripts/check_wheel.py" "$WHEEL" --root "$HERE" || fail "check_wheel.py found a problem in the wheel"
 
 # ---- 3. install ----------------------------------------------------------------------------------------------------------------
 say "installing it with uv tool (non-editable)"
@@ -144,11 +162,16 @@ done
 [ -n "$URL" ] || fail_with_log "the server did not answer /api/health within ${WAIT} s"
 say "verify: it answers on $URL"
 
+# `/` is a 307 into /webui/ (the React app is the default, D566): follow it, and it must land on the app's page, not on the old home
 PAGE="$TMP/home.html"
-curl -fsS --max-time 10 "$URL/" -o "$PAGE" || fail_with_log "GET / failed"
-grep -q 'id="sutra-boot"' "$PAGE" || fail_with_log "the Home page does not carry its boot block"
+LANDED=$(curl -fsSL --max-time 10 "$URL/" -o "$PAGE" -w '%{url_effective}') || fail_with_log "GET / failed"
+case "$LANDED" in
+  "$URL"/webui/*) ;;
+  *) fail_with_log "GET / led to $LANDED, not to the React app under $URL/webui/" ;;
+esac
+grep -q 'id="sutra-boot"' "$PAGE" || fail_with_log "the app's page does not carry its boot block"
 TOKEN=$(grep -o '"token": *"[^"]*"' "$PAGE" | head -n 1 | cut -d '"' -f 4)
-[ -n "$TOKEN" ] || fail_with_log "the Home page carries no token"
+[ -n "$TOKEN" ] || fail_with_log "the app's page carries no token"
 
 CODE=$(curl -sS --max-time 10 -o "$TMP/post.json" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-Sutra-Token: $TOKEN" \
   -d '{"text":"hello from the install check"}' "$URL/api/chats/cs_org/messages") || fail_with_log "posting a chat message failed"
