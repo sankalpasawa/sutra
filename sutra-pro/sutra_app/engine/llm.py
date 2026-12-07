@@ -68,7 +68,7 @@ from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
     "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
-    "sandbox_launch", "sandbox_setup_command", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
+    "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
@@ -151,6 +151,7 @@ def can_use_tools() -> bool:
 
 
 SANDBOX_PLATFORMS = ("darwin", "linux", "win32")      # where the sandbox runtime works (D571: srt 0.0.83 ships srt-win.exe; Windows needs a one-time setup)
+launch_failure = winsandbox.launch_failure      # j2.py asks it of every sandboxed run: "" or why the sandbox could not start (D571)
 COULD_NOT_START_EXIT = winsandbox.COULD_NOT_START_EXIT      # what the stand-in and the wrapper exit with when the sandbox could not start (never a test failure)
 
 

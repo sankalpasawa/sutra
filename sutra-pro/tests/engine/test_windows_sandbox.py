@@ -333,7 +333,8 @@ def test_srt_win_s_own_refusal_is_read_only_when_its_code_and_its_exit_status_ag
 
 def test_the_stand_in_and_the_wrapper_status_is_the_could_not_start_signal():
     assert winsandbox.launch_failure(197, "the sandbox runtime cannot start: x. Restore it\n") == "the sandbox runtime cannot start: x. Restore it"
-    assert winsandbox.launch_failure(197, "") == "the sandbox could not start"
+    assert winsandbox.launch_failure(197, "noise\nsutra-sandbox-wrapper: could not read its settings: x\n") == "sutra-sandbox-wrapper: could not read its settings: x"
+    assert winsandbox.launch_failure(197, "") == "" and winsandbox.launch_failure(197, "my program says goodbye\n") == ""      # a program's own 197
     assert winsandbox.launch_failure(1, "the sandbox runtime cannot start: x") == ""      # a test that fails stays a failure
     assert winsandbox.launch_failure(None, "") == ""
 

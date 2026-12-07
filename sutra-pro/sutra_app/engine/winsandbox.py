@@ -239,6 +239,7 @@ def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional
     return Launch([*prefix, "-s", conf, "-c", cmd_line(python, wrapper, sidecar)], dict(base_env), [sidecar])
 
 
+OWN_LINES = ("the sandbox runtime cannot start:", "sutra-sandbox-wrapper:")      # what `llm.refusal_cmd` and winwrap.py print before they exit COULD_NOT_START_EXIT
 # srt-win's own refusals: a JSON line `{"code": ...}` on stderr, and an exit status of its own. Both must agree, so a program that happens
 # to exit 18 is never taken for srt-win (upstream: "gate on the srt-win exit code before parsing").
 LAUNCH_FAILURES: dict[str, tuple[tuple[int, ...], str]] = {
@@ -256,8 +257,10 @@ def launch_failure(returncode: Optional[int], stderr: str) -> str:
     """The plain sentence for a launch srt-win itself refused (so the program never ran), or "" when it did not (the program's own failure, or a
     pass). Reads the JSON lines of `stderr` that carry a `code` and takes one only when the exit status is one that code is known to give;
     the stand-in `refusal_cmd` and the wrapper's own COULD_NOT_START_EXIT are the same signal: the sandbox could not start."""
-    if returncode == COULD_NOT_START_EXIT:
-        return _last_line(stderr) or "the sandbox could not start"
+    if returncode == COULD_NOT_START_EXIT:      # only with a line the stand-in or the wrapper itself writes: a program that happens to exit 197 is its own
+        line = next((x.strip() for x in (stderr or "").splitlines() if x.strip().startswith(OWN_LINES)), "")
+        if line:
+            return line
     for line in (stderr or "").splitlines():
         line = line.strip()
         if not line.startswith("{"):

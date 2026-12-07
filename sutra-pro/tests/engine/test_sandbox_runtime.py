@@ -306,7 +306,8 @@ def test_live_status_names_the_bundle(monkeypatch):
 
 def test_missing_bundle_fails_closed_with_the_sandbox_unset(j2, live, monkeypatch, tmp_path):
     """AC-19: no bundle, J2_SANDBOX and J2_SANDBOX_CMD unset, live: the real run, the test rerun and the install step each fail
-    with the bundled path and "Restore it"; the plan's command never runs and an srt on PATH is never called."""
+    with the bundled path and "Restore it"; the plan's command never runs and an srt on PATH is never called. D571 (P96): each says the
+    sandbox could not start (not run, not a failed test or a failed install), by the stand-in's own exit status."""
     monkeypatch.setattr(llm, "MOCK", False)
     fake_node(live, "24.22.1")
     marker = tmp_path / "path-srt.marker"
@@ -323,14 +324,17 @@ def test_missing_bundle_fails_closed_with_the_sandbox_unset(j2, live, monkeypatc
     (out / "mark.py").write_text("import sys, pathlib\npathlib.Path(sys.argv[1], 'ran.marker').write_text('1')\n")
     (out / "test_ok.py").write_text("pass\n")
     res = j2.real_run(str(out), {"command": [sys.executable, "mark.py", str(folder)], "folder": str(folder)}, 30)
-    assert res["exit"] not in (0, None) and str(empty) in res["output"] and "Restore it" in res["output"], res
+    assert res["ran"] is False and res["exit"] is None and res["evidence"].startswith("not run: the sandbox could not start: ") \
+        and str(empty) in res["evidence"] and "Restore it" in res["evidence"], res
     rerun = j2.sandbox_rerun(str(out), [sys.executable, "{target}"], "test_ok.py", 30)
-    assert rerun["pass"] is not True and str(empty) in rerun["output"] and "Restore it" in rerun["output"], rerun
+    assert rerun["pass"] is None and rerun["exit"] is None and rerun["not_run"] == "could_not_start" \
+        and str(empty) in rerun["evidence"] and "Restore it" in rerun["evidence"], rerun
     (out / "requirements.txt").write_text("pulsedep==1.2.0\n")
     plan = {"dir": str(tmp_path / "envs" / "e1"), "requirements": str(out / "requirements.txt"),
             "base": {"python": sys.executable, "base": sys.prefix}}
     got = j2.j2_runenv.install(plan, 120, llm.sandbox_cmd(), env=llm.run_env())      # as j2's _env_install calls it (P42, P47)
-    assert got["ok"] is False and got["exit"] == 1 and str(empty) in got["stderr"] and "Restore it" in got["stderr"], got
+    assert got["ok"] is False and got["exit"] == llm.COULD_NOT_START_EXIT and got["could_not_start"] is True, got
+    assert str(empty) in got["stderr"] and "Restore it" in got["stderr"] and got["evidence"].startswith("the sandbox could not start: "), got
     assert not marker.exists() and not (folder / "ran.marker").exists()
 
 

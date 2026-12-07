@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P94" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P97" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -3368,23 +3368,38 @@ def real_run(out_dir, rr, timeout, capture=None):      # P49 (D464): capture, a 
     Edit("P41", "j2.py", r'''        argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(rr["command"])] if cmd else list(rr["command"])
         p = subprocess.run(argv, cwd=out_dir, capture_output=True, text=True, timeout=timeout)
 ''', r'''        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
-        wrap = bool(cmd and extra) and os.name != "nt"      # defense in depth: under srt the names reach the script, never srt
-        # ponytail: on Windows under srt the plan's names reach srt itself (no env program); only the loader guardrail list
-        # guards srt there. srt 0.0.81 has a Windows path; it is off by default only because sandbox_on is. Upgrade: a
-        # sys.executable wrapper that sets the names inside the -c command, when the sandbox is turned on on Windows.
-        run = ["env", *(f"{k}={v}" for k, v in extra.items()), *argv0] if wrap else argv0
-        argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(run)] if cmd else argv0
+        if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
+            launch = llm.sandbox_launch(cmd, conf, argv0, extra, cwd=folder, scratch=os.path.dirname(out_dir))
+            sidecars += launch.cleanup
+            if launch.refused:
+                return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {launch.refused}"}
+            argv, penv = launch.argv, launch.env
+        else:
+            argv, penv = argv0, llm.run_env(extra)      # P41 (D446): a clean environment
         p = subprocess.run(argv, cwd=folder, capture_output=True, text=True, timeout=timeout,      # P48 (D463): the plan's folder
-                           env=llm.run_env(None if wrap else extra))      # P41 (D446): a clean environment
+                           env=penv)
+        if cmd and (why := llm.launch_failure(p.returncode, p.stderr or "")):      # P96 (D571): the sandbox could not start: the program never ran, nothing failed
+            return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: the sandbox could not start: {why}"}
 '''),
     Edit("P41", "j2.py", r'''                       "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads, "allowWrite": [folder],
 ''', r'''                       "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
                                       + list((rr.get("secret_files") or {}).values()),      # P41 (D446): the secret files' paths
                                       "allowWrite": [folder],
 '''),
-    Edit("P41", "j2.py", r'''        p = subprocess.run(run_argv, cwd=copy, capture_output=True, text=True, timeout=timeout)
-''', r'''        p = subprocess.run(run_argv, cwd=copy, capture_output=True, text=True, timeout=timeout,
-                           env=llm.run_env())      # P41 (D446): the test rerun gets the base only
+    Edit("P41", "j2.py", r'''        run_argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(argv)] if cmd else argv
+        p = subprocess.run(run_argv, cwd=copy, capture_output=True, text=True, timeout=timeout)
+''', r'''        if cmd:      # P96 (D571): llm's launch, and a sandbox that could not start is a test that could not be started, not a test that failed
+            launch = llm.sandbox_launch(cmd, conf, as_run, None, cwd=copy, scratch=parent)
+            sidecars += launch.cleanup
+            if launch.refused:
+                return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start", "evidence": f"the sandbox could not start: {launch.refused}"}
+            run_argv, penv = launch.argv, launch.env
+        else:
+            run_argv, penv = as_run, llm.run_env()
+        p = subprocess.run(run_argv, cwd=copy, capture_output=True, text=True, timeout=timeout,
+                           env=penv)      # P41 (D446): the test rerun gets the base only
+        if cmd and (why := llm.launch_failure(p.returncode, p.stderr or "")):      # P96 (D571)
+            return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start", "evidence": f"the sandbox could not start: {why}"}
 '''),
     Edit("P41", "j2.py", r'''                wf["real_run"]["checks"] = [as_int(i) for i in checks]
 ''', r'''                wf["real_run"]["checks"] = [as_int(i) for i in checks]
@@ -3479,9 +3494,7 @@ def env_missing(env):
     as_run = run_command(argv, env)
 '''),
     Edit("P42", "j2.py", r'''            json.dump(sandbox_settings(copy), f)
-        run_argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(argv)] if cmd else argv
 ''', r'''            json.dump(sandbox_settings(copy, (env or {}).get("reads") or ()), f)
-        run_argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(as_run)] if cmd else as_run
 '''),
     Edit("P42", "j2.py", r'''        self.real_runs_done = {}     # step 7: workflow id -> True when its real run exited 0 and matched its expect (D452)
 ''', r'''        self.env_why = {}            # P42 (D447): requirements.txt hash -> why its environment was not made (declined, the install failed)
@@ -3550,6 +3563,8 @@ def env_missing(env):
             return ""
         self.env_why[p["hash"]] = res["evidence"]
         self.post("system", res["evidence"] + ".", warning=True)
+        if res.get("could_not_start"):      # P96 (D571): the sandbox could not start: no fault of requirements.txt, so the builder is not sent to fix it
+            return ""
         return ("- installing the packages in requirements.txt failed: "
                 f"{res['evidence']}. The end of pip's error output:\n"
                 f"{(res.get('stderr') or res.get('stdout') or '').strip() or 'nothing'}\n"
@@ -3958,6 +3973,8 @@ def sandbox_rerun(folder, runner, target, timeout):
                   and (x["id"] in self.real_run_unjudged or not self._ran_real_run(x["id"]))), None)
         if w is None:
             return False
+        if w["id"] not in self.real_run_unjudged and (why := llm.real_run_refusal()):      # P97 (D571): Windows, no ready sandbox: not run, and the run says why
+            return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
             return True
         if self._send_held(w, r):      # P69 (D488): a real run that sends runs only after the Requester's yes
@@ -6632,6 +6649,39 @@ def built_folder_write(output, out_dir):
         if p.returncode and (w := built_folder_write(out, out_dir)):      # P92 (D561): said, never cut off
             last = f"could not write {w}: the folder it was built in is read-only when it runs; write under its working directory"
         return {"ran": True, "exit": p.returncode,'''),
+    # ---- P96 (D571): a sandboxed program is launched by llm.sandbox_launch; the files a Windows launch makes are removed with the settings file
+    Edit("P96", "j2.py", r'''    fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
+    t0 = time.time()
+''', r'''    fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
+    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
+'''),
+    Edit("P96", "j2.py", r'''    finally:
+        os.unlink(conf)
+''', r'''    finally:
+        os.unlink(conf)
+        for x in sidecars:      # P96 (D571)
+            if os.path.exists(x):
+                os.unlink(x)
+'''),
+    Edit("P96", "j2.py", r'''    fd, conf = tempfile.mkstemp(prefix=".rerun-", suffix=".json", dir=parent)
+    t0 = time.time()
+''', r'''    fd, conf = tempfile.mkstemp(prefix=".rerun-", suffix=".json", dir=parent)
+    t0, sidecars = time.time(), []      # P96 (D571)
+'''),
+    Edit("P96", "j2.py", r'''    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+        try:
+            os.remove(conf)
+        except OSError:
+            pass
+''', r'''    finally:
+        shutil.rmtree(copy, ignore_errors=True)
+        for x in [conf, *sidecars]:      # P96 (D571)
+            try:
+                os.remove(x)
+            except OSError:
+                pass
+'''),
     Edit("P92", "artifacts/real_run.md", r''' Never plan a real run the brief does not ask for.''',
          r''' When it runs, the folder it was built in is read-only: the script writes only under "folder", taking each output path from there or from its arguments, never from its own file's location. Never plan a real run the brief does not ask for.'''),
 )
@@ -6707,6 +6757,8 @@ PATCH_NOTES = {
     "P92": "(D561, prompt-changing per D249: one sentence in `artifacts/real_run.md`, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) the folder a program was built in is read-only when it runs for real or dry: the sandbox writes only the plan's folder. The planner is told to take each output path from that folder or the arguments, never from the script's own location; and a run that exited non-zero after a write was refused inside the built folder says so in its evidence (`built_folder_write`: \"could not write <path>: the folder it was built in is read-only when it runs; write under its working directory\") in place of the program's last line, which the evidence cut at 160 characters.",
     "P93": "(D562, prompt-changing per D249 only when the product folder holds files) Adaptation, Coordination and the plan judge of a late proposal read the product folder's files as code lists them (`product_files_text`: paths from inside the folder and sizes, never text; hidden folders, node_modules, __pycache__ and virtual environments skipped; at most 300, then how many more); for the judge (through the goal it is given, `product_files`) a file listed there counts for I1: already there, not made by a listed workflow, unless the plan changes it and no workflow in inputs_from makes the new version.",
     "P94": "(D563, prompt-changing per D249 only when a waiting workflow names a failed one) a dependency only failed or superseded workflows carry never becomes done, so it no longer blocks: `_schedule_rows` gives it as `failed_dependencies` (only on a row that has one) instead of in `waits_for`, and Coordination's header says what that key means only when some row has it.",
+    "P96": "(D571; no model prompt changes) a sandboxed program is launched by `llm.sandbox_launch`: the real run (`real_run`) and the test rerun (`sandbox_rerun`) no longer build the `-c` string and the environment themselves (amends P41, P42 and P47). macOS and Linux get exactly the string and environment they always had (`env NAME=value` inside the shlex-joined `-c`); on Windows srt gives the program no environment and cmd.exe reads the string, so argv and environment travel in a sidecar file that `winwrap.py` reads and the string holds only quoted paths (P41's old ponytail comment about Windows is gone). A launch refused for a path cmd.exe would read as a command, and a sandbox that could not start (`llm.launch_failure`: the stand-in's or the wrapper's own exit status with its own line, or srt-win's own refusal), are \"not run\": the real run says `not run: ...`, the test rerun is `not_run: could_not_start` (machine class, P59), and `_env_install` posts the evidence once and does not send the builder to fix requirements.txt (the ticket untested-not-failing/ticket-sandbox-cannot-start).",
+    "P97": "(D571; no model prompt changes) on Windows a planned real run starts only in a ready sandbox: `_real_run_next` asks `llm.real_run_refusal()` before anything else and, when it answers (live, J2_SANDBOX not 0 on purpose, the sandbox not ready), files the run as not run through `_dry_run_refused` with the plain-words reason, which names the setup button and J2_SANDBOX=0. Reverses D452's assumption A-1 for Windows only; macOS and Linux are unchanged (`real_run_refusal` is \"\" there).",
 }
 
 
