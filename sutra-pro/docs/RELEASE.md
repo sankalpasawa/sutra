@@ -251,6 +251,10 @@ What a person who downloaded the desktop app gets (how it is built and what it w
   current user (no prompt). The data folder is never touched.
 - **A copy that cannot tell who signed an update only tells.** That is any app signed ad hoc or not signed (a build made without the release secrets, a checkout), and
   today every Windows build: the installer is unsigned until a certificate exists (D102), so on Windows the app tells and the owner runs the new installer. Settings, About says which.
+- **A Mac copy that runs from its disk image does not try.** An app opened from the mounted DMG (a volume under `/Volumes` whose folder cannot be written) or run by macOS from
+  its temporary read-only copy (`AppTranslocation`) cannot swap itself, so it downloads nothing. It says so once at start (one dialog, and Settings, About) and, when a newer
+  version is out, in the update dialog: "Drag Sutra Pro to the Applications folder, then open it from there." An app on an external drive the owner can write to is an
+  install and updates in place as before. The dialog for an install folder the owner cannot write to never tells them to drag the app into a disk image (D580).
 - **The channel rule.** A stable install is offered newer stable releases only; a beta install is offered newer betas and stables. The feed is the `sutra-pro-v*` releases of
   this repository (D100), never the older product's `v*-desktop` releases and never "Latest". One thing a release manager must know: `pyproject.toml` stays at `X.Y.Z` for
   every beta of that version and the packager takes `X.Y.Z` only, so a beta build carries no beta marker and reports itself as the stable `X.Y.Z`; until a build can say it is a beta,

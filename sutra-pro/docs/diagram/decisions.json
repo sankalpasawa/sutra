@@ -2655,5 +2655,10 @@
   "id": "D574",
   "label": "an owner switch runs without the sandbox on Windows",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D580",
+  "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
+  "anchor": "Desktop app · Electron window"
  }
 ]
