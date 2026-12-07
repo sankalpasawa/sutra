@@ -42,11 +42,6 @@ const REQUIRED_INTERACTIONS = [
   '/new [conversation: asked what to make]',
   '/new [conversation: the summary card]',
   '/new [form: where menu open]',
-  // New project AFTER Create: the "Project made" card in each state it can be in (the only pages that write: layout-scopes)
-  '/new [made: request sent and the plan is being drafted]',
-  '/new [made: the project is found]',
-  '/new [made: the plan could not be made]',
-  '/new [made: no first request]',
   // Sidebar
   '/vault [collapsed rail with the hover peek open]',
   '/attention [archived group open]',
@@ -67,7 +62,14 @@ const REQUIRED_INTERACTIONS = [
 ]
 
 /** The states only an EMPTY server draws (what the full fixtures cannot show: nothing there yet). */
-const REQUIRED_EMPTY_INTERACTIONS = ['/ [company chat session, no session yet]']
+const REQUIRED_EMPTY_INTERACTIONS = [
+  '/ [company chat session, no session yet]',
+  // New project AFTER Create: the "Project made" card in each state it can be in (the only pages that write: layout-scopes)
+  '/new [made: request sent and the plan is being drafted]',
+  '/new [made: the project is found]',
+  '/new [made: the plan could not be made]',
+  '/new [made: no first request]',
+]
 
 const labels = (state: string): string[] => pagesOf(config, { state }).map((p) => p.label)
 
@@ -90,16 +92,14 @@ describe('the layout audit visits the screens the owner complained about', () =>
     }
   })
 
-  it('audits the empty-server states the full fixtures cannot draw (the Session view with no session yet), in the empty state only', () => {
+  it('audits the states drawn on an empty server (the Session view with no session yet, the confirmation after Create), in the empty state only', () => {
     expect(labels('empty')).toEqual(expect.arrayContaining(REQUIRED_EMPTY_INTERACTIONS))
     for (const l of REQUIRED_EMPTY_INTERACTIONS) expect(labels('full'), l).not.toContain(l)
   })
 
-  it('audits the New project confirmation after Create in BOTH states (the card does not depend on the data, the sidebar around it does)', () => {
-    for (const state of ['full', 'empty']) {
-      const made = labels(state).filter((l) => l.startsWith('/new [made: '))
-      expect(made, state).toHaveLength(4)
-    }
+  it('audits the New project confirmation after Create in each of its four states, in the empty state (the card does not depend on the data around it, and the full-state shards are the long ones)', () => {
+    expect(labels('empty').filter((l) => l.startsWith('/new [made: '))).toHaveLength(4)
+    expect(labels('full').filter((l) => l.startsWith('/new [made: '))).toEqual([])
   })
 
   it('audits the Start page in all three styles, through the key the app reads', () => {

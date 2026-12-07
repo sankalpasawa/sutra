@@ -165,10 +165,12 @@ export default {
       ],
     },
     // ---- New project AFTER Create: the "Project made" card in each state it can be in. The only pages of the audit that write: each names the scopes
-    //      (src/test/fixtures/layout-scopes) that answer POST /api/teams and POST /api/projects; no other write is allowed on them or anywhere else (steps.mjs)
+    //      (src/test/fixtures/layout-scopes) that answer POST /api/teams and POST /api/projects; no other write is allowed on them or anywhere else (steps.mjs).
+    //      Empty state only: the card does not depend on the data around it, a first project is made on an empty server, and the full-state shards are already the long ones
     {
       name: 'made: request sent and the plan is being drafted',
       route: '/new',
+      states: ['empty'],
       scopes: ['new-project-made', 'new-project-sent'],
       steps: MAKE_WITH_REQUEST,
       assertions: [
@@ -194,6 +196,7 @@ export default {
     {
       name: 'made: the project is found',
       route: '/new',
+      states: ['empty'],
       scopes: ['new-project-made', 'new-project-sent', 'new-project-found'],
       steps: MAKE_WITH_REQUEST,
       assertions: [
@@ -211,6 +214,7 @@ export default {
     {
       name: 'made: the plan could not be made',
       route: '/new',
+      states: ['empty'],
       scopes: ['new-project-made', 'new-project-sent', 'new-project-failed'],
       steps: MAKE_WITH_REQUEST,
       assertions: [
@@ -230,6 +234,7 @@ export default {
     {
       name: 'made: no first request',
       route: '/new',
+      states: ['empty'],
       scopes: ['new-project-made'],
       steps: [{ type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } }, { click: { role: 'button', name: 'Create project' } }],
       assertions: [

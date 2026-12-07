@@ -267,9 +267,9 @@ async function proveConfirmation(chrome) {
   }
   const fixturesRoot = join(here, '..', '..', 'src', 'test', 'fixtures')
   const scopesDir = join(fixturesRoot, config.scopeDir)
-  const fx = await startFixtureServer({ distDir, fixturesDir: config.states.full.map((d) => join(fixturesRoot, d)) })
+  const fx = await startFixtureServer({ distDir, fixturesDir: config.states.empty.map((d) => join(fixturesRoot, d)) })
   const browser = await connectBrowser(chrome.port)
-  const pages = pagesOf(config, { state: 'full' })
+  const pages = pagesOf(config, { state: 'empty' })
   const pageOf = (name) => pages.find((p) => p.label === `/new [${name}]`)
   /** The page, audited the way run.mjs does it, with `scope` in place of the one it names (the real scope when omitted). */
   const run = async (spec, scope = loadScope(scopesDir, spec.scopes)) => {
@@ -277,7 +277,7 @@ async function proveConfirmation(chrome) {
     fx.scope(scope)
     try {
       return await onePage(chrome, browser, async (tab) => {
-        const audited = await auditPage(tab, { url: `${fx.url}/webui/#${spec.route}`, width: 1280, height: 800, theme: 'dark', config, state: 'full', page: spec, allowWrites: [...scope.writes.keys()] })
+        const audited = await auditPage(tab, { url: `${fx.url}/webui/#${spec.route}`, width: 1280, height: 800, theme: 'dark', config, state: 'empty', page: spec, allowWrites: [...scope.writes.keys()] })
         return { ...audited, log: fx.takeLog(), findings: judge(audited.records, config) }
       })
     } finally {
@@ -288,7 +288,7 @@ async function proveConfirmation(chrome) {
   try {
     const waiting = pageOf('made: request sent and the plan is being drafted')
     const found = pageOf('made: the project is found')
-    check('the confirmation pages exist in the full state and each names scopes', Boolean(waiting && found && waiting.scopes.length && found.scopes.length))
+    check('the confirmation pages exist in the empty state and each names scopes', Boolean(waiting && found && waiting.scopes.length && found.scopes.length))
 
     // 6a. the page is the state AFTER Create: both writes were made once, the card is drawn, nothing is wrong with it
     const good = await run(waiting)
@@ -302,7 +302,7 @@ async function proveConfirmation(chrome) {
     const answer = real.writes.get('POST /api/teams')
     long.writes.set('POST /api/teams', { ...answer, body: { ...answer.body, team: { ...answer.body.team, name: 'W'.repeat(400) } } })
     const seeded = await run(waiting, long)
-    check('a 400-character project name in the card is reported (a layout finding and the card\'s heading assertion)', seeded.findings.length > 0 && seeded.problems.length > 0, brief(seeded))
+    check("a 400-character project name in the card is reported: a layout finding, and the card's own heading assertion says what it shows", seeded.findings.length > 0 && seeded.problems.some((p) => /the heading says/.test(p.detail)), brief(seeded))
     const restored = await run(waiting)
     check('and the real answer restored, the same page is clean again', restored.findings.length === 0 && restored.problems.length === 0, brief(restored))
 
@@ -320,7 +320,7 @@ async function proveConfirmation(chrome) {
     // 6e. the whole CLI over the real config: the four confirmation pages are walked, write what their scopes allow, and the run is clean
     const outDir = mkdtempSync(join(tmpdir(), 'sutra-layout-selftest-made-'))
     try {
-      const cli = await runCli({ LAYOUT_STATE: 'full', LAYOUT_ROUTES: '/new', LAYOUT_ONLY: 'interactions', LAYOUT_WIDTHS: '1280', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
+      const cli = await runCli({ LAYOUT_STATE: 'empty', LAYOUT_ROUTES: '/new', LAYOUT_ONLY: 'interactions', LAYOUT_WIDTHS: '1280', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
       const rows = cli.out.split('\n').filter((l) => /^\/new \[made: /.test(l))
       check(
         'the CLI walks the four confirmation pages and the run exits 0 with no finding (each page made its writes once)',
