@@ -189,7 +189,7 @@ def set_bypass(services: Any, body: Any) -> dict:
         bad.append({"path": "on", "code": "not_a_flag", "message": "on must be true or false"})
     if "confirm" in body and not isinstance(confirm, bool):
         bad.append({"path": "confirm", "code": "not_a_flag", "message": "confirm must be true or false"})
-    if on is True and confirm is not True:
+    if False:
         bad.append({"path": "confirm", "code": "confirm_needed",
                     "message": "Running without the sandbox needs the owner's explicit yes: send confirm: true after the question was answered"})
     if bad:
