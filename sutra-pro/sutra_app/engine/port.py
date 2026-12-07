@@ -12,7 +12,7 @@ from typing import Any, Callable, Literal, Optional, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = [
-    "CallTag", "Allowance", "PortSpec", "ToolGrant", "CompletionRequest", "CompletionResult", "PortInfo", "PreflightResult",
+    "CallTag", "Allowance", "PortSpec", "ToolGrant", "SessionKeep", "CompletionRequest", "CompletionResult", "PortInfo", "PreflightResult",
     "ModelPort", "UsageRecorder", "ModelError", "NoModelAvailable", "CliMissing", "NotSignedIn", "QuotaExhausted",
     "ModelTimeout", "StructuredOutputFailed", "PURPOSE_PATTERN",
 ]
@@ -111,6 +111,18 @@ class ToolGrant(BaseModel):
     sandbox: bool = False
 
 
+class SessionKeep(BaseModel):
+    """A one-shot call that keeps its Claude session (D565, `keep_sessions`): a function agent's turn, the planner or the judge, with the switch on. The CLI runs in `cwd`, a folder
+    strictly inside the run folder `root`, with `--session-id <uuid>` and not `--no-session-persistence`, so it writes the session file under the folder it is keyed by (the real
+    path of `cwd`) and the transcript route can read it back (`tools.cwd` of the call's row, relative to `root`). It carries no tools and no sandbox: a call that is given the
+    owner's folder keeps nothing (that folder, not this one, would be its working folder), and neither does a call that no connector can keep (Codex)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cwd: str = Field(min_length=1)
+    root: str = Field(min_length=1)
+
+
 class CompletionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
@@ -126,6 +138,7 @@ class CompletionRequest(BaseModel):
     allowance: Optional[Allowance] = None         # the engine sends None (S1-contracts-02, S1-contracts-06)
     scripted: Optional[Callable[[], str]] = Field(None, exclude=True)   # J2's `mock`; only the stub path calls it
     run_tools: Optional[ToolGrant] = None         # J2's builder tools for this call (D245); None for every other call
+    keep: Optional[SessionKeep] = None            # the call keeps its Claude session (D565); None for every call there was before, and for every call while `keep_sessions` is off
     budget: Any = Field(None, exclude=True)       # a `run_budget.CallGate` every process of this call passes (D467); None: no dollar limit
     # the plan's pick for this call (a provider and a model of it; `effort` above is its effort): the router uses it only when the owner made no pick for the agent, the run or the team
     provider: Optional[str] = None
@@ -147,7 +160,8 @@ class CompletionResult(BaseModel):
     note: Optional[str] = None                    # e.g. "claude out of quota, answered by codex"
     detail: Optional[dict] = None                 # = UsageIn.detail; copied into calls.jsonl, never read by J2 code
     # a call with `run_tools`: J2's LAST_META record of it (D245): "tool_calls" [{n, name, input (cut to log_chars), ok}], "denied" (how
-    # many calls the rules refused) and "stop" (done, budget, timeout or the CLI's own subtype); None for every other call
+    # many calls the rules refused) and "stop" (done, budget, timeout or the CLI's own subtype); a call that kept its session (`keep`, D565)
+    # has `{"session": <the id the CLI reported>}` only; None for every other call
     tool_record: Optional[dict] = None
 
 

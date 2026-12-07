@@ -2606,6 +2606,11 @@
   "anchor": "Chat agent (orchestrator)"
  },
  {
+  "id": "D565",
+  "label": "the function agents, planner and judge keep their Claude session (P95)",
+  "anchor": null
+ },
+ {
   "id": "D569",
   "label": "audit scores are read from what the engine wrote, never made up",
   "anchor": "band:EXPERIENCE"

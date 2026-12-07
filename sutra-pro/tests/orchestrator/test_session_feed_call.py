@@ -1,7 +1,8 @@
-"""`GET /api/chats/{sid}/transcript?call=N` (S-ENGINE-PERSIST, D549): the Claude session that one builder tools call of an engine agent kept.
+"""`GET /api/chats/{sid}/transcript?call=N` (S-ENGINE-PERSIST, D549; D565): the Claude session that one call of an engine agent kept: a builder's tools call, and (with the engine
+setting `keep_sessions` on) a function agent's turn.
 
-The row of the call in `calls.jsonl` names `tools.session` and `tools.cwd` (the builder's folder, relative to the run folder). The feed reads
-`<projects>/<the real cwd with every non-alphanumeric character turned into "-">/<session>.jsonl`, and only when the folder lies inside the run folder and the
+The row of the call in `calls.jsonl` names `tools.session` and `tools.cwd` (the builder's folder, or the function agent's `agent-sessions/<agent>`, relative to the run folder). The feed
+reads `<projects>/<the real cwd with every non-alphanumeric character turned into "-">/<session>.jsonl`, and only when the folder lies inside the run folder and the
 session is a plain id. Every refusal is planted: a real file sits where an unguarded reader would find it, so a refusal that fails to refuse reads it.
 """
 import json
@@ -141,3 +142,90 @@ def test_a_secret_is_scrubbed_from_the_session_of_a_call(env):
         fh.write(json.dumps({"type": "user", "sessionId": "u-0001", "timestamp": "2026-12-01T10:05:00.000Z", "message": {"role": "user", "content": f"token {secret}"}}) + "\n")
     body = feed(env, env.w3, f"call={CALL}&limit=200")
     assert secret not in body.text and "token " in body.text
+
+
+# ---- D565: a function agent's turn keeps its session in `agent-sessions/<agent>` -----------------------------------------------------------
+
+FN_CWD = "agent-sessions/identity"
+FN_CALL = 21
+
+
+def build_function(env, *, session=SESSION, cwd=FN_CWD, with_tools=True) -> None:
+    """The row of identity's call (and another agent's row with the same id as a decoy) and the Claude file where the CLI keys it: by the real path of the agent's folder."""
+    extra = {"tools": {"cwd": cwd, "session": session}} if with_tools else {}
+    env.write(call_row(FN_CALL, "identity", **extra) + call_row(FN_CALL, "audit", **extra) + call_row(FN_CALL + 1, "identity"))
+    folder = env.claude_dir.parent / encode_cwd(os.path.realpath(env.run_dir / FN_CWD))
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy(CLAUDE_FIXTURE, folder / f"{SESSION}.jsonl")
+
+
+def test_a_function_agents_call_reads_the_claude_session_it_kept(env):
+    build_function(env)
+    page = feed(env, env.identity, f"call={FN_CALL}&limit=200").json()
+    assert page["source"] == "claude" and page["reason"] == "" and page["provider_session_id"] == SESSION
+    assert page["agent"]["name"] == "identity" and page["agent"]["kind"] == "function"
+    kinds = [e["kind"] for e in page["events"]]
+    assert "user" in kinds and "assistant" in kinds, kinds
+    assert all(e["raw"].get("sessionId") == "u-0001" for e in page["events"] if e["kind"] == "user"), "the records of the file, not the rows of calls.jsonl"
+
+
+def test_the_download_of_a_function_agents_call_is_its_session_file(env):
+    build_function(env)
+    response = feed(env, env.identity, f"call={FN_CALL}&format=jsonl")
+    assert response.status_code == 200 and response.headers["content-disposition"] == "attachment; filename=session.jsonl"
+    assert json.loads(response.text.splitlines()[0])["type"] == "queue-operation"
+
+
+def test_a_function_agents_call_that_kept_no_session_is_a_page_with_a_reason(env):
+    """The switch was off when it ran (its row has no `tools`), or Codex answered it, or it ran in the owner's folder."""
+    build_function(env, with_tools=False)
+    body = feed(env, env.identity, f"call={FN_CALL}").json()
+    assert (body["source"], body["reason"], body["events"]) == ("none", "file_missing", [])
+
+
+def test_another_agents_call_is_not_a_function_agents(env):
+    """Audit's row has the same id and the same `tools` as identity's: each agent reads only its own row, so the builder W-3 has no call 21."""
+    build_function(env)
+    error_of(feed(env, env.w3, f"call={FN_CALL}"), 404, "not_found")
+    assert feed(env, env.identity, f"call={FN_CALL}").json()["agent"]["name"] == "identity"
+
+
+@pytest.mark.parametrize("cwd", ["../outside", "../../outside", "/abs/outside", "agent-sessions/../../outside"])
+def test_a_function_agents_folder_outside_the_run_folder_is_refused(env, cwd):
+    """The Claude file of the OUTSIDE folder exists, under the name the CLI would give it: it is not read."""
+    build_function(env, cwd=cwd)
+    outside = os.path.realpath(os.path.join(env.run_dir, cwd)) if not os.path.isabs(cwd) else cwd
+    planted = env.claude_dir.parent / encode_cwd(outside)
+    planted.mkdir(parents=True, exist_ok=True)
+    shutil.copy(CLAUDE_FIXTURE, planted / f"{SESSION}.jsonl")
+    shutil.rmtree(env.claude_dir.parent / encode_cwd(os.path.realpath(env.run_dir / FN_CWD)))
+    body = feed(env, env.identity, f"call={FN_CALL}").json()
+    assert (body["source"], body["reason"], body["events"]) == ("none", "file_missing", [])
+
+
+def test_a_function_agents_folder_that_is_a_link_out_of_the_run_folder_is_refused(env, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(elsewhere, env.run_dir / "agent-sessions-link")
+    build_function(env, cwd="agent-sessions-link")
+    planted = env.claude_dir.parent / encode_cwd(os.path.realpath(elsewhere))
+    planted.mkdir(parents=True, exist_ok=True)
+    shutil.copy(CLAUDE_FIXTURE, planted / f"{SESSION}.jsonl")
+    shutil.rmtree(env.claude_dir.parent / encode_cwd(os.path.realpath(env.run_dir / FN_CWD)))
+    body = feed(env, env.identity, f"call={FN_CALL}").json()
+    assert (body["source"], body["events"]) == ("none", [])
+
+
+def test_a_function_agents_folder_written_absolute_is_refused_even_when_it_lies_inside_the_run_folder(env):
+    """The row says where the CLI ran, relative to the run folder (G10): an absolute path is not that, though the real file sits exactly where it points."""
+    build_function(env, cwd=str(env.run_dir / FN_CWD))
+    assert os.path.isfile(env.claude_dir.parent / encode_cwd(os.path.realpath(env.run_dir / FN_CWD)) / f"{SESSION}.jsonl")
+    body = feed(env, env.identity, f"call={FN_CALL}").json()
+    assert (body["source"], body["reason"], body["events"]) == ("none", "file_missing", [])
+
+
+@pytest.mark.parametrize("session", [f"../{SESSION}", "a/b", ".."])
+def test_a_function_agents_session_that_is_not_a_plain_id_is_refused(env, session):
+    build_function(env, session=session)
+    body = feed(env, env.identity, f"call={FN_CALL}").json()
+    assert (body["source"], body["reason"], body["events"], body["provider_session_id"]) == ("none", "file_missing", [], None)

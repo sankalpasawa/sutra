@@ -778,6 +778,8 @@ class Router:
                 kw["folder"] = folder
             if req.run_tools is not None:
                 kw["run_tools"] = req.run_tools
+            elif req.keep is not None:
+                kw["keep"] = req.keep                       # D565: a connector that cannot keep a session ignores it, and answers as it always did
             return connector.call_text(req.user, system=system, images=req.images, tools=plan.tools, timeout=state.timeout_s(),
                                        ctx=state.connector_ctx(), effort=plan.effort_for(provider), model=model, hooks=state,
                                        on_event=on_event, partials=req.partials, **kw)
@@ -797,7 +799,7 @@ class Router:
                 req.user if native_now else prompted_prompt(req.user, schema), system=req.system if system is None else system, kind="json",
                 model=model, effort=plan.effort_for(provider), timeout=state.timeout_s(), ctx=state.connector_ctx(), images=req.images,
                 tools=plan.tools, schema=connector.transport_schema(schema) if native_now else None, partials=False, spent=0.0,
-                folder=folder, run_tools=req.run_tools)
+                folder=folder, run_tools=req.run_tools, keep=req.keep)
 
         scope = connector._request(schema, scripted) if provider == "stub" else contextlib.nullcontext()   # type: ignore[attr-defined]
         with scope:
@@ -916,7 +918,7 @@ class Router:
             system=req.system, user=req.user, ctx=RouteContext(tag=req.tag, allowance=req.allowance or Allowance(), budget=req.budget, plan_pick=plan_pick),
             kind="json" if (req.json_mode or req.json_schema is not None) else "text", effort=req.effort, images=list(req.images),
             schema=req.json_schema, timeout_s=req.timeout_s, partials=on_progress is not None and req.json_schema is None,
-            scripted=req.scripted, run_tools=run_tools, tools=tuple(tools) if req.run_tools is None else ())
+            scripted=req.scripted, run_tools=run_tools, keep=req.keep if req.run_tools is None else None, tools=tuple(tools) if req.run_tools is None else ())
         try:
             turn, state = self._ask(ask, on_progress)
         finally:

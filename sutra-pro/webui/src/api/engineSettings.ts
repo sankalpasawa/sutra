@@ -88,6 +88,10 @@ const FIELD_TEXT: Record<string, [string, string]> = {
   memory_test_lessons: ['Test lessons', 'A test switch.'],
   agent_tools: ['Builder tools', ''],
   sandbox: ['Sandbox', ''],
+  keep_sessions: [
+    'Keep each agent’s Claude session',
+    'The five function agents, the planner and the judge keep their Claude session, as the builders do, so the Session panel can show their tool results and thinking. It writes one file for each call under ~/.claude/projects, which Sutra does not clean up. Claude only: a call that works in your working folder keeps none. Off by default.',
+  ],
 }
 
 /** Closed lists the page knows. `output` is not one: its choices are the engine's own answer (`output_types`). */
@@ -112,6 +116,7 @@ export const SUBGROUPS: Array<{ id: string; title: string; note: string; fields:
     fields: ['run_templates', 'auto_reuse', 'artifact_library'],
   },
   { id: 'report', title: 'Run report', note: 'What happens at the end of a run.', fields: ['reviewer', 'reviewer_wait'] },
+  { id: 'records', title: 'Agent records', note: 'What is kept of each agent’s work, beyond the run’s own files.', fields: ['keep_sessions'] },
 ]
 const SUBGROUPED = SUBGROUPS.flatMap((g) => g.fields)
 
