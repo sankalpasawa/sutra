@@ -216,6 +216,14 @@ def test_a_function_agents_folder_that_is_a_link_out_of_the_run_folder_is_refuse
     assert (body["source"], body["events"]) == ("none", [])
 
 
+def test_a_function_agents_folder_written_absolute_is_refused_even_when_it_lies_inside_the_run_folder(env):
+    """The row says where the CLI ran, relative to the run folder (G10): an absolute path is not that, though the real file sits exactly where it points."""
+    build_function(env, cwd=str(env.run_dir / FN_CWD))
+    assert os.path.isfile(env.claude_dir.parent / encode_cwd(os.path.realpath(env.run_dir / FN_CWD)) / f"{SESSION}.jsonl")
+    body = feed(env, env.identity, f"call={FN_CALL}").json()
+    assert (body["source"], body["reason"], body["events"]) == ("none", "file_missing", [])
+
+
 @pytest.mark.parametrize("session", [f"../{SESSION}", "a/b", ".."])
 def test_a_function_agents_session_that_is_not_a_plain_id_is_refused(env, session):
     build_function(env, session=session)
