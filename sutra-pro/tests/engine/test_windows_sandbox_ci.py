@@ -9,6 +9,7 @@ Each test says, in a `# mutation:` line, the edit that turns it red; the PR carr
 """
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -250,6 +251,29 @@ def test_the_server_gets_the_flags_the_e2e_job_uses_and_the_sandbox_switched_on(
     assert env["SUTRA_DATA_DIR"] == str(tmp_path / "data") and env["SUTRA_TOKEN"] == job.token and (tmp_path / "data").is_dir()
     for name in ("SUTRA_WEBUI", "SUTRA_VAULT_V1", "SUTRA_NODES_V1", "SUTRA_WORK_V1", "SUTRA_RECIPES_V1"):
         assert env[name] == "1"
+
+
+# ---------------------------------------------------------------- the engine's view of the sandbox (what a real run asks before it starts)
+
+def test_the_refusal_the_job_expects_is_the_one_the_engine_gives(monkeypatch):
+    """`real_run_refusal` on Windows, live, J2_SANDBOX unset, a sandbox that needs setup: the sentence the job pins."""
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: True)
+    monkeypatch.setattr(llm, "_windows_state", lambda environ=None: (winsandbox.Probe(winsandbox.NEEDS_SETUP, "the sandbox user is not set up on this PC", True), "d"))
+    monkeypatch.delenv("J2_SANDBOX", raising=False)
+    monkeypatch.setattr(llm.sys, "platform", "win32")
+    assert llm.real_run_refusal(mock=False, environ={}) == ci.REFUSAL_BEFORE_SETUP
+
+
+# mutation: pass J2_SANDBOX through `child_environment`, or stop exporting engine.json's `sandbox` -> the two rows go red (and the job's step 1b with them)
+def test_the_engine_gets_engine_json_s_sandbox_setting_and_not_the_servers_j2_sandbox_variable(job):
+    """The finding of D573 (0.16.0): the `J2_SANDBOX=0` of the refusal's hint, set where the server starts, never reaches the engine process;
+    `"sandbox": false` in engine.json does. This pins what is true today; D574's in-app switch will change it, and this test and step 1b with it."""
+    env = {**os.environ, "J2_SANDBOX": "0", "SUTRA_OFFLINE": "1", "SUTRA_FLAG": "x", "SUTRA_TOKEN": "t" * 20}
+    from sutra_app.orchestrator.runs import child_environment
+    passed = child_environment(None, {k: v for k, v in env.items() if k != "SUTRA_OFFLINE"})
+    assert "J2_SANDBOX" not in passed and "SUTRA_OFFLINE" not in passed and passed["SUTRA_FLAG"] == "x" and "SUTRA_TOKEN" not in passed
+    assert job.engine_view(env) | {"state": "x"} == {"J2_SANDBOX": None, "state": "x", "refusal": ""}, "a Mac has no refusal; the variable did not arrive"
+    assert job.engine_view(env, {"sandbox": False}) == {"J2_SANDBOX": "0", "state": "off", "refusal": ""}
 
 
 def test_both_scripts_refuse_off_windows_with_exit_2(tmp_path, capsys):

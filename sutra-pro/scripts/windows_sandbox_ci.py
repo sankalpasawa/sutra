@@ -8,6 +8,8 @@ on it; the exit status is 1 when any step failed. Results and seconds per step g
 raw answers (srt-win's own JSON, the server's answers, each check's report, the server logs) next to them; the job uploads the folder whether it passed or not.
 
   1  GET /api/engine/sandbox on a real server, before setup: win32, needs_setup, setup possible, the plain words, the start-up line
+  1b the refusal of a real run, as the engine process of a run decides it (its own environment, `engine.json` layered over it, `llm.real_run_refusal`): the plain
+     words before the setup; the server's J2_SANDBOX does not reach the engine, engine.json's `"sandbox": false` does (3b: no refusal once the sandbox is ready)
   2  `srt-win.exe user status` in both forms the app tries, the exact JSON shape, and what `winsandbox.probe` makes of it
   3  the one-time setup with no click: POST /api/engine/sandbox/setup, the same route the button uses, on the real srt-win; then ready, the local
      user, the local group and the registry key `windows-install` really makes
@@ -36,6 +38,7 @@ import traceback
 import urllib.error
 import urllib.request
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any, Callable, Optional
 
 SCHEMA = "windows-sandbox-ci/1"
@@ -75,6 +78,18 @@ SETUP_SENTENCES = {
 
 def say(text: str) -> None:
     print(text, flush=True)
+
+
+REFUSAL_BEFORE_SETUP = ("this PC has no sandbox ready (it needs one-time setup), so the real run was not started. "
+                        "Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data")
+ENGINE_VIEW = r'''
+import json, os, sys
+from sutra_app.engine import llm
+from sutra_app.engine.spec import EngineSettings, read_settings_file
+settings = EngineSettings.layered(os.environ, read_settings_file(sys.argv[1]) or {}, None, {})
+os.environ.update(settings.to_env())      # what the engine's host does before a run (engine/host/loop.py)
+print(json.dumps({"J2_SANDBOX": os.environ.get("J2_SANDBOX"), "state": llm.sandbox_state(mock=False).state, "refusal": llm.real_run_refusal(mock=False)}))
+'''
 
 
 class Failed(Exception):
@@ -392,6 +407,7 @@ class Job:
         self.server: Optional[subprocess.Popen] = None
         self.server_log: Optional[Path] = None
         self.standard_ready = False
+        self.server_environ: dict = {}
         self.std_pids: list[int] = []
         self.said = announce
         os.environ.setdefault("PYTHONUTF8", "1")
@@ -415,8 +431,9 @@ class Job:
         self.server_log = self.out / "server-admin.log"
         self.out.mkdir(parents=True, exist_ok=True)
         log = open(self.server_log, "wb")
+        self.server_environ = self.server_env(Path(tempfile.mkdtemp(prefix="winci-data-")))
         self.server = subprocess.Popen([sys.executable, "-m", "sutra_app", "--port", str(port), "--no-browser"], cwd=self.repo,
-                                       env=self.server_env(Path(tempfile.mkdtemp(prefix="winci-data-"))), stdout=log, stderr=subprocess.STDOUT)
+                                       env=self.server_environ, stdout=log, stderr=subprocess.STDOUT)
         self.http = Http(f"http://127.0.0.1:{port}", self.token)
         return self.http
 
@@ -461,6 +478,40 @@ class Job:
                f"the server's start-up line did not say the sandbox needs setup and that builder commands are not fenced: {line!r}")
         expect(local_user(self.out, SANDBOX_USER) is None and local_group(self.out, SANDBOX_GROUP) is None and registry_key(self.out) is None,
                "the runner already has the sandbox user, group or registry key before the setup")
+
+    # -- steps 1b and 3b: what a run's own engine process makes of the sandbox
+    def engine_view(self, server_environ: Mapping[str, str], engine_json: Optional[dict] = None) -> dict:
+        """What the ENGINE process of a run decides about the sandbox, without a run and without a model: its environment is what the app's own `child_environment`
+        makes of the server's (a real app is live, so no SUTRA_OFFLINE), then what the engine's host does before a run (`engine.json` layered over that environment,
+        `to_env()` exported), then the very function a run asks before a real run (`llm.real_run_refusal`, P97). `engine_json` is written to a folder of its own."""
+        from sutra_app.orchestrator.runs import child_environment
+        env = child_environment(None, {k: v for k, v in server_environ.items() if k != "SUTRA_OFFLINE"})
+        folder = Path(tempfile.mkdtemp(prefix="winci-engine-"))
+        if engine_json is not None:
+            (folder / "engine.json").write_text(json.dumps(engine_json), encoding="utf-8")
+        done = subprocess.run([sys.executable, "-c", ENGINE_VIEW, str(folder / "engine.json")], env=env, cwd=self.repo, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=120, stdin=subprocess.DEVNULL)
+        shutil.rmtree(folder, ignore_errors=True)
+        expect(done.returncode == 0, f"the engine's view of the sandbox failed ({done.returncode}): {one_line(done.stderr or done.stdout, 300)}")
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
+    def step_refusal_before_setup(self, detail: dict) -> None:
+        got = self.engine_view(self.server_environ)
+        detail["engine"] = got
+        expect_eq("J2_SANDBOX in the engine's environment (the server's J2_SANDBOX=1 is not passed on)", got["J2_SANDBOX"], None)
+        expect_eq("the engine's sandbox state before the setup", got["state"], "needs_setup")
+        expect_eq("the refusal of a real run before the setup (plain words)", got["refusal"], REFUSAL_BEFORE_SETUP)
+        off_in_server = self.engine_view({**self.server_environ, "J2_SANDBOX": "0"})
+        detail["server_environment_off"] = off_in_server
+        expect_eq("(J2_SANDBOX in the engine's environment, a real run refused) with J2_SANDBOX=0 in the server's environment", (off_in_server["J2_SANDBOX"], bool(off_in_server["refusal"])), (None, True))
+        off_in_file = self.engine_view(self.server_environ, {"sandbox": False})
+        detail["engine_json_off"] = off_in_file
+        expect_eq("\"sandbox\": false in engine.json: the engine's J2_SANDBOX, its state, its refusal", (off_in_file["J2_SANDBOX"], off_in_file["state"], off_in_file["refusal"]), ("0", "off", ""))
+
+    def step_no_refusal_when_ready(self, detail: dict) -> None:
+        got = self.engine_view(self.server_environ)
+        detail["engine"] = got
+        expect_eq("the engine's sandbox state after the setup, and its refusal", (got["state"], got["refusal"]), ("ready", ""))
 
     # -- step 2
     def step_user_status(self, detail: dict) -> None:
@@ -607,7 +658,7 @@ class Job:
         be able to change the access rights of the Python and the files it grants to the sandbox account, which only their owner (or an elevated administrator) can. A
         runner's checkout and Python belong to the Administrators group. Here the checkout, its virtual environment and the base Python are given to `user`."""
         owned = []
-        for path in (str(self.repo), sys.base_prefix):
+        for path in dict.fromkeys((str(self.repo), sys.base_prefix, os.path.realpath(sys.base_prefix))):      # the real folder too: uv's `cpython-3.11-...` is a link to `cpython-3.11.18-...`
             done = subprocess.run(["icacls", path, "/setowner", user, "/T", "/C", "/Q"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   stdin=subprocess.DEVNULL, timeout=300)
             expect(done.returncode == 0, f"icacls /setowner {user} on {path} exited {done.returncode}: {one_line(done.stderr or done.stdout, 300)}")
@@ -783,7 +834,9 @@ class Job:
             r.step("0", "the runner", self.runner_facts)
             r.step("1", "state before setup (GET /api/engine/sandbox)", self.step_state_before)
             r.step("2", "srt-win user status, both forms", self.step_user_status)
+            r.step("1b", "the engine's refusal of a real run before the setup", self.step_refusal_before_setup, requires=("1",))
             r.step("3", "the one-time setup with no click (POST setup)", self.step_setup, requires=("1", "2"))
+            r.step("3b", "the engine does not refuse a real run once the sandbox is ready", self.step_no_refusal_when_ready, requires=("3",))
             r.step("4a", "the check from a folder with a space", self.step_check_in("space", "Sutra Pro check"), requires=("3",))
             r.step("4b", "the check from a folder with an accented letter", self.step_check_in("accent", "Zo\u00eb \u00dcnal"), requires=("3",))
             r.step("4c", "the check as an administrator without the administrator's token", self.step_unelevated_check, requires=("3",))
