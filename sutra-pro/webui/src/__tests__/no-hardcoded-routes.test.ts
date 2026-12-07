@@ -68,7 +68,7 @@ const BUILDERS = 'lib/routes.ts'
 /** The sidebar's list of destinations: top-level screens by path, with nothing to build. */
 const NAV = 'components/shell/nav.ts'
 /** Debt this gate was extended with: file -> how many hand-built routes it still holds. It can only shrink. */
-const KNOWN: Record<string, number> = { 'screens/NewProjectScreen.tsx': 1 }
+const KNOWN: Record<string, number> = {}
 
 /** The builders lib/routes.ts exports (`export function name`). */
 export function builderNames(routes: string): string[] {
