@@ -4,9 +4,9 @@ import { useSearchParams } from 'react-router-dom'
 import { Pagination } from '../../components/ui/Pagination'
 import { originsOf } from '../../api/libraryItems'
 import type { LibraryCounts, LibraryOrigin, LibraryTemplate, OriginFilter } from '../../api/libraryItems'
-import { LibraryHow, LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
+import { EntryNote, LibraryHow, LibrarySearch, Maker, useCommitSearch, useEntryFocus } from './LibraryBits'
 import { ReuseNote } from './ReuseNote'
-import { addressOf, libraryParams, originFilterOf, queryOf } from './libraryParams'
+import { addressOf, entryOf, isEntry, libraryParams, originFilterOf, queryOf } from './libraryParams'
 import { useLibraryPager } from './useLibraryPager'
 
 export const TEMPLATE_SIZES = [12, 24, 48] as const
@@ -39,9 +39,10 @@ export function TemplateMeta({ t }: { t: LibraryTemplate }): ReactElement {
   return <>{parts.flatMap((p, i) => (i === 0 ? [p] : [' · ', p]))}</>
 }
 
-function TemplateCard({ t }: { t: LibraryTemplate }): ReactElement {
+function TemplateCard({ t, selected }: { t: LibraryTemplate; selected: boolean }): ReactElement {
+  const ref = useEntryFocus(selected)
   return (
-    <article className="lib-card">
+    <article className="lib-card" ref={ref} tabIndex={selected ? -1 : undefined} aria-current={selected ? 'true' : undefined}>
       <div className="crow">
         <span className="pill pill-blue" title={t.type}>
           {t.type}
@@ -112,7 +113,9 @@ const hiddenNote = (n: number, one: string, many: string): string => (n === 1 ? 
  *  only counted in a note under the list. */
 export function TemplatesTab(): ReactElement {
   const [params, setParams] = useSearchParams()
-  const q = queryOf(params)
+  // a link to a template (`?entry=prd-problem@2`) lists the templates of that name, with the entry selected; a search of the person's own replaces it
+  const entry = entryOf(params)
+  const q = queryOf(params) || entry?.name || ''
   const filter = originFilterOf(params)
   const asked = originsOf(filter)
 
@@ -170,9 +173,12 @@ export function TemplatesTab(): ReactElement {
         {items.status === 'ready' && page && page.items.length > 0 && (
           <div className="grid grid-tpl">
             {page.items.map((t) => (
-              <TemplateCard key={t.id} t={t} />
+              <TemplateCard key={t.id} t={t} selected={isEntry(t, entry)} />
             ))}
           </div>
+        )}
+        {entry && items.status === 'ready' && page && !page.items.some((t) => isEntry(t, entry)) && (
+          <EntryNote entry={entry} what="template" whole={page.total === page.items.length} />
         )}
 
         {page && page.counts.hiddenMock > 0 && (

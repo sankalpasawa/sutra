@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { ReactElement, ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactElement, ReactNode, RefObject } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Icon } from '../../components/ui/Icon'
 import type { MadeBy } from '../../api/libraryItems'
-import { SEARCH_DELAY_MS, SEARCH_MAX, addressOf, libraryParams } from './libraryParams'
+import { SEARCH_DELAY_MS, SEARCH_MAX, addressOf, entryWords, libraryParams } from './libraryParams'
+import type { LibraryEntry } from './libraryParams'
 
 /** How the library fills, for templates AND skills (deck 10): reuse first, create last. Closed on mount; the three steps are numbered and coloured
  *  (1 Reuse green, 2 Extend blue, 3 Create amber). `children` is a line about what this tab lists. */
@@ -34,13 +35,38 @@ export function LibraryHow({ children }: { children?: ReactNode }): ReactElement
   )
 }
 
-/** Put the settled search text in the address (replacing the entry, so Back does not walk through every word) and start at page 1. */
+/** Put the settled search text in the address (replacing the entry, so Back does not walk through every word) and start at page 1. A search of
+ *  the person's own leaves the entry the address named: the list is theirs now. */
 export function useCommitSearch(): (text: string) => void {
   const [params, setParams] = useSearchParams()
   return useCallback(
-    (text: string): void => setParams(libraryParams({ ...addressOf(params), q: text || undefined }), { replace: true }),
+    (text: string): void => setParams(libraryParams({ ...addressOf(params), q: text || undefined, entry: undefined }), { replace: true }),
     [params, setParams],
   )
+}
+
+/** Under the list of a tab opened on an entry (`?entry=`), when none of the cards shown is it: said plainly, so the person is never left to wonder.
+ *  `whole` is true when the list holds every match on this one page (then the entry is simply not listed); otherwise it may be on another page. */
+export function EntryNote({ entry, what, whole }: { entry: LibraryEntry; what: 'template' | 'skill'; whole: boolean }): ReactElement {
+  const words = entryWords(entry)
+  return (
+    <p className="lib-note" role="status">
+      {whole
+        ? `The library does not list “${words}”. ${what === 'template' ? 'A template made by a test run, or with no recorded maker, is never listed.' : 'A skill is listed only when an agent wrote it.'}`
+        : `“${words}” is not on this page of the list. Go to the next page to look for it.`}
+    </p>
+  )
+}
+
+/** Brings the card of the entry the address named into view and puts focus on it, once, when it appears. */
+export function useEntryFocus(selected: boolean): RefObject<HTMLElement> {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!selected) return
+    ref.current?.scrollIntoView?.({ block: 'center' })
+    ref.current?.focus({ preventScroll: true })
+  }, [selected])
+  return ref
 }
 
 /** The tab's search box. It shows what the person types at once and tells the screen `SEARCH_DELAY_MS` after the last keystroke

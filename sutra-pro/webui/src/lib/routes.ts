@@ -10,6 +10,7 @@
  *  (`isPlanId` / `isTeamId`). Query keys are alphabetical and empty or undefined params are left out, so one target is
  *  always one string. */
 import { DEPT_ID_RE } from '../api/teams'
+import type { LibraryTab } from '../screens/library/libraryParams'
 
 /** `prj_` plus 12 lowercase hex digits: an orchestrator project (a multi-team plan). */
 const PLAN_ID_RE = /^prj_[0-9a-f]{12}$/
@@ -50,6 +51,18 @@ export function teamRoute(id: string, o: TeamRouteOpts = {}): string {
 /** `/project/:prjId` — a multi-team plan (plan ids only). */
 export function projectRoute(prj: string): string {
   return `/project/${encodeURIComponent(prj)}`
+}
+
+export interface LibraryRouteOpts {
+  /** The tab the Library opens on; none is the Templates tab. */
+  tab?: LibraryTab
+  /** The template or skill to show and select on the Templates or Skills tab, as the Library writes it (`libraryEntry`: `name@version`). */
+  entry?: string
+}
+
+/** `/library` — the Library on a tab, with an entry opened on it. */
+export function libraryRoute(o: LibraryRouteOpts = {}): string {
+  return `/library${query({ entry: o.entry, tab: o.tab })}`
 }
 
 export interface AgentOrgRouteOpts {

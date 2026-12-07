@@ -92,6 +92,11 @@
   box-shadow: var(--shadow);
   border-color: var(--line-2);
 }
+/* the entry a link opened the Library on (`?entry=`): the one card the address names */
+.lib-card[aria-current='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
 .crow {
   display: flex;
   align-items: center;

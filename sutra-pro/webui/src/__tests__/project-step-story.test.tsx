@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { HashRouter } from 'react-router-dom'
 import type { TeamAgent } from '../api/chat'
 import type { AuditRow, ProjectSnapshot } from '../api/project'
 import type { TaskOut } from '../api/sessionFeed'
@@ -90,6 +91,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  window.location.hash = ''
   const missed = h?.unmatched() ?? []
   h?.restore()
   h = null
@@ -102,7 +104,11 @@ afterEach(() => {
 
 function boot(extra: RouteTable = {}, audit: AuditRow[] = [], snapshot = SNAP): void {
   h = routeFetch({ ...docReads('d_1', 'r_1'), [TASK]: task('t_1', 'r_1'), [AGENTS_URL]: AGENTS, [STORY]: STATE, [LIBRARY]: DECISIONS, [MADE]: FILES, ...extra })
-  render(<StepList snapshot={snapshot} audit={audit} reload={() => {}} />)
+  render(
+    <HashRouter>
+      <StepList snapshot={snapshot} audit={audit} reload={() => {}} />
+    </HashRouter>,
+  )
 }
 const open = async (name: RegExp): Promise<void> => {
   fireEvent.click(screen.getByRole('button', { name }))
@@ -224,6 +230,33 @@ describe('an opened step: the library it used and the files it made', () => {
     const lib = (await screen.findByRole('region', { name: 'Library' })) as HTMLElement
     const items = await within(lib).findAllByRole('listitem')
     expect(items.map((i) => i.textContent)).toEqual(['Reusedprd-problem v2Problem · W-1', 'Extendedprd-users v1Users · W-2', 'Made newprd-goalsGoals · W-2'])
+  })
+
+  it('each entry is a link into the app\'s Library: the Templates tab with that template and version, written as the Library reads it', async () => {
+    boot({
+      [LIBRARY]: {
+        decisions: [
+          ...DECISIONS.decisions,
+          { workflow: 'W-3', artifact: 'prd', section: 'Pricing', action: 'extended', template: 'Landing page (B2B)', version: 3 },
+          { workflow: 'W-3', artifact: 'prd', section: 'Odd', action: 'reused', template: 'a/b & c@d', version: 12 },
+        ],
+      },
+    })
+    await open(/Read Gmail/)
+    const lib = (await screen.findByRole('region', { name: 'Library' })) as HTMLElement
+    const links = await within(lib).findAllByRole('link')
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '#/library?entry=prd-problem%402&tab=templates',
+      '#/library?entry=prd-users%401&tab=templates',
+      '#/library?entry=prd-goals&tab=templates',
+      '#/library?entry=Landing%20page%20(B2B)%403&tab=templates',
+      '#/library?entry=a%2Fb%20%26%20c%40d%4012&tab=templates',
+    ])
+    expect(links[0]).toHaveTextContent('Reusedprd-problem v2Problem · W-1')
+    // none of them is a link out of the app
+    expect(links.some((a) => /^(\/d\/|\/console|\/\?pane)/.test(a.getAttribute('href') ?? ''))).toBe(false)
+    fireEvent.click(links[3])
+    expect(window.location.hash).toBe('#/library?entry=Landing%20page%20(B2B)%403&tab=templates')
   })
 
   it('says a run that used nothing from the library used nothing', async () => {
