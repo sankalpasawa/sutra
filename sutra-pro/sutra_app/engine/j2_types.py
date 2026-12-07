@@ -23,6 +23,12 @@ DOC_NEEDED = ("file", "builder", "atom_rules")
 OUTPUTS = {"file": (), "folder": ("folder", "builder", "atom_rules", "tools", "allow")}      # P56: test_runner when "tests" (load)
 EXPORTS = (None, "docx")
 TEXTS = {"intake": "intake", "charter_format": "charter_fmt", "atom_rules": "atom_rules"}      # field -> OUTPUTS key
+# P96 (D572): the parts a type must carry to load. A form may give them (document, agent, notes) or leave them to the type (page:
+# only website carries them). A new type of a form that leaves them is given a copy of each from a complete type of that form in
+# types.json, and a saved one that lacks them is mended the same way, once (`_mend`). None, "", [] and {} are a missing part.
+BORROW = ("workflow", "cost", "conditions", "rubric", "done", "intake", "charter_format")
+EMPTY = (None, "", [], {})
+REPAIR_LOCK_WAIT_S = 2.0      # P96: the most a read that mends the store waits for its lock; busy, it serves the mended types unsaved
 
 
 DOCUMENT = "Document"      # generic.json's document-level template, not a section
@@ -215,8 +221,10 @@ def _read_types(path=None):
     if key not in _CACHE:
         with open(p, encoding="utf-8") as f:
             d = json.load(f)
-        taken, local, refused = {t.get("name") for t in d["types"]}, [], []
-        for t in _read_local():
+        mended, refused = _mend(d)      # P96 (D572): a local type that lacks parts is filled in (the store saved once); one that cannot be is refused
+        key = _stamp(p) + _stamp(LOCAL_TYPES_PATH)      # the mend may have saved the store
+        taken, local = {t.get("name") for t in d["types"]}, []
+        for t in mended:
             if t.get("name") in taken:
                 refused.append(f"local type {t.get('name')} refused: {os.path.basename(p)} already has a type of that "
                                f"name (rename it in {os.path.basename(LOCAL_TYPES_PATH)})")
@@ -231,6 +239,204 @@ def _read_types(path=None):
         _CACHE.clear()
         _CACHE[key] = d
     return _CACHE[key]
+
+
+import threading      # P96: here, beside what uses it (P17's imports are one edit)
+
+REPAIRED = []      # P96: what `_mend` filled in that no run has said yet ({"text", "event"}); `take_repairs` hands each out once
+_SAID = set()      # P96: the types already said in this process
+_NOTES = threading.Lock()
+
+
+class _Lock:
+    """P96 (D572): the exclusive lock on <store>/.lock that P17's `create` takes (oslayer.try_lock), as a `with`, for the mend that
+    saves the store. Not got in `wait` seconds: ValueError (the mend then serves the types unsaved and tries again at the next read)."""
+
+    def __init__(self, wait):
+        self.wait, self.fd = wait, None
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(LOCAL_TYPES_PATH), exist_ok=True)
+        fd = os.open(os.path.join(os.path.dirname(LOCAL_TYPES_PATH), ".lock"), os.O_RDWR | oslayer.O_BINARY | os.O_CREAT, 0o600)
+        deadline = time.monotonic() + self.wait
+        while not oslayer.try_lock(fd):
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                raise ValueError(f"the local type store is locked by another run (waited {self.wait:g} s)") from None
+            time.sleep(0.05)
+        self.fd = fd
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            oslayer.unlock(self.fd)
+        finally:
+            os.close(self.fd)
+
+
+def _copy(v):
+    return json.loads(json.dumps(v))
+
+
+def _combine(entry, form, d):
+    """P96 (D572): `entry` with its form's data under it, as `_merged` makes it before any placeholder is filled. No file is read
+    and `_read_types` is not asked, so a mend can use it while the types are still being read."""
+    bt = {k: v for k, v in (d.get("builder_tools") or {}).items() if k in ("tools", "allow")}
+    out = {**bt, **{k: v for k, v in form.items() if k not in ("workflow", "cost")}, **entry}
+    for k in ("workflow", "cost"):
+        own = entry.get(k)
+        out[k] = {**(form.get(k) or {}), **(own if isinstance(own, dict) else {})}
+    return out
+
+
+def _gaps(m):
+    """P96 (D572): what the combined entry `m` lacks of the parts a type must carry, by name: each of BORROW that is empty, and the
+    keys inside cost and workflow that the engine reads without a default ("cost.card"; "cost.parts", whole numbers, unless the
+    form is a document's; "cost.item_parts", each with a part; "workflow.template"; "workflow.refs", a valid pattern)."""
+    out = [k for k in BORROW if m.get(k) in EMPTY]
+    cost, wf = m.get("cost"), m.get("workflow")
+    if cost not in EMPTY:
+        text = lambda v: isinstance(v, str) and bool(v)
+        if not (isinstance(cost, dict) and text(cost.get("card"))):
+            out.append("cost.card")
+        parts = cost.get("parts") if isinstance(cost, dict) else None
+        if m.get("form") != "document" and not (isinstance(parts, dict) and all(
+                isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in parts.values())):
+            out.append("cost.parts")
+        items = cost.get("item_parts") if isinstance(cost, dict) else None
+        if items not in EMPTY and not (isinstance(items, list) and all(isinstance(x, dict) and text(x.get("part")) for x in items)):
+            out.append("cost.item_parts")
+    if wf not in EMPTY:
+        out += [f"workflow.{k}" for k in ("template", "refs") if not (isinstance(wf, dict) and isinstance(wf.get(k), str) and wf[k])]
+        if "workflow.refs" not in out:
+            try:
+                re.compile(wf["refs"])
+            except re.error:
+                out.append("workflow.refs")
+    return out
+
+
+def _donor(d, form):
+    """P96 (D572): (name, combined entry) of the first type of types.json itself (not a local or a host type) of this form that
+    lacks none of the parts (website, for the page form); (None, None) when there is none."""
+    fs = d.get("forms") or {}
+    for t in d["types"]:
+        if t.get("kind") == "type" and t.get("form") == form and not t.get("local") and not t.get("host") and isinstance(fs.get(form), dict):
+            m = _combine(t, fs[form], d)
+            if not _gaps(m):
+                return t["name"], m
+    return None, None
+
+
+def _fill(entry, m, d):
+    """P96 (D572): (entry with each part `m` lacks copied in from the donor of its form, those parts, the donor's name). A part that
+    is only partly there keeps the keys that are sound and takes the rest. ValueError, the plain reason, when no type of the form
+    is complete to copy from."""
+    gaps = _gaps(m)
+    parts = [k for k in BORROW if k in {g.split(".")[0] for g in gaps}]
+    if not parts:
+        return entry, [], None
+    src, donor = _donor(d, m.get("form"))
+    if donor is None:
+        raise ValueError(f"it lacks {', '.join(gaps)}, and no type of the {m.get('form')} form in {os.path.basename(TYPES_PATH)} has them all, "
+                         "so there is nothing to fill them in from")
+    out = dict(entry)
+    for k in parts:
+        if k in ("workflow", "cost"):
+            kept = {a: b for a, b in m[k].items() if f"{k}.{a}" not in gaps} if isinstance(m.get(k), dict) else {}
+            out[k] = {**_copy(donor[k]), **_copy(kept)}
+        else:
+            out[k] = _copy(donor[k])
+    return out, parts, src
+
+
+def _plain(name, label, form, practice):
+    """P96: the entry of a new type of a form without a section template (its form gives the rest): what `_create` saves."""
+    return {"name": name, "kind": "type", "label": str(label).strip(), "tag": str(label).strip(), "color": "--other",
+            "form": form, "deliverable": True, "triggers": [], "groups": [], "depends_on": [], "made_by": "adaptation",
+            **({"recommended_practice": True} if practice else {})}
+
+
+def _complete(entry, path=None):
+    """P96 (D572): (a new type's entry with every part it and its form lack copied in from a complete type of its form, those
+    parts, the type they came from), proved by a throwaway `load` of the finished entry before anything is written. ValueError,
+    with the plain reason, when it cannot be made complete."""
+    d = _read_types(path)
+    name = entry["name"]
+    entry, parts, src = _fill(entry, _combine(entry, d["forms"][entry["form"]], d), d)
+    try:
+        _check(name, _merged(name, path, entry))
+    except ValueError as e:
+        why, head = str(e), f"{name}: "
+        raise ValueError(why[len(head):] if why.startswith(head) else why) from None
+    return entry, parts, src
+
+
+def _mending(raw, d):
+    """P96 (D572): the saved local types `raw` against types.json `d`: ([the types to use], [why some are refused], {index: (the
+    entry filled in, its parts, the donor)}). Nothing is written and no file is read. A type whose form types.json does not have,
+    or that has no complete type of its form to copy from, is refused; a complete one is used as it is."""
+    fs = d.get("forms") or {}
+    use, refused, mended = [], [], {}
+    for i, t in enumerate(raw):
+        if not isinstance(t, dict):
+            refused.append(f"local type {i + 1} refused: it is not an object (in {os.path.basename(LOCAL_TYPES_PATH)})")
+            continue
+        form = fs.get(t.get("form")) if isinstance(t.get("form"), str) and not t["form"].startswith("_") else None
+        if not isinstance(form, dict):
+            refused.append(f"local type {t.get('name')} refused: its form {t.get('form')!r} is not one of the forms of "
+                           f"{os.path.basename(TYPES_PATH)} ({', '.join(k for k, v in fs.items() if isinstance(v, dict) and not k.startswith('_'))}), "
+                           "so nothing can be filled in for it")
+            continue
+        try:
+            fixed, parts, src = _fill(t, _combine(t, form, d), d)
+        except ValueError as e:
+            refused.append(f"local type {t.get('name')} refused: {e}")
+            continue
+        if parts:
+            mended[i] = (fixed, parts, src)
+        use.append(fixed)
+    return use, refused, mended
+
+
+def _mend(d):
+    """P96 (D572): (the local types to use, why some were refused). A local type that lacks parts is filled in from website's (a
+    complete type of its form) and the store is rewritten once, under its lock, as `create` writes it (a temp file, a replace), so
+    the next read, here or in another process, finds nothing to do; each is a note for the run that meets it (`take_repairs`). The
+    store is not touched when every type is whole, and types.json never. A store that cannot be locked or written is used as it
+    is, the mended types unsaved."""
+    use, refused, mended = _mending(_read_local(), d)
+    if mended:
+        try:
+            with _Lock(REPAIR_LOCK_WAIT_S):
+                raw = _read_local()      # what another run left meanwhile
+                use, refused, mended = _mending(raw, d)
+                if mended:
+                    _write_local([mended[i][0] if i in mended else t for i, t in enumerate(raw)])
+        except (OSError, ValueError) as e:
+            print(f"j2_types: the mended local types could not be saved ({type(e).__name__}: {e})", file=sys.stderr)
+        with _NOTES:
+            for fixed, parts, src in mended.values():
+                if fixed.get("name") not in _SAID:
+                    _SAID.add(fixed.get("name"))
+                    REPAIRED.append({"text": f"The type {fixed.get('name')} was missing parts; they were filled in from {src}.",
+                                     "event": f"{fixed.get('name')}: {', '.join(parts)} filled in from {src}"})
+    return use, refused
+
+
+def take_repairs():
+    """P96 (D572): the notes of what `_mend` filled in that no run has said yet, [{"text", "event"}], each handed out once: the run
+    that meets one says it in the chat and records the event."""
+    with _NOTES:
+        out, REPAIRED[:] = list(REPAIRED), []
+    return out
+
+
+def _recorded_workflow(form, path=None):
+    """P96 (D572): the workflow of a type a run recorded whose form gives none (a page): that of the first complete type of its
+    form (website's), else one that lists no workflow of the run, so its artifact views open instead of failing on a missing key."""
+    _, donor = _donor(_read_types(path), form)
+    return _copy(donor["workflow"]) if donor else {"template": form, "refs": "(?!)"}
 
 
 def refused(path=None):
@@ -248,10 +454,11 @@ def names(path=None):
     return [t["name"] for t in _read_types(path)["types"] if t.get("kind") == "type"]
 
 
-def _merged(name, path=None):
-    """A type's entry with its form's defaults filled in ({name}, {label}, {noun} and {sections} from the type)."""
+def _merged(name, path=None, entry=None):
+    """A type's entry with its form's defaults filled in ({name}, {label}, {noun} and {sections} from the type). P96: `entry` is a
+    candidate that is not saved yet (what `_complete` proves)."""
     d = _read_types(path)
-    entry = next((t for t in d["types"] if t.get("name") == name and t.get("kind") == "type"), None)
+    entry = entry or next((t for t in d["types"] if t.get("name") == name and t.get("kind") == "type"), None)
     if entry is None:
         raise ValueError(f"{name}: no such output type in {os.path.basename(path or TYPES_PATH)}")
     form = (d.get("forms") or {}).get(entry.get("form"))
@@ -388,12 +595,16 @@ def recorded(d, path=None):
         label = str(a.get("name") or k.replace("_", " ").capitalize())
         out[k] = {"name": k, "kind": "type", "label": label, "tag": label, "color": "--other", "form": a["form"],
                   "file": str(fs[a["form"]].get("file") or "").replace("{name}", k), "deliverable": True, "triggers": [],
-                  "groups": [], "depends_on": [], "recorded": True}
+                  "groups": [], "depends_on": [], "recorded": True,
+                  **({} if fs[a["form"]].get("workflow") else {"workflow": _recorded_workflow(a["form"], path)})}      # P96 (D572)
     return out
 
 
 def load(name, path=None):
-    entry = _merged(name, path)
+    return _check(name, _merged(name, path))      # P96 (D572): the checks are `_check`, so a candidate that is not saved yet can be proved
+
+
+def _check(name, entry):
     fill = entry.pop("_fill")
     doc = entry["form"] == "document"
     kind = entry.get("output")
@@ -402,6 +613,8 @@ def load(name, path=None):
     tests = kind == "folder" and bool(entry.get("tests"))      # P56 (D472): only a form whose builds run a test needs a runner
     bad = [k for k in NEEDED + (DOC_NEEDED if doc else ()) + OUTPUTS.get(kind, ()) + (("test_runner",) if tests else ())
            if entry.get(k) in (None, "", [])]
+    bad += [k for k in NEEDED + (() if doc else ("file",)) if k not in bad and entry.get(k) in EMPTY]      # P96 (D572): an empty object is a
+    bad += [g for g in _gaps(entry) if "." in g]      # missing part too, and so is a key inside cost or workflow that is read later without a default
     if bad:
         raise ValueError(f"{name}: missing {', '.join(bad)}")
     folder = kind == "folder"
@@ -494,8 +707,14 @@ def create_problems(name, label, secs, file, path=None, practice=False, form=Non
     if not str(label or "").strip():
         out.append("it needs a label")
     if not fs[form].get("template"):      # a form without sections: its file and folder come from the form
-        return out + ([f"recommended_practice {practice!r} must be true or false"]
-                      if practice is not None and not isinstance(practice, bool) else [])
+        out += ([f"recommended_practice {practice!r} must be true or false"]
+                if practice is not None and not isinstance(practice, bool) else [])
+        if not out:      # P96 (D572): the parts the form leaves out are copied in and the finished type loaded, or it is not made
+            try:
+                _complete(_plain(name, label, form, practice), path)
+            except ValueError as e:
+                out.append(str(e))
+        return out
     if not isinstance(secs, list) or not [x for x in secs if str(x or "").strip()]:
         out.append("it needs at least one section")
     elif len(set(map(str, secs))) != len(secs) or any(not str(x).strip() or x == DOCUMENT for x in secs):
@@ -553,9 +772,7 @@ def _create(name, label, secs, file=None, path=None, practice=None, form=None):
     if bad:
         raise ValueError(f"new type {name}: " + "; ".join(bad))
     if not forms(path)[form].get("template"):      # no section template: the form gives the rest
-        entry = {"name": name, "kind": "type", "label": str(label).strip(), "tag": str(label).strip(), "color": "--other",
-                 "form": form, "deliverable": True, "triggers": [], "groups": [], "depends_on": [], "made_by": "adaptation",
-                 **({"recommended_practice": True} if practice else {})}
+        entry = _complete(_plain(name, label, form, practice), path)[0]      # P96 (D572): the parts the form leaves out, copied in and proved
         _write_local(_read_local() + [entry])
         template.cache_clear()
         return entry

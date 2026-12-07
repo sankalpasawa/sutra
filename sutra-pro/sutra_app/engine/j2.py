@@ -6488,6 +6488,9 @@ class J2Run:
         Offline, the planner answers what the keyword logic chose (or mock_deliverables). Records deliverables.json.
         None when even the revised plan names no type in artifacts/types.json."""
         types = j2_realization.type_list()
+        for note in j2_types.take_repairs():      # P96 (D572): a saved type that lacked parts was filled in; the run that meets it says so once
+            self._event("adaptation", "type_repaired", note["event"])
+            self.post("system", note["text"])
         goal = {"statement": " ".join(str(t or "") for t in said if t), "brief": True}
 
         def offline(i):
