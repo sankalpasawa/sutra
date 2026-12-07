@@ -27,105 +27,67 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: The runner
-        run: |
-          $ErrorActionPreference = 'Continue'
-          Write-Host "PowerShell $($PSVersionTable.PSVersion)"
-          Write-Host ([System.Environment]::OSVersion.VersionString)
-          Write-Host "arch: $env:PROCESSOR_ARCHITECTURE  user: $(whoami)"
-          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, OSArchitecture, ProductType | Format-List
-          Write-Host "--- whoami /groups (mandatory level)"
-          whoami /groups | Select-String "Mandatory|Administrators|BUILTIN\\Users"
-          Write-Host "--- UAC policy"
-          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin, ConsentPromptBehaviorUser, FilterAdministratorToken, LocalAccountTokenFilterPolicy | Format-List
-          Write-Host "--- seclogon"
-          Get-Service seclogon | Format-List Name, Status, StartType
-          Write-Host "--- local users and groups before"
-          Get-LocalUser | Format-Table Name, Enabled -AutoSize
-          Get-LocalGroup | Select-Object -ExpandProperty Name
-          Write-Host "--- registry before"
-          reg query HKLM\SOFTWARE\sandbox-runtime
-          Write-Host "exit=$LASTEXITCODE"
-          Write-Host "--- tools"
-          node --version
-          python --version
-          Get-Command python | Format-List Source
-          Write-Host "--- session"
-          Write-Host "session id: $([System.Diagnostics.Process]::GetCurrentProcess().SessionId)  interactive: $([Environment]::UserInteractive)"
-          Write-Host "workspace: $env:GITHUB_WORKSPACE  temp: $env:TEMP  RUNNER_TEMP: $env:RUNNER_TEMP"
-          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free -AutoSize
-
-      - name: srt help (what the bundled srt says about itself)
-        run: |
-          $ErrorActionPreference = 'Continue'
-          $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
-          $exe = (Get-ChildItem -Recurse -Filter srt-win.exe sutra_app | Where-Object { $_.FullName -like "*\$arch\*" } | Select-Object -First 1).FullName
-          Write-Host "srt-win.exe found: $exe"
-          Write-Host "::group::node srt.mjs --help"
-          node sutra_app/vendor/srt/srt.mjs --help 2>&1 | ForEach-Object { "$_" }
-          Write-Host "exit=$LASTEXITCODE"
-          Write-Host "::endgroup::"
-          Write-Host "::group::node srt.mjs windows-install --help"
-          node sutra_app/vendor/srt/srt.mjs windows-install --help 2>&1 | ForEach-Object { "$_" }
-          Write-Host "exit=$LASTEXITCODE"
-          Write-Host "::endgroup::"
-          Write-Host "::group::node srt.mjs windows-uninstall --help"
-          node sutra_app/vendor/srt/srt.mjs windows-uninstall --help 2>&1 | ForEach-Object { "$_" }
-          Write-Host "exit=$LASTEXITCODE"
-          Write-Host "::endgroup::"
-          foreach ($form in @(@{n='plain'; a=@()}, @{n='--srt-win'; a=@('--srt-win')})) {
-            Write-Host "::group::srt-win.exe $($form.n) --help"
-            & $exe @($form.a) --help 2>&1 | ForEach-Object { "$_" }
-            Write-Host "exit=$LASTEXITCODE"
-            Write-Host "::endgroup::"
-          }
-          foreach ($form in @(@{n='plain'; a=@()}, @{n='--srt-win'; a=@('--srt-win')})) {
-            Write-Host "::group::srt-win.exe $($form.n) user --help"
-            & $exe @($form.a) user --help 2>&1 | ForEach-Object { "$_" }
-            Write-Host "exit=$LASTEXITCODE"
-            Write-Host "::endgroup::"
-          }
-
-      - name: user status before setup (both forms)
-        run: |
-          $ErrorActionPreference = 'Continue'
-          $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
-          $exe = (Get-ChildItem -Recurse -Filter srt-win.exe sutra_app | Where-Object { $_.FullName -like "*\$arch\*" } | Select-Object -First 1).FullName
-          foreach ($form in @(@{n='plain'; a=@()}, @{n='--srt-win'; a=@('--srt-win')})) {
-            Write-Host "::group::srt-win.exe $($form.n) user status"
-            $out = & $exe @($form.a) user status 2>&1 | ForEach-Object { "$_" }
-            Write-Host "exit=$LASTEXITCODE"
-            $out
-            Write-Host "::endgroup::"
-          }
-
-      - name: windows-install as the runner's admin, no click
+      - name: Python 3.11 venv and the project
         run: |
           $ErrorActionPreference = 'Continue'
           $sw = [Diagnostics.Stopwatch]::StartNew()
-          node sutra_app/vendor/srt/srt.mjs windows-install 2>&1 | ForEach-Object { "$_" }
-          Write-Host "windows-install exit=$LASTEXITCODE seconds=$([math]::Round($sw.Elapsed.TotalSeconds,1))"
+          uv venv .venv --python 3.11
+          Write-Host "venv exit=$LASTEXITCODE"
+          uv pip install -e .
+          Write-Host "install exit=$LASTEXITCODE seconds=$([math]::Round($sw.Elapsed.TotalSeconds,1))"
+          .\.venv\Scripts\python.exe -c "import sys, platform; print(sys.version); print(platform.machine(), sys.executable, sys.base_prefix)"
+          .\.venv\Scripts\python.exe -c "import sutra_app, fastapi, pydantic; print('imports ok', pydantic.VERSION)"
 
-      - name: After the install
+      - name: windows-install as the runner's admin
         run: |
           $ErrorActionPreference = 'Continue'
-          $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
-          $exe = (Get-ChildItem -Recurse -Filter srt-win.exe sutra_app | Where-Object { $_.FullName -like "*\$arch\*" } | Select-Object -First 1).FullName
-          foreach ($form in @(@{n='plain'; a=@()}, @{n='--srt-win'; a=@('--srt-win')})) {
-            Write-Host "::group::srt-win.exe $($form.n) user status"
-            & $exe @($form.a) user status 2>&1 | ForEach-Object { "$_" }
-            Write-Host "exit=$LASTEXITCODE"
-            Write-Host "::endgroup::"
-          }
-          Get-LocalUser -Name srt-sandbox | Format-List Name, Enabled, SID, PasswordRequired, Description
-          Get-LocalGroup -Name sandbox-runtime-users | Format-List Name, Description
-          Get-LocalGroupMember -Group sandbox-runtime-users | Format-Table Name, ObjectClass -AutoSize
-          Get-LocalGroupMember -Group Users | Format-Table Name, ObjectClass -AutoSize
-          reg query HKLM\SOFTWARE\sandbox-runtime /s
-          Write-Host "exit=$LASTEXITCODE"
-          Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '*sandbox*' -or $_.DisplayName -like '*srt*' } | Format-Table DisplayName, Enabled -AutoSize
+          node sutra_app/vendor/srt/srt.mjs windows-install 2>&1 | Select-String -Pattern "Installed|sandbox user|WFP|profile read grant" | ForEach-Object { "$_" }
+          Write-Host "windows-install exit=$LASTEXITCODE"
+
+      - name: The existing check script, as the admin, after the install
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          .\.venv\Scripts\python.exe scripts\windows_sandbox_check.py 2>&1 | ForEach-Object { "$_" }
+          Write-Host "check exit=$LASTEXITCODE seconds=$([math]::Round($sw.Elapsed.TotalSeconds,1))"
+
+      - name: A standard user, and three ways to run as it
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $pw = 'Zz9!' + [guid]::NewGuid().ToString('N')
+          Write-Host "::add-mask::$pw"
+          New-LocalUser -Name ciuser -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -AccountNeverExpires -PasswordNeverExpires | Out-Null
+          Add-LocalGroupMember -Group Users -Member ciuser
+          Get-LocalGroup | ForEach-Object { $g = $_; Get-LocalGroupMember -Group $g -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*ciuser' } | ForEach-Object { "ciuser is in: $($g.Name)" } }
+          New-Item -ItemType Directory -Path C:\ci -Force | Out-Null
+          icacls C:\ci /grant "ciuser:(OI)(CI)M" | Out-Null
+          Write-Host "--- can ciuser read the checkout and python? (ACL of the workspace and of the base python)"
+          icacls D:\a | Select-Object -First 8
+          icacls "$env:GITHUB_WORKSPACE" | Select-Object -First 8
+          $base = (.\.venv\Scripts\python.exe -c "import sys; print(sys.base_prefix)")
+          Write-Host "base python: $base"
+          icacls $base | Select-Object -First 6
+          Write-Host "--- (a) Start-Process -Credential -LoadUserProfile"
+          $cred = New-Object System.Management.Automation.PSCredential('ciuser', (ConvertTo-SecureString $pw -AsPlainText -Force))
+          try {
+            $p = Start-Process -FilePath cmd.exe -ArgumentList '/c', 'whoami > C:\ci\out-a.txt 2>&1 & echo %USERPROFILE% >> C:\ci\out-a.txt' -Credential $cred -LoadUserProfile -Wait -PassThru -WorkingDirectory C:\ci
+            Write-Host "(a) exit=$($p.ExitCode)"
+          } catch { Write-Host "(a) FAILED: $($_.Exception.GetType().FullName): $($_.Exception.Message)" }
+          if (Test-Path C:\ci\out-a.txt) { Get-Content C:\ci\out-a.txt } else { Write-Host "(a) no output file" }
+          Write-Host "--- (b) schtasks /RU ciuser /RP"
+          schtasks /Create /TN winci-b /SC ONCE /ST 23:59 /RU ciuser /RP $pw /TR "cmd /c whoami > C:\ci\out-b.txt 2>&1" /F 2>&1 | ForEach-Object { "$_" -replace [regex]::Escape($pw), '***' }
+          schtasks /Run /TN winci-b 2>&1 | ForEach-Object { "$_" }
+          Start-Sleep -Seconds 8
+          if (Test-Path C:\ci\out-b.txt) { Get-Content C:\ci\out-b.txt } else { Write-Host "(b) no output file" }
+          schtasks /Query /TN winci-b /V /FO LIST 2>&1 | Select-String "Status|Last Result|Run As User|Logon Mode" | ForEach-Object { "$_" }
+          Write-Host "--- (c) WinPS 5.1 Start-Process -Credential (no profile)"
+          powershell.exe -NoProfile -Command "`$c = New-Object System.Management.Automation.PSCredential('ciuser', (ConvertTo-SecureString '$pw' -AsPlainText -Force)); try { `$p = Start-Process cmd.exe -ArgumentList '/c','whoami > C:\ci\out-c.txt 2>&1' -Credential `$c -Wait -PassThru -WorkingDirectory C:\ci; 'exit=' + `$p.ExitCode } catch { 'FAILED: ' + `$_.Exception.Message }" 2>&1 | ForEach-Object { "$_" -replace [regex]::Escape($pw), '***' }
+          if (Test-Path C:\ci\out-c.txt) { Get-Content C:\ci\out-c.txt } else { Write-Host "(c) no output file" }
