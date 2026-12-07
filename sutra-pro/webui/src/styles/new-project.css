@@ -397,6 +397,14 @@
 .npf-done .npf-err {
   text-align: left;
 }
+/* the line under the buttons that says where "Open the project" goes: one line in every state of a sent request, so the card does not move
+   when the project turns up; and the waiting button does not brighten under the pointer as a live one does */
+.npf-done .npf-hint {
+  text-align: left;
+}
+.npf-acts .btn.primary:disabled {
+  filter: none;
+}
 .npf-done .npf-err ul {
   margin: 4px 0 0 18px;
 }

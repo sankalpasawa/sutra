@@ -304,6 +304,7 @@ describe('NewProjectScreen in the served app', () => {
       <MemoryRouter initialEntries={['/new']}>
         <Routes>
           <Route path="/new" element={<NewProjectScreen />} />
+          <Route path="/team/:id" element={<p>The team page</p>} />
           <Route path="/agent-org" element={<p>Agent Org</p>} />
         </Routes>
       </MemoryRouter>,
@@ -315,7 +316,8 @@ describe('NewProjectScreen in the served app', () => {
 
     expect(await screen.findByRole('button', { name: 'Send it anyway' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open the project' }))
-    expect(screen.getByText('Agent Org')).toBeInTheDocument()
+    expect(screen.getByText('The team page')).toBeInTheDocument() // the team's own page, not a generic one
+    expect(screen.queryByText('Agent Org')).not.toBeInTheDocument()
     expect(calls.some((c) => c.url === '/api/projects')).toBe(false) // nothing was started on the way out
   })
 })

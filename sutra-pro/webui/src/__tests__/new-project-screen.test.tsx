@@ -27,7 +27,12 @@ function ProjectHere(): ReactElement {
   return <p>project page {useParams().id}</p>
 }
 
-/** The box on /new with somewhere to go: the page behind it, Agent Org and a project page. */
+/** The team's own page, as far as this test cares: which id the box sent it to. */
+function TeamHere(): ReactElement {
+  return <p>team page {useParams().id}</p>
+}
+
+/** The box on /new with somewhere to go: the page behind it, Agent Org, a team's page and a project page. */
 function renderInApp(entries: string[] = ['/', '/new'], index = entries.length - 1): ReturnType<typeof render> {
   return render(
     <MemoryRouter initialEntries={entries} initialIndex={index}>
@@ -35,6 +40,7 @@ function renderInApp(entries: string[] = ['/', '/new'], index = entries.length -
         <Route path="/" element={<p>the page behind the box</p>} />
         <Route path="/new" element={<NewProjectScreen />} />
         <Route path="/agent-org" element={<p>Agent Org</p>} />
+        <Route path="/team/:id" element={<TeamHere />} />
         <Route path="/project/:id" element={<ProjectHere />} />
       </Routes>
     </MemoryRouter>,
@@ -305,14 +311,15 @@ describe('NewProjectScreen (served)', () => {
 
   /* ---------------- the made project can always be opened ---------------- */
 
-  it('opens the project that was made with no first request: its team in Agent Org', async () => {
+  it('opens the project that was made with no first request: its own team page, never a generic one', async () => {
     renderInApp()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
 
     expect(await screen.findByText('Project made')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open the project' }))
-    expect(screen.getByText('Agent Org')).toBeInTheDocument()
+    expect(screen.getByText('team page pulse')).toBeInTheDocument()
+    expect(screen.queryByText('Agent Org')).not.toBeInTheDocument()
   })
 
   it('opens the project page once the first request made one', async () => {
@@ -322,7 +329,10 @@ describe('NewProjectScreen (served)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create and start' }))
     // the started project is found by GET /api/projects?client_id=, so the button is the one for the plan
     await waitFor(() => expect(net.calls().map((c) => `${c.method} ${c.url}`)).toContain(`GET /api/projects?client_id=${CLIENT_ID}`))
-    fireEvent.click(await screen.findByRole('button', { name: 'Open the project' }))
+    // the button waits for the project, then opens it
+    const open = await screen.findByRole('button', { name: 'Open the project' })
+    await waitFor(() => expect(open).toBeEnabled())
+    fireEvent.click(open)
     // the plan route (lib/routes projectRoute), with the id the server's answer named, whole
     expect(await screen.findByText(`project page ${STARTED}`)).toBeInTheDocument()
   })

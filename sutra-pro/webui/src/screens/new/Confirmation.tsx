@@ -28,19 +28,29 @@ function useRunPromises(teamId: string, wanted: boolean): RunPromises | null | u
  *
  *  It never says "nothing runs until you say yes": a planned real run goes without approval (D452), so the promise is the real one,
  *  built by `runPromiseLines` from GET /api/engine/settings?dept=<project>. A project made with no first request has no plan coming
- *  and says none. */
+ *  and says none.
+ *
+ *  "Open the project" never lands on a page that is not this project's. While the first request's plan is being made there is no project
+ *  yet, so the button WAITS (a real `disabled`, with the reason beside it, and its words never change so the row does not move); the moment
+ *  the hook finds this request's project (GET /api/projects?client_id=) it opens that project's page. When no project is coming (no first
+ *  request, one held back or refused) it opens the team's own page at once. */
 export function Confirmation({
   result,
   sending,
   onSend,
   onOpen,
+  onTeam,
   onOrg,
   onNew,
 }: {
   result: NewProjectResult
   sending: boolean
   onSend: () => void
+  /** The project of this request, once its plan is made. */
   onOpen: (projectId: string) => void
+  /** The team that was made: its own page. */
+  onTeam: () => void
+  /** The team's node in Agent Org. */
   onOrg: () => void
   onNew: () => void
 }): ReactElement {
@@ -50,6 +60,10 @@ export function Confirmation({
   }, [])
   const promises = useRunPromises(result.id, result.start === 'sent')
   const lines = promises ? runPromiseLines(promises, result.usd) : []
+
+  const sent = result.start === 'sent'
+  /** The plan of the first request is being made and no project of it exists yet: there is nothing to open. */
+  const waiting = sent && !result.projectId
 
   let said = ''
   if (result.start === 'sent') {
@@ -62,6 +76,12 @@ export function Confirmation({
   } else if (result.start === 'failed') {
     said = `Your first request could not be sent: ${withStop(result.startError)}`
   }
+
+  // Under the buttons, one line that says where "Open the project" goes. It is there in every state of a sent request, so the row and the
+  // card do not change height when the project turns up.
+  let why = ''
+  if (waiting) why = 'Plan is being drafted. This opens the project when it is made.'
+  else if (sent) why = 'The plan is made. This opens the project.'
 
   return (
     <div className="np npf">
@@ -121,11 +141,17 @@ export function Confirmation({
           </ul>
         )}
         <div className="npf-acts">
-          {/* The project was made, so the owner can always open it — whatever became of the files or
-              of the first request (the old box offered "Open the project" after a failed upload too,
-              create_project.js:215-221). Its own page exists once a request has made a plan (D334);
-              until then, and for a project made with no first request, that is its team in Agent Org. */}
-          <button type="button" className="btn primary" onClick={() => (result.projectId ? onOpen(result.projectId) : onOrg())}>
+          {/* The project was made, so the owner can always open something of it. Its own page exists once a request has made a plan (D334):
+              while that plan is being made the button waits for it (disabled, never a generic page); with no plan coming it opens the
+              team, whatever became of the files or of the first request (the old box offered "Open the project" after a failed upload too,
+              create_project.js:215-221). */}
+          <button
+            type="button"
+            className="btn primary"
+            disabled={waiting}
+            aria-describedby={sent ? 'npf-open-why' : undefined}
+            onClick={() => (result.projectId ? onOpen(result.projectId) : onTeam())}
+          >
             Open the project
           </button>
           {(result.start === 'held' || result.start === 'failed') && (
@@ -142,6 +168,11 @@ export function Confirmation({
             New project
           </button>
         </div>
+        {sent && (
+          <p id="npf-open-why" className="npf-hint">
+            {why}
+          </p>
+        )}
       </section>
     </div>
   )
