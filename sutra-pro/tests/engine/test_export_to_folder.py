@@ -180,11 +180,11 @@ def test_export_is_a_finish_step_before_the_catalog():
 # ---- a real (mock) run to Done ----------------------------------------------------------------------------------------------------
 
 def test_a_finished_mock_run_writes_into_the_team_folder(j2, make_run_dir, data_dir, tmp_path):
-    from test_engine_project import BRIEF, QUIET, chat, go
+    from test_engine_project import BRIEF, PROJECT, chat, go
     team = tmp_path / "Pulse"
     team.mkdir()
     WorkFolder(data_dir, dept_id="web").set(str(team), access="edit")
-    run_dir = make_run_dir(dept_id="web", user_text=BRIEF, settings=QUIET)
+    run_dir = make_run_dir(dept_id="web", user_text=BRIEF, settings=PROJECT)
     go(run_dir)
     assert (team / "project.md").read_bytes() == (run_dir / "project.md").read_bytes()
     assert "project.md" in manifest(team)["files"]

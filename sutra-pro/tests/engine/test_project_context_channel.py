@@ -36,6 +36,7 @@ def test_a_builders_context_in_a_real_run_holds_no_chat_so_the_framing_line_neve
     folder = tmp_path / "runs" / "j2-20261104-100001-7f3a"
     folder.mkdir(parents=True)
     run = j2.J2Run(run_dir=folder)
+    run._apply_output("website")                                                        # P93 (D562): Adaptation and Coordination list the product folder, so the run has a type, as every real run has when they are called
     run.post("system", f"Context from the team lead: {LINE}")
     for fn in FUNCTIONS:
         assert LINE in run.context(fn), fn                                              # a function agent reads the chat

@@ -99,14 +99,13 @@ def test_smtp_is_refused(tmp_path, proxy):
 
 def test_a_tunnelled_https_request_is_judged_by_the_host_behind_the_tunnel():
     """Through the sandbox's proxy an https request is a CONNECT to the proxy, then the request inside the tunnel: the host it asks is the tunnel's."""
-    sys.path.insert(0, str(GUARD))
-    try:
-        import importlib
-        site = importlib.import_module("sitecustomize")
-        guard = site.Guard(json.loads(WRITES.read_text(encoding="utf-8")))
-    finally:
-        sys.path.remove(str(GUARD))
-        sys.modules.pop("sitecustomize", None)
+    # by its file path, never `import sitecustomize`: a Homebrew Python (the owner's .venv) preloads its own `sitecustomize`, which `import` returns
+    # from sys.modules, so the guard was never reached; the file loaded under its own name is the guard on every interpreter
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("dry_run_guard_sitecustomize", GUARD / "sitecustomize.py")
+    site = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(site)
+    guard = site.Guard(json.loads(WRITES.read_text(encoding="utf-8")))
     assert guard.blocked("slack.com", "/api/chat.postMessage") and guard.blocked("SLACK.COM:443", "/api/chat.update?x=1")
     assert guard.blocked("gmail.googleapis.com", "/gmail/v1/users/me/messages/send") and guard.blocked("gmail.googleapis.com", "/gmail/v1/users/x/messages/m1/modify")
     assert guard.blocked("hooks.slack.com", "/anything") and guard.blocked("eu.discord.com", "/api/webhooks/1/made-up")
