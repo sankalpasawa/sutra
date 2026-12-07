@@ -23,6 +23,8 @@ import tempfile
 
 import j2_flow_test as t          # sets STUDIO_MOCK, J2_MEMORY=0, J2_REALIZATION=0, temp runs and library folders
 from sutra_app.engine import j2                          # noqa: E402  (engine port: the vendored engine, not J2's flat modules)
+import old_chain      # P56 (D472): documents are files the plan writes now, so this script's brief of documents plans as before D472 (the chain stays for old runs)
+old_chain.restore(j2)
 from sutra_app.engine import j2_artifact_lib as A        # noqa: E402
 from sutra_app.engine import j2_template_lib as L        # noqa: E402
 
@@ -99,7 +101,11 @@ try:
     tpl1 = json.load(open(os.path.join(r1.dir, "templates.json"), encoding="utf-8"))
     ok((tpl1.get("run_template") or {}).get("id"), "run 1 auto-picked a run template")
     d1 = doc_decisions(r1)
-    ok(d1 and all(d["door"] == "unknown" for d in d1), f"source run not here: every door is unknown, never build-for-nothing: {A.counts(d1)}")
+    # D457 made the PRD eleven sections: five of them (below) were never named by the committed yoga run template, which J2 recorded against its own PRD, so no
+    # source is named for them and their door is build. Every section the template does name is unknown (its source run is not here), none is anything else.
+    never_named = {"Approach", "Key flows", "Quality and constraints", "Dependencies", "Risks"}
+    ok(d1 and all(d["door"] == ("build" if d["artifact"] == "prd" and d["section"] in never_named else "unknown") for d in d1),
+       f"source run not here: every door is unknown, never build-for-nothing (the sections no template names are built): {A.counts(d1)}")
     ok(all(not w.get("served_from") and w.get("charged") for w in r1._all_wfs() if w["status"] == "done"), "nothing served, nothing refunded")
 
     # (c) saved as a run template; the same brief again is served

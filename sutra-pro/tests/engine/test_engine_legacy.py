@@ -233,7 +233,7 @@ def test_every_j2_block_of_sync_4_is_defined_called_and_guarded():
 
 def test_the_four_scripts_are_there_and_use_the_engine_package():
     assert sorted(p.name for p in LEGACY.glob("*.py")) == ["artifact_lib_test.py", "auto_save_test.py", "change_test.py", "content_door_test.py",
-                                                           "j2_flow_test.py", "j2_replay_size.py", "realization_test.py", "reuse_fixes_test.py"]
+                                                           "j2_flow_test.py", "j2_replay_size.py", "old_chain.py", "realization_test.py", "reuse_fixes_test.py"]
     for path in LEGACY.glob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"(?m)^\s*import (?!j2_flow_test)(j2[a-z_]*|llm)( as \w+)?\s*(#.*)?$", text), path.name       # no bare sibling import left

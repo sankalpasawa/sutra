@@ -273,7 +273,9 @@ h = lambda x: hashlib.sha256(x.encode()).hexdigest()[:16]
 mp = R.mock_plan(GOAL)
 cl = R.checklist_items(json.loads(R.default_mocks(GOAL)["checklist"]()), GOAL)
 spec = R.question_spec(mp, cl)
-ok(h(json.dumps(spec, sort_keys=True)) == "a18591ac18206877", "first-plan question spec unchanged (snapshot)")
+# P56 (D472) re-pinned both hashes of the judge's side: J2's own were a18591ac18206877 and ac43f64ab27dbe1d. The one difference from J2's question spec is the wording of
+# D1 in each of its five question sets ("... behaviour or document heading." became "... behaviour or the output's heading.": the judge no longer names documents)
+ok(h(json.dumps(spec, sort_keys=True)) == "3311281110f6e96c", "first-plan question spec unchanged (snapshot)")
 got = []
 for fail in ([], ["D1"], ["D3", "K1"], ["S1"], ["M2", "Z1"], ["S1", "S2", "F1"]):
     for n in ("Plan", "Build item 1"):
@@ -284,7 +286,7 @@ ok(got == [(0.95, None, False)] * 2 + [(0.7, "done_test", False)] * 2 + [(0.85, 
    + [(0.64, "size", False), (0.72, "size", False)], "first-plan settle scores unchanged (snapshot)")
 low = {"Plan": {"score": 0.7, "weakest": "method", "missing": ["x"]}}
 ok((h(R.checklist_task(GOAL)), h(R.judge_task(GOAL, mp, spec, {})), h(R.revise_task(GOAL, True, mp, low)))
-   == ("75a238c164bdb721", "ac43f64ab27dbe1d", "93b518065a7f988c"), "first-plan checklist, judge and revise prompts unchanged")
+   == ("75a238c164bdb721", "a0649f1e69cc3629", "93b518065a7f988c"), "first-plan checklist, judge and revise prompts unchanged")
 ok(R.question_spec(mp, cl, names=None) == spec and "fits" in R.CHECKS and not any(q[0] == "G0" for q in R.QUESTIONS),
    "names=None is the whole plan; G0 is not a first-plan question")
 
@@ -886,9 +888,9 @@ ok(not os.path.exists(os.path.join(run.dir, "change.json")) and not any(w["name"
 R_BASE = R.default_mocks
 
 
-def doc_chain_mocks(goal):
+def doc_chain_mocks(goal, documents=None):
     """The mock realization plan with a second planning doc, Design, that reads Plan; Build item 1 reads only Design."""
-    m = R_BASE(goal)
+    m = R_BASE(goal, documents)      # P56 (D472): default_mocks takes the documents the brief names
 
     def plan(rnd):
         p = R.mock_plan(goal)
