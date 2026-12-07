@@ -2635,5 +2635,10 @@
   "id": "D570",
   "label": "library entries link; a document opens in its own app; project Page tab",
   "anchor": null
+ },
+ {
+  "id": "D572",
+  "label": "a new page type is complete, a broken one is mended (P98)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
