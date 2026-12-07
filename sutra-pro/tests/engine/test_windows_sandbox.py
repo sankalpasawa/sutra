@@ -166,23 +166,91 @@ def test_the_windows_launch_puts_argv_and_environment_in_a_sidecar_and_only_path
     assert "100%" not in launch.argv[-1] and "a&b" not in launch.argv[-1]
 
 
-def test_the_windows_launch_writes_the_settings_for_windows(tmp_path):
+@pytest.fixture
+def profile(tmp_path, monkeypatch):
+    """A profile folder like a user's: folders, a file, a system file, and a link (a junction on Windows) that must not be listed."""
+    home = tmp_path / "profile"
+    for name in ("AppData", "Documents", ".ssh", "Desktop"):
+        (home / name).mkdir(parents=True)
+    (home / ".npmrc").write_text("//registry/:_authToken=x", encoding="utf-8")
+    (home / "Application Data").symlink_to(home / "AppData")      # Windows: a junction to AppData\Roaming
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home
+
+
+# mutation: make the settings file keep `["~"]` (drop `fs["denyRead"] = deny_roots(...)` from translate_policy) -> this goes red
+def test_the_windows_launch_writes_the_settings_for_windows(tmp_path, profile):
     conf = settings_file(tmp_path)
     launch = winsandbox.windows_launch(["srt"], str(conf), ["prog"], None, cwd=str(tmp_path), scratch=str(tmp_path), base_env={},
                                        python=r"C:\py\python.exe", wrapper=r"C:\app\winwrap.py")
     fs = json.loads(conf.read_text())["filesystem"]
     assert fs["denyWrite"] == []      # no /tmp/claude on Windows
-    assert fs["denyRead"] == ["~"] and fs["allowWrite"] == [r"C:\work"]
+    assert fs["denyRead"] == [str(profile / name) for name in (".npmrc", ".ssh", "AppData", "Desktop", "Documents")] and fs["allowWrite"] == [r"C:\work"]
     assert fs["allowRead"][:2] == [r"C:\runs\out", r"C:\work"]
     assert r"C:\app\winwrap.py" in fs["allowRead"] and launch.cleanup[0] in fs["allowRead"]
     assert sys.base_prefix in fs["allowRead"] and sys.prefix in fs["allowRead"]      # the Python that runs the wrapper can be read
     assert json.loads(conf.read_text())["network"] == {"allowedDomains": ["api.example.com"], "deniedDomains": []}
 
 
-def test_a_policy_without_a_home_deny_gets_no_extra_reads_and_posix_denials_go():
+def test_a_policy_without_a_home_deny_gets_no_extra_reads_and_posix_denials_go(profile):
     got = winsandbox.translate_policy({"filesystem": {"denyRead": [], "allowRead": ["a"], "denyWrite": ["/tmp/claude", r"C:\keep"]}}, reads=["x"])
     assert got["filesystem"] == {"denyRead": [], "allowRead": ["a"], "denyWrite": [r"C:\keep"]}
     assert winsandbox.translate_policy({"filesystem": {"denyRead": ["~"], "allowRead": ["a", "x"]}}, reads=["x", "y"])["filesystem"]["allowRead"] == ["a", "x", "y"]
+
+
+# ---- the home deny, as a user who is not an elevated administrator can have srt-win make it (D573, found on GitHub's Windows runners) -------------
+
+def test_the_profile_entries_are_what_is_directly_in_it_without_links_and_system_files(profile):
+    assert winsandbox.profile_entries(str(profile)) == [str(profile / name) for name in (".npmrc", ".ssh", "AppData", "Desktop", "Documents")]
+    assert winsandbox.profile_entries(str(profile / "nothing")) == [], "a folder that cannot be listed gives none"
+
+
+def test_the_system_and_reparse_point_attributes_of_a_windows_profile_are_left_out(monkeypatch, tmp_path):
+    """On Windows `NTUSER.DAT` is a system file and `Application Data` a junction (not a symlink to Python 3.11): the attribute bits say so."""
+    class Stat:
+        def __init__(self, attributes):
+            self.st_file_attributes = attributes
+
+    class Entry:
+        def __init__(self, name, attributes):
+            self.path, self._stat = str(tmp_path / name), Stat(attributes)
+
+        def stat(self, follow_symlinks=True):
+            return self._stat
+
+        def is_symlink(self):
+            return False
+
+    entries = [Entry("Documents", 0x10), Entry("NTUSER.DAT", 0x2 | 0x4), Entry("Application Data", 0x10 | 0x400), Entry(".ssh", 0x10 | 0x2)]
+
+    class Scan:
+        def __enter__(self):
+            return iter(entries)
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(winsandbox.os, "scandir", lambda home: Scan())
+    assert winsandbox.profile_entries(str(tmp_path)) == [str(tmp_path / ".ssh"), str(tmp_path / "Documents")]
+
+
+# mutation: return the denied paths unchanged (drop the profile_entries branch of deny_roots) -> the first row goes red
+def test_a_denial_of_the_home_folder_becomes_a_denial_of_what_is_in_it_and_every_other_denial_stays(profile):
+    inside = [str(profile / name) for name in (".npmrc", ".ssh", "AppData", "Desktop", "Documents")]
+    assert winsandbox.deny_roots(["~"]) == inside
+    assert winsandbox.deny_roots(["~/", r"C:\secrets", str(profile)]) == [*inside, r"C:\secrets"], "`~/`, the profile's own path and an unrelated folder; each once"
+    assert winsandbox.deny_roots([r"C:\secrets"]) == [r"C:\secrets"] and winsandbox.deny_roots([]) == []
+    assert winsandbox.deny_roots(["~"], home=str(profile / "AppData")) == ["~"], "a profile folder that cannot be told apart keeps `~` (it is empty)"
+
+
+def test_the_policy_for_windows_denies_what_is_in_the_home_folder_and_still_allows_what_the_plan_names(profile):
+    got = winsandbox.translate_policy({"network": {}, "filesystem": {"denyRead": ["~"], "allowRead": [str(profile / "AppData" / "keep")], "allowWrite": ["w"]}},
+                                      reads=["py"])["filesystem"]
+    assert got["denyRead"][0].endswith(".npmrc") and str(profile / "AppData") in got["denyRead"], "an allowed folder below a denied one is the exception"
+    assert got["allowRead"] == [str(profile / "AppData" / "keep"), "py"] and got["allowWrite"] == ["w"]
+    explicit = winsandbox.translate_policy({"filesystem": {"denyRead": ["~"]}}, home=str(profile))["filesystem"]["denyRead"]
+    assert explicit == winsandbox.profile_entries(str(profile))
 
 
 def test_a_path_cmd_would_read_as_a_command_refuses_the_launch_and_writes_nothing(tmp_path):

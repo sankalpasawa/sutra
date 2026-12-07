@@ -9,7 +9,7 @@ srt 0.0.83 ships `srt-win.exe` (x64 and arm64) and runs a program as a separate 
                  plain sentence, nothing runs) when a path holds a character cmd.exe reads as a command (CMD_UNSAFE)
   windows_launch the whole launch: the sidecar JSON (argv, environment, folder), the settings file translated for Windows, the argv of
                  the bundled srt; nothing but paths in double quotes reaches the command line, so no value and no secret can
-  launch_failure reads srt-win's own refusal (a JSON line with a `code` on stderr, gated on its exit code) so a sandbox that cannot start
+  launch_failure reads srt-win's own refusal (a JSON line with a `code` on stderr, gated on its exit code, or one of two plain-text lines at exit 1: D573) so a sandbox that cannot start
                  is never reported as a failed test
   Setup          the owner's explicit click: runs `<node> srt.mjs windows-install` once in the background (it elevates itself, one UAC
                  prompt), and says in plain words how it ended (`setup_outcome`: every exit code a sentence)
@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 __all__ = ["COULD_NOT_START_EXIT", "READY", "NEEDS_SETUP", "BROKEN", "Probe", "probe", "reset_cache", "srt_win_exe", "parse_status", "cmd_refusal", "cmd_line",
-           "Launch", "windows_launch", "translate_policy", "launch_failure", "SetupOutcome", "setup_outcome", "Setup", "spawn_install", "is_windows",
+           "Launch", "windows_launch", "translate_policy", "deny_roots", "profile_entries", "launch_failure", "SetupOutcome", "setup_outcome", "Setup", "spawn_install", "is_windows",
            "BUILDER_NOTE", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP"]
 
 COULD_NOT_START_EXIT = 197      # the exit status of "the sandbox could not start": no test runner uses it (ticket-sandbox-cannot-start); winwrap.py repeats it
@@ -197,14 +197,55 @@ def _posix_only(path: str) -> bool:
     return path.startswith("/") and not path.startswith("//")
 
 
-def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = ()) -> dict[str, Any]:
+FILE_ATTRIBUTE_SYSTEM, FILE_ATTRIBUTE_REPARSE_POINT = 0x4, 0x400
+
+
+def profile_entries(home: str) -> list[str]:
+    """What sits directly inside the profile folder `home`: its folders and files, sorted, without reparse points (junctions such as `Application Data` point at
+    folders that are listed under their own names) and without system files (`NTUSER.DAT` and its logs, which Windows holds). Empty when `home` cannot be listed."""
+    found = []
+    try:
+        with os.scandir(home) as entries:
+            for entry in entries:
+                try:
+                    attributes = getattr(entry.stat(follow_symlinks=False), "st_file_attributes", 0)
+                    if entry.is_symlink() or attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_SYSTEM):
+                        continue
+                except OSError:
+                    continue
+                found.append(entry.path)
+    except OSError:
+        return []
+    return sorted(found)
+
+
+def deny_roots(deny: Iterable[str], home: Optional[str] = None) -> list[str]:
+    """The folders srt-win is asked to deny reading, for a policy that denies `~` (D573). srt-win makes a denied folder safe against being renamed away by also
+    denying FILE_DELETE_CHILD on its PARENT, and that needs the right to change the access rights of the parent: `C:\\Users` for `~`, which only an elevated
+    administrator has (a run as a standard user, or as an administrator whose process is not elevated, failed with "srt-win: deny_fdc '\\\\?\\C:\\Users' ...
+    WIN32_ERROR=0x00000005" and exit 1). So `~` is asked as what is directly in it, whose parent is the profile folder the user owns: the same denial, with the
+    same exceptions (the allowRead entries below a denied folder still win), in a form every user can make. An empty or unreadable profile folder keeps `~`."""
+    home = home or os.path.expanduser("~")
+    same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))  # noqa: E731
+    out: list[str] = []
+    for path in (str(p) for p in deny):
+        if path.rstrip("/\\") == "~" or same(path, home):
+            out.extend(profile_entries(home) or [path])
+        else:
+            out.append(path)
+    return list(dict.fromkeys(out))
+
+
+def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), home: Optional[str] = None) -> dict[str, Any]:
     """The shared settings schema, fixed for Windows: the POSIX-only write denials (/tmp/claude) are dropped (no such path), and the files and
     folders the sandboxed Python needs (its home, the wrapper, the sidecar: `reads`) are allowed to be read next to what the plan allows, when
-    the policy denies reading the home folder (the allow-list form: `denyRead: ["~"]` plus allowRead, as on macOS and Linux)."""
+    the policy denies reading the home folder (the allow-list form: `denyRead: ["~"]` plus allowRead, as on macOS and Linux), and the denial of `~`
+    is made of what is inside it (`deny_roots`, `home` is the profile folder: the user's own unless a test names one)."""
     fs = dict(settings.get("filesystem") or {})
     fs["denyWrite"] = [p for p in fs.get("denyWrite") or [] if not _posix_only(str(p))]
     if fs.get("denyRead"):
         fs["allowRead"] = list(dict.fromkeys([*(fs.get("allowRead") or []), *reads]))
+        fs["denyRead"] = deny_roots(fs["denyRead"], home)
     return {**settings, "filesystem": fs}
 
 

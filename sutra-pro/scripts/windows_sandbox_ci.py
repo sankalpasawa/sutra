@@ -626,7 +626,7 @@ class Job:
             leftover.unlink(missing_ok=True)
         line = " ".join([f'"{sys.executable}"', f'"{self.repo / "scripts" / "windows_sandbox_check.py"}"', "--assert", "--expect-unelevated", "--json-out", f'"{json_out}"',
                          ">", f'"{log}"', "2>&1"])
-        cmd.write_text("\r\n".join(["@echo off", f'cd /d "{self.repo}"', line, f'echo %ERRORLEVEL%> "{marker}"']) + "\r\n", encoding="ascii")
+        cmd.write_text("\r\n".join(["@echo off", f'cd /d "{self.repo}"', line, f'echo %ERRORLEVEL% > "{marker}"']) + "\r\n", encoding="ascii")      # a space before `>`: `echo 1> file` redirects handle 1 and prints "ECHO is off."
         started = subprocess.run(["runas", "/trustlevel:0x20000", f'cmd.exe /d /c "{cmd}"'], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                  stdin=subprocess.DEVNULL, timeout=120)
         detail["runas"] = {"exit": started.returncode, "said": one_line(started.stdout + " " + started.stderr, 200)}
