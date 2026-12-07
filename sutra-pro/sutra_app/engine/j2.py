@@ -775,6 +775,17 @@ def sandbox_on():
 
 # Paths the sandbox runtime (srt) leaves writable by default; a rerun closes them (measured 2026-11-12, srt 0.0.81)
 SANDBOX_DENY_WRITE = ("/tmp/claude", "/private/tmp/claude")
+DENIED_WRITE = re.compile(r"(?:not permitted|permission denied|read-only file system)[:,]?\s*(?:open\s+)?'([^']+)'", re.I)
+
+
+def built_folder_write(output, out_dir):
+    """P92 (D561): the first file inside the built folder `out_dir` (a real path) that a run was refused, relative ("" when
+    none). A real run and a dry run write only their plan's folder, so a program that writes beside itself fails there."""
+    for m in DENIED_WRITE.finditer(output or ""):
+        p = os.path.realpath(m.group(1))
+        if p.startswith(out_dir + os.sep):
+            return os.path.relpath(p, out_dir).replace(os.sep, "/")
+    return ""
 
 
 def sandbox_settings(folder, reads=()):
@@ -1080,6 +1091,8 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
             capture.update(stdout=p.stdout or "", stderr=p.stderr or "")
         last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
         where = f"in the sandbox, writing only {folder}" if cmd else "without a sandbox"
+        if p.returncode and (w := built_folder_write(out, out_dir)):      # P92 (D561): said, never cut off
+            last = f"could not write {w}: the folder it was built in is read-only when it runs; write under its working directory"
         return {"ran": True, "exit": p.returncode, "output": out, "stdout": j2_runenv.tail(p.stdout),      # P42 (D447): the end
                 "stderr": j2_runenv.tail(p.stderr), **({"env": j2_runenv.facts(env)} if env else {}),      # of each, and its python
                 "seconds": round(time.time() - t0, 2), "sha256": shas,
