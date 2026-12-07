@@ -116,11 +116,33 @@ const ROUTE_URLS: RouteCase[] = [
       `/api/projects/${PLAN}`,
       `/api/projects/${PLAN}/audit?after=0&limit=500`,
       `/api/projects/${PLAN}/messages?after=0&limit=500`,
-      // the Page tab: has the plan's team made a page?
+      // the Page tab: has each team of the plan made a page?
       '/api/artifacts?dept=web-design',
+      '/api/artifacts?dept=bean-there',
+      '/api/artifacts?dept=studio-site',
       // the five-agent strip on The work tab
       '/api/teams/web-design/agents',
       '/api/state?dept=web-design&since=0',
+      '/api/teams/web-design/files',
+      '/api/chats?node_id=web-design',
+      '/api/chats/cs_dept_web-design',
+      '/api/chats/cs_dept_web-design/messages?after=0&limit=200',
+    ],
+  },
+  {
+    // a plan's Page tab: the team page's own Page tab body for the first team of the plan that made a page (bean-there), after each team was asked what it made
+    path: `/project/${PLAN}?tab=page`,
+    heading: 'Gmail to Slack digest agent',
+    shows: 'Live preview: it reloads as the team works',
+    urls: [
+      `/api/projects/${PLAN}`,
+      `/api/projects/${PLAN}/audit?after=0&limit=500`,
+      `/api/projects/${PLAN}/messages?after=0&limit=500`,
+      '/api/artifacts?dept=web-design',
+      '/api/artifacts?dept=bean-there',
+      '/api/artifacts?dept=studio-site',
+      '/api/state?dept=bean-there&since=0',
+      '/api/artifact?name=site%2Findex.html&dept=bean-there',
       '/api/teams/web-design/files',
       '/api/chats?node_id=web-design',
       '/api/chats/cs_dept_web-design',

@@ -56,6 +56,7 @@
 }
 /* what the app said when it would not open the file (OpenInApp): a line of its own under the bar's controls, wrapped inside the bar */
 .doc-open-err {
+  order: 1; /* after Download: the sentence is the last line of the bar, whatever the order of the controls above it */
   flex: 1 0 100%;
   min-width: 0;
   margin: 0;
