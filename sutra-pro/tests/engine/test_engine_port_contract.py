@@ -124,7 +124,7 @@ def test_completion_request_defaults_match_j2_ask():
 
 def test_completion_request_field_list_and_closed():
     assert list(CompletionRequest.model_fields) == ["system", "user", "max_tokens", "effort", "json_mode", "images",
-                                                    "json_schema", "timeout_s", "tag", "allowance", "scripted", "run_tools", "budget", "provider", "model"]      # run_tools: D245; budget: D467; provider and model: the plan's pick
+                                                    "json_schema", "timeout_s", "tag", "allowance", "scripted", "run_tools", "keep", "budget", "provider", "model"]      # run_tools: D245; keep: D565; budget: D467; provider and model: the plan's pick
     with pytest.raises(ValidationError):
         CompletionRequest(system="s", user="u", color="red")
     for name in ("system", "user"):

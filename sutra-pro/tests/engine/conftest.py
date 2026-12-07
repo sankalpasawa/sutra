@@ -7,7 +7,7 @@
     run_dir         `make_run_dir()`: department `web`, the example task of engine.md section 5
     scripted_port   a `ScriptedPort` (J2's mock mode) whose `usage_sink` is a recording sink: `scripted_port.usage_sink.rows`
     clean_env       removes `J2_*`, `STUDIO_*` and the engine's own switches (SUTRA_MOCK, SUTRA_OFFLINE, SUTRA_HOOKS,
-                    SUTRA_NODES, SUTRA_HEARTBEAT_S, SUTRA_RECORDS, SUTRA_RECORDS_HOOK, SUTRA_ENV_FILE) from the environment
+                    SUTRA_NODES, SUTRA_HEARTBEAT_S, SUTRA_RECORDS, SUTRA_RECORDS_HOOK, SUTRA_ENV_FILE, SUTRA_KEEP_SESSIONS) from the environment
                     for the test and returns the `monkeypatch`, so `clean_env.setenv("J2_BOARD", "1")` reads naturally
     llm_reset       puts `sutra_app.engine.llm` into a known state (no port, mock off, no base tag, no bound atom) and
                     restores it after the test; returns the module
@@ -35,7 +35,7 @@ collect_ignore = ["legacy"]
 
 CLEAN_PREFIXES = ("J2_", "STUDIO_")
 CLEAN_NAMES = ("SUTRA_MOCK", "SUTRA_OFFLINE", "SUTRA_HOOKS", "SUTRA_NODES", "SUTRA_HEARTBEAT_S", "SUTRA_RECORDS",
-               "SUTRA_RECORDS_HOOK", "SUTRA_ENV_FILE")
+               "SUTRA_RECORDS_HOOK", "SUTRA_ENV_FILE", "SUTRA_KEEP_SESSIONS")
 
 EXAMPLE_TASK = {      # engine.md section 5, as the orchestrator writes it
     "schema": "run-spec/1", "run_id": "j2-20261104-100004-7f3a", "task_id": "tsk_a1b2c3d4e5f6", "dept_id": "web",
@@ -126,7 +126,7 @@ def clean_env(monkeypatch):
 def llm_reset(monkeypatch):
     from sutra_app.engine import llm
     from sutra_app.engine.port import CallTag
-    for name, value in (("_PORT", None), ("_DEFAULT_PORT", None), ("_BASE_TAG", CallTag()), ("_BOUND_ATOM", None), ("_BUDGET", None),
+    for name, value in (("_PORT", None), ("_DEFAULT_PORT", None), ("_BASE_TAG", CallTag()), ("_BOUND_ATOM", None), ("_BUDGET", None), ("_RUN_DIR", None),
                         ("MOCK", False), ("PROVIDER", None), ("MODEL", None)):
         monkeypatch.setattr(llm, name, value)
     monkeypatch.setattr(llm, "TAG_HOOKS", [])           # the capabilities' hooks (D126) belong to one host run, not to the next test

@@ -15,7 +15,7 @@ from typing import Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
 
-from sutra_app.engine.port import Allowance, CallTag, ToolGrant
+from sutra_app.engine.port import Allowance, CallTag, SessionKeep, ToolGrant
 
 from .env import is_secret_name
 
@@ -144,6 +144,7 @@ with warnings.catch_warnings():
         partials: bool = False
         scripted: Optional[Callable[[], str]] = Field(None, exclude=True)      # J2's `mock`; only the stub calls it
         run_tools: Optional[ToolGrant] = None          # J2's builder tools (D245): planned only on a connector whose capabilities say run_tools
+        keep: Optional[SessionKeep] = None             # the call keeps its Claude session (D565): taken only by a connector whose capabilities say keeps_session; any other answers as it always did
 
     class JsonRequest(AskRequest):
         kind: Literal["json"] = "json"
@@ -165,7 +166,7 @@ class TurnResult(M):
     duration_ms: Optional[int]
     quota: Optional[Quota] = None
     subtype: Optional[str] = None          # Claude result.subtype, kept for J2's structured record
-    tool_record: Optional[dict] = None     # a call with run_tools (D245): {"tool_calls", "denied", "stop"}, J2's LAST_META record of it
+    tool_record: Optional[dict] = None     # a call with run_tools (D245): {"tool_calls", "denied", "stop", "session"}, J2's LAST_META record of it; a call that kept its session (D565): {"session"}
 
 
 class JsonResult(M):
@@ -212,6 +213,7 @@ class Capabilities(M):
     partials: bool
     mcp: bool
     run_tools: bool = False               # can run J2's builder tools call in a run folder (D245): only the Claude CLI
+    keeps_session: bool = False           # can keep a one-shot call's session file in a folder of the run (D565): only the Claude CLI
 
 
 class SessionSpec(M):
