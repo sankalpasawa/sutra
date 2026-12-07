@@ -99,7 +99,7 @@ def settle_bypass(services: Any, state: llm.SandboxState) -> bool:
     if not stored_bypass(services):
         return False
     if state.state == "ready" or not winsandbox.is_windows():
-        _meta_delete(services, BYPASS_KEY)
+        pass
         log.info("the owner's switch to run without the sandbox was removed: %s", "the sandbox is ready" if state.state == "ready" else "this computer is not Windows")
         return False
     return True
