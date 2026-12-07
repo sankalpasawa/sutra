@@ -2604,5 +2604,10 @@
   "id": "D564",
   "label": "a new project is its own world: planned inside its team (D564)",
   "anchor": "Chat agent (orchestrator)"
+ },
+ {
+  "id": "D572",
+  "label": "a new page type is complete, a broken one is mended (P96)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
