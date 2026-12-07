@@ -149,7 +149,7 @@ and skip on Windows. That the packaged app really runs is proved by the release 
 administrator account whose consent prompt elevates without asking, so the one-time setup needs no click. Steps: Python 3.11 in `.venv` (`uv venv`, uv's own Pythons kept in the runner's temp
 folder, which every user can read), `uv pip install -e .`, Node 22, then `.venv/Scripts/python.exe scripts/windows_sandbox_ci.py --out "$RUNNER_TEMP/windows-sandbox"`. That script starts the
 app's own server on a free port with a throwaway data folder, `SUTRA_OFFLINE=1` (no model call, and it asks only `/api/health` and the sandbox routes), `J2_SANDBOX=1` and the e2e job's flags,
-and asserts, step by step, each as one exact value: the state before the setup, the engine's refusal of a real run, the real `srt-win.exe user status` JSON, the one-time setup through
+and asserts, step by step, each as one exact value: the state before the setup, the engine's refusal of a real run and the owner's switch "run without the sandbox" (D574), the real `srt-win.exe user status` JSON, the one-time setup through
 `POST /api/engine/sandbox/setup` (the route the button uses) and the local user, group and registry key it makes, `scripts/windows_sandbox_check.py --assert` (a real sandboxed launch: argv with
 spaces, the environment, the account, a refused read and write, a blocked host) from a folder with a space and one with an accented letter, as an administrator without the administrator's token
 and as a standard user, then `windows-uninstall` and the state again, and what a standard user gets when the setup was not done. A red step fails the job; the next steps that do not depend on it

@@ -1,4 +1,4 @@
-/* sandbox.css — the sandbox card (Settings > Engine, a refused real run in the project chat) and the setup question. Tokens only. */
+/* sandbox.css — the sandbox card (Settings > Engine, a refused real run in the project chat), the setup question and the "Not fenced" status of the owner's switch (D574). Tokens only. */
 .sbx {
   display: grid;
   gap: 8px;
@@ -31,4 +31,16 @@
 }
 .cc .sbx {
   margin-top: 8px;
+}
+.sbx-unfenced {
+  color: var(--amber);
+}
+.sbx-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--amber-bg);
+  color: var(--amber);
+  font-weight: 600;
+  white-space: nowrap;
 }

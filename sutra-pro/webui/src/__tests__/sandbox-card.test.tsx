@@ -24,9 +24,9 @@ const GET = 'GET /api/engine/sandbox'
 const GET_FRESH = 'GET /api/engine/sandbox?fresh=1'
 const POST_SETUP = 'POST /api/engine/sandbox/setup'
 const EXPLAIN = 'The sandbox covers real runs, test reruns and package installs. The commands builders run themselves (Bash, Write, Edit) are not fenced on Windows.'
-const WITHOUT = 'To run without a sandbox on a PC that uses made-up data, set J2_SANDBOX=0 and start Sutra Pro again.'
+const WITHOUT = 'On a PC that uses made-up data only, you can run real work without the sandbox.'
 const REFUSAL =
-  "W-1's real run did not pass: this PC has no sandbox ready (it needs one-time setup), so the real run was not started. Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"
+  "W-1's real run did not pass: this PC has no sandbox ready (it needs one-time setup), so the real run was not started. Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data"
 
 let net: Harness | null = null
 let unboot: (() => void) | null = null
@@ -61,14 +61,14 @@ describe('the card says what is true now', () => {
     expect(calls()).toEqual([GET])
   })
 
-  // mutation: SandboxCard `{windows && (info.state === 'needs_setup' || ...` -> `false &&` (red: the way out is gone)
+  // mutation: SandboxCard `{canSwitch && <p ...>{BYPASS_HINT}</p>}` -> `{false && ...}` (red: the way out is gone)
   // mutation: SandboxCard `{info.builderNote && (` -> `{false && (` (red: the honest builder line is gone)
   it.each([
-    ['needs setup, setup possible', SANDBOX_WIN_NEEDS_SETUP, ['Set up the sandbox', 'Check again'], true],
+    ['needs setup, setup possible', SANDBOX_WIN_NEEDS_SETUP, ['Set up the sandbox', 'Check again', 'Run without the sandbox'], true],
     ['ready', SANDBOX_WIN_READY, ['Check again'], false],
     ['off on purpose', SANDBOX_WIN_OFF, ['Check again'], false],
-    ['a PC that does not allow it', SANDBOX_WIN_IMPOSSIBLE, ['Check again'], true],
-    ['broken', SANDBOX_WIN_BROKEN, ['Check again'], true],
+    ['a PC that does not allow it', SANDBOX_WIN_IMPOSSIBLE, ['Check again', 'Run without the sandbox'], true],
+    ['broken', SANDBOX_WIN_BROKEN, ['Check again', 'Run without the sandbox'], true],
   ])('Windows, %s: its sentence, the builder line, the buttons it may have', async (_name, body, want, withoutLine) => {
     await card({ [GET]: j(body) })
     expect(await screen.findByText(body.reason)).toBeInTheDocument()

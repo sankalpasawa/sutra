@@ -819,7 +819,7 @@ def test_ci_windows_sandbox_stops_its_processes_writes_the_summary_and_uploads_t
 # mutation: add a route that starts a run or a chat turn to scripts/windows_sandbox_ci.py, or `--online` to the check -> this test goes red
 def test_the_windows_proof_asks_the_sandbox_routes_and_health_only_and_never_a_model():
     text = (ROOT / "scripts" / "windows_sandbox_ci.py").read_text(encoding="utf-8")
-    assert sorted(set(re.findall(r'"(/api/[^"]*)"', text))) == ["/api/engine/sandbox", "/api/engine/sandbox/setup", "/api/engine/sandbox?fresh=1", "/api/health"]
+    assert sorted(set(re.findall(r'"(/api/[^"]*)"', text))) == ["/api/engine/sandbox", "/api/engine/sandbox/bypass", "/api/engine/sandbox/setup", "/api/engine/sandbox?fresh=1", "/api/health"]
     assert '"SUTRA_OFFLINE": "1"' in text, "no model: the throwaway server is offline"
     assert "--online" not in text, "the proof never asks an allowed host of the public internet"
 

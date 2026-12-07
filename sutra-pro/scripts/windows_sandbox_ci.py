@@ -59,7 +59,7 @@ WORDS = {
     "done": "The sandbox is set up. Windows asked for permission once and will not ask again.",
     "running": "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes.",
     "cancelled": "Setup was cancelled at the Windows prompt. Nothing was changed on this PC.",
-    "setup_hint": "Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data",
+    "setup_hint": "Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data",
     "builder_note": "Builder commands on this PC are not fenced.",
 }
 # every sentence a setup can end with (winsandbox.setup_outcome), as a pattern; a sentence that matches none is not plain words
@@ -81,14 +81,17 @@ def say(text: str) -> None:
 
 
 REFUSAL_BEFORE_SETUP = ("this PC has no sandbox ready (it needs one-time setup), so the real run was not started. "
-                        "Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data")
+                        "Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data")
 ENGINE_VIEW = r'''
 import json, os, sys
 from sutra_app.engine import llm
 from sutra_app.engine.spec import EngineSettings, read_settings_file
+from sutra_app.engine.winsandbox import UNFENCED_ENV
+said = os.environ.pop(UNFENCED_ENV, None) == "1"      # the launcher's word, which the host takes out of the environment (engine/host/loop.py, D574)
 settings = EngineSettings.layered(os.environ, read_settings_file(sys.argv[1]) or {}, None, {})
 os.environ.update(settings.to_env())      # what the engine's host does before a run (engine/host/loop.py)
-print(json.dumps({"J2_SANDBOX": os.environ.get("J2_SANDBOX"), "state": llm.sandbox_state(mock=False).state, "refusal": llm.real_run_refusal(mock=False)}))
+print(json.dumps({"J2_SANDBOX": os.environ.get("J2_SANDBOX"), "marker": said, "unfenced": said and settings.sandbox is False,
+                  "state": llm.sandbox_state(mock=False).state, "refusal": llm.real_run_refusal(mock=False)}))
 '''
 
 
@@ -217,10 +220,11 @@ def status_problems(doc: dict, *, installed: bool) -> list[str]:
     return problems
 
 
-def view_problems(view: dict, *, state: str, setup_possible: bool, reason: str, hint: str = "", phase: str = "idle") -> list[str]:
-    """What is wrong with a `GET /api/engine/sandbox` body, for a Windows PC in `state`: the whole body, every field."""
+def view_problems(view: dict, *, state: str, setup_possible: bool, reason: str, hint: str = "", phase: str = "idle", bypass: tuple[bool, bool] = (True, False)) -> list[str]:
+    """What is wrong with a `GET /api/engine/sandbox` body, for a Windows PC in `state`: the whole body, every field. `bypass` is (available, on): the owner's switch
+    "run without the sandbox" (D574) is available while the sandbox is not ready, and is on only after the owner's explicit yes."""
     wanted = {"schema": "engine-sandbox/1", "platform": "win32", "state": state, "reason": reason, "hint": hint, "setup_possible": setup_possible,
-              "prompt": "ask", "builder_note": WORDS["builder_note"]}
+              "prompt": "ask", "builder_note": WORDS["builder_note"], "bypass": {"available": bypass[0], "on": bypass[1]}}
     problems = [f"{k} was {view.get(k)!r}, must be {v!r}" for k, v in wanted.items() if view.get(k) != v]
     if set(view) != set(wanted) | {"setup"}:
         problems.append(f"the body's fields were {sorted(view)}, must be {sorted(set(wanted) | {'setup'})}")
@@ -480,12 +484,15 @@ class Job:
                "the runner already has the sandbox user, group or registry key before the setup")
 
     # -- steps 1b and 3b: what a run's own engine process makes of the sandbox
-    def engine_view(self, server_environ: Mapping[str, str], engine_json: Optional[dict] = None) -> dict:
-        """What the ENGINE process of a run decides about the sandbox, without a run and without a model: its environment is what the app's own `child_environment`
-        makes of the server's (a real app is live, so no SUTRA_OFFLINE), then what the engine's host does before a run (`engine.json` layered over that environment,
-        `to_env()` exported), then the very function a run asks before a real run (`llm.real_run_refusal`, P97). `engine_json` is written to a folder of its own."""
-        from sutra_app.orchestrator.runs import child_environment
-        env = child_environment(None, {k: v for k, v in server_environ.items() if k != "SUTRA_OFFLINE"})
+    def engine_view(self, server_environ: Mapping[str, str], engine_json: Optional[dict] = None, *, unfenced: bool = False) -> dict:
+        """What the ENGINE process of a run decides about the sandbox, without a run and without a model: its environment is what the server's own launcher
+        (`ProcessLauncher.environment`: `child_environment`, and the owner's `unfenced` switch, D574) makes of the server's (a real app is live, so no SUTRA_OFFLINE), then
+        what the engine's host does before a run (`engine.json` layered over that environment, `to_env()` exported), then the very function a run asks before a real run
+        (`llm.real_run_refusal`, P97). `engine_json` is written to a folder of its own; `unfenced` is what the server answered to "would a run started now be unfenced"."""
+        from sutra_app.orchestrator.models import RunSpec
+        from sutra_app.orchestrator.runs import ProcessLauncher
+        spec = RunSpec.model_validate({"run_id": "j2-20261207-100000-aaaa", "task_id": "tsk_000000000001", "dept_id": "web", "dept_label": "Web", "user_text": "x", "settings": {}})
+        env = ProcessLauncher(environ={k: v for k, v in server_environ.items() if k != "SUTRA_OFFLINE"}).environment(spec, unfenced=unfenced)
         folder = Path(tempfile.mkdtemp(prefix="winci-engine-"))
         if engine_json is not None:
             (folder / "engine.json").write_text(json.dumps(engine_json), encoding="utf-8")
@@ -495,7 +502,12 @@ class Job:
         expect(done.returncode == 0, f"the engine's view of the sandbox failed ({done.returncode}): {one_line(done.stderr or done.stdout, 300)}")
         return json.loads(done.stdout.strip().splitlines()[-1])
 
+    def sandbox_bypass(self, body: dict) -> tuple[int, Any]:
+        assert self.http is not None
+        return self.http.call("PUT", "/api/engine/sandbox/bypass", body, token=True)
+
     def step_refusal_before_setup(self, detail: dict) -> None:
+        assert self.http is not None
         got = self.engine_view(self.server_environ)
         detail["engine"] = got
         expect_eq("J2_SANDBOX in the engine's environment (the server's J2_SANDBOX=1 is not passed on)", got["J2_SANDBOX"], None)
@@ -507,11 +519,31 @@ class Job:
         off_in_file = self.engine_view(self.server_environ, {"sandbox": False})
         detail["engine_json_off"] = off_in_file
         expect_eq("\"sandbox\": false in engine.json: the engine's J2_SANDBOX, its state, its refusal", (off_in_file["J2_SANDBOX"], off_in_file["state"], off_in_file["refusal"]), ("0", "off", ""))
+        # D574: the owner's switch "run without the sandbox": off by default; on only with an explicit yes; then the engine is given its own bypass, by the launcher alone
+        status, refused = self.sandbox_bypass({"on": True})
+        expect(status == 422 and refused["error"]["code"] == "validation" and refused["error"]["details"]["violations"][0]["code"] == "confirm_needed",
+               f"the switch turned on without confirm: was {status} {one_line(refused, 200)}, must be 422 validation confirm_needed")
+        expect_eq("the switch after a refused turn-on", self.http.call("GET", "/api/engine/sandbox")[1]["bypass"], {"available": True, "on": False})
+        status, on = self.sandbox_bypass({"on": True, "confirm": True})
+        expect_eq("PUT bypass on with confirm: status and the body's bypass", (status, on.get("bypass")), (200, {"available": True, "on": True}))
+        expect_eq("the state still says the truth while the switch is on", (on["state"], on["reason"]), ("needs_setup", WORDS["needs_setup"]))
+        unfenced = self.engine_view(self.server_environ, unfenced=on["bypass"]["on"])
+        detail["switch_on"] = unfenced
+        expect_eq("the engine a run gets while the switch is on: J2_SANDBOX, the marker, the host's unfenced, the state, the refusal",
+                  (unfenced["J2_SANDBOX"], unfenced["marker"], unfenced["unfenced"], unfenced["state"], unfenced["refusal"]), ("0", True, True, "off", ""))
+        status, off = self.sandbox_bypass({"on": False})
+        expect_eq("PUT bypass off (no confirm needed): status and the body's bypass", (status, off.get("bypass")), (200, {"available": True, "on": False}))
+        status, again = self.sandbox_bypass({"on": True, "confirm": True})
+        expect_eq("the switch turned on again, and left on: step 3 must find it removed once the sandbox is ready", (status, again.get("bypass")), (200, {"available": True, "on": True}))
 
     def step_no_refusal_when_ready(self, detail: dict) -> None:
+        assert self.http is not None
         got = self.engine_view(self.server_environ)
         detail["engine"] = got
         expect_eq("the engine's sandbox state after the setup, and its refusal", (got["state"], got["refusal"]), ("ready", ""))
+        status, refused = self.sandbox_bypass({"on": True, "confirm": True})
+        expect(status == 409 and refused["error"]["code"] == "sandbox_ready", f"the switch turned on while the sandbox is ready: was {status} {one_line(refused, 200)}, must be 409 sandbox_ready")
+        expect_eq("the switch while the sandbox is ready", self.http.call("GET", "/api/engine/sandbox")[1]["bypass"], {"available": False, "on": False})
 
     # -- step 2
     def step_user_status(self, detail: dict) -> None:
@@ -566,7 +598,7 @@ class Job:
         status3, fresh = self.http.call("GET", "/api/engine/sandbox?fresh=1")
         self.save("state-after-setup.json", fresh)
         expect_eq("GET ?fresh=1 status", status3, 200)
-        problems = view_problems(fresh, state="ready", setup_possible=False, reason=WORDS["ready"], phase="done")
+        problems = view_problems(fresh, state="ready", setup_possible=False, reason=WORDS["ready"], phase="done", bypass=(False, False))      # the owner's switch of step 1b is gone: a ready sandbox is always used
         expect(not problems, "; ".join(problems))
         status4, third = self.http.call("POST", "/api/engine/sandbox/setup", token=True)
         expect_eq("POST setup when it is ready", (status4, third["state"], third["setup"]["phase"]), (200, "ready", "done"))
@@ -744,7 +776,7 @@ class Job:
         status, view = self.http.call("GET", "/api/engine/sandbox?fresh=1")
         self.save("state-after-uninstall.json", view)
         expect_eq("GET status", status, 200)
-        problems = view_problems(view, state="needs_setup", setup_possible=True, reason=WORDS["needs_setup"], hint=WORDS["setup_hint"], phase="done")
+        problems = view_problems(view, state="needs_setup", setup_possible=True, reason=WORDS["needs_setup"], hint=WORDS["setup_hint"], phase="done", bypass=(True, False))      # off: the switch stored before the setup was removed when the sandbox was read as ready, so it asks again
         expect(not problems, "; ".join(problems))
         expect(local_user(self.out, SANDBOX_USER) is None, f"Get-LocalUser {SANDBOX_USER} still finds the user after windows-uninstall")
         expect(local_group(self.out, SANDBOX_GROUP) is None, f"Get-LocalGroup {SANDBOX_GROUP} still finds the group after windows-uninstall")

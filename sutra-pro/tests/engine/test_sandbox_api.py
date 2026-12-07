@@ -67,7 +67,7 @@ def test_windows_that_needs_setup_is_said_in_plain_words_with_the_way_out(tmp_pa
     assert got.status_code == 200 and got.headers["cache-control"] == "no-store"
     assert got.json() == {"schema": "engine-sandbox/1", "platform": "win32", "state": "needs_setup", "reason": "The sandbox needs one-time setup on this PC.",
                           "hint": SETUP, "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask",
-                          "builder_note": "Builder commands on this PC are not fenced."}
+                          "builder_note": "Builder commands on this PC are not fenced.", "bypass": {"available": True, "on": False}}
 
 
 @pytest.mark.parametrize("state, reason, possible, want_state, want_reason, want_hint, want_possible", [

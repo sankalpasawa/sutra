@@ -11,8 +11,10 @@
     await reconcile(...)                         # at server start: settle, re-attach or crash every unfinished task
 
 The child environment is `connectors.env.PASS_NAMES` plus SHELL, TERM, PYTHONPATH, every `SUTRA_*` except `SUTRA_TOKEN`, and the
-seven task-settings keys of the run spec; a name that looks like a secret (KEY, TOKEN, SECRET, PASSWORD) is never passed. The
+task-settings keys of the run spec; a name that looks like a secret (KEY, TOKEN, SECRET, PASSWORD) is never passed. The
 owner's own logins reach the child through the allowlist (CLAUDE_CONFIG_DIR, CODEX_HOME, XDG_*, proxy and certificate names).
+Two names are the owner's alone (D574, "run without the sandbox" on Windows): `J2_SANDBOX` and `SUTRA_RUN_UNFENCED` come from no setting, no `extra` and no
+inherited variable; the launcher adds them, together, only when the owner's switch is in force (`ProcessLauncher.sandbox_bypass`).
 """
 import asyncio
 import json
@@ -29,6 +31,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from sutra_app.connectors.env import PASS_NAMES, is_secret_name
+from sutra_app.engine.winsandbox import SANDBOX_ENV, UNFENCED_ENV
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.events import PARTIAL
 from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
@@ -36,7 +39,7 @@ from sutra_app.orchestrator.models import RunSpec
 from sutra_app.orchestrator.pathwords import machine_roots, shorten
 
 __all__ = [
-    "STOP_GRACE_S", "TERM_GRACE_S", "SILENT_AFTER_S", "STDERR_TAIL_BYTES", "EXTRA_PASS_NAMES", "NODE_ID_ENV", "child_environment", "RunLauncher",
+    "STOP_GRACE_S", "TERM_GRACE_S", "SILENT_AFTER_S", "STDERR_TAIL_BYTES", "EXTRA_PASS_NAMES", "NODE_ID_ENV", "OWNER_ONLY_NAMES", "child_environment", "RunLauncher",
     "ProcessLauncher", "RunWatcher", "ReconcileReport", "reconcile", "run_has_ended", "stderr_tail", "inbox_line_count", "append_inbox",
     "LIVE_FILE", "LIVE_SCHEMA", "live_partials", "is_engine_command",
 ]
@@ -58,6 +61,7 @@ LIVE_MAX_AGENTS = 64
 # ---- the child environment ---------------------------------------------------------------------------------------------
 
 NODE_ID_ENV = "SUTRA_NODE_ID"          # set for the run of a node of a multi-agent project (D283); absent in every other run
+OWNER_ONLY_NAMES = (SANDBOX_ENV, UNFENCED_ENV)      # D574: the engine's sandbox bypass and its companion; only `ProcessLauncher.environment(unfenced=True)` sets them
 
 
 def child_environment(settings: Mapping[str, str] | None = None, environ: Mapping[str, str] | None = None,
@@ -71,10 +75,10 @@ def child_environment(settings: Mapping[str, str] | None = None, environ: Mappin
         if name in source and not is_secret_name(name):
             env[name] = source[name]
     for name, value in source.items():
-        if name.startswith("SUTRA_") and name != "SUTRA_TOKEN" and not is_secret_name(name):
+        if name.startswith("SUTRA_") and name != "SUTRA_TOKEN" and not is_secret_name(name) and name not in OWNER_ONLY_NAMES:
             env[name] = value
     for name, value in {**(settings or {}), **(extra or {})}.items():
-        if is_secret_name(name) or "=" in name or "\0" in name or "\0" in str(value):
+        if is_secret_name(name) or "=" in name or "\0" in name or "\0" in str(value) or name in OWNER_ONLY_NAMES:
             continue
         env[name] = str(value)
     return env
@@ -227,24 +231,41 @@ class ProcessLauncher:
         self._term_grace = term_grace
         self._python = python or oslayer.console_python()
         self._handles: dict[int, asyncio.subprocess.Process] = {}
+        self.sandbox_bypass: Callable[[], bool] | None = None      # D574: asked before each engine start, bound by the engine routes (`engine/api/sandbox.bind_launcher`): is the owner's "run without the sandbox" in force?
 
     # ---- starting ----------------------------------------------------------------------------------------------------
 
-    def environment(self, spec: RunSpec) -> dict[str, str]:
+    def environment(self, spec: RunSpec, *, unfenced: bool = False) -> dict[str, str]:
+        """The engine process's environment. `unfenced` is the owner's switch "run without the sandbox" being in force (D574): then, and only then, the engine gets its own bypass,
+        `J2_SANDBOX=0`, with `SUTRA_RUN_UNFENCED=1` beside it so the run says so in its feed. Nothing else gives either name: no task setting, no inherited variable."""
         settings = {k: v for k, v in spec.settings.model_dump().items() if isinstance(v, str)}
         env = child_environment(settings, self._environ, self._extra_env)
         env.pop(NODE_ID_ENV, None)                      # whatever the server's own environment holds, a run is a node only when its task.json says so
         if spec.node is not None:
             env[NODE_ID_ENV] = spec.node.id             # a plain id, not a secret: a child program of the node can say whose it is (D283)
+        if unfenced:
+            env[SANDBOX_ENV], env[UNFENCED_ENV] = "0", "1"
         return env
+
+    async def _unfenced(self, spec: RunSpec) -> bool:
+        """Is the owner's switch in force for this start (D574)? Asked of the engine only (the light host of a reviewer runs no program), on a worker thread (the sandbox probe is a
+        process), and never raises: a question that cannot be answered is no, and the sandbox stays on."""
+        if self.sandbox_bypass is None or self._module_of(spec) != ENGINE_MODULE:
+            return False
+        try:
+            return bool(await asyncio.to_thread(self.sandbox_bypass))
+        except Exception:                               # noqa: BLE001
+            log.warning("could not tell whether the owner's switch to run without the sandbox is in force", exc_info=True)
+            return False
 
     async def start(self, spec: RunSpec, run_dir: Path) -> int:
         run_dir = Path(run_dir)
+        env = self.environment(spec, unfenced=await self._unfenced(spec))
         out_fd = os.open(run_dir / "run.stdout.log", os.O_WRONLY | oslayer.O_BINARY | os.O_APPEND | os.O_CREAT, 0o600)
         err_fd = os.open(run_dir / "run.stderr.log", os.O_WRONLY | oslayer.O_BINARY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
             proc = await asyncio.create_subprocess_exec(
-                self._python, *self._interpreter_flags(), "-m", self._module_of(spec), "--run-dir", str(run_dir), env=self.environment(spec),
+                self._python, *self._interpreter_flags(), "-m", self._module_of(spec), "--run-dir", str(run_dir), env=env,
                 stdin=asyncio.subprocess.DEVNULL, stdout=out_fd, stderr=err_fd, cwd=str(run_dir), **oslayer.popen_group_kwargs())
         finally:
             os.close(out_fd)

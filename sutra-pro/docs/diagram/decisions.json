@@ -2650,5 +2650,10 @@
   "id": "D573",
   "label": "the Windows sandbox is proved on real Windows runners; an unelevated user can use it (D573)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D574",
+  "label": "an owner switch runs without the sandbox on Windows",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

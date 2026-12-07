@@ -215,7 +215,8 @@ def test_the_docs_table_lists_every_field_the_check_asserts():
 
 def view(**over):
     base = {"schema": "engine-sandbox/1", "platform": "win32", "state": "needs_setup", "reason": winsandbox.WORDS["needs_setup"], "hint": llm.SETUP_HINT,
-            "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask", "builder_note": winsandbox.BUILDER_NOTE}
+            "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask", "builder_note": winsandbox.BUILDER_NOTE,
+            "bypass": {"available": True, "on": False}}
     return {**base, **over}
 
 
@@ -240,11 +241,20 @@ def test_the_view_before_setup_has_no_problem():
     ({"schema": "engine-sandbox/2"}, "schema"), ({"platform": "darwin"}, "platform"), ({"state": "ready"}, "state"), ({"reason": "x"}, "reason"),
     ({"hint": ""}, "hint"), ({"setup_possible": False}, "setup_possible"), ({"prompt": "not_now"}, "prompt"), ({"builder_note": None}, "builder_note"),
     ({"setup": {"phase": "running", "sentence": "x", "exit": None}}, "setup.phase"), ({"setup": {"phase": "idle", "sentence": "x", "exit": None}}, "setup was"),
-    ({"extra": 1}, "the body's fields"),
+    ({"extra": 1}, "the body's fields"), ({"bypass": {"available": False, "on": False}}, "bypass"), ({"bypass": {"available": True, "on": True}}, "bypass"),
 ])
 def test_each_field_of_the_server_answer_is_asserted(over, field):
     problems = ci.view_problems(view(**over), **NEEDS)
     assert any(field in line for line in problems), (field, problems)
+
+
+def test_the_owner_s_switch_is_available_while_the_sandbox_is_not_ready_and_never_on_by_itself():
+    """D574: `bypass` is (available, on): (true, false) before the setup and after an uninstall, (false, false) once ready (a stored yes is removed then)."""
+    assert ci.view_problems(view(), **NEEDS, bypass=(True, False)) == []
+    assert ci.view_problems(view(bypass={"available": True, "on": True}), **NEEDS, bypass=(True, True)) == []
+    ready = view(state="ready", reason=winsandbox.WORDS["ready"], hint="", setup_possible=False, bypass={"available": False, "on": False})
+    assert ci.view_problems(ready, state="ready", setup_possible=False, reason=winsandbox.WORDS["ready"], bypass=(False, False)) == []
+    assert any("bypass" in x for x in ci.view_problems(view(bypass={"available": True, "on": True}), **NEEDS, bypass=(False, False))), "a switch still on once ready is a problem"
 
 
 # ---------------------------------------------------------------- the plain-words sentences
@@ -384,16 +394,17 @@ def test_the_refusal_the_job_expects_is_the_one_the_engine_gives(monkeypatch):
     assert llm.real_run_refusal(mock=False, environ={}) == ci.REFUSAL_BEFORE_SETUP
 
 
-# mutation: pass J2_SANDBOX through `child_environment`, or stop exporting engine.json's `sandbox` -> the two rows go red (and the job's step 1b with them)
-def test_the_engine_gets_engine_json_s_sandbox_setting_and_not_the_servers_j2_sandbox_variable(job):
-    """The finding of D573 (0.16.0): the `J2_SANDBOX=0` of the refusal's hint, set where the server starts, never reaches the engine process;
-    `"sandbox": false` in engine.json does. This pins what is true today; D574's in-app switch will change it, and this test and step 1b with it."""
-    env = {**os.environ, "J2_SANDBOX": "0", "SUTRA_OFFLINE": "1", "SUTRA_FLAG": "x", "SUTRA_TOKEN": "t" * 20}
-    from sutra_app.orchestrator.runs import child_environment
-    passed = child_environment(None, {k: v for k, v in env.items() if k != "SUTRA_OFFLINE"})
-    assert "J2_SANDBOX" not in passed and "SUTRA_OFFLINE" not in passed and passed["SUTRA_FLAG"] == "x" and "SUTRA_TOKEN" not in passed
-    assert job.engine_view(env) | {"state": "x"} == {"J2_SANDBOX": None, "state": "x", "refusal": ""}, "a Mac has no refusal; the variable did not arrive"
-    assert job.engine_view(env, {"sandbox": False}) == {"J2_SANDBOX": "0", "state": "off", "refusal": ""}
+# mutation: let `child_environment` pass J2_SANDBOX or SUTRA_RUN_UNFENCED through, or stop exporting engine.json's `sandbox` -> the rows go red (and the job's step 1b with them)
+def test_the_engine_gets_engine_json_s_sandbox_setting_and_the_launchers_switch_and_not_the_servers_j2_sandbox_variable(job):
+    """The finding of D573 (0.16.0, fixed in 0.16.1 by D574's design): the `J2_SANDBOX=0` of the old refusal hint, set where the server starts, never reaches the engine
+    process; `"sandbox": false` in engine.json does, and so does the launcher's own `J2_SANDBOX=0` with its marker when (and only when) the owner's switch is on."""
+    env = {**os.environ, "J2_SANDBOX": "0", "SUTRA_RUN_UNFENCED": "1", "SUTRA_OFFLINE": "1", "SUTRA_FLAG": "x", "SUTRA_TOKEN": "t" * 20}
+    plain = job.engine_view(env)
+    assert plain | {"state": "x"} == {"J2_SANDBOX": None, "marker": False, "unfenced": False, "state": "x", "refusal": ""}, "the server's variables did not arrive (a Mac has no refusal)"
+    assert job.engine_view(env, {"sandbox": False}) == {"J2_SANDBOX": "0", "marker": False, "unfenced": False, "state": "off", "refusal": ""}
+    assert job.engine_view(env, unfenced=True) == {"J2_SANDBOX": "0", "marker": True, "unfenced": True, "state": "off", "refusal": ""}, "the launcher's word, in force for this run only"
+    assert job.engine_view(env, {"sandbox": True}, unfenced=True) == {"J2_SANDBOX": "0", "marker": True, "unfenced": True, "state": "off", "refusal": ""}, \
+        "the process environment is layered over engine.json: the launcher's J2_SANDBOX=0 wins over a file that says the sandbox is on"
 
 
 def test_both_scripts_refuse_off_windows_with_exit_2(tmp_path, capsys):

@@ -33,7 +33,7 @@ from typing import Any, Optional
 
 __all__ = ["COULD_NOT_START_EXIT", "READY", "NEEDS_SETUP", "BROKEN", "Probe", "probe", "reset_cache", "srt_win_exe", "parse_status", "cmd_refusal", "cmd_line",
            "Launch", "windows_launch", "translate_policy", "deny_roots", "profile_entries", "launch_failure", "SetupOutcome", "setup_outcome", "Setup", "spawn_install", "is_windows",
-           "BUILDER_NOTE", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP"]
+           "BUILDER_NOTE", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP", "SANDBOX_ENV", "UNFENCED_ENV", "UNFENCED_LINE"]
 
 COULD_NOT_START_EXIT = 197      # the exit status of "the sandbox could not start": no test runner uses it (ticket-sandbox-cannot-start); winwrap.py repeats it
 READY, NEEDS_SETUP, BROKEN = "ready", "needs_setup", "broken"
@@ -44,6 +44,12 @@ SETUP_TIMEOUT = 35 * 60.0       # the profile grant may take 30 minutes on a lar
 PROBE_FORMS: tuple[tuple[str, ...], ...] = ((), ("--srt-win",))      # srt-win.exe itself, then through the dispatch argument upstream's packaged binary uses
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)      # 0 off Windows
 BUILDER_NOTE = "Builder commands on this PC are not fenced."      # D571: the Claude CLI has no sandbox on native Windows and srt does not cover its tools
+# D574, the owner's switch "run without the sandbox" (Windows, only while the sandbox is not ready): the engine's own bypass is J2_SANDBOX=0 in the ENGINE'S environment,
+# which only the launcher of the server sets (`orchestrator/runs.ProcessLauncher`); UNFENCED_ENV is its companion, said once to the engine host so the run's own feed can
+# say so. Neither name can come from a task's settings, an `extra` of a test or the server's own environment (`runs.child_environment` drops both).
+SANDBOX_ENV = "J2_SANDBOX"
+UNFENCED_ENV = "SUTRA_RUN_UNFENCED"
+UNFENCED_LINE = "This run was not fenced (you chose this on this PC)."      # the one `system` line a run started this way posts (host/loop.py `_serve`)
 # characters cmd.exe reads as a command even inside double quotes (% expands, ^ & | < > ! are its operators and delayed expansion) or as the end of the quote
 CMD_UNSAFE = frozenset('%^!&|<>"')
 PORTABLE_NAMES = ("LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "PYTHONUTF8", "PYTHONIOENCODING")      # kept from the app's environment; HOME, USERPROFILE, TEMP, ... are the sandbox account's own

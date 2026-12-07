@@ -7462,11 +7462,11 @@ def p97_state(monkeypatch, state):
 
 @pytest.mark.parametrize("state, said", [
     ("needs_setup", "this PC has no sandbox ready (it needs one-time setup), so the real run was not started. Open Settings > Engine and press Set up the sandbox, "
-                    "or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"),
+                    "or turn on Run without the sandbox there for a PC that uses made-up data"),
     ("impossible", "this PC has no sandbox ready (this PC does not allow it: the Secondary Logon service is disabled on this PC, and the sandbox needs it), so the real "
-                   "run was not started. Open Settings > Engine and press Check again, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"),
+                   "run was not started. Open Settings > Engine and press Check again, or turn on Run without the sandbox there for a PC that uses made-up data"),
     ("broken", "this PC has no sandbox ready (it is broken: srt-win.exe is missing), so the real run was not started. Open Settings > Engine and press Check again, "
-               "or set J2_SANDBOX=0 to run without one on a PC that uses made-up data")])
+               "or turn on Run without the sandbox there for a PC that uses made-up data")])
 def test_p97_a_windows_real_run_without_a_ready_sandbox_is_not_run_and_the_run_says_why(p31, j2ft, monkeypatch, state, said):
     go, real = p31
     run = go(P31_OK)

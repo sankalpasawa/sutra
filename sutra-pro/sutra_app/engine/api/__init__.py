@@ -67,5 +67,6 @@ def mount(app: FastAPI, services: EngineServices) -> None:
         raise RuntimeError("the engine routes are already mounted on this app")
     app.include_router(build_router(services))
     setattr(app.state, MOUNT_MARK, True)
+    sandbox.bind_launcher(services)                 # D574: the launcher asks the owner's "run without the sandbox" switch before each engine start; nothing else sets J2_SANDBOX
     # D501: with a shared library set, pull it once now, in the background; the app never waits for it and never fails on it
     engine_shared.sync_soon(str(services.data_dir), shared_library.library_of(services))

@@ -20,6 +20,8 @@ host calls `configure(...)` BEFORE the vendored `j2` module is imported because 
     sandbox_cmd, bundled_srt         which srt J2 launches (D462): the bundled, patched srt, or J2_SANDBOX_CMD with a warning; never ""
     sandbox_launch                   the argv and environment of one sandboxed program, the same call on every OS (D571: Windows goes through winsandbox)
     real_run_refusal                 why a real run does not start on Windows without a ready sandbox ("" everywhere else, D571)
+    sandbox_bypass, bypass_possible  the owner's switch "run without the sandbox" (D574): in force only on Windows, only while the sandbox is on and not ready; the launcher then
+                                     gives the engine J2_SANDBOX=0, the engine's own bypass
     inside                           J2's helper: a path strictly inside a folder
     run_env, RUN_PASS_NAMES          the allowlisted environment of a script the engine runs, plus what its plan states (D446)
     is_loader_name, RUN_LOADER_NAMES a fixed safety guardrail of loader and proxy names, not a secret detector (D446, D449)
@@ -70,7 +72,7 @@ from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
     "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
-    "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
+    "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
@@ -163,8 +165,8 @@ SRT_DIR = Path(__file__).resolve().parents[1] / "vendor" / "srt"     # the bundl
 SRT_PACKAGE = "node_modules/@anthropic-ai/sandbox-runtime"
 SRT_NODE_MIN = (22, 12, 0)                                            # srt 0.0.83's engines.node
 RESTORE = "Restore it: reinstall Sutra Pro, or in a checkout run scripts/py scripts/vendor_srt.py"
-SETUP_HINT = "Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"
-CHECK_HINT = "Open Settings > Engine and press Check again, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"
+SETUP_HINT = "Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data"      # D574: the owner's switch, not an environment variable
+CHECK_HINT = "Open Settings > Engine and press Check again, or turn on Run without the sandbox there for a PC that uses made-up data"
 REAL_RUN_REFUSAL_MARK = "this PC has no sandbox ready"      # the web card finds a refused real run by these words (webui/src/api/sandbox.ts; a test compares them)
 
 
@@ -367,6 +369,21 @@ def sandbox_status(mock: Optional[bool] = None, environ: Optional[Mapping[str, s
 def sandbox_on() -> bool:
     """J2's switch: builders' commands, the test rerun and a real run go through a sandbox (`sandbox_status`)."""
     return sandbox_status()[0]
+
+
+BYPASS_STATES = (winsandbox.NEEDS_SETUP, winsandbox.BROKEN)      # the states with a switch: the sandbox is ON and not ready. Ready is always used; off is already off
+
+
+def bypass_possible(state: str, *, windows: Optional[bool] = None) -> bool:
+    """Can the owner's switch "run without the sandbox" exist now (D574)? Windows only, and only while the sandbox is on and not ready (`needs_setup`, `broken`):
+    a ready sandbox is always used, and an off one (J2_SANDBOX=0, `sandbox: false` in engine.json, offline) has nothing to switch. macOS and Linux never."""
+    return (winsandbox.is_windows() if windows is None else windows) and state in BYPASS_STATES
+
+
+def sandbox_bypass(setting: bool, state: str, *, windows: Optional[bool] = None) -> bool:
+    """The effective bypass (D574): the owner's stored switch AND Windows AND the sandbox not ready (and on). This is the one rule; the launcher gives the engine J2_SANDBOX=0
+    exactly when it is true, and the run says so in its own feed."""
+    return bool(setting) and bypass_possible(state, windows=windows)
 
 
 def real_run_refusal(mock: Optional[bool] = None, environ: Optional[Mapping[str, str]] = None) -> str:
