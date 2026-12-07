@@ -5,7 +5,6 @@ its atoms, audits.json and artifacts.json of a run of the engine in mock mode), 
 test. The route only reads: nothing here starts a run or calls a model, and the bodies are compared whole."""
 import copy
 import json
-import os
 from pathlib import Path
 
 import pytest
