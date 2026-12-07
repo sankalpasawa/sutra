@@ -11,7 +11,8 @@
      3. The asset and its .sha256 are downloaded into <data>/updates/<version>/ (HTTPS, GitHub hosts only, at most 1 GiB, a part file renamed when
         complete), hashed through ONE open handle, and verified: macOS mounts the DMG read-only and checks the app's seal, Team Identifier, bundle
         id, version and Gatekeeper verdict against the RUNNING app; Windows checks the installer's Authenticode signature and its publisher.
-        Anything that fails is deleted.
+        Anything that fails is deleted. (A Mac copy that runs from its disk image, or from the temporary place macOS makes for a quarantined app,
+        reaches none of this: it cannot swap itself, so it downloads nothing and says "drag Sutra Pro to Applications", D580.)
      4. A dialog asks: Restart Now, Install on Quit, or Later. Only the first two touch anything, and only after the app's own quit path has
         stopped its server: macOS runs a small constant script that swaps the bundle and rolls back if the new app does not answer, Windows runs the
         verified installer (per user, no prompt). The data folder is never touched.
@@ -184,6 +185,59 @@ function bundleOf(execPath) {
 
 function installPaths(bundle) {
   return { app: bundle, dir: path.dirname(bundle), newApp: `${bundle}.new`, oldApp: `${bundle}.old`, badApp: `${bundle}.bad` };
+}
+
+/* WHERE THE APP RUNS FROM (macOS, D580). An app that runs from the disk image it came in (a volume under /Volumes, mounted read-only) or from the
+   temporary read-only copy macOS makes of a quarantined app (Gatekeeper path randomization: <temp>/AppTranslocation/<uuid>/d/) is not installed
+   anywhere: the folder beside it cannot be written, so it can never swap itself for a newer app, and what it should do is be dragged to Applications.
+   The path says which place it is; for a volume one question more decides, because an external drive the owner installed to is a real install:
+   can the folder beside the app be written? A disk image never can. */
+const TRANSLOCATED = /\/AppTranslocation\/[0-9A-Fa-f-]{36}\/d(?:\/|$)/;
+const VOLUME = /^\/Volumes\/[^/]+(?:\/|$)/;
+
+/* 'translocated', 'volume' or null, from the path alone (a Windows spelling of a path is read as the same path). */
+function pathKind(target) {
+  const text = String(target || '').replace(/\\/g, '/');
+  if (TRANSLOCATED.test(text)) return 'translocated';
+  return VOLUME.test(text) ? 'volume' : null;
+}
+
+/* The target itself when it cannot be resolved (a path that is not there, a system with no such call). A link that leads out of /Volumes (the boot volume
+   is /Volumes/Macintosh HD) must not make an ordinary install look like a disk image. */
+function resolvedPath(target) {
+  try {
+    return fs.realpathSync(target);
+  } catch {
+    return target;
+  }
+}
+
+const DRAG_TO_APPLICATIONS = 'Drag Sutra Pro to the Applications folder, then open it from there.';
+const READ_ONLY_PLACE = Object.freeze({
+  'disk-image': Object.freeze({
+    title: 'Sutra Pro is running from its disk image.',
+    why: 'This copy runs from its disk image, which is read-only, so it cannot update itself.',
+  }),
+  translocated: Object.freeze({
+    title: 'macOS is running Sutra Pro from a temporary place.',
+    why: 'This copy runs from a temporary read-only place that macOS made for it, so it cannot update itself.',
+  }),
+});
+
+/* 'disk-image', 'translocated' or 'installed' for the app bundle at `bundle`. `isWritable(dir)` and `realpath(path)` are the two questions it asks the system. */
+function placeOf(bundle, { isWritable = canWrite, realpath = resolvedPath } = {}) {
+  const where = realpath(bundle);
+  const kind = pathKind(where);
+  if (kind === 'translocated') return 'translocated';
+  return kind === 'volume' && !isWritable(path.dirname(where)) ? 'disk-image' : 'installed';
+}
+
+/* The sentence for an install folder the owner cannot write to (nothing is elevated; the verified app is revealed in Finder). Never one that sends the
+   owner to drag an app into a disk image or a temporary place: those are not folders to put anything in. */
+function unwritableSentence(version, dir) {
+  const head = `Sutra Pro ${version} was downloaded and checked, but`;
+  if (pathKind(dir)) return `${head} this copy runs from a place that cannot be changed, so it was not installed. Drag the Sutra Pro that just opened in Finder into the Applications folder yourself.`;
+  return `${head} ${dir} is not writable by you, so it was not installed. Drag the Sutra Pro that just opened in Finder into that folder yourself.`;
 }
 
 // ---------------------------------------------------------------- the commands (always a file and an argument list, never a shell string)
@@ -511,11 +565,11 @@ const WHY = {
      report(state, version, message) -> Promise (tells the server what to show in Settings, About; best effort)    install(can, why) -> Promise (can this copy install, or only tell)
      get(url) -> { status, headers, stream }    run(file, args, { envName, envValue }) -> { code, stdout, stderr }    spawnDetached(file, args)
      ask({ message, detail, buttons, defaultId, cancelId }) -> index    info({ message, detail })    reveal(path)    openExternal(url)    quit()    isQuitting()
-     isWritable(dir), timers, firstCheckMs, everyMs */
+     isWritable(dir), realpath(path), timers, firstCheckMs, everyMs */
 function createUpdater(options) {
   const o = {
     platform: process.platform, arch: process.arch, version: '0.0.0', packaged: false, env: {}, execPath: process.execPath, pid: process.pid, tmpDir: os.tmpdir(),
-    log() {}, now: Date.now, isWritable: canWrite, isQuitting: () => false, firstCheckMs: FIRST_CHECK_MS, everyMs: EVERY_MS,
+    log() {}, now: Date.now, isWritable: canWrite, realpath: resolvedPath, isQuitting: () => false, firstCheckMs: FIRST_CHECK_MS, everyMs: EVERY_MS,
     timers: { setTimeout, clearTimeout, setInterval, clearInterval }, ...options,
   };
   const log = (line) => o.log(`update: ${line}`);
@@ -527,6 +581,7 @@ function createUpdater(options) {
   let staged = null;
   let prepared = null;
   let installOnQuit = false;
+  let askedDrag = false;                                 // the "drag Sutra Pro to Applications" dialog was shown in this session (the timer does not say it twice)
   const offered = new Set();
   const told = new Set();
   const tries = new Map();                               // version -> downloads that ended in a failure this session (the timer stops at MAX_AUTO_TRIES)
@@ -552,7 +607,8 @@ function createUpdater(options) {
     return '';
   }
 
-  /* Whether this copy can tell who signed an update: { ok, why, identity }. Computed once. */
+  /* Whether this copy can install an update itself: { ok, identity } or { ok: false, why }. A copy on a disk image or in a temporary place is
+     { ok: false, place, title, why } (why says where to drag it). Otherwise it must be able to tell who signed an update. Computed once. */
   async function canVerify() {
     if (capability) return capability;
     capability = await (async () => {
@@ -560,6 +616,8 @@ function createUpdater(options) {
       if (o.platform === 'darwin') {
         const bundle = bundleOf(o.execPath);
         if (!bundle) return { ok: false, why: WHY.checkout };
+        const place = placeOf(bundle, { isWritable: o.isWritable, realpath: o.realpath });
+        if (place !== 'installed') return { ok: false, place, title: READ_ONLY_PLACE[place].title, why: `${READ_ONLY_PLACE[place].why} ${DRAG_TO_APPLICATIONS}` };
         const shown = await o.run(CODESIGN, codesignDisplayArgs(bundle));
         const seal = parseCodesignDisplay(`${shown.stderr}\n${shown.stdout}`);
         const id = await o.run(PLUTIL, plistArgs(path.join(bundle, 'Contents', 'Info.plist'), 'CFBundleIdentifier'));
@@ -708,6 +766,17 @@ function createUpdater(options) {
     return { state: 'tell_only' };
   }
 
+  /* A newer version is out, but this copy runs from its disk image (or a temporary read-only place): it downloads nothing, installs nothing and says where
+     to drag the app. The dialog comes once per session from the timer (the start-up notice counts), and every time the owner asks. */
+  async function tellDrag(plan, can) {
+    log(`${plan.version} is out; this copy runs from a place it cannot update itself in (${can.place}): nothing is downloaded`);
+    await report('tell_only', plan.version, `Sutra Pro ${plan.version} is out. ${can.why}`);
+    if (askedDrag && !plan.manual) return { state: 'tell_only' };
+    askedDrag = true;
+    await o.info({ message: `Sutra Pro ${plan.version} is out.`, detail: can.why });
+    return { state: 'tell_only' };
+  }
+
   async function runCheck(manual) {
     if (!manual) {
       const why = autoEligible();
@@ -748,6 +817,7 @@ function createUpdater(options) {
     }
     if (!plan.ok) return tellOnly({ ...plan, manual }, plan.why);
     const can = await canVerify();
+    if (!can.ok && can.place) return tellDrag({ ...plan, manual }, can);
     if (!can.ok) return tellOnly({ ...plan, manual }, can.why);
     if (!manual && (tries.get(plan.version) || 0) >= MAX_AUTO_TRIES) {
       log(`${plan.version} failed its checks ${MAX_AUTO_TRIES} times: not trying again until the next launch or a Check for Updates click`);
@@ -800,7 +870,7 @@ function createUpdater(options) {
         await verifyBundle(kept, version, identity);
         o.reveal(kept);
         log(`${paths.dir} is not writable: the verified app is at ${kept}`);
-        return { ok: false, sentence: `Sutra Pro ${version} was downloaded and checked, but ${paths.dir} is not writable by you, so it was not installed. Drag the Sutra Pro that just opened in Finder into that folder yourself.` };
+        return { ok: false, sentence: unwritableSentence(version, paths.dir) };
       }
       for (const leftover of [paths.oldApp, paths.badApp]) {                       // what an earlier update left beside the app; the helper refuses to go on while it is there
         try {
@@ -925,13 +995,18 @@ function createUpdater(options) {
     return true;
   }
 
-  /* Once the server is up: say (in Settings, About) whether THIS copy can install an update itself or only tells. Never throws, makes no outside request. */
+  /* Once the server is up: say (in Settings, About) whether THIS copy can install an update itself or only tells, and, for a copy that runs from its disk
+     image or a temporary place, say so once in a dialog with where to drag it. Never throws, makes no outside request. */
   async function announce() {
     if (stopped || parseBool(o.env.SUTRA_PRO_SELFTEST) || typeof o.install !== 'function') return null;
     try {
       const can = await canVerify();
       log(can.ok ? 'this copy can check who signed an update, so it can install one' : `this copy only tells about updates: ${can.why}`);
       await o.install(can.ok, can.ok ? '' : can.why);
+      if (can.place && !askedDrag) {                                                      // once per launch: a copy on a disk image never gets to the installed state by itself
+        askedDrag = true;
+        await o.info({ message: can.title, detail: can.why });
+      }
       return can.ok;
     } catch (error) {
       log(`could not say whether this copy installs updates: ${error && error.message}`);
@@ -957,7 +1032,7 @@ function createUpdater(options) {
 
 module.exports = {
   createUpdater, parseVersion, compareVersions, channelAllows, planFromAnswer, parseChecksum, assetFor, downloadUrl, isAllowedHost, isAllowedUrl, safeReleasePage,
-  stagingPaths, bundleOf, installPaths, macAttachArgs, macDetachArgs, codesignVerifyArgs, codesignDisplayArgs, spctlArgs, dittoArgs, plistArgs,
+  stagingPaths, bundleOf, installPaths, pathKind, placeOf, unwritableSentence, macAttachArgs, macDetachArgs, codesignVerifyArgs, codesignDisplayArgs, spctlArgs, dittoArgs, plistArgs,
   winSignatureCommand, winInstallerArgs, macHelperArgs, macSwapScript, parseCodesignDisplay, parseWinSignature, hashFile, openFollowing, fetchSmall, downloadTo,
   pruneStaged, cleanSentence, parseBool, UpdateError,
   ASSET_NAMES, MAX_DOWNLOAD_BYTES, MAX_CHECKSUM_BYTES, FIRST_CHECK_MS, EVERY_MS, KEEP_VERSIONS, HELPER_WAIT_S, APP_BUNDLE_NAME, RELEASES_PAGE, USER_AGENT, WIN_SIGNATURE_SCRIPT,

@@ -25,6 +25,8 @@ older Mac is told as much instead of failing). The 0.1.x launcher ran on macOS 1
 Open the DMG and drag **Sutra Pro** onto Applications (over an earlier Sutra Pro: your data is not in the app). Opening the app opens its window. The app
 starts its own server on `127.0.0.1` (the first free port from 8780 to 8799), shows it in the window and **stops it when the window closes** (Quit, or
 the red button: the app ends with its last window). Opening it a second time brings the first window forward.
+An app opened from inside the DMG works, but it cannot update itself there (the image is read-only) and it is not in Launchpad or Spotlight: it says so once when it starts,
+"Drag Sutra Pro to the Applications folder, then open it from there" (D580).
 
 - Data: `~/.sutra-pro` (override with `SUTRA_DATA_DIR`). One server per data folder, and the app **attaches** to one that is already running there (the command line's
   `sutra-pro`, the 0.1.x launcher, a window that crashed) instead of starting another; an attached server is left running when the window closes.
