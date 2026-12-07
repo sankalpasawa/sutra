@@ -389,4 +389,4 @@ class Supervisor extends EventEmitter {
   }
 }
 
-module.exports = { Supervisor, StartError, parseHolder, readHolder, pidAlive, checkHealth, fetchDataDir, folderVerdict, DEFAULT_TIMEOUTS };
+module.exports = { Supervisor, StartError, parseHolder, readHolder, pidAlive, getJson, checkHealth, fetchDataDir, folderVerdict, DEFAULT_TIMEOUTS };
