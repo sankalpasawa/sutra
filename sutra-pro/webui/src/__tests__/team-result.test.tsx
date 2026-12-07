@@ -164,12 +164,15 @@ describe('Result tab: a long text result is read one numbered page of bytes at a
     expect(h!.unmatched()).toEqual([])
   })
 
-  it('a page turn puts the keyboard on the result\'s title (the pager\'s focus rule)', async () => {
+  it('a page turn moves neither the keyboard nor the scroll: the pager stays under the reader, the page below it changes', async () => {
     boot(long('notes.txt', ABC), '/team/web-design?tab=result')
     await screen.findByText('1–250,000 of 600,000 bytes')
-    fireEvent.click(within(pageNav()).getByRole('button', { name: 'Page 2' }))
+    const two = within(pageNav()).getByRole('button', { name: 'Page 2' })
+    two.focus()
+    fireEvent.click(two)
     await screen.findByText('250,001–500,000 of 600,000 bytes')
-    expect(screen.getByRole('heading', { name: 'notes.txt' })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: 'notes.txt' })).not.toHaveFocus()
+    expect(within(pageNav()).getByRole('button', { name: 'Page 2' })).toHaveFocus()
   })
 
   it('no character is lost or doubled at a page edge: 600,000 bytes of 3-byte characters, whose edges fall inside a character', async () => {

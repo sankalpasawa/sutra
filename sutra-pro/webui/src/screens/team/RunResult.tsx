@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactElement, RefObject } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import {
@@ -85,8 +85,10 @@ function usePart(dept: string, id: string, run: string | undefined, span: { from
 }
 
 /** A text result (a document, JSON, a log, plain text) one numbered page of bytes at a time, with the shared pager: the page is replaced, never grown. A log opens on its
- *  last page, which is a whole page long, so its end is what is read first. */
-function TextPages({ dept, run, rec, kind, headingRef }: { dept: string; run: string | undefined; rec: RunRecord; kind: ResultKind; headingRef: RefObject<HTMLElement | null> }): ReactElement {
+ *  last page, which is a whole page long, so its end is what is read first. The pager sits ABOVE the text and moves neither focus nor scroll on a turn (it has no heading to
+ *  send them to): it stays under the reader's pointer while the page below it changes, which on a narrow screen, where this tab is far down the page, is the only way to
+ *  turn page after page without scrolling back to the pager each time. */
+function TextPages({ dept, run, rec, kind }: { dept: string; run: string | undefined; rec: RunRecord; kind: ResultKind }): ReactElement {
   const main = rec.main as MainResult
   const tail = kind === 'log'
   const [size, setSize] = useState(main.size)
@@ -108,7 +110,7 @@ function TextPages({ dept, run, rec, kind, headingRef }: { dept: string; run: st
   const many = span.pages > 1
   return (
     <div className="tr-body">
-      <Pagination list={shown} label="Result" unit="bytes" busy={read.loading} headingRef={headingRef} />
+      <Pagination list={shown} label="Result" unit="bytes" busy={read.loading} />
       {many && <p className="tr-note">{WORDS.cutBySize}</p>}
       <TextBody key={kind === 'doc' ? 'doc' : list.page} kind={kind === 'doc' ? 'markdown' : kind === 'json' ? 'json' : 'text'} text={read.text} file={main.path} complete={!many} />
       {read.failed && (
@@ -195,7 +197,7 @@ function TableResult({ dept, run, rec }: { dept: string; run: string | undefined
 
 /** The copied main result in the viewer for its own kind: a built page in a SANDBOXED frame (an opaque origin, no script), a picture or a drawing as an `<img>` of its bytes
  *  (`FileImage`: an SVG shown so runs no script), a table read whole in parts and paged by rows, any other text one numbered page of bytes at a time. */
-function MainBody({ dept, run, rec, kind, headingRef }: { dept: string; run: string | undefined; rec: RunRecord; kind: ResultKind; headingRef: RefObject<HTMLElement | null> }): ReactElement {
+function MainBody({ dept, run, rec, kind }: { dept: string; run: string | undefined; rec: RunRecord; kind: ResultKind }): ReactElement {
   const main = rec.main
   if (!main || kind === 'none') return <p className="team-none">{main && !main.copied ? WORDS.notCopied : WORDS.notText}</p>
   const name = baseName(main.path)
@@ -204,7 +206,7 @@ function MainBody({ dept, run, rec, kind, headingRef }: { dept: string; run: str
   if (kind === 'image') return <FileImage src={resultDownloadHref(dept, rec.receipt, run)} file={main.path} alt={name} />
   if (kind === 'picture') return <FileImage src={resultPictureSrc(dept, rec.receipt, run)} file={main.path} alt={name} />
   if (kind === 'table') return <TableResult dept={dept} run={run} rec={rec} />
-  return <TextPages dept={dept} run={run} rec={rec} kind={kind} headingRef={headingRef} />
+  return <TextPages dept={dept} run={run} rec={rec} kind={kind} />
 }
 
 /** The words of a run that ran a program for real, from its own record: the kicker, the title and the status are code's facts. */
@@ -263,7 +265,6 @@ function Actions({ dept, run, rec }: { dept: string; run: string | undefined; re
 }
 
 function Record({ dept, run, rec, latest }: { dept: string; run: string | undefined; rec: RunRecord; latest: boolean }): ReactElement {
-  const heading = useRef<HTMLHeadingElement>(null)
   const failed = rec.status === 'failed'
   const kind = resultKind(rec.main)
   const title = titleOf(rec)
@@ -279,11 +280,7 @@ function Record({ dept, run, rec, latest }: { dept: string; run: string | undefi
           {kickerOf(rec)}
           {latest ? '' : ' (an earlier run)'}
         </p>
-        {title && (
-          <h2 className="tr-title" ref={heading} tabIndex={-1}>
-            {title}
-          </h2>
-        )}
+        {title && <h2 className="tr-title">{title}</h2>}
         <p className="tr-note">{[`In ${rec.folderShown}`, changeLine(rec), when(rec.endedAt)].filter(Boolean).join(' · ')}</p>
         <Actions dept={dept} run={run} rec={rec} />
       </section>
@@ -313,7 +310,7 @@ function Record({ dept, run, rec, latest }: { dept: string; run: string | undefi
           )}
         </>
       ) : rec.main ? (
-        <MainBody dept={dept} run={run} rec={rec} kind={kind} headingRef={heading} />
+        <MainBody dept={dept} run={run} rec={rec} kind={kind} />
       ) : rec.results.length > 1 ? (
         <ul className="tr-paths">
           {rec.results.map((f) => (
