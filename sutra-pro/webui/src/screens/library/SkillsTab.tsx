@@ -39,7 +39,7 @@ function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
   const more = Math.max(s.ruleCount - shown.length, 0)
   const unlisted = Math.max(s.ruleCount - s.rules.length, 0)
   return (
-    <article className="lib-card">
+    <article className="card">
       <div className="crow">
         <span className="pill pill-blue" title={s.functions.join(', ') || undefined}>
           {functionPill(s.functions)}
@@ -61,7 +61,7 @@ function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
           </Disclosure>
         )}
       </div>
-      <div className="foot-row">
+      <div className="foot-row card-foot">
         <Maker by={s.madeBy} />
         <ReuseNote item={s} counted={false} />
       </div>

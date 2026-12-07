@@ -11,7 +11,7 @@ afterEach(() => {
 })
 
 const T = (qs: string) => `GET /api/vault/library?kind=template${qs}`
-const cards = () => document.querySelectorAll('.grid-tpl > .lib-card')
+const cards = () => document.querySelectorAll('.grid-tpl > .card')
 // The pager can draw a tick after the cards (its total settles in a later commit), so wait for the text; never read it synchronously.
 const countIs = (text: string): Promise<void> => waitFor(() => expect(screen.getByText(/ of \d+$/).textContent).toBe(text))
 
@@ -158,7 +158,7 @@ describe('Templates tab: what a card says', () => {
       ),
     })
     await screen.findByText('Agent made')
-    const byTitle = (t: string): HTMLElement => screen.getByText(t).closest('.lib-card') as HTMLElement
+    const byTitle = (t: string): HTMLElement => screen.getByText(t).closest('.card') as HTMLElement
     expect(within(byTitle('PRD generic')).getByText('Built-in')).toHaveClass('origin-base')
     expect(within(byTitle('Studio PRD')).getByText('Built-in example')).toHaveClass('origin-starter')
     expect(within(byTitle('Agent made')).getByText('Made by an agent')).toHaveClass('origin-agent')
@@ -186,7 +186,7 @@ describe('Templates tab: what a card says', () => {
       ),
     })
     await screen.findByText('Both')
-    const meta = (title: string): HTMLElement => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.cmeta') as HTMLElement
+    const meta = (title: string): HTMLElement => (screen.getByText(title).closest('.card') as HTMLElement).querySelector('.cmeta') as HTMLElement
     expect(meta('Both').textContent).toBe('14 fields · extends prd/overview@generic/1')
     expect(meta('Both').querySelector('code')?.textContent).toBe('prd/overview@generic/1')
     expect(meta('Fields only').textContent).toBe('1 field')
@@ -218,7 +218,7 @@ describe('Templates tab: what a card says', () => {
       ),
     })
     await screen.findByText('Used six')
-    const foot = (title: string): string => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.reuse')?.textContent ?? ''
+    const foot = (title: string): string => (screen.getByText(title).closest('.card') as HTMLElement).querySelector('.reuse')?.textContent ?? ''
     expect(foot('Used six')).toBe('reused 6×')
     expect(foot('Used none')).toBe('not reused yet')
     expect(foot('Brand new')).toBe('new today')
@@ -226,7 +226,7 @@ describe('Templates tab: what a card says', () => {
     expect(foot('Day old')).toBe('not reused yet')
     expect(foot('Built in today')).toBe('reused 11×')
     expect(foot('Built in unused')).toBe('not reused yet')
-    expect((screen.getByText('Used six').closest('.lib-card') as HTMLElement).querySelector('.reuse')).toHaveAttribute('title', '6 runs used this; the run that made it is not counted')
+    expect((screen.getByText('Used six').closest('.card') as HTMLElement).querySelector('.reuse')).toHaveAttribute('title', '6 runs used this; the run that made it is not counted')
   })
 
   it('says how many templates are not shown, from the counts', async () => {
@@ -295,5 +295,20 @@ describe('Templates tab: empty and failed', () => {
     await screen.findByText('Template 1')
     const urls = net.calls().map((c) => c.url)
     expect(urls).toEqual(['/api/vault/library?kind=template&offset=0&limit=24', '/api/vault/library?kind=template&offset=0&limit=24'])
+  })
+})
+
+describe('Templates tab: the card is the shared primitive', () => {
+  it('draws each template as a `.card` in the grid, its footer as the `.card-foot` that closes it, and no `.lib-card`', async () => {
+    await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 3), 3, 0, 24) })
+    await screen.findByText('Template 1')
+    const drawn = [...cards()]
+    expect(drawn).toHaveLength(3)
+    for (const card of drawn) {
+      expect(card.tagName).toBe('ARTICLE')
+      expect(card.className).toBe('card')
+      expect(card.lastElementChild).toHaveClass('foot-row', 'card-foot')
+    }
+    expect(document.querySelector('.lib-card')).toBeNull()
   })
 })

@@ -232,7 +232,7 @@ export default {
   stages: ['canvas', 'svg.wgsvg', '.org-stage-main', '.wgpane', '.vglobal-stage'],
   /** R10: grids of cards whose rows must line up. */
   cardGrids: [
-    { card: '.lib-card', slots: ['.cname', '.cmeta', '.foot-row'] },
+    { card: '.grid > .card', slots: ['.cname', '.cmeta', '.foot-row'] },
     // Settings > Models: the Claude and Codex cards are one height and their On / Make first row (the card's pinned footer) starts at one y
     { card: '.sg-model', slots: ['.sg-model-acts'] },
   ],

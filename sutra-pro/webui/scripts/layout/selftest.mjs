@@ -45,11 +45,11 @@ export const BROKEN_HTML = `${HEAD}<body>
 <div class="tb" style="display:flex;gap:8px;align-items:flex-start"><button class="ctl" style="height:20px">a</button><button class="ctl" style="height:44px">b</button></div>
 <!-- R9 collapsed-stage: a canvas squashed to 20px -->
 <canvas style="display:block;width:200px;height:20px"></canvas>
-<!-- R10 card-rows: three cards in a row, one taller, its slots lower -->
-<div style="display:flex;gap:8px;align-items:flex-start">
-  <div class="lib-card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
-  <div class="lib-card" style="width:150px"><div class="cname" style="height:60px">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
-  <div class="lib-card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+<!-- R10 card-rows: three cards in a row, one taller, its slots lower (config.mjs cardGrids: .grid > .card) -->
+<div class="grid" style="display:flex;gap:8px;align-items:flex-start">
+  <div class="card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+  <div class="card" style="width:150px"><div class="cname" style="height:60px">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+  <div class="card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
 </div>
 <!-- R11 empty-bubble: a padded bubble with no text, and a message that is only its author label -->
 <div class="lc-msg-body" style="padding:10px;border:1px solid #888"></div>
@@ -82,10 +82,10 @@ export const GOOD_HTML = `${HEAD}<body>
 </nav>
 <div class="tb" style="display:flex;gap:8px;align-items:flex-start"><button class="ctl" style="height:32px">a</button><button class="ctl" style="height:32px">b</button></div>
 <canvas style="display:block;width:200px;height:200px"></canvas>
-<div style="display:flex;gap:8px;align-items:stretch">
-  <div class="lib-card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
-  <div class="lib-card" style="width:150px"><div class="cname">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
-  <div class="lib-card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+<div class="grid" style="display:flex;gap:8px;align-items:stretch">
+  <div class="card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+  <div class="card" style="width:150px"><div class="cname">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+  <div class="card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
 </div>
 <div class="lc-msg-body" style="padding:10px;border:1px solid #888">Hello there</div>
 <div class="lc-msg"><div class="lc-msg-head"><span class="lc-msg-who">Sutra</span></div><div class="lc-msg-body">Hello there</div></div>

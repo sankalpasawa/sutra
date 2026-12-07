@@ -41,7 +41,7 @@ export function TemplateMeta({ t }: { t: LibraryTemplate }): ReactElement {
 
 function TemplateCard({ t }: { t: LibraryTemplate }): ReactElement {
   return (
-    <article className="lib-card">
+    <article className="card">
       <div className="crow">
         <span className="pill pill-blue" title={t.type}>
           {t.type}
@@ -54,7 +54,7 @@ function TemplateCard({ t }: { t: LibraryTemplate }): ReactElement {
       <div className="cmeta clamp-3">
         <TemplateMeta t={t} />
       </div>
-      <div className="foot-row">
+      <div className="foot-row card-foot">
         <span className={`origin-badge origin-${t.origin}`}>{ORIGIN_BADGE[t.origin]}</span>
         <Maker by={t.madeBy} />
         <ReuseNote item={t} />

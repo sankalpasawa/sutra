@@ -51,7 +51,7 @@ describe('the layout audit selectors name classes the app still draws', () => {
   it('reads the real config and the real source (a gate that scans nothing proves nothing)', () => {
     expect(production.length).toBeGreaterThan(100)
     const named = auditedSelectors(config).map((s) => s.selector)
-    expect(named).toContain('.lib-card')
+    expect(named).toContain('.grid > .card')
     expect(named).toContain('.sg-model')
     expect(named).toContain('.lc-msg-body')
   })
