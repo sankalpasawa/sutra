@@ -133,6 +133,14 @@ def test_d572_a_page_type_with_nothing_to_copy_from_is_refused_and_not_written(j
     assert not Path(t.LOCAL_TYPES_PATH).exists()
 
 
+def test_d572_a_type_of_the_store_is_never_the_one_copied_from(j2local, tmp_path):
+    t = j2local.j2_types
+    t.create("made_page", "Made page", None, form="page")      # whole, but not types.json's: with website gone there is nothing to copy from
+    other = types_without_website(t, tmp_path)
+    assert "made_page" in t.names(other)
+    assert t.create_problems("web_app", "Web app", None, None, path=other, form="page") == [NOTHING_TO_COPY]
+
+
 def test_d572_the_finished_type_is_loaded_before_it_is_written(j2local, tmp_path, monkeypatch):
     t = j2local.j2_types
     roles = tmp_path / "no-roles"
@@ -302,6 +310,20 @@ def test_d572_a_busy_store_serves_the_mended_type_unsaved(j2local, monkeypatch):
     t._CACHE.clear()
     t.entries()      # the store is free: this read saves it
     assert path.read_bytes() != before and "workflow" in json.loads(path.read_text(encoding="utf-8"))["types"][0]
+
+
+def test_d572_a_store_another_process_mended_meanwhile_is_not_written_again(j2local, monkeypatch):
+    t = j2local.j2_types
+    site = website(t)      # read first: reading the store below would mend it
+    save_store(t, broken())
+    done = [{**broken(), **{k: site[k] for k in PARTS}}]      # what the other process saved while this one waited for the lock
+    seen = []
+    real = t._read_local
+    monkeypatch.setattr(t, "_read_local", lambda: real() if not seen.append(1) and len(seen) == 1 else done)
+    monkeypatch.setattr(t, "_write_local", lambda types: pytest.fail("its work is done: nothing to write"))
+    t._CACHE.clear()
+    assert next(e for e in t.entries() if e["name"] == "web_app")["workflow"] == site["workflow"]
+    assert t.take_repairs() == []      # and it is not this process that says it
 
 
 def test_d572_a_type_made_beside_a_broken_one_is_made_and_the_broken_one_is_mended_after(j2local, monkeypatch):
