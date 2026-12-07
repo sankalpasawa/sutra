@@ -33,7 +33,10 @@ function useRunPromises(teamId: string, wanted: boolean): RunPromises | null | u
  *  "Open the project" never lands on a page that is not this project's. While the first request's plan is being made there is no project
  *  yet, so the button WAITS (a real `disabled`, with the reason beside it, and its words never change so the row does not move); the moment
  *  the hook finds this request's project (GET /api/projects?client_id=) it opens that project's page. When no project is coming (no first
- *  request, one held back or refused) it opens the team's own page at once. */
+ *  request, one held back or refused) it opens the team's own page at once. It never waits for ever: when the server says the plan could not be
+ *  made (the owner's line of that request in the org chat turns `error`) the page says so, in the server's words, and the button opens the team's
+ *  page; and when nothing has been heard for PLAN_WAIT_MS it does the same and says it is taking longer than expected. A project that turns up
+ *  later still wins. */
 export function Confirmation({
   result,
   sending,
@@ -62,11 +65,17 @@ export function Confirmation({
   const lines = promises ? runPromiseLines(promises, result.usd) : []
 
   const sent = result.start === 'sent'
+  /** The server said the plan of the first request could not be made: no project is coming. */
+  const ended = sent && !result.projectId && result.planError !== null
+  /** Nothing was heard for PLAN_WAIT_MS: the button stops waiting, and says it opens the team page for now. */
+  const late = sent && !result.projectId && !ended && result.overdue
   /** The plan of the first request is being made and no project of it exists yet: there is nothing to open. */
-  const waiting = sent && !result.projectId
+  const waiting = sent && !result.projectId && !ended && !late
 
   let said = ''
-  if (result.start === 'sent') {
+  if (ended) {
+    said = result.planError ? `The plan could not be made: ${withStop(result.planError)}` : 'The plan could not be made.'
+  } else if (result.start === 'sent') {
     said =
       `Got it. A plan for ${result.name} is being drafted. ` +
       (result.turn === 'queued' ? 'It is queued behind another request. ' : '') +
@@ -81,6 +90,8 @@ export function Confirmation({
   // card do not change height when the project turns up.
   let why = ''
   if (waiting) why = 'Plan is being drafted. This opens the project when it is made.'
+  else if (ended) why = 'No project was made, so this opens the team page.'
+  else if (late) why = 'Taking longer than expected. This opens the team page for now.'
   else if (sent) why = 'The plan is made. This opens the project.'
 
   return (
@@ -129,7 +140,7 @@ export function Confirmation({
           </figure>
         )}
         {said && (
-          <p className="npf-said" role={result.start === 'failed' ? 'alert' : 'status'}>
+          <p className="npf-said" role={result.start === 'failed' || ended ? 'alert' : 'status'}>
             {said}
           </p>
         )}

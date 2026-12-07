@@ -70,6 +70,7 @@ describe('NewProjectScreen in the served app', () => {
       if (c.url === '/api/teams/pulse/files') return json(201, { id: 'pf_0123456789ab', name: 'brief.md', kind: 'text', size: 7, chars: 7, enabled: true })
       if (c.method === 'POST' && c.url === '/api/projects') return json(202, { message_id: 4, turn: 'started', duplicate: false, client_id: (c.body as { client_id: string }).client_id })
       if (c.method === 'GET' && c.url.startsWith('/api/projects?client_id=')) return json(200, [{ id: 'prj_9', title: 'Landing page', status: 'planning' }])
+      if (c.method === 'GET' && c.url === '/api/chats/cs_org/messages?after=3&limit=200') return json(200, { messages: [], next_after: 3 })
       return chipDefault(c)
     }
     const { container } = render(
@@ -94,6 +95,7 @@ describe('NewProjectScreen in the served app', () => {
       'POST /api/teams/pulse/files',
       'POST /api/projects',
       'GET /api/projects',
+      'GET /api/chats/cs_org/messages', // the owner's line of the request, read to learn whether its plan could be made
     ])
     expect(sent[0].body).toEqual({ name: 'Pulse' })
     expect(sent[1].body).toEqual({ name: 'brief.md', content_b64: btoa('# Brief') })

@@ -21,6 +21,8 @@ function table(settings: unknown, extra: RouteTable = {}): RouteTable {
     'POST /api/teams': MADE,
     'POST /api/projects': { message_id: 4, turn: 'started', duplicate: false, client_id: CLIENT_ID },
     [`GET /api/projects?client_id=${CLIENT_ID}`]: [],
+    // the owner's line of the request (message 4) and what follows it: the page asks whether the plan could be made
+    'GET /api/chats/cs_org/messages?after=3&limit=200': { messages: [], next_after: 3 },
     [SETTINGS]: settings as RouteTable[string],
     ...extra,
   }

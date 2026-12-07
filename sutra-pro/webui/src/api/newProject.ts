@@ -16,12 +16,16 @@
  *                                  `usd_budget` is the Budget chip's dollars at API price for this one request (D423, carried by
  *                                  this route since D516). The route's work-credits `budget` is never sent from here (D423).
  *    GET  /api/projects?client_id= -> ProjectOut[]   the project that POST started; [] until its plan is made (api/projects.py:132-142, D334)
+ *    GET  /api/chats/cs_org/messages?after=<message_id - 1> -> MessagePage   the request is the owner's line `message_id` of the org chat: its `state`
+ *                                  turns `error` when the plan could not be made, with the reason as the next `kind: "error"` line (`planFailureOf`)
  *
  *  This is how the old Create project box sends the same choices (sutra_app/ui/static/js/create_project.js:42-51, :218).
  *  A refusal is the app's envelope {error: {code, message, details}} (errors.py:92-93, api/deps.py:81-86); a refusal of
  *  POST /api/teams names its field in `details.field` (team_admin.py:57-59, 120, 151, 263, 286). */
 import { api, ApiError } from './client'
+import { fetchChatHistory } from './chat'
 import { fetchEngineSettings, fmtUsd } from './engineSettings'
+import { ORG_SESSION_ID } from './orgChat'
 
 /* ---------------- limits, each the server's own ---------------- */
 
@@ -392,14 +396,17 @@ export function mapTeamMade(raw: unknown, typed: string): TeamMade {
 export interface StartAccepted {
   duplicate: boolean
   turn: 'started' | 'queued' | null
+  /** The owner's line of this request in the org chat (`cs_org`): where the server later says whether the plan could be made. null when the answer carried none. */
+  messageId: number | null
 }
 
-/** POST /api/projects' answer: 202 {message_id, turn, duplicate: false} or 200 {duplicate: true} (api/projects.py:152-157; Accepted models.py:587-589). */
+/** POST /api/projects' answer: 202 {message_id, turn, duplicate: false} or 200 {duplicate: true, message_id} (api/projects.py:152-157; Accepted models.py:587-589). */
 export function mapStartAccepted(raw: unknown): StartAccepted {
   const r = isObj(raw) ? raw : {}
   return {
     duplicate: r.duplicate === true,
     turn: r.turn === 'started' || r.turn === 'queued' ? r.turn : null,
+    messageId: typeof r.message_id === 'number' && Number.isInteger(r.message_id) && r.message_id >= 1 ? r.message_id : null,
   }
 }
 
@@ -408,6 +415,34 @@ export function firstProjectId(rows: unknown): string | null {
   if (!Array.isArray(rows)) return null
   const first: unknown = rows[0]
   return isObj(first) && str(first.id) ? str(first.id) : null
+}
+
+/* ---------------- when the plan of a first request ends without a project ---------------- */
+
+/** How long the confirmation waits for a project with no word from the server: a plan may be stuck, or the stream may have dropped, and the
+ *  button must never stay disabled for ever. After this the button opens the team's page and says so (120 seconds). */
+export const PLAN_WAIT_MS = 120_000
+
+/** Pure: GET /api/chats/cs_org/messages?after=<message_id - 1> -> why the plan of the owner's line `messageId` ended with no project, or null while it has not.
+ *
+ *  A first request is the owner's line `messageId` of the org chat. When its plan cannot be made the server turns that line's `state` to `error` and
+ *  writes the reason as an agent line of `kind: "error"` after it (agent/runner.py `_write_cards`, `_finish_error`; `recover()` does the same for a line an
+ *  app that stopped left pending). So only THIS line counts: another request's `error` is not this plan's. The sentence is the server's own, the newest
+ *  error line after this one (the queue runs one request at a time, so it is the one written with this line's state); '' when the page holds none. */
+export function planFailureOf(page: unknown, messageId: number): string | null {
+  const rows: unknown[] = isObj(page) && Array.isArray(page.messages) ? page.messages : []
+  const mine = rows.find((r) => isObj(r) && r.id === messageId && r.role === 'user')
+  if (!isObj(mine) || mine.state !== 'error') return null
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const r = rows[i]
+    if (isObj(r) && typeof r.id === 'number' && r.id > messageId && r.role === 'agent' && r.kind === 'error') return str(r.text).trim()
+  }
+  return ''
+}
+
+/** GET /api/chats/cs_org/messages from the owner's line on (a read: no token): see `planFailureOf`. */
+export async function fetchPlanFailure(messageId: number): Promise<string | null> {
+  return planFailureOf(await fetchChatHistory(ORG_SESSION_ID, messageId - 1), messageId)
 }
 
 export const isWindows = (platform: string = typeof navigator === 'undefined' ? '' : navigator.platform): boolean =>

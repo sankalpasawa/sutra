@@ -27,6 +27,7 @@ function table(extra: RouteTable = {}): RouteTable {
     'POST /api/teams/pulse/files': FILE_OK,
     'POST /api/projects': { message_id: 4, turn: 'started', duplicate: false, client_id: CLIENT_ID },
     [`GET /api/projects?client_id=${CLIENT_ID}`]: [],
+    'GET /api/chats/cs_org/messages?after=3&limit=200': { messages: [], next_after: 3 }, // the owner's line of the request (message 4)
     ...extra,
   }
 }

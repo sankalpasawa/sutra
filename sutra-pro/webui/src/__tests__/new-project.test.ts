@@ -19,6 +19,7 @@ import {
   mapStartAccepted,
   mapTeamMade,
   newClientId,
+  planFailureOf,
   readBase64,
   refusalOf,
   savedIn,
@@ -282,14 +283,60 @@ describe('reading the answers', () => {
     expect(mapStartAccepted({ message_id: 7, turn: 'queued', duplicate: false, client_id: 'abcdefgh12' })).toEqual({
       duplicate: false,
       turn: 'queued',
+      messageId: 7,
     })
-    expect(mapStartAccepted({ duplicate: true, message_id: 7, client_id: 'abcdefgh12' })).toEqual({ duplicate: true, turn: null })
+    expect(mapStartAccepted({ duplicate: true, message_id: 7, client_id: 'abcdefgh12' })).toEqual({ duplicate: true, turn: null, messageId: 7 })
+  })
+
+  // mutation: read `message_id` as any number -> a 0, a fraction or a string becomes a line id the page would ask the chat for
+  it('keeps the owner’s line id only when it is a real one', () => {
+    expect(mapStartAccepted({ turn: 'started', duplicate: false }).messageId).toBeNull()
+    for (const bad of [0, -3, 2.5, '7', null, Number.NaN]) expect(mapStartAccepted({ message_id: bad, turn: 'started' }).messageId).toBeNull()
   })
 
   it('finds the started project, or nothing yet', () => {
     expect(firstProjectId([])).toBeNull()
     expect(firstProjectId(null)).toBeNull()
     expect(firstProjectId([{ id: 'prj_1', title: 'Landing page', status: 'planning' }])).toBe('prj_1')
+  })
+})
+
+describe('planFailureOf (the owner’s line of a first request in the org chat)', () => {
+  const line = (id: number, state: string, role = 'user', kind = 'text', text = 'x'): Record<string, unknown> => ({ id, session_id: 'cs_org', role, kind, state, text })
+  const page = (...messages: Array<Record<string, unknown>>): unknown => ({ messages, next_after: messages.length ? messages[messages.length - 1].id : 0 })
+
+  // mutation: treat `pending` or `ok` as a failure -> a plan still being drafted, or made, is called failed
+  it('is null while the line is pending or ok, and when it is not in the page', () => {
+    expect(planFailureOf(page(line(41, 'pending')), 41)).toBeNull()
+    expect(planFailureOf(page(line(41, 'ok'), line(42, 'ok', 'agent', 'text', 'Started.')), 41)).toBeNull()
+    expect(planFailureOf(page(line(43, 'error')), 41)).toBeNull()
+    expect(planFailureOf(page(), 41)).toBeNull()
+  })
+
+  // mutation: look at any owner line in the page (not only this request's) -> another request's error is taken for this plan's
+  it('only THIS request’s line counts: another request that failed is not this plan', () => {
+    expect(planFailureOf(page(line(41, 'pending'), line(43, 'error'), line(44, 'ok', 'agent', 'error', 'Another request failed.')), 41)).toBeNull()
+  })
+
+  // mutation: return '' for a failed line, or take the first error line -> the sentence is lost or is the wrong request's
+  it('says the server’s own sentence: the newest error line after the owner’s line', () => {
+    const failed = page(
+      line(41, 'error'),
+      line(42, 'ok', 'agent', 'error', 'An earlier request could not be planned.'),
+      line(43, 'ok', 'agent', 'text', 'Looking at it.'),
+      line(44, 'ok', 'agent', 'error', '  No provider is ready. Sign in to one in Settings.  '),
+    )
+    expect(planFailureOf(failed, 41)).toBe('No provider is ready. Sign in to one in Settings.')
+  })
+
+  it('is an empty sentence when the line failed and the page holds no error line, and never reads an agent line before the owner’s', () => {
+    expect(planFailureOf(page(line(41, 'error'), line(42, 'ok', 'agent', 'text', 'Hello')), 41)).toBe('')
+    expect(planFailureOf(page(line(40, 'ok', 'agent', 'error', 'Older.'), line(41, 'error')), 41)).toBe('')
+    expect(planFailureOf(page(line(41, 'error'), line(42, 'ok', 'user', 'error', 'Not the agent.')), 41)).toBe('')
+  })
+
+  it('reads anything that is not a page of messages as nothing', () => {
+    for (const raw of [null, undefined, 'x', 7, {}, { messages: 'no' }, { messages: [null, 3, 'x'] }]) expect(planFailureOf(raw, 41)).toBeNull()
   })
 })
 
@@ -373,7 +420,7 @@ describe('the calls (fetch stubbed; no server is reached)', () => {
   it('POST /api/projects sends the StartBody and reads the 202', async () => {
     answer = () => json(202, { message_id: 3, turn: 'started', duplicate: false, client_id: 'abcdefgh12' })
     const accepted = await startFirstRequest({ client_id: 'abcdefgh12', text: 'A landing page', team_id: 'pulse', usd_budget: 12.5 })
-    expect(accepted).toEqual({ duplicate: false, turn: 'started' })
+    expect(accepted).toEqual({ duplicate: false, turn: 'started', messageId: 3 })
     expect(calls[0].url).toBe('/api/projects')
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', team_id: 'pulse', usd_budget: 12.5 })
   })
