@@ -51,7 +51,8 @@ def test_no_node_keeps_the_sandbox_on_and_says_why(live):
 
 
 def test_a_missing_bundle_keeps_the_sandbox_on_and_every_launch_is_refused(live, monkeypatch, tmp_path):
-    """AC-6: on with the bundled folder in the reason; the command stands in for srt, prints why and exits 1."""
+    """AC-6: on with the bundled folder in the reason; the command stands in for srt, prints why and exits COULD_NOT_START_EXIT (D571: a status
+    of its own, so "the sandbox could not start" is never read as a failed test)."""
     fake_node(live, "24.22.1")
     empty = tmp_path / "no-bundle"
     empty.mkdir()
@@ -61,18 +62,16 @@ def test_a_missing_bundle_keeps_the_sandbox_on_and_every_launch_is_refused(live,
     argv = shlex.split(llm.sandbox_cmd())
     assert argv[:2] == [sys.executable, "-c"]
     done = subprocess.run(argv + ["-s", "x", "-c", "touch should-not-exist"], capture_output=True, text=True, cwd=tmp_path, timeout=30)
-    assert done.returncode == 1 and str(empty) in done.stderr and "Restore it" in done.stderr
+    assert done.returncode == llm.COULD_NOT_START_EXIT == 197 and str(empty) in done.stderr and "Restore it" in done.stderr
     assert not (tmp_path / "should-not-exist").exists()
 
 
-def test_off_only_for_j2_sandbox_0_offline_and_windows(live, monkeypatch):
+def test_off_only_for_j2_sandbox_0_and_offline(live, monkeypatch):
     fake_node(live, "24.22.1")
     assert llm.sandbox_status(mock=True)[0] is False
     monkeypatch.setenv("J2_SANDBOX", "0")
     assert llm.sandbox_status(mock=False) == (False, "J2_SANDBOX=0")
     monkeypatch.delenv("J2_SANDBOX")
-    monkeypatch.setattr(llm.sys, "platform", "win32")
-    assert llm.sandbox_status(mock=False)[0] is False
 
 
 def test_the_app_runs_srt_on_electrons_node(live, tmp_path, monkeypatch):
@@ -374,23 +373,6 @@ def test_bundled_proxies_flush_a_slow_readers_stream_after_the_origin_closes():
     assert done.returncode == 0, done.stderr
     got = json.loads(done.stdout)
     assert got["connect"] == [1 << 20] * 6 and got["socks"] == [1 << 20] * 6, got
-
-
-def test_windows_refuses_every_launch_and_never_runs_the_app_as_node(monkeypatch, tmp_path):
-    """Review R1-1: on Windows with J2_SANDBOX=1 forced, srt's sandbox can't run; the command is the refusal (never the app's own
-    executable from SUTRA_ELECTRON_NODE, never PATH node), and the status says so."""
-    monkeypatch.setattr(llm.sys, "platform", "win32")
-    monkeypatch.setenv("J2_SANDBOX", "1")
-    monkeypatch.delenv("J2_SANDBOX_CMD", raising=False)
-    monkeypatch.setenv("SUTRA_ELECTRON_NODE", str(tmp_path / "Sutra Pro.exe"))
-    argv = shlex.split(llm.sandbox_cmd())
-    assert argv[:2] == [sys.executable, "-c"] and "Sutra Pro.exe" not in " ".join(argv)
-    assert "does not run on Windows" in argv[-1] and "J2_SANDBOX=0" in argv[-1]
-    done = subprocess.run(argv + ["-s", "x", "-c", "touch should-not-exist"], capture_output=True, text=True, cwd=tmp_path, timeout=30)
-    assert done.returncode == 1 and "does not run on Windows" in done.stderr and not (tmp_path / "should-not-exist").exists()
-    assert llm.sandbox_status(mock=False) == (True, "J2_SANDBOX=1 (srt's sandbox does not run on Windows: every sandboxed launch is refused)")
-    monkeypatch.delenv("J2_SANDBOX")
-    assert llm.sandbox_status(mock=False) == (False, "not on win32: srt's sandbox does not run on Windows")
 
 
 def test_a_failed_node_probe_is_tried_again(live):

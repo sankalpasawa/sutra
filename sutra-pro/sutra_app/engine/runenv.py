@@ -187,7 +187,7 @@ def install(p, timeout, sandbox=None, env=None):
     out = {"ok": False, "exit": None, "stdout": "", "stderr": "", "command": cmd, "sandbox": None}
     shutil.rmtree(env_dir, ignore_errors=True)
     os.makedirs(os.path.dirname(env_dir), exist_ok=True)
-    conf = None
+    conf, sidecars, launch_env = None, [], None      # D571
 
     def failed(step, proc=None, why=""):
         shutil.rmtree(env_dir, ignore_errors=True)
@@ -208,13 +208,24 @@ def install(p, timeout, sandbox=None, env=None):
             fd, conf = tempfile.mkstemp(prefix=".install-", suffix=".json", dir=os.path.dirname(env_dir))
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(settings, f)
-            argv, out["sandbox"] = shlex.split(sandbox) + ["-s", conf, "-c", shlex.join(cmd)], settings
+            from . import llm      # D571: the launch is llm's: a sidecar and a quoted command line on Windows, the same string as ever elsewhere
+            launch = llm.sandbox_launch(sandbox, conf, cmd, {"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp} if sys.platform.startswith("win") else None,
+                                        cwd=env_dir, scratch=os.path.dirname(env_dir))      # D571
+            sidecars += launch.cleanup      # D571
+            if launch.refused:      # D571
+                return failed("the install", why=f"could not start: {launch.refused}")      # D571
+            argv, out["sandbox"], launch_env = launch.argv, settings, launch.env      # D571
         os.makedirs(tmp, exist_ok=True)
         got = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=env_dir,      # D469: pip starts in the one folder it may read
-                             env={**(os.environ if env is None else env), "TMPDIR": tmp, "TEMP": tmp, "TMP": tmp})
+                             env={**(os.environ if env is None else env), **(launch_env or {}), "TMPDIR": tmp, "TEMP": tmp, "TMP": tmp})      # D571
         shutil.rmtree(tmp, ignore_errors=True)
         if got.returncode != 0:
-            return failed("installing the packages", got)
+            res = failed("installing the packages", got)
+            if sandbox:      # D571: the sandbox could not start: never pip's failure
+                from . import winsandbox
+                if why := winsandbox.launch_failure(got.returncode, got.stderr or ""):
+                    res = {**res, "could_not_start": True, "evidence": f"the sandbox could not start: {why}"}
+            return res
         out.update(exit=0, stdout=tail(got.stdout), stderr=tail(got.stderr))
         listed = subprocess.run([py, "-m", "pip", "list", "--isolated", "--disable-pip-version-check", "--format=json"],
                                 capture_output=True, text=True, timeout=timeout)
@@ -238,6 +249,9 @@ def install(p, timeout, sandbox=None, env=None):
     finally:
         if conf:
             os.unlink(conf)
+        for x in sidecars:      # D571
+            if os.path.exists(x):
+                os.unlink(x)
 
 
 def top_imports(path):

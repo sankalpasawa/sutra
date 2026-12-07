@@ -55,11 +55,19 @@ def tools_provider_of(router: Router, tag: Optional[CallTag] = None) -> Optional
 def builder_tools_line(router: Optional[Router], *, offline: bool, agent_tools: Optional[bool] = None, sandbox: Optional[bool] = None) -> str:
     """The startup line (D245): whether builders get tools in a run, with the Claude CLI or not at all, and whether the sandbox is on and why.
     `agent_tools` and `sandbox` are the engine settings a new run reads (`engine.json` and the J2_* environment; None: the engine's rule)."""
-    from sutra_app.engine import llm
-    if sandbox is not None:
+    import sys
+    from sutra_app.engine import llm, winsandbox
+    windows = winsandbox.is_windows()
+    if windows:      # D571: the live state, in words that name what is true, and the line that says what the sandbox does not cover
+        state = llm.sandbox_state(mock=offline, environ={} if sandbox is None else {"J2_SANDBOX": str(int(sandbox))})
+        word = {"ready": "ready", "needs_setup": "needs one-time setup on this PC", "broken": "broken", "off": "off"}[state.state]
+        sandbox_text = f"Sandbox: {word} ({state.why}). {winsandbox.BUILDER_NOTE}"
+    elif sandbox is not None:
         on, why = sandbox, f"J2_SANDBOX={int(sandbox)}"
     else:
         on, why = llm.sandbox_status(mock=offline, environ={})
+    if not windows:
+        sandbox_text = f"Sandbox: {'on' if on else 'off'} ({why})."
     if agent_tools is False:
         tools = "off (J2_AGENT_TOOLS=0): J2 builds through its section path"
     elif offline:
@@ -69,7 +77,7 @@ def builder_tools_line(router: Optional[Router], *, offline: bool, agent_tools: 
         tools = (f"on ({'the Claude CLI' if provider == 'claude' else provider})" if provider else
                  "off (no connector can run them: they need the Claude CLI, installed and signed in; Codex has no J2 tools path): "
                  "J2 builds through its section path")
-    return f"Builder tools: {tools}. Sandbox: {'on' if on else 'off'} ({why})."
+    return f"Builder tools: {tools}. {sandbox_text}"
 
 
 def build_connectors(cfg: ConnectorConfig, policy: RoutingPolicy, *, only: Optional[str] = None) -> dict[str, ModelConnector]:

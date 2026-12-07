@@ -1,0 +1,379 @@
+"""The sandbox on Windows (D571): is it ready, how a program is started inside it, and the one-time setup.
+
+srt 0.0.83 ships `srt-win.exe` (x64 and arm64) and runs a program as a separate local user, `srt-sandbox`, that a one-time
+`windows-install` creates (one UAC prompt). This module is everything Windows-specific that `llm.py` and the vendored `j2.py` need:
+
+  probe          is the sandbox `ready`, does it `need_setup` (srt-win is there, the sandbox user is not), or is it `broken`; read from
+                 `srt-win.exe user status` (JSON), cached for PROBE_TTL seconds, never raises
+  cmd_line       the one string cmd.exe reads, double quotes only, no shlex: `"python.exe" -I "winwrap.py" "sidecar.json"`; REFUSED (a
+                 plain sentence, nothing runs) when a path holds a character cmd.exe reads as a command (CMD_UNSAFE)
+  windows_launch the whole launch: the sidecar JSON (argv, environment, folder), the settings file translated for Windows, the argv of
+                 the bundled srt; nothing but paths in double quotes reaches the command line, so no value and no secret can
+  launch_failure reads srt-win's own refusal (a JSON line with a `code` on stderr, gated on its exit code) so a sandbox that cannot start
+                 is never reported as a failed test
+  Setup          the owner's explicit click: runs `<node> srt.mjs windows-install` once in the background (it elevates itself, one UAC
+                 prompt), and says in plain words how it ended (`setup_outcome`: every exit code a sentence)
+
+Pure functions take `sys.platform` at call time (tests patch it: the pattern of tests/engine/test_sandbox_runtime.py); the only side effects
+are `probe` (one short `srt-win.exe` process), `windows_launch` (a sidecar file) and `Setup` (the install process). Never imported for its side
+effects, never run elevated by a test: the tests give `Setup` a fake spawn and `probe` a fake runner.
+"""
+import json
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Optional
+
+__all__ = ["COULD_NOT_START_EXIT", "READY", "NEEDS_SETUP", "BROKEN", "Probe", "probe", "reset_cache", "srt_win_exe", "parse_status", "cmd_refusal", "cmd_line",
+           "Launch", "windows_launch", "translate_policy", "launch_failure", "SetupOutcome", "setup_outcome", "Setup", "spawn_install", "is_windows",
+           "BUILDER_NOTE", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP"]
+
+COULD_NOT_START_EXIT = 197      # the exit status of "the sandbox could not start": no test runner uses it (ticket-sandbox-cannot-start); winwrap.py repeats it
+READY, NEEDS_SETUP, BROKEN = "ready", "needs_setup", "broken"
+WRAPPER = Path(__file__).with_name("winwrap.py")
+PROBE_TTL = 30.0                # seconds a probe answer is kept; "Check again" and a finished setup drop it
+STATUS_TIMEOUT = 15.0
+SETUP_TIMEOUT = 35 * 60.0       # the profile grant may take 30 minutes on a large profile (upstream's own limit), plus the prompt
+PROBE_FORMS: tuple[tuple[str, ...], ...] = ((), ("--srt-win",))      # srt-win.exe itself, then through the dispatch argument upstream's packaged binary uses
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)      # 0 off Windows
+BUILDER_NOTE = "Builder commands on this PC are not fenced."      # D571: the Claude CLI has no sandbox on native Windows and srt does not cover its tools
+# characters cmd.exe reads as a command even inside double quotes (% expands, ^ & | < > ! are its operators and delayed expansion) or as the end of the quote
+CMD_UNSAFE = frozenset('%^!&|<>"')
+PORTABLE_NAMES = ("LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "PYTHONUTF8", "PYTHONIOENCODING")      # kept from the app's environment; HOME, USERPROFILE, TEMP, ... are the sandbox account's own
+
+WORDS = {
+    "ready": "The sandbox is ready on this PC.",
+    "needs_setup": "The sandbox needs one-time setup on this PC.",
+    "off": "The sandbox is off because J2_SANDBOX=0 is set.",
+    "not_allowed": "This PC does not allow it: {why}.",
+}
+
+
+def is_windows() -> bool:
+    return sys.platform.startswith("win")
+
+
+# ---- the probe --------------------------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Probe:
+    """`state` is READY, NEEDS_SETUP or BROKEN; `reason` says why in plain words (no final period); `setup_possible` is False when setup would not
+    help on this PC (the Secondary Logon service is off); `facts` is what the probe read, for the log and the check list."""
+    state: str
+    reason: str
+    setup_possible: bool = False
+    facts: Mapping[str, Any] = field(default_factory=dict)
+
+
+_CACHE: dict[str, tuple[float, Probe]] = {}
+_CACHE_LOCK = threading.Lock()
+
+
+def reset_cache() -> None:
+    with _CACHE_LOCK:
+        _CACHE.clear()
+
+
+def srt_win_exe(srt_dir: Path, package: str, machine: Optional[str] = None) -> Path:
+    """Where the bundled srt keeps `srt-win.exe` for this machine: <srt dir>/<package>/vendor/srt-win/<x64|arm64>/srt-win.exe."""
+    arch = "arm64" if (machine or platform.machine()).lower() in ("arm64", "aarch64") else "x64"
+    return Path(srt_dir) / package / "vendor" / "srt-win" / arch / "srt-win.exe"
+
+
+def _seclogon(value: Any) -> str:
+    """The Secondary Logon service's state as `user status` reports it ("disabled", "missing", "running", ...), "" when it says nothing."""
+    state = value.get("state") if isinstance(value, Mapping) else value
+    return state.strip().lower() if isinstance(state, str) else ""
+
+
+def parse_status(text: str, *, form: tuple[str, ...] = ()) -> Optional[Probe]:
+    """The Probe `srt-win user status` JSON stands for, or None when `text` is not that JSON. Read: `user.exists` (the sandbox user is there),
+    `cred_present` (its saved password is), `seclogon` (the Secondary Logon service the launch needs), `setup_version`."""
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(doc, dict) or not isinstance(doc.get("user"), dict):
+        return None
+    user = doc["user"]
+    exists, cred, seclogon = user.get("exists") is True, doc.get("cred_present") is True, _seclogon(doc.get("seclogon"))
+    facts = {"user_exists": exists, "cred_present": cred, "seclogon": seclogon or None, "setup_version": doc.get("setup_version"), "form": list(form)}
+    if seclogon in ("disabled", "missing"):
+        return Probe(BROKEN if exists and cred else NEEDS_SETUP, f"the Secondary Logon service is {seclogon} on this PC, and the sandbox needs it",
+                     setup_possible=False, facts=facts)
+    if exists and cred:
+        return Probe(READY, "the sandbox user is set up", False, facts)
+    return Probe(NEEDS_SETUP, "the sandbox user is not set up on this PC" if not exists else "the sandbox user's saved password is missing", True, facts)
+
+
+def _last_line(text: str) -> str:
+    return next((x.strip() for x in reversed((text or "").splitlines()) if x.strip()), "")
+
+
+def probe(exe: Optional[Path], *, runner: Callable[..., Any] = subprocess.run, force: bool = False, clock: Callable[[], float] = time.monotonic) -> Probe:
+    """Ask `srt-win.exe user status`. READY / NEEDS_SETUP from its JSON; BROKEN when srt-win is missing, cannot start, does not answer in
+    STATUS_TIMEOUT seconds, exits non-zero or prints something else. Kept PROBE_TTL seconds per exe unless `force`. Never raises."""
+    key = str(exe)
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+    if hit is not None and not force and clock() - hit[0] < PROBE_TTL:
+        return hit[1]
+    result = _probe(exe, runner)
+    with _CACHE_LOCK:
+        _CACHE[key] = (clock(), result)
+    return result
+
+
+def _probe(exe: Optional[Path], runner: Callable[..., Any]) -> Probe:
+    if exe is None or not Path(exe).is_file():
+        return Probe(BROKEN, f"srt-win.exe is missing from this copy of Sutra Pro ({exe})", False, {"srt_win": str(exe)})
+    failure = ""
+    for form in PROBE_FORMS:
+        try:
+            done = runner([str(exe), *form, "user", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=STATUS_TIMEOUT, creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            return Probe(BROKEN, f"srt-win.exe did not answer within {STATUS_TIMEOUT:g} seconds", False, {"srt_win": str(exe)})
+        except OSError as exc:
+            return Probe(BROKEN, f"srt-win.exe could not be started ({exc.strerror or exc})", False, {"srt_win": str(exe)})
+        if done.returncode == 0 and (got := parse_status(done.stdout or "", form=form)) is not None:
+            return Probe(got.state, got.reason, got.setup_possible, {**got.facts, "srt_win": str(exe)})
+        failure = (f"srt-win.exe user status exited {done.returncode}" + (f" ({_last_line(done.stderr)[:160]})" if _last_line(done.stderr) else "")
+                   if done.returncode != 0 else "srt-win.exe user status printed something that is not its status")
+    return Probe(BROKEN, failure, False, {"srt_win": str(exe)})
+
+
+# ---- the command line cmd.exe reads -----------------------------------------------------------------------------------------------
+
+def cmd_refusal(paths: Iterable[str]) -> str:
+    """"" when every path may sit in double quotes on the line cmd.exe /d /s /c reads; else the plain sentence that says which path holds what
+    (a character of CMD_UNSAFE, a control character, or a trailing backslash that would swallow the closing quote). Spaces and non-ASCII are fine."""
+    for p in paths:
+        bad = sorted({c for c in p if c in CMD_UNSAFE or ord(c) < 32})
+        if p.endswith("\\"):
+            bad.append("a final \\")
+        if not p:
+            bad = ["nothing"]
+        if bad:
+            return (f"the sandbox was not started: the path {p or '(empty)'} holds {' '.join(bad)}, which Windows' command shell reads as a command, "
+                    "not as a name; use a folder without it")
+    return ""
+
+
+def cmd_line(python: str, wrapper: str, sidecar: str) -> str:
+    """`"python.exe" -I "winwrap.py" "sidecar.json"`: the whole command line cmd.exe /d /s /c is given. Double quotes only, no shlex. Call
+    `cmd_refusal` on the three paths first (`windows_launch` does)."""
+    return " ".join([f'"{python}"', "-I", f'"{wrapper}"', f'"{sidecar}"'])
+
+
+# ---- the launch -------------------------------------------------------------------------------------------------------------------
+
+@dataclass
+class Launch:
+    """What `subprocess.run` gets: `argv` and `env` (None: the caller's own), the files to delete afterwards, and `refused` (a plain sentence:
+    when set the program is never started)."""
+    argv: list[str]
+    env: Optional[dict[str, str]] = None
+    cleanup: list[str] = field(default_factory=list)
+    refused: str = ""
+
+
+def python_homes(extra: Iterable[str] = ()) -> list[str]:
+    """Where the Python that runs the wrapper lives (the app's bundled one sits under the profile, which the sandbox account cannot read
+    unless the policy allows it): its prefixes and its own folder, each once."""
+    found = [sys.prefix, sys.base_prefix, getattr(sys, "exec_prefix", ""), getattr(sys, "base_exec_prefix", ""),
+             os.path.dirname(sys.executable or ""), *extra]
+    return list(dict.fromkeys(p for p in found if p))
+
+
+def _posix_only(path: str) -> bool:
+    return path.startswith("/") and not path.startswith("//")
+
+
+def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = ()) -> dict[str, Any]:
+    """The shared settings schema, fixed for Windows: the POSIX-only write denials (/tmp/claude) are dropped (no such path), and the files and
+    folders the sandboxed Python needs (its home, the wrapper, the sidecar: `reads`) are allowed to be read next to what the plan allows, when
+    the policy denies reading the home folder (the allow-list form: `denyRead: ["~"]` plus allowRead, as on macOS and Linux)."""
+    fs = dict(settings.get("filesystem") or {})
+    fs["denyWrite"] = [p for p in fs.get("denyWrite") or [] if not _posix_only(str(p))]
+    if fs.get("denyRead"):
+        fs["allowRead"] = list(dict.fromkeys([*(fs.get("allowRead") or []), *reads]))
+    return {**settings, "filesystem": fs}
+
+
+def windows_launch(prefix: list[str], conf: str, run: list[str], extra: Optional[Mapping[str, str]], *, cwd: str, scratch: str,
+                   base_env: Mapping[str, str], python: Optional[str] = None, wrapper: Optional[str] = None) -> Launch:
+    """The launch of `run` (the program and its arguments) in the sandbox on Windows. `prefix` is the argv of the bundled srt, `conf` its
+    settings file (rewritten here for Windows), `extra` the plan's settings and secret-file paths, `cwd` where the program starts, `scratch` the
+    folder the sidecar is made in, `base_env` the environment srt itself starts with (never the program's). The program's argv and
+    environment go in the sidecar; `-c` carries only `cmd_line`. A path cmd.exe would read as a command gives `Launch(..., refused=<sentence>)`
+    and nothing is written."""
+    python, wrapper = python or sys.executable, wrapper or str(WRAPPER)
+    if why := cmd_refusal([python, wrapper, scratch]):
+        return Launch([], refused=why)
+    fd, sidecar = tempfile.mkstemp(prefix=".sandbox-", suffix=".json", dir=scratch)
+    try:
+        if why := cmd_refusal([sidecar]):
+            raise ValueError(why)
+        env = {n: base_env[n] for n in PORTABLE_NAMES if n in base_env}
+        env.update({str(k): str(v) for k, v in (extra or {}).items()})
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "argv": [str(x) for x in run], "env": env, "cwd": cwd}, f, ensure_ascii=False)
+        with open(conf, encoding="utf-8") as f:
+            settings = json.load(f)
+        with open(conf, "w", encoding="utf-8") as f:
+            json.dump(translate_policy(settings, reads=python_homes([wrapper, sidecar])), f)
+    except (OSError, ValueError) as exc:
+        try:
+            os.unlink(sidecar)
+        except OSError:
+            pass
+        return Launch([], refused=str(exc))
+    return Launch([*prefix, "-s", conf, "-c", cmd_line(python, wrapper, sidecar)], dict(base_env), [sidecar])
+
+
+# srt-win's own refusals: a JSON line `{"code": ...}` on stderr, and an exit status of its own. Both must agree, so a program that happens
+# to exit 18 is never taken for srt-win (upstream: "gate on the srt-win exit code before parsing").
+LAUNCH_FAILURES: dict[str, tuple[tuple[int, ...], str]] = {
+    "mapped_drive_cwd": ((16,), "the run folder is on a mapped network drive, which the sandbox cannot start in"),
+    "seclogon_disabled": ((18,), "the Secondary Logon service is turned off on this PC, and the sandbox needs it"),
+    "wfp_loopback_mismatch": ((19,), "this PC's sandbox was set up with a different loopback setting than the one asked for"),
+    "kept_grants_in_use": ((22,), "another sandboxed program is still using folders this run needs"),
+    "profile_grant_blocked_by_session": ((24,), "another sandboxed program is running while the profile access is being changed"),
+    "profile_operation_in_progress": ((25,), "the sandbox is busy changing access to this PC's profile; try again in a few minutes"),
+    "session_ended": ((26,), "the sandbox session ended before the program started"),
+}
+
+
+def launch_failure(returncode: Optional[int], stderr: str) -> str:
+    """The plain sentence for a launch srt-win itself refused (so the program never ran), or "" when it did not (the program's own failure, or a
+    pass). Reads the JSON lines of `stderr` that carry a `code` and takes one only when the exit status is one that code is known to give;
+    the stand-in `refusal_cmd` and the wrapper's own COULD_NOT_START_EXIT are the same signal: the sandbox could not start."""
+    if returncode == COULD_NOT_START_EXIT:
+        return _last_line(stderr) or "the sandbox could not start"
+    for line in (stderr or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            doc = json.loads(line)
+        except ValueError:
+            continue
+        code = doc.get("code") if isinstance(doc, dict) else None
+        known = LAUNCH_FAILURES.get(code) if isinstance(code, str) else None
+        if known and returncode in known[0]:
+            return known[1]
+    return ""
+
+
+# ---- the one-time setup -----------------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class SetupOutcome:
+    """How a setup ended: `phase` is "done", "cancelled", "blocked" (this PC does not allow it) or "failed"; `sentence` is what the owner reads."""
+    phase: str
+    sentence: str
+    exit: Optional[int] = None
+
+
+_BLOCKED = {
+    12: "Windows refused to add the network rules the sandbox needs",
+    14: "Windows would not create the local sandbox user",
+    17: "Windows would not finish the sandbox user's rights",
+    18: "the Secondary Logon service is turned off, and the sandbox needs it",
+}
+# the words of the node CLI's `Error: <message>` (exit 1), which carry srt-win's code names; matched as plain text, case-insensitively
+_BLOCKED_WORDS = {"install_wfp_failed": 12, "install_user_failed": 14, "install_ambient_failed": 17, "seclogon_disabled": 18}
+CANCELLED = "Setup was cancelled at the Windows prompt. Nothing was changed on this PC."
+CONFLICT = "A different sandbox setup already exists on this PC, so this one was not applied. Ask whoever set up this PC, or remove the old setup first."
+
+
+def setup_outcome(returncode: Optional[int], stderr: str = "", *, error: str = "", timed_out: bool = False) -> SetupOutcome:
+    """Every way `windows-install` ends, in plain words. Exit 0 is done; 2 (the node CLI) and 10 (srt-win) are the prompt cancelled; 12, 14, 17 and
+    18 are "this PC does not allow it" (a work or school PC often blocks them); 13 is another setup in the way; exit 1 is the CLI's `Error:`
+    line, read for srt-win's code names; anything else is said with its number and the last line it printed."""
+    if timed_out:
+        return SetupOutcome("failed", "Setup was still running after 35 minutes and was stopped.")
+    if error:
+        return SetupOutcome("failed", f"Setup could not start: {error}.")
+    if returncode == 0:
+        return SetupOutcome("done", "The sandbox is set up. Windows asked for permission once and will not ask again.", 0)
+    if returncode in (2, 10):
+        return SetupOutcome("cancelled", CANCELLED, returncode)
+    code = returncode if returncode in _BLOCKED else next((c for w, c in _BLOCKED_WORDS.items() if w in (stderr or "").lower()), None)
+    if code is not None:
+        return SetupOutcome("blocked", WORDS["not_allowed"].format(why=_BLOCKED[code]) + (" A work or school PC often blocks this." if code in (12, 18) else ""),
+                            returncode)
+    if returncode == 13 or "install_config_conflict" in (stderr or "").lower():
+        return SetupOutcome("failed", CONFLICT, returncode)
+    last = _last_line(stderr)[:200].rstrip(".")
+    return SetupOutcome("failed", f"Setup did not finish (exit {returncode})" + (f": {last}" if last else "") + ".", returncode)
+
+
+def spawn_install(argv: list[str], env: Mapping[str, str], timeout: float) -> tuple[Optional[int], str, str, bool]:
+    """Run the install and wait: (exit status, the end of stderr, the OS error or "", timed out). Never raises. The only place the install
+    starts; tests replace it."""
+    try:
+        done = subprocess.run(argv, env=dict(env), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                              stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        return None, "", "", True
+    except OSError as exc:
+        return None, "", exc.strerror or str(exc), False
+    return done.returncode, (done.stderr or "")[-2000:], "", False
+
+
+class Setup:
+    """The setup, one at a time, on the owner's explicit click: `start` runs it in a background thread and `snapshot` says where it is
+    (phase "idle", "running", then the outcome's). The server never waits on it and never starts it by itself."""
+
+    def __init__(self, spawn: Optional[Callable[..., tuple[Optional[int], str, str, bool]]] = None) -> None:
+        self._spawn = spawn
+        self._lock = threading.Lock()
+        self._snap: dict[str, Any] = {"phase": "idle", "sentence": None, "exit": None}
+        self._thread: Optional[threading.Thread] = None
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._snap)
+
+    def start(self, argv: list[str], env: Mapping[str, str], done: Optional[Callable[[SetupOutcome], None]] = None) -> bool:
+        """False when a setup is already running (nothing is started); else the thread is started and True is returned."""
+        with self._lock:
+            if self._snap["phase"] == "running":
+                return False
+            self._snap = {"phase": "running", "sentence": "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes.", "exit": None}
+            self._thread = threading.Thread(target=self._run, args=(list(argv), dict(env), done), name="sandbox-setup", daemon=True)
+        self._thread.start()
+        return True
+
+    def _run(self, argv: list[str], env: dict[str, str], done: Optional[Callable[[SetupOutcome], None]]) -> None:
+        try:
+            code, tail, error, timed_out = (self._spawn or spawn_install)(argv, env, SETUP_TIMEOUT)
+            outcome = setup_outcome(code, tail, error=error, timed_out=timed_out)
+        except Exception as exc:  # noqa: BLE001  (a thread must always end in an outcome the owner can read)
+            outcome = SetupOutcome("failed", f"Setup stopped by an error: {type(exc).__name__}.")
+        reset_cache()
+        with self._lock:
+            self._snap = {"phase": outcome.phase, "sentence": outcome.sentence, "exit": outcome.exit}
+        if done is not None:
+            try:
+                done(outcome)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def wait(self, timeout: Optional[float] = None) -> None:
+        """Join the setup thread (tests)."""
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
+
+
+SETUP = Setup()
