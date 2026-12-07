@@ -73,24 +73,25 @@
   margin-bottom: 8px;
 }
 
-/* Alignment contract (class names are stable; audit rule R10): one grid row = one height, the foot pinned to the bottom,
+/* A Library card is the shared `.card` primitive (layout.css: a shrinkable flex column whose `.card-foot` is pinned to the bottom) in this grid;
+   what is added here is only its look. Alignment contract (audit rule R10): one grid row = one height, the foot pinned to the bottom,
    a name of at most two lines, a meta line of at most three, and the rule badges in ONE fixed column. */
-.lib-card {
+.grid > .card {
+  gap: 10px;
+  padding: 16px 17px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 16px 17px;
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: stretch;
-  gap: 10px;
-  min-width: 0;
   transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
-.lib-card:hover {
+.grid > .card:hover {
   box-shadow: var(--shadow);
   border-color: var(--line-2);
+}
+/* the entry a link opened the Library on (`?entry=`): the one card the address names */
+.grid > .card[aria-current='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .crow {
   display: flex;
@@ -188,7 +189,6 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  margin-top: auto;
   padding-top: 11px;
   border-top: 1px solid var(--line);
 }

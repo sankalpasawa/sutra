@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from orchestrator.test_api_chat_v2 import H, error_code, rig, wait_for, world  # noqa: F401  (the fixtures of the chat v2 routes)
+from orchestrator.turn_guard import settle_direct_turns
 
 from sutra_app.connectors.chat_port import RouterChatPort
 from sutra_app.connectors.claude import ClaudeConnector
@@ -67,14 +68,11 @@ class Real:
         return self
 
     def close(self):
-        for sid in list(direct_running.RUNNING):
-            token = direct_running.token_of(sid)
-            if token is not None:
-                token.request()
-        wait_for(lambda: not direct_running.RUNNING, 15)
+        lost = settle_direct_turns()        # every turn ENDS before the router goes; one that never does is cleared out of the registry and fails only this test
         if self.router is not None:
             self.router.close()
         self.fake.close()
+        assert lost is None, lost
 
 
 @pytest.fixture

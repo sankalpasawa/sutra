@@ -6,8 +6,9 @@ import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 import { GOLDEN, GOLDEN_SID, engineCall, page, tailUrl } from '../test/sessionKit'
 
-// SV-BE10: a function agent's calls (identity, adaptation, priority, coordination, audit) and the planner's and judge's keep no Claude session
-// (D549 keeps only a builder tools call's), so their tool results and thinking exist nowhere. The view says so; it never leaves a silent gap.
+// SV-BE10, D565: a call that kept no Claude session (a function agent's with the engine setting `keep_sessions` off, which is the default; a call Codex answered; a call in the
+// owner's folder) has its tool results and thinking nowhere. The view says so; it never leaves a silent gap. What a function agent shows when its calls DID keep theirs is
+// session-function-agent-kept.test.tsx.
 
 const SID = 'cs_function'
 const SESSION = '5a1c0f3e-0000-4000-8000-000000000012'

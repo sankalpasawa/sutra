@@ -97,7 +97,7 @@ class TurnPlan:
     folder: str = ""                             # the owner's working folder (GAP3-workdir): the child's cwd, with read-only file tools; "" none
     run_tools: Any = None                        # J2's builder tools (`engine.port.ToolGrant`, D245): the child runs in its cwd with its tools only
     oneshot: bool = True
-    persist: bool = False                        # a one-shot builder tools call that KEEPS its Claude session file (D549): `--session-id <provider_session_id>`, no `--no-session-persistence`
+    persist: bool = False                        # a one-shot call that KEEPS its Claude session file: a builder tools call (D549) or a call with `keep` (D565): `--session-id <provider_session_id>`, no `--no-session-persistence`
     max_budget_usd: Optional[float] = None       # only with Allowance.max_usd
     read_only: bool = False                      # a turn that must not write even with no folder (the Ask mode, DV-1): Codex then runs in its read-only sandbox whatever the policy says
     cum_usd: float = 0.0                         # the session's counters BEFORE this turn (delta rules, CD5)
@@ -378,13 +378,15 @@ class ModelConnector(ABC):
                   timeout: float = DEFAULT_TIMEOUT_S, ctx: Optional[RouteContext] = None, effort: Optional[Effort] = None,
                   model: Optional[str] = None, hooks: Optional[Hooks] = None,
                   on_event: Optional[Callable[[ConnectorEvent], None]] = None, partials: bool = False, folder: str = "",
-                  run_tools: Any = None) -> TurnResult:
+                  run_tools: Any = None, keep: Any = None) -> TurnResult:
         """One text call. `folder` is the owner's working folder (a `workdir.Folder`, which also says whether files may be changed): the CLI then runs
-        in it with the file tools, as in a chat turn. `run_tools` is J2's builder tools grant (D245): only a connector that can run one takes it."""
+        in it with the file tools, as in a chat turn. `run_tools` is J2's builder tools grant (D245): only a connector that can run one takes it.
+        `keep` (D565, an `engine.port.SessionKeep`) asks the call to keep its session file: only a connector that can takes it, and not a call that has
+        the owner's folder."""
         ctx = ctx or RouteContext()
         plan = self._oneshot_plan(prompt, system=system, kind="text", model=model, effort=effort or "high", timeout=timeout,
                                   ctx=ctx, images=images, tools=tools, schema=None, partials=partials, spent=0.0, folder=folder,
-                                  run_tools=run_tools)
+                                  run_tools=run_tools, keep=keep)
         return self._execute(plan, hooks or self.hooks, on_event)
 
     def call_json(self, prompt: str, tools: Sequence[str] = (), schema: "type[BaseModel] | dict | None" = None,
@@ -458,19 +460,33 @@ class ModelConnector(ABC):
 
     def _oneshot_plan(self, prompt: str, *, system: str, kind: str, model: Optional[str], effort: str, timeout: float,
                       ctx: RouteContext, images: Sequence[str], tools: Sequence[str], schema: Optional[dict], partials: bool,
-                      spent: float, folder: str = "", run_tools: Any = None, cancel: Any = None) -> TurnPlan:
+                      spent: float, folder: str = "", run_tools: Any = None, cancel: Any = None, keep: Any = None) -> TurnPlan:
         self._check_prompt(prompt)
         if run_tools is not None and (not self.capabilities.run_tools or folder or tools):
             raise InvalidRequestError(f"{self.name} can't run J2's builder tools call" if not self.capabilities.run_tools
                                       else "a builder tools call has no owner's folder and no MCP tools")
         self._check_effort(effort)
         images = self._check_images(images)
+        kept = self._keep_cwd(keep, folder, run_tools)      # the real path of the folder a kept call runs in, else None
         return TurnPlan(
             prompt=prompt, ctx=ctx, system=system or "", model=self.resolve_model(model), effort=effort, kind=kind,
             timeout_s=_positive(timeout, "timeout"), idle_timeout_s=self.idle_timeout_s if partials else None,
             partials=partials, schema=schema, images=images, tools=tool_names(tools), folder=folder, run_tools=run_tools,
-            persist=run_tools is not None, provider_session_id=self.new_provider_session_id() if run_tools is not None else None,      # D549: only a builder tools call keeps its session
+            persist=run_tools is not None or kept is not None, workdir=kept or "",
+            provider_session_id=self.new_provider_session_id() if run_tools is not None or kept is not None else None,      # D549: a builder tools call keeps its session; D565: so does a call that asked (`keep`), in the run's folder it named
             max_budget_usd=self._budget_left(ctx, spent), cancel=cancel)
+
+    def _keep_cwd(self, keep: Any, folder: str, run_tools: Any) -> Optional[str]:
+        """D565: the real path of the folder a call that keeps its session runs in, or None when it keeps none. It keeps one only when it asked (`keep`, an `engine.port.SessionKeep`), this
+        connector can (`keeps_session`), and the call works in no folder of the owner's and carries no builder grant: a call in the owner's folder runs there, so the CLI would key its file
+        by that folder and nothing could read it back from the run's own. The folder it named must be a real folder strictly inside the run folder it named, or the call is refused: it
+        never runs somewhere else."""
+        if keep is None or run_tools is not None or folder or not self.capabilities.keeps_session:
+            return None
+        cwd, root = os.path.realpath(keep.cwd), os.path.realpath(keep.root)
+        if not os.path.isdir(cwd) or not os.path.normcase(cwd).startswith(os.path.normcase(root).rstrip(os.sep) + os.sep):      # strictly inside: the folder itself is not
+            raise InvalidRequestError(f"a call that keeps its session needs a folder inside the run folder: {keep.cwd} is not one in {keep.root}", provider=self.name)
+        return cwd
 
     @staticmethod
     def _budget_left(ctx: RouteContext, spent: float) -> Optional[float]:

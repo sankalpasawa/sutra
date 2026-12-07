@@ -144,3 +144,56 @@ def test_the_folder_route_says_the_team_folder_with_a_tilde_and_empty_when_there
 ])
 def test_tilde(path, home, want):
     assert team_archive.tilde(path, home) == want
+
+
+# ---- D570: where a file is on this computer (the desktop app's "Open in default app")
+
+def test_the_file_path_route_gives_the_real_full_path_of_a_listed_file_and_needs_no_token(client, run_dir):
+    (run_dir / "prd.md").write_text("# The PRD\n", encoding="utf-8")
+    (run_dir / "site").mkdir()
+    (run_dir / "site" / "index.html").write_text("<p>hi</p>", encoding="utf-8")
+    flat = client.get("/api/teams/web/file-path?name=prd.md")
+    nested = client.get("/api/teams/web/file-path", params={"name": "site/index.html"})
+    assert flat.status_code == nested.status_code == 200
+    assert flat.json() == {"path": os.path.realpath(run_dir / "prd.md")}
+    assert nested.json() == {"path": os.path.realpath(run_dir / "site" / "index.html")}
+    assert os.path.isabs(flat.json()["path"]) and os.path.isfile(nested.json()["path"])
+
+
+def test_the_file_path_route_follows_the_saved_run_named_in_the_query(client, run_dir):
+    (run_dir / "prd.md").write_text("x", encoding="utf-8")
+    assert client.get(f"/api/teams/web/file-path?name=prd.md&run={RUN}").json() == {"path": os.path.realpath(run_dir / "prd.md")}
+    assert client.get("/api/teams/web/file-path?name=prd.md&run=j2-20261101-100000-bbbb").status_code == 404
+    assert client.get("/api/teams/web/file-path?name=prd.md&run=../../etc").status_code == 422
+
+
+def test_the_file_path_route_names_only_files_the_artifact_route_would_serve(client, run_dir, tmp_path):
+    (run_dir / "prd.md").write_text("mine", encoding="utf-8")
+    (run_dir / "scratch.bin").write_bytes(b"\x00\x01")                                       # a file of the run folder: the run's records list it, so the artifact route serves it
+    assert client.get("/api/teams/web/file-path?name=scratch.bin").json() == {"path": os.path.realpath(run_dir / "scratch.bin")}
+    (tmp_path / "outside.md").write_text("private", encoding="utf-8")
+    os.symlink(tmp_path / "outside.md", run_dir / "hld.md")
+    (run_dir / "lld.md").write_bytes(b"x" * (team_archive.MAX_FILE + 1))
+    for name in ("nothing.md", "../outside.md", "site/../../outside.md", str(tmp_path / "outside.md"), "hld.md", "lld.md", "site"):
+        response = client.get("/api/teams/web/file-path", params={"name": name})
+        assert response.status_code == 404, name
+        assert "private" not in response.text and str(tmp_path) not in response.text
+    assert client.get("/api/teams/web/file-path").status_code == 422
+    assert client.get("/api/teams/web/file-path?name=").status_code == 422
+
+
+def test_the_file_path_route_for_a_team_that_is_not_there_is_not_found(client, run_dir):
+    (run_dir / "prd.md").write_text("x", encoding="utf-8")
+    nowhere = client.get("/api/teams/nowhere/file-path?name=prd.md")
+    assert nowhere.status_code == 404 and nowhere.json()["error"]["message"] == "that project was not found"
+    missing = client.get("/api/teams/web/file-path?name=gone.md")
+    assert missing.status_code == 404 and missing.json()["error"]["message"] == "a file of that project was not found"
+    assert client.get("/api/teams/..%2F..%2Fx/file-path?name=prd.md").status_code in (404, 422)
+    assert team_archive.real_path_of(None, "prd.md") is None
+
+
+def test_the_file_path_route_answers_with_the_real_place_of_a_link_that_stays_inside_the_run_folder(client, run_dir):
+    (run_dir / "prd.md").write_text("mine", encoding="utf-8")
+    os.symlink(run_dir / "prd.md", run_dir / "hld.md")
+    answer = client.get("/api/teams/web/file-path?name=hld.md").json()["path"]
+    assert answer == os.path.realpath(run_dir / "prd.md") != str(run_dir / "hld.md")

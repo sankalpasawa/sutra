@@ -1,16 +1,13 @@
-"""Serve the built React UI (webui/dist) at /webui — behind SUTRA_WEBUI, default OFF.
+"""Serve the built React UI at /webui — the default UI wherever a built app is installed (D566).
 
-OFF (default): this module is never mounted; the desktop app is byte-for-byte the old
-static-HTML UI. ON: /webui serves the React app's index.html through the same boot
-injector and per-page CSP as every other page (the launch token rides the X-Sutra-Token
-header, no cookie — D81/D82), and /webui/<hashed asset> serves its JS, CSS and
-self-hosted fonts. The Electron shell loads /webui instead of / when the flag is on
-(desktop/src/main.js). Fully additive and reversible: nothing above /webui changes.
+ON (SUTRA_WEBUI, which `Settings.load` defaults to on beside an installed build; SUTRA_WEBUI=0 turns it off): /webui serves the React app's index.html through the same boot
+injector and per-page CSP as every other page (the launch token rides the X-Sutra-Token header, no cookie — D81/D82), and /webui/<hashed asset> serves its JS, CSS and
+self-hosted fonts. The Electron shell loads /webui instead of / when the flag is on (desktop/src/main.js). OFF: this module is never mounted and the old static-HTML UI
+is served as it was. Where the built app is read from is `sutra_app.config.webui_dist`: SUTRA_WEBUI_DIST, else the checkout's `webui/dist`, else the copy a wheel holds.
 """
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
@@ -18,6 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
+from ..config import webui_dist as _webui_dist
 from .boot import BootContext, BootMarkerError, csp_header, inline_script_hashes, render_page
 
 log = logging.getLogger("sutra_app.ui.webui")
@@ -28,12 +26,8 @@ _PAGE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff
 
 
 def webui_dist() -> Path:
-    """Where the built app lives. `SUTRA_WEBUI_DIST` overrides; the default is this
-    repo's `webui/dist` (a packaged build points the env at its bundled copy)."""
-    override = os.environ.get("SUTRA_WEBUI_DIST", "").strip()
-    if override:
-        return Path(override)
-    return Path(__file__).resolve().parents[2] / "webui" / "dist"
+    """Where the built app lives: `sutra_app.config.webui_dist` over the real environment (SUTRA_WEBUI_DIST, the checkout's build, the wheel's copy)."""
+    return _webui_dist()
 
 
 class _WebuiStatic(StaticFiles):
@@ -52,8 +46,8 @@ class _WebuiStatic(StaticFiles):
 
 def mount_webui(app: FastAPI, services) -> bool:
     """Serve the React app at /webui. The orchestrator calls this only while SUTRA_WEBUI
-    is on. Returns whether it mounted (False when the app has not been built). A second
-    call adds nothing."""
+    is on. Returns whether it mounted (False when the app has not been built: the old
+    pages are then served as they were). A second call adds nothing."""
     if getattr(app.state, _MOUNTED, False):
         return False
     dist = webui_dist()

@@ -42,7 +42,7 @@ include-package-data = true
 include = ["sutra_app*"]
 
 [tool.setuptools.package-data]
-sutra_app = ["pages/*", "static/**/*", "policy.default.json"]
+sutra_app = ["pages/*", "static/**/*", "webui_dist/**/*", "policy.default.json"]
 """
 FILES = {
     "sutra_app/__init__.py": "",
@@ -51,6 +51,14 @@ FILES = {
     "sutra_app/static/app.css": "body {}\n",
     "sutra_app/static/js/app.js": "// js\n",
     "sutra_app/policy.default.json": "{}\n",
+    # the React app and the settings that default it on (D566): a clean wheel carries both
+    "sutra_app/config.py": "REACT_SWITCHES = ('webui', 'vault_v1', 'nodes_v1', 'work_v1', 'recipes_v1')\n",
+    "sutra_app/ui/__init__.py": "",
+    "sutra_app/ui/webui.py": "# serves the React app, on wherever a built app is installed\n",
+    "sutra_app/main.py": "# SUTRA_WEBUI: serve the React app at /webui\n",
+    "sutra_app/webui_dist/index.html": "<!doctype html><html><head><!--SUTRA-BOOT--></head><body><div id=root></div><script type=module src=./assets/index-abc123.js></script></body></html>\n",
+    "sutra_app/webui_dist/assets/index-abc123.js": "export const x = 1\n",
+    "sutra_app/webui_dist/assets/index-abc123.css": ":root{--x:1}\n",
 }
 DIST_INFO = "sutra_pro-0.0.1.dist-info"
 METADATA = "Metadata-Version: 2.1\nName: sutra-pro\nVersion: 0.0.1\nRequires-Python: >=3.11\n"
@@ -185,7 +193,7 @@ def test_every_failing_glob_is_reported_not_only_the_first(tree, tmp_path):
 
 
 def test_a_dotted_package_key_maps_to_its_directory(tmp_path):
-    pyproject = PYPROJECT.replace('sutra_app = ["pages/*", "static/**/*", "policy.default.json"]',
+    pyproject = PYPROJECT.replace('sutra_app = ["pages/*", "static/**/*", "webui_dist/**/*", "policy.default.json"]',
                                   '"sutra_app.ui" = ["assets/*"]')
     tree = write_tree(tmp_path / "tree", pyproject=pyproject, files={**FILES, "sutra_app/ui/assets/logo.svg": "<svg/>"})
     assert problems_of(tree, tmp_path) == []
@@ -207,7 +215,7 @@ def test_without_package_dir_a_src_tree_has_no_files_for_the_globs(tmp_path):
     tree = write_tree(tmp_path / "tree", files={f"src/{k}": v for k, v in FILES.items()})
     wheel = make_wheel(tree / "src", tmp_path / "dist")
     problems = cw.check_wheel(wheel, tree)
-    assert len(problems) == 3 and all("matches no file in the tree" in p for p in problems)
+    assert len(problems) == 4 and all("matches no file in the tree" in p for p in problems)
 
 
 def test_package_dir_can_name_one_package(tmp_path):
@@ -364,8 +372,8 @@ def test_an_empty_zip_fails_every_check(tree, tmp_path):
     empty = tmp_path / "empty.whl"
     zipfile.ZipFile(empty, "w").close()
     problems = cw.check_wheel(empty, tree)
-    assert len(problems) == 3 + 1 + 2     # three globs, no dist-info, no entry_points.txt, no METADATA
-    assert problems[-1] == "the wheel has no METADATA"
+    assert len(problems) == 4 + 1 + 2 + 1     # four globs, no dist-info, no entry_points.txt, no METADATA, no React app
+    assert problems[-2] == "the wheel has no METADATA" and "carries no React app" in problems[-1]
 
 
 def test_all_three_kinds_of_problem_are_reported_together(tree, tmp_path):
@@ -375,6 +383,87 @@ def test_all_three_kinds_of_problem_are_reported_together(tree, tmp_path):
     })
     assert len(problems) == 3
     assert "'pages/*'" in problems[0] and "points at 'sutra_app.cli:main'" in problems[1] and "'sutra-app'" in problems[2]
+
+
+# ---------------------------------------------------------------- the React app and its default (D566)
+
+DIST_INDEX = "sutra_app/webui_dist/index.html"
+DIST_JS = "sutra_app/webui_dist/assets/index-abc123.js"
+DIST_CSS = "sutra_app/webui_dist/assets/index-abc123.css"
+MARKER = "<!--SUTRA-BOOT-->"
+
+
+# mutation: delete the `index not in names` check in react_problems -> this test goes red
+def test_a_wheel_without_the_built_react_app_is_refused_with_its_package_data_glob(tree, tmp_path):
+    problems = problems_of(tree, tmp_path, drop=[DIST_INDEX, DIST_JS, DIST_CSS])
+    assert len(problems) == 2
+    assert "'webui_dist/**/*'" in problems[0] and "matches 3 file(s) in the tree" in problems[0] and "not one of them is in the wheel" in problems[0]
+    assert problems[1] == ("the wheel carries no React app: sutra_app/webui_dist/index.html is not in it "
+                           "(scripts/stage_webui.py puts webui/dist there before `uv build`)")
+
+
+def test_a_wheel_whose_only_missing_piece_is_the_index_is_still_refused(tree, tmp_path):
+    problems = problems_of(tree, tmp_path, drop=[DIST_INDEX])
+    assert len(problems) == 1 and "carries no React app" in problems[0]
+
+
+# mutation: change `markers != 1` to `markers < 1` in react_problems -> the second case goes red
+@pytest.mark.parametrize("html,count", [("<!doctype html><body></body>", 0), (f"<!doctype html>{MARKER}{MARKER}", 2)])
+def test_an_index_that_cannot_carry_the_launch_token_is_refused(tree, tmp_path, html, count):
+    problems = problems_of(tree, tmp_path, put={DIST_INDEX: html})
+    assert problems == [f"{DIST_INDEX} holds {MARKER} {count} time(s), not once: the server injects its launch token there"]
+
+
+# mutation: change `n.endswith(".js")` to `n.endswith(".css")` in react_problems -> this test goes red
+def test_an_app_without_any_javascript_is_refused(tree, tmp_path):
+    problems = problems_of(tree, tmp_path, drop=[DIST_JS])
+    assert problems == ["the wheel's sutra_app/webui_dist/assets/ holds no .js file: the React app was built or staged incompletely"]
+    assert problems_of(tree, tmp_path, drop=[DIST_CSS]) == [], "a missing stylesheet alone is not what this check looks for"
+
+
+# mutation: delete the REACT_DEFAULT check from react_problems -> the first case goes red
+def test_a_wheel_whose_settings_do_not_default_the_react_app_on_is_refused(tree, tmp_path):
+    problems = problems_of(tree, tmp_path, put={"sutra_app/config.py": "webui = False\n"})
+    assert problems == ["the wheel's sutra_app/config.py does not default the React app on (REACT_SWITCHES is missing from it)"]
+    assert problems_of(tree, tmp_path, drop=["sutra_app/config.py"]) == ["the wheel has no sutra_app/config.py"]
+
+
+# mutation: remove one string from OLD_UI_DEFAULT_STRINGS in check_wheel.py -> that case goes red
+@pytest.mark.parametrize("member,old", [
+    ("sutra_app/config.py", "off (default) the desktop app serves today's static HTML UI"),
+    ("sutra_app/ui/webui.py", "behind SUTRA_WEBUI, default OFF"),
+    ("sutra_app/main.py", "(default off; today's UI is unchanged)"),
+])
+def test_a_wheel_that_still_says_the_react_ui_is_off_by_default_is_refused(tree, tmp_path, member, old):
+    base = FILES[member]
+    problems = problems_of(tree, tmp_path, put={member: f"{base}# {old}\n"})
+    assert problems == [f"the wheel's {member} still says the React UI is off by default ({old!r})"]
+
+
+def test_the_old_default_strings_are_the_ones_the_sources_carried_before_d566():
+    """They are quoted from the sources as they were: a rename of the text there would need the same rename here (the three are checked in the wheel)."""
+    old = {"sutra_app/config.py": "off (default) the desktop app serves today's static HTML UI", "sutra_app/ui/webui.py": "behind SUTRA_WEBUI, default OFF",
+           "sutra_app/main.py": "(default off; today's UI is unchanged)"}
+    assert set(old.values()) == set(cw.OLD_UI_DEFAULT_STRINGS) and tuple(old) == cw.OLD_UI_DEFAULT_FILES
+    for member in old:
+        text = (ROOT / member).read_text(encoding="utf-8")
+        assert not [s for s in cw.OLD_UI_DEFAULT_STRINGS if s in text], f"{member} still carries an old-default string"
+
+
+def test_the_checkers_boot_marker_is_the_servers_and_the_stagers():
+    from sutra_app.ui.boot import BOOT_MARKER
+
+    assert cw.BOOT_MARKER == BOOT_MARKER == MARKER
+    stage_spec = importlib.util.spec_from_file_location("stage_webui", ROOT / "scripts" / "stage_webui.py")
+    stage = importlib.util.module_from_spec(stage_spec)
+    stage_spec.loader.exec_module(stage)
+    assert stage.BOOT_MARKER == BOOT_MARKER
+
+
+def test_the_checker_names_the_package_folder_the_settings_read():
+    from sutra_app import config
+
+    assert cw.WEBUI_DIR == f"sutra_app/{config.WEBUI_BUNDLE}" and cw.REACT_DEFAULT in config.__all__
 
 
 # ---------------------------------------------------------------- the command line
@@ -495,7 +584,16 @@ def real_wheel(tmp_path_factory):
     work = tmp_path_factory.mktemp("real-tree")
     shutil.copy2(ROOT / "pyproject.toml", work / "pyproject.toml")
     shutil.copytree(ROOT / "sutra_app", work / "sutra_app",
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info", ".DS_Store"))
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info", ".DS_Store", "webui_dist"))
+    # the app is built by npm and staged by scripts/stage_webui.py before `uv build`: a stand-in is staged the same way (the real build is the package job's)
+    stand_in = tmp_path_factory.mktemp("stand-in-app")
+    (stand_in / "assets").mkdir()
+    (stand_in / "index.html").write_text(f"<!doctype html><html><head>{MARKER}</head><body><div id=root></div></body></html>\n", encoding="utf-8")
+    (stand_in / "assets" / "index-abc123.js").write_text("export const x = 1\n", encoding="utf-8")
+    stage_spec = importlib.util.spec_from_file_location("stage_webui", ROOT / "scripts" / "stage_webui.py")
+    stage = importlib.util.module_from_spec(stage_spec)
+    stage_spec.loader.exec_module(stage)
+    stage.stage(stand_in, work / "sutra_app" / "webui_dist")
     return build_with_uv(work, tmp_path_factory.mktemp("real-dist"), wheel_only=True)
 
 

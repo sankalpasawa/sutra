@@ -1,4 +1,4 @@
-/** The Library's address: `?tab=templates|skills|catalog|rules[&team=][&q=][&origin=builtin|agent][&page=][&size=]`.
+/** The Library's address: `?tab=templates|skills|catalog|rules[&team=][&q=][&origin=builtin|agent][&entry=<name>@<version>][&page=][&size=]`.
  *  Pure helpers; the page and the size belong to `usePagedList` (mode 'url'), which keeps the keys here in front of its own. */
 import type { OriginFilter } from '../../api/libraryItems'
 
@@ -30,15 +30,43 @@ export const originFilterOf = (params: URLSearchParams): OriginFilter => {
 
 export const queryOf = (params: URLSearchParams): string => (params.get('q') ?? '').trim().slice(0, SEARCH_MAX)
 
+/** A template or a skill the address names to show and select: its name and, when the address says it, its version (`prd-problem@2`: the engine's own
+ *  `name@N`, as a step's story writes the library entries it used). */
+export interface LibraryEntry {
+  name: string
+  version: number | null
+}
+
+/** The address's `entry` for a name and a version ('2', 2, or none): `prd-problem@2`, or the bare name when the version is not a whole number. */
+export function libraryEntry(name: string, version?: string | number | null): string {
+  return /^\d+$/.test(String(version ?? '')) ? `${name}@${version}` : name
+}
+
+/** The entry the address names, or null when it names none. A trailing `@<digits>` is the version; any other `@` stays in the name. */
+export function entryOf(params: URLSearchParams): LibraryEntry | null {
+  const raw = (params.get('entry') ?? '').trim().slice(0, SEARCH_MAX)
+  if (!raw) return null
+  const m = /^(.+)@(\d+)$/.exec(raw)
+  return m ? { name: m[1], version: Number(m[2]) } : { name: raw, version: null }
+}
+
+/** Is this item the entry? The names are equal; when the address names a version, the item's `v2` is that version too. */
+export const isEntry = (item: { name: string; version: string | null }, entry: LibraryEntry | null): boolean =>
+  entry !== null && item.name === entry.name && (entry.version === null || item.version === `v${entry.version}`)
+
+/** The words of the entry as the screen says it: `prd-problem v2`. */
+export const entryWords = (entry: LibraryEntry): string => `${entry.name}${entry.version === null ? '' : ` v${entry.version}`}`
+
 export interface LibraryAddress {
   tab: LibraryTab
   team?: string
   q?: string
   origin?: OriginFilter
+  entry?: string
   size?: string | null
 }
 
-/** The address params in their one order (`tab, team, q, origin, size`); empty values are left out and `page` is never carried:
+/** The address params in their one order (`tab, team, q, origin, entry, size`); empty values are left out and `page` is never carried:
  *  a change of tab, filter or search starts at page 1. */
 export function libraryParams(a: LibraryAddress): URLSearchParams {
   const p = new URLSearchParams()
@@ -46,6 +74,7 @@ export function libraryParams(a: LibraryAddress): URLSearchParams {
   if (a.team) p.set('team', a.team)
   if (a.q) p.set('q', a.q)
   if (a.origin && a.origin !== 'all') p.set('origin', a.origin)
+  if (a.entry) p.set('entry', a.entry)
   if (a.size) p.set('size', a.size)
   return p
 }
@@ -57,6 +86,7 @@ export function addressOf(params: URLSearchParams): LibraryAddress {
     team: params.get('team') ?? undefined,
     q: queryOf(params) || undefined,
     origin: originFilterOf(params),
+    entry: params.get('entry') || undefined,
     size: params.get('size'),
   }
 }

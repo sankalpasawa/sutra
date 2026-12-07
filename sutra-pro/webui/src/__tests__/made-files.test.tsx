@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { MadeFiles } from '../screens/project/MadeFiles'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
-import { docReads } from '../test/fixtures/teamNeighbours'
+import { NOTHING_SCORED, docReads } from '../test/fixtures/teamNeighbours'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { PID, DEPT, projectPageRoutes } from '../test/fixtures/project/wire'
 
@@ -52,7 +52,7 @@ describe('What the team made', () => {
     await waitFor(() => expect(header).toHaveTextContent('4'))
     expect(header).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('button', { name: /^Open / })).toBeNull()
-    expect(h!.calls()).toEqual([{ method: 'GET', url: `/api/artifacts?dept=${DEPT}` }])
+    expect(h!.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual([`GET /api/artifacts?dept=${DEPT}`, `GET /api/audit-scores?dept=${DEPT}`])
   })
 
   it('opens onto Documents, Code and Results, each row naming who made it and its version (the records are not what the team made)', async () => {
@@ -103,6 +103,7 @@ describe('the Files tab of the project page', () => {
     h = routeFetch({
       ...projectPageRoutes(),
       [MADE]: FILES,
+      [`GET /api/audit-scores?dept=${DEPT}`]: NOTHING_SCORED,
       [`GET /api/teams/${DEPT}/instructions`]: { text: '', rev: 'r', updated_at: null, max_chars: 4000 },
       [`GET /api/teams/${DEPT}/memory`]: { enabled: true, entries: [], rev: 'r', max_entries: 30, entry_chars: 300 },
       [`GET /api/teams/${DEPT}/context`]: { off: false, mode: 'whole', sig: 's', chat_stable: '', chat_context: '', run_block: '', parts: [], files_used: [], files_total: 0, memory_on: true, sizes: { chat_stable: 0, chat_context: 0, run_block: 0 } },

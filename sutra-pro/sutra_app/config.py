@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints,
 __all__ = [
     "Settings", "SettingsError", "ENV_NAMES", "LOOPBACK_HOSTS", "OVERRIDE_KEY_NAME", "MIN_TOKEN_LENGTH", "DB_FILENAME", "project_root",
     "default_data_dir", "default_env_file", "read_env_file", "env_value", "new_token", "NODE_DEFAULT_CAPS",
+    "REACT_SWITCHES", "WEBUI_DIST_ENV", "packaged_webui_dist", "webui_dist", "webui_default_on",
 ]
 
 MIN_TOKEN_LENGTH = 16
@@ -59,6 +60,12 @@ NODE_DEFAULT_CAPS: Mapping[str, int | None] = MappingProxyType({
 _TRUE = ("1", "true", "yes", "on")
 _FALSE = ("", "0", "false", "no", "off")
 
+# The React app is the UI (D566). These are the five switches its screens read: the desktop app turns the same five on when it bundles the app (desktop/src/main.js).
+# `Settings.load` defaults them ON where the built app is installed, each still turned off by its own variable and all of them by SUTRA_WEBUI=0.
+REACT_SWITCHES = ("webui", "vault_v1", "nodes_v1", "work_v1", "recipes_v1")
+WEBUI_DIST_ENV = "SUTRA_WEBUI_DIST"             # a folder holding a built React app (index.html and assets/): it is read from there
+WEBUI_BUNDLE = "webui_dist"                     # the built app inside the package: scripts/stage_webui.py copies webui/dist here before `uv build`, so a wheel holds it
+
 
 class SettingsError(ValueError):
     """A setting is missing, malformed or refused. The message names the variable or field, never a secret value."""
@@ -80,6 +87,34 @@ def default_data_dir(environ: Mapping[str, str] | None = None) -> Path:
     if (root / "pyproject.toml").is_file():
         return root / "data"
     return Path.home() / ".sutra-pro"
+
+
+def packaged_webui_dist() -> Path:
+    """The built React app inside the installed package (`sutra_app/webui_dist`): present in a wheel, absent from a checkout until it is staged."""
+    return Path(__file__).resolve().parent / WEBUI_BUNDLE
+
+
+def webui_dist(environ: Mapping[str, str] | None = None) -> Path:
+    """Where the built React app is read from: `SUTRA_WEBUI_DIST` when it is set; else the checkout's own `webui/dist` when it holds a build (a build somebody just made
+    beats a copy staged for a wheel); else the copy inside the package, which is all an installed wheel has. When none holds an `index.html` the checkout's path is
+    returned, so a warning can tell where the build would go."""
+    env = os.environ if environ is None else environ
+    named = (env.get(WEBUI_DIST_ENV) or "").strip()
+    if named:
+        return Path(named)
+    checkout = project_root() / "webui" / "dist"
+    if (checkout / "index.html").is_file():
+        return checkout
+    packaged = packaged_webui_dist()
+    return packaged if (packaged / "index.html").is_file() else checkout
+
+
+def webui_default_on(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether the React app is the default UI here (D566): `SUTRA_WEBUI_DIST` names a folder with an `index.html`, or the install holds a built copy (a wheel does).
+    A checkout's own `webui/dist` does not count, so a developer who built it keeps the old pages until `SUTRA_WEBUI=1` (and a test run on that machine is the same run)."""
+    env = os.environ if environ is None else environ
+    named = (env.get(WEBUI_DIST_ENV) or "").strip()
+    return (Path(named) if named else packaged_webui_dist()).joinpath("index.html").is_file()
 
 
 def default_env_file(environ: Mapping[str, str] | None = None) -> Path:
@@ -173,18 +208,19 @@ class Settings(BaseModel):
     live_heartbeat_s: float = Field(5.0, ge=0.2, le=60, allow_inf_nan=False)
     live_coalesce_ms: int = Field(33, ge=0, le=1000)
     live_checkpoint_s: float = Field(1.5, ge=0.05, le=60, allow_inf_nan=False)
-    # multi-agent nodes (design docs/design/multi-agent-nodes, D254): `nodes_v1` is the master switch and is off by default; with it off no new table is read, no new column is
-    # used and `task.json` is byte-identical to before. The three others only count when the master is on: read them through `lanes_on`, `reviewer_on` and `slots_on`
+    # multi-agent nodes (design docs/design/multi-agent-nodes, D254): `nodes_v1` is the master switch and is off in a Settings built by hand (`Settings.load` turns it on beside the
+    # React app, D566); with it off no new table is read, no new column is used and `task.json` is byte-identical to before. The three others only count when the master is on: read them through `lanes_on`, `reviewer_on` and `slots_on`
     nodes_v1: bool = False
     nodes_lanes: bool = False
     nodes_reviewer: bool = False
     nodes_slots: bool = False
-    # Devin parity (docs/design/devin-parity.md): each package has its own switch, off by default. With one off, its tables are not read, its routes and page do not exist (404 before any token
+    # Devin parity (docs/design/devin-parity.md): each package has its own switch, off in a Settings built by hand (`Settings.load` turns both on beside the React app, D566). With one off, its tables are not read, its routes and page do not exist (404 before any token
     # check), no navigation item shows and nothing else changes. `work_v1`: the Work page and its tags (DV-2); `recipes_v1`: Recipes (DV-3).
     work_v1: bool = False
     recipes_v1: bool = False
-    # The React UI (webui/dist): off (default) the desktop app serves today's static HTML UI, byte-for-byte unchanged; on,
-    # /webui serves the built React app and the Electron shell loads it (SUTRA_WEBUI; see sutra_app/ui/webui.py).
+    # The React UI (D566): on, /webui serves the built React app, the old page addresses redirect into it and the Electron shell loads it (SUTRA_WEBUI; see sutra_app/ui/webui.py).
+    # `Settings.load` decides the default for a real start: ON, with the four switches the screens read (REACT_SWITCHES), wherever a built app is installed (`webui_default_on`);
+    # SUTRA_WEBUI=0 is the old pages exactly as before. A Settings built by hand has it off, so a test never depends on what the machine holds.
     webui: bool = False
     # The Vault (D512): a read-only, Obsidian-style view of the agents' documents, templates, skills and transcripts, with [[wikilinks]], backlinks and a graph. Off (the default), its
     # routes (`/api/vault/*`) do not exist and nothing of it is imported; on, it reads and writes nothing: no table, no column, no file.
@@ -233,6 +269,11 @@ class Settings(BaseModel):
                 values[field] = cls._parse_env(field, name, raw)
         values["data_dir"] = default_data_dir(env)
         values["env_file"] = default_env_file(env)
+        # D566: SUTRA_WEBUI unset, no `webui` given and a built app installed: the React app is the UI, with the four switches its screens read. Each can still be turned
+        # off by its own variable (SUTRA_VAULT_V1=0 ...) or by a keyword argument; SUTRA_WEBUI=0 leaves all five at their own defaults, which is the old pages as before.
+        if "webui" not in values and overrides.get("webui") is None and webui_default_on(env):
+            for field in REACT_SWITCHES:
+                values.setdefault(field, True)
         for field, value in overrides.items():
             if value is not None:
                 values[field] = value

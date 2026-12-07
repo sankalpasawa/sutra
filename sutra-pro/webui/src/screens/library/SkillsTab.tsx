@@ -4,9 +4,9 @@ import { useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
 import type { LibrarySkill, LibrarySkillRule } from '../../api/libraryItems'
-import { LibraryHow, LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
+import { EntryNote, LibraryHow, LibrarySearch, Maker, useCommitSearch, useEntryFocus } from './LibraryBits'
 import { ReuseNote } from './ReuseNote'
-import { addressOf, libraryParams, queryOf } from './libraryParams'
+import { addressOf, entryOf, isEntry, libraryParams, queryOf } from './libraryParams'
 import { useLibraryPager } from './useLibraryPager'
 
 export const SKILL_SIZES = [12, 24, 48] as const
@@ -33,13 +33,14 @@ export function functionPill(fns: readonly string[]): string {
   return fns.length <= 2 ? fns.join(', ') : `${fns.slice(0, 2).join(', ')} +${fns.length - 2}`
 }
 
-function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
+function SkillCard({ s, selected }: { s: LibrarySkill; selected: boolean }): ReactElement {
+  const ref = useEntryFocus(selected)
   const shown = s.rules.slice(0, RULES_SHOWN)
   const rest = s.rules.slice(RULES_SHOWN)
   const more = Math.max(s.ruleCount - shown.length, 0)
   const unlisted = Math.max(s.ruleCount - s.rules.length, 0)
   return (
-    <article className="lib-card">
+    <article className="card" ref={ref} tabIndex={selected ? -1 : undefined} aria-current={selected ? 'true' : undefined}>
       <div className="crow">
         <span className="pill pill-blue" title={s.functions.join(', ') || undefined}>
           {functionPill(s.functions)}
@@ -61,7 +62,7 @@ function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
           </Disclosure>
         )}
       </div>
-      <div className="foot-row">
+      <div className="foot-row card-foot">
         <Maker by={s.madeBy} />
         <ReuseNote item={s} counted={false} />
       </div>
@@ -74,7 +75,9 @@ function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
  *  they are picked for a team under Rules. */
 export function SkillsTab(): ReactElement {
   const [params, setParams] = useSearchParams()
-  const q = queryOf(params)
+  // a link to a skill (`?entry=<name>`) lists the skills of that name, with the entry selected; a search of the person's own replaces it
+  const entry = entryOf(params)
+  const q = queryOf(params) || entry?.name || ''
 
   const onSearch = useCommitSearch()
   const toRules = (): void => setParams(libraryParams({ tab: 'rules', team: addressOf(params).team }))
@@ -128,9 +131,12 @@ export function SkillsTab(): ReactElement {
         {items.status === 'ready' && page && page.items.length > 0 && (
           <div className="grid grid-skl">
             {page.items.map((s) => (
-              <SkillCard key={s.id} s={s} />
+              <SkillCard key={s.id} s={s} selected={isEntry(s, entry)} />
             ))}
           </div>
+        )}
+        {entry && items.status === 'ready' && page && !page.items.some((s) => isEntry(s, entry)) && (
+          <EntryNote entry={entry} what="skill" whole={page.total === page.items.length} />
         )}
       </div>
 

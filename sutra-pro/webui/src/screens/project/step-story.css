@@ -126,10 +126,15 @@
   font: inherit;
   text-align: left;
 }
-button.ss-open {
+button.ss-open,
+a.ss-open {
   cursor: pointer;
 }
-button.ss-open:hover {
+a.ss-open {
+  text-decoration: none;
+}
+button.ss-open:hover,
+a.ss-open:hover {
   background: var(--hover);
 }
 .ss-item-text {

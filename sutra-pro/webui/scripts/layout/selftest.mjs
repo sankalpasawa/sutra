@@ -9,15 +9,17 @@
 // Exit: 0 all proven, 1 something is not proven, 2 harness error. No Chrome: skip (0), or 1 with LAYOUT_REQUIRE=1.
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from './config.mjs'
-import { auditPage, evaluate, findChrome, launchChrome, navigate, openAuditTab, runAssertions, runSteps, setDocument } from './cdp.mjs'
+import { auditPage, connectBrowser, evaluate, findChrome, launchChrome, navigate, openAuditTab, pageWsUrl, runAssertions, runSteps, setDocument, withFreshTab } from './cdp.mjs'
+import { loadScope, startFixtureServer } from './fixture-server.mjs'
 import { collectExpression } from './page-audit.mjs'
 import { RULE_IDS, judge } from './rules.mjs'
+import { pagesOf } from './steps.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -45,11 +47,11 @@ export const BROKEN_HTML = `${HEAD}<body>
 <div class="tb" style="display:flex;gap:8px;align-items:flex-start"><button class="ctl" style="height:20px">a</button><button class="ctl" style="height:44px">b</button></div>
 <!-- R9 collapsed-stage: a canvas squashed to 20px -->
 <canvas style="display:block;width:200px;height:20px"></canvas>
-<!-- R10 card-rows: three cards in a row, one taller, its slots lower -->
-<div style="display:flex;gap:8px;align-items:flex-start">
-  <div class="lib-card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
-  <div class="lib-card" style="width:150px"><div class="cname" style="height:60px">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
-  <div class="lib-card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+<!-- R10 card-rows: three cards in a row, one taller, its slots lower (config.mjs cardGrids: .grid > .card) -->
+<div class="grid" style="display:flex;gap:8px;align-items:flex-start">
+  <div class="card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+  <div class="card" style="width:150px"><div class="cname" style="height:60px">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+  <div class="card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
 </div>
 <!-- R11 empty-bubble: a padded bubble with no text, and a message that is only its author label -->
 <div class="lc-msg-body" style="padding:10px;border:1px solid #888"></div>
@@ -82,10 +84,10 @@ export const GOOD_HTML = `${HEAD}<body>
 </nav>
 <div class="tb" style="display:flex;gap:8px;align-items:flex-start"><button class="ctl" style="height:32px">a</button><button class="ctl" style="height:32px">b</button></div>
 <canvas style="display:block;width:200px;height:200px"></canvas>
-<div style="display:flex;gap:8px;align-items:stretch">
-  <div class="lib-card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
-  <div class="lib-card" style="width:150px"><div class="cname">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
-  <div class="lib-card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+<div class="grid" style="display:flex;gap:8px;align-items:stretch">
+  <div class="card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+  <div class="card" style="width:150px"><div class="cname">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
+  <div class="card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
 </div>
 <div class="lc-msg-body" style="padding:10px;border:1px solid #888">Hello there</div>
 <div class="lc-msg"><div class="lc-msg-head"><span class="lc-msg-who">Sutra</span></div><div class="lc-msg-body">Hello there</div></div>
@@ -177,6 +179,161 @@ function startStubServer() {
 <script>if (location.hash.startsWith('#/streams')) for (var i = 0; i < 3; i++) new EventSource('/api/held'); if (!location.hash.startsWith('#/quiet') && !location.hash.startsWith('#/streams')) fetch('/api/stub-write', { method: 'POST', body: '{}' }).catch(function () {}); fetch('/api/stub-read').catch(function () {})</script>`)
   })
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, seen, url: `http://127.0.0.1:${server.address().port}` })))
+}
+
+/** A tab for ONE page, gone afterwards (the app holds three never-ending streams per page: see withFreshTab). */
+const onePage = (chrome, browser, fn) => withFreshTab(browser, (id) => openAuditTab(pageWsUrl(chrome.port, id)), fn)
+
+/** `POST /api/teams` for each request of a guard's or a server's log. */
+const urls = (list) => list.map((w) => `${w.method} ${new URL(w.url, 'http://x').pathname}`)
+
+/** A scope as loadScope returns it, from plain objects. */
+const scopeOf = (writes = {}, reads = {}) => ({ writes: new Map(Object.entries(writes)), reads: new Map(Object.entries(reads)) })
+
+async function proveScopes(chrome) {
+  const site = mkdtempSync(join(tmpdir(), 'sutra-layout-selftest-scope-'))
+  const dist = join(site, 'dist')
+  const fixtures = join(site, 'fixtures')
+  mkdirSync(dist)
+  mkdirSync(fixtures)
+  // a page that makes two writes as soon as it loads, and says what each one came back as
+  writeFileSync(
+    join(dist, 'index.html'),
+    `<!doctype html><html><head><meta charset="utf-8"><!--SUTRA-BOOT--></head><body><p id="out">waiting</p><script>
+const post = (path) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'x' }) }).then((r) => r.status).catch(() => 'blocked')
+Promise.all([post('/api/teams'), post('/api/other')]).then((r) => { document.getElementById('out').textContent = 'teams=' + r[0] + ' other=' + r[1] })
+</script></body></html>`,
+  )
+  writeFileSync(join(fixtures, 'a.json'), JSON.stringify({ '/api/anything': {} }))
+  const fx = await startFixtureServer({ distDir: dist, fixturesDir: fixtures })
+  const browser = await connectBrowser(chrome.port)
+  const audit = (allowWrites) =>
+    onePage(chrome, browser, async (tab) => {
+      const page = await auditPage(tab, { url: `${fx.url}/webui/`, width: 1000, height: 800, theme: 'dark', config, allowWrites })
+      const out = await evaluate(tab.session, "document.getElementById('out').textContent")
+      return { ...page, out }
+    })
+  const teams = { 'POST /api/teams': { status: 201, body: { team: { id: 'made' } } } }
+  try {
+    // 5a. no scope, nothing permitted: both writes are failed in the browser, the server never hears of them
+    let page = await audit([])
+    let log = fx.takeLog()
+    check('with no scope both writes are failed in the browser and the page sees them blocked', page.out === 'teams=blocked other=blocked' && urls(page.writes).join() === 'POST /api/teams,POST /api/other', `${page.out} | ${JSON.stringify(page.writes)}`)
+    check('and the fixture server never saw a write', log.writes.length === 0 && log.allowed.length === 0, JSON.stringify(log))
+
+    // 5b. a scope names POST /api/teams: that one is answered with the scope\'s own status and body, with the body the page sent; the other is still failed
+    fx.scope(scopeOf(teams))
+    page = await audit(['POST /api/teams'])
+    log = fx.takeLog()
+    check('a scope lets the write it names through, answered with its own status', page.out === 'teams=201 other=blocked', page.out)
+    check('the fixture server reports it as allowed with the body the page sent, and the guard as allowed, not as a write', log.allowed.length === 1 && log.allowed[0].body?.name === 'x' && urls(page.allowed).join() === 'POST /api/teams' && urls(page.writes).join() === 'POST /api/other', `${JSON.stringify(log)} | ${JSON.stringify(page.allowed)}`)
+
+    // 5c. the layers are independent: the guard lets it through but the server has no scope -> the server refuses; the server has a scope but the guard does not permit -> the browser refuses
+    fx.scope(null)
+    page = await audit(['POST /api/teams'])
+    log = fx.takeLog()
+    check('a write the guard permits is still refused by a fixture server that has no scope for it (405, reported as a write)', page.out === 'teams=405 other=blocked' && log.writes.length === 1 && log.allowed.length === 0, `${page.out} | ${JSON.stringify(log)}`)
+    fx.scope(scopeOf(teams))
+    page = await audit([])
+    log = fx.takeLog()
+    check('a write the server would answer is still failed in the browser when the guard does not permit it', page.out === 'teams=blocked other=blocked' && log.allowed.length === 0 && log.writes.length === 0, `${page.out} | ${JSON.stringify(log)}`)
+
+    // 5e. the guard's permit ends with its page too: in the SAME tab, after the audited page, the same write is failed even though the server would still answer it
+    fx.scope(scopeOf(teams))
+    const after = await onePage(chrome, browser, async (tab) => {
+      await auditPage(tab, { url: `${fx.url}/webui/`, width: 1000, height: 800, theme: 'dark', config, allowWrites: ['POST /api/teams'] })
+      return evaluate(tab.session, "fetch('/api/teams', { method: 'POST', body: '{}' }).then((r) => String(r.status)).catch(() => 'blocked')", { awaitPromise: true })
+    })
+    fx.takeLog()
+    check("once the page is measured the guard permits nothing again (the same tab's next write is failed in the browser)", after === 'blocked', after)
+
+    // 5d. the scope ends with its page: the next page, with the same server and the same tab setup, is read-only again
+    fx.scope(null)
+    page = await audit([])
+    log = fx.takeLog()
+    check('the next page is read-only again: the same writes are failed once the scope is gone', page.out === 'teams=blocked other=blocked' && log.allowed.length === 0, `${page.out} | ${JSON.stringify(log)}`)
+  } finally {
+    browser.close()
+    await fx.close()
+    rmSync(site, { recursive: true, force: true })
+  }
+}
+
+async function proveConfirmation(chrome) {
+  const distDir = join(here, '..', '..', 'dist')
+  if (!existsSync(join(distDir, 'index.html'))) {
+    check('the New project confirmation is audited (needs `npm run build`: dist/ is missing)', process.env.LAYOUT_REQUIRE !== '1', 'dist/ is missing')
+    return
+  }
+  const fixturesRoot = join(here, '..', '..', 'src', 'test', 'fixtures')
+  const scopesDir = join(fixturesRoot, config.scopeDir)
+  const fx = await startFixtureServer({ distDir, fixturesDir: config.states.empty.map((d) => join(fixturesRoot, d)) })
+  const browser = await connectBrowser(chrome.port)
+  const pages = pagesOf(config, { state: 'empty' })
+  const pageOf = (name) => pages.find((p) => p.label === `/new [${name}]`)
+  /** The page, audited the way run.mjs does it, with `scope` in place of the one it names (the real scope when omitted). */
+  const run = async (spec, scope = loadScope(scopesDir, spec.scopes)) => {
+    fx.takeLog()
+    fx.scope(scope)
+    try {
+      return await onePage(chrome, browser, async (tab) => {
+        const audited = await auditPage(tab, { url: `${fx.url}/webui/#${spec.route}`, width: 1280, height: 800, theme: 'dark', config, state: 'empty', page: spec, allowWrites: [...scope.writes.keys()] })
+        return { ...audited, log: fx.takeLog(), findings: judge(audited.records, config) }
+      })
+    } finally {
+      fx.scope(null)
+    }
+  }
+  const brief = (r) => r.findings.map((f) => `${f.rule} ${f.selector}`).slice(0, 4).join('; ') + (r.problems.length ? ` | ${r.problems.map((p) => p.selector + ': ' + p.detail).join('; ')}` : '')
+  try {
+    const waiting = pageOf('made: request sent and the plan is being drafted')
+    const found = pageOf('made: the project is found')
+    check('the confirmation pages exist in the empty state and each names scopes', Boolean(waiting && found && waiting.scopes.length && found.scopes.length))
+
+    // 6a. the page is the state AFTER Create: both writes were made once, the card is drawn, nothing is wrong with it
+    const good = await run(waiting)
+    check('the drafting state: both writes made once, no first-paint finding, no layout finding', good.log.allowed.length === 2 && good.problems.length === 0 && good.findings.length === 0 && good.writes.length === 0 && good.log.unmapped.length === 0, `${JSON.stringify(good.log)} | ${brief(good)}`)
+
+    // 6b. a seeded offender in the text of the card (a 400-character name that cannot wrap) is a finding; the real answer puts it right again
+    const real = loadScope(scopesDir, waiting.scopes)
+    const long = scopeOf({}, {})
+    for (const [k, v] of real.writes) long.writes.set(k, v)
+    for (const [k, v] of real.reads) long.reads.set(k, v)
+    const answer = real.writes.get('POST /api/teams')
+    long.writes.set('POST /api/teams', { ...answer, body: { ...answer.body, team: { ...answer.body.team, name: 'W'.repeat(400) } } })
+    const seeded = await run(waiting, long)
+    check("a 400-character project name in the card is reported: a layout finding, and the card's own heading assertion says what it shows", seeded.findings.length > 0 && seeded.problems.some((p) => /the heading says/.test(p.detail)), brief(seeded))
+    const restored = await run(waiting)
+    check('and the real answer restored, the same page is clean again', restored.findings.length === 0 && restored.problems.length === 0, brief(restored))
+
+    // 6c. the assertions read the state: the "found" page with a scope in which the project never turns up fails on what it asserts
+    const never = loadScope(scopesDir, waiting.scopes)
+    const missing = await run(found, never)
+    check('the project-found page fails its assertions when no project is found (the page measures the state it names)', missing.problems.some((p) => p.rule === 'first-paint' && /Open the project is disabled/.test(p.detail)), brief(missing))
+
+    // 6d. a write the scope does not name is refused: without POST /api/projects in its scope the page cannot send its first request
+    const onlyTeam = scopeOf({ 'POST /api/teams': real.writes.get('POST /api/teams') }, Object.fromEntries(real.reads))
+    const refused = await run(waiting, onlyTeam)
+    check('a write outside the scope is failed in the browser and reported (POST /api/projects), and the server never answered it', urls(refused.writes).join() === 'POST /api/projects' && refused.log.allowed.length === 1 && refused.log.writes.length === 0, `${JSON.stringify(refused.writes)} | ${JSON.stringify(refused.log)}`)
+    check('and the page is not the drafting state any more (its assertions fail)', refused.problems.length > 0, brief(refused))
+
+    // 6e. the whole CLI over the real config: the four confirmation pages are walked, write what their scopes allow, and the run is clean
+    const outDir = mkdtempSync(join(tmpdir(), 'sutra-layout-selftest-made-'))
+    try {
+      const cli = await runCli({ LAYOUT_STATE: 'empty', LAYOUT_ROUTES: '/new', LAYOUT_ONLY: 'interactions', LAYOUT_WIDTHS: '1280', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
+      const rows = cli.out.split('\n').filter((l) => /^\/new \[made: /.test(l))
+      check(
+        'the CLI walks the four confirmation pages and the run exits 0 with no finding (each page made its writes once)',
+        cli.code === 0 && rows.length === 4 && rows.every((l) => /\s0\s+0\s*$/.test(l)) && /0 finding\(s\) beyond the baseline/.test(cli.out),
+        `exit ${cli.code}: ${cli.out.split('\n').slice(-8).join(' | ')}`,
+      )
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
+  } finally {
+    browser.close()
+    await fx.close()
+  }
 }
 
 function runCli(env) {
@@ -311,6 +468,12 @@ async function main() {
     check('LAYOUT_FAIL_ON_WARNING=1 makes a warning fail the run', strictWarnings.code === 1, `exit ${strictWarnings.code}`)
     const malformed = await withBaseline([{ route: '/quiet' }])
     check('a malformed baseline is a harness error (exit 2)', malformed.code === 2 && malformed.out.includes('malformed'), `exit ${malformed.code}`)
+
+    // 5. SCOPES: the one place a write is allowed. A write goes through only when the page's scope names it, at BOTH layers (the Chrome guard and the fixture server),
+    // only for that page, and never anywhere else
+    await proveScopes(chrome)
+    // 6. the New project confirmation: the audited page really is the state after Create, measures it, and fails on what is wrong with it
+    await proveConfirmation(chrome)
   } finally {
     stub.server.closeAllConnections() // the held streams of 3c
     await new Promise((done) => stub.server.close(done))

@@ -83,6 +83,7 @@ def test_the_route_table_is_the_40_j2_rows_the_two_settings_routes_the_capabilit
                                                                                   ("GET", "/api/run-output"), ("GET", "/api/run-output/result"), ("GET", "/api/run-output/view"),      # P49 (D464)
                                                                                   ("POST", "/api/run-output/open"), ("POST", "/api/run-output/folder"),
                                                                                   ("GET", "/api/artifact/program"), ("POST", "/api/artifact/open"), ("POST", "/api/artifact/folder"),      # D500
+                                                                                  ("GET", "/api/audit-scores"),      # D569
                                                                                   ("GET", "/api/shared-library"), ("POST", "/api/shared-library/sync"),
                                                                                   ("POST", "/api/shared-library/share/check"), ("POST", "/api/shared-library/share")}      # D501
     assert not [path for _, path in table if path.startswith("/d/")]

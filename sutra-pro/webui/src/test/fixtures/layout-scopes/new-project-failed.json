@@ -1,0 +1,33 @@
+{
+  "reads": {
+    "/api/chats/cs_org/messages?after=6&limit=200": {
+      "messages": [
+        {
+          "id": 7,
+          "session_id": "cs_org",
+          "role": "user",
+          "who": "user",
+          "kind": "text",
+          "text": "Plan the autumn class timetable and a gentle pricing page.",
+          "state": "error",
+          "at": "2026-12-07T09:00:00Z",
+          "blocks": [],
+          "ordered": false
+        },
+        {
+          "id": 8,
+          "session_id": "cs_org",
+          "role": "agent",
+          "who": "sutra",
+          "kind": "error",
+          "text": "The planner could not read the folder, so no plan was made",
+          "state": "ok",
+          "at": "2026-12-07T09:00:20Z",
+          "blocks": [],
+          "ordered": false
+        }
+      ],
+      "next_after": 8
+    }
+  }
+}

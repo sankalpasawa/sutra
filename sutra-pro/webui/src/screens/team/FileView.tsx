@@ -5,6 +5,7 @@ import { fetchFileText, fileFrameSrc, fileSrc } from '../../api/teamResult'
 import type { DocRow, RunFile } from '../../api/teamResult'
 import { DocBar } from '../../components/ui/DocBar'
 import { FileImage, TextBody } from '../../components/ui/FileBody'
+import { OpenInApp } from '../../components/ui/OpenInApp'
 import { docMeta, metaLine } from './docMeta'
 import { DocStrip } from './DocStrip'
 import { useDocRecord, useReceipts } from './useDocData'
@@ -44,7 +45,7 @@ export function badgeOf(file: string, doc: DocRow | null): string {
  *  the server serves nothing else.
  *
  *  Over the file: the bar (its kind, name, the steps that made it, whether its checks passed, the version switch when the run kept earlier
- *  versions, Download) and a line of meta (version, when, who wrote it, who checked it), and, when the run recorded a test run, the strip of
+ *  versions, Open in default app (the desktop app only), Download) and a line of meta (version, when, who wrote it, who checked it), and, when the run recorded a test run, the strip of
  *  tests, makers and fixes. All of it is read from the run's records; whatever the run did not record is not drawn. */
 export function FileView({
   dept,
@@ -102,9 +103,12 @@ export function FileView({
           )
         }
         actions={
-          <a className="btn ghost" href={fileSrc(dept, shown, run)} download={baseName(shown)}>
-            Download
-          </a>
+          <>
+            <OpenInApp dept={dept} file={shown} run={run} />
+            <a className="btn ghost" href={fileSrc(dept, shown, run)} download={baseName(shown)}>
+              Download
+            </a>
+          </>
         }
         meta={line}
       />

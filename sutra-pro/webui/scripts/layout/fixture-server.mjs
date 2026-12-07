@@ -8,10 +8,14 @@
 // `unmapped-read`, so a fixture that rots (the app asks for a URL nobody recorded) fails the audit.
 //
 // Read-only: any non-GET is answered 405 and reported as a write. `/api/events` is held open with a `server.hello`.
+// The ONE exception is a SCOPE (steps.mjs, src/test/fixtures/layout-scopes/): while `server.scope(scope)` is set, the writes the scope lists are answered with the
+// scope's own `{ status, body }` and reported in `allowed` (with the body the page sent); every other write is still a 405 and a `writes` entry. The scope's reads win
+// over the fixtures (a trailing `*` makes a read a prefix: an id the page made up). `server.scope(null)` ends it. Nothing else ever writes.
 
 import { createServer } from 'node:http'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
+import { validateScope, writeKey } from './steps.mjs'
 
 export const BOOT_MARKER = '<!--SUTRA-BOOT-->'
 export const DEFAULT_BOOT = { page: 'webui', token: 'layout-fixture', version: '0.0.0-layout' }
@@ -55,6 +59,31 @@ export function loadFixtures(dir) {
   return table
 }
 
+/** The scope of a page: the files `names` of `dir` (each `<name>.json`, a `{ writes, reads }`), merged in order (a later file's key replaces an earlier one's), as
+ *  `{ writes: Map<'METHOD /path', { status, body }>, reads: Map<url, body> }`. Throws on a file that is missing or malformed: a page that names a scope it cannot get
+ *  must fail loudly, never audit the wrong state. */
+export function loadScope(dir, names) {
+  const scope = { writes: new Map(), reads: new Map() }
+  for (const name of names) {
+    const file = join(dir, `${name}.json`)
+    if (!/^[A-Za-z0-9._-]+$/.test(name) || !existsSync(file)) throw new Error(`scope ${name}: no such file ${file}`)
+    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    const problems = validateScope(parsed, name)
+    if (problems.length) throw new Error(problems.join('; '))
+    for (const [k, v] of Object.entries(parsed.writes ?? {})) scope.writes.set(k, v)
+    for (const [k, v] of Object.entries(parsed.reads ?? {})) scope.reads.set(k, v)
+  }
+  return scope
+}
+
+/** The body a scope holds for `url`: the exact URL, else the longest `prefix*` that starts it; undefined when it holds none (null is an answer). */
+export function scopedRead(reads, url) {
+  if (reads.has(url)) return reads.get(url)
+  let best = null
+  for (const key of reads.keys()) if (key.endsWith('*') && url.startsWith(key.slice(0, -1)) && (best === null || key.length > best.length)) best = key
+  return best === null ? undefined : reads.get(best)
+}
+
 /** index.html with the boot block in place of the marker (every `<` escaped, as sutra_app/ui/boot.py does). */
 export function injectBoot(html, boot = DEFAULT_BOOT) {
   const found = html.split(BOOT_MARKER).length - 1
@@ -67,8 +96,9 @@ export function injectBoot(html, boot = DEFAULT_BOOT) {
 export async function startFixtureServer({ distDir, fixturesDir, port = 0, boot = DEFAULT_BOOT }) {
   const dist = resolve(distDir)
   const fixtures = loadFixtures(fixturesDir)
-  const log = { writes: [], unmapped: [] }
+  const log = { writes: [], unmapped: [], allowed: [] }
   const sockets = new Set()
+  let scope = null // the scope of the page being audited (server.scope), or null: read-only
 
   const server = createServer((req, res) => {
     const method = req.method ?? 'GET'
@@ -80,8 +110,25 @@ export async function startFixtureServer({ distDir, fixturesDir, port = 0, boot 
     }
 
     if (method !== 'GET') {
-      log.writes.push({ method, url })
-      return json(405, { detail: 'the layout fixture server is read-only' }, { allow: 'GET' })
+      const answer = scope?.writes.get(writeKey(method, url))
+      if (!answer) {
+        log.writes.push({ method, url })
+        return json(405, { detail: 'the layout fixture server is read-only' }, { allow: 'GET' })
+      }
+      // a write this page's scope allows: keep the body the page sent (the audit checks the page really made it), answer with the scope's own words
+      let raw = ''
+      req.on('data', (chunk) => (raw += chunk))
+      req.on('end', () => {
+        let body = raw
+        try {
+          body = raw === '' ? null : JSON.parse(raw)
+        } catch {
+          /* not JSON: kept as the text it was */
+        }
+        log.allowed.push({ method, url, body })
+        json(answer.status, answer.body)
+      })
+      return
     }
 
     if (path === '/api/events') {
@@ -91,6 +138,8 @@ export async function startFixtureServer({ distDir, fixturesDir, port = 0, boot 
     }
 
     if (path.startsWith('/api/')) {
+      const scoped = scope ? scopedRead(scope.reads, url) : undefined
+      if (scoped !== undefined) return json(200, scoped)
       if (fixtures && fixtures.has(url)) {
         const body = fixtures.get(url)
         // a string is a text file the server reads out as it is (a Markdown document, a receipts.jsonl); anything else is JSON
@@ -155,10 +204,14 @@ export async function startFixtureServer({ distDir, fixturesDir, port = 0, boot 
     port: boundPort,
     fixturesMissing: fixtures === null,
     fixtureCount: fixtures ? fixtures.size : 0,
-    /** Everything reported since the last call (and forget it): writes attempted, GETs nobody recorded. */
+    /** Everything reported since the last call (and forget it): writes refused, GETs nobody recorded, writes a scope allowed (with the body the page sent). */
     takeLog() {
-      const out = { writes: log.writes.splice(0), unmapped: log.unmapped.splice(0) }
+      const out = { writes: log.writes.splice(0), unmapped: log.unmapped.splice(0), allowed: log.allowed.splice(0) }
       return out
+    },
+    /** Allow the writes and answer the reads of `next` (a loadScope result) until it is called again; `null` is the read-only server. */
+    scope(next) {
+      scope = next ?? null
     },
     close() {
       return new Promise((done) => {

@@ -7,6 +7,7 @@ import type { TaskOut } from '../api/sessionFeed'
 import { StepList } from '../screens/project/StepList'
 import { SEE_ALL } from '../screens/project/StepAgents'
 import { routeFetch } from '../test/liveHarness'
+import { NOTHING_SCORED } from '../test/fixtures/teamNeighbours'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { page, tailUrl, userPrompt } from '../test/sessionKit'
 
@@ -81,6 +82,7 @@ const AGENTS_URL = 'GET /api/teams/d_1/agents?run=r_1'
 const STORY_URL = 'GET /api/state?dept=d_1&since=0&run=r_1'
 const LIBRARY_URL = 'GET /api/run-templates?dept=d_1&run=r_1'
 const MADE_URL = 'GET /api/artifacts?dept=d_1&run=r_1'
+const SCORES_URL = 'GET /api/audit-scores?dept=d_1&run=r_1'
 
 let h: Harness | null = null
 let errors: ReturnType<typeof vi.spyOn>
@@ -107,6 +109,7 @@ function boot(extra: RouteTable = {}): void {
     [STORY_URL]: { status: 'idle', outcome: '', paused: null, chat: [], live: {} },
     [LIBRARY_URL]: { decisions: [] },
     [MADE_URL]: { deliverables: [], records: [] },
+    [SCORES_URL]: NOTHING_SCORED,
     [tailUrl('cs_writer')]: page({ session_id: 'cs_writer', events: [userPrompt(1, 'write the digest')] }),
     [tailUrl('cs_reader')]: page({ session_id: 'cs_reader', events: [userPrompt(1, 'read the mail')] }),
     ...extra,
@@ -130,10 +133,10 @@ describe('a plan step opens onto the agents of its run', () => {
     fireEvent.click(stepButton('Read Gmail'))
     await screen.findByRole('list', { name: 'The agents of this run' })
     expect(stepButton('Read Gmail')).toHaveAttribute('aria-expanded', 'true')
-    await waitFor(() => expect(h!.calls()).toHaveLength(5))
+    await waitFor(() => expect(h!.calls()).toHaveLength(6))
     const asked = h!.calls().map((c) => `${c.method} ${c.url}`)
     expect(asked.slice(0, 2)).toEqual([TASK_URL, AGENTS_URL])
-    expect(asked.slice(2).sort()).toEqual([LIBRARY_URL, MADE_URL, STORY_URL].sort())
+    expect(asked.slice(2).sort()).toEqual([LIBRARY_URL, MADE_URL, SCORES_URL, STORY_URL].sort())
   })
 
   it('shows only the agents of that run', async () => {

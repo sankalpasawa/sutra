@@ -434,7 +434,7 @@ class Host:
             raise StartFailed(f"{type(exc).__name__}: {exc}", EXIT_START_FAILED, chat=True) from None
         self.meter = self._node_meter()
         self._watch_tools()
-        llm.configure(self.port, mock=self.mock, base_tag=self._base_tag(), meter=self.meter)
+        llm.configure(self.port, mock=self.mock, base_tag=self._base_tag(), meter=self.meter, run_dir=self.paths.run_dir)      # D565: the folder a call that keeps its session runs below
         llm.bind_atom(overhead)                  # a call made before the first turn carries the run overhead key
 
     def _watch_tools(self) -> None:

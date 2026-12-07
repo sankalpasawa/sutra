@@ -720,5 +720,88 @@
         }
       ]
     }
-  ]
+  ],
+  "/api/vault/library?kind=template&q=Template%203&offset=0&limit=24": {
+    "kind": "template",
+    "total": 3,
+    "offset": 0,
+    "limit": 24,
+    "counts": {
+      "base": 30,
+      "starter": 90,
+      "agent": 0,
+      "hidden_mock": 26,
+      "unverified": 0
+    },
+    "items": [
+      {
+        "path": "library/prd/specs/spec-3/v1.md",
+        "title": "Template 3",
+        "name": "v1",
+        "kind": "template",
+        "origin": "base",
+        "made_by": null,
+        "mtime": 1,
+        "artifact": "prd",
+        "type_label": "PRD",
+        "section": "specs",
+        "version": 1,
+        "template_kind": "specialised",
+        "business": null,
+        "fields": 3,
+        "extends": null,
+        "reused": 0
+      },
+      {
+        "path": "library/prd/specs/spec-30/v1.md",
+        "title": "Template 30",
+        "name": "v1",
+        "kind": "template",
+        "origin": "starter",
+        "made_by": null,
+        "mtime": 1,
+        "artifact": "prd",
+        "type_label": "PRD",
+        "section": "specs",
+        "version": 1,
+        "template_kind": "specialised",
+        "business": null,
+        "fields": 3,
+        "extends": null,
+        "reused": 0
+      },
+      {
+        "path": "library/prd/specs/spec-31/v1.md",
+        "title": "Template 31",
+        "name": "v1",
+        "kind": "template",
+        "origin": "starter",
+        "made_by": null,
+        "mtime": 1,
+        "artifact": "prd",
+        "type_label": "PRD",
+        "section": "specs",
+        "version": 1,
+        "template_kind": "specialised",
+        "business": null,
+        "fields": 3,
+        "extends": null,
+        "reused": 0
+      }
+    ]
+  },
+  "/api/vault/library?kind=template&q=Missing%20template&offset=0&limit=24": {
+    "kind": "template",
+    "total": 0,
+    "offset": 0,
+    "limit": 24,
+    "counts": {
+      "base": 30,
+      "starter": 90,
+      "agent": 0,
+      "hidden_mock": 26,
+      "unverified": 0
+    },
+    "items": []
+  }
 }

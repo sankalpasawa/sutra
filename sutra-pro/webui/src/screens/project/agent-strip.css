@@ -43,6 +43,6 @@
   background: var(--hover);
 }
 .agent-card .ac-see:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: -2px;
 }

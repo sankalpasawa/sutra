@@ -51,7 +51,11 @@ def rig(world, settings, tmp_path):
     for module in (chat_v2, chat_api):                    # the real order: chat_v2 first, so /chats/search is not a session id
         app.include_router(module.build_router())
     client = TestClient(app, base_url="http://127.0.0.1:8780", raise_server_exceptions=False)
-    yield client, world, chats, bus, services
+    # ONE event loop for the whole test, as the real server has. A direct turn is a task the route creates on the loop of the request that starts it: with a client that is not
+    # entered, each request gets a loop of its own that ends with the request, and a turn whose worker thread was slow to look at its job was cancelled before it ever ran (on a
+    # loaded CI runner), so its chat stayed "answering" for every later test (tests/orchestrator/turn_guard.py)
+    with client:
+        yield client, world, chats, bus, services
     router.close()
 
 

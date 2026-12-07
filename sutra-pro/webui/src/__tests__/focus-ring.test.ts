@@ -7,9 +7,10 @@
  *    - colours the focus state (outline, border colour, box-shadow, stroke, fill) with `--blue` (the accent is the one focus colour).
  *  It does not read hover rules, and a rule that removes the ring on purpose (`outline: none`) stays allowed.
  *
- *  KNOWN is the debt the gate was added with (stylesheets of the project pages, which another task owns). It can only SHRINK: a new
- *  offence fails, and an entry whose offence is gone fails too ("delete it"). The scanner tests below seed offenders, so a loosened
- *  scanner goes red. */
+ *  KNOWN is the debt the gate was added with. It can only SHRINK: a new offence fails, and an entry whose offence is gone fails too
+ *  ("delete it"). It is empty now (W2-HYGIENE removed the last four blue rings of the project pages): the accent is the one focus colour,
+ *  and a screen that needs its own offset (an inset ring inside a box that clips) writes `outline: var(--ring)` and its own offset.
+ *  The scanner tests below seed offenders, so a loosened scanner goes red. */
 import { describe, expect, it } from 'vitest'
 
 /** The colour-bearing declarations a focus rule may not point at --blue. */
@@ -50,12 +51,8 @@ export function focusOffences(css: string): string[] {
   return found
 }
 
-/** Offences that existed when the gate was added (file under src/ -> how many). */
-const KNOWN: Record<string, number> = {
-  'screens/project/agent-strip.css': 1,
-  'screens/project/agent-view.css': 2,
-  'screens/project/project-work.css': 1,
-}
+/** Offences that existed when the gate was added (file under src/ -> how many). None are left. */
+const KNOWN: Record<string, number> = {}
 
 const raw = import.meta.glob('../**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const sheets: Record<string, string> = {}
@@ -84,6 +81,14 @@ describe('one keyboard focus ring: the accent, from the --ring tokens', () => {
       .map(([file, n]) => `${file}: expected ${n}, found ${focusOffences(sheets[file] ?? '').length}`)
     expect(stale).toEqual([])
   })
+
+  it('the two project-page controls that ring INSIDE their box keep the token ring and their inset (an outset ring would be cut off there)', () => {
+    const declared = (file: string, selector: string): Record<string, string> =>
+      Object.fromEntries(leaves(sheets[file]).find((l) => l.selector === selector)?.decls ?? [])
+    expect(declared('screens/project/agent-strip.css', '.agent-card .ac-see:focus-visible')).toEqual({ outline: 'var(--ring)', 'outline-offset': '-2px' })
+    expect(declared('screens/project/agent-view.css', '.av-step:focus-visible')).toEqual({ outline: 'var(--ring)', 'outline-offset': '-2px' })
+  })
+
 })
 
 describe('the scanner itself (so the gate cannot go quietly blind)', () => {

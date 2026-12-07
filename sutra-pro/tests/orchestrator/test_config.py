@@ -2,6 +2,7 @@
 S1-contracts-14, S1-contracts-19)."""
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -262,3 +263,101 @@ def test_ask_on_is_listed_in_the_public_view_and_a_bad_value_names_the_variable(
     with pytest.raises(SettingsError, match="SUTRA_ASK_V1"):
         load({"SUTRA_ASK_V1": "maybe"})
     assert load(ask_v1=True).ask_v1 is True                                   # the keyword of the flag beats the environment, like every setting
+
+
+# ---- the React app is the default UI where a built app is installed (D566) ---------------------------------------------------------------------
+
+FIVE = ("webui", "vault_v1", "nodes_v1", "work_v1", "recipes_v1")
+
+
+def built(folder):
+    """A folder that holds a built React app as far as the settings can tell: an index.html."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    return folder
+
+
+@pytest.fixture
+def nothing_installed(tmp_path, monkeypatch):
+    """No built app inside the package and none in a checkout: what a source checkout without `npm run build` looks like, whatever this machine holds."""
+    monkeypatch.setattr(config, "packaged_webui_dist", lambda: tmp_path / "no-package-copy")
+    monkeypatch.setattr(config, "project_root", lambda: tmp_path / "no-checkout")
+
+
+def five(s):
+    return {name: getattr(s, name) for name in FIVE}
+
+
+def test_the_five_switches_are_the_ones_the_desktop_app_sets_for_its_react_screens():
+    main = (Path(__file__).resolve().parents[2] / "desktop" / "src" / "main.js").read_text(encoding="utf-8")
+    assert {name for name in re.findall(r"serverEnv\.(SUTRA_\w+) = '1'", main)} == {ENV_NAMES[name] for name in config.REACT_SWITCHES}
+    assert config.REACT_SWITCHES == FIVE
+
+
+def test_without_a_built_app_every_switch_keeps_its_old_default(nothing_installed):
+    assert five(load()) == dict.fromkeys(FIVE, False)
+    assert five(load({"SUTRA_WEBUI": "1"})) == {**dict.fromkeys(FIVE, False), "webui": True}
+
+
+def test_a_built_app_named_by_the_environment_turns_the_react_app_and_its_four_switches_on(tmp_path, nothing_installed):
+    s = load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app"))})
+    assert five(s) == dict.fromkeys(FIVE, True)
+
+
+def test_a_built_app_inside_the_package_turns_them_on_too(tmp_path, monkeypatch, nothing_installed):
+    monkeypatch.setattr(config, "packaged_webui_dist", lambda: built(tmp_path / "package-copy"))
+    assert five(load()) == dict.fromkeys(FIVE, True)
+
+
+def test_a_folder_without_an_index_is_not_a_built_app(tmp_path, nothing_installed):
+    (tmp_path / "empty").mkdir()
+    assert five(load({"SUTRA_WEBUI_DIST": str(tmp_path / "empty")})) == dict.fromkeys(FIVE, False)
+    assert five(load({"SUTRA_WEBUI_DIST": str(tmp_path / "never-made")})) == dict.fromkeys(FIVE, False)
+
+
+@pytest.mark.parametrize("off", ["0", "off", "false", ""])
+def test_an_explicit_webui_off_is_the_old_pages_with_every_switch_at_its_own_default(off, tmp_path, nothing_installed):
+    assert five(load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app")), "SUTRA_WEBUI": off})) == dict.fromkeys(FIVE, False)
+
+
+def test_an_explicit_webui_on_asks_for_that_switch_alone(tmp_path, nothing_installed):
+    s = load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app")), "SUTRA_WEBUI": "1"})
+    assert five(s) == {**dict.fromkeys(FIVE, False), "webui": True}, "the desktop app and the e2e job name all five themselves"
+
+
+@pytest.mark.parametrize("name", FIVE[1:])
+def test_each_of_the_four_has_its_own_kill_switch(name, tmp_path, nothing_installed):
+    s = load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app")), ENV_NAMES[name]: "0"})
+    assert five(s) == {**dict.fromkeys(FIVE, True), name: False}
+
+
+def test_a_keyword_beats_the_default_like_every_setting(tmp_path, nothing_installed):
+    env = {"SUTRA_WEBUI_DIST": str(built(tmp_path / "app"))}
+    assert five(load(env, webui=False)) == dict.fromkeys(FIVE, False), "webui=False asks for the old pages: no other switch moves"
+    assert five(load(env, nodes_v1=False)) == {**dict.fromkeys(FIVE, True), "nodes_v1": False}
+
+
+def test_a_checkouts_own_build_does_not_turn_the_default_on_but_is_what_is_served(tmp_path, monkeypatch, nothing_installed):
+    """A developer who ran `npm run build` keeps the old pages until SUTRA_WEBUI=1, and every test run on that machine is the same run."""
+    monkeypatch.setattr(config, "project_root", lambda: tmp_path / "checkout")
+    checkout = built(tmp_path / "checkout" / "webui" / "dist")
+    assert five(load()) == dict.fromkeys(FIVE, False)
+    assert config.webui_dist({}) == checkout
+
+
+def test_where_the_built_app_is_read_from(tmp_path, monkeypatch, nothing_installed):
+    checkout_root, package_copy, named = tmp_path / "checkout", tmp_path / "package-copy", tmp_path / "named"
+    monkeypatch.setattr(config, "project_root", lambda: checkout_root)
+    monkeypatch.setattr(config, "packaged_webui_dist", lambda: package_copy)
+    assert config.webui_dist({}) == checkout_root / "webui" / "dist", "nothing built: the checkout's path, where the build would go"
+    built(package_copy)
+    assert config.webui_dist({}) == package_copy, "an installed wheel has only its own copy"
+    built(checkout_root / "webui" / "dist")
+    assert config.webui_dist({}) == checkout_root / "webui" / "dist", "a build somebody just made beats a copy staged for a wheel"
+    assert config.webui_dist({"SUTRA_WEBUI_DIST": str(named)}) == named, "the environment beats both, built or not"
+    assert config.webui_dist({"SUTRA_WEBUI_DIST": "  "}) == checkout_root / "webui" / "dist"
+
+
+def test_the_real_package_holds_no_built_app_in_a_source_checkout():
+    """What the other tests rely on: nothing is staged into this checkout (scripts/stage_webui.py exists only between itself and `uv build`)."""
+    assert not (Path(config.__file__).resolve().parent / "webui_dist").exists(), "a staged copy is left in the tree: run scripts/stage_webui.py --clean"

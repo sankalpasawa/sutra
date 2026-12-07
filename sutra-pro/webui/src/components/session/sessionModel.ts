@@ -200,10 +200,11 @@ export interface Usage {
 
 /** The sentence an engine tool card shows where Claude's would show the tool output, for a call that kept no Claude session. */
 export const ENGINE_OUTPUT_NOTE = 'Output is not kept for engine calls'
-/** The line of an engine session none of whose calls kept a Claude session (every function agent: identity, adaptation, priority, coordination, audit;
- *  the planner and the judge): the exact record of tool results and thinking exists nowhere, and the view says so instead of leaving a gap. */
+/** The line of an engine session none of whose calls kept a Claude session (a function agent's calls with the engine setting `keep_sessions` off, D565, which is the
+ *  default; a call Codex answered; a call that ran in the owner's folder): the exact record of tool results and thinking exists nowhere, and the view says so instead of
+ *  leaving a gap. It is said from the rows alone: a call whose row names a session (`tools.session`) is never "not kept". */
 export const ENGINE_NOT_KEPT = "This agent's tool results and thinking are not kept."
-/** The same line for one call, in a session where other calls did keep theirs (D549). */
+/** The same line for one call, in a session where other calls did keep theirs (D549, D565). */
 export const ENGINE_CALL_NOT_KEPT = "This call's tool results and thinking are not kept."
 /** The same card for a call that kept its Claude session (D549): the output is in that session, which the turn offers to open. */
 export const ENGINE_SESSION_NOTE = "The output is in this call's full Claude session, below"

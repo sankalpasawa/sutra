@@ -1,11 +1,10 @@
-"""scripts/gate.sh, the merge gate, with and without release evidence (D514).
+"""scripts/gate.sh, the local merge gate: pytest, then the JavaScript tests, then `gate: ok`.
 
 The real gate.sh runs in a temporary copy of the layout it expects (scripts/gate.sh beside scripts/py), with a stand-in for
-scripts/py: its pytest writes a junit report and exits with FAKE_PYTEST_RC, and its `release_evidence.py leg` exits with
-FAKE_LEG_RC and notes that it ran. Proved: without SUTRA_EVIDENCE_DIR the gate is the plain gate (no junit, no fragment);
-pytest's failure is the gate's failure; with evidence asked for, a fragment that cannot be written fails a leg whose tests
-passed (a leg without its fragment is not a passing leg); and a junit left by an earlier run is removed before pytest runs,
-so it can never stand in for a run that died early.
+scripts/py that notes its arguments and exits with FAKE_PYTEST_RC. Proved: the arguments reach pytest; pytest's failure is the
+gate's failure, with pytest's own code, and nothing after it runs (no JavaScript test, no `gate: ok`); a JavaScript test that
+fails fails the gate; and a green run says `gate: ok`. (The signed-evidence emission of D514 was removed with the dormant
+release gate, D567: the gate has no environment variable.)
 """
 import os
 import shutil
@@ -20,22 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="runs gate.sh under bash with a shell stand-in for scripts/py")
 
 STUB = r"""#!/usr/bin/env bash
-# a stand-in for scripts/py: enough of pytest and of release_evidence.py for gate.sh's control flow
-case " $* " in
-  *" -m pytest "*)
-    echo "pytest $*" >> "$FAKE_LOG"
-    if [ -z "${FAKE_NO_JUNIT:-}" ]; then
-      for arg in "$@"; do
-        case "$arg" in --junitxml=*) printf '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="t" name="a"/></testsuite>' > "${arg#--junitxml=}";; esac
-      done
-    fi
-    exit "${FAKE_PYTEST_RC:-0}";;
-  *"release_evidence.py leg"*)
-    echo "leg $*" >> "$FAKE_LOG"
-    exit "${FAKE_LEG_RC:-0}";;
-  *" -c "*)
-    echo "3.11.0";;
-esac
+# a stand-in for scripts/py: gate.sh only calls `scripts/py -m pytest ...`
+echo "pytest $*" >> "$FAKE_LOG"
+exit "${FAKE_PYTEST_RC:-0}"
 """
 
 
@@ -50,46 +36,39 @@ def tree(tmp_path):
     return root
 
 
-def gate(tree, **env):
+def gate(tree, *args, **env):
     log = tree / "calls.log"
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("SUTRA_", "PYTEST", "FAKE_"))}
-    clean.update(env, FAKE_LOG=str(log), SUTRA_EVIDENCE_COMMIT="c" * 40)
-    done = subprocess.run(["bash", str(tree / "scripts" / "gate.sh")], cwd=tree, env=clean, capture_output=True, text=True)
+    clean.update(env, FAKE_LOG=str(log))
+    done = subprocess.run(["bash", str(tree / "scripts" / "gate.sh"), *args], cwd=tree, env=clean, capture_output=True, text=True)
     calls = log.read_text().splitlines() if log.exists() else []
     return done.returncode, done.stdout + done.stderr, calls
 
 
-def test_without_evidence_the_gate_is_the_plain_gate(tree):
-    code, out, calls = gate(tree)
-    assert code == 0 and "gate: ok" in out
-    assert len(calls) == 1 and "--junitxml" not in calls[0], "no junit is asked for"
-    assert not any(c.startswith("leg ") for c in calls) and not (tree / "evidence").exists()
+def js_test(tree, name, body):
+    folder = tree / "tests" / "js"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text(body)
 
 
-def test_a_failing_pytest_fails_the_gate_with_its_own_code_and_still_writes_the_fragment(tree):
-    code, out, calls = gate(tree, SUTRA_EVIDENCE_DIR="evidence", SUTRA_EVIDENCE_LEG="test:x:1of4", FAKE_PYTEST_RC="1")
-    assert code == 1 and "gate: ok" not in out
-    assert any(c.startswith("leg ") for c in calls), "the failures are recorded in the leg's fragment"
+def test_a_green_gate_passes_its_arguments_to_pytest_and_says_ok(tree):
+    code, out, calls = gate(tree, "-k", "something", "tests/x")
+    assert code == 0 and out.strip().endswith("gate: ok")
+    assert calls == ["pytest -m pytest -k something tests/x"]
 
 
-def test_a_passing_leg_whose_fragment_cannot_be_written_fails(tree):
-    code, out, calls = gate(tree, SUTRA_EVIDENCE_DIR="evidence", SUTRA_EVIDENCE_LEG="test:x:1of4", FAKE_LEG_RC="1")
-    assert code == 1, out
-    assert "could not write the evidence fragment for test:x:1of4" in out and "gate: ok" not in out
+def test_a_failing_pytest_fails_the_gate_with_its_own_code_and_nothing_after_it_runs(tree):
+    js_test(tree, "after.mjs", "console.log('the javascript test ran')\n")
+    code, out, calls = gate(tree, FAKE_PYTEST_RC="3")
+    assert code == 3 and "gate: ok" not in out
+    assert "javascript test ran" not in out and "node tests/js/after.mjs" not in out, "a red pytest stops the gate before the JavaScript tests"
 
 
-def test_a_passing_leg_with_its_fragment_passes_and_names_its_shard(tree):
-    code, out, calls = gate(tree, SUTRA_EVIDENCE_DIR="evidence", SUTRA_EVIDENCE_LEG="test:x:2of4",
-                            SUTRA_SHARD_INDEX="2", SUTRA_SHARD_TOTAL="4")
-    assert code == 0 and "gate: ok" in out
-    leg = next(c for c in calls if c.startswith("leg "))
-    assert "--leg test:x:2of4" in leg and "--shard 2/4" in leg and f"--commit {'c' * 40}" in leg
-    assert (tree / "evidence" / "junit-test_x_2of4.xml").exists()
-
-
-def test_a_junit_left_by_an_earlier_run_is_removed_before_pytest_runs(tree):
-    stale = tree / "evidence" / "junit-test_x_1of4.xml"
-    stale.parent.mkdir()
-    stale.write_text("<testsuite tests='9' failures='0' errors='0' skipped='0'/>")
-    gate(tree, SUTRA_EVIDENCE_DIR="evidence", SUTRA_EVIDENCE_LEG="test:x:1of4", FAKE_NO_JUNIT="1", FAKE_PYTEST_RC="2")
-    assert not stale.exists(), "a run that wrote no report must not be described by the previous run's report"
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_javascript_tests_run_after_pytest_and_a_failing_one_fails_the_gate(tree):
+    js_test(tree, "a.mjs", "console.log('a ran')\n")
+    code, out, _ = gate(tree)
+    assert code == 0 and "node tests/js/a.mjs" in out and "a ran" in out and out.strip().endswith("gate: ok")
+    js_test(tree, "b.mjs", "process.exit(7)\n")
+    code, out, _ = gate(tree)
+    assert code == 7 and "gate: ok" not in out

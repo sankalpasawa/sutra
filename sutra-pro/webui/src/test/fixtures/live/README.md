@@ -19,7 +19,8 @@ tab) is opened by read-only steps and measured open, so each state it reaches ha
   `summary.json` is JSON text): the fixture server sends it as `text/plain`, not as a quoted JSON string.
 - `/view?name=&dept=` (the sandboxed page preview frame) is served from the text recorded for the same query under `/api/artifact`.
 - `team-docs.json` is a FINISHED team (`/team/studio-docs`) with design documents, a digest, check receipts and a code file with tests; `team.json` is a team with a
-  run that waits on an answer; `team-page.json` is a team that builds a page.
+  run that waits on an answer; `team-page.json` is a team that builds a page. `project-page.json` is a second team that has made a page (`studio-site`): the plan
+  of `plan.json` names it after `bean-there`, so the project page's Page tab (`/project/prj_0a1b2c3d4e5f?tab=page`) has two teams to choose between.
 - A Claude session (`/api/chats/<sid>/transcript?limit=100`) is the golden page of `src/__tests__/fixtures/session/page-claude.json` with its session id changed,
   with one long tool command and one long reply, so the Session view is measured with a chat that used tools.
 - The sidebar's sections hold an ARCHIVED section, the Vault's Library holds 60 templates (a group of more than 50 rows has a pager) and one run holds notes of two

@@ -11,6 +11,7 @@ import { E2E_ON } from './setup'
 import { ApiError, api } from '../api/client'
 import { fetchFileContent, fetchFiles } from '../api/projectContext'
 import { fetchAppearance } from '../api/appearance'
+import { fetchAuditScores } from '../api/auditScores'
 import { fetchNeedsYou, fetchHeadsUp } from '../api/attention'
 import { fetchChats, fetchChatHistory, fetchChatSession } from '../api/chat'
 import { fetchEngineSettings, fetchUsdBudget } from '../api/engineSettings'
@@ -92,6 +93,14 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
     call: async () => {
       const first = (await fetchDepartments())[0]
       return first ? fetchTeamState(first.id, 0) : 'no team yet'
+    },
+  },
+  // D569: what the judge and Audit scored for the team's current run, read from the run's files (GET /api/audit-scores?dept=): valid and empty for a team with no run.
+  {
+    feature: 'Team · audit scores',
+    call: async () => {
+      const first = (await fetchDepartments())[0]
+      return first ? fetchAuditScores(first.id) : 'no team yet'
     },
   },
   // Library · skills: only what an agent made (an empty page on a machine where none did).

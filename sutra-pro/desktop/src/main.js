@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const runtime = require('./runtime');
 const { channelOf, versionLabel, inertUpdates } = require('./channel');
-const { Supervisor } = require('./server');
+const { Supervisor, getJson } = require('./server');
 const { createLog } = require('./log');
 const { isInternal, isSafeExternal } = require('./urls');
 const { permissionHandlers } = require('./permissions');
@@ -17,6 +17,7 @@ const { menuTemplate } = require('./menu');
 const { runSelftest, record } = require('./selftest');
 const { createDesktopUpdates } = require('./update_main');
 const { registerFolderPicker } = require('./folder');
+const { registerOpenPath, servedFolders } = require('./open');
 
 // the stable app, or a beta built from a working tree to try a change beside it (src/channel.js): the name, the id, the data folder and the icon follow
 const channel = channelOf(require('../package.json'));
@@ -112,8 +113,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 940, minWidth: 900, minHeight: 600, title: APP_NAME, show: false,
     backgroundColor: THEMES[dark ? 'dark' : 'light'].bg, ...(icon ? { icon } : {}),
-    // the page is the server's own and needs no Node: a page that cannot reach the file system cannot be made to. The preload hands it one function, the
-    // folder dialog (src/folder.js)
+    // the page is the server's own and needs no Node: a page that cannot reach the file system cannot be made to. The preload hands it three functions: the
+    // folder dialog (src/folder.js), where a dropped file lives, and "open this file in its own program", which src/open.js checks itself (D570)
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, preload: path.join(__dirname, 'preload.js') },
   });
   win.once('ready-to-show', () => win.show());
@@ -121,6 +122,14 @@ function createWindow() {
   win.on('closed', () => {
     win = null;
   });
+}
+
+/* GET `urlPath` on the server this window shows: the parsed body, or null when there is no server or it did not answer with JSON. */
+async function readServerJson(urlPath) {
+  const origin = supervisor.origin;
+  if (!origin) return null;
+  const answer = await getJson(Number.parseInt(new URL(origin).port, 10), urlPath);
+  return answer && answer.status === 200 ? answer.json : null;
 }
 
 function show(html) {
@@ -247,6 +256,7 @@ async function boot() {
   app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: label, copyright: 'Sutra' });
   guardNavigation();
   registerFolderPicker({ ipcMain, dialog, getWindow: () => win, getOrigin: () => supervisor.origin });
+  registerOpenPath({ ipcMain, shell, getOrigin: () => supervisor.origin, folders: () => servedFolders({ dataDir: folder, readJson: readServerJson }) });
   installMenu();
   createWindow();
   supervisor.on('exit', onServerExit);

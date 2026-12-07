@@ -31,7 +31,9 @@ uv venv .venv --python 3.11 && uv pip install --python .venv/bin/python -e ".[de
 scripts/run.sh
 ```
 
-`scripts/run.sh` checks the setup offline, then starts the server and opens the browser. It creates `.venv` itself when there is none.
+`scripts/run.sh` checks the setup offline, then starts the server and opens the browser. It creates `.venv` itself when there is none. A checkout serves the old pages until
+the React app is built (`npm ci && npm run build` in `webui/`) and switched on: `SUTRA_WEBUI=1 SUTRA_VAULT_V1=1 SUTRA_NODES_V1=1 SUTRA_WORK_V1=1 SUTRA_RECIPES_V1=1 scripts/run.sh`
+(the five switches its screens read; the wheel and the apps need none of this, see below).
 
 The apps need no Python and no uv. Download them from the [Sutra Pro releases](https://github.com/sankalpasawa/sutra/releases?q=sutra-pro)
 (the release is named by its tag `sutra-pro-vX.Y.Z`; it is never the repository's "Latest" one, D100):
@@ -47,7 +49,8 @@ An app is a window (D116): it starts its own server on this computer, shows it, 
 serving your data folder, the app shows that server instead and leaves it running when you close the window. Its own logs are `~/.sutra-pro/logs/desktop.log`
 (the window) and `app.log` (the server).
 
-From a release as a command (the wheel on the same page; see [RELEASE.md](RELEASE.md)):
+From a release as a command (the wheel on the same page; see [RELEASE.md](RELEASE.md)). The wheel carries the React app and serves it by default (D566), the same app and the
+same switches the desktop apps use; nothing needs to be turned on. `SUTRA_WEBUI=0` brings the old pages back until they are deleted:
 
 ```bash
 uv tool install https://github.com/sankalpasawa/sutra/releases/download/sutra-pro-vX.Y.Z/sutra_pro-X.Y.Z-py3-none-any.whl

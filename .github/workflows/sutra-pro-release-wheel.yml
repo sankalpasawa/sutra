@@ -95,14 +95,42 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
 
+      # The wheel carries the React app and serves it by default (D566), so the app is built first and staged into the package; Node 22 builds it.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sutra-pro/webui/package-lock.json
+
       - name: Create the virtual environment (scripts/py needs it)
         run: uv venv .venv --python 3.11
+
+      - name: Install the webui's packages
+        working-directory: sutra-pro/webui
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the React app
+        working-directory: sutra-pro/webui
+        run: npm run build
+
+      - name: Stage the React app into the package
+        run: scripts/py scripts/stage_webui.py
 
       - name: Build the sdist and the wheel
         run: uv build
 
       - name: Check what is inside the wheel
         run: scripts/py scripts/check_wheel.py dist/*.whl
+
+      # check_wheel.py looks inside; this installs the wheel in a clean environment and starts it offline: it must serve the React app with nothing
+      # switched on, and SUTRA_WEBUI=0 must bring the old pages back. A wheel that does not is never named, checksummed or attached.
+      - name: The wheel serves the React app by default
+        run: |
+          set -euo pipefail
+          uv venv "$RUNNER_TEMP/clean" --python 3.11
+          uv pip install --python "$RUNNER_TEMP/clean/bin/python" dist/*.whl
+          scripts/py scripts/prove_wheel_serves_react.py "$RUNNER_TEMP/clean/bin/sutra-pro"
 
       # The wheel is also checked against the tag, not only the tree: the name of the file the build produced must carry the
       # version the tag promises. Betas are published under the stable version's wheel name (one target version, several betas),

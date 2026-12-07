@@ -20,6 +20,8 @@ export interface Interaction {
   states?: string[]
   /** localStorage entries set before the app boots (the Start style). */
   storage?: Record<string, string>
+  /** Scope files (src/test/fixtures/layout-scopes/<name>.json), merged in order: the only place a write is allowed, for this page alone. */
+  scopes?: string[]
   steps: Step[]
   /** Assertions evaluated on the opened page, after the steps. */
   assertions?: Assertion[]
@@ -29,12 +31,20 @@ export interface PageSpec {
   label: string
   route: string
   storage: Record<string, string>
+  scopes: string[]
   steps: Step[]
   assertions: Assertion[]
   after: Assertion[]
 }
 
 export const STEP_KINDS: string[]
+export const WRITE_METHODS: string[]
+export function writeKey(method: string, url: string): string
+export function validateScope(scope: unknown, name?: string): string[]
+export function unmadeWrites(
+  keys: Iterable<string>,
+  allowed: { method: string; url: string }[],
+): { rule: string; selector: string; detail: string; severity: string }[]
 export function roleSelector(role: string): string
 export function validateSteps(steps: unknown): string[]
 export function describeStep(step: Step): string
