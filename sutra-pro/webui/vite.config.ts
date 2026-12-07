@@ -15,7 +15,7 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: true,
     // Keep the built index.html free of inline scripts so it passes the server's
-    // strict CSP (script-src 'self' <hashes> only — see sutra_app/ui/boot.py, D82).
+    // strict CSP (script-src 'self' <hashes> only — see sutra_app/webhost/boot.py, D82).
     modulePreload: { polyfill: false },
   },
   server: {

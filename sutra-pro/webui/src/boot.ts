@@ -1,6 +1,6 @@
 /**
  * The per-launch boot block. FastAPI injects a <script type="application/json"
- * id="sutra-boot"> with the launch token + version (sutra_app/ui/boot.py). The
+ * id="sutra-boot"> with the launch token + version (sutra_app/webhost/boot.py). The
  * token is never a cookie — it rides on the X-Sutra-Token header (D81). In Vite
  * dev there is no server, so we fall back to a dev token.
  */

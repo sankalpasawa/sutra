@@ -3309,7 +3309,7 @@ def test_the_real_pages_are_served_once_their_work_packages_have_merged(make_fak
 
 
 def inline_hashes(page_html: str) -> list[str]:
-    from sutra_app.ui import inline_script_hashes
+    from sutra_app.webhost import inline_script_hashes
 
     return inline_script_hashes(page_html)
 

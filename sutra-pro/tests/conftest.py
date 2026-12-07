@@ -247,7 +247,7 @@ WINDOWS_SKIP.update({
     "tests/ui/test_port_edits.py::test_check_notices_a_change_in_each_of_the_seven_files": "lists paths with the system separator",
     "tests/ui/test_port_edits.py::test_the_port_prints_what_it_wrote": "lists paths with the system separator",
     "tests/ui/test_port_edits.py::test_the_port_writes_the_seven_files_under_sutra_app_ui": "lists paths with the system separator",
-    "tests/ui/test_serve.py::test_the_csp_hash_list_equals_the_inline_scripts_of_the_served_page": "compares served inline scripts with source files read in text mode; the server hashes what it serves (ui/boot.py), so the CSP is consistent",
+    "tests/ui/test_serve.py::test_the_csp_hash_list_equals_the_inline_scripts_of_the_served_page": "compares served inline scripts with source files read in text mode; the server hashes what it serves (webhost/boot.py), so the CSP is consistent",
 })
 
 

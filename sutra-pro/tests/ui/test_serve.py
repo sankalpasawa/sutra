@@ -32,9 +32,10 @@ with warnings.catch_warnings():  # Starlette warns that its TestClient will want
     from fastapi.testclient import TestClient
 
 import sutra_app.ui as ui
-from sutra_app.ui import BootContext, BootMarkerError, boot as boot_mod, build_router, csp_header
-from sutra_app.ui import inline_script_hashes, mount, mount_static, render_page
+from sutra_app.ui import build_router, mount, mount_static
 from sutra_app.ui import routes as routes_mod
+from sutra_app.webhost import BootContext, csp_header, inline_script_hashes, render_page
+from sutra_app.webhost import boot as boot_mod
 
 TOKEN = "k3-" + "t" * 29  # 32 characters, like secrets.token_urlsafe(24)
 VERSION = "0.1.0"
@@ -185,252 +186,13 @@ def client(pages, static):
 
 
 # ------------------------------------------------------------------------------------------------------------------
-# The id rule and BootContext
+# The department boot (the old pages' own helper; the boot injector and the policy are the host's: tests/webhost/test_boot.py)
 # ------------------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("value", ["web", "a", "7up", "A_b.c:d-e", "x" * 120, "web.identity", "j2-20261104-100004-7f3a"])
-def test_url_id_accepts_the_generic_rule(value):
-    assert boot_mod.is_url_id(value)
-
-
-@pytest.mark.parametrize(
-    "value",
-    ["", "x" * 121, "a b", "a/b", "a\\b", "web\n", "\nweb", "..", ".", "caf\u00e9", "a%20b", "a\x00b", "<b>", None, 7],
-)
-def test_url_id_refuses_everything_else(value):
-    assert not boot_mod.is_url_id(value)
-
-
-def test_boot_context_has_exactly_the_documented_fields():
-    ctx = BootContext(page="home", token=TOKEN, version=VERSION)
-    assert ctx.model_dump() == {
-        "page": "home",
-        "token": TOKEN,
-        "dept": "",
-        "dept_label": "",
-        "archived": False,
-        "note": "",
-        "version": VERSION,
-        "avatars": "classic",
-    }
-
-
-def test_boot_context_token_needs_sixteen_characters_and_is_not_echoed():
-    BootContext(page="home", token="a" * 16, version=VERSION)
-    with pytest.raises(ValidationError) as caught:
-        BootContext(page="home", token="b" * 15, version=VERSION)
-    assert "b" * 15 not in str(caught.value)  # a refused token must not land in a log
-
-
-def test_boot_context_home_has_no_department():
-    with pytest.raises(ValidationError):
-        BootContext(page="home", token=TOKEN, dept="web", version=VERSION)
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"dept": "", "dept_label": "Web"},  # no id
-        {"dept": "web", "dept_label": ""},  # no label
-        {"dept": "a b", "dept_label": "Web"},  # id outside the rule
-        {"dept": "..", "dept_label": "Web"},
-        {"dept": "x" * 121, "dept_label": "Web"},
-        {"dept": "web\n", "dept_label": "Web"},
-    ],
-)
-def test_boot_context_department_page_needs_a_valid_id_and_a_label(kwargs):
-    with pytest.raises(ValidationError) as caught:
-        BootContext(page="dept", token=TOKEN, version=VERSION, **kwargs)
-    assert TOKEN not in str(caught.value)  # a refusal by the page rules does not echo the token either
-    BootContext(page="dept", token=TOKEN, version=VERSION, dept="web", dept_label="Web")
-
-
-def test_boot_context_is_closed_frozen_and_strict():
-    ok = dict(page="home", token=TOKEN, version=VERSION)
-    with pytest.raises(ValidationError):
-        BootContext(**ok, extra="x")
-    with pytest.raises(ValidationError):
-        BootContext(**{**ok, "page": "admin"})
-    with pytest.raises(ValidationError):  # a page name outside the two, whatever else is right about the context
-        BootContext(page="admin", token=TOKEN, dept="web", dept_label="Web", version=VERSION)
-    with pytest.raises(ValidationError):
-        BootContext(**ok, archived="yes")  # strict: no coercion of a flag
-    with pytest.raises(ValidationError):
-        BootContext(**{**ok, "version": 1})
-    ctx = BootContext(**ok)
-    with pytest.raises(ValidationError):
-        ctx.token = "z" * 20
-
-
 def test_archived_note_names_the_survivor():
-    assert boot_mod.archived_note("Web") == "This team was merged into Web. Its history stays available."
-    assert boot_mod.archived_note("  Web ") == "This team was merged into Web. Its history stays available."
-    assert boot_mod.archived_note("") == "This project was deleted. Its runs and files stay on disk."         # hidden by the owner (D426)
-    assert boot_mod.archived_note("   ") == "This project was deleted. Its runs and files stay on disk."
-
-
-# ------------------------------------------------------------------------------------------------------------------
-# render_page
-# ------------------------------------------------------------------------------------------------------------------
-def test_render_page_replaces_the_one_marker_with_the_boot_block():
-    boot = BootContext(page="dept", token=TOKEN, dept="web", dept_label="Web", version=VERSION)
-    out = render_page(J2_PAGE, boot)
-    assert MARKER not in out
-    assert boot_of(out) == boot.model_dump()
-    assert BOOT_BLOCK.sub(MARKER, out) == J2_PAGE  # nothing else in the page changed
-    assert out.index("sutra-boot") < out.index("/ui/js/sutra_ctx.js")  # the block comes where the marker was
-
-
-@pytest.mark.parametrize("html,found", [("<p>no marker</p>", 0), (f"{MARKER}<p></p>{MARKER}", 2)])
-def test_render_page_fails_unless_the_marker_occurs_exactly_once(html, found):
-    with pytest.raises(BootMarkerError, match=f"found {found}"):
-        render_page(html, BootContext(page="home", token=TOKEN, version=VERSION))
-
-
-def test_boot_marker_error_is_a_value_error():
-    assert issubclass(BootMarkerError, ValueError)
-
-
-def test_render_page_escapes_a_script_end_in_labels():
-    hostile = '</script><script>alert(1)</script><!-- <script> " \\ \u2028 \u00e9 </SCRIPT >'
-    boot = BootContext(page="dept", token=TOKEN, dept="web", dept_label=hostile, note=hostile, version=VERSION)
-    out = render_page(J2_PAGE, boot)
-    block = BOOT_BLOCK.search(out)
-    assert block is not None
-    assert "<" not in block.group(1) and "\u2028" not in block.group(1)  # every '<' is \u003c, the separator escaped
-    assert "\\u003c/script" in block.group(1)
-    assert json.loads(block.group(1))["dept_label"] == hostile  # and it round-trips
-    # the page has the same scripts as before plus the one block: nothing closed or opened a script element
-    assert out.lower().count("<script") == J2_PAGE.lower().count("<script") + 1
-    assert out.lower().count("</script") == J2_PAGE.lower().count("</script") + 1
-
-
-def test_render_page_block_is_not_executable_and_not_hashed():
-    out = render_page(J2_PAGE, BootContext(page="home", token=TOKEN, version=VERSION))
-    assert 'type="application/json"' in out
-    assert inline_script_hashes(out) == J2_HASHES  # the block has attributes, so it adds no hash
-
-
-# ------------------------------------------------------------------------------------------------------------------
-# inline_script_hashes and csp_header
-# ------------------------------------------------------------------------------------------------------------------
-def test_inline_script_hash_matches_the_published_example():
-    # the example of the MDN page on script-src: <script>doSomething();</script>
-    assert inline_script_hashes("<script>doSomething();</script>") == [
-        "'sha256-RFWPLDbv2BY+rCkDzsE+0fr8ylGr2R2faWMhq4lfEQc='"
-    ]
-
-
-def test_inline_script_hashes_of_the_test_pages():
-    assert inline_script_hashes(J2_PAGE) == J2_HASHES  # two, in document order; the two src scripts are not inline
-    assert inline_script_hashes(HOME_PAGE) == HOME_HASHES
-    assert inline_script_hashes("<p>no scripts</p>") == []
-
-
-@pytest.mark.parametrize(
-    "tag",
-    [
-        '<script src="/x.js">',
-        '<script type="application/json">',
-        '<script type="module">',
-        '<script nonce="abc">',
-        "<script async>",
-        "<script defer src=x>",
-        "<scripts>",
-        "<script-x>",
-        "<xscript>",
-        "<script/>",
-    ],
-)
-def test_only_attribute_less_scripts_are_hashed(tag):
-    assert inline_script_hashes(f"{tag}alert(1)</script>") == []
-
-
-@pytest.mark.parametrize("open_tag,close_tag", [("<script>", "</script>"), ("<SCRIPT>", "</SCRIPT>"), ("<script >", "</script >"),
-                                                ("<script\n\t>", "</script\n>"), ("<ScRiPt>", "</sCrIpT/>")])
-def test_script_tags_are_found_as_the_html_parser_reads_them(open_tag, close_tag):
-    assert inline_script_hashes(f"{open_tag}x(){close_tag}") == [source_hash("x()")]
-
-
-def test_a_start_tag_inside_a_script_is_text_not_a_second_script():
-    page = '<script>var t = "<script>"; var u = "x";</script><script>second</script>'
-    assert inline_script_hashes(page) == [source_hash('var t = "<script>"; var u = "x";'), source_hash("second")]
-
-
-def test_a_script_end_needs_a_delimiter_after_the_name():
-    # </scripts> does not end a script element, so the text goes on to the real end tag
-    assert inline_script_hashes('<script>var s = "</scripts>";</script>') == [source_hash('var s = "</scripts>";')]
-
-
-def test_line_endings_are_normalised_like_the_html_parser():
-    lf = source_hash("a\nb\nc")
-    assert inline_script_hashes("<script>a\nb\nc</script>") == [lf]
-    assert inline_script_hashes("<script>a\r\nb\r\nc</script>") == [lf]
-    assert inline_script_hashes("<script>a\rb\rc</script>") == [lf]  # a lone CR becomes LF too
-    assert inline_script_hashes("<script>a\r\n\rb</script>") == [source_hash("a\n\nb")]  # CRLF is one break, CR another
-
-
-def test_whitespace_and_non_ascii_text_count():
-    assert inline_script_hashes("<script> x </script>") == [source_hash(" x ")]
-    assert inline_script_hashes("<script> x </script>") != inline_script_hashes("<script>x</script>")
-    assert inline_script_hashes("<script>\u00e9\u20ac</script>") == [source_hash("\u00e9\u20ac")]  # UTF-8 bytes
-    assert inline_script_hashes("<script></script>") == [source_hash("")]
-
-
-def test_equal_scripts_are_each_listed_and_order_is_document_order():
-    page = "<script>b</script><script>a</script><script>b</script>"
-    assert inline_script_hashes(page) == [source_hash("b"), source_hash("a"), source_hash("b")]
-
-
-def test_an_unclosed_script_is_ignored_and_scanning_is_linear():
-    assert inline_script_hashes("<script>ok</script><script>never closed") == [source_hash("ok")]
-    started = time.monotonic()
-    assert inline_script_hashes("<script>" * 40000) == []
-    assert time.monotonic() - started < 2
-
-
-def test_csp_header_is_the_documented_policy():
-    assert csp_header([]) == expected_csp()
-    assert csp_header(J2_HASHES) == expected_csp(J2_HASHES)
-    assert csp_header(tuple(HOME_HASHES)) == expected_csp(HOME_HASHES)  # any sequence
-
-
-def test_unsafe_inline_is_in_style_src_and_never_in_script_src():
-    policy = directives(csp_header(J2_HASHES))
-    assert "'unsafe-inline'" not in policy["script-src"]
-    assert "'unsafe-inline'" in policy["style-src"]
-    assert policy["script-src"] == ["'self'", *J2_HASHES]
-    for name in ("default-src", "frame-src", "connect-src", "base-uri", "form-action", "frame-ancestors"):
-        assert policy[name] == ["'self'"]
-    assert policy["object-src"] == ["'none'"]
-    assert policy["img-src"] == ["'self'", "data:", "blob:"]
-    assert "*" not in csp_header(J2_HASHES) and "unsafe-eval" not in csp_header(J2_HASHES)
-
-
-def test_csp_header_lists_a_hash_once_in_first_seen_order():
-    a, b = source_hash("a"), source_hash("b")
-    assert directives(csp_header([b, a, b, a]))["script-src"] == ["'self'", b, a]
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        "'unsafe-inline'",
-        "'self'",
-        "*",
-        "sha256-" + "A" * 43 + "=",  # not quoted
-        "'sha256-short'",
-        "'sha256-" + "A" * 43 + "'",  # no padding
-        "'sha256-" + "A" * 44 + "='",  # too long
-        "'sha384-" + "A" * 43 + "='",
-        "'sha256-" + "A" * 43 + "=' https://evil.example",  # a second source smuggled in
-        "'sha256-" + "A" * 43 + "='; script-src *",
-        "'sha256-" + "A" * 43 + "='\n",
-        "",
-    ],
-)
-def test_csp_header_refuses_anything_but_a_sha256_source(source):
-    with pytest.raises(ValueError, match="not a CSP sha256 source"):
-        csp_header([source])
+    assert routes_mod.archived_note("Web") == "This team was merged into Web. Its history stays available."
+    assert routes_mod.archived_note("  Web ") == "This team was merged into Web. Its history stays available."
+    assert routes_mod.archived_note("") == "This project was deleted. Its runs and files stay on disk."         # hidden by the owner (D426)
+    assert routes_mod.archived_note("   ") == "This project was deleted. Its runs and files stay on disk."
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -1053,28 +815,30 @@ def test_there_is_no_web_alias_no_second_injector_and_no_second_lookup():
     for name in ("inject_boot", "lookup_dept", "DeptInfo"):
         assert not hasattr(ui, name) and not hasattr(boot_mod, name) and not hasattr(routes_mod, name)
     assert not hasattr(ui, "ui_dir")
-    sources = "".join((package / name).read_text() for name in ("__init__.py", "boot.py", "routes.py"))
+    sources = "".join((package / name).read_text() for name in ("__init__.py", "routes.py")) + Path(boot_mod.__file__).read_text()
     assert "inject_boot(" not in sources and "lookup_dept(" not in sources
 
 
-def test_the_package_exports_its_documented_names():
-    for name in ("mount", "build_router", "mount_static", "render_page", "inline_script_hashes", "csp_header",
-                 "BootContext", "PAGES_DIR", "STATIC_DIR"):
+def test_the_package_exports_its_documented_names_and_none_of_the_hosts():
+    for name in ("mount", "build_router", "mount_static", "PAGES_DIR", "STATIC_DIR"):
         assert name in ui.__all__ and hasattr(ui, name)
-    assert render_page is boot_mod.render_page and csp_header is boot_mod.csp_header
+    # the boot injector, the policy and the React host are the web host's since D584: the old package no longer carries them
+    for name in ("render_page", "inline_script_hashes", "csp_header", "BootContext", "BootMarkerError", "DeptLike", "mount_webui", "boot", "webui"):
+        assert name not in ui.__all__ and not hasattr(ui, name), name
     assert build_router is routes_mod.build_router and mount_static is routes_mod.mount_static
 
 
 def test_the_package_imports_no_other_part_of_the_app():
-    """The UI reads the department through a local protocol and imports neither the orchestrator nor the engine."""
+    """The UI reads the department through a local protocol and imports neither the orchestrator nor the engine: the one part of the app it reads is the web host's boot module (D584)."""
     package = Path(ui.__file__).parent
-    for name in ("__init__.py", "boot.py", "routes.py"):
+    for name in ("__init__.py", "routes.py"):
         for node in ast.walk(ast.parse((package / name).read_text())):
             if isinstance(node, ast.ImportFrom):
                 module = ("." * node.level) + (node.module or "")
                 assert not module.startswith("sutra_app") or module.startswith("sutra_app.ui"), (name, module)
-                assert node.level in (0, 1), (name, module)
-                assert node.level == 0 or (node.module or "") in ("boot", "routes", "webui", ""), (name, module)
+                assert node.level in (0, 1, 2), (name, module)
+                assert node.level < 2 or module == "..webhost.boot", (name, module)
+                assert node.level != 1 or (node.module or "") in ("routes", ""), (name, module)
             elif isinstance(node, ast.Import):
                 assert not any(alias.name.startswith("sutra_app") for alias in node.names), name
 
@@ -1091,9 +855,6 @@ def test_the_signatures_are_the_documented_ones():
     assert sig.parameters["pages_dir"].default == ui.PAGES_DIR
     assert inspect.signature(mount_static).parameters["static_dir"].default == ui.STATIC_DIR
     assert list(inspect.signature(mount).parameters) == ["app", "services"]
-    assert list(inspect.signature(render_page).parameters) == ["html", "boot"]
-    assert list(inspect.signature(inline_script_hashes).parameters) == ["html"]
-    assert list(inspect.signature(csp_header).parameters) == ["hashes"]
 
 
 # ------------------------------------------------------------------------------------------------------------------
