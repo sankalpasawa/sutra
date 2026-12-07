@@ -4,6 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { routeFetch } from '../test/liveHarness'
+import { SANDBOX_MAC } from '../test/fixtures/sandbox'
 import type { Harness } from '../test/liveHarness'
 import { TREE } from '../test/fixtures/vault'
 import shellCss from '../styles/shell.css?raw'
@@ -28,6 +29,7 @@ async function mountApp(entry: string, rows = 0): Promise<void> {
     'GET /api/needs-you': needsYou(rows),
     'GET /api/sections': { version: 1, sections: [] },
     'GET /api/projects': [],
+    'GET /api/engine/sandbox': SANDBOX_MAC, // the shell's question about the Windows sandbox (D571)
     'GET /api/vault/tree': TREE,
     // the start screen, which is what `/` shows
     'GET /api/chat/system': { agents: [] },

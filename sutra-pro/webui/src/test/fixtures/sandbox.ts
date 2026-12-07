@@ -1,0 +1,75 @@
+/** Bodies of GET /api/engine/sandbox (sutra_app/engine/api/sandbox.py), shaped as that route writes them. Test-only. */
+import type { Json } from '../liveHarness'
+
+export interface SandboxWire {
+  schema: string
+  platform: string
+  state: string
+  reason: string
+  hint: string
+  setup_possible: boolean
+  setup: { phase: string; sentence: string | null; exit: number | null }
+  prompt: string
+  builder_note: string | null
+}
+
+const IDLE = { phase: 'idle', sentence: null, exit: null }
+export const SETUP_HINT =
+  'Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data'
+export const CHECK_HINT =
+  'Open Settings > Engine and press Check again, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data'
+export const BUILDER_NOTE = 'Builder commands on this PC are not fenced.'
+
+/** macOS with the sandbox on: nothing to set up, nothing to say about builders. */
+export const SANDBOX_MAC: SandboxWire = {
+  schema: 'engine-sandbox/1',
+  platform: 'darwin',
+  state: 'ready',
+  reason: 'The sandbox is on: bundled srt 0.0.83, node 24.22.1.',
+  hint: '',
+  setup_possible: false,
+  setup: IDLE,
+  prompt: 'ask',
+  builder_note: null,
+}
+
+const WINDOWS = { schema: 'engine-sandbox/1', platform: 'win32', setup: IDLE, prompt: 'ask', builder_note: BUILDER_NOTE }
+
+export const SANDBOX_WIN_NEEDS_SETUP: SandboxWire = {
+  ...WINDOWS,
+  state: 'needs_setup',
+  reason: 'The sandbox needs one-time setup on this PC.',
+  hint: SETUP_HINT,
+  setup_possible: true,
+}
+export const SANDBOX_WIN_READY: SandboxWire = { ...WINDOWS, state: 'ready', reason: 'The sandbox is ready on this PC.', hint: '', setup_possible: false }
+export const SANDBOX_WIN_OFF: SandboxWire = {
+  ...WINDOWS,
+  state: 'off',
+  reason: 'The sandbox is off because J2_SANDBOX=0 is set.',
+  hint: '',
+  setup_possible: false,
+}
+export const SANDBOX_WIN_IMPOSSIBLE: SandboxWire = {
+  ...WINDOWS,
+  state: 'needs_setup',
+  reason:
+    'The sandbox needs one-time setup on this PC. This PC does not allow it: the Secondary Logon service is disabled on this PC, and the sandbox needs it.',
+  hint: CHECK_HINT,
+  setup_possible: false,
+}
+export const SANDBOX_WIN_BROKEN: SandboxWire = {
+  ...WINDOWS,
+  state: 'broken',
+  reason: 'The sandbox is broken: srt-win.exe did not answer within 15 seconds.',
+  hint: CHECK_HINT,
+  setup_possible: false,
+}
+
+export const withSetup = (base: SandboxWire, phase: string, sentence: string | null, exit: number | null = null): SandboxWire => ({
+  ...base,
+  setup: { phase, sentence, exit },
+})
+export const RUNNING = 'Setting up the sandbox. Windows will ask for permission once; this can take a few minutes.'
+
+export const asJson = (b: SandboxWire): Json => b as unknown as Json

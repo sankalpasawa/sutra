@@ -1,0 +1,86 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError } from '../api/client'
+import { answerNotNow, fetchSandbox, startSandboxSetup } from '../api/sandbox'
+import type { SandboxInfo } from '../api/sandbox'
+
+/** While a one-time setup runs, the page asks again this often (the setup itself takes a Windows prompt and a few minutes). */
+export const SETUP_POLL_MS = 2000
+
+export interface UseSandbox {
+  /** null until the first read answers, and after a read that failed. */
+  info: SandboxInfo | null
+  /** the first read has answered (well or not): nothing is drawn before it, so nothing jumps. */
+  loaded: boolean
+  /** a click is being answered. */
+  busy: boolean
+  /** a refusal or a failed read of a click, in the server's own words ('' when there is none). */
+  note: string
+  /** "Set up the sandbox": the explicit click. Exactly one POST; the server asks Windows for permission once. */
+  setup: () => Promise<void>
+  /** "Check again": ask srt-win again. */
+  check: () => Promise<void>
+  /** "Not now": the server keeps it. */
+  notNow: () => Promise<void>
+}
+
+const words = (e: unknown, fallback: string): string => (e instanceof ApiError && e.message.trim() ? e.message : fallback)
+
+/** The sandbox's live state for a card or a question: one read on mount, then a read every SETUP_POLL_MS while a setup runs (whoever started it). */
+export function useSandbox(): UseSandbox {
+  const [info, setInfo] = useState<SandboxInfo | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const alive = useRef(true)
+
+  useEffect(() => {
+    alive.current = true
+    fetchSandbox()
+      .then((got) => {
+        if (alive.current) setInfo(got)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive.current) setLoaded(true)
+      })
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  const running = info?.setup.phase === 'running'
+  useEffect(() => {
+    if (!running) return undefined
+    const timer = setTimeout(() => {
+      fetchSandbox()
+        .then((got) => {
+          if (alive.current) setInfo(got)
+        })
+        .catch(() => undefined)
+    }, SETUP_POLL_MS)
+    return () => clearTimeout(timer)
+  }, [running, info])
+
+  const act = useCallback(async (run: () => Promise<SandboxInfo>, fallback: string): Promise<void> => {
+    setBusy(true)
+    setNote('')
+    try {
+      const got = await run()
+      if (alive.current) setInfo(got)
+    } catch (e) {
+      if (alive.current) setNote(words(e, fallback))
+    } finally {
+      if (alive.current) setBusy(false)
+    }
+  }, [])
+
+  return {
+    info,
+    loaded,
+    busy,
+    note,
+    setup: useCallback(() => act(startSandboxSetup, 'The sandbox setup could not be started. Try again.'), [act]),
+    check: useCallback(() => act(() => fetchSandbox(true), 'The sandbox could not be checked. Try again.'), [act]),
+    notNow: useCallback(() => act(answerNotNow, 'Your answer could not be kept. It will be asked again.'), [act]),
+  }
+}

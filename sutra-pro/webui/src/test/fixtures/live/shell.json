@@ -141,5 +141,20 @@
         "archived": false
       }
     ]
+  },
+  "/api/engine/sandbox": {
+    "schema": "engine-sandbox/1",
+    "platform": "darwin",
+    "state": "ready",
+    "reason": "The sandbox is on: bundled srt 0.0.83, node 24.22.1.",
+    "hint": "",
+    "setup_possible": false,
+    "setup": {
+      "phase": "idle",
+      "sentence": null,
+      "exit": null
+    },
+    "prompt": "ask",
+    "builder_note": null
   }
 }
