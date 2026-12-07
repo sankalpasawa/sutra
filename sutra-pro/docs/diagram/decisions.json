@@ -2533,5 +2533,10 @@
   "id": "D549",
   "label": "builder calls keep their Claude session",
   "anchor": null
+ },
+ {
+  "id": "D550",
+  "label": "Audit runs its own scenarios (P88)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
