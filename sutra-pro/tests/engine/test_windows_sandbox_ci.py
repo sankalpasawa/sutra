@@ -93,7 +93,8 @@ def test_a_status_that_is_not_the_status_object_fails_with_what_it_was(text):
 
 # ---------------------------------------------------------------- the check's report: every field, on what three real runs printed
 
-REPORTS = ("check_report_elevated.json", "check_report_unelevated.json", "check_report_standard_user.json")
+REPORTS = ("check_report_elevated.json", "check_report_unelevated.json", "check_report_standard_user.json",
+           "check_report_elevated_arm64.json", "check_report_unelevated_arm64.json", "check_report_standard_user_arm64.json")
 
 
 def first(report):
@@ -156,7 +157,7 @@ EDITS = {
 
 
 @pytest.mark.parametrize("name", REPORTS)
-def test_what_three_real_runs_printed_has_no_problem(name):
+def test_what_six_real_runs_printed_has_no_problem(name):
     report = recorded(name)
     assert report["state"] == "ready" and report["launch_with_home_denied"]["program"]["user"] == "srt-sandbox"
     assert check.verify(report) == []

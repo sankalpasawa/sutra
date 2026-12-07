@@ -9,23 +9,23 @@ show (and what the app does in each case), and an **optional** check for anyone 
 
 Two machines, both throwaway VMs with an administrator account whose consent prompt is set to elevate without asking, so the setup needs no click:
 
-| image | system | seen |
+| image | system | first run with every step green |
 |---|---|---|
-| `windows-latest` | Windows Server 2025 Datacenter 10.0.26100, x64 | the job's first green run: [47876476377](https://github.com/sankalpasawa/sutra/actions/runs/47876476377) |
-| `windows-11-arm` | Windows 11 Enterprise 10.0.26200, ARM64 (a client system, `srt-win.exe` of arm64) | the same job, second leg |
+| `windows-latest` | Windows Server 2025 Datacenter 10.0.26100, x64 | [run 47878814707](https://github.com/sankalpasawa/sutra/actions/runs/47878814707), 286 seconds |
+| `windows-11-arm` | Windows 11 Enterprise 10.0.26200, ARM64 (a client system; the `srt-win.exe` of arm64) | the same run, 501 seconds |
 
-| step | asserted (each value is exact) | seconds on the runner |
+| step | asserted (each value is exact) | seconds: x64 / ARM64 |
 |---|---|---|
-| 0 | the job runs as an administrator; the runner's system, build, UAC and Secondary Logon are recorded | 4 to 70 |
-| 1 | `GET /api/engine/sandbox` before the setup: `schema` `engine-sandbox/1`, `platform` `win32`, `state` `needs_setup`, `setup_possible` true, the reason and the hint word for word, `prompt` `ask`, the builder note; the server's start-up line says the same; no local user, group or registry key exists yet (a runner that already has them fails the job loudly, it is never skipped) | 5 to 11 |
-| 1b | the refusal of a real run as the engine process decides it (its own environment, `engine.json` layered over it, `llm.real_run_refusal`): the plain sentence before the setup, none once the sandbox is ready; `J2_SANDBOX` in the server's environment does not reach the engine, `"sandbox": false` in `engine.json` does | 1 to 3 |
-| 2 | `srt-win.exe user status` in both forms the app tries (plain, then `--srt-win`): both answer, with the same JSON; every field `winsandbox` reads is there with the expected value; `winsandbox.probe` says `needs_setup` through the plain form | under 1 |
-| 3 | the one-time setup with no click: `POST /api/engine/sandbox/setup` (the route the button uses) answers 202, a second POST starts nothing, the setup ends `done` with exit 0 and the sentence "The sandbox is set up. Windows asked for permission once and will not ask again."; the state is `ready`; `Get-LocalUser srt-sandbox` (enabled), `Get-LocalGroup sandbox-runtime-users` and `HKLM:\SOFTWARE\sandbox-runtime` (`SandboxUser`, `MarkerVersion` 3, a `Cred` key) exist; `user status` now has `marker_version` equal to `setup_version`, the profile grant `present` | 2 to 5 for the install |
-| 4a, 4b | `scripts/windows_sandbox_check.py --assert`, run from a folder whose path holds a **space** (4a) and one with an **accented letter** `Zoë Ünal` (4b): every field of the table below | 4a 45 to 67, 4b 24 to 37 |
-| 4c | the same check as the administrator's own account **without the administrator's token** (`runas /trustlevel`: the process every administrator's ordinary app is) | 28 to 33 |
-| 5a | the same check as a **standard local user** (a member of `Users` only) | 38 to 118 |
-| 6 | `windows-uninstall` (the bundled srt's own command): the state is `needs_setup` again, the user, the group and the registry key are gone, `user status` is as before the setup | 5 to 8 |
-| 5b | what a standard user sees and gets when the setup was **not** done: the same `GET`; the `POST` answers 202 and the setup stays `running` with the sentence "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes." for the 90 seconds the job watches (nobody can answer Windows' prompt for an administrator's credentials); the state stays `needs_setup` and no sandbox user is made | 93 to 96 |
+| 0 | the job runs as an administrator; the runner's system, build, UAC and Secondary Logon are recorded | 5 / 39 |
+| 1 | `GET /api/engine/sandbox` before the setup: `schema` `engine-sandbox/1`, `platform` `win32`, `state` `needs_setup`, `setup_possible` true, the reason and the hint word for word, `prompt` `ask`, the builder note; the server's start-up line says the same; no local user, group or registry key exists yet (a runner that already has them fails the job loudly, it is never skipped) | 7 / 74 |
+| 1b | the refusal of a real run as the engine process decides it (its own environment, `engine.json` layered over it, `llm.real_run_refusal`): the plain sentence before the setup, none once the sandbox is ready; `J2_SANDBOX` in the server's environment does not reach the engine, `"sandbox": false` in `engine.json` does | 1 / 1 |
+| 2 | `srt-win.exe user status` in both forms the app tries (plain, then `--srt-win`): both answer, with the same JSON; every field `winsandbox` reads is there with the expected value; `winsandbox.probe` says `needs_setup` through the plain form | under 1 / under 1 |
+| 3 | the one-time setup with no click: `POST /api/engine/sandbox/setup` (the route the button uses) answers 202, a second POST starts nothing, the setup ends `done` with exit 0 and the sentence "The sandbox is set up. Windows asked for permission once and will not ask again."; the state is `ready`; `Get-LocalUser srt-sandbox` (enabled), `Get-LocalGroup sandbox-runtime-users` and `HKLM:\SOFTWARE\sandbox-runtime` (`SandboxUser`, `MarkerVersion` 3, a `Cred` key) exist; `user status` now has `marker_version` equal to `setup_version`, the profile grant `present` | 4 / 70 (the install itself 2 to 5 on both: PowerShell is slow on ARM) |
+| 4a, 4b | `scripts/windows_sandbox_check.py --assert`, run from a folder whose path holds a **space** (4a) and one with an **accented letter** `Zoë Ünal` (4b): every field of the table below | 59 / 39 (4a), 34 / 25 (4b) |
+| 4c | the same check as the administrator's own account **without the administrator's token** (`runas /trustlevel`: the process every administrator's ordinary app is) | 37 / 29 |
+| 5a | the same check as a **standard local user** (a member of `Users` only) | 38 / 120 |
+| 6 | `windows-uninstall` (the bundled srt's own command): the state is `needs_setup` again, the user, the group and the registry key are gone, `user status` is as before the setup | 5 / 6 |
+| 5b | what a standard user sees and gets when the setup was **not** done: the same `GET`; the `POST` answers 202 and the setup stays `running` with the sentence "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes." for the 90 seconds the job watches (nobody can answer Windows' prompt for an administrator's credentials); the state stays `needs_setup` and no sandbox user is made | 95 / 96 |
 
 Read a run: Actions, `sutra-pro-ci`, `windows-sandbox (windows-latest)` or `(windows-11-arm)`: the job summary is the table above with the seconds of that run,
 and the artifact `windows-sandbox-<image>` holds `results.json` (seconds per step), `summary.md`, srt-win's own JSON, the server's answers, the reports of each
@@ -56,8 +56,8 @@ it saw. Three launches: the first with the home-folder deny (the sandbox account
 | `launch_with_home_denied.seconds`, `launch_with_home_denied_again.seconds`, `launch_without_home_deny.seconds` | a number below 150 (the launch did not hang) |
 | `caller.is_admin` | false when the check is run with `--expect-unelevated` (4c and 5a) |
 
-What the runners measured, for the record (small profile): the first launch after the setup takes 14 to 48 seconds (the account's first logon makes its
-profile folder); later launches with the home deny 7 to 19, without it about 3. The setup itself takes 2 to 5 seconds.
+What the runners measured, for the record (a nearly empty profile): the first launch after the setup takes 25 to 48 seconds (the account's first logon makes its
+profile folder); later launches with the home deny 5 to 19, without it 3 to 4. The setup itself takes 2 to 5 seconds.
 
 ## What the job had to do to stand in for a colleague's PC
 

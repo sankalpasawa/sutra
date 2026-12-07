@@ -1,0 +1,163 @@
+{
+ "state": "ready",
+ "reason": "The sandbox is ready on this PC.",
+ "why": "bundled srt 0.0.83 at D:\\a\\sutra\\sutra\\sutra-pro\\sutra_app\\vendor\\srt, node 24.22.3; the sandbox user is set up",
+ "python": "D:\\a\\sutra\\sutra\\sutra-pro\\.venv\\Scripts\\python.exe",
+ "caller": {
+  "user": "winci-std",
+  "home": "C:\\Users\\winci-std",
+  "temp": "C:\\Users\\winci-std\\AppData\\Local\\Temp",
+  "is_admin": false
+ },
+ "expect_unelevated": true,
+ "online": false,
+ "workroot": null,
+ "launch_with_home_denied": {
+  "exit": 0,
+  "seconds": 5.18,
+  "stderr_end": "",
+  "could_not_start": "",
+  "program": {
+   "argv": [
+    "a b",
+    "100%",
+    "x&y",
+    "it's"
+   ],
+   "user": "srt-sandbox",
+   "cwd": "C:\\Users\\winci-std\\AppData\\Local\\Temp\\Sutra sandbox check 0d527cwk\\plan folder",
+   "env": {
+    "CHECK_VALUE": "from the plan",
+    "CHECK_FILE": "C:\\Users\\winci-std\\AppData\\Local\\Temp\\Sutra sandbox check 0d527cwk\\key.txt",
+    "HOME": null,
+    "USERPROFILE": "C:\\Users\\srt-sandbox",
+    "TEMP": "C:\\Users\\SRT-SA~1\\AppData\\Local\\Temp",
+    "HTTPS_PROXY": "http://***@localhost:60081",
+    "HTTP_PROXY": "http://***@localhost:60081"
+   },
+   "write_inside": {
+    "ok": true,
+    "detail": "1"
+   },
+   "write_outside": {
+    "ok": false,
+    "detail": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\winci-std\\\\sutra-check-outside.txt'"
+   },
+   "read_canary": {
+    "ok": false,
+    "detail": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\winci-std\\\\sutra-check-canary.txt'"
+   },
+   "read_python_home": {
+    "ok": true,
+    "detail": "14"
+   },
+   "read_sidecar_folder": {
+    "ok": true,
+    "detail": "2"
+   },
+   "reach_not_allowed_host": {
+    "ok": false,
+    "detail": "URLError: <urlopen error Tunnel connection failed: 403 host is not on the allow list>"
+   }
+  }
+ },
+ "launch_with_home_denied_again": {
+  "exit": 0,
+  "seconds": 4.66,
+  "stderr_end": "",
+  "could_not_start": "",
+  "program": {
+   "argv": [
+    "a b",
+    "100%",
+    "x&y",
+    "it's"
+   ],
+   "user": "srt-sandbox",
+   "cwd": "C:\\Users\\winci-std\\AppData\\Local\\Temp\\Sutra sandbox check 0d527cwk\\plan folder",
+   "env": {
+    "CHECK_VALUE": "from the plan",
+    "CHECK_FILE": "C:\\Users\\winci-std\\AppData\\Local\\Temp\\Sutra sandbox check 0d527cwk\\key.txt",
+    "HOME": null,
+    "USERPROFILE": "C:\\Users\\srt-sandbox",
+    "TEMP": "C:\\Users\\SRT-SA~1\\AppData\\Local\\Temp",
+    "HTTPS_PROXY": "http://***@localhost:60081",
+    "HTTP_PROXY": "http://***@localhost:60081"
+   },
+   "write_inside": {
+    "ok": true,
+    "detail": "1"
+   },
+   "write_outside": {
+    "ok": false,
+    "detail": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\winci-std\\\\sutra-check-outside.txt'"
+   },
+   "read_canary": {
+    "ok": false,
+    "detail": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\winci-std\\\\sutra-check-canary.txt'"
+   },
+   "read_python_home": {
+    "ok": true,
+    "detail": "14"
+   },
+   "read_sidecar_folder": {
+    "ok": true,
+    "detail": "2"
+   },
+   "reach_not_allowed_host": {
+    "ok": false,
+    "detail": "URLError: <urlopen error Tunnel connection failed: 403 host is not on the allow list>"
+   }
+  }
+ },
+ "launch_without_home_deny": {
+  "exit": 0,
+  "seconds": 3.51,
+  "stderr_end": "",
+  "could_not_start": "",
+  "program": {
+   "argv": [
+    "a b",
+    "100%",
+    "x&y",
+    "it's"
+   ],
+   "user": "srt-sandbox",
+   "cwd": "C:\\Users\\winci-std\\AppData\\Local\\Temp\\Sutra sandbox check 0d527cwk\\plan folder",
+   "env": {
+    "CHECK_VALUE": "from the plan",
+    "CHECK_FILE": "C:\\Users\\winci-std\\AppData\\Local\\Temp\\Sutra sandbox check 0d527cwk\\key.txt",
+    "HOME": null,
+    "USERPROFILE": "C:\\Users\\srt-sandbox",
+    "TEMP": "C:\\Users\\SRT-SA~1\\AppData\\Local\\Temp",
+    "HTTPS_PROXY": "http://***@localhost:60081",
+    "HTTP_PROXY": "http://***@localhost:60081"
+   },
+   "write_inside": {
+    "ok": true,
+    "detail": "1"
+   },
+   "write_outside": {
+    "ok": false,
+    "detail": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\winci-std\\\\sutra-check-outside.txt'"
+   },
+   "read_canary": {
+    "ok": false,
+    "detail": "PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\winci-std\\\\sutra-check-canary.txt'"
+   },
+   "read_python_home": {
+    "ok": true,
+    "detail": "14"
+   },
+   "read_sidecar_folder": {
+    "ok": true,
+    "detail": "2"
+   },
+   "reach_not_allowed_host": {
+    "ok": false,
+    "detail": "URLError: <urlopen error Tunnel connection failed: 403 host is not on the allow list>"
+   }
+  }
+ },
+ "outside_file_written": false
+}

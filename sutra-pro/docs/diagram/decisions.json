@@ -2645,5 +2645,10 @@
   "id": "D572",
   "label": "a new page type is complete, a broken one is mended (P98)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D573",
+  "label": "the Windows sandbox is proved on real Windows runners; an unelevated user can use it (D573)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
