@@ -16,7 +16,7 @@ vi.mock('../three/SolarSystem', () => ({ default: () => <div data-testid="scene"
 vi.mock('../three/WorkflowScene', () => ({ default: () => <div data-testid="scene" /> }))
 vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scene" /> }))
 
-const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects']
+const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
 
 const ROUTES = [
   {

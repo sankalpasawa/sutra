@@ -7,6 +7,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { HashRouter, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { routeFetch } from '../test/liveHarness'
+import { SANDBOX_MAC } from '../test/fixtures/sandbox'
 import type { Harness, RouteTable } from '../test/liveHarness'
 
 interface Dept {
@@ -425,7 +426,7 @@ describe('the footer and the collapsed rail', () => {
 
   it('StandardLayout asks for the rail on /vault and for the full sidebar elsewhere', async () => {
     h?.restore()
-    h = routeFetch({ 'GET /api/departments': [], 'GET /api/needs-you': [], 'GET /api/sections': NO_SECTIONS, 'GET /api/projects': [] })
+    h = routeFetch({ 'GET /api/departments': [], 'GET /api/needs-you': [], 'GET /api/sections': NO_SECTIONS, 'GET /api/projects': [], 'GET /api/engine/sandbox': SANDBOX_MAC })
     vi.resetModules()
     const { StandardLayout } = await import('../components/shell/StandardLayout')
     store = (await import('../hooks/useSections')).sectionsStore

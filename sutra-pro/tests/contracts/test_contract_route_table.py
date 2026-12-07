@@ -30,6 +30,8 @@ STATIC_JS = sorted((UI / "static" / "js").glob("*.js")) + [UI / "pages" / "home.
 SETTINGS_PATH = "/api/engine/settings"
 # D420: the Stop button reads the team's live task and calls the stop ladder through SutraCtx.api: the orchestrator's routes, not J2's
 STOP_PATHS = {"/api/departments/", "/api/tasks/"}
+SANDBOX_GET, SANDBOX_SETUP, SANDBOX_PROMPT = "/api/engine/sandbox", "/api/engine/sandbox/setup", "/api/engine/sandbox/prompt"      # D571: the sandbox's state, its one-time setup on a click, the answer to its question; Sutra's own, not J2's
+SANDBOX_PATHS = {SANDBOX_GET, SANDBOX_SETUP, SANDBOX_PROMPT}
 CAPABILITIES_PATH = "/api/engine/capabilities"      # D126: what the engine can do (a read for the owner and the doctor; no page calls it, no team)
 # served by a package that has not merged yet (ORCH-8: health); the page calls them, no router of this repo has them
 NOT_MOUNTED_YET = {"/api/health"}
@@ -97,6 +99,9 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     gets -= set(artifact_files.PATHS)
     assert set(audit_scores_routes.PATHS) <= gets and len(audit_scores_routes.PATHS) == 1          # Sutra's own (D569): what the judge and Audit scored, read from the run's files; not J2's
     gets -= set(audit_scores_routes.PATHS)
+    assert SANDBOX_GET in gets and SANDBOX_SETUP in posts          # Sutra's own (D571): the sandbox's state and its setup click; the prompt answer is its one PUT
+    gets -= {SANDBOX_GET}
+    posts -= {SANDBOX_SETUP}
     posts -= RUN_OUTPUT_POSTS
     artifact_posts = {path for (path, _) in artifact_files.POSTS}      # Sutra's own (D500): Open file and Show in folder for a file of a run's artifact
     assert artifact_posts <= posts and len(artifact_posts) == 2
@@ -106,10 +111,11 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     gets -= shared_gets
     posts -= shared_posts
     templated = {path for path in gets if "{" in path}
-    assert {path for (method, path) in table if method == "PUT"} == {SETTINGS_PATH}
+    assert {path for (method, path) in table if method == "PUT"} == {SETTINGS_PATH, SANDBOX_PROMPT}
     assert len(gets - {SETTINGS_PATH, CAPABILITIES_PATH}) == 33 and len(posts) == 7      # 33 GET paths (/site/{key} answers two rows), J2 sync 4's, /api/timing (sync 5) and /api/run-template (sync 6) included
     assert len(table) == (33 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2 + len(artifact_files.PATHS) + len(artifact_files.POSTS)      # D500: an artifact's own routes;
                           + len(audit_scores_routes.PATHS)      # D569: the audit scores route;
+                          + len(SANDBOX_PATHS)      # D571: the sandbox's three routes;
                           + 4)      # D501: the central library's four routes; the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
     assert len(templated) == 5 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)
     for prefix in prefixes:
@@ -131,7 +137,7 @@ def test_no_route_copy_under_a_team_path_and_no_team_header_or_cookie(world):
 
 def test_every_j2_write_and_read_wants_the_team_in_the_query_and_nowhere_else(world):
     for (method, path) in route_table(world.routers["engine"]):
-        if path in (SETTINGS_PATH, CAPABILITIES_PATH):
+        if path in (SETTINGS_PATH, CAPABILITIES_PATH) or path in SANDBOX_PATHS:
             continue
         url = re.sub(r"\{[^}]+\}", "x1", path)
         call = world.client.request(method, url, headers={**world.auth, "X-Sutra-Dept": "web"}, cookies={"sutra_dept": "web"})

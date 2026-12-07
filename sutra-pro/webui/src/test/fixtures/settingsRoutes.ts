@@ -15,6 +15,7 @@ import {
   wireUpdateSetting,
   wireWorkdir,
 } from './settings'
+import { SANDBOX_MAC } from './sandbox'
 
 export const USAGE_WIRE = {
   rows: [
@@ -37,6 +38,7 @@ export function settingsRoutes(over: RouteTable = {}): RouteTable {
     'GET /api/needs-you': [],
     'GET /api/notes': wireNotes,
     'GET /api/engine/settings': wireEngineSettings(''),
+    'GET /api/engine/sandbox': SANDBOX_MAC, // the Engine group's live Sandbox card (D571)
     'GET /api/appearance': wireAppearance,
     'GET /api/ops/update-setting': wireUpdateSetting,
     'GET /api/usage?include_stub=0&newest=true&limit=50': USAGE_WIRE,

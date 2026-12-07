@@ -30,7 +30,7 @@ vi.mock('../three/WorkflowScene', () => ({ default: () => <div data-testid="scen
 vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scene" /> }))
 
 /** Every screen reads these four through the shell (the sidebar's teams, sections, open questions and plans). */
-const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects']
+const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
 
 const REPORT = 'departments/web/runs/r1/report.md'
 const ENC_REPORT = encodeURIComponent(REPORT)

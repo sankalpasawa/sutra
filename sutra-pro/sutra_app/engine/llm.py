@@ -13,9 +13,13 @@ host calls `configure(...)` BEFORE the vendored `j2` module is imported because 
                                      J2_AGENT_TOOLS=1 turns J2's general path on with scripted replies, as in J2
     keep_sessions_on, kept_session   one-shot calls that keep their Claude session (D565): the engine setting `keep_sessions` (default off) turns it on for the five function agents'
                                      turns, the planner and the judge, in a folder of the run (`configure(run_dir=...)`); `ask` then sets LAST_META `session` and `session_cwd`
-    sandbox_on, sandbox_status       the sandbox (D245, D462): J2_SANDBOX decides when it is set; unset, a live engine has it on for macOS and Linux
-                                     (the bundled srt; a broken bundle keeps it on and every launch fails closed), off on Windows; offline it is J2's (J2_SANDBOX=1)
+    sandbox_on, sandbox_status       the sandbox (D245, D462, D571): J2_SANDBOX decides when it is set; unset, a live engine has it on for macOS, Linux and
+                                     Windows (the bundled srt; a broken bundle, or on Windows a sandbox that is not set up yet, keeps it on and every launch
+                                     fails closed); offline it is J2's (J2_SANDBOX=1)
+    sandbox_state                    the same decision as a SandboxState: ready, needs_setup, broken or off, in plain words (D571; what Settings shows)
     sandbox_cmd, bundled_srt         which srt J2 launches (D462): the bundled, patched srt, or J2_SANDBOX_CMD with a warning; never ""
+    sandbox_launch                   the argv and environment of one sandboxed program, the same call on every OS (D571: Windows goes through winsandbox)
+    real_run_refusal                 why a real run does not start on Windows without a ready sandbox ("" everywhere else, D571)
     inside                           J2's helper: a path strictly inside a folder
     run_env, RUN_PASS_NAMES          the allowlisted environment of a script the engine runs, plus what its plan states (D446)
     is_loader_name, RUN_LOADER_NAMES a fixed safety guardrail of loader and proxy names, not a secret detector (D446, D449)
@@ -48,10 +52,12 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Optional
 
+import sutra_app.engine.winsandbox as winsandbox
 from sutra_app.connectors.env import WINDOWS_PASS_NAMES
 from sutra_app.library.replies import close_json, extract_json     # re-exported: one copy, tested in test_lib_replies.py
 from sutra_app.library.types import clip
@@ -63,7 +69,8 @@ from .port import (
 from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
-    "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_cmd", "bundled_srt", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
+    "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
+    "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
@@ -146,7 +153,9 @@ def can_use_tools() -> bool:
     return bool(TOOLS.get(tools_provider() or "", False))
 
 
-SANDBOX_PLATFORMS = ("darwin", "linux")      # where the sandbox runtime works; off on Windows unless J2_SANDBOX=1 (D245)
+SANDBOX_PLATFORMS = ("darwin", "linux", "win32")      # where the sandbox runtime works (D571: srt 0.0.83 ships srt-win.exe; Windows needs a one-time setup)
+launch_failure = winsandbox.launch_failure      # j2.py asks it of every sandboxed run: "" or why the sandbox could not start (D571)
+COULD_NOT_START_EXIT = winsandbox.COULD_NOT_START_EXIT      # what the stand-in and the wrapper exit with when the sandbox could not start (never a test failure)
 
 
 log = logging.getLogger("sutra_app.engine.llm")
@@ -154,8 +163,9 @@ SRT_DIR = Path(__file__).resolve().parents[1] / "vendor" / "srt"     # the bundl
 SRT_PACKAGE = "node_modules/@anthropic-ai/sandbox-runtime"
 SRT_NODE_MIN = (22, 12, 0)                                            # srt 0.0.83's engines.node
 RESTORE = "Restore it: reinstall Sutra Pro, or in a checkout run scripts/py scripts/vendor_srt.py"
-WINDOWS = "srt's sandbox does not run on Windows"
-WINDOWS_HINT = "Set J2_SANDBOX=0 or unset it on Windows"
+SETUP_HINT = "Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"
+CHECK_HINT = "Open Settings > Engine and press Check again, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"
+REAL_RUN_REFUSAL_MARK = "this PC has no sandbox ready"      # the web card finds a refused real run by these words (webui/src/api/sandbox.ts; a test compares them)
 
 
 _NODE_VERSIONS: dict[str, tuple[int, int, int]] = {}      # successful probes only: a failed one is tried again (review R1-4)
@@ -167,7 +177,8 @@ def _node_version(node: str) -> Optional[tuple[int, int, int]]:
         return _NODE_VERSIONS[node]
     try:
         done = subprocess.run([node, "-p", "process.versions.node"], capture_output=True, text=True, timeout=10,
-                              env={"PATH": os.environ.get("PATH", ""), "ELECTRON_RUN_AS_NODE": "1"})
+                              env={"PATH": os.environ.get("PATH", ""), "ELECTRON_RUN_AS_NODE": "1",
+                                   **{n: os.environ[n] for n in ("SYSTEMROOT", "WINDIR") if n in os.environ}})      # Windows' node does not start without them
     except (OSError, subprocess.SubprocessError):
         return None
     m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", done.stdout.strip()) if done.returncode == 0 else None
@@ -179,14 +190,13 @@ def _node_version(node: str) -> Optional[tuple[int, int, int]]:
 
 def bundled_srt(environ: Optional[Mapping[str, str]] = None) -> tuple[list[str], Optional[str], str]:
     """(argv prefix, problem or None, description) of the bundled srt (D462). Node: SUTRA_ELECTRON_NODE (the desktop app's own executable,
-    run as node), else `node` on PATH; it must be >= 22.12."""
-    if sys.platform.startswith("win"):      # never a stand-in, least of all the app's own executable (review R1-1)
-        return [], WINDOWS, ""
+    run as node), else `node` on PATH; it must be >= 22.12. On Windows there is no `env` program: the argv is `[node, srt.mjs]` and the caller sets
+    ELECTRON_RUN_AS_NODE=1 in the environment (`node_env`, D571)."""
     env = os.environ if environ is None else environ
     launcher = SRT_DIR / "srt.mjs"
     electron = env.get("SUTRA_ELECTRON_NODE") or ""
     node = electron or shutil.which("node") or "node"
-    argv = ["env", "ELECTRON_RUN_AS_NODE=1", node, str(launcher)] if electron else [node, str(launcher)]
+    argv = (["env", "ELECTRON_RUN_AS_NODE=1", node, str(launcher)] if electron and not winsandbox.is_windows() else [node, str(launcher)])
     try:
         version = json.loads((SRT_DIR / SRT_PACKAGE / "package.json").read_text(encoding="utf-8"))["version"]
         ok = launcher.is_file() and (SRT_DIR / SRT_PACKAGE / "dist" / "cli.js").is_file()
@@ -203,16 +213,60 @@ def bundled_srt(environ: Optional[Mapping[str, str]] = None) -> tuple[list[str],
     return argv, None, f"bundled srt {version} at {SRT_DIR}, node {'.'.join(map(str, found))}"
 
 
-def refusal_cmd(problem: str) -> list[str]:
-    """A command that stands in for srt when the bundle can't start (fail closed, D462): it prints why and exits 1. srt's own `-s conf -c cmd`
-    arguments land in sys.argv[2:] and are ignored, so the plan's command never runs, sandboxed or not."""
-    hint = WINDOWS_HINT if problem == WINDOWS else RESTORE
-    return [sys.executable, "-c", "import sys; sys.exit(sys.argv[1])", f"the sandbox runtime cannot start: {problem}. {hint}"]
+def refusal_cmd(problem: str, hint: str = RESTORE) -> list[str]:
+    """A command that stands in for srt when the sandbox can't start (fail closed, D462): it says why on stderr and exits COULD_NOT_START_EXIT, a
+    status of its own that no test runner gives, so a caller can tell "the sandbox could not start" from "the test failed" (D571; the ticket
+    untested-not-failing/ticket-sandbox-cannot-start). srt's own `-s conf -c cmd` arguments land in sys.argv[2:] and are ignored, so the
+    plan's command never runs, sandboxed or not."""
+    code = "import sys; print(sys.argv[1], file=sys.stderr); sys.exit(%d)" % COULD_NOT_START_EXIT
+    return [sys.executable, "-c", code, f"the sandbox runtime cannot start: {problem}. {hint}"]
+
+
+@dataclass(frozen=True)
+class SandboxState:
+    """The sandbox decision in full (D571). `state`: "ready", "needs_setup" (Windows: srt-win is there, the sandbox user is not), "broken" or "off"
+    (J2_SANDBOX=0, or offline); `on` is what J2 acts on (needs_setup and broken are ON: every launch fails closed); `why` is the technical
+    reason (the second member of `sandbox_status`); `reason` is one plain sentence for the owner; `setup_possible` says the one-time setup could
+    work here; `hint` is the way out in plain words ("" when there is none to give)."""
+    state: str
+    on: bool
+    why: str
+    reason: str
+    setup_possible: bool = False
+    hint: str = ""
+
+
+def _windows_state(environ: Optional[Mapping[str, str]] = None) -> tuple[winsandbox.Probe, str]:
+    """(the probe, the bundle's description) on Windows: the bundle and node first (`bundled_srt`), then `srt-win.exe user status`."""
+    _, problem, description = bundled_srt(environ)
+    if problem:
+        return winsandbox.Probe(winsandbox.BROKEN, problem), ""
+    return winsandbox.probe(winsandbox.srt_win_exe(SRT_DIR, SRT_PACKAGE)), description
+
+
+def _windows_problem() -> tuple[str, str]:
+    """("", "") when the bundled srt can be launched on Windows now; else (why not, what to do) for the stand-in command."""
+    probe, _ = _windows_state()
+    if probe.state == winsandbox.READY:
+        return "", ""
+    if probe.state == winsandbox.NEEDS_SETUP and probe.setup_possible:
+        return "the sandbox needs one-time setup on this PC", SETUP_HINT
+    if probe.state == winsandbox.NEEDS_SETUP:
+        return f"this PC does not allow the sandbox: {probe.reason}", CHECK_HINT
+    return probe.reason, CHECK_HINT
+
+
+def node_env(environ: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+    """The environment the bundled srt's node runs with on Windows: the allowlisted base plus ELECTRON_RUN_AS_NODE=1 when the node is the app's
+    own executable (there is no `env` program there to set it, D571)."""
+    env = os.environ if environ is None else environ
+    return run_env(({"ELECTRON_RUN_AS_NODE": "1"} if env.get("SUTRA_ELECTRON_NODE") else None), env)
 
 
 def sandbox_cmd() -> str:
     """The sandbox command J2 launches (D462): J2_SANDBOX_CMD when set (logged as a WARNING every time: the bundled srt is not used), else
-    the bundled srt, else `refusal_cmd`. Never "": an empty command would make the install step run unsandboxed (runenv.install)."""
+    the bundled srt, else `refusal_cmd`. Never "": an empty command would make the install step run unsandboxed (runenv.install). On Windows the
+    bundled srt is used only when `srt-win.exe user status` says the sandbox is set up (D571); else the stand-in says what to do."""
     override = (os.getenv("J2_SANDBOX_CMD") or "").strip()
     if override:
         try:
@@ -222,39 +276,110 @@ def sandbox_cmd() -> str:
         log.warning("J2_SANDBOX_CMD is set, so the sandbox runs %s, not the bundled srt (D462)", shutil.which(program) or program)
         return override
     argv, problem, _ = bundled_srt()
-    return shlex.join(refusal_cmd(problem) if problem else argv)
+    if problem:
+        return shlex.join(refusal_cmd(problem))
+    if winsandbox.is_windows() and (why := _windows_problem())[0]:
+        return shlex.join(refusal_cmd(*why))
+    return shlex.join(argv)
 
 
-def sandbox_status(mock: Optional[bool] = None, environ: Optional[Mapping[str, str]] = None) -> tuple[bool, str]:
-    """(on, why) of J2's sandbox for builders' commands, the test rerun and a real run (D245, D462). J2_SANDBOX set: exactly that. Offline (mock):
-    J2's default, off. Off on Windows. Live and unset on macOS and Linux: on. J2_SANDBOX_CMD set: its program found on PATH (else off); unset:
-    the bundled srt, and a broken bundle keeps the sandbox on with the problem as the reason (each launch then fails closed, `sandbox_cmd`).
-    `environ` (default the process's) is where J2_SANDBOX is read."""
-    value = (os.environ if environ is None else environ).get("J2_SANDBOX")
-    if value not in (None, ""):
-        refused = value == "1" and sys.platform.startswith("win") and not (os.getenv("J2_SANDBOX_CMD") or "").strip()
-        return value == "1", f"J2_SANDBOX={value}" + (f" ({WINDOWS}: every sandboxed launch is refused)" if refused else "")
-    if MOCK if mock is None else mock:
-        return False, "offline: J2's default (J2_SANDBOX=1 turns it on)"
-    if not sys.platform.startswith(SANDBOX_PLATFORMS):
-        return False, f"not on {sys.platform}: {WINDOWS}" if sys.platform.startswith("win") else f"not on {sys.platform}"
+def sandbox_launch(cmd: str, conf: str, run: list[str], extra: Optional[Mapping[str, str]] = None, *, cwd: str, scratch: str) -> winsandbox.Launch:
+    """The launch of `run` (a program and its arguments) in the sandbox command `cmd` (`sandbox_cmd()`), settings file `conf`: argv, the environment
+    to give `subprocess.run`, files to delete afterwards, and `refused` (a plain sentence) when it must not start. `extra` is the plan's settings and
+    secret-file paths (D446), `cwd` where the program starts, `scratch` where a sidecar may be made. POSIX: as J2 always did, `env NAME=value` names
+    inside the `-c` string (the names reach the script, never srt) and `shlex.join` for it. Windows (D571): srt gives the program no environment and
+    cmd.exe reads the `-c` string, so argv and environment travel in a sidecar the wrapper reads (winwrap.py), and the string holds only quoted paths."""
+    if not winsandbox.is_windows():
+        wrap = bool(extra)
+        inner = ["env", *(f"{k}={v}" for k, v in extra.items()), *run] if wrap else list(run)
+        return winsandbox.Launch(shlex.split(cmd) + ["-s", conf, "-c", shlex.join(inner)], run_env(None if wrap else extra))
     override = (os.getenv("J2_SANDBOX_CMD") or "").strip()
+    prefix = shlex.split(cmd)
+    if not override and _windows_problem()[0]:
+        return winsandbox.Launch([*prefix, "-s", conf, "-c", "refused"], node_env())      # `cmd` is already the stand-in: it prints why and exits COULD_NOT_START_EXIT
+    return winsandbox.windows_launch(prefix, conf, run, extra, cwd=cwd, scratch=scratch, base_env=run_env() if override else node_env())
+
+
+def sandbox_setup_command(environ: Optional[Mapping[str, str]] = None) -> tuple[list[str], dict[str, str]] | str:
+    """(argv, environment) of the one-time `windows-install` of the bundled srt, or the plain sentence of why it cannot be started (D571). The app never
+    starts it by itself: the owner's click does (api/sandbox.py)."""
+    argv, problem, _ = bundled_srt(environ)
+    if problem:
+        return problem
+    return [*argv, "windows-install"], node_env(environ)
+
+
+def sandbox_state(mock: Optional[bool] = None, environ: Optional[Mapping[str, str]] = None) -> SandboxState:
+    """The sandbox decision (D245, D462, D571) with its state in plain words. J2_SANDBOX set: exactly that (on Windows "1" still needs a ready
+    sandbox: not ready is ON and every launch fails closed). Offline (mock): J2's default, off. Live and unset: on, on macOS, Linux and Windows.
+    J2_SANDBOX_CMD set: its program found on PATH (else off, on Windows broken and on); unset: the bundled srt, and a broken bundle keeps the sandbox on
+    with the problem as the reason (each launch then fails closed, `sandbox_cmd`). On Windows the bundled srt is also asked whether its sandbox user is
+    set up (`winsandbox.probe`). `environ` (default the process's) is where J2_SANDBOX is read."""
+    value = (os.environ if environ is None else environ).get("J2_SANDBOX")
+    windows = winsandbox.is_windows()
+    override = (os.getenv("J2_SANDBOX_CMD") or "").strip()
+
+    def plain(state: str, on: bool, why: str) -> SandboxState:
+        if windows:
+            words = winsandbox.WORDS["off"] if value == "0" else "The sandbox is off in offline mode." if state == "off" else f"The sandbox is {state}: {why}."
+            return SandboxState(state, on, why, words)
+        return SandboxState(state, on, why, f"The sandbox is {'on' if on else 'off'}: {why}.")
+
+    if value not in (None, "") and (value != "1" or not windows or override):
+        if value != "1":
+            return plain("off", False, f"J2_SANDBOX={value}")
+        return plain("ready", True, f"J2_SANDBOX={value}")
+    if value in (None, "") and (MOCK if mock is None else mock):
+        return plain("off", False, "offline: J2's default (J2_SANDBOX=1 turns it on)")
+    if not sys.platform.startswith(SANDBOX_PLATFORMS):
+        return plain("off", False, f"not on {sys.platform}")
     if override:
         try:
             program = shlex.split(override)[0]
         except (ValueError, IndexError):
-            return False, "J2_SANDBOX_CMD can't be read"
+            return plain("broken" if windows else "off", windows, "J2_SANDBOX_CMD can't be read")
         found = shutil.which(program)
         if found is None:
-            return False, f"J2_SANDBOX_CMD overrides the bundled srt, but {program} is not found"
-        return True, f"J2_SANDBOX_CMD overrides the bundled srt: {program} at {found}"
-    _, problem, description = bundled_srt()
-    return True, problem or description
+            return plain("broken" if windows else "off", windows, f"J2_SANDBOX_CMD overrides the bundled srt, but {program} is not found")
+        return plain("ready", True, f"J2_SANDBOX_CMD overrides the bundled srt: {program} at {found}")
+    if windows:
+        probe, description = _windows_state(environ)
+        if probe.state == winsandbox.READY:
+            return SandboxState("ready", True, f"{description}; {probe.reason}", winsandbox.WORDS["ready"])
+        if probe.state == winsandbox.NEEDS_SETUP and probe.setup_possible:
+            return SandboxState("needs_setup", True, probe.reason, winsandbox.WORDS["needs_setup"], True, SETUP_HINT)
+        if probe.state == winsandbox.NEEDS_SETUP:
+            return SandboxState("needs_setup", True, probe.reason,
+                                f"{winsandbox.WORDS['needs_setup']} {winsandbox.WORDS['not_allowed'].format(why=probe.reason)}", False, CHECK_HINT)
+        return SandboxState("broken", True, probe.reason, f"The sandbox is broken: {probe.reason}.", False, CHECK_HINT)
+    _, problem, description = bundled_srt(environ)
+    if problem:
+        return SandboxState("broken", True, problem, f"The sandbox is on, but it cannot start: {problem}.")
+    return SandboxState("ready", True, description, f"The sandbox is on: {description}.")
+
+
+def sandbox_status(mock: Optional[bool] = None, environ: Optional[Mapping[str, str]] = None) -> tuple[bool, str]:
+    """(on, why) of `sandbox_state`: J2's sandbox for builders' commands, the test rerun and a real run (D245, D462, D571)."""
+    state = sandbox_state(mock, environ)
+    return state.on, state.why
 
 
 def sandbox_on() -> bool:
     """J2's switch: builders' commands, the test rerun and a real run go through a sandbox (`sandbox_status`)."""
     return sandbox_status()[0]
+
+
+def real_run_refusal(mock: Optional[bool] = None, environ: Optional[Mapping[str, str]] = None) -> str:
+    """Why a planned real run does not start, or "" (D571, reverses D452's assumption A-1 for Windows only): on Windows, live, J2_SANDBOX not 0 on
+    purpose and the sandbox not ready, the run is refused in plain words that name the way out. macOS and Linux behave exactly as before."""
+    if not winsandbox.is_windows():
+        return ""
+    state = sandbox_state(mock, environ)
+    if state.state in ("ready", "off"):
+        return ""
+    cause = ("it needs one-time setup" if state.setup_possible else f"this PC does not allow it: {state.why}" if state.state == "needs_setup"
+             else f"it is broken: {state.why}")
+    return f"{REAL_RUN_REFUSAL_MARK} ({cause}), so the real run was not started. {state.hint}"
 
 
 # D565: which one-shot calls keep their Claude session when the engine setting `keep_sessions` is on. A builder's tools call always does (D549, its own grant); these are the others
@@ -569,7 +694,7 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
             raise RuntimeError("; ".join(bad))
         grant = ToolGrant(tools=tuple(tools["tools"]), allow=tuple(tools["allow"]), cwd=os.path.realpath(tools["cwd"]),
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
-                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox_on())
+                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox_on() and not winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows
     images = [p for p in images or [] if p and os.path.exists(p)]
     LAST_META.clear()
     port = _active_port()

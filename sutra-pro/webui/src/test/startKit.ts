@@ -2,6 +2,7 @@
  *  the live harness (routeFetch). Test-only. Every call is a GET: nothing here starts a run or spends quota. */
 import type { RouteTable } from './liveHarness'
 import { sessionWire } from './fixtures/chatWire'
+import { SANDBOX_MAC } from './fixtures/sandbox'
 
 export const START_TYPES = [
   { name: 'website', label: 'Website', form: 'site', pin: true },
@@ -22,6 +23,7 @@ export function startReads(over: RouteTable = {}): RouteTable {
     'GET /api/needs-you': [],
     'GET /api/decided?limit=20': { total: 0, rows: [] },
     'GET /api/ops/welcome': { seen: true, facts: null },
+    'GET /api/engine/sandbox': SANDBOX_MAC, // the shell's one question about the Windows sandbox (D571): none on a Mac
     ...over,
   }
 }

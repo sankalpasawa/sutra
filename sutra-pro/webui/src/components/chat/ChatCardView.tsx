@@ -8,6 +8,8 @@ import type { ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { ChatCard } from '../../api/chatCards'
 import { agentOrgRoute, projectRoute, teamRoute } from '../../lib/routes'
+import { isSandboxRefusal } from '../../lib/sandboxRefusal'
+import { SandboxCard } from '../sandbox/SandboxCard'
 import { ClampText } from '../ui/ClampText'
 import { Markdown } from './markdown'
 import { chatHitHref } from './hitlink'
@@ -102,6 +104,7 @@ export function ChatCardView({ card }: { card: ChatCard }): ReactElement {
               <ClampText text={card.outcome}>{card.outcome}</ClampText>
             </div>
           )}
+          {isSandboxRefusal(card.outcome) && <SandboxCard />}
         </Card>
       )
     case 'team_chat': {

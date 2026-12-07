@@ -1065,7 +1065,7 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
                     "the plan folder with different contents; the plan must name which one"}
     argv0 = rr["command"][:1] + [os.path.join(out_dir, x) if x in built else x for x in rr["command"][1:]]
     fd, conf = tempfile.mkstemp(prefix=".realrun-", suffix=".json", dir=os.path.dirname(out_dir))
-    t0 = time.time()
+    t0, sidecars = time.time(), []      # P96 (D571): the files a Windows launch makes beside the settings file
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"network": {"allowedDomains": real_hosts(rr), "deniedDomains": []},      # P46 (D452): the plan's hosts
@@ -1077,14 +1077,18 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
         extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
         if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
             extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
-        wrap = bool(cmd and extra) and os.name != "nt"      # defense in depth: under srt the names reach the script, never srt
-        # ponytail: on Windows under srt the plan's names reach srt itself (no env program); only the loader guardrail list
-        # guards srt there. srt 0.0.81 has a Windows path; it is off by default only because sandbox_on is. Upgrade: a
-        # sys.executable wrapper that sets the names inside the -c command, when the sandbox is turned on on Windows.
-        run = ["env", *(f"{k}={v}" for k, v in extra.items()), *argv0] if wrap else argv0
-        argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(run)] if cmd else argv0
+        if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
+            launch = llm.sandbox_launch(cmd, conf, argv0, extra, cwd=folder, scratch=os.path.dirname(out_dir))
+            sidecars += launch.cleanup
+            if launch.refused:
+                return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: {launch.refused}"}
+            argv, penv = launch.argv, launch.env
+        else:
+            argv, penv = argv0, llm.run_env(extra)      # P41 (D446): a clean environment
         p = subprocess.run(argv, cwd=folder, capture_output=True, text=True, timeout=timeout,      # P48 (D463): the plan's folder
-                           env=llm.run_env(None if wrap else extra))      # P41 (D446): a clean environment
+                           env=penv)
+        if cmd and (why := llm.launch_failure(p.returncode, p.stderr or "")):      # P96 (D571): the sandbox could not start: the program never ran, nothing failed
+            return {"ran": False, "exit": None, "sha256": shas, "evidence": f"not run: the sandbox could not start: {why}"}
         out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
         if capture is not None:      # P49 (D464): all of it for the caller's record; the receipt keeps the ends, as before
             capture.update(stdout=p.stdout or "", stderr=p.stderr or "")
@@ -1106,6 +1110,9 @@ def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464):
                             "and was stopped"}
     finally:
         os.unlink(conf)
+        for x in sidecars:      # P96 (D571)
+            if os.path.exists(x):
+                os.unlink(x)
 
 
 # P46 (D452): the internet hosts a real run reaches, as the planner lists them. HOST and real_hosts are Kaivan's (J2 prototype, 780f1eb9).
@@ -1192,14 +1199,23 @@ def sandbox_rerun(folder, runner, target, timeout):
     parent = os.path.dirname(os.path.realpath(folder))
     copy = tempfile.mkdtemp(prefix=".rerun-", dir=parent)
     fd, conf = tempfile.mkstemp(prefix=".rerun-", suffix=".json", dir=parent)
-    t0 = time.time()
+    t0, sidecars = time.time(), []      # P96 (D571)
     try:
         shutil.copytree(folder, copy, dirs_exist_ok=True, symlinks=True)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(sandbox_settings(copy, (env or {}).get("reads") or ()), f)
-        run_argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(as_run)] if cmd else as_run
+        if cmd:      # P96 (D571): llm's launch, and a sandbox that could not start is a test that could not be started, not a test that failed
+            launch = llm.sandbox_launch(cmd, conf, as_run, None, cwd=copy, scratch=parent)
+            sidecars += launch.cleanup
+            if launch.refused:
+                return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start", "evidence": f"the sandbox could not start: {launch.refused}"}
+            run_argv, penv = launch.argv, launch.env
+        else:
+            run_argv, penv = as_run, llm.run_env()
         p = subprocess.run(run_argv, cwd=copy, capture_output=True, text=True, timeout=timeout,
-                           env=llm.run_env())      # P41 (D446): the test rerun gets the base only
+                           env=penv)      # P41 (D446): the test rerun gets the base only
+        if cmd and (why := llm.launch_failure(p.returncode, p.stderr or "")):      # P96 (D571)
+            return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start", "evidence": f"the sandbox could not start: {why}"}
         out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
         last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
         where = "in the sandbox" if cmd else "on a copy, without a sandbox"
@@ -1214,10 +1230,11 @@ def sandbox_rerun(folder, runner, target, timeout):
                 "evidence": f"the sandbox could not start: {e}" if cmd else f"the test could not start: {e}"}
     finally:
         shutil.rmtree(copy, ignore_errors=True)
-        try:
-            os.remove(conf)
-        except OSError:
-            pass
+        for x in [conf, *sidecars]:      # P96 (D571)
+            try:
+                os.remove(x)
+            except OSError:
+                pass
 
 
 def charter_list(goal, field):
@@ -7331,6 +7348,8 @@ class J2Run:
             return ""
         self.env_why[p["hash"]] = res["evidence"]
         self.post("system", res["evidence"] + ".", warning=True)
+        if res.get("could_not_start"):      # P96 (D571): the sandbox could not start: no fault of requirements.txt, so the builder is not sent to fix it
+            return ""
         return ("- installing the packages in requirements.txt failed: "
                 f"{res['evidence']}. The end of pip's error output:\n"
                 f"{(res.get('stderr') or res.get('stdout') or '').strip() or 'nothing'}\n"
@@ -7395,6 +7414,8 @@ class J2Run:
                   and (x["id"] in self.real_run_unjudged or not self._ran_real_run(x["id"]))), None)
         if w is None:
             return False
+        if w["id"] not in self.real_run_unjudged and (why := llm.real_run_refusal()):      # P97 (D571): Windows, no ready sandbox: not run, and the run says why
+            return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
             return True
         if w["id"] not in self.real_run_unjudged and self._real_data_held(w, r):      # P80 (D502): its dry run on the real data first

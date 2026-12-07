@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
+import { SandboxPrompt } from '../sandbox/SandboxPrompt'
 import { AnimatedOutlet } from '../../motion/AnimatedOutlet'
 
-/** The default app frame: the sidebar + animated main pane. The Vault is a wide, two-pane page, so there the sidebar starts as
+/** The default app frame: the sidebar + animated main pane, and the one up-front question about the Windows sandbox (D571). The Vault is a wide, two-pane page, so there the sidebar starts as
  *  the 68px icon rail (the owner can still open it). */
 export function StandardLayout(): ReactElement {
   const { pathname } = useLocation()
@@ -13,6 +14,7 @@ export function StandardLayout(): ReactElement {
       <main className="main">
         <AnimatedOutlet />
       </main>
+      <SandboxPrompt />
     </div>
   )
 }

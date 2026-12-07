@@ -172,6 +172,16 @@ Model-call errors (the connector layer), as shown by `/console`, Settings, Conne
 
 Run end codes in `run.ended`: `start_failed` (F6), `process_gone` (F7) and `internal` (an engine bug; read `run.stderr.log`), besides the connector codes above.
 
+### The sandbox on Windows (D571)
+- **You see:** a dialog "Set up the sandbox on this PC?", or in Settings, Engine, a Sandbox section that says "The sandbox needs one-time setup on this PC.", or a real run that ends with "this PC has no sandbox ready (...), so the real run was not started."
+- **What it is:** Sutra Pro runs the programs it builds for real, and its test reruns and package installs, as a separate local Windows user (`srt-sandbox`) that can reach only the folders and internet hosts the plan names. That user does not exist until a one-time setup creates it. Until then a real run is refused: it is better to ask once than to run unfenced.
+- **What the setup does to the PC (once, with one Windows permission prompt):** adds a local user `srt-sandbox` (its password is kept encrypted for the user, under `HKLM\SOFTWARE\sandbox-runtime`), a group `sandbox-runtime-users`, machine-wide network filter rules (Windows Filtering Platform) that apply only to that user, and read access for that group to the tool folders of your profile (the bundled Python among them). It never changes your files.
+- **Do:** press Yes, set it up (or Set up the sandbox in Settings, Engine). If the prompt is cancelled nothing changes and the button stays. "Check again" asks Windows again without changing anything.
+- **This PC does not allow it:** a work or school PC can block the Secondary Logon service or the network filters (the card names which). Ask whoever manages the PC, or, for a PC that uses made-up data only, set `J2_SANDBOX=0` (in the environment the app starts with, or `sandbox` in `engine.json`) and real runs start without a sandbox.
+- **Undo it:** run the bundled srt's own `windows-uninstall` (one prompt; it removes the filters and the `srt-sandbox` user): `node sutra_app/vendor/srt/srt.mjs windows-uninstall` in a checkout, the same `srt.mjs` in the installed app's `sutra_app/vendor/srt` folder otherwise (with the app's own executable and `ELECTRON_RUN_AS_NODE=1` set when no `node` is installed). `J2_SANDBOX=0` removes nothing; it only stops using the sandbox.
+- **Not covered:** builder commands (Bash, Write, Edit) are not fenced on Windows; the Claude CLI has no sandbox there. Inside the sandbox, `curl.exe`, PowerShell's web commands and .NET `HttpClient` do not reach the internet; Python, Node and Go programs do. SMB shares and WSL are not filtered, DNS works, and `localhost` services are closed. A working folder on a mapped network drive cannot be used (move it to a local drive).
+- **"the path ... holds &" (or `%`, `^`, `!`, `|`, `<`, `>`, a quote):** Windows' command shell would read that character as a command, so the sandbox is not started. Move the app's data folder or the run folder to a path without it. Spaces and accents are fine.
+
 ## 4. Other symptoms
 
 - **The page says the session expired or writes fail with `bad_token`:** the server restarted and issued a new token. Reload the page.

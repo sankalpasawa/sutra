@@ -174,7 +174,7 @@ def clean_env(monkeypatch):
     return monkeypatch
 
 
-@pytest.mark.parametrize("platform, found, on", [("darwin", True, True), ("linux", True, True), ("darwin", False, True), ("win32", True, False)])
+@pytest.mark.parametrize("platform, found, on", [("darwin", True, True), ("linux", True, True), ("darwin", False, True)])
 def test_the_sandbox_is_on_for_macos_and_linux_whatever_is_on_path(clean_env, platform, found, on):
     """D462: the bundled srt decides, not `which`; a missing node or bundle keeps it on (each launch then fails closed)."""
     clean_env.setattr(llm.sys, "platform", platform)
@@ -187,10 +187,9 @@ def test_the_sandbox_is_on_for_macos_and_linux_whatever_is_on_path(clean_env, pl
 @pytest.mark.parametrize("value_, on", [("1", True), ("0", False)])
 def test_j2_sandbox_overrides_the_platform_either_way(clean_env, value_, on):
     clean_env.setenv("J2_SANDBOX", value_)
-    for platform in ("darwin", "win32"):
+    for platform in ("darwin", "linux"):      # Windows still asks srt-win whether it is set up: tests/engine/test_windows_sandbox.py
         clean_env.setattr(llm.sys, "platform", platform)
-        refused = " (srt's sandbox does not run on Windows: every sandboxed launch is refused)" if (platform, on) == ("win32", True) else ""
-        assert llm.sandbox_status(mock=False) == (on, f"J2_SANDBOX={value_}{refused}")
+        assert llm.sandbox_status(mock=False) == (on, f"J2_SANDBOX={value_}")
 
 
 def test_offline_the_sandbox_is_j2s_default(clean_env):

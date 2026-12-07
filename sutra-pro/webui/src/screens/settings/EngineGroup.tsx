@@ -6,6 +6,7 @@ import { failureWords } from '../../api/settings'
 import type { Team } from '../../api/settings'
 import { useEngineSettings, useWriter } from '../../hooks/useSettings'
 import type { Loaded } from '../../hooks/useSettings'
+import { SandboxCard } from '../../components/sandbox/SandboxCard'
 import { Group, LoadState, Switch, WriteLine } from './parts'
 
 const SOURCE_TAG = { team: 'set for this team', all: 'set for all teams', default: '' } as const
@@ -22,6 +23,7 @@ export function EngineGroup({ teams, dataDir }: { teams: Loaded<Team[]>; dataDir
   const view = settings ? engineView(settings, form) : null
   const teamList = teams.status === 'ready' ? teams.data : []
   const changed = Object.keys(form).length > 0
+  const locked = view ? view.locked.filter((l) => l.field !== 'sandbox') : [] // the Sandbox row is the live card above it (D571), not the stored setting
 
   const pickScope = (next: string): void => {
     setScope(next)
@@ -176,7 +178,10 @@ export function EngineGroup({ teams, dataDir }: { teams: Loaded<Team[]>; dataDir
             )}
             <WriteLine note={w.note} />
           </div>
-          {view.locked.length > 0 && (
+          <h3 className="sg-sub">Sandbox</h3>
+          <p className="sg-lede">Where real runs, test reruns and package installs are fenced in. This is what is true now, not what is set.</p>
+          <SandboxCard />
+          {locked.length > 0 && (
             <>
               <h3 className="sg-sub">Locked</h3>
               <p className="sg-lede">
@@ -184,7 +189,7 @@ export function EngineGroup({ teams, dataDir }: { teams: Loaded<Team[]>; dataDir
                 test switches. {lockedNote(dataDir)}
               </p>
               <dl className="set-kv sg-locked">
-                {view.locked.map((l) => (
+                {locked.map((l) => (
                   <div key={l.field}>
                     <dt>{l.label}</dt>
                     <dd>{l.shown}</dd>

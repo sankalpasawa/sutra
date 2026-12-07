@@ -4914,10 +4914,36 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     assert ours.count(P42_D469) == 1, "D469's one marked argument is in install(), once"
     assert ours.count(P42_D474) == 1, "D474's one marked block is in plan(), once"
     assert ours.count(P42_D474_DOC) == 1, "D474's one line in plan()'s docstring, once"
-    assert code(theirs) == ours.replace(P42_D469, "").replace(P42_D474, "").replace(P42_D474_DOC, ""), \
-        "but for D469's argument, D474's block and D474's docstring line, the code is J2's"
+    undone = ours.replace(P42_D469, "").replace(P42_D474, "").replace(P42_D474_DOC, "")
+    for mine, js in P42_D571:      # D571: the launch is llm's (a sidecar on Windows), a sandbox that cannot start is said so
+        assert undone.count(mine) == 1, f"D571's place, once: {mine[:60]!r}"
+        undone = undone.replace(mine, js)
+    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line and D571's places, the code is J2's"
 
 
+# D571's differences from J2's j2_runenv.py: each (what ours has, what J2 has)
+P42_D571 = [
+    ("    conf, sidecars, launch_env = None, [], None      # D571\n", "    conf = None\n"),
+    ('            from . import llm      # D571: the launch is llm\'s: a sidecar and a quoted command line on Windows, the same string as ever elsewhere\n'
+     '            launch = llm.sandbox_launch(sandbox, conf, cmd, {"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp} if sys.platform.startswith("win") else None,\n'
+     '                                        cwd=env_dir, scratch=os.path.dirname(env_dir))      # D571\n'
+     '            sidecars += launch.cleanup      # D571\n'
+     '            if launch.refused:      # D571\n'
+     '                return failed("the install", why=f"could not start: {launch.refused}")      # D571\n'
+     '            argv, out["sandbox"], launch_env = launch.argv, settings, launch.env      # D571\n',
+     '            argv, out["sandbox"] = shlex.split(sandbox) + ["-s", conf, "-c", shlex.join(cmd)], settings\n'),
+    ('env={**(os.environ if env is None else env), **(launch_env or {}), "TMPDIR": tmp, "TEMP": tmp, "TMP": tmp})      # D571\n',
+     'env={**(os.environ if env is None else env), "TMPDIR": tmp, "TEMP": tmp, "TMP": tmp})\n'),
+    ('        if got.returncode != 0:\n'
+     '            res = failed("installing the packages", got)\n'
+     '            if sandbox:      # D571: the sandbox could not start: never pip\'s failure\n'
+     '                from . import winsandbox\n'
+     '                if why := winsandbox.launch_failure(got.returncode, got.stderr or ""):\n'
+     '                    res = {**res, "could_not_start": True, "evidence": f"the sandbox could not start: {why}"}\n'
+     '            return res\n',
+     '        if got.returncode != 0:\n            return failed("installing the packages", got)\n'),
+    ('        for x in sidecars:      # D571\n            if os.path.exists(x):\n                os.unlink(x)\n', ""),
+]
 # the three differences from J2's j2_runenv.py
 P42_D469 = " cwd=env_dir,      # D469: pip starts in the one folder it may read"
 P42_D474 = ("    if not good and not bad:      # D474: a requirements.txt that names no package gets no environment and no install\n"
@@ -7291,3 +7317,179 @@ def test_p49_what_audit_is_shown_of_the_result(j2ft, tmp_path):
     assert big == "big.txt (20,000 bytes), its first 16,384 bytes:\n" + "x" * 16384
     assert one("pic.png", b"\x89PNG\x00\x01") == "pic.png (6 bytes; not text, or larger than 5 MB: not shown)"
     assert one("s.txt", b"key made-up-secret-789 end\n", "made-up-secret-789") == "s.txt (27 bytes), all of it:\nkey [redacted] end\n"
+
+
+# ---- P96, P97 (D571): the sandbox on Windows through j2 ---------------------------------------------------------------------------
+# A stand-in for srt-win and cmd.exe on a Mac: it reads `-s conf -c line` like srt, reads the line like cmd.exe /s /c and the C runtime would
+# (a Mac path has no backslash or space, so shlex reads its double quotes the same way), records both, and starts that command with an environment of
+# its own (what the sandbox account would have). The wrapper it starts is the real one.
+WIN_SRT = ("import json, os, shlex, subprocess, sys\na = sys.argv[1:]\nconf, line = a[a.index('-s') + 1], a[a.index('-c') + 1]\n"
+           "parts = shlex.split(line)\nopen(sys.argv[0] + '.log', 'w').write(json.dumps({'line': line, 'parts': parts, 'conf': json.load(open(conf)),\n"
+           "                                                       'sidecar': open(parts[-1]).read()}))\n"
+           "sys.exit(subprocess.run(parts, env={'PATH': os.environ.get('PATH', ''), 'ACCOUNT_ENV': 'sandbox'}).returncode)\n")
+WIN_REFUSES = ("import json, sys\nsys.stderr.write('noise\\n' + json.dumps({'code': 'seclogon_disabled', 'state': 'disabled'}) + '\\n')\nsys.exit(18)\n")
+WIN_SHOW = ("import json, os, sys\nprint(json.dumps([sys.argv[1:], os.environ.get('PLAN_X'), os.environ.get('ACCOUNT_ENV'), os.environ.get('HOME'),\n"
+            "                  os.environ.get('SECRET_FILE')]))\n")
+
+
+@pytest.fixture
+def windows_srt(monkeypatch, tmp_path):
+    """Windows with a fake srt as the sandbox command: `put(script)` writes it and returns its log path."""
+    from sutra_app.engine import winsandbox
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: True)
+    monkeypatch.setenv("J2_SANDBOX", "1")
+
+    def put(script=WIN_SRT):
+        fake = tmp_path / "win_srt.py"
+        fake.write_text(f"#!{sys.executable}\n" + script)
+        fake.chmod(0o755)
+        monkeypatch.setenv("J2_SANDBOX_CMD", str(fake))
+        return Path(str(fake) + ".log")
+    return put
+
+
+def test_p96_on_windows_a_real_run_goes_through_a_sidecar_and_the_wrapper(j2ft, windows_srt, tmp_path):
+    out, plan, secret = tmp_path / "out", tmp_path / "plan", tmp_path / "key.txt"
+    out.mkdir()
+    plan.mkdir()
+    secret.write_text("made-up-key")
+    (out / "show.py").write_text(WIN_SHOW)
+    log = windows_srt()
+    rr = {"command": [sys.executable, "show.py", "a b", "100%", "x&y"], "folder": str(plan), "settings": {"PLAN_X": "from the plan"},
+          "secret_files": {"SECRET_FILE": str(secret)}}
+    res = j2ft.real_run(str(out), rr, 60)
+    assert res["ran"] and res["exit"] == 0 and "in the sandbox" in res["evidence"], res
+    shown = json.loads(res["output"])
+    assert shown[:3] == [["a b", "100%", "x&y"], "from the plan", "sandbox"], shown      # exact argv, the plan's setting, the sandbox account's own environment
+    assert shown[3] is None and shown[4] == str(secret)      # the app's HOME is not the sandbox account's; the secret file's PATH arrives, never its text
+    seen = json.loads(log.read_text())
+    assert seen["parts"][1] == "-I" and seen["parts"][2].endswith("winwrap.py") and len(seen["parts"]) == 4 and seen["line"].count('"') == 6
+    for value in ("from the plan", "a b", "100%", "x&y", "made-up-key", str(secret)):
+        assert value not in seen["line"], value      # nothing of the program, the plan or a secret is on the command line
+    assert "made-up-key" not in json.dumps(seen["conf"]) and "made-up-key" not in seen["sidecar"] and str(secret) in seen["sidecar"]
+    fs = seen["conf"]["filesystem"]
+    assert fs["denyWrite"] == [] and str(secret) in fs["allowRead"] and seen["parts"][3] in fs["allowRead"] and sys.base_prefix in fs["allowRead"]
+    assert not list(tmp_path.glob(".realrun-*")) and not list(tmp_path.glob(".sandbox-*")), "the sidecar goes with the settings file"
+
+
+def test_p96_on_windows_the_test_rerun_goes_the_same_way_and_leaves_nothing_behind(j2ft, windows_srt, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "t.py").write_text("import os\nassert os.environ.get('ACCOUNT_ENV') == 'sandbox'\n")
+    log = windows_srt()
+    got = j2ft.sandbox_rerun(str(out), [sys.executable, "{target}"], "t.py", 60)
+    assert got["pass"] is True and "in the sandbox" in got["evidence"], got
+    assert json.loads(log.read_text())["parts"][1] == "-I"
+    assert not list(tmp_path.glob(".rerun-*")) and not list(tmp_path.glob(".sandbox-*"))
+
+
+def test_p96_a_path_cmd_would_read_as_a_command_is_not_run(j2ft, windows_srt, tmp_path):
+    out = tmp_path / "a&b" / "out"
+    out.mkdir(parents=True)
+    (out / "show.py").write_text(WIN_SHOW)
+    log = windows_srt()
+    plan = tmp_path / "plan"
+    plan.mkdir()
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "show.py"], "folder": str(plan)}, 60)
+    assert res["ran"] is False and res["exit"] is None and res["evidence"].startswith("not run: the sandbox was not started: the path ") and "holds &" in res["evidence"], res
+    assert not log.exists() and not list((tmp_path / "a&b").glob(".sandbox-*"))
+    (out / "t.py").write_text("pass\n")
+    again = j2ft.sandbox_rerun(str(out), [sys.executable, "{target}"], "t.py", 60)
+    assert again["pass"] is None and again["not_run"] == "could_not_start" and "holds &" in again["evidence"], again
+
+
+def test_p96_srt_wins_own_refusal_is_could_not_start_and_a_program_that_exits_18_is_still_a_failure(j2ft, windows_srt, tmp_path):
+    out, plan = tmp_path / "out", tmp_path / "plan"
+    out.mkdir()
+    plan.mkdir()
+    (out / "t.py").write_text("import sys\nsys.exit(18)\n")
+    windows_srt(WIN_REFUSES)
+    said = "the sandbox could not start: the Secondary Logon service is turned off on this PC, and the sandbox needs it"
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "t.py"], "folder": str(plan)}, 60)
+    assert res["ran"] is False and res["exit"] is None and res["evidence"] == "not run: " + said, res
+    rerun = j2ft.sandbox_rerun(str(out), [sys.executable, "{target}"], "t.py", 60)
+    assert rerun["pass"] is None and rerun["exit"] is None and rerun["not_run"] == "could_not_start" and rerun["evidence"] == said, rerun
+    windows_srt()      # srt-win starts: now the program's own exit 18 is the program's
+    res = j2ft.real_run(str(out), {"command": [sys.executable, "t.py"], "folder": str(plan)}, 60)
+    assert res["ran"] is True and res["exit"] == 18, res
+    rerun = j2ft.sandbox_rerun(str(out), [sys.executable, "{target}"], "t.py", 60)
+    assert rerun["pass"] is False and rerun["exit"] == 18 and "not_run" not in rerun, rerun
+
+
+def test_p96_a_test_that_exits_1_under_a_working_sandbox_stays_a_failure(j2ft, tmp_path, monkeypatch):
+    """The ticket's rule: only a clear signal is read, never a guess from exit 1 (the stand-in's own status, 197, is the signal)."""
+    from sutra_app.engine import llm
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "t.py").write_text("import sys\nsys.exit(1)\n")
+    fake = tmp_path / "srt.py"
+    fake.write_text(P32_SRT)
+    monkeypatch.setenv("J2_SANDBOX", "1")
+    monkeypatch.setenv("J2_SANDBOX_CMD", shlex.join([sys.executable, str(fake)]))
+    got = j2ft.sandbox_rerun(str(out), [sys.executable, "{target}"], "t.py", 60)
+    assert got["pass"] is False and got["exit"] == 1 and "not_run" not in got, got
+    stand_in = shlex.join(llm.refusal_cmd("it is made up"))
+    monkeypatch.setenv("J2_SANDBOX_CMD", stand_in)
+    got = j2ft.sandbox_rerun(str(out), [sys.executable, "{target}"], "t.py", 60)
+    assert got["pass"] is None and got["not_run"] == "could_not_start" and "it is made up" in got["evidence"], got
+
+
+def test_p96_an_install_the_sandbox_could_not_start_is_said_once_and_the_builder_is_not_sent_to_fix_requirements(j2env, env_run, monkeypatch):
+    made, real = env_run
+    run, w = made({"s.py": "print('ok')\n"})
+    Path(run._out_dir(), "requirements.txt").write_text("pulsedep==4.8.0\n")
+    said = {"ok": False, "exit": 197, "stdout": "", "stderr": "", "evidence": "the sandbox could not start: x", "could_not_start": True}
+    monkeypatch.setattr(j2env.j2_runenv, "install", lambda p, t, cmd, env=None: dict(said))
+    monkeypatch.setenv("J2_SANDBOX", "1")
+    monkeypatch.setenv("J2_SANDBOX_CMD", "made-up-srt")
+    assert run._env_install(w, run._out_dir()) == ""      # no text for the builder
+    assert [m["text"] for m in run.chat if m["who"] == "system" and m.get("warning")] == ["the sandbox could not start: x."]
+    monkeypatch.setattr(j2env.j2_runenv, "install", lambda p, t, cmd, env=None: dict(said, could_not_start=False, evidence="pip said no"))
+    Path(run._out_dir(), "requirements.txt").write_text("pulsedep==4.8.1\n")
+    assert run._env_install(w, run._out_dir()).startswith("- installing the packages in requirements.txt failed: pip said no")      # a real install failure still goes to the builder
+
+
+def p97_state(monkeypatch, state):
+    from sutra_app.engine import llm, winsandbox
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: state != "mac")
+    monkeypatch.setattr(llm, "sandbox_state", lambda mock=None, environ=None: {
+        "needs_setup": llm.SandboxState("needs_setup", True, "the sandbox user is not set up on this PC", "x", True, llm.SETUP_HINT),
+        "impossible": llm.SandboxState("needs_setup", True, "the Secondary Logon service is disabled on this PC, and the sandbox needs it", "x", False, llm.CHECK_HINT),
+        "broken": llm.SandboxState("broken", True, "srt-win.exe is missing", "x", False, llm.CHECK_HINT),
+        "ready": llm.SandboxState("ready", True, "ready", "x"), "off": llm.SandboxState("off", False, "J2_SANDBOX=0", "x"),
+        "mac": llm.SandboxState("ready", True, "bundled srt", "x")}[state])
+
+
+@pytest.mark.parametrize("state, said", [
+    ("needs_setup", "this PC has no sandbox ready (it needs one-time setup), so the real run was not started. Open Settings > Engine and press Set up the sandbox, "
+                    "or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"),
+    ("impossible", "this PC has no sandbox ready (this PC does not allow it: the Secondary Logon service is disabled on this PC, and the sandbox needs it), so the real "
+                   "run was not started. Open Settings > Engine and press Check again, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data"),
+    ("broken", "this PC has no sandbox ready (it is broken: srt-win.exe is missing), so the real run was not started. Open Settings > Engine and press Check again, "
+               "or set J2_SANDBOX=0 to run without one on a PC that uses made-up data")])
+def test_p97_a_windows_real_run_without_a_ready_sandbox_is_not_run_and_the_run_says_why(p31, j2ft, monkeypatch, state, said):
+    go, real = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    calls, orig = [], j2ft.real_run
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: calls.append(a) or orig(*a, **k))
+    p97_state(monkeypatch, state)
+    assert run._real_run_next({}) is True
+    assert calls == [] and not os.path.exists(os.path.join(real, "done.txt")), "nothing ran"
+    rows = p31_receipts(run)
+    assert len(rows) == 1 and rows[0]["ran"] is False and rows[0]["exit"] is None and rows[0]["evidence"] == "not run: " + said, rows
+    assert run.real_run_why["W-1"] == said and "W-1's real run did not pass: " + said in str(run.outcome), run.outcome
+    assert run._real_run_next({}) is False and calls == [], "a refused real run is filed once: it never runs after the setup either"
+
+
+@pytest.mark.parametrize("state", ["ready", "off", "mac"])
+def test_p97_a_ready_sandbox_j2_sandbox_0_and_every_other_os_run_as_before(p31, j2ft, monkeypatch, state):
+    go, real = p31
+    run = go(P31_OK)
+    p31_audit(run)
+    calls, orig = [], j2ft.real_run
+    monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: calls.append(a) or orig(*a, **k))
+    p97_state(monkeypatch, state)
+    monkeypatch.setenv("J2_SANDBOX", "0")      # the run itself starts the program as a plain process; the state is what the refusal reads
+    assert run._real_run_next({}) is True
+    assert len(calls) == 1 and p31_receipts(run)[0]["ran"] is True and os.path.exists(os.path.join(real, "done.txt"))

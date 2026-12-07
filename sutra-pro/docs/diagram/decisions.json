@@ -2637,6 +2637,11 @@
   "anchor": null
  },
  {
+  "id": "D571",
+  "label": "the sandbox runs on Windows; a real run is refused until it is ready (P96, P97)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D572",
   "label": "a new page type is complete, a broken one is mended (P98)",
   "anchor": "band:DEPARTMENT RUNTIME"
