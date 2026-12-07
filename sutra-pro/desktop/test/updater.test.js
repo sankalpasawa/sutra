@@ -51,17 +51,19 @@ function transport(routes) {
   return get;
 }
 
-/* A whole fake world for one flow. `world.mac` / `world.win` steer the fake programs; `world.calls` records what was run and started. */
-function harness({ platform = 'darwin', arch = 'arm64', packaged = true, env = {}, answer, files = {}, mac = {}, win = {}, choices = [], writable = true } = {}) {
+/* A whole fake world for one flow. `world.mac` / `world.win` steer the fake programs; `world.calls` records what was run and started.
+   `at` runs the macOS app from that bundle path instead of a temporary Applications folder (a path nothing is made at: /Volumes/..., an AppTranslocation
+   folder); `writable` is a boolean or a function of the folder beside the app, and `world.writableAsked` lists every folder it was asked about. */
+function harness({ platform = 'darwin', arch = 'arm64', packaged = true, env = {}, answer, files = {}, mac = {}, win = {}, choices = [], writable = true, at = null } = {}) {
   const root = tmp();
   const data = path.join(root, 'data');
   fs.mkdirSync(data, { recursive: true });
-  const installDir = path.join(root, 'Applications');
-  const bundle = path.join(installDir, 'Sutra Pro.app');
-  fs.mkdirSync(path.join(bundle, 'Contents', 'MacOS'), { recursive: true });
-  const execPath = platform === 'darwin' ? path.join(bundle, 'Contents', 'MacOS', 'Sutra Pro') : path.join(root, 'Sutra Pro.exe');
+  const installDir = at ? path.posix.dirname(at) : path.join(root, 'Applications');
+  const bundle = at || path.join(installDir, 'Sutra Pro.app');
+  if (!at) fs.mkdirSync(path.join(bundle, 'Contents', 'MacOS'), { recursive: true });
+  const execPath = platform === 'darwin' ? (at ? `${at}/Contents/MacOS/Sutra Pro` : path.join(bundle, 'Contents', 'MacOS', 'Sutra Pro')) : path.join(root, 'Sutra Pro.exe');
   const world = {
-    root, data, bundle, installDir, execPath, logs: [], asked: [], infos: [], reports: [], runs: [], spawned: [], revealed: [], opened: [], installs: [], quits: 0, settingCalls: 0, planCalls: [],
+    root, data, bundle, installDir, execPath, logs: [], writableAsked: [], asked: [], infos: [], reports: [], runs: [], spawned: [], revealed: [], opened: [], installs: [], quits: 0, settingCalls: 0, planCalls: [],
     mac: { runningTeam: TEAM, runningId: 'os.sutra.pro', teamId: TEAM, bundleId: 'os.sutra.pro', version: VERSION, verify: 0, spctl: 0, apps: 1, attach: 0, ditto: 0, ...mac },
     win: { runningSubject: 'CN=Sutra', runningValid: true, subject: 'CN=Sutra', valid: true, ...win },
     setting: true, choices: [...choices], answer: answer === undefined ? answerFor({ platform, arch }) : answer, planError: null,
@@ -121,7 +123,8 @@ function harness({ platform = 'darwin', arch = 'arm64', packaged = true, env = {
   world.timers = timers;
   world.updater = u.createUpdater({
     platform, arch, version: '0.2.0', packaged, env, execPath, pid: 4242, dataDir: data, tmpDir: root,
-    log: (line) => world.logs.push(line), timers, isWritable: () => writable,
+    log: (line) => world.logs.push(line), timers, isWritable: (dir) => { world.writableAsked.push(dir); return typeof writable === 'function' ? writable(dir, world.writableAsked.length) : writable; },
+    ...(at ? { realpath: (target) => target } : {}),
     api: { plan: async (body) => { world.planCalls.push(body); if (world.planError) throw world.planError; return world.answer; } },
     setting: async () => { world.settingCalls += 1; return world.setting; },
     report: async (state, version, message) => { world.reports.push({ state, version, message }); },
@@ -626,8 +629,171 @@ test('macOS: a folder the owner cannot write to is not elevated: the verified ap
   assert.ok(norm(w.revealed[0]).includes('/updates/0.3.0/'), 'the verified copy lives in the staging folder');
   assert.match(w.infos[0].detail, /not writable by you/);
   assert.match(w.infos[0].detail, /Drag the Sutra Pro that just opened/);
+  assert.equal(w.infos[0].detail, `Sutra Pro 0.3.0 was downloaded and checked, but ${w.installDir} is not writable by you, so it was not installed. `
+    + 'Drag the Sutra Pro that just opened in Finder into that folder yourself.', 'an ordinary folder is named, and is the one to drag into');
   assert.equal(w.spawned.length, 0);
   assert.equal(fs.existsSync(`${w.bundle}.new`), false);
+});
+
+// ================================================================ a copy that runs from its disk image (D580; the old app's issues 149 and 150)
+
+const DMG_APP = '/Volumes/Sutra Pro 0.2.0/Sutra Pro.app';
+const TEMP_APP = '/private/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T/AppTranslocation/6F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D/d/Sutra Pro.app';
+const DRAG = 'Drag Sutra Pro to the Applications folder, then open it from there.';
+const DMG_WHY = `This copy runs from its disk image, which is read-only, so it cannot update itself. ${DRAG}`;
+const TEMP_WHY = `This copy runs from a temporary read-only place that macOS made for it, so it cannot update itself. ${DRAG}`;
+
+test('where a Mac app runs from: the disk image and the temporary copy macOS makes are not installs; an external drive that can be written is; only a volume asks about writing', () => {
+  const asked = [];
+  const rows = [
+    ['the disk image of the download', DMG_APP, false, 'disk-image'],
+    ['a second mount of the same image', '/Volumes/Sutra Pro 0.2.0 1/Sutra Pro.app', false, 'disk-image'],
+    ['a drive that is mounted read-only', '/Volumes/Work/Apps/Sutra Pro.app', false, 'disk-image'],
+    ['an external drive the owner can write to', '/Volumes/Work/Apps/Sutra Pro.app', true, 'installed'],
+    ['the temporary copy macOS makes of a quarantined app, written or not', TEMP_APP, true, 'translocated'],
+    ['Applications, when this user cannot write there (a folder to drag into, told by the unwritable dialog)', '/Applications/Sutra Pro.app', false, 'installed'],
+    ['an app in the home folder', '/Users/someone/Applications/Sutra Pro.app', false, 'installed'],
+    ['a folder that is merely named like a volume', '/Users/someone/Volumes/Work/Sutra Pro.app', false, 'installed'],
+    ['a folder named like the temporary place, with no id in it', '/tmp/AppTranslocation/not-an-id/d/Sutra Pro.app', false, 'installed'],
+  ];
+  for (const [name, bundle, writable, wanted] of rows) {
+    asked.length = 0;
+    assert.equal(u.placeOf(bundle, { isWritable: (dir) => { asked.push(dir); return writable; }, realpath: (target) => target }), wanted, name);
+    const volume = bundle.startsWith('/Volumes/');
+    assert.deepEqual(asked, volume ? [path.dirname(bundle)] : [], `${name}: the system is asked about writing only for a volume, and about the folder beside the app`);
+  }
+  assert.equal(u.pathKind('/Volumes/Sutra Pro 0.2.0'), 'volume', 'a folder of a volume');
+  assert.equal(u.pathKind('\\Volumes\\Sutra Pro 0.2.0\\Sutra Pro.app'), 'volume', 'the same path spelled the Windows way');
+  assert.equal(u.pathKind('/Applications'), null);
+  assert.equal(u.pathKind(undefined), null);
+});
+
+test('a link is followed first: the boot volume is /Volumes/Macintosh HD, and an install reached through it is an install, not a disk image', () => {
+  const resolved = [];
+  const place = u.placeOf('/Volumes/Macintosh HD/Applications/Sutra Pro.app', {
+    isWritable: () => false, realpath: (target) => { resolved.push(target); return '/Applications/Sutra Pro.app'; },
+  });
+  assert.equal(place, 'installed');
+  assert.deepEqual(resolved, ['/Volumes/Macintosh HD/Applications/Sutra Pro.app']);
+  assert.equal(u.placeOf(DMG_APP, { isWritable: () => false, realpath: () => TEMP_APP }), 'translocated', 'and what it leads to is what is judged');
+  assert.equal(u.placeOf(DMG_APP, { isWritable: () => false }), 'disk-image', 'with the system\'s own lookup, a path that is not there is judged as it is written, not refused');
+});
+
+test('a copy on its disk image downloads nothing, runs nothing and says where to drag it, once from the timer and again whenever the owner asks (issue 149)', async () => {
+  const w = harness({ at: DMG_APP, writable: false, choices: [0] });
+  const first = await w.updater.checkNow({ manual: false });
+  assert.equal(first.state, 'tell_only');
+  assert.deepEqual(w.writableAsked, ['/Volumes/Sutra Pro 0.2.0'], 'the folder beside the app is the one asked about');
+  assert.deepEqual(w.planCalls, [{ auto: true, platform: 'darwin', arch: 'arm64' }], 'the one small question to the server is still asked');
+  assert.equal(w.get.seen.length, 0, 'nothing is downloaded');
+  assert.deepEqual(w.runs, [], 'no program runs: nothing is mounted, copied or verified');
+  assert.equal(fs.existsSync(path.join(w.data, 'updates')), false, 'nothing is staged');
+  assert.equal(w.asked.length, 0, 'no Restart Now question: there is nothing to restart into');
+  assert.deepEqual(w.infos, [{ message: 'Sutra Pro 0.3.0 is out.', detail: DMG_WHY }]);
+  assert.deepEqual(w.reports, [{ state: 'tell_only', version: '0.3.0', message: `Sutra Pro 0.3.0 is out. ${DMG_WHY}` }]);
+  assert.equal(w.quits, 0);
+  assert.equal(w.spawned.length, 0);
+  assert.equal(w.updater.pending(), false);
+  assert.equal(await w.updater.applyOnQuit(), false);
+  assert.deepEqual(w.opened, [], 'it does not send the owner to the release page to download what they already have');
+  assert.equal((await w.updater.checkNow({ manual: false })).state, 'tell_only');
+  assert.equal(w.infos.length, 1, 'the six-hour check does not say it again');
+  assert.equal(w.reports.length, 2, 'but Settings, About still shows it');
+  assert.equal((await w.updater.checkNow({ manual: true })).state, 'tell_only');
+  assert.equal(w.infos.length, 2, 'a menu click says it again');
+  assert.equal(w.get.seen.length, 0);
+});
+
+test('the temporary read-only place macOS makes says the same, and needs no question about writing', async () => {
+  const w = harness({ at: TEMP_APP, writable: true });
+  assert.equal((await w.updater.checkNow({ manual: true })).state, 'tell_only');
+  assert.deepEqual(w.writableAsked, [], 'the path alone says it');
+  assert.deepEqual(w.infos, [{ message: 'Sutra Pro 0.3.0 is out.', detail: TEMP_WHY }]);
+  assert.equal(w.get.seen.length, 0);
+  assert.deepEqual(w.runs, []);
+});
+
+test('at launch a copy on its disk image says so once in Settings, About and in one dialog; the timer then stays quiet, and an installed copy says nothing (issue 149)', async () => {
+  const w = harness({ at: DMG_APP, writable: false });
+  assert.equal(await w.updater.announce(), false);
+  assert.deepEqual(w.installs, [{ can: false, why: DMG_WHY }]);
+  assert.deepEqual(w.infos, [{ message: 'Sutra Pro is running from its disk image.', detail: DMG_WHY }]);
+  assert.equal(w.get.seen.length, 0);
+  assert.deepEqual(w.runs, []);
+  assert.equal((await w.updater.checkNow({ manual: false })).state, 'tell_only');
+  assert.equal(w.infos.length, 1, 'the dialog of the start counts: the timer does not ask again');
+  assert.equal(w.reports.length, 1);
+  assert.equal(await w.updater.announce(), false);
+  assert.equal(w.infos.length, 1, 'and a second announcement of the same launch does not either');
+
+  const temp = harness({ at: TEMP_APP, writable: false });
+  await temp.updater.announce();
+  assert.deepEqual(temp.infos, [{ message: 'macOS is running Sutra Pro from a temporary place.', detail: TEMP_WHY }]);
+
+  const installed = harness();
+  assert.equal(await installed.updater.announce(), true);
+  assert.deepEqual(installed.infos, [], 'an installed copy has nothing to say');
+  const tells = harness({ mac: { runningTeam: 'not set' } });
+  assert.equal(await tells.updater.announce(), false);
+  assert.deepEqual(tells.infos, [], 'a copy that only tells keeps its words in Settings: no dialog at the start');
+});
+
+test('an app on an external drive that can be written to is an install: it updates in place as before', async () => {
+  const w = harness({ at: '/Volumes/Work/Sutra Pro.app', writable: true, choices: [2] });
+  assert.equal(await w.updater.announce(), true);
+  assert.deepEqual(w.installs, [{ can: true, why: '' }]);
+  assert.deepEqual(w.infos, []);
+  assert.equal((await w.updater.checkNow()).state, 'later');
+  assert.equal(w.asked[0].message, 'Sutra Pro 0.3.0 is ready.');
+  assert.deepEqual(w.asked[0].buttons, ['Restart Now', 'Install on Quit', 'Later']);
+  assert.ok(w.get.seen.some((url) => url.endsWith('.dmg')), 'the update is downloaded');
+});
+
+test('the words fit what the server keeps of them (240 characters) with the longest version a release can have', async () => {
+  const latest = '999999999.999999999.999999999';
+  for (const at of [DMG_APP, TEMP_APP]) {
+    const w = harness({ at, writable: false, answer: answerFor({ latest }) });
+    await w.updater.announce();
+    await w.updater.checkNow({ manual: true });
+    const said = w.reports.at(-1).message;
+    assert.ok(said.length <= 240, `${said.length} characters`);
+    assert.ok(said.endsWith(DRAG), 'nothing of it is cut off');
+    assert.ok(w.installs[0].why.length <= 240);
+  }
+});
+
+test('the dialog for a folder the owner cannot write to never tells them to drag the app into a disk image (issue 150)', () => {
+  const said = u.unwritableSentence('0.3.0', '/Volumes/Sutra Pro 0.2.0');
+  assert.equal(said, 'Sutra Pro 0.3.0 was downloaded and checked, but this copy runs from a place that cannot be changed, so it was not installed. '
+    + 'Drag the Sutra Pro that just opened in Finder into the Applications folder yourself.');
+  assert.equal(said.includes('Sutra Pro 0.2.0'), false, 'it does not name the image');
+  assert.equal(said.includes('into that folder'), false);
+  assert.match(u.unwritableSentence('0.3.0', '/private/var/folders/zz/yy/T/AppTranslocation/6F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D/d'), /into the Applications folder yourself\.$/);
+  assert.equal(u.unwritableSentence('0.3.0', '/Applications'), 'Sutra Pro 0.3.0 was downloaded and checked, but /Applications is not writable by you, so it was not installed. '
+    + 'Drag the Sutra Pro that just opened in Finder into that folder yourself.', 'a real folder keeps its sentence');
+});
+
+test('even when the folder only turns unwritable after the check (a volume that went read-only), the dialog drags the app to Applications, not into the volume', async () => {
+  const w = harness({ at: '/Volumes/Work/Sutra Pro.app', writable: (dir, nth) => nth === 1, choices: [0] });
+  assert.equal((await w.updater.checkNow()).state, 'not_installed');
+  assert.deepEqual(w.writableAsked, ['/Volumes/Work', '/Volumes/Work'], 'once to place the app, once when preparing the update');
+  assert.equal(w.infos.length, 1);
+  assert.equal(w.infos[0].message, 'The update was not installed.');
+  assert.equal(w.infos[0].detail, u.unwritableSentence('0.3.0', '/Volumes/Work'));
+  assert.equal(w.infos[0].detail.includes('/Volumes'), false);
+  assert.match(w.infos[0].detail, /into the Applications folder yourself\.$/);
+  assert.equal(w.revealed.length, 1, 'the verified app is still revealed, so the owner can drag it');
+  assert.equal(w.quits, 0);
+});
+
+test('Windows does not look at where it runs from: an installer per user needs no folder to write to', async () => {
+  const w = harness({ platform: 'win32', arch: 'x64', writable: false, choices: [0] });
+  assert.equal(await w.updater.announce(), true);
+  assert.deepEqual(w.installs, [{ can: true, why: '' }]);
+  assert.deepEqual(w.writableAsked, []);
+  assert.equal((await w.updater.checkNow()).state, 'restarting');
+  assert.deepEqual(w.infos, []);
+  assert.deepEqual(w.writableAsked, []);
 });
 
 test('macOS: a copy that cannot be made, or one that fails its check after copying, leaves the installed app untouched', async () => {
