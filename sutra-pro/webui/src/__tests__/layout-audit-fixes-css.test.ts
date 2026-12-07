@@ -5,6 +5,7 @@ import vault from '../styles/vault.css?raw'
 import docBar from '../styles/doc-bar.css?raw'
 import sidebarSections from '../styles/sidebar-sections.css?raw'
 import projectWork from '../screens/project/project-work.css?raw'
+import newProject from '../styles/new-project.css?raw'
 
 /** What the extended layout audit found (FIX2-AUDIT) and the declarations that fix each, pinned by value. jsdom does no layout, so the proof that the pixels are
  *  right is `npm run test:layout` (the pages these came from are named on each test); this file keeps a later edit from undoing the fix unseen, and for the one
@@ -73,6 +74,10 @@ describe('no text under 11px (rule R15) on the screens the audit opened', () => 
     expect(px(rule(vault, '.vglabel'), 'font-size')).toBe(11)
     expect(px(rule(vault, '.vwho'), 'font-size')).toBe(11)
     expect(px(rule(docBar, '.doc-badge'), 'font-size')).toBe(11)
+  })
+
+  it('the "Project made" badge of the New project confirmation is 11px (found by the audit of the card after Create)', () => {
+    expect(px(rule(newProject, '.npf-badge'), 'font-size')).toBe(11)
   })
 
   it('the agent badge is tall enough for 11px', () => {
