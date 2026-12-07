@@ -7169,6 +7169,34 @@ class J2Run:
                for n in w["real_run"].get("checks") or [] if n in at and at[n] <= len(crit) and crit[at[n] - 1] not in left and (not pending or to_come(w, n))]
         return [x for x in out if own or not self._own_check(x)]
 
+    def _real_data_waits(self, results, findings):
+        """P91 (D560): the done-when items (texts) Audit could not judge (BLOCKED_BY_EVIDENCE) because they can only be shown
+        on the Requester's real data (its finding says needs_real_data), while a planned real run is still to come. They wait
+        for it, as the items it checks do (after_real_run, which workable leaves out), so it can start: it waited for them,
+        and they for its output, so neither came (Pulse_slack_4: HANDOFF's real example, the taxonomy from the real data).
+        A failing item that is not BLOCKED, or with no real run to come, blocks as before. Code reads only the fields."""
+        if not self._real_run_items(pending=True, own=True):
+            return []
+        said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
+        return [x["criterion"] for x in results
+                if not x.get("pass") and x.get("verdict") == "BLOCKED_BY_EVIDENCE" and as_int(x.get("item")) in said]
+
+    def _real_data_recheck(self):
+        """P91 (D560): once no planned real run is to come, the items that waited for them (_real_data_waits: in the last
+        audit's after_real_run, checked by no real run) stop waiting and Audit judges the work again, now with the real
+        runs' output. True when it handed the run to Audit."""
+        last = self.audits[-1] if self.audits else {}
+        checked = set(self._real_run_items(own=True))
+        waits = [t for t in last.get("after_real_run") or [] if t not in checked]
+        if not waits or self._real_run_items(pending=True, own=True):
+            return False
+        last["after_real_run"] = [t for t in last["after_real_run"] if t not in waits]
+        self._save_audits()
+        self.post("system", f"The real runs have run. {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
+                            "their real data " + ("is" if len(waits) == 1 else "are") + " audited again, on their output.")
+        self._handoff("audit", kind="audit")
+        return True
+
     def _real_run_nums(self):
         """Step 7: the run-long done-when item numbers a planned real run decides (its "checks")."""
         return {as_int(n) for w in self.workflows if w.get("real_run") for n in w["real_run"].get("checks") or []}
@@ -8685,6 +8713,8 @@ class J2Run:
         if not self._parked_lines() and self._milestone(r):      # P52 (D468)      # a goal reached: its email (when milestone emails are on); never stops the run
             return
         if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+        if self._real_data_recheck():      # P91 (D560): what waited for the real runs is audited again on their output
             return
         if self.stages:                    # a design-document run: the next stage starts, or the last one is recorded
             rr = "; ".join(self._real_run_open() + self._unchecked()).rstrip(".")      # P55 (D471): workable is said only when every required real run passed; P59 (D477): and every check ran
@@ -15615,7 +15645,7 @@ class J2Run:
             audit["lld"] = self._lld_compare(site)
         if self.accepted:
             audit["accepted"] = list(self.accepted)
-        if pend := self._real_run_items(pending=True):
+        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []):      # P91 (D560)
             audit["after_real_run"] = pend
         self.audits.append(audit)
         self._save_audits()

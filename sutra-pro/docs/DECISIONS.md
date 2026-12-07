@@ -3911,3 +3911,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: refusing any built schedule that sends (the Requester may want the daily digest; it is their yes to give); a second question for the schedule alone (one yes, said whole, is clearer than two).
 - Not covered: a scheduled program that sends with no `--send` argument is seen only by `send_marks` (its code), as before.
 - Diagram: key label "a built schedule that sends is asked as recurring" (key only).
+
+## D560 — An item that needs the real data waits for the real run (P91)
+- Sources: Pulse_slack_4 (run j2-20261204-055653-1e44), bug queue B-0015. Chat [253]: "Identity declared done, but the site isn't workable, so done-when can't hold. Back to J2.b." The run never reached its real run. In every audit, Audit filed items 1, 5 and 7 (the real Gmail read, HANDOFF.md's real example digest, docs/TAXONOMY.md from the real data) BLOCKED_BY_EVIDENCE with `needs_real_data: true`.
+- Cause: a real run starts only when everything else is workable (P46, D452: `workable` leaves out only `after_real_run`, the items real runs check). Items 5 and 7 need the real run's output, but no real run checks them, so they blocked the real run, and the real run was the only thing that could make them pass.
+- Decided: `_real_data_waits`: an item Audit files BLOCKED_BY_EVIDENCE whose finding says `needs_real_data`, while a planned real run is still to come, joins `after_real_run`, so the real run can start. `_real_data_recheck`: once no planned real run is to come, those items stop waiting and the run goes back to Audit, which judges the work again with the real runs' output. From then on they block as any item does. Code reads only the two fields, never the words.
+- A failing item that is NEEDS_REVISION (a fault, not missing evidence), or not tagged `needs_real_data`, still blocks the real run. The real run's own gates (P80's read question and dry run, P69's send question) are unchanged.
+- Rejected: asking the plan to add a real run that "checks" such items (a real run cannot write HANDOFF.md or the taxonomy: the product folder is read-only at real-run time, B-0018); letting Identity's done start the real run whatever fails (a plain fault would reach the Requester's real data).
+- Not covered here: item 3 (the review page's render check) was also BLOCKED, because Audit's input was cut (test_review.py not received) and no render check ran; that is B-0008.
+- Diagram: key label "an item that needs the real data waits for the real run (P91)" (key only).

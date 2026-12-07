@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P86" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P91" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -6490,6 +6490,49 @@ WAIT_FMT = ('"wait": bool (true only when the Requester says something they are 
 ''', r'''            # P86 (D510): each question whole, on its own numbered line, keeping its question mark (each was cut and joined with ";")
             questions = [{"question": "Please send these:\n" + "\n".join(f"{i}. {q['question'].strip()}" for i, q in enumerate(questions, 1))}]
 '''),
+    Edit("P91", "j2.py", r'''        if pend := self._real_run_items(pending=True):
+            audit["after_real_run"] = pend
+''', r'''        if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []):      # P91 (D560)
+            audit["after_real_run"] = pend
+'''),
+    Edit("P91", "j2.py", r'''        if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+''', r'''        if self._real_run_next(r):             # step 7: a planned real run runs now, unasked (P46, D452)
+            return
+        if self._real_data_recheck():      # P91 (D560): what waited for the real runs is audited again on their output
+            return
+'''),
+    Edit("P91", "j2.py", r'''    def _real_run_nums(self):
+''', r'''    def _real_data_waits(self, results, findings):
+        """P91 (D560): the done-when items (texts) Audit could not judge (BLOCKED_BY_EVIDENCE) because they can only be shown
+        on the Requester's real data (its finding says needs_real_data), while a planned real run is still to come. They wait
+        for it, as the items it checks do (after_real_run, which workable leaves out), so it can start: it waited for them,
+        and they for its output, so neither came (Pulse_slack_4: HANDOFF's real example, the taxonomy from the real data).
+        A failing item that is not BLOCKED, or with no real run to come, blocks as before. Code reads only the fields."""
+        if not self._real_run_items(pending=True, own=True):
+            return []
+        said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
+        return [x["criterion"] for x in results
+                if not x.get("pass") and x.get("verdict") == "BLOCKED_BY_EVIDENCE" and as_int(x.get("item")) in said]
+
+    def _real_data_recheck(self):
+        """P91 (D560): once no planned real run is to come, the items that waited for them (_real_data_waits: in the last
+        audit's after_real_run, checked by no real run) stop waiting and Audit judges the work again, now with the real
+        runs' output. True when it handed the run to Audit."""
+        last = self.audits[-1] if self.audits else {}
+        checked = set(self._real_run_items(own=True))
+        waits = [t for t in last.get("after_real_run") or [] if t not in checked]
+        if not waits or self._real_run_items(pending=True, own=True):
+            return False
+        last["after_real_run"] = [t for t in last["after_real_run"] if t not in waits]
+        self._save_audits()
+        self.post("system", f"The real runs have run. {len(waits)} done-when item{'s' if len(waits) != 1 else ''} that needed "
+                            "their real data " + ("is" if len(waits) == 1 else "are") + " audited again, on their output.")
+        self._handoff("audit", kind="audit")
+        return True
+
+    def _real_run_nums(self):
+'''),
     Edit("P70", "j2.py", r'''BARGAIN_MINUTES = ''', r'''STEP_USD = float(os.environ["J2_STEP_USD"]) if os.getenv("J2_STEP_USD") else None      # P70 (D489): a project step's dollars (D381), held by P51's gate before every call; its credits stay its slice (D320), not dollar mode
 BARGAIN_MINUTES = '''),
 )
@@ -6561,6 +6604,7 @@ PATCH_NOTES = {
     "P84": "(D508; no model prompt changes) a question still open after `REMIND_MINUTES` (J2_REMIND_MINUTES, 60; off offline) is reminded once (`wake`); a fact question (J2.g) also lets the run go on with the work that does not need the answer, once per question (Identity hears \"not yet\", so the facts stay to be confirmed and their items open); any other question keeps waiting.",
     "P85": "(D509; no model prompt changes) Priority's GRANT over the budget left (that the dollars left do not fund) is no longer treated as REFUSE: code says what it needs and what is left and Identity asks the Requester at once to raise the budget or stop (`_over_budget`: a limit with `budget_needed`, resumed at Priority with the same proposal).",
     "P86": "(D510; no model prompt changes) several questions in one message keep each question whole, on its own numbered line, with its question mark; they were cut at the end and joined with \";\".",
+    "P91": "(D560; no model prompt changes) an item Audit files BLOCKED_BY_EVIDENCE with `needs_real_data` while a planned real run is still to come waits for it with the items it checks (`_real_data_waits`, in `after_real_run`), so the real run can start; once no real run is to come, those items stop waiting and Audit judges the work again on the real runs' output (`_real_data_recheck`)."
 }
 
 
