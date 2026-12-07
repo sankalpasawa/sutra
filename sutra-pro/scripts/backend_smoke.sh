@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# The reduced backend smoke gate: the one command sutra-pro-ci's `backend-smoke` job runs, and you can run the same locally.
+# The reduced backend smoke gate: the commands sutra-pro-ci's `backend-smoke` and `engine` jobs run, and you can run the same locally.
 #
-#   scripts/backend_smoke.sh [extra pytest args]
+#   scripts/backend_smoke.sh [extra pytest args]            the reduced gate below (about 5,800 tests)
+#   scripts/backend_smoke.sh --engine [extra pytest args]   tests/engine alone (D582), the one folder the reduced gate leaves out
+#       sutra-pro-ci's `engine` job runs it as four shards at once: SUTRA_SHARD_TOTAL=4 and SUTRA_SHARD_INDEX=1..4, which tests/conftest.py
+#       honours (a test FILE is the unit of the split). Without those variables it runs all of tests/engine on this machine.
 #
 # WHAT IT COVERS (a DIRECTORY allowlist, so a new test file in any of these folders joins the gate by itself):
 #   tests/test_*.py        the top-level suites (packaging, layout, docs, markers, sharding, traceability, ...)
@@ -13,8 +16,9 @@
 #   tests/ui/test_webui.py              the React host: the served index, its token, and the CSP that lets the pre-paint theme script run
 #   tests/connectors/test_claude_argv_persist.py   the D549 pin: only a builder tools call keeps its Claude session (the argv it builds)
 # WHAT IT LEAVES OUT, on purpose, and why:
-#   tests/engine           slow rather than red: about 18 minutes and one hang; tracked separately (see the header of
-#                          .github/workflows/sutra-pro-ci.yml)
+#   tests/engine           not in this run, but in CI: the `engine` job runs it with --engine in four shards (D582). It is green (D581 deleted
+#                          or re-pointed the tests the document chain had left stale) and takes about 20 minutes on one machine, so it is
+#                          split rather than added here
 #   the RED_FILES          red since the engine's J2-vendoring migration (17 failures in tests/library)
 #   tests/e2e, tests/integration, the rest of tests/connectors, tests/ops, tests/release, tests/live, and the rest of tests/ui
 #                          not part of this gate; scripts/gate.sh is the full local gate
@@ -26,6 +30,14 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 cd "$HERE"
+
+if [ "${1:-}" = "--engine" ]; then
+  shift
+  ENGINE_ARGS=(tests/engine)
+  echo "backend smoke (engine): scripts/py -m pytest ${ENGINE_ARGS[*]} $*"
+  echo "backend smoke (engine): PYTEST_ADDOPTS=${PYTEST_ADDOPTS:-} SUTRA_SHARD_TOTAL=${SUTRA_SHARD_TOTAL:-} SUTRA_SHARD_INDEX=${SUTRA_SHARD_INDEX:-}"
+  exec "$HERE/scripts/py" -m pytest "${ENGINE_ARGS[@]}" "$@"
+fi
 
 # red files kept out of the gate; each is a known, tracked failure. Delete the line when the file is green again.
 RED_FILES=(

@@ -100,7 +100,7 @@ default branch; a tag push runs the workflow files of the tagged commit.
 
 | Workflow | Runs on | Jobs |
 |---|---|---|
-| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `backend-smoke`, `webui`, `e2e`, `package` (ubuntu-latest), `layout` (four cells, ubuntu-latest), `desktop` (three systems) and `windows-sandbox` (two Windows images) |
+| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `backend-smoke`, `webui`, `e2e`, `package` (ubuntu-latest), `engine` (four shards, ubuntu-latest), `layout` (four cells, ubuntu-latest), `desktop` (three systems) and `windows-sandbox` (two Windows images) |
 | `sutra-pro-release-wheel` | push of a tag `sutra-pro-v*`, manual (input `tag`) | `guard`, `build`, `verify` (ubuntu-latest, macos-15 and windows-latest) |
 | `sutra-pro-release-macos` | the same tag, manual | `guard`, `dmg` (arm64 and x86_64), `verify` |
 | `sutra-pro-release-windows` | the same tag, manual | `guard`, `exe`, `verify` |
@@ -114,9 +114,17 @@ needs a beta tag first; `release.py` checks all of them.
 `uv pip install -e ".[dev]"`, uv's cache kept between runs), Node 22, then `scripts/backend_smoke.sh` (about 5,800 tests, 8 to 11 minutes). It runs `tests/test_*.py`,
 `tests/contracts`, `tests/library` (minus three red files), `tests/orchestrator`, `tests/ui/test_legacy_ui_frozen.py`, `tests/ui/test_legacy_redirect.py`, `tests/ui/test_webui.py`
 (the React host and its CSP) and `tests/connectors/test_claude_argv_persist.py` (the D549 pin); a new test file in those folders joins the
-gate by itself, and a failing test fails the job. `tests/engine` is not in it: that suite is slow (about 18 minutes and one hang) rather than red, and is tracked
-separately; `scripts/gate.sh` still runs everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
+gate by itself, and a failing test fails the job. `tests/engine` is not in it: it has its own sharded job, `engine` (below, D582); `scripts/gate.sh` still runs
+everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
 A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04.
+
+**sutra-pro-ci / engine.** The engine suite (`tests/engine`, about 4,500 tests, 20 minutes on one machine) as four shards at once, each its own ubuntu-latest runner named `engine (shard N of 4)`
+with a 30-minute limit (D582). Each shard sets up Python 3.11 in `.venv`, Node 22 (the bundled srt is started by the sandbox tests) and `uv pip install -e ".[dev]"`, then runs
+`scripts/backend_smoke.sh --engine` with `SUTRA_SHARD_TOTAL=4` and `SUTRA_SHARD_INDEX=1..4`: `tests/conftest.py` keeps one shard of the collection, a test FILE is the unit of the split (packed by test
+count, largest first), so a new file in `tests/engine` joins a shard by itself and `tests/release/` pins that the four shards cover every file exactly once. The pytest options are the smoke gate's
+(`--timeout=180`, `--reruns 2`, `--durations=15`: the slowest tests of each shard are printed, which is how a shard that grows towards its limit is seen before it fails), `fail-fast` is off, and a failing
+test in any shard fails the job and so the workflow. The suite was not slow but red (29 stale tests and the environment-sensitive ones), which the earlier text here and in the workflow got wrong;
+D581 fixed or re-pointed what the document chain and the environment had left stale and D582 gates the folder. `scripts/backend_smoke.sh --engine` runs the same suite on one machine.
 
 **sutra-pro-ci / webui.** The web app's unit gate, one job on ubuntu-latest (15 minutes at most; the whole job took about 15 of its old 20 minutes with the layout audit in it, the audit alone about 9.3): Node 22, `npm ci` in `webui/`, then `npx tsc --noEmit`,
 `npx vitest run` (it includes the UI stack gates and the no-sample-data guard) and `npm run build` (the build also scans the bundle for sample strings). The layout audit and the

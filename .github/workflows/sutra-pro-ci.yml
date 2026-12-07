@@ -1,24 +1,27 @@
 # Continuous integration for sutra-pro, which lives in the sutra/sutra-pro folder of the Sutra repository (D98).
 #
-# WHAT THIS GATE IS (owner decision, 2026-12-05): a REDUCED backend smoke gate, not the full suite.
+# WHAT THIS GATE IS (owner decision, 2026-12-05; tests/engine added by D582): a REDUCED backend smoke gate plus the engine suite in four shards.
 #   `backend-smoke` runs scripts/backend_smoke.sh: tests/test_*.py, tests/contracts, tests/library (minus three red files),
 #   tests/orchestrator and tests/ui/test_legacy_ui_frozen.py, unsharded, on ubuntu-latest (about 5,800 tests). A new test file in
 #   one of those folders joins the gate by itself; what is left out, and why, is written at the top of that script.
+#   `engine` runs scripts/backend_smoke.sh --engine: all of tests/engine (about 4,500 tests, 20 minutes on one machine) as four shards
+#   at once on ubuntu-latest, the suite's own split by test file (SUTRA_SHARD_TOTAL and SUTRA_SHARD_INDEX, tests/conftest.py). It is green
+#   (D581: the tests the document chain left stale were re-pointed or deleted with it, the environment-sensitive ones were fixed, the one
+#   hang was found), a new test file in tests/engine joins a shard by itself, and a failing test fails the job.
 #   `webui` (type-check, the unit tests with the UI stack rules, the build and its bundle scan), `layout` (the layout audit, one
 #   runner per state x theme), `e2e` (the web app against a real server, reads only), `desktop` (the Electron window's node tests,
 #   three systems) and `package` (builds the wheel, checks it, installs and runs it) run beside it. release.py gates on this whole
 #   workflow being green on the release commit. Every job and its time limit is pinned in tests/release/test_workflows_yaml.py.
 #
-# WHAT IT DOES NOT COVER, with the real numbers (measured 2026-12-05): the full backend suite is NOT 149 red tests. It is 62
-#   failures in 16 files: 29 in tests/engine, 17 in tests/library (three files, left out here), 15 stale tests of this workflow
-#   (rewritten with this change) and 1 in tests/e2e. tests/engine is slow rather than red: about 18 minutes and one hang. It is
-#   tracked separately and runs only where scripts/gate.sh runs. The sharded test legs and the `evidence` job that sealed signed
-#   evidence from them were removed on 2026-12-04 so the stable migration release could ship; they stay out of this file.
+# WHAT IT DOES NOT COVER, with the real numbers (measured 2026-12-05): the full backend suite is NOT 149 red tests. It had 62
+#   failures in 16 files: 29 in tests/engine (fixed by D581, and now gated by `engine`), 17 in tests/library (three files, left out here),
+#   15 stale tests of this workflow (rewritten) and 1 in tests/e2e. The sharded `test` legs and the `evidence` job that sealed signed
+#   evidence from them were removed on 2026-12-04 so the stable migration release could ship; they stay out of this file (the `engine`
+#   shards are a different job with a different purpose: a test run, no evidence).
 #
-# WHAT RESTORES THE FULL GATE: fix the 29 engine failures and make tests/engine finish (it must not hang), fix the three library
-#   files and the one e2e test, delete the RED_FILES list in scripts/backend_smoke.sh, then bring back a `test` job running
-#   scripts/gate.sh (the separate release gate and its evidence were deleted, D567). Until then, run `scripts/gate.sh` locally
-#   before trusting a change to the engine.
+# WHAT RESTORES THE FULL GATE: fix the three library files and the one e2e test, delete the RED_FILES list in scripts/backend_smoke.sh,
+#   then bring back a `test` job running scripts/gate.sh (the separate release gate and its evidence were deleted, D567). Until then, run
+#   `scripts/gate.sh` locally before trusting a change outside the folders above.
 #
 # `windows-sandbox` (D573) proves the sandbox of D571 on GitHub's real Windows machines, x64 (Windows Server 2025) and ARM64 (Windows 11): the REAL
 # srt-win.exe runs the one-time setup through the app's own route, a real sandboxed launch is made from a folder with a space and one with an accented
@@ -84,6 +87,46 @@ jobs:
 
       - name: Backend smoke gate
         run: scripts/backend_smoke.sh
+
+  # The engine suite (D582): tests/engine as four shards at once, each its own runner with its own name and limit. The split is the suite's own, by test
+  # FILE (tests/conftest.py: SUTRA_SHARD_TOTAL and SUTRA_SHARD_INDEX), so a new file joins a shard by itself and a module's tests stay together in their
+  # order. The same retry and hang options as backend-smoke: a hung test fails after three minutes with its stack and the run names the slowest tests, which is
+  # how a shard that outgrows its limit is seen before it fails. fail-fast is off: every shard reports.
+  engine:
+    name: engine (shard ${{ matrix.shard }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      PYTEST_ADDOPTS: "--timeout=180 -rfE --durations=15 --reruns 2 --reruns-delay 3"
+      SUTRA_SHARD_TOTAL: "4"
+      SUTRA_SHARD_INDEX: ${{ matrix.shard }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # srt, bundled in sutra_app/vendor/srt (D462), needs Node 22.12 or newer
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Create the virtual environment
+        run: uv venv .venv --python 3.11
+
+      - name: Install the project and its dev tools
+        run: uv pip install -e ".[dev]"
+
+      - name: Engine tests (this shard)
+        run: scripts/backend_smoke.sh --engine
 
   # The React UI gate (D530 stack rule: the UI is React + Three.js, never native HTML). `npx vitest run` includes
   # webui/src/__tests__/ui-stack-rules.test.ts; the legacy-UI-frozen gate (tests/ui/test_legacy_ui_frozen.py) runs in
