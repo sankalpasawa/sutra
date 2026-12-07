@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from sutra_app.engine.api import MOUNT_MARK, mount
 from sutra_app.engine.api import rawchat
-from sutra_app.engine.api import artifact_files, run_output
+from sutra_app.engine.api import artifact_files, audit_scores as audit_scores_routes, run_output
 from sutra_app.engine.api import shared_library as shared_library_routes
 from sutra_app.engine.api.ports import EngineServices
 from sutra_app.engine.spec import DEPT_ID_RE
@@ -24,6 +24,7 @@ from .test_contract_world import (  # noqa: F401  (clock to world are fixtures u
 )
 
 UI = REPO / "sutra_app" / "ui"
+WEBUI_API = sorted((REPO / "webui" / "src" / "api").glob("*.ts"))      # the React app's own clients: a route only the React app calls (D569) is called by a page
 PAGE_FILES = [UI / "pages" / "j2_ui.html", UI / "pages" / "j2_ui_render.js"]
 STATIC_JS = sorted((UI / "static" / "js").glob("*.js")) + [UI / "pages" / "home.html"]
 SETTINGS_PATH = "/api/engine/settings"
@@ -94,6 +95,8 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     gets -= RUN_OUTPUT_GETS
     assert set(artifact_files.PATHS) <= gets          # Sutra's own (D500): an artifact's routes on the library page; not J2's
     gets -= set(artifact_files.PATHS)
+    assert set(audit_scores_routes.PATHS) <= gets and len(audit_scores_routes.PATHS) == 1          # Sutra's own (D569): what the judge and Audit scored, read from the run's files; not J2's
+    gets -= set(audit_scores_routes.PATHS)
     posts -= RUN_OUTPUT_POSTS
     artifact_posts = {path for (path, _) in artifact_files.POSTS}      # Sutra's own (D500): Open file and Show in folder for a file of a run's artifact
     assert artifact_posts <= posts and len(artifact_posts) == 2
@@ -106,6 +109,7 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     assert {path for (method, path) in table if method == "PUT"} == {SETTINGS_PATH}
     assert len(gets - {SETTINGS_PATH, CAPABILITIES_PATH}) == 33 and len(posts) == 7      # 33 GET paths (/site/{key} answers two rows), J2 sync 4's, /api/timing (sync 5) and /api/run-template (sync 6) included
     assert len(table) == (33 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2 + len(artifact_files.PATHS) + len(artifact_files.POSTS)      # D500: an artifact's own routes;
+                          + len(audit_scores_routes.PATHS)      # D569: the audit scores route;
                           + 4)      # D501: the central library's four routes; the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
     assert len(templated) == 5 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)
     for prefix in prefixes:
@@ -252,7 +256,7 @@ def test_every_path_the_j2_page_calls_is_in_the_engine_table_and_in_the_ui_list(
 
 
 def test_every_engine_route_is_called_by_a_page_or_a_view_script(world):
-    called = literal_paths(PAGE_FILES + STATIC_JS)
+    called = literal_paths(PAGE_FILES + STATIC_JS + WEBUI_API)
     for (method, path) in route_table(world.routers["engine"]):
         if path == CAPABILITIES_PATH:
             continue
