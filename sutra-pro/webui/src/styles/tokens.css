@@ -172,6 +172,11 @@
   --ring: 2px solid var(--accent);
   --ring-offset: 2px;
 
+  /* what sits over the page or inside a switch, the same in both themes (D577): the dim layer behind a drawer or a dialog, and a switch's white thumb */
+  --scrim: rgba(31, 36, 33, 0.38);
+  --knob: #ffffff;
+  --knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+
   /* text */
   --measure: 68ch;
 }
