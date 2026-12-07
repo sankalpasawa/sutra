@@ -407,6 +407,16 @@ def test_the_engine_gets_engine_json_s_sandbox_setting_and_the_launchers_switch_
         "the process environment is layered over engine.json: the launcher's J2_SANDBOX=0 wins over a file that says the sandbox is on"
 
 
+# mutation: let `unfenced` in ENGINE_VIEW be the marker alone -> this goes red
+def test_a_marker_without_the_engines_own_settings_saying_the_sandbox_is_off_counts_for_nothing(tmp_path):
+    """The host's rule (engine/host/loop.py, D574): a run is unfenced only when the launcher said so AND its layered settings say `sandbox` is off."""
+    env = {**os.environ, "SUTRA_RUN_UNFENCED": "1"}
+    env.pop("J2_SANDBOX", None)
+    done = subprocess.run([sys.executable, "-c", ci.ENGINE_VIEW, str(tmp_path / "engine.json")], env=env, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    got = json.loads(done.stdout.strip().splitlines()[-1])
+    assert (got["marker"], got["J2_SANDBOX"], got["unfenced"]) == (True, None, False), done.stderr
+
+
 def test_both_scripts_refuse_off_windows_with_exit_2(tmp_path, capsys):
     assert ci.main(["--out", str(tmp_path / "x")]) == 2 and "for a Windows machine" in capsys.readouterr().out
     assert check.main([]) == 2 and "for a Windows PC" in capsys.readouterr().out
