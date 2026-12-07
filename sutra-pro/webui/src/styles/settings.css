@@ -207,17 +207,6 @@
   color: var(--muted);
   padding: 14px 2px;
 }
-.set-skel {
-  height: 94px;
-  background: linear-gradient(100deg, var(--surface) 30%, var(--hover) 50%, var(--surface) 70%);
-  background-size: 200% 100%;
-  animation: att-shimmer 1.3s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .set-skel {
-    animation: none;
-  }
-}
 
 @media (max-width: 760px) {
   .set-scroll {
