@@ -7,6 +7,7 @@ declare const config: LayoutConfig & {
   controls: string
   routes: string[]
   emptyRoutes: string[]
+  scopeDir: string
   states: Record<string, string[]>
   interactions: Interaction[]
   assertions: Record<string, Assertion[]>
