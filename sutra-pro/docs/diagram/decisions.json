@@ -2604,5 +2604,10 @@
   "id": "D563",
   "label": "a failed dependency stops blocking (P94)",
   "anchor": null
+ },
+ {
+  "id": "D564",
+  "label": "a new project is its own world: planned inside its team (D564)",
+  "anchor": "Chat agent (orchestrator)"
  }
 ]

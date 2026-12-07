@@ -29,6 +29,7 @@ from sutra_app.config import DB_FILENAME
 
 from . import model_catalog
 from .base import LineParser, ModelConnector, TurnPlan, write_private_file
+from .env import child_env
 from .errors import (
     AccountBlockedError, CallCancelledError, CallTimeoutError, ConnectorError, CliMissingError, CrashedError, EmptyReplyError,
     EnvelopeExceededError, FlagUnsupportedError, InvalidRequestError, ModelNotFoundError, NotSignedInError, OverloadedError,
@@ -40,7 +41,7 @@ from .process import Command, ExitInfo
 from .quota_windows import windows_from_claude
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
 
-__all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "PROBED_FLAGS", "MODEL_ENV_NAMES"]
+__all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
 
 SYSTEM_FILE_THRESHOLD = 20000        # a system prompt longer than this goes in a 0600 file (J2 llm.py:117-123)
 MODEL_ENV_NAMES = ("SUTRA_CLAUDE_MODEL", "CLAUDE_CLI_MODEL")     # override the policy's model, first one wins
@@ -50,6 +51,11 @@ PROBED_FLAGS = (
     "--include-partial-messages", "--json-schema", "--input-format", "--mcp-config", "--restricted", "--allowedTools",
     "--permission-mode", "--permission-prompts", "--max-budget-usd", "--disallowedTools", "--safe-mode", "--settings",
 )
+# D564: what the CLI could read BY ITSELF, besides what Sutra hands it. `--setting-sources ""` (on every call) leaves out the user, project and local settings and the CLAUDE.md files that belong to them (read in the
+# shipped CLI: its CLAUDE.md loaders run only for an enabled setting source; `--restricted` and `--safe-mode` close the same door a second time), but the CLI's own auto-memory (`~/.claude/projects/<folder>/memory`,
+# what the owner's own Claude Code sessions wrote down) is on by default and is NOT tied to a setting source: only this variable closes it. Both are set for every child of this connector, so no call of any
+# team can be told what the owner once wrote to Claude Code about another project: not by a CLAUDE.md in the project's folder or in a folder above it, not by a memory file.
+ISOLATION_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}
 _MCP_SERVER = "sutra"
 _ALLOWED_TOOLS = f"mcp__{_MCP_SERVER}__*"
 # with an owner's working folder (GAP3-workdir): the only tools are the four read-only ones (with "edit": and the three that change files, and
@@ -471,6 +477,10 @@ class ClaudeConnector(ModelConnector):
     name = "claude"
     default_model = "sonnet"
     capabilities = Capabilities(native_schema=True, resume=True, images=True, partials=True, mcp=True, run_tools=True)
+
+    def _env(self) -> dict[str, str]:
+        """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off."""
+        return child_env(self.name, {**self.cfg.extra_env, **ISOLATION_ENV})
 
     # ---- model and tools -----------------------------------------------------------------------------------------------------
     def resolve_model(self, requested: Optional[str], *, environ: Optional[Mapping[str, str]] = None) -> str:

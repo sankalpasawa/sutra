@@ -7,6 +7,10 @@ The owner's notes (GAP2 rules-notes, `notes.py`) stand between the record and th
 everything, the one thing that crosses chats. They are clipped to their own share, so neither they nor the record can push the fixed rules out. With
 no active note the text is byte for byte what it was.
 
+A project the owner made here (`TeamAdmin.create`, D564) starts as its own world: its chat is told neither the owner's standing notes nor the names of the other teams, and its working folder is the
+project's own (not the app-wide one an older project may still be using). The place for the owner to give such a project its own rules is the project's instructions (D451). A team that exists from
+before keeps what it had.
+
 The working folder (GAP3-workdir) stands next to the notes, in front of the rules, whenever the grounding is given a source for it: where the folder
 is and that the file tools are read-only, or that none is set and where to set one (`connectors/workdir.py` `grounding_text` holds the words).
 Without a source (a bare `ChatGround(db)`) the text is byte for byte what it was.
@@ -33,6 +37,7 @@ from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.notes import OwnerNotes
 from sutra_app.orchestrator.owner_words import local_today
+from sutra_app.orchestrator.team_admin import is_own_world
 
 __all__ = ["ChatGround", "ground", "GROUND_CHARS", "RULES", "ASK_RULES"]
 
@@ -93,11 +98,11 @@ class ChatGround:
     fixed text), so a replacement can never push the rules out."""
 
     def __init__(self, db: Database, scrub: Callable[[str], str] | None = None, today: Callable[[], str] | None = None,
-                 folder: Callable[[], str | None] | None = None) -> None:
+                 folder: Callable[..., str | None] | None = None) -> None:
         self.db = db
         self.scrub = scrub or (lambda line: line)
         self.today = today                    # the owner's date now (for a note's expiry); None leaves the notes out
-        self.folder = folder                  # the owner's working folder now ("" or None: none is set); None here leaves the folder paragraph out
+        self.folder = folder                  # the owner's working folder now ("" or None: none is set); None here leaves the folder paragraph out. Called with a project's id for a project of its own world (D564)
 
     def text(self, session_id: str, project: str = "") -> str:
         """The grounding of `session_id`: the node's record, then `RULES`. A session that is not an org, department or division chat,
@@ -105,35 +110,40 @@ class ChatGround:
         conn = self.db.conn()
         session = conn.execute("SELECT node_id, kind FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
         record: list[str] = []
+        own = ""                                                      # the project this chat belongs to when it starts as its own world (D564), else ""
         if session is not None:
             node = conn.execute("SELECT id, kind, name, purpose FROM org_nodes WHERE id = ?", (session["node_id"],)).fetchone()
             if node is not None and session["kind"] == "org":
                 record = self._org(conn)
             elif node is not None and session["kind"] == "department" and node["kind"] == "department":
-                record = self._department(conn, node, session_id)
+                own = node["id"] if is_own_world(conn, node["id"]) else ""
+                record = self._department(conn, node, session_id, others=not own)
             elif node is not None and session["kind"] == "division" and node["kind"] == "division":
                 record = self._division(conn, node)
-        tail = self._notes_and_rules(project)
+                owner = conn.execute("SELECT department_id FROM graph_nodes WHERE id = ?", (node["id"],)).fetchone()
+                own = owner["department_id"] if owner is not None and owner["department_id"] and is_own_world(conn, owner["department_id"]) else ""
+        tail = self._notes_and_rules(project, own)
         room = GROUND_CHARS + (INSTRUCTIONS_MAX + 600 if "<project-instructions>" in tail else 0) + (len(project) + 2 if project else 0)      # the project's own words are not cut to the record's share
         return _fit([self.scrub(line) for line in record], tail, room)
 
-    def _folder_block(self) -> str:
-        """Where the owner's working folder is and that the file tools are read-only (or that none is set); empty without a folder source."""
+    def _folder_block(self, own: str = "") -> str:
+        """Where the owner's working folder is and that the file tools are read-only (or that none is set); empty without a folder source. A project of its own world (D564) is told ITS folder, never the
+        app-wide one: that one is another project's, and its instructions file would be read as this project's."""
         if self.folder is None:
             return ""
         try:
-            found = self.folder()
+            found = self.folder(own) if own else self.folder()
         except Exception:                                    # noqa: BLE001  (a grounding without the folder is still a grounding)
             log.exception("the working folder could not be read for a direct chat")
             found = None
         return "\n".join(self.scrub(line) for line in grounding_text(found if isinstance(found, str) else None).split("\n"))
 
-    def _notes_and_rules(self, project: str = "") -> str:
+    def _notes_and_rules(self, project: str = "", own: str = "") -> str:
         """The owner's active notes (scrubbed line by line), then the working folder paragraph, then the project's block (D451: instructions, earlier work, files; already composed and
-        scrubbed), in front of the fixed rules; the rules alone with no note, no folder source or no date source."""
-        folder = self._folder_block()
+        scrubbed), in front of the fixed rules; the rules alone with no note, no folder source or no date source. A project of its own world (`own`, D564) is told no note at all."""
+        folder = self._folder_block(own)
         tail = "\n\n".join([p for p in (folder, project) if p] + [RULES])
-        if self.today is None:
+        if self.today is None or own:
             return tail
         try:
             block = OwnerNotes(self.db).chat_block(self.today())
@@ -166,7 +176,7 @@ class ChatGround:
             lines.append("Teams waiting for the owner's answer: " + ", ".join(_line(n, 80) for n in waiting[:NAMES_SHOWN]) + ".")
         return lines
 
-    def _department(self, conn: sqlite3.Connection, node: sqlite3.Row, session_id: str) -> list[str]:
+    def _department(self, conn: sqlite3.Connection, node: sqlite3.Row, session_id: str, *, others: bool = True) -> list[str]:
         name = _line(node["name"], 80)
         lines = [f"You are answering the owner of Sutra directly, in the chat of the team \"{name}\"."]
         lines.append(f"What the team is for: {_line(node['purpose'], PURPOSE_CHARS) or '(not written down)'}.")
@@ -181,11 +191,11 @@ class ChatGround:
                                 (session_id,)).fetchone()
         if question is not None:
             lines.append(f"The team is waiting for the owner's answer to: {_line(question['text'], QUESTION_CHARS)}")
-        others = [r["name"] for r in conn.execute(
+        names = [r["name"] for r in conn.execute(
             "SELECT name FROM org_nodes WHERE kind = 'department' AND state = 'active' AND id != ?"
-            " AND id NOT IN (SELECT id FROM departments WHERE hidden_at IS NOT NULL) ORDER BY created_rev, id", (node["id"],))]
-        if others:
-            lines.append("Other teams in the org (names only; their work is not shown here): " + ", ".join(_line(n, 80) for n in others[:NAMES_SHOWN]) + ".")
+            " AND id NOT IN (SELECT id FROM departments WHERE hidden_at IS NOT NULL) ORDER BY created_rev, id", (node["id"],))] if others else []      # a project of its own world is told of no other team (D564)
+        if names:
+            lines.append("Other teams in the org (names only; their work is not shown here): " + ", ".join(_line(n, 80) for n in names[:NAMES_SHOWN]) + ".")
         return lines
 
     def _division(self, conn: sqlite3.Connection, node: sqlite3.Row) -> list[str]:
@@ -233,7 +243,7 @@ def ground(services: Any, session_id: str, *, ask: bool = False, project: str = 
     folder = chat_folder if callable(chat_folder) else None
     if ask and folder is not None:
         read_of = folder
-        folder = lambda: (lambda found: Folder(str(found), edit=False) if found else found)(read_of())          # noqa: E731  (the same folder, never editable)
+        folder = lambda *team: (lambda found: Folder(str(found), edit=False) if found else found)(read_of(*team))          # noqa: E731  (the same folder, never editable)
     text = ChatGround(services.db, scrub=lambda line: scan(redact(line), replace=True)[0], today=lambda: local_today(services.clock),
                       folder=folder).text(session_id, project)
     return text + "\n\n" + ASK_RULES if ask else text
