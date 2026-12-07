@@ -148,8 +148,8 @@ exit 0
 
 # mutation: delete the "run_script stage_webui.py --build" line from scripts/install_local.sh -> this test goes red
 def test_install_stops_before_installing_when_the_wheel_check_finds_a_problem(tmp_path):
-    """The React app is built (a fake npm) and staged first, the build is replaced by one that makes an empty wheel: check_wheel.py must fail it, `uv tool install`
-    must never run, and the staged copy must be gone again."""
+    """The React app is built (a fake npm) and staged first, the build is replaced by one that makes an empty wheel and check_wheel.py (a stand-in that looks at the staged
+    folder and fails) refuses it: `uv tool install` must never run, the staged copy must still be there when the check runs (it compares the wheel with the tree) and gone after."""
     import zipfile
     home, fake = tmp_path / "home", tmp_path / "fake"
     fake.mkdir()
@@ -163,6 +163,10 @@ def test_install_stops_before_installing_when_the_wheel_check_finds_a_problem(tm
         f'if [ "$1" = build ]; then ls "{product}/sutra_app/webui_dist" > "{staged_during_build}" 2>&1; mkdir -p "$4"; cp "{fake}/empty.whl" "$4/sutra_pro-0.0.1-py3-none-any.whl"; exit 0; fi\n'
         "exit 9\n")
     (fake / "uv").chmod(0o755)
+    (product / "scripts" / "check_wheel.py").write_text(
+        "import os, sys\n"
+        f'open(r"{fake}/staged-at-check.txt", "w").write(" ".join(sorted(os.listdir(r"{product}/sutra_app/webui_dist"))))\n'
+        "sys.exit(1)\n")
     (fake / "npm").write_text(FAKE_NPM.format(log=fake / "calls.log"))
     (fake / "npm").chmod(0o755)
     env = clean_env(home, PATH=f"{fake}:{os.environ['PATH']}", SUTRA_DIST_DIR=str(tmp_path / "dist"))
@@ -172,6 +176,7 @@ def test_install_stops_before_installing_when_the_wheel_check_finds_a_problem(tm
     assert calls[:2] == ["npm ci --no-audit --no-fund", "npm run build"], "the React app is built before the wheel"
     assert calls[2].startswith("build --wheel") and not [c for c in calls if c.startswith("tool")]
     assert staged_during_build.read_text().split() == ["assets", "index.html"], "the build saw the staged app (no source map)"
+    assert (fake / "staged-at-check.txt").read_text().split() == ["assets", "index.html"], "the check saw it too"
     assert not (product / "sutra_app" / "webui_dist").exists(), "the staged copy was for the build only"
 
 
@@ -475,7 +480,7 @@ def test_install_local_fails_loudly_when_the_installed_server_never_answers(whee
     (fake / "uv").write_text(
         "#!/bin/sh\n"
         f'echo "$@" >> "{fake}/calls.log"\n'
-        f'if [ "$1" = build ]; then mkdir -p "$4"; cp "{wheel}" "$4/"; exit 0; fi\n'
+        f'if [ "$1" = build ]; then date +%s > "{fake}/build-at.txt"; mkdir -p "$4"; cp "{wheel}" "$4/"; exit 0; fi\n'
         f'if [ "$1" = tool ] && [ "$2" = install ]; then cp "{fake}/sutra-pro" "{bin_dir}/sutra-pro"; exit 0; fi\n'
         f'exec "{shutil.which("uv")}" "$@"\n')
     (fake / "sutra-pro").write_text(
@@ -483,11 +488,11 @@ def test_install_local_fails_loudly_when_the_installed_server_never_answers(whee
     for name in ("uv", "sutra-pro"):
         (fake / name).chmod(0o755)
     env["PATH"] = f"{fake}:{env['PATH']}"
-    started = time.time()
     proc = sh(INSTALL, env=env, cwd=tmp_path)
     assert proc.returncode == 1 and "FAILED: the server did not answer /api/health within 3 s" in proc.stderr
     assert "last lines of the server's output" in proc.stderr and "starting, never ready" in proc.stderr
-    assert time.time() - started < 30
+    built_at = float((fake / "build-at.txt").read_text())
+    assert time.time() - built_at < 30, "from the wheel build on (the React app's build before it takes about half a minute): the 3 s wait, not the 31 s the fake server sleeps"
     calls = (fake / "calls.log").read_text().splitlines()
     assert calls[0] == f"build --wheel --out-dir {tmp_path / 'dist'} {REPO}"
     assert f"tool install --reinstall {tmp_path / 'dist' / wheel.name}" in calls

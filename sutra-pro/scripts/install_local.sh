@@ -35,8 +35,13 @@ for arg in "$@"; do
 done
 
 say() { echo "install_local.sh: $*"; }
+# the React app staged into the package for the build (step 0) is removed again, unless it was there before; fail() calls this too, so no failure leaves one behind
+unstage() {
+  if [ "${had_stage:-1}" = 0 ]; then rm -rf "$HERE/sutra_app/webui_dist"; fi
+}
 fail() {
   echo "install_local.sh: FAILED: $*" >&2
+  unstage
   exit 1
 }
 
@@ -78,7 +83,8 @@ run_script() {
 
 # ---- 0. the React app ----------------------------------------------------------------------------------------------------------
 # The wheel carries the React app and serves it by default (D566): build it and copy it into the package for the build. The copy is
-# ignored by git and removed again below, so a checkout never keeps one (a staged copy would make every Settings.load() read the app).
+# ignored by git and removed again once the wheel has been built AND checked (check_wheel.py compares the wheel with the tree, so the copy
+# must still be there for it), so a checkout never keeps one (a staged copy would make every Settings.load() read the app).
 had_stage=0
 [ -e "$HERE/sutra_app/webui_dist" ] && had_stage=1
 say "building the React app and staging it into the package (npm ci, npm run build)"
@@ -92,7 +98,6 @@ rm -f "$DIST"/sutra_pro-*.whl      # a stale wheel must never be the one that ge
 say "building the wheel into $DIST"
 built_ok=1
 uv build --wheel --out-dir "$DIST" "$HERE" || built_ok=0
-[ "$had_stage" = 0 ] && rm -rf "$HERE/sutra_app/webui_dist"     # the staged copy was for this build only
 [ "$built_ok" = 1 ] || fail "uv build"
 [ "$had_build" = 0 ] && rm -rf "$HERE/build"     # setuptools' scratch folder; leave the tree as it was
 set -- "$DIST"/sutra_pro-*.whl
@@ -101,7 +106,10 @@ WHEEL=$1
 
 # ---- 2. look inside the wheel --------------------------------------------------------------------------------------------------
 say "checking the wheel ($WHEEL)"
-run_script "$HERE/scripts/check_wheel.py" "$WHEEL" --root "$HERE" || fail "check_wheel.py found a problem in the wheel"
+checked_ok=1
+run_script "$HERE/scripts/check_wheel.py" "$WHEEL" --root "$HERE" || checked_ok=0
+unstage                                    # the staged copy was for this build and this check only
+[ "$checked_ok" = 1 ] || fail "check_wheel.py found a problem in the wheel"
 
 # ---- 3. install ----------------------------------------------------------------------------------------------------------------
 say "installing it with uv tool (non-editable)"
