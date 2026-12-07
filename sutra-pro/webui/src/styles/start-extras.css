@@ -37,6 +37,48 @@
   background: var(--line);
 }
 
+/* Start's chips carry the size and the kind tile beside the name, as New project's do, so they need the room those two marks take. */
+.start .file-chip {
+  max-width: 320px;
+}
+
+/* what the file weighs, in the chip's own quiet voice */
+.file-chip .fc-size {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* IMG / PDF / TXT: three letters for what the file is */
+.file-chip .fc-tile {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+}
+
+/* The sidebar's New project button while the New project page is open: the same tint as the selected row of the primary nav
+   (.navrow.active, shell.css). NavLink puts `active` on it, and aria-current="page" for assistive technology. */
+.newbtn.active {
+  background: var(--blue-bg);
+  border-color: transparent;
+  color: var(--blue-ink);
+}
+.newbtn.active:hover {
+  background: var(--blue-bg);
+}
+
 .scope-wrap {
   position: relative;
   display: inline-flex;

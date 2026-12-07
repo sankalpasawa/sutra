@@ -1,37 +1,10 @@
-/* The New project box's own marks on a file chip.
-   The chip itself (.file-chip, .fc-name) comes from start-extras.css; these two parts are the ones
-   the old chip drew beside the name (attach_bar.js:59-61: the size, and a tile for the kind).
-   Scoped under .npf so the rules only touch this box, and so they win over start-extras.css. */
+/* The New project box's own file chip rules. The chip itself (.file-chip, .fc-name) and the two marks the old chip drew beside the name
+   (.fc-size, .fc-tile; attach_bar.js:59-61, mounted through components/FileChipMarks) come from start-extras.css, where Start's chips
+   use them too. Scoped under .npf so the rules only touch this box. */
 
 .npf .file-chip {
   /* three marks and a Remove button do not fit the 240px the composer's chip allows */
   max-width: 320px;
-}
-
-/* what the file weighs, in the chip's own quiet voice */
-.npf .file-chip .fc-size {
-  color: var(--muted);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* IMG / PDF / TXT: three letters for what the file is */
-.npf .file-chip .fc-tile {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 30px;
-  padding: 1px 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  line-height: 1.5;
 }
 
 /* a chip for a file that cannot go keeps its warning colour on both marks */

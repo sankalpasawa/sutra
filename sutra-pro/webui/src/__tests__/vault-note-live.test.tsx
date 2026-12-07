@@ -168,7 +168,7 @@ describe('the links pane and the local graph', () => {
     h = routeFetch({ ...reportRoutes(), ...otherRoutes() })
     await openReport()
     const pane = screen.getByRole('complementary', { name: 'Links and graph' })
-    fireEvent.click((await within(pane).findByText('links to')).closest('button')!)
+    fireEvent.click((await within(pane).findByText('note · web')).closest('button')!)
     await screen.findByRole('heading', { level: 1, name: 'Other note' })
     expect(screen.getByTestId('where').textContent).toBe(`?note=${enc(OTHER)}`)
   })

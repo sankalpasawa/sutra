@@ -1,0 +1,146 @@
+"""The header menu's "Download all files" and "Copy folder path": `GET /api/teams/{dept}/archive` and `GET /api/teams/{dept}/folder` (HEAD-EXTRAS).
+
+The zip holds only what the run's Files tab lists, each file read with the guard `GET /api/artifact` uses (a name from the list, no `..`, no link out of the run folder,
+at most 2 MB), at most 20 MB in all, names relative. A read: no token; no model call."""
+import io
+import os
+import zipfile
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from orchestrator.test_chart_store import Env
+
+from sutra_app.connectors.workdir import WorkFolder
+from sutra_app.orchestrator import team_archive
+from sutra_app.orchestrator.api import teams as teams_api
+from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
+from sutra_app.orchestrator.redact import Redactor
+from sutra_app.orchestrator.services import Services
+from sutra_app.orchestrator.team_admin import TeamAdmin
+
+RUN = "j2-20261101-100000-aaaa"
+SECRET = "sk-ant-api03-" + "A" * 40
+
+
+@pytest.fixture
+def built(db, settings, clock, events):
+    return Env(db, settings, clock, events).build()
+
+
+@pytest.fixture
+def run_dir(settings):
+    found = settings.data_dir / "departments" / "web" / "runs" / RUN
+    found.mkdir(parents=True)
+    return found
+
+
+@pytest.fixture
+def client(built, settings, clock, run_dir, tmp_path):
+    app = FastAPI()
+    redact = Redactor(None, environ={}, extra=[SECRET])
+    services = Services(settings=settings, version="test", db=built.db, redact=redact)
+    services.chart, services.departments = built.chart, built.chart.departments
+    services.department = built.chart.departments.row
+    ref = SimpleNamespace(run_id=RUN, task_id="tsk_0123456789ab", dept_id="web", dir=f"departments/web/runs/{RUN}", status="done", pid=None)
+    services.resolve_run = lambda run_id, dept_id: ref if dept_id == "web" and run_id in (None, RUN) else None
+    services.team_admin = TeamAdmin(built.db, built.chart, built.chart.departments, settings.data_dir, clock, folders=WorkFolder(settings.data_dir), documents=tmp_path / "Documents")
+    app.state.services = services
+    install_error_handlers(app, redacted_response_class(redact))
+    app.include_router(teams_api.build_router())
+    return TestClient(app, base_url="http://127.0.0.1:8780", raise_server_exceptions=False)
+
+
+def names_of(response):
+    assert response.status_code == 200, response.text
+    return sorted(zipfile.ZipFile(io.BytesIO(response.content)).namelist())
+
+
+def test_the_zip_holds_the_files_the_files_tab_lists_with_relative_names_and_needs_no_token(client, run_dir):
+    (run_dir / "prd.md").write_text("# The PRD\n", encoding="utf-8")
+    (run_dir / "hld.md").write_text("# The HLD\n", encoding="utf-8")
+    (run_dir / "site").mkdir()
+    (run_dir / "site" / "index.html").write_text("<p>hi</p>", encoding="utf-8")
+    (run_dir / "run.stderr.log").write_text("not a listed file", encoding="utf-8")        # plumbing the list does not name
+    response = client.get("/api/teams/web/archive")
+    assert names_of(response) == ["hld.md", "prd.md", "site/index.html"]
+    assert response.headers["content-type"] == "application/zip"
+    assert response.headers["content-disposition"] == 'attachment; filename="web-files.zip"'
+    assert zipfile.ZipFile(io.BytesIO(response.content)).read("prd.md") == b"# The PRD\n"
+    assert all(not os.path.isabs(n) and ".." not in n.split("/") for n in names_of(response))
+
+
+def test_a_saved_run_is_the_one_named_in_the_query_and_an_unknown_run_is_not_found(client, run_dir):
+    (run_dir / "prd.md").write_text("x", encoding="utf-8")
+    assert names_of(client.get(f"/api/teams/web/archive?run={RUN}")) == ["prd.md"]
+    assert client.get("/api/teams/web/archive?run=j2-20261101-100000-bbbb").status_code == 404
+    assert client.get("/api/teams/web/archive?run=../../etc").status_code == 422
+
+
+def test_a_team_with_no_files_or_no_such_team_is_not_found(client, run_dir):
+    (run_dir / "run.stderr.log").write_text("only plumbing", encoding="utf-8")
+    assert client.get("/api/teams/web/archive").status_code == 404
+    assert client.get("/api/teams/nowhere/archive").status_code == 404
+    assert client.get("/api/teams/..%2F..%2Fx/archive").status_code in (404, 422)
+
+
+def test_a_link_inside_the_run_folder_that_points_outside_it_is_never_followed(client, run_dir, tmp_path):
+    outside = tmp_path / "outside.md"
+    outside.write_text("private", encoding="utf-8")
+    (run_dir / "prd.md").write_text("mine", encoding="utf-8")
+    os.symlink(outside, run_dir / "hld.md")
+    response = client.get("/api/teams/web/archive")
+    assert names_of(response) == ["prd.md"]
+    assert b"private" not in response.content
+
+
+def test_a_file_over_two_megabytes_is_left_out(client, run_dir):
+    (run_dir / "prd.md").write_text("small", encoding="utf-8")
+    (run_dir / "hld.md").write_bytes(b"x" * (team_archive.MAX_FILE + 1))
+    assert names_of(client.get("/api/teams/web/archive")) == ["prd.md"]
+
+
+def test_a_file_that_grew_past_the_cap_after_the_guard_looked_is_left_out_whole(run_dir, monkeypatch):
+    (run_dir / "prd.md").write_bytes(b"x" * (team_archive.MAX_FILE + 10))
+    monkeypatch.setattr(team_archive, "served_inside", lambda folder, name: os.path.join(folder, name))        # the guard saw a small file; it grew before the read
+    made = team_archive.archive_of(str(run_dir), lambda s: s)
+    assert made.names == ()
+
+
+def test_files_past_the_total_cap_are_left_out_and_counted(run_dir, monkeypatch):
+    (run_dir / "prd.md").write_text("a" * 600, encoding="utf-8")
+    (run_dir / "hld.md").write_text("b" * 600, encoding="utf-8")
+    monkeypatch.setattr(team_archive, "MAX_TOTAL", 1000)
+    made = team_archive.archive_of(str(run_dir), lambda s: s)
+    assert len(made.names) == 1 and made.skipped == 1
+
+
+def test_text_is_scrubbed_like_every_other_read_of_a_run_file(client, run_dir):
+    (run_dir / "prd.md").write_text(f"key {SECRET}", encoding="utf-8")
+    response = client.get("/api/teams/web/archive")
+    assert SECRET.encode() not in zipfile.ZipFile(io.BytesIO(response.content)).read("prd.md")
+
+
+def test_the_folder_route_says_the_team_folder_with_a_tilde_and_empty_when_there_is_none(client, built, settings, tmp_path, monkeypatch):
+    assert client.get("/api/teams/web/folder").json() == {"path": ""}
+    home = tmp_path / "home"
+    (home / "Documents" / "Pulse").mkdir(parents=True)
+    store = built.chart.departments  # noqa: F841  (the folder store is the admin's)
+    client.app.state.services.team_admin.folders.for_team("web").path.parent.mkdir(parents=True, exist_ok=True)
+    client.app.state.services.team_admin.folders.for_team("web").path.write_text(f'{{"version": 1, "path": "{home / "Documents" / "Pulse"}", "access": "edit"}}', encoding="utf-8")
+    monkeypatch.setattr(os.path, "expanduser", lambda p: str(home) if p == "~" else p)
+    monkeypatch.setattr(WorkFolder, "problem", lambda self, stored=None: None)
+    assert client.get("/api/teams/web/folder").json() == {"path": "~/Documents/Pulse"}
+    assert client.get("/api/teams/nowhere/folder").status_code == 404
+
+
+@pytest.mark.parametrize("path, home, want", [
+    ("/Users/x/Documents/Pulse", "/Users/x", "~/Documents/Pulse"),
+    ("/Users/x", "/Users/x", "~"),
+    ("/Users/xylo/Documents", "/Users/x", "/Users/xylo/Documents"),        # a sibling whose name starts like the home folder is not under it
+    ("/srv/work", "/Users/x", "/srv/work"),
+    ("", "/Users/x", ""),
+])
+def test_tilde(path, home, want):
+    assert team_archive.tilde(path, home) == want

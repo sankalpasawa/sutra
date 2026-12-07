@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
 import type { LibrarySkill, LibrarySkillRule } from '../../api/libraryItems'
-import { LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
+import { LibraryHow, LibrarySearch, Maker, useCommitSearch } from './LibraryBits'
+import { ReuseNote } from './ReuseNote'
 import { addressOf, libraryParams, queryOf } from './libraryParams'
 import { useLibraryPager } from './useLibraryPager'
 
@@ -26,16 +27,24 @@ function RuleRows({ rules }: { rules: readonly LibrarySkillRule[] }): ReactEleme
   )
 }
 
+/** The pill's words: the function the skill serves ("payments"); two or more are named up to two, then "+N". The full list is its title. */
+export function functionPill(fns: readonly string[]): string {
+  if (fns.length === 0) return 'Skill'
+  return fns.length <= 2 ? fns.join(', ') : `${fns.slice(0, 2).join(', ')} +${fns.length - 2}`
+}
+
 function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
   const shown = s.rules.slice(0, RULES_SHOWN)
   const rest = s.rules.slice(RULES_SHOWN)
   const more = Math.max(s.ruleCount - shown.length, 0)
   const unlisted = Math.max(s.ruleCount - s.rules.length, 0)
-  const fns = s.functions.length
   return (
     <article className="lib-card">
       <div className="crow">
-        <span className="pill pill-blue">{fns === 1 ? '1 function' : `${fns} functions`}</span>
+        <span className="pill pill-blue" title={s.functions.join(', ') || undefined}>
+          {functionPill(s.functions)}
+        </span>
+        {s.version && <span className="ver">{s.version}</span>}
       </div>
       <div className="cname clamp-2" title={s.name}>
         {s.name}
@@ -54,6 +63,7 @@ function SkillCard({ s }: { s: LibrarySkill }): ReactElement {
       </div>
       <div className="foot-row">
         <Maker by={s.madeBy} />
+        <ReuseNote item={s} counted={false} />
       </div>
     </article>
   )
@@ -78,6 +88,8 @@ export function SkillsTab(): ReactElement {
       <LibrarySearch label="skills" value={q} onCommit={onSearch} />
 
       <div className="lib-scroll">
+        <LibraryHow>A skill is listed only when an agent wrote it; nothing is shown that an agent did not make.</LibraryHow>
+
         <div className="grouphd">
           <h2 className="bric" tabIndex={-1} ref={heading}>
             Skills

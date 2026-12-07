@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState, type RefObject } from 'react'
 
-/** The one disclosure model (D530): everything starts CLOSED. There is no `defaultOpen`. The only things that ever open
+/** The one disclosure model (D536): everything starts CLOSED. There is no `defaultOpen`. The only things that ever open
  *  a disclosure on their own are `reveal` (a fact the caller computes: "this holds the selected note", "this matches the
  *  search", "this is the route's team") and the user's own click. A reveal opens; it never closes and never opens a
  *  sibling, and after it the user can close it again. */

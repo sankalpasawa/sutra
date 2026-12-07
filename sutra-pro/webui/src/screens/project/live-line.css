@@ -1,0 +1,111 @@
+/* The header's live line and its "Decisions so far" popover (LiveLineButton). Colours are tokens only. */
+.ll {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.ll-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ll-btn:hover {
+  background: var(--hover);
+}
+.ll-btn:focus-visible {
+  outline: var(--ring);
+  outline-offset: var(--ring-offset);
+}
+.ll-line {
+  min-width: 0;
+}
+.ll-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot-idle);
+}
+.ll-working .ll-dot,
+.ll-planning .ll-dot {
+  background: var(--dot-ok);
+}
+.ll-asking .ll-dot,
+.ll-paused .ll-dot {
+  background: var(--dot-warn);
+}
+.ll-failed .ll-dot,
+.ll-stopped .ll-dot {
+  background: var(--red);
+}
+.ll-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(70vh, 520px);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.ll-title {
+  margin: 0;
+  font-size: 15px;
+}
+.ll-sub,
+.ll-note {
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.ll-note.bad {
+  color: var(--red);
+}
+.ll-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.ll-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) 0;
+  font-size: 13px;
+}
+.ll-time {
+  flex: none;
+  width: 40px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+.ll-text {
+  min-width: 0;
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.ll-text b {
+  max-width: 100%;
+}

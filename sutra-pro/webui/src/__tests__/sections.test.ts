@@ -24,11 +24,12 @@ import { SECTIONS_NOT_READ, createSectionsStore } from '../hooks/useSections'
 /** What GET /api/sections answers once the owner made sections (sutra_app/orchestrator/sections.py:8-14; the same document
  *  tests/orchestrator/test_sections.py saves). The teams are department ids, as the server keeps them. */
 const DOC: SectionsDoc = {
-  version: 1,
+  version: 2,
   sections: [
-    { id: 'sec_ab12cd', name: 'Clients', teams: ['web-development', 'prd'], collapsed: false },
-    { id: 'sec_ef34gh', name: 'Internal', teams: [], collapsed: true },
+    { id: 'sec_ab12cd', name: 'Clients', teams: ['web-development', 'prd'], collapsed: false, archived: false },
+    { id: 'sec_ef34gh', name: 'Internal', teams: [], collapsed: true, archived: false },
   ],
+  archivedTeams: [],
 }
 const clone = (d: SectionsDoc): SectionsDoc => JSON.parse(JSON.stringify(d)) as SectionsDoc
 
@@ -38,14 +39,15 @@ describe('mapSectionsDoc', () => {
   })
 
   it('reads the empty default from nothing saved, a missing body or an odd one', () => {
-    expect(mapSectionsDoc({ version: 1, sections: [] })).toEqual({ version: 1, sections: [] })
-    expect(mapSectionsDoc(null)).toEqual({ version: 1, sections: [] })
-    expect(mapSectionsDoc({ sections: 'no' })).toEqual({ version: 1, sections: [] })
+    const empty = { version: 2, sections: [], archivedTeams: [] }
+    expect(mapSectionsDoc({ version: 2, sections: [], archived_teams: [] })).toEqual(empty)
+    expect(mapSectionsDoc(null)).toEqual(empty)
+    expect(mapSectionsDoc({ sections: 'no' })).toEqual(empty)
   })
 
   it('leaves out an entry that is not a section, and anything in teams that is not an id string', () => {
     const doc = mapSectionsDoc({ version: 1, sections: ['x', { name: 'No id' }, { id: 'sec_aaaa', name: 'A', teams: ['web', 7] }] })
-    expect(doc.sections).toEqual([{ id: 'sec_aaaa', name: 'A', teams: ['web'], collapsed: false }])
+    expect(doc.sections).toEqual([{ id: 'sec_aaaa', name: 'A', teams: ['web'], collapsed: false, archived: false }])
   })
 
   it('gives the rest of the app {id, name} only', () => {
@@ -89,8 +91,9 @@ describe('addSection', () => {
   it('refuses an empty name and a full list, as the server would', () => {
     expect(addSection(DOC, ' \x01 ')).toEqual({ ok: false, problem: 'A section needs a name.' })
     const full: SectionsDoc = {
-      version: 1,
-      sections: Array.from({ length: MAX_SECTIONS }, (_, i) => ({ id: `sec_${String(i).padStart(6, '0')}`, name: `S${i}`, teams: [], collapsed: false })),
+      version: 2,
+      sections: Array.from({ length: MAX_SECTIONS }, (_, i) => ({ id: `sec_${String(i).padStart(6, '0')}`, name: `S${i}`, teams: [], collapsed: false, archived: false })),
+      archivedTeams: [],
     }
     expect(addSection(full, 'One more')).toEqual({ ok: false, problem: 'You can have at most 30 sections.' })
   })
@@ -99,7 +102,7 @@ describe('addSection', () => {
 describe('rename, remove, fold', () => {
   it('renames one section and keeps its teams', () => {
     const out = renameSection(DOC, 'sec_ab12cd', ' Customers ')
-    expect(out.ok && out.doc.sections[0]).toEqual({ id: 'sec_ab12cd', name: 'Customers', teams: ['web-development', 'prd'], collapsed: false })
+    expect(out.ok && out.doc.sections[0]).toEqual({ id: 'sec_ab12cd', name: 'Customers', teams: ['web-development', 'prd'], collapsed: false, archived: false })
     expect(renameSection(DOC, 'sec_ab12cd', '   ')).toEqual({ ok: false, problem: 'A section needs a name.' })
     expect(renameSection(DOC, 'sec_gone00', 'X').ok).toBe(false)
   })
@@ -130,11 +133,12 @@ describe('groupProjects', () => {
 
   it('places a project in the first section that lists it, and ignores teams the sidebar does not show', () => {
     const doc: SectionsDoc = {
-      version: 1,
+      version: 2,
       sections: [
-        { id: 'sec_aaaaaa', name: 'A', teams: ['gone', 'prd'], collapsed: false },
-        { id: 'sec_bbbbbb', name: 'B', teams: ['prd', 'hiring'], collapsed: false },
+        { id: 'sec_aaaaaa', name: 'A', teams: ['gone', 'prd'], collapsed: false, archived: false },
+        { id: 'sec_bbbbbb', name: 'B', teams: ['prd', 'hiring'], collapsed: false, archived: false },
       ],
+      archivedTeams: [],
     }
     const g = groupProjects(doc, projects)
     expect(g.sections.map((s) => s.projects.map((p) => p.id))).toEqual([['prd'], ['hiring']])
@@ -201,7 +205,8 @@ describe('the two routes', () => {
     const [path, init] = f.mock.calls[0] as [string, RequestInit]
     expect(path).toBe('/api/sections')
     expect(init.method).toBe('PUT')
-    expect(JSON.parse(String(init.body))).toEqual(DOC)
+    // the wire spells the archived teams archived_teams, and sends nothing but the fields the server takes
+    expect(JSON.parse(String(init.body))).toEqual({ version: 2, sections: DOC.sections, archived_teams: [] })
     expect(new Headers(init.headers).get('X-Sutra-Token')).toBeTruthy()
   })
 
@@ -257,7 +262,7 @@ describe('createSectionsStore', () => {
     await store.settled()
     expect(writes).toHaveLength(1)
     expect(writes[0].sections.slice(0, 2)).toEqual(DOC.sections)
-    expect(writes[0].sections[2]).toEqual({ id: out.id, name: 'Research', teams: [], collapsed: true })
+    expect(writes[0].sections[2]).toEqual({ id: out.id, name: 'Research', teams: [], collapsed: true, archived: false })
     expect(store.getSnapshot()).toMatchObject({ saving: false, error: '' })
     stop()
   })

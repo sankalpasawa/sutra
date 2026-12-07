@@ -20,8 +20,17 @@ function grow(el: HTMLTextAreaElement | null): void {
   el.style.overflowY = el.scrollHeight > MAX_PX ? 'auto' : 'hidden'
 }
 
+/** Words to start the message box with, from outside the chat (the team page's "Ask for a change"). Make a NEW object for every ask: one
+ *  object is applied once (a box that mounts again does not take it again), and the same words asked twice are two asks. Nothing is sent:
+ *  the owner reads, finishes and sends. */
+export interface DraftSeed {
+  text: string
+}
+const applied = new WeakSet<DraftSeed>()
+
 export interface ComposerProps {
   sid?: string
+  seed?: DraftSeed
   who: string
   canSend: boolean
   canAskModel: boolean
@@ -29,6 +38,8 @@ export interface ComposerProps {
    *  ("Tell the team"), as the old Home composer did (home.js:557 `mode: "team"`); left out, a chat
    *  that can ask the model opens on 'direct' as before. */
   defaultMode?: ComposerMode
+  /** the box's hint, when the caller's is better than the one the mode gives (the team page's follows the run). */
+  placeholder?: string
   isAgentChat: boolean
   replying: boolean
   onSendTeam: (text: string) => void
@@ -38,7 +49,7 @@ export interface ComposerProps {
 }
 
 export function Composer(props: ComposerProps): ReactElement {
-  const { sid, who, canSend, canAskModel, defaultMode, isAgentChat, replying, onSendTeam, onAskModel, onSteer, onStop } = props
+  const { sid, seed, who, canSend, canAskModel, defaultMode, placeholder: given, isAgentChat, replying, onSendTeam, onAskModel, onSteer, onStop } = props
   const opening = defaultMode ?? (canAskModel ? 'direct' : 'team')
   const [text, setText] = useState<string>(() => (sid ? loadDraft(sid) : ''))
   const [mode, setMode] = useState<ComposerMode>(() => {
@@ -53,20 +64,39 @@ export function Composer(props: ComposerProps): ReactElement {
   const areaRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  // load the draft + mode when the chat changes
+  // load the draft when the chat changes (not when only the default mode does: that must not wipe words already in the box)
   useEffect(() => {
     setText(sid ? loadDraft(sid) : '')
     setFiles([])
     setFileError(undefined)
+  }, [sid, isAgentChat])
+  // load the mode when the chat changes, or when the chat's default mode does (the model's answer on whether it can be asked arrives late)
+  useEffect(() => {
     if (!isAgentChat) {
       const saved = sid ? loadMode(sid) : ''
       setMode(saved || opening)
     }
   }, [sid, isAgentChat, opening])
 
+  // a seed from outside: its words replace the box's (a draft kept for the chat included), and the cursor waits at the end of them
+  const focusEnd = useRef(false)
+  useEffect(() => {
+    if (!seed || applied.has(seed)) return
+    applied.add(seed)
+    focusEnd.current = true
+    setText(seed.text)
+    if (sid) saveDraft(sid, seed.text)
+  }, [seed, sid])
+
   useEffect(() => {
     grow(areaRef.current)
-  }, [text])
+    const el = areaRef.current
+    if (focusEnd.current && el && seed && text === seed.text && el.value === text) {
+      focusEnd.current = false
+      el.focus()
+      el.setSelectionRange(text.length, text.length)
+    }
+  }, [text, seed, canSend, isAgentChat]) // the box may not exist yet when the words arrive (the chat is still loading): it takes focus when it does
 
   const maxChars = isAgentChat ? 20000 : MAX_MESSAGE_CHARS
   const tooLong = text.length > maxChars
@@ -74,10 +104,11 @@ export function Composer(props: ComposerProps): ReactElement {
 
   const effectiveMode: ComposerMode | 'steer' = isAgentChat ? 'steer' : mode
   const placeholder = useMemo(() => {
+    if (given) return given
     if (isAgentChat) return `Note to ${who}…`
     if (effectiveMode === 'direct') return ask ? `Ask ${who} a question…` : `Ask ${who} to do something…`
     return `Tell the team…`
-  }, [isAgentChat, effectiveMode, ask, who])
+  }, [given, isAgentChat, effectiveMode, ask, who])
 
   function submit(): void {
     const body = text.trim()

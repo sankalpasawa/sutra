@@ -2487,7 +2487,8 @@
  {
   "id": "D539",
   "label": "a skill is an agent's work or not shown",
-  "anchor": null
+  "anchor": null,
+  "note": "Amendment 2026-12-06: the graph and the typed links are stricter than \"unchanged\": they leave packaged packs and mock demos out too (a note the lists hide is no node and no typed relation), so the graph draws what the tree, the search and the Library show; a hidden note stays readable by path and a [[wikilink]] someone wrote still resolves to it (D538, review of the vault fixes)."
  },
  {
   "id": "D540",
@@ -2536,6 +2537,41 @@
  },
  {
   "id": "D550",
+  "label": "the deck's remaining features, drawn from real rows",
+  "anchor": null
+ },
+ {
+  "id": "D551",
+  "label": "Start and New project styles are per-viewer",
+  "anchor": null
+ },
+ {
+  "id": "D552",
+  "label": "sections v2: archive, drag, peek, one status dot",
+  "anchor": null
+ },
+ {
+  "id": "D553",
+  "label": "download all files as one guarded zip",
+  "anchor": null
+ },
+ {
+  "id": "D554",
+  "label": "page preview: sandboxed frame, parts from source",
+  "anchor": null
+ },
+ {
+  "id": "D555",
+  "label": "library cards: fields, extends, reuse counts",
+  "anchor": null
+ },
+ {
+  "id": "D556",
+  "label": "decision cards show only what the wire says",
+  "anchor": null
+ },
+ {
+  "id": "D557",
   "label": "Audit runs its own scenarios (P88)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }

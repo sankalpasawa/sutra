@@ -12,7 +12,7 @@
 
 const MAX_HTML = 2 * 1024 * 1024
 /** boot.py TOKEN_MIN_LENGTH — a token shorter than this is never trusted. */
-export const MIN_TOKEN = 16
+const MIN_TOKEN = 16
 /** At most one heal in this window, so a server that keeps refusing cannot make a loop (tab_heal.js GUARD_MS). */
 export const GUARD_MS = 60 * 1000
 const BLOCK = /<script\b[^>]*\bid\s*=\s*["']sutra-boot["'][^>]*>([\s\S]*?)<\/script\s*>/i
@@ -74,12 +74,6 @@ export interface HealOptions {
 
 // module guard: one heal at a time, callers that arrive while one runs share it; at most one per GUARD_MS
 const guard: { last: number; inflight: Promise<string | null> | null } = { last: 0, inflight: null }
-
-/** Forget the guard (a test). */
-export function resetHeal(): void {
-  guard.last = 0
-  guard.inflight = null
-}
 
 /** Re-read the page's boot block and resolve to the fresh token, or null when it could not be healed (the old token is
  *  then left as it is, and the caller must not retry: the same token again is no cure). */

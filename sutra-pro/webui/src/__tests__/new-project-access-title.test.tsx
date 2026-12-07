@@ -9,6 +9,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
+import { chooseOwnFolder, useSutraFolder } from '../test/newProjectDriver'
 
 interface Call {
   method: string
@@ -49,7 +50,7 @@ function renderBox(): void {
 function withFolder(answer: 'Read and edit' | 'Read only'): void {
   renderBox()
   fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse' } })
-  fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+  chooseOwnFolder()
   fireEvent.change(screen.getByRole('textbox', { name: 'Source folder path' }), { target: { value: '~/work/pulse' } })
   fireEvent.click(screen.getByRole('button', { name: 'Use folder' }))
   fireEvent.click(screen.getByRole('button', { name: answer }))
@@ -63,7 +64,7 @@ describe('changing the access answer without removing the folder (D1)', () => {
     renderBox()
     expect(screen.queryByRole('button', { name: /^Change access/ })).not.toBeInTheDocument() // no folder
     fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Pulse' } })
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     fireEvent.change(screen.getByRole('textbox', { name: 'Source folder path' }), { target: { value: '~/work/pulse' } })
     fireEvent.click(screen.getByRole('button', { name: 'Use folder' }))
     expect(screen.queryByRole('button', { name: /^Change access/ })).not.toBeInTheDocument() // the question is open, no answer yet
@@ -99,8 +100,8 @@ describe('changing the access answer without removing the folder (D1)', () => {
     fireEvent.click(within(trust()).getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('button', { name: 'Folder ~/work/pulse, Read only. Choose a different folder' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove the folder' }))
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    useSutraFolder()
+    chooseOwnFolder()
     fireEvent.change(screen.getByRole('textbox', { name: 'Source folder path' }), { target: { value: '~/work/pulse' } })
     fireEvent.click(screen.getByRole('button', { name: 'Use folder' }))
     fireEvent.click(within(trust()).getByRole('button', { name: 'Cancel' }))

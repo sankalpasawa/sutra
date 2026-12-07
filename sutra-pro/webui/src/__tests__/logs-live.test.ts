@@ -28,7 +28,41 @@ import {
   stateTone,
   stateWord,
 } from '../api/logs'
-import type { AtomLogEntry, DoctorReport, LiveAtomLogRow } from '../api/logs'
+import type { AtomLogEntry, DoctorReport } from '../api/logs'
+
+/** The body of a log row: the library's LedgerRow (sutra_app/library/atom.py:748-768), with the
+ *  Record's `kind` and `schema_version` (library/base.py:104-105). */
+interface LiveLedgerBody {
+  kind?: string
+  schema_version?: number
+  atom_id?: string
+  node_id?: string
+  department_id?: string | null
+  session_id?: string | null
+  goal?: string
+  status?: string
+  verify?: { template?: string; exit_code?: number } | null
+  attempt?: number
+  model?: string | null
+  effort?: string | null
+  touches?: string[]
+  relevance?: string | null
+  relevance_source?: string | null
+  reason?: string | null
+  /** epoch seconds */
+  ts?: number
+}
+
+/** One row of GET /api/atoms/log (AtomLogRow, sutra_app/orchestrator/models.py:673-681). */
+interface LiveAtomLogRow {
+  seq: number
+  atom_id: string
+  node_id: string
+  status: string
+  body: LiveLedgerBody
+  /** ISO UTC, `2026-11-04T10:00:12Z` (orchestrator/ids.py:60-62) */
+  ts: string
+}
 
 /** Rows shaped like GET /api/atoms/log: AtomLogRow (orchestrator/models.py:673-681) whose body is
  *  the library LedgerRow (library/atom.py:748-768), as in tests/ui/fixtures/atom-log.json. */

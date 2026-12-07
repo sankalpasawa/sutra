@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
+import { chooseOwnFolder, useSutraFolder } from '../test/newProjectDriver'
 import { routeFetch, type Harness } from '../test/liveHarness'
 
 // The served app's path, with `fetch` answered by exact `METHOD /path?query` keys (liveHarness): a read or write that is not in the
@@ -63,6 +64,8 @@ describe('NewProjectScreen (served)', () => {
     net = routeFetch({
       // the Budget chip's default, read once a first request is being written
       'GET /api/engine/settings': { output_types: [], effective: { usd_budget: 20 } },
+      // what a run of the made project will do on its own, read once the first request has gone (the confirmation's promises)
+      'GET /api/engine/settings?dept=pulse': { effective: { usd_budget: 20, send_mode: 'dry-run', decide_for_me: false } },
       'POST /api/teams': MADE,
       'POST /api/projects': { message_id: 4, turn: 'started', duplicate: false, client_id: CLIENT_ID },
       [`GET /api/projects?client_id=${CLIENT_ID}`]: [{ id: STARTED, title: 'Landing page', status: 'planning' }],
@@ -81,7 +84,7 @@ describe('NewProjectScreen (served)', () => {
     renderScreen()
     const create = screen.getByRole('button', { name: 'Create project' })
     expect(create).toBeDisabled()
-    expect(screen.getByText('Saved in Documents/Sutra Pro/<project name>')).toBeInTheDocument()
+    expect(screen.getByText('Saved in Documents/Sutra Pro, in a folder named after the project')).toBeInTheDocument()
 
     fireEvent.change(nameBox(), { target: { value: '   ' } })
     expect(create).toBeDisabled()
@@ -93,7 +96,7 @@ describe('NewProjectScreen (served)', () => {
   it('asks what the team may do in a typed folder; Cancel drops the folder', () => {
     renderScreen()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     const path = screen.getByRole('textbox', { name: 'Source folder path' })
     expect(screen.getByRole('button', { name: 'Create project' })).toBeDisabled() // the path is not confirmed yet
     fireEvent.change(path, { target: { value: '~/work/pulse' } })
@@ -115,7 +118,7 @@ describe('NewProjectScreen (served)', () => {
   it('keeps the answer beside the folder, and the folder can be removed', () => {
     renderScreen()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     fireEvent.change(screen.getByRole('textbox', { name: 'Source folder path' }), { target: { value: '~/work/pulse' } })
     fireEvent.click(screen.getByRole('button', { name: 'Use folder' }))
     fireEvent.click(screen.getByRole('button', { name: 'Read only' }))
@@ -123,7 +126,7 @@ describe('NewProjectScreen (served)', () => {
     expect(screen.getByRole('button', { name: 'Folder ~/work/pulse, Read only. Choose a different folder' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create project' })).toBeEnabled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove the folder' }))
+    useSutraFolder()
     expect(screen.getByText('Saved in Documents/Sutra Pro/Pulse')).toBeInTheDocument()
   })
 
@@ -132,7 +135,7 @@ describe('NewProjectScreen (served)', () => {
     ;(window as unknown as { sutraDesktop?: unknown }).sutraDesktop = { chooseFolder }
     renderScreen()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     expect(chooseFolder).toHaveBeenCalledTimes(1)
     const question = await screen.findByRole('group', { name: /^Allow Sutra Pro's team to read and edit files in ~\/work\/from-dialog ?\?$/ })
     expect(question.querySelector('p')).toHaveTextContent(/^Allow Sutra Pro's team to read and edit files in ~\/work\/from-dialog\?$/)
@@ -170,7 +173,7 @@ describe('NewProjectScreen (served)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Pulse', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('Project made')).toBeInTheDocument()
-    expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+    expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Open the project' })).toBeInTheDocument()
     const writes = net.calls().filter((c) => c.method !== 'GET')
     expect(writes).toEqual([
@@ -236,7 +239,7 @@ describe('NewProjectScreen (served)', () => {
   it('leaves Escape to the part of the box that already answered it', () => {
     renderInApp()
     fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
-    fireEvent.click(screen.getByRole('button', { name: /choose a folder of your own/i }))
+    chooseOwnFolder()
     const path = screen.getByRole('textbox', { name: 'Source folder path' })
 
     fireEvent.keyDown(path, { key: 'Escape' }) // closes the path field, not the box
@@ -281,7 +284,7 @@ describe('NewProjectScreen (served)', () => {
       fireEvent.change(nameBox(), { target: { value: 'Pulse' } })
       fireEvent.change(briefBox(), { target: { value: 'A landing page' } })
       fireEvent.keyDown(briefBox(), { key: 'Enter', ...key })
-      expect(await screen.findByText(/Your first request is with the team\./)).toBeInTheDocument()
+      expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
       view.unmount()
     }
     expect(net.calls().filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([

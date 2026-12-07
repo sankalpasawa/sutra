@@ -7,7 +7,8 @@
 //
 // Env: LAYOUT_STATE (fixture mode: `full` (default), `empty`, or `full,empty`; also --state=... on the command line) -- `full` serves src/test/fixtures/live, `empty` serves it with
 //      src/test/fixtures/live-empty laid over it (what the real server sends when there is nothing), so the empty screens are drawn too; a live server has the data it has (state `live`)
-//      LAYOUT_WIDTHS (default 1280,1024,768)  LAYOUT_THEMES (dark,light)  LAYOUT_ROUTES (comma list of hash routes)
+//      LAYOUT_WIDTHS (default 1280,1024,768)  LAYOUT_THEMES (dark,light)  LAYOUT_ROUTES (comma list: a route, or a page label `route [interaction name]`; a route also selects its interactions)
+//      LAYOUT_ONLY=interactions (only the pages that open something, not the plain routes)
 //      LAYOUT_OUT (report dir, default webui/.layout)  CHROME_PATH  LAYOUT_REQUIRE=1 (no Chrome / no fixtures is a failure, not a skip)  LAYOUT_STRICT=0 (unmapped fixture reads are not findings)  LAYOUT_BASELINE (another baseline file: the selftest uses it)
 //      LAYOUT_FAIL_ON_WARNING=1 (a warning, e.g. mixed control heights in a flex row, fails the run too; CI sets it so warnings stay at zero)
 // Exit: 0 pass or skipped, 1 findings beyond the baseline (or a warning with LAYOUT_FAIL_ON_WARNING=1), 2 harness error.
@@ -20,6 +21,7 @@ import { auditPage, connectBrowser, findChrome, launchChrome, openAuditTab, page
 import { loadFixtures, startFixtureServer } from './fixture-server.mjs'
 import { validateBaseline } from './baseline.mjs'
 import { applyBaseline, judge } from './rules.mjs'
+import { pagesOf, validateSteps } from './steps.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const webui = resolve(here, '..', '..')
@@ -90,8 +92,16 @@ async function main() {
   const widths = list(process.env.LAYOUT_WIDTHS, config.widths.map(String)).map(Number)
   const themes = list(process.env.LAYOUT_THEMES, config.themes)
   const pinnedRoutes = list(process.env.LAYOUT_ROUTES, null)
-  // the routes of one state: the same list everywhere, plus the ones that only exist when there is nothing (config.emptyRoutes)
-  const routesOf = (state) => pinnedRoutes ?? (state === 'empty' ? [...config.routes, ...config.emptyRoutes] : config.routes)
+  // the pages of one state (steps.mjs pagesOf): every route, the ones that only exist when there is nothing (config.emptyRoutes), and the interactions
+  // that open what a still page hides; LAYOUT_ROUTES keeps the pages that name a label or a route
+  const pagesFor = (state) => pagesOf(config, { state, live, pinned: pinnedRoutes, only: process.env.LAYOUT_ONLY ?? null })
+  for (const it of live ? [] : config.interactions ?? []) {
+    const bad = validateSteps(it.steps)
+    if (bad.length) {
+      console.error(`config.mjs interaction "${it.name}": ${bad.join('; ')}`)
+      return 2
+    }
+  }
   const strict = process.env.LAYOUT_STRICT !== '0'
   const baseline = JSON.parse(readFileSync(process.env.LAYOUT_BASELINE ? resolve(process.env.LAYOUT_BASELINE) : join(here, 'baseline.json'), 'utf8'))
   const malformed = validateBaseline(baseline)
@@ -124,15 +134,17 @@ async function main() {
         target = fixtureServer.url
       }
       try {
-        console.log(`layout audit: ${live ? 'live' : `fixtures (${state})`} ${target}  ${routesOf(state).length} routes x ${widths.length} widths x ${themes.length} themes`)
+        const pagesOfState = pagesFor(state)
+        console.log(`layout audit: ${live ? 'live' : `fixtures (${state})`} ${target}  ${pagesOfState.length} pages x ${widths.length} widths x ${themes.length} themes`)
         for (const theme of themes) {
           for (const width of widths) {
-            for (const route of routesOf(state)) {
+            for (const spec of pagesOfState) {
+              const route = spec.label
               fixtureServer?.takeLog() // forget what the previous page asked for
               // everything is decided while the tab is open, so a page with an error can be photographed
               const { findings, shot } = await withFreshTab(browser, openTab, async (tab) => {
-                const { records, writes } = await auditPage(tab, { url: `${target}/webui/#${route}`, width, height: config.height, theme, config })
-                const found = judge(records, config).map((f) => ({ ...f, route }))
+                const { records, writes, problems } = await auditPage(tab, { url: `${target}/webui/#${spec.route}`, width, height: config.height, theme, config, state, page: spec })
+                const found = [...judge(records, config), ...problems].map((f) => ({ ...f, route }))
                 for (const w of writes) found.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the audit is read-only; a page issued a write', severity: 'error', route })
                 if (fixtureServer) {
                   const log = fixtureServer.takeLog()

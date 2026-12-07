@@ -1,4 +1,7 @@
 {
+  "/api/teams/last": {
+    "dept": ""
+  },
   "/api/ops/welcome": {
     "seen": true,
     "facts": null
@@ -196,5 +199,467 @@
       }
     ],
     "next_after": 7
+  },
+  "/api/decided?limit=20": {
+    "total": 2,
+    "rows": [
+      {
+        "seq": 42,
+        "at": "2026-12-05T10:12:00Z",
+        "project_id": "prj_0123456789ab",
+        "node_id": "nod_000000000001",
+        "action": "gate.decided",
+        "decision": "allow",
+        "reason": "decided_by rule:decide_for_me: tier: Read-only access, for this project only",
+        "project_title": "Cafe website, menu page and opening-hours banner for the weekend launch"
+      },
+      {
+        "seq": 37,
+        "at": "2026-12-05T09:40:00Z",
+        "project_id": "prj_0123456789ab",
+        "node_id": "nod_000000000002",
+        "action": "gate.decided",
+        "decision": "deny",
+        "reason": "decided_by rule:decide_for_me: scope_violation: set aside",
+        "project_title": "Cafe website, menu page and opening-hours banner for the weekend launch"
+      }
+    ]
+  },
+  "/api/chats/cs_org/transcript?limit=100": {
+    "session_id": "cs_org",
+    "source": "claude",
+    "reason": "",
+    "agent": null,
+    "live": false,
+    "provider_session_id": "u-0001",
+    "resume": {
+      "cwd": "/work/x",
+      "session_id": "u-0001"
+    },
+    "events": [
+      {
+        "off": 0,
+        "end": 140,
+        "kind": "queue-operation",
+        "ts": "2026-12-01T10:00:00.000Z",
+        "raw": {
+          "type": "queue-operation",
+          "operation": "enqueue",
+          "timestamp": "2026-12-01T10:00:00.000Z",
+          "sessionId": "u-0001",
+          "content": "Fix the login page"
+        },
+        "cut": false
+      },
+      {
+        "off": 140,
+        "end": 410,
+        "kind": "user",
+        "ts": "2026-12-01T10:00:01.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "user",
+          "uuid": "u-0001",
+          "parentUuid": null,
+          "timestamp": "2026-12-01T10:00:01.000Z",
+          "message": {
+            "role": "user",
+            "content": "Fix the login page and keep FIXTURE_NOTE intact."
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 410,
+        "end": 633,
+        "kind": "attachment",
+        "ts": "2026-12-01T10:00:02.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "attachment",
+          "uuid": "u-0002",
+          "timestamp": "2026-12-01T10:00:02.000Z",
+          "attachment": {
+            "type": "todo_reminder",
+            "itemCount": 0
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 633,
+        "end": 1136,
+        "kind": "assistant",
+        "ts": "2026-12-01T10:00:03.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "assistant",
+          "uuid": "u-0003",
+          "timestamp": "2026-12-01T10:00:03.000Z",
+          "requestId": "req-0001",
+          "thinkingDurationMs": 1200,
+          "effort": "high",
+          "message": {
+            "id": "msg-0001",
+            "role": "assistant",
+            "model": "claude-fixture-1",
+            "stop_reason": null,
+            "usage": {
+              "input_tokens": 10,
+              "output_tokens": 5,
+              "cache_read_input_tokens": 0,
+              "cache_creation_input_tokens": 0
+            },
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "",
+                "signature": "sig-0001"
+              }
+            ]
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 1136,
+        "end": 1533,
+        "kind": "assistant",
+        "ts": "2026-12-01T10:00:04.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "assistant",
+          "uuid": "u-0004",
+          "timestamp": "2026-12-01T10:00:04.000Z",
+          "requestId": "req-0001",
+          "message": {
+            "id": "msg-0001",
+            "role": "assistant",
+            "model": "claude-fixture-1",
+            "stop_reason": null,
+            "usage": {
+              "input_tokens": 10,
+              "output_tokens": 9
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "I will read the page first, then the login log, and only then change the one line that matters. A long paragraph keeps the reply wrapping across several lines so the conversation view is measured with real prose in it, in a narrow column and in a wide one."
+              }
+            ]
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 1533,
+        "end": 2018,
+        "kind": "assistant",
+        "ts": "2026-12-01T10:00:05.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "assistant",
+          "uuid": "u-0005",
+          "timestamp": "2026-12-01T10:00:05.000Z",
+          "requestId": "req-0001",
+          "message": {
+            "id": "msg-0001",
+            "role": "assistant",
+            "model": "claude-fixture-1",
+            "stop_reason": "tool_use",
+            "usage": {
+              "input_tokens": 10,
+              "output_tokens": 30
+            },
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_0001",
+                "name": "Bash",
+                "input": {
+                  "command": "cd /work/x && npm test -- --reporter=verbose src/screens/team/components/a-very-long-folder-name/another-folder-name/Component.test.tsx && echo done"
+                }
+              }
+            ]
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 5116,
+        "end": 32162,
+        "kind": "user",
+        "ts": "2026-12-01T10:00:06.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "user",
+          "uuid": "u-0006",
+          "timestamp": "2026-12-01T10:00:06.000Z",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_0001",
+                "content": "line of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of ou token [redacted] tput\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nline of output\nli…[cut 5018 chars]"
+              }
+            ]
+          },
+          "toolUseResult": {
+            "stdout": "ok",
+            "stderr": "",
+            "interrupted": false
+          }
+        },
+        "cut": true
+      },
+      {
+        "off": 32162,
+        "end": 32640,
+        "kind": "assistant",
+        "ts": "2026-12-01T10:00:07.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "assistant",
+          "uuid": "u-0007",
+          "timestamp": "2026-12-01T10:00:07.000Z",
+          "requestId": "req-0002",
+          "message": {
+            "id": "msg-0002",
+            "role": "assistant",
+            "model": "claude-fixture-1",
+            "stop_reason": "tool_use",
+            "usage": {
+              "input_tokens": 12,
+              "output_tokens": 40
+            },
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_0002",
+                "name": "Edit",
+                "input": {
+                  "file_path": "/work/x/login.py",
+                  "old_string": "a",
+                  "new_string": "b"
+                }
+              }
+            ]
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 32640,
+        "end": 33760,
+        "kind": "user",
+        "ts": "2026-12-01T10:00:08.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "user",
+          "uuid": "u-0008",
+          "timestamp": "2026-12-01T10:00:08.000Z",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_0002",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "The file /work/x/login.py has been updated."
+                  }
+                ]
+              }
+            ]
+          },
+          "toolUseResult": {
+            "filePath": "/work/x/login.py",
+            "oldString": "a",
+            "newString": "b",
+            "structuredPatch": [
+              {
+                "oldStart": 1,
+                "newStart": 1
+              }
+            ],
+            "originalFile": "[omitted: 600 chars]"
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 33760,
+        "end": 33987,
+        "kind": "system",
+        "ts": "2026-12-01T10:00:09.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": false,
+          "type": "system",
+          "uuid": "u-0009",
+          "timestamp": "2026-12-01T10:00:09.000Z",
+          "subtype": "stop_hook_summary",
+          "level": "info",
+          "hookInfos": []
+        },
+        "cut": false
+      },
+      {
+        "off": 33987,
+        "end": 34382,
+        "kind": "assistant",
+        "ts": "2026-12-01T10:00:10.000Z",
+        "raw": {
+          "sessionId": "u-0001",
+          "cwd": "/work/x",
+          "version": "2.1.0",
+          "gitBranch": "main",
+          "isSidechain": true,
+          "type": "assistant",
+          "uuid": "u-0010",
+          "timestamp": "2026-12-01T10:00:10.000Z",
+          "requestId": "req-0003",
+          "message": {
+            "id": "msg-0003",
+            "role": "assistant",
+            "model": "claude-fixture-1",
+            "stop_reason": "end_turn",
+            "usage": {
+              "input_tokens": 3,
+              "output_tokens": 4
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "A side task finished."
+              }
+            ]
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 34382,
+        "end": 34495,
+        "kind": "future-thing",
+        "ts": "2026-12-01T10:00:11.000Z",
+        "raw": {
+          "type": "future-thing",
+          "timestamp": "2026-12-01T10:00:11.000Z",
+          "note": "a record type this reader has never seen"
+        },
+        "cut": false
+      },
+      {
+        "off": 34495,
+        "end": 34526,
+        "kind": "unparsed",
+        "ts": null,
+        "raw": {
+          "text": "this complete line is not json"
+        },
+        "cut": false
+      },
+      {
+        "off": 34526,
+        "end": 34773,
+        "kind": "cost-state",
+        "ts": "2026-12-01T10:00:12.000Z",
+        "raw": {
+          "type": "cost-state",
+          "timestamp": "2026-12-01T10:00:12.000Z",
+          "totalCostUSD": 0.4321,
+          "totalAPIDuration": 5000,
+          "totalToolDuration": 100,
+          "totalLinesAdded": 1,
+          "totalLinesRemoved": 1,
+          "totalDuration": 9000,
+          "modelUsage": {
+            "claude-fixture-1": {
+              "inputTokens": 25
+            }
+          }
+        },
+        "cut": false
+      },
+      {
+        "off": 34773,
+        "end": 34851,
+        "kind": "last-prompt",
+        "ts": null,
+        "raw": {
+          "type": "last-prompt",
+          "lastPrompt": "Fix the login page",
+          "sessionId": "u-0001"
+        },
+        "cut": false
+      },
+      {
+        "off": 34851,
+        "end": 34922,
+        "kind": "custom-title",
+        "ts": null,
+        "raw": {
+          "type": "custom-title",
+          "customTitle": "Login fix",
+          "sessionId": "u-0001"
+        },
+        "cut": false
+      }
+    ],
+    "next_after": 34922,
+    "prev_before": null,
+    "size": 34922,
+    "reset": false,
+    "skipped": {
+      "api-request-blob": 1
+    },
+    "meta": {
+      "model": "claude-fixture-1",
+      "version": "2.1.0",
+      "cwd": "/work/x",
+      "started_at": "2026-12-01T10:00:00.000Z",
+      "last_at": "2026-12-01T10:00:12.000Z",
+      "usd": 0.4321
+    },
+    "live_call": null,
+    "truncated": false
   }
 }

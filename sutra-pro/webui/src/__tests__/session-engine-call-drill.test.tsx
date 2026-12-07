@@ -120,6 +120,24 @@ describe('an engine call that kept its Claude session (D549)', () => {
     expect(screen.queryByText('The footer is written.')).toBeNull()
   })
 
+  it('a tool of that call\'s session that no result answered is Interrupted when the session is over, and Running while it is live', async () => {
+    const unanswered = (live: boolean) =>
+      page({ session_id: SID, source: 'claude', live, provider_session_id: SESSION, events: [userPrompt(0, 'Build the footer'), toolUse(1, 'tu9', 'Bash', { command: 'sleep 99' })] })
+    for (const [live, status] of [[false, 'interrupted'], [true, 'running']] as const) {
+      serve(unanswered(live))
+      const { unmount } = render(<AgentSession sessionId={SID} />)
+      await screen.findByText('prompt of call 12')
+      fireEvent.click(screen.getByRole('button', { name: OPEN }))
+      const body = await screen.findByRole('group', { name: 'The full Claude session of this call' })
+      const card = body.querySelector('.as-tool') as HTMLElement
+      expect(card, `live=${live}`).toHaveAttribute('data-status', status)
+      expect(card.querySelectorAll('.as-spin')).toHaveLength(live ? 1 : 0)
+      unmount()
+      h?.restore()
+    }
+    h = null
+  })
+
   it('says why when the session file is gone, never a blank panel', async () => {
     serve(page({ session_id: SID, source: 'none', reason: 'file_missing' }))
     render(<AgentSession sessionId={SID} />)

@@ -20,37 +20,6 @@
  *  Every read shows an honest empty/error state on failure — never sample data. */
 import { api, ApiError } from './client'
 
-// ---------------------------------------------------------------- wire shapes (the engine's own)
-
-/** One row of GET /api/calls (rawchat.row_of, sutra_app/engine/rawchat.py:38-65): metadata + previews. */
-export interface WireCallRow {
-  id?: number | string | null
-  t?: string | null
-  seconds?: number | null
-  fn?: string
-  step?: number | string | null
-  cycle?: number | string | null
-  atom?: string | null
-  model?: string | null
-  provider?: string | null
-  usd?: number | null
-  tokens?: { input?: number | null; output?: number | null } | null
-  chars?: { system?: number; prompt?: number; reply?: number; total?: number | null } | null
-  reason?: string | null
-  prompt_preview?: string
-  reply_preview?: string
-}
-
-/** The whole call record (j2.call_record, engine/j2.py:4404): calls.jsonl's own line. The engine
- *  writes `system`, `prompt`, `raw` (the reply text) and often `reply` (the parsed JSON) and `reason`. */
-export interface WireCallFull extends WireCallRow {
-  system?: string | null
-  prompt?: string | null
-  raw?: string | null
-  reply?: unknown
-  error?: string
-}
-
 // ---------------------------------------------------------------- small helpers
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)

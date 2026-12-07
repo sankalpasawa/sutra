@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ProjectScreen } from '../screens/ProjectScreen'
 import type { AuditRow, NodeMessage, ProjectSnapshot } from '../api/project'
+import { FIVE, QUIET_STATE } from '../test/stripKit'
 
 /* The served project page (LIVE), fetch and the SSE stream both stubbed: every call is answered
  * here and recorded, nothing reaches a server and nothing starts or advances a run.
@@ -153,6 +154,8 @@ function reads(snaps: ProjectSnapshot[], writes: Answer = () => undefined): Answ
     if (c.method === 'GET' && c.url === `/api/teams/${DEPT}/instructions`) return json(200, INSTR)
     if (c.method === 'GET' && c.url === `/api/teams/${DEPT}/memory`) return json(200, MEM)
     if (c.method === 'GET' && c.url.startsWith(`/api/teams/${DEPT}/context`)) return json(200, CTX)
+    if (c.method === 'GET' && c.url === `/api/teams/${DEPT}/agents`) return json(200, FIVE)
+    if (c.method === 'GET' && c.url === `/api/state?dept=${DEPT}&since=0`) return json(200, QUIET_STATE)
     if (c.method === 'GET' && c.url === '/api/needs-you') return json(200, [])
     if (c.method === 'GET' && c.url.startsWith('/api/chats?node_id=')) return json(200, [])
     return undefined
@@ -175,6 +178,16 @@ const snapshotReads = (): number => calls.filter((c) => c.method === 'GET' && c.
 const PAUSED: ProjectSnapshot = { ...SNAP, project: { ...SNAP.project, paused: true } }
 const pauseUrl = `/api/projects/${PID}/pause`
 
+/** The header's own control row. The chat column carries a Pause of its own (project-chat-card.test.tsx), so the header's is asked for by place. */
+const header = async () =>
+  within(
+    await waitFor(() => {
+      const row = document.querySelector<HTMLElement>('.ph-controls')
+      if (!row) throw new Error('the header has no control row yet')
+      return row
+    }),
+  )
+
 describe('the header’s Pause / Continue', () => {
   it('Pause posts {resume: false} to the project’s pause route, then reads the project again', async () => {
     answer = reads([SNAP, PAUSED], (c) =>
@@ -182,7 +195,7 @@ describe('the header’s Pause / Continue', () => {
     )
     renderScreen()
 
-    const button = await screen.findByRole('button', { name: 'Pause' })
+    const button = await (await header()).findByRole('button', { name: 'Pause' })
     const before = snapshotReads()
     fireEvent.click(button)
 
@@ -190,7 +203,7 @@ describe('the header’s Pause / Continue', () => {
     expect(posts(pauseUrl)[0]).toEqual({ method: 'POST', url: pauseUrl, body: { resume: false } })
     // the write is followed by a re-read, and the page now says the project is paused
     await waitFor(() => expect(snapshotReads()).toBeGreaterThan(before))
-    expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(await (await header()).findByRole('button', { name: 'Continue' })).toBeInTheDocument()
     expect(await screen.findByText(/\(paused\)/)).toBeInTheDocument()
   })
 
@@ -200,11 +213,11 @@ describe('the header’s Pause / Continue', () => {
     )
     renderScreen()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+    fireEvent.click(await (await header()).findByRole('button', { name: 'Continue' }))
 
     await waitFor(() => expect(posts(pauseUrl)).toHaveLength(1))
     expect(posts(pauseUrl)[0]).toEqual({ method: 'POST', url: pauseUrl, body: { resume: true } })
-    expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(await (await header()).findByRole('button', { name: 'Pause' })).toBeInTheDocument()
   })
 
   it('says the server’s own words when the pause is refused, and the button comes back', async () => {
@@ -214,10 +227,10 @@ describe('the header’s Pause / Continue', () => {
         : undefined,
     )
     renderScreen()
-    fireEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+    fireEvent.click(await (await header()).findByRole('button', { name: 'Pause' }))
 
     expect(await screen.findByText('that project is already over')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled()
+    expect((await header()).getByRole('button', { name: 'Pause' })).toBeEnabled()
   })
 
   it('a project that is over offers no Pause at all', async () => {
@@ -235,8 +248,13 @@ describe('the agent strip on the Files tab', () => {
     answer = reads([SNAP])
     renderScreen()
     await screen.findAllByText('Build the digest')
+    const agentReads = (): number => calls.filter((c) => c.url.includes('/agents')).length
+    await waitFor(() => expect(agentReads()).toBe(1)) // The work tab's own strip of the five
     fireEvent.click(screen.getByRole('tab', { name: 'Files' }))
 
+    // closed on arrival, like every dropdown: the cards are not in the page until it is opened
+    expect(screen.queryByRole('group', { name: 'The agents on this project' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /The agents of each step/ }))
     const strip = await screen.findByRole('group', { name: 'The agents on this project' })
     // one card per agent of GET /api/projects/{id} — the planner is not one
     expect(strip.querySelectorAll('.agent-card')).toHaveLength(2)
@@ -253,8 +271,8 @@ describe('the agent strip on the Files tab', () => {
     expect(within(build).getByText('Working')).toBeInTheDocument()
     expect(within(build).getByText('Used: 9 calls, 5.1 minutes, about $1.41')).toBeInTheDocument()
 
-    // the strip is fed by the snapshot alone — no route of its own was invented for it
-    expect(calls.some((c) => c.url.includes('/agents'))).toBe(false)
+    // the cards are fed by the snapshot alone: opening them asked for no agent list
+    expect(agentReads()).toBe(1)
   })
 
   it('shows no card while the plan has no step yet', async () => {

@@ -117,7 +117,12 @@ describe('the team log: "Worked for 12m"', () => {
     expect(rows()).toHaveLength(6)
     expect(rows()[0]).toMatch(/^Mira finished step 9\./)
     expect(rows()[5]).toMatch(/^Dev finished step 4 → Mira/)
-    fireEvent.click(screen.getByRole('button', { name: 'Show 3 earlier steps' }))
+    // the earlier steps are a closed disclosure, not a grow-in-place button
+    expect(screen.queryByRole('button', { name: /^Show / })).toBeNull()
+    const earlier = screen.getByRole('button', { name: '3 earlier steps' })
+    expect(earlier).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(earlier)
+    expect(earlier).toHaveAttribute('aria-expanded', 'true')
     expect(rows()).toHaveLength(9)
     expect(rows()[8]).toMatch(/^Mira finished step 1 → Dev/)
   })

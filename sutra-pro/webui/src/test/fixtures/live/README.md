@@ -11,3 +11,16 @@ A URL lives in exactly one file. To add a read: add its URL and body here, then 
 
 The data holds the shapes that failed in the field, on purpose: a Vault note whose `filing` is objects, five chat cards with `text: ""`, a 1,621-character
 needs-you question, a table-bearing note, 120 templates (24 to a page), a team whose purpose is 300 characters.
+
+What the audit's INTERACTIONS need (`scripts/layout/config.mjs` `interactions`, FIX2-AUDIT): a page that hides something (an open menu, a Session view, a document
+tab) is opened by read-only steps and measured open, so each state it reaches has its reads recorded here.
+
+- A body that is a JSON STRING is a text file the server reads out as it is (`/api/artifact?name=prd.md&dept=...` is Markdown, `receipts.jsonl` is lines of JSON,
+  `summary.json` is JSON text): the fixture server sends it as `text/plain`, not as a quoted JSON string.
+- `/view?name=&dept=` (the sandboxed page preview frame) is served from the text recorded for the same query under `/api/artifact`.
+- `team-docs.json` is a FINISHED team (`/team/studio-docs`) with design documents, a digest, check receipts and a code file with tests; `team.json` is a team with a
+  run that waits on an answer; `team-page.json` is a team that builds a page.
+- A Claude session (`/api/chats/<sid>/transcript?limit=100`) is the golden page of `src/__tests__/fixtures/session/page-claude.json` with its session id changed,
+  with one long tool command and one long reply, so the Session view is measured with a chat that used tools.
+- The sidebar's sections hold an ARCHIVED section, the Vault's Library holds 60 templates (a group of more than 50 rows has a pager) and one run holds notes of two
+  agents (an agent group), and the Library holds three skills (one with 14 rules), a catalog, a team's rules and the packs.

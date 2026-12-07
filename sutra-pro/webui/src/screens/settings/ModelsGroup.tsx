@@ -58,7 +58,7 @@ export function ModelsGroup({ providers }: { providers: ProviderStatus[] | null 
     const dot = !row.enabled ? 'idle' : ready === false ? 'warn' : ready === true ? 'ok' : 'idle'
     const id = `sg-model-${row.provider}`
     return (
-      <div className="set-prov sg-model" key={row.provider} data-provider={row.provider}>
+      <div className="set-prov card sg-model" key={row.provider} data-provider={row.provider}>
         <div className="set-prov-hd">
           <span className={`set-dot ${dot}`} />
           <span className="set-prov-name">{row.name}</span>
@@ -88,7 +88,7 @@ export function ModelsGroup({ providers }: { providers: ProviderStatus[] | null 
         </div>
         {row.note && <div className="sg-hint">{row.note}</div>}
         {!row.listed && <div className="sg-hint">{row.name} lists its models once it is installed and signed in.</div>}
-        <div className="sg-row sg-model-acts">
+        <div className="sg-row sg-model-acts card-foot">
           <Switch
             checked={row.enabled}
             disabled={w.busy}

@@ -34,8 +34,15 @@ export type SessionSource = 'claude' | 'engine'
 // ---------------------------------------------------------------- view model
 
 export type ToolKind = 'read' | 'edit' | 'run' | 'search' | 'web' | 'other'
-/** `running`: no result seen yet; `unknown`: an engine call whose `ok` was not logged (never assumed done or failed). */
-export type ToolStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'unknown'
+/** `running`: no result yet, in a session that is live; `interrupted`: no result, in a session that is not live (it stopped or crashed before the
+ *  result came, so nothing will arrive); `unloaded`: no result among the loaded events, but they stop short of the end of the session, so it may be
+ *  on a page that is not loaded; `unknown`: an engine call whose `ok` was not logged (never assumed done or failed). */
+export type ToolStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'unloaded' | 'unknown'
+
+/** Where the loaded events stand in the session, which is what decides a call that has no result:
+ *  `live` the session is running, the result may still come; `ended` the events reach the end of a session that is not running, so none will;
+ *  `cut` the events are an older window that stops short of the end, so the result may sit on a page that is not loaded. */
+export type SessionTail = 'live' | 'ended' | 'cut'
 
 export interface DiffLine {
   kind: 'add' | 'del'
@@ -193,6 +200,11 @@ export interface Usage {
 
 /** The sentence an engine tool card shows where Claude's would show the tool output, for a call that kept no Claude session. */
 export const ENGINE_OUTPUT_NOTE = 'Output is not kept for engine calls'
+/** The line of an engine session none of whose calls kept a Claude session (every function agent: identity, adaptation, priority, coordination, audit;
+ *  the planner and the judge): the exact record of tool results and thinking exists nowhere, and the view says so instead of leaving a gap. */
+export const ENGINE_NOT_KEPT = "This agent's tool results and thinking are not kept."
+/** The same line for one call, in a session where other calls did keep theirs (D549). */
+export const ENGINE_CALL_NOT_KEPT = "This call's tool results and thinking are not kept."
 /** The same card for a call that kept its Claude session (D549): the output is in that session, which the turn offers to open. */
 export const ENGINE_SESSION_NOTE = "The output is in this call's full Claude session, below"
 
@@ -506,12 +518,17 @@ function finish(b: Builder): Turn {
   return b.turn
 }
 
-/** Turn the loaded events into the conversation, oldest to newest. Never throws on an odd record. */
-export function buildConversation(events: SessionEvent[], source: SessionSource): Turn[] {
+/** The status of a call that no result answered, from where the loaded events stand in the session. */
+const unansweredStatus = (tail: SessionTail): ToolStatus => (tail === 'live' ? 'running' : tail === 'cut' ? 'unloaded' : 'interrupted')
+
+/** Turn the loaded events into the conversation, oldest to newest. `tail` says whether the session is still running: a tool call with no
+ *  result is Running only while it is. Never throws on an odd record. */
+export function buildConversation(events: SessionEvent[], source: SessionSource, tail: SessionTail): Turn[] {
   const builders: Builder[] = []
   let cur: Builder | null = null
   let cost: number | null = null
   const tools = new Map<string, ToolBlock>()
+  const calls: ToolBlock[] = []
   const toolStarts = new Map<string, number>()
   const messages = new Map<string, AssistantEntry>()
 
@@ -663,6 +680,7 @@ export function buildConversation(events: SessionEvent[], source: SessionSource)
             cut: ev.cut === true,
           }
           entry.blocks.push(tool)
+          calls.push(tool)
           if (toolUseId) {
             tools.set(toolUseId, tool)
             if (t !== null) toolStarts.set(toolUseId, t)
@@ -685,6 +703,10 @@ export function buildConversation(events: SessionEvent[], source: SessionSource)
     // attachment, bookkeeping, withheld request records, anything this build does not know
     current(key).turn.otherRecords += 1
   })
+
+  // a call is `running` until a result is paired to it; whether that still means "waiting" is the session's state, not the call's
+  const unanswered = unansweredStatus(tail)
+  for (const call of calls) if (call.status === 'running') call.status = unanswered
 
   return builders.map(finish)
 }

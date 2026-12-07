@@ -26,7 +26,7 @@ describe('the states the audit runs', () => {
 
   it('npm run test:layout runs both states, full first', () => {
     const pkg = JSON.parse(readFileSync(join(cwd(), 'package.json'), 'utf8'))
-    expect(pkg.scripts['test:layout']).toBe('node scripts/layout/run.mjs --state=full,empty')
+    expect(pkg.scripts['test:layout']).toBe('node scripts/layout/run-parallel.mjs --state=full,empty')
   })
 
   it('the empty state adds exactly the team that has not run yet, and the full state adds nothing', () => {
@@ -36,7 +36,7 @@ describe('the states the audit runs', () => {
 
   it('run.mjs audits each page in a tab of its own (a shared tab hangs on the fourth navigation)', () => {
     const run = readFileSync(join(cwd(), 'scripts', 'layout', 'run.mjs'), 'utf8')
-    expect(run).toMatch(/withFreshTab\(browser, openTab, async \(tab\) => \{\s*const \{ records, writes \} = await auditPage\(tab,/)
+    expect(run).toMatch(/withFreshTab\(browser, openTab, async \(tab\) => \{\s*const \{ records, writes, problems \} = await auditPage\(tab,/)
     expect(run).not.toMatch(/openAuditTab\(chrome\.wsUrl\)/)
   })
 })
@@ -59,10 +59,13 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/chart/notes',
         '/api/chats',
         '/api/chats/cs_org/messages?after=0&limit=200',
+        '/api/chats/cs_org/transcript?limit=100',
         '/api/chats/cs_org_files/messages?after=0&limit=200',
         '/api/connectors/workdir',
+        '/api/decided?limit=20',
         '/api/departments',
         '/api/graph?level=chart',
+        '/api/graph?level=full',
         '/api/heads-up',
         '/api/limits',
         '/api/needs-you',
@@ -74,6 +77,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/recurring',
         '/api/sections',
         '/api/usage?include_stub=0&newest=true&limit=50',
+        '/api/vault/library?kind=skill&offset=0&limit=12',
         '/api/vault/library?kind=template&offset=0&limit=24',
         '/api/vault/tree',
         '/api/work/count',
@@ -96,6 +100,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
     expect(t.get('/api/vault/library?kind=template&offset=0&limit=24')).toMatchObject({ items: [], total: 0 })
     const tree = t.get('/api/vault/tree')
     expect([tree.departments, tree.unfiled, tree.notes, tree.transcripts, tree.library, tree.doc_rows]).toEqual([[], [], [], [], { templates: [], skills: [] }, 0])
+    expect(t.get('/api/vault/library?kind=skill&offset=0&limit=12')).toMatchObject({ items: [], total: 0 })
     expect(t.get('/api/chats/cs_org_files/messages?after=0&limit=200').messages).toEqual([])
   })
 

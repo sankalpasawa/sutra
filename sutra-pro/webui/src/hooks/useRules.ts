@@ -15,11 +15,14 @@ import type { Pack, RulesPayload, TeamRules } from '../api/library'
 export type RulesState =
   | { status: 'loading' }
   | { status: 'ready'; rules: TeamRules; packs: Pack[] }
+  /** No team is chosen. */
   | { status: 'missing' }
+  /** A team is chosen and the server has no rules for it (404). */
+  | { status: 'notfound' }
   | { status: 'error' }
 
 /** A team's standing rules and the practice picks (GET /api/departments/{id}/rules + GET /api/packs).
- *  Served app: loading, then ready; a 404 is 'missing', anything else 'error', with nothing shown.
+ *  Served app: loading, then ready; no team is 'missing', a 404 for the chosen team is 'notfound', anything else 'error', with nothing shown.
  *  `save(body)` PUTs the whole list and/or the pick and replaces what is shown; a stale-save refusal
  *  shows the server's current list again. */
 export function useRules(deptId: string | null): RulesState & {
@@ -44,7 +47,7 @@ export function useRules(deptId: string | null): RulesState & {
       })
       .catch((err: unknown) => {
         if (!alive) return
-        setState(err instanceof ApiError && err.status === 404 ? { status: 'missing' } : { status: 'error' })
+        setState(err instanceof ApiError && err.status === 404 ? { status: 'notfound' } : { status: 'error' })
       })
     return () => {
       alive = false

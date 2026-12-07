@@ -36,6 +36,7 @@ import type { ProjectSnapshot } from '../api/project'
 import type { TaskOut } from '../api/sessionFeed'
 import { ProjectScreen } from '../screens/ProjectScreen'
 import { routeFetch } from '../test/liveHarness'
+import { stripRoutes } from '../test/stripKit'
 import type { Harness, RouteTable } from '../test/liveHarness'
 
 /* The project page, tab "The work": a click on a step of the flow opens the Agent view on that step, the panel an agent card's "See
@@ -78,6 +79,7 @@ const CTX = { off: false, mode: 'whole', sig: 's', chat_stable: '', chat_context
 
 /** Everything the plan page reads on mount, plus what an opened panel reads for each of the two steps. */
 const TABLE: RouteTable = {
+  ...stripRoutes(DEPT),
   [`GET /api/projects/${PID}`]: SNAP,
   [`GET /api/projects/${PID}/audit?after=0&limit=500`]: [],
   [`GET /api/projects/${PID}/messages?after=0&limit=500`]: [],
@@ -86,6 +88,8 @@ const TABLE: RouteTable = {
   [`GET /api/teams/${DEPT}/memory`]: { enabled: true, entries: [], rev: 'r', max_entries: 30, entry_chars: 300 },
   [`GET /api/teams/${DEPT}/context`]: CTX,
   'GET /api/needs-you': [],
+  'GET /api/departments': [],
+  'GET /api/sections': { version: 1, sections: [] },
   [`GET /api/chats?node_id=${DEPT}`]: [],
   'GET /api/tasks/tsk_000000000002': task('tsk_000000000002', 'run_2'),
   'GET /api/tasks/tsk_000000000003': task('tsk_000000000003', 'run_3'),

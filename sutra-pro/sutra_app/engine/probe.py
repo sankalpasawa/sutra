@@ -1,4 +1,4 @@
-"""Audit's own evidence about what a built program does (patch P88, D550).
+"""Audit's own evidence about what a built program does (patch P88, D557).
 
 Sutra's own module, not a vendored file: `j2.py` imports it as `j2_probe`. Before P88 Audit judged a program from its text,
 the builder's own test (one exit code for many items) and, once at the very end, a real run it saw 1500 characters of. Three

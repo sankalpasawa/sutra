@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
-import { MAX_EVENTS, useSessionFeed } from '../hooks/useSessionFeed'
+import { RING_EVENTS, useSessionFeed } from '../hooks/useSessionFeed'
 import type { SessionTarget, TranscriptEvent } from '../api/sessionFeed'
 
 const T = (sid = 'cs_abc') => `/api/chats/${sid}/transcript`
@@ -161,24 +161,75 @@ describe('useSessionFeed: reading and following', () => {
     expect(result.current.hasEarlier).toBe(true)
   })
 
-  it('keeps the newest 1,500 when following, and pages back from the first one kept', async () => {
-    const calls = serve({
-      [`${T()}?limit=100`]: [ok(page({ live: true, events: evs(0, 1450), next_after: 14500, prev_before: null }))],
-      [`${T()}?after=14500&limit=100`]: [ok(page({ live: true, events: evs(1450, 1549), next_after: 15490 }))],
-      [`${T()}?before=490&limit=100`]: [ok(page({ live: true, events: evs(40, 50), prev_before: null }))],
-    })
+  /** A live session of `total` events, 100 to a page: the tail page, then one `after=` page each, then an empty one. Offsets are `i * 10`. */
+  function liveFeed(total: number, extra: Record<string, Reply[]> = {}): Record<string, Reply[]> {
+    const script: Record<string, Reply[]> = { [`${T()}?limit=100`]: [ok(page({ live: true, events: evs(0, 100), next_after: 1000, prev_before: null }))] }
+    for (let from = 100; from < total; from += 100) {
+      script[`${T()}?after=${from * 10}&limit=100`] = [ok(page({ live: true, events: evs(from, from + 100), next_after: (from + 100) * 10 }))]
+    }
+    script[`${T()}?after=${total * 10}&limit=100`] = [ok(page({ live: true, events: [], next_after: total * 10 }))]
+    return { ...script, ...extra }
+  }
+
+  it('is a ring of the newest 500: a live feed of 1,200 events keeps events 700-1199 and counts the 700 that left', async () => {
+    expect(RING_EVENTS).toBe(500)
+    const calls = serve(liveFeed(1200))
     const { result } = mount()
     await tick()
-    expect(result.current.hasEarlier).toBe(false)
+    expect(result.current.droppedOldest).toBe(0)
     await tick(1000)
-    expect(result.current.events).toHaveLength(MAX_EVENTS)
-    expect(result.current.events[0].off).toBe(490)
-    expect(result.current.events[MAX_EVENTS - 1].off).toBe(15480)
+    await tick(1000)
+    // the tail page, then eleven full pages read back to back, then the empty one that says there is nothing more
+    expect(calls).toHaveLength(13)
+    expect(calls[calls.length - 1]).toBe(`${T()}?after=12000&limit=100`)
+    expect(result.current.events).toHaveLength(RING_EVENTS)
+    expect(result.current.events[0].off).toBe(7000)
+    expect(result.current.events[RING_EVENTS - 1].off).toBe(11990)
+    expect(result.current.droppedOldest).toBe(700)
     expect(result.current.hasEarlier).toBe(true)
     expect(result.current.windowed).toBe(false)
+    expect(result.current.live).toBe(true)
+  })
+
+  it('a feed that stays inside the ring cuts nothing and says 0 dropped', async () => {
+    serve(liveFeed(500))
+    const { result } = mount()
+    await tick()
+    await tick(1000)
+    await tick(1000)
+    expect(result.current.events).toHaveLength(500)
+    expect(result.current.events[0].off).toBe(0)
+    expect(result.current.droppedOldest).toBe(0)
+    expect(result.current.hasEarlier).toBe(false)
+  })
+
+  it('pages back from the first event kept, and what it brings back leaves the dropped count', async () => {
+    const calls = serve(liveFeed(1200, { [`${T()}?before=7000&limit=100`]: [ok(page({ live: true, events: evs(600, 700), prev_before: 6000 }))] }))
+    const { result } = mount()
+    await tick()
+    await tick(2000)
+    expect(result.current.droppedOldest).toBe(700)
     await act(async () => result.current.loadEarlier())
     await tick()
-    expect(calls[calls.length - 1]).toBe(`${T()}?before=490&limit=100`)
+    expect(calls[calls.length - 1]).toBe(`${T()}?before=7000&limit=100`)
+    // 500 kept + 100 back = 600: the ring holds 500, so the newest end goes and this is an older window now
+    expect(result.current.events).toHaveLength(RING_EVENTS)
+    expect(result.current.events[0].off).toBe(6000)
+    expect(result.current.windowed).toBe(true)
+    expect(result.current.droppedOldest).toBe(600)
+  })
+
+  it('a reset page starts the ring over: nothing is counted as dropped', async () => {
+    serve(
+      liveFeed(1200, {
+        [`${T()}?after=12000&limit=100`]: [ok(page({ live: true, reset: true, events: evs(1250, 1252), next_after: 12520, prev_before: 12500 }))],
+      }),
+    )
+    const { result } = mount()
+    await tick()
+    await tick(2000)
+    expect(result.current.droppedOldest).toBe(0)
+    expect(offs(result.current.events)).toEqual([12500, 12510])
   })
 })
 
@@ -205,32 +256,38 @@ describe('useSessionFeed: long histories', () => {
     expect(result.current.hasEarlier).toBe(false)
   })
 
-  it('after 16 pages of 100 keeps 1,500 (dropping the newest end), says windowed and stops following', async () => {
-    const script: Record<string, Reply[]> = {
-      [`${T()}?limit=100`]: [ok(page({ live: true, events: evs(1500, 1600), next_after: 16000, prev_before: 15000 }))],
+  /** A tail of events 500-599 and the pages before it, so that each page back adds 100. */
+  function backScript(extra: Record<string, Reply[]> = {}): Record<string, Reply[]> {
+    const script: Record<string, Reply[]> = { [`${T()}?limit=100`]: [ok(page({ live: true, events: evs(500, 600), next_after: 6000, prev_before: 5000 }))], ...extra }
+    for (let p = 1; p <= 5; p++) {
+      script[`${T()}?before=${(6 - p) * 1000}&limit=100`] = [ok(page({ live: true, events: evs((5 - p) * 100, (6 - p) * 100), prev_before: (5 - p) * 1000 || null }))]
     }
-    for (let p = 1; p <= 15; p++) {
-      const before = (16 - p) * 1000
-      script[`${T()}?before=${before}&limit=100`] = [
-        ok(page({ live: true, events: evs((15 - p) * 100, (16 - p) * 100), prev_before: (15 - p) * 1000 || null })),
-      ]
-    }
-    const calls = serve(script)
-    const { result } = mount()
-    await tick()
-    for (let p = 1; p <= 15; p++) {
+    return script
+  }
+  const pageBack = async (result: { current: { loadEarlier: () => void } }, times: number): Promise<void> => {
+    for (let p = 1; p <= times; p++) {
       await act(async () => result.current.loadEarlier())
       await tick()
     }
-    expect(calls).toHaveLength(16)
-    expect(result.current.events).toHaveLength(1500)
+  }
+
+  it('four pages back make 500 events and no window; the fifth would make 600, so the newest end goes: windowed, and following stops', async () => {
+    const calls = serve(backScript())
+    const { result } = mount()
+    await tick()
+    await pageBack(result, 4)
+    expect(result.current.events).toHaveLength(500)
+    expect(result.current.windowed).toBe(false)
+    await pageBack(result, 1)
+    expect(calls).toHaveLength(6)
+    expect(result.current.events).toHaveLength(RING_EVENTS)
     expect(result.current.windowed).toBe(true)
     // the oldest page is in, the newest page (the tail) is out
     expect(result.current.events[0].off).toBe(0)
-    expect(result.current.events[1499].off).toBe(14990)
+    expect(result.current.events[RING_EVENTS - 1].off).toBe(4990)
     // following stopped: a live session, a window that is not the end of the file
     await tick(5000)
-    expect(calls).toHaveLength(16)
+    expect(calls).toHaveLength(6)
   })
 
   it('drops a newer page that arrives after paging back made the list an older window', async () => {
@@ -239,8 +296,8 @@ describe('useSessionFeed: long histories', () => {
       release = resolve
     })
     const calls = serve({
-      [`${T()}?limit=100`]: [ok(page({ live: true, events: evs(100, 1550), next_after: 15500, prev_before: 1000 }))],
-      [`${T()}?after=15500&limit=100`]: [{ gate, body: page({ live: true, events: evs(1550, 1551), next_after: 15510 }) }],
+      [`${T()}?limit=100`]: [ok(page({ live: true, events: evs(100, 550), next_after: 5500, prev_before: 1000 }))],
+      [`${T()}?after=5500&limit=100`]: [{ gate, body: page({ live: true, events: evs(550, 551), next_after: 5510 }) }],
       [`${T()}?before=1000&limit=100`]: [ok(page({ live: true, events: evs(0, 100), prev_before: null }))],
     })
     const { result } = mount()
@@ -251,35 +308,27 @@ describe('useSessionFeed: long histories', () => {
     expect(result.current.windowed).toBe(true)
     release()
     await tick(5000)
-    expect(result.current.events).toHaveLength(1500)
-    expect(result.current.events[1499].off).toBe(14990)
-    expect(calls).toEqual([`${T()}?limit=100`, `${T()}?after=15500&limit=100`, `${T()}?before=1000&limit=100`])
+    expect(result.current.events).toHaveLength(RING_EVENTS)
+    expect(result.current.events[RING_EVENTS - 1].off).toBe(4990)
+    expect(calls).toEqual([`${T()}?limit=100`, `${T()}?after=5500&limit=100`, `${T()}?before=1000&limit=100`])
   })
 
   it('jumpToLatest reloads the tail and clears windowed', async () => {
-    const script: Record<string, Reply[]> = {
-      [`${T()}?limit=100`]: [
-        ok(page({ events: evs(1500, 1600), next_after: 16000, prev_before: 15000 })),
-        ok(page({ events: evs(1700, 1701), next_after: 17010, prev_before: 17000 })),
-      ],
-    }
-    for (let p = 1; p <= 15; p++) {
-      script[`${T()}?before=${(16 - p) * 1000}&limit=100`] = [
-        ok(page({ events: evs((15 - p) * 100, (16 - p) * 100), prev_before: (15 - p) * 1000 || null })),
-      ]
-    }
+    const script = backScript()
+    script[`${T()}?limit=100`] = [
+      ok(page({ events: evs(500, 600), next_after: 6000, prev_before: 5000 })),
+      ok(page({ events: evs(700, 701), next_after: 7010, prev_before: 7000 })),
+    ]
     serve(script)
     const { result } = mount()
     await tick()
-    for (let p = 1; p <= 15; p++) {
-      await act(async () => result.current.loadEarlier())
-      await tick()
-    }
+    await pageBack(result, 5)
     expect(result.current.windowed).toBe(true)
     act(() => result.current.jumpToLatest())
     await tick()
     expect(result.current.windowed).toBe(false)
-    expect(offs(result.current.events)).toEqual([17000])
+    expect(offs(result.current.events)).toEqual([7000])
+    expect(result.current.droppedOldest).toBe(0)
   })
 
   it('adds up the withheld records of every page it loaded', async () => {

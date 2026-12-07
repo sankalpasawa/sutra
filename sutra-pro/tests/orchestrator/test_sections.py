@@ -19,14 +19,14 @@ from sutra_app.orchestrator.sections import MAX_SECTIONS, SectionsStore, clean_d
 from sutra_app.orchestrator.services import Services
 
 TOKEN = "X-Sutra-Token"
-DOC = {"version": 1, "sections": [
-    {"id": "sec_ab12cd", "name": "Clients", "teams": ["web-development", "prd"], "collapsed": False},
-    {"id": "sec_ef34gh", "name": "Internal", "teams": [], "collapsed": True},
-]}
+DOC = {"version": 2, "sections": [
+    {"id": "sec_ab12cd", "name": "Clients", "teams": ["web-development", "prd"], "collapsed": False, "archived": False},
+    {"id": "sec_ef34gh", "name": "Internal", "teams": [], "collapsed": True, "archived": True},
+], "archived_teams": ["old-site"]}
 
 
 def section(i: int, **kw) -> dict:
-    return {"id": f"sec_{i:06d}", "name": f"S{i}", "teams": [], "collapsed": False, **kw}
+    return {"id": f"sec_{i:06d}", "name": f"S{i}", "teams": [], "collapsed": False, "archived": False, **kw}
 
 
 def codes(exc: AppError) -> list[tuple[str, str]]:
@@ -37,7 +37,7 @@ def codes(exc: AppError) -> list[tuple[str, str]]:
 
 def test_nothing_saved_reads_as_the_empty_default_and_a_save_comes_back_as_it_was(tmp_path):
     store = SectionsStore(tmp_path)
-    assert store.load() == empty_doc() == {"version": 1, "sections": []}
+    assert store.load() == empty_doc() == {"version": 2, "sections": [], "archived_teams": []}
     assert store.save(DOC) == DOC
     assert store.path == tmp_path / "ui" / "sections.json" and json.loads(store.path.read_text(encoding="utf-8")) == DOC
     assert SectionsStore(tmp_path).load() == DOC                                    # a new store (a restart, another port) over the same folder
@@ -45,13 +45,14 @@ def test_nothing_saved_reads_as_the_empty_default_and_a_save_comes_back_as_it_wa
 
 def test_a_name_is_trimmed_and_loses_its_control_characters_and_collapsed_defaults_to_false():
     kept = clean_doc({"version": 1, "sections": [{"id": "sec_ab12cd", "name": "  Cli\x07ents\n ", "teams": ["web"]}]})
-    assert kept["sections"] == [{"id": "sec_ab12cd", "name": "Clients", "teams": ["web"], "collapsed": False}]
+    assert kept["sections"] == [{"id": "sec_ab12cd", "name": "Clients", "teams": ["web"], "collapsed": False, "archived": False}]
     assert clean_doc({"version": 1, "sections": [section(1, name="x" * 40)]})["sections"][0]["name"] == "x" * 40
 
 
 @pytest.mark.parametrize("doc, expected", [
     ([], [("", "not_object")]),
-    ({"version": 2, "sections": []}, [("version", "bad_version")]),
+    ({"version": 3, "sections": []}, [("version", "bad_version")]),
+    ({"version": 0, "sections": []}, [("version", "bad_version")]),
     ({"version": True, "sections": []}, [("version", "bad_version")]),
     ({"version": 1, "sections": {}}, [("sections", "not_list")]),
     ({"version": 1, "sections": [], "more": 1}, [("more", "extra")]),
@@ -65,6 +66,11 @@ def test_a_name_is_trimmed_and_loses_its_control_characters_and_collapsed_defaul
     ({"version": 1, "sections": [section(1, teams=["web", "web"])]}, [("sections.0.teams.1", "repeat_team")]),
     ({"version": 1, "sections": [section(1, collapsed="yes")]}, [("sections.0.collapsed", "not_bool")]),
     ({"version": 1, "sections": [section(1, colour="red")]}, [("sections.0.colour", "extra")]),
+    ({"version": 2, "sections": [section(1, archived="yes")]}, [("sections.0.archived", "not_bool")]),
+    ({"version": 2, "sections": [], "archived_teams": "old-site"}, [("archived_teams", "not_list")]),
+    ({"version": 2, "sections": [], "archived_teams": ["Old_Site", "ok-team"]}, [("archived_teams.0", "bad_team")]),
+    ({"version": 2, "sections": [], "archived_teams": ["web", "web"]}, [("archived_teams.1", "repeat_team")]),
+    ({"version": 2, "sections": [section(1, teams=["web"])], "archived_teams": ["web"]}, [("archived_teams.0", "repeat_team")]),
     ({"version": 1, "sections": [section(i) for i in range(MAX_SECTIONS + 1)]}, [("sections", "too_many")]),
 ])
 def test_a_bad_document_is_refused_with_each_violation_named(tmp_path, doc, expected):
@@ -90,7 +96,7 @@ def test_the_write_goes_through_a_temp_file_in_the_same_folder_and_a_failed_swap
         swaps.append((str(src), str(dst)))
         real(src, dst)
     monkeypatch.setattr(sections_mod.oslayer, "replace", spy)
-    store.save({"version": 1, "sections": []})
+    store.save({"version": 2, "sections": []})
     (src, dst), = swaps
     assert dst == str(store.path) and src != dst and src.endswith(".tmp") and str(store.path.parent) in src
 
@@ -101,6 +107,16 @@ def test_the_write_goes_through_a_temp_file_in_the_same_folder_and_a_failed_swap
         store.save(DOC)
     assert store.load() == empty_doc()                                              # the last complete file, not half of the new one
     assert [p.name for p in store.path.parent.iterdir()] == ["sections.json"]       # no temp file is left behind
+
+
+def test_a_version_1_document_still_reads_and_saves_and_comes_back_as_version_2_with_nothing_archived(tmp_path):
+    old = {"version": 1, "sections": [{"id": "sec_ab12cd", "name": "Clients", "teams": ["web"], "collapsed": True}]}
+    store = SectionsStore(tmp_path)
+    store.path.parent.mkdir(parents=True)
+    store.path.write_text(json.dumps(old), encoding="utf-8")
+    expected = {"version": 2, "sections": [{"id": "sec_ab12cd", "name": "Clients", "teams": ["web"], "collapsed": True, "archived": False}], "archived_teams": []}
+    assert store.load() == expected                                                 # an old file is read, not dropped as damaged
+    assert SectionsStore(tmp_path / "other").save(old) == expected                  # an old tab's save is kept, written as version 2
 
 
 @pytest.mark.parametrize("text", ["{not json", "[]", '{"version": 1, "sections": [{"id": "x"}]}', ""])
@@ -132,7 +148,7 @@ def auth(tenv):  # noqa: F811
 
 def test_get_answers_the_empty_default_before_anything_is_saved(client):
     got = client.get("/api/sections")
-    assert (got.status_code, got.json()) == (200, {"version": 1, "sections": []})
+    assert (got.status_code, got.json()) == (200, {"version": 2, "sections": [], "archived_teams": []})
 
 
 def test_a_valid_put_is_kept_and_read_back(client, auth, tenv):  # noqa: F811
@@ -144,7 +160,7 @@ def test_a_valid_put_is_kept_and_read_back(client, auth, tenv):  # noqa: F811
 
 def test_a_bad_put_is_a_422_in_the_error_envelope_and_changes_nothing(client, auth):
     client.put("/api/sections", json=DOC, headers=auth)
-    bad = {"version": 1, "sections": [section(1, teams=["web"]), section(2, teams=["web"])]}
+    bad = {"version": 2, "sections": [section(1, teams=["web"]), section(2, teams=["web"])]}
     refused = client.put("/api/sections", json=bad, headers=auth)
     error = refused.json()["error"]
     assert refused.status_code == 422 and error["code"] == "validation" and error["message"] == "The sections were refused"

@@ -168,6 +168,67 @@ describe('Templates tab: what a card says', () => {
     expect(within(byTitle('Studio PRD')).queryByText(/^Run /)).toBeNull()
   })
 
+  it('the meta line says "N fields · extends <id>" with the id in monospace, and only the parts the record has (LIB-8)', async () => {
+    await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage(
+        'template',
+        [
+          wireTemplate(1, { title: 'Both', fields: 14, extends: 'prd/overview@generic/1' }),
+          wireTemplate(2, { title: 'Fields only', fields: 1 }),
+          wireTemplate(3, { title: 'Parent only', extends: 'prd/goals@generic/1', business: 'Corner Shop' }),
+          wireTemplate(4, { title: 'Neither' }),
+          wireTemplate(5, { title: 'Zero fields', fields: 0, extends: 'x/y@generic/1' }),
+          wireTemplate(6, { title: 'The base', origin: 'base', template_kind: 'generic', fields: 34, path: 'library/prd/generic.md' }),
+        ],
+        6,
+        0,
+        24,
+      ),
+    })
+    await screen.findByText('Both')
+    const meta = (title: string): HTMLElement => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.cmeta') as HTMLElement
+    expect(meta('Both').textContent).toBe('14 fields · extends prd/overview@generic/1')
+    expect(meta('Both').querySelector('code')?.textContent).toBe('prd/overview@generic/1')
+    expect(meta('Fields only').textContent).toBe('1 field')
+    expect(meta('Fields only').querySelector('code')).toBeNull()
+    expect(meta('Parent only').textContent).toBe('extends prd/goals@generic/1 · for Corner Shop')
+    expect(meta('Neither').textContent).toBe('Extends the PRD base')
+    expect(meta('Zero fields').textContent).toBe('0 fields · extends x/y@generic/1')
+    expect(meta('The base').textContent).toBe('34 fields · The base every PRD template extends')
+  })
+
+  it('the footer says how often the item was reused, "not reused yet" for none, and "new today" only for an agent item written in the last day (LIB-10)', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const made = { run: 'j2-20261205-aaaa' }
+    await mountLibrary('/library', {
+      [T('&offset=0&limit=24')]: libraryPage(
+        'template',
+        [
+          wireTemplate(1, { title: 'Used six', origin: 'agent', made_by: made, reused: 6, mtime: now - 3 * 86400 }),
+          wireTemplate(2, { title: 'Used none', origin: 'agent', made_by: made, reused: 0, mtime: now - 3 * 86400 }),
+          wireTemplate(3, { title: 'Brand new', origin: 'agent', made_by: made, reused: 0, mtime: now - 3600 }),
+          wireTemplate(4, { title: 'New and used', origin: 'agent', made_by: made, reused: 1, mtime: now - 3600 }),
+          wireTemplate(5, { title: 'Day old', origin: 'agent', made_by: made, reused: 0, mtime: now - 86400 - 60 }),
+          wireTemplate(6, { title: 'Built in today', origin: 'starter', reused: 11, mtime: now - 60 }),
+          wireTemplate(7, { title: 'Built in unused', origin: 'starter', reused: 0, mtime: now - 60 }),
+        ],
+        7,
+        0,
+        24,
+      ),
+    })
+    await screen.findByText('Used six')
+    const foot = (title: string): string => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.reuse')?.textContent ?? ''
+    expect(foot('Used six')).toBe('reused 6×')
+    expect(foot('Used none')).toBe('not reused yet')
+    expect(foot('Brand new')).toBe('new today')
+    expect(foot('New and used')).toBe('reused 1× · new today')
+    expect(foot('Day old')).toBe('not reused yet')
+    expect(foot('Built in today')).toBe('reused 11×')
+    expect(foot('Built in unused')).toBe('not reused yet')
+    expect((screen.getByText('Used six').closest('.lib-card') as HTMLElement).querySelector('.reuse')).toHaveAttribute('title', '6 runs used this; the run that made it is not counted')
+  })
+
   it('says how many templates are not shown, from the counts', async () => {
     await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 2, 0, 24, { hidden_mock: 26, unverified: 3 }) })
     expect(await screen.findByText('26 templates made by test runs are not shown.')).toBeInTheDocument()
@@ -185,10 +246,28 @@ describe('Templates tab: what a card says', () => {
     await screen.findByText('Template 1')
     const head = screen.getByRole('button', { name: 'How the library works' })
     expect(head).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText(/Reuse\./)).toBeNull()
+    expect(screen.queryByText('Reuse')).toBeNull()
     fireEvent.click(head)
     expect(head).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText(/Reuse\./)).toBeInTheDocument()
+    expect(screen.getByText('Reuse')).toBeInTheDocument()
+  })
+
+  it('the explainer numbers and colours its three steps as the deck, with the deck\'s copy, and ends on "reuse first, create last"', async () => {
+    await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 2), 2, 0, 24) })
+    await screen.findByText('Template 1')
+    fireEvent.click(screen.getByRole('button', { name: 'How the library works' }))
+    const panel = screen.getByRole('region', { name: 'How the library works' })
+    const steps = [...panel.querySelectorAll('ol.lib-how > li')].map((li) => [li.querySelector('.lib-step')?.className, li.querySelector('.lib-step')?.textContent, li.querySelector('.lib-how-text')?.textContent])
+    expect(steps).toEqual([
+      ['lib-step reuse', '1', 'Reuse A job needs a shape or a rule. If one in the library already fits, the agent takes it as-is.'],
+      ['lib-step extend', '2', 'Extend Close but not exact? It copies the nearest one and adds only what\u2019s missing \u2014 the original stays intact.'],
+      ['lib-step create', '3', 'Create Nothing fits? It writes a new one from the generic base, checks it, and saves it as v1.'],
+    ])
+    const tags = [...panel.querySelectorAll('.lib-how-tag')].map((p) => p.textContent)
+    expect(tags).toEqual([
+      'Templates and skills fill the library the same way \u2014 reuse first, create last.',
+      'Built-in templates ship with Sutra. A template an agent made is listed only when the library recorded which run made it.',
+    ])
   })
 })
 

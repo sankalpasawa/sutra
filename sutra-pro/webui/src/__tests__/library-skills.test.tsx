@@ -32,6 +32,17 @@ describe('Skills tab', () => {
     await screen.findByText('Standing rules')
   })
 
+  it('a skill card says how often the server counted it reused and when it is new today, and never "not reused yet": no run records which skill it used (LIB-10)', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage('skill', [wireSkill(1, 2, { reused: 4, mtime: now - 5 * 86400 }), wireSkill(2, 2, { reused: 0, mtime: now - 60 }), wireSkill(3, 2, { reused: 0, mtime: now - 9 * 86400 })], 3, 0, 12, { agent: 3 }),
+    })
+    await screen.findByText('Skill 1')
+    const foot = (title: string): string => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.foot-row .reuse')?.textContent ?? ''
+    expect([foot('Skill 1'), foot('Skill 2'), foot('Skill 3')]).toEqual(['reused 4×', 'new today', ''])
+    expect((screen.getByText('Skill 3').closest('.lib-card') as HTMLElement).querySelector('.reuse')).toBeNull()
+  })
+
   it('a skill with 14 rules shows 4 and "+10 more rules", which opens the rest', async () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [wireSkill(1, 14)], 1, 0, 12, { agent: 1 }) })
     await screen.findByText('Skill 1')
@@ -44,7 +55,45 @@ describe('Skills tab', () => {
     expect(within(card).getByText(/Rule number 5\b/)).toBeInTheDocument()
     expect(within(card).getByText(/Rule number 12\b/)).toBeInTheDocument()
     expect(within(card).getByText('2 more not listed here.')).toBeInTheDocument()
-    expect(within(card).getByText('2 functions')).toBeInTheDocument()
+    expect(within(card).getByText('audit, identity')).toBeInTheDocument()
+  })
+
+  it('the pill names the function; three or more are named two and then counted; no function is "Skill"; the card carries its version only when the server sent one', async () => {
+    await mountLibrary('/library?tab=skills', {
+      [S]: libraryPage(
+        'skill',
+        [
+          wireSkill(1, 1, { functions: ['payments'], version: 2 }),
+          wireSkill(2, 1, { functions: ['audit', 'identity', 'payments', 'design'] }),
+          wireSkill(3, 1, { functions: [] }),
+        ],
+        3,
+        0,
+        12,
+      ),
+    })
+    await screen.findByText('Skill 1')
+    const card = (n: number): HTMLElement => screen.getByText(`Skill ${n}`).closest('.lib-card') as HTMLElement
+    expect(card(1).querySelector('.pill')?.textContent).toBe('payments')
+    expect(card(1).querySelector('.ver')?.textContent).toBe('v2')
+    expect(card(2).querySelector('.pill')?.textContent).toBe('audit, identity +2')
+    expect(card(2).querySelector('.pill')).toHaveAttribute('title', 'audit, identity, payments, design')
+    expect(card(2).querySelector('.ver')).toBeNull()
+    expect(card(3).querySelector('.pill')?.textContent).toBe('Skill')
+  })
+
+  it('has the same closed "How the library works" explainer as Templates, with the line about skills', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [], 0, 0, 12) })
+    const head = await screen.findByRole('button', { name: 'How the library works' })
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Create')).toBeNull()
+    fireEvent.click(head)
+    const panel = screen.getByRole('region', { name: 'How the library works' })
+    expect(panel.querySelectorAll('.lib-step')).toHaveLength(3)
+    expect([...panel.querySelectorAll('.lib-how-tag')].map((p) => p.textContent)).toEqual([
+      'Templates and skills fill the library the same way \u2014 reuse first, create last.',
+      'A skill is listed only when an agent wrote it; nothing is shown that an agent did not make.',
+    ])
   })
 
   it('a skill with 4 rules has no "more" row; the maker is the run, and the rule words are the three tags', async () => {

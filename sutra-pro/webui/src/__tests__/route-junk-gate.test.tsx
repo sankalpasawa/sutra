@@ -3,7 +3,7 @@
  *  The shipped bugs this makes impossible to ship again: the Vault breadcrumb that read "[object Object] / [object Object]", a
  *  `NaN` or `undefined` in a figure, markdown printed as markdown, a screen that asks for a URL nobody mapped. For each route:
  *
-`), at that route, inside
+ *    1. the app is booted as the server serves it (`bootServed()`) and mounted at the route (`MemoryRouter initialEntries`), inside
  *       the real shell (`<App/>`), against a STRICT stub: only the URLs in `ROUTE_URLS[route]` are answered (from
  *       src/test/fixtures/live/*.json, the shapes the server really sends), and any other request throws and is reported;
  *    2. the set of GET URLs the route asked for equals `ROUTE_URLS[route]` exactly (an extra or a missing read is red), and nothing
@@ -48,7 +48,7 @@ interface RouteCase {
 }
 
 const ROUTE_URLS: RouteCase[] = [
-  { path: '/', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/engine/settings', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
+  { path: '/', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/teams/last', '/api/engine/settings', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200', '/api/decided?limit=20'] },
   { path: '/attention', heading: 'Attention', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention'] },
   {
     path: '/agent-org',
@@ -100,7 +100,13 @@ const ROUTE_URLS: RouteCase[] = [
     path: '/team/web-design',
     heading: 'Take the decisions for me',
     shows: 'Reading what you asked for',
-    urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design'],
+    urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design'],
+  },
+  {
+    // a team that builds a page: its Page tab reads the run, what it made, and the page's own source (for the parts a change can be asked of)
+    path: '/team/bean-there?tab=page',
+    shows: 'Ask for a change to the page',
+    urls: ['/api/departments/bean-there', '/api/state?dept=bean-there&since=0', '/api/artifacts?dept=bean-there', '/api/artifacts/groups?dept=bean-there', '/api/state?dept=bean-there&since=1', '/api/artifact?name=site%2Findex.html&dept=bean-there'],
   },
   {
     path: `/project/${PLAN}`,
@@ -110,6 +116,9 @@ const ROUTE_URLS: RouteCase[] = [
       `/api/projects/${PLAN}`,
       `/api/projects/${PLAN}/audit?after=0&limit=500`,
       `/api/projects/${PLAN}/messages?after=0&limit=500`,
+      // the five-agent strip on The work tab
+      '/api/teams/web-design/agents',
+      '/api/state?dept=web-design&since=0',
       '/api/teams/web-design/files',
       '/api/chats?node_id=web-design',
       '/api/chats/cs_dept_web-design',

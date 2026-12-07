@@ -13,9 +13,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run -c vitest.e2e.config.ts",
-    "test:layout": "node scripts/layout/run.mjs --state=full,empty",
+    "test:layout": "node scripts/layout/run-parallel.mjs --state=full,empty",
     "test:layout:live": "node scripts/layout/run.mjs --live",
-    "test:layout:selftest": "node scripts/layout/selftest.mjs"
+    "test:layout:selftest": "node scripts/layout/selftest.mjs",
+    "test:layout:start": "node scripts/layout/start-clip.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",

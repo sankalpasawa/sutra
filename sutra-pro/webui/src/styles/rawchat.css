@@ -1,13 +1,13 @@
 /* Raw AI chat debugger (route /raw): the call list on the left, the picked call as a chat on the
    right. Tokens only (tokens.css); shared pieces reused: .topbar/.sub/.bric, .btn, .sr-only. The
-   studio face colours (--s-*) are defined here since only this screen and the old debugger use them. */
+   studio face colours (--s-*) are defined here from the theme tokens (team.css has its own set for the team page). */
 .rc {
-  --s-asha: #3d5a80;
-  --s-nora: #9a4a2f;
-  --s-kabir: #2c6b45;
-  --s-mira: #93500e;
-  --s-dev: #5a4b8a;
-  --s-muted: #5a5e58;
+  --s-asha: var(--blue);
+  --s-nora: var(--accent);
+  --s-kabir: var(--green);
+  --s-mira: var(--amber);
+  --s-dev: color-mix(in srgb, var(--blue) 60%, var(--red));
+  --s-muted: var(--muted);
 
   flex: 1;
   min-height: 0;
@@ -52,7 +52,7 @@
 }
 .rc-field select:focus-visible,
 .rc-search input:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: 1px;
 }
 .rc-search-wrap {
@@ -93,13 +93,13 @@
   height: 8px;
   border-radius: 50%;
   background: var(--dot-ok);
-  box-shadow: 0 0 0 0 rgba(62, 142, 94, 0.5);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot-ok) 50%, transparent);
   animation: rc-pulse 1.8s infinite;
 }
 @keyframes rc-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(62, 142, 94, 0.5); }
-  70% { box-shadow: 0 0 0 7px rgba(62, 142, 94, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(62, 142, 94, 0); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot-ok) 50%, transparent); }
+  70% { box-shadow: 0 0 0 7px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rc-livedot { animation: none; }
@@ -189,7 +189,7 @@
   border-color: var(--blue);
 }
 .rc-row:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: 1px;
 }
 
@@ -202,7 +202,7 @@
   place-items: center;
   font-size: 11px;
   font-weight: 700;
-  color: #fff;
+  color: var(--accent-fg);
   background: var(--rc-c, var(--s-muted));
 }
 .rc-rowmain {
@@ -310,7 +310,7 @@
   box-shadow: var(--shadow);
 }
 .rc-seg-btn:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: 1px;
 }
 /* the whole session takes the height of the pane under the bar (the session scrolls inside itself) */
@@ -403,7 +403,7 @@
   background: var(--hover);
 }
 .rc-copy:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: 1px;
 }
 .rc-pre {

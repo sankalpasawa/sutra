@@ -1,4 +1,4 @@
-/** NO-DEFAULT-OPEN GATE (D530) — the owner: "everywhere dropdowns should be collapsed by default".
+/** NO-DEFAULT-OPEN GATE (D536) — the owner: "everywhere dropdowns should be collapsed by default".
  *
  *  Nothing in production source may start open. This test reads every production file and fails on:
  *    details-open    a `<details open>` (the bare attribute; `open={expr}` is a value the caller computes, e.g. a search hit)

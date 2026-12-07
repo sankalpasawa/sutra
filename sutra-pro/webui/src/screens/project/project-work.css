@@ -3,19 +3,24 @@
  * result view. Layered on top of project.css; colours are the shared tokens (tokens.css). */
 
 /* ---------- header controls ---------- */
-.proj-head-rich {
+/* Two classes, on purpose: this sheet is emitted BEFORE project.css (a screen sheet comes ahead of the global ones), so a rule of the
+   same specificity as `.proj-head` there wins the tie and left the header centred (align-items:center) and 16px apart. The two-class
+   selector wins whatever the order (project-header-cascade.test.ts holds it). */
+.proj-head.proj-head-rich {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 .ph-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
 }
 .ph-row .ph-left {
-  min-width: 0;
-  flex: 1;
+  /* a floor of 14rem: below it the controls wrap to a second row instead of squeezing the title to "G…" (measured at 1280 with the chat open) */
+  min-width: min(14rem, 100%);
+  flex: 1 1 14rem;
 }
 .ph-live {
   font-size: 12px;
@@ -399,10 +404,6 @@
 }
 
 /* ---------- one project file, opened from the Files tab's tree ---------- */
-.dv-meta {
-  font-size: 11.5px;
-  color: var(--muted-2);
-}
 .dv-body-file {
   display: flex;
   flex-direction: column;
@@ -420,4 +421,7 @@
 .pw-history {
   display: flex;
   flex-direction: column;
+}
+.ph-livebar {
+  min-width: 0;
 }

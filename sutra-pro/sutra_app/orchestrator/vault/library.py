@@ -4,8 +4,8 @@ The owner's rule: an item is shown only if the server can PROVE an agent wrote i
 an `origin`:
 
     base         a packaged generic template (`engine/templates/<artifact>/generic.json`)                                  listed, "Built-in"
-    starter      a data-dir version that EQUALS a shipped seed version: same `artifact/section_slug/slug/vN` and a `meta.sha`
-                 that is absent or the seed row's                                                                           listed, "Built-in example"
+    starter      a data-dir version that EQUALS a shipped seed version: same `artifact/section_slug/slug/vN` AND the same
+                 `meta.sha` (a version with no stamp cannot be shown to equal it: it is judged by its maker)               listed, "Built-in example"
     agent        a version that is not the seed's and whose `meta.made_by.run` names the run that made it, and not mock       listed, "Made by agents"
     mock         `meta.mock` is true (the seed's demo versions)                                                              hidden, counted
     unverified   not the seed's and no `made_by.run`: nothing proves an agent wrote it                                       hidden, counted
@@ -23,7 +23,7 @@ from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
 __all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
-           "parse_origins", "library_page"]
+           "parse_origins", "library_page", "field_count", "extends_of", "recorded_runs", "reuse_counts"]
 
 BASE, STARTER, AGENT = "base", "starter", "agent"
 MOCK, UNVERIFIED, PACK = "mock", "unverified", "pack"
@@ -76,7 +76,7 @@ def classify_version(key: SeedKey, meta: Any, seed: Mapping[SeedKey, tuple[str |
     made_by = made_by_of(meta)
     seeded = seed.get(key)
     sha = meta.get("sha") if isinstance(meta, dict) else None
-    equals_seed = seeded is not None and (sha is None or sha == seeded[0])           # the same key AND the same content, or no content stamp to contradict it
+    equals_seed = seeded is not None and sha is not None and sha == seeded[0]       # the same key AND the same stamped content (D538); no stamp proves nothing, so it falls to its maker
     if (isinstance(meta, dict) and meta.get("mock") is True) or (equals_seed and seeded is not None and seeded[1]):
         return MOCK, made_by, True
     if equals_seed:
@@ -107,17 +107,71 @@ def parse_origins(raw: str | None) -> tuple[str, ...]:
     return tuple(o for o in LISTED if o in tokens)
 
 
+def field_count(spec: Any) -> int | None:
+    """How many fields a template's record lists: its own `fields` for a version, the sum over its `templates` (the sections) for a packaged generic. None when the record
+    has neither list: an unknown count is not a zero."""
+    if not isinstance(spec, dict):
+        return None
+    own = spec.get("fields")
+    if isinstance(own, list):
+        return sum(1 for f in own if isinstance(f, dict))
+    sections = spec.get("templates")
+    if isinstance(sections, list):
+        return sum(sum(1 for f in t["fields"] if isinstance(f, dict)) for t in sections if isinstance(t, dict) and isinstance(t.get("fields"), list))
+    return None
+
+
+def extends_of(spec: Any) -> str | None:
+    """The id of the template a version extends (`prd/goals@generic/1`), exactly as its record writes it; None when it names none."""
+    return _text(spec.get("extends")) if isinstance(spec, dict) else None
+
+
+def recorded_runs(meta: Any, origin: str | None) -> frozenset[str]:
+    """The runs the library's own record (`meta.used_by`) says used a version, other than the one that created it. Only a version made here keeps a record that is about this
+    machine: a built-in example's list names runs of the machine that shipped it, so it counts none."""
+    used = meta.get("used_by") if isinstance(meta, dict) and origin == AGENT else None
+    out: set[str] = set()
+    for entry in (used if isinstance(used, list) else []):
+        run = _text(entry.get("run")) if isinstance(entry, dict) else None
+        if run and _text(entry.get("action")) != "created":
+            out.add(run)
+    return frozenset(out)
+
+
+def reuse_counts(corpus: Corpus, recorded: Mapping[str, Iterable[str]] | None = None) -> dict[str, int]:
+    """`{note id: how many distinct runs used it}` for every template a run points at. A run counts once however many of its documents followed the template, and
+    the run that made a template never counts as reusing it. Two records are read and joined by run id: the typed `extends` relations of the corpus (a document of a run
+    followed the template: its `templates.json`) and `recorded`, the runs each version's own `meta.used_by` names (`recorded_runs`). `followed` is not read: it is the
+    practice pack a team follows NOW, and no run records which pack it used. The corpus's relations are already bounded by its cap, so this is one pass over them: it
+    is made once, when the corpus is built, never per request."""
+    runs: dict[str, set[str]] = {nid: set(r) for nid, r in (recorded or {}).items()}
+    for rel in corpus.relations:
+        if rel.relation != "extends" or rel.target_type != "note":
+            continue
+        source, target = corpus.notes.get(rel.source.lower()), corpus.notes.get(rel.target.lower())
+        if source is None or target is None or not source.run or target.kind != "template":
+            continue                                                                      # a template that extends its generic has no run: that is lineage, not use
+        runs.setdefault(target.id, set()).add(source.run)
+    out: dict[str, int] = {}
+    for nid, used in runs.items():
+        note = corpus.notes.get(nid.lower())
+        maker = note.made_by.get("run") if note is not None and note.made_by else None
+        out[nid] = len(used - {maker} if maker else used)
+    return out
+
+
 def _rules(note: Note) -> list[dict[str, str]]:
     return [{"function": str(getattr(r, "function", "")), "tag": str(getattr(r, "tag", "")), "text": str(getattr(r, "text", ""))} for r in (getattr(note.handle, "lines", ()) or ())]
 
 
 def _item(note: Note, kind: str) -> dict[str, Any]:
-    base: dict[str, Any] = {"path": note.id, "title": note.title, "name": note.stem, "kind": kind, "origin": note.origin, "made_by": note.made_by, "mtime": note.mtime}
+    base: dict[str, Any] = {"path": note.id, "title": note.title, "name": note.stem, "kind": kind, "origin": note.origin, "made_by": note.made_by, "mtime": note.mtime,
+                            "reused": note.reused}
     if kind == "skill":
         rules = _rules(note)
-        return {**base, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]})}
+        return {**base, "version": note.version, "rules": rules[:RULES_SHOWN], "rule_count": len(rules), "functions": sorted({r["function"] for r in rules if r["function"]})}
     return {**base, "artifact": note.artifact, "type_label": note.type_label, "section": note.section, "version": note.version, "template_kind": note.template_kind,
-            "business": note.business}
+            "business": note.business, "fields": note.fields, "extends": note.extends}
 
 
 def _sort_key(note: Note) -> tuple[int, str, str, str]:

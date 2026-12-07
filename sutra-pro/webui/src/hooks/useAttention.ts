@@ -40,9 +40,11 @@ const ATTENTION_EVENTS = new Set([
 const ATTENTION_TOPICS = ['needs_you', 'task', 'chat', 'chart', 'project', 'node']
 
 /** The Attention front door's data: it reads GET /api/needs-you (+ /api/heads-up, best-effort) and
- *  shows an empty / error state on failure — never a sample card. Only AttentionScreen reads this;
- *  the sidebar / project-header count stays on useNeedsYouCount, untouched. */
-export function useAttention(): UseAttention {
+ *  shows an empty / error state on failure — never a sample card. The Attention screen reads all of it and the Start page's questions tray only
+ *  the needs-you half (`heads: false`); the sidebar / project-header count stays on useNeedsYouCount, untouched. */
+export function useAttention(opts: { heads?: boolean } = {}): UseAttention {
+  /** false: only what waits on the owner is read (GET /api/needs-you); `heads` stays empty. The Start page's questions tray asks for no more. */
+  const withHeads = opts.heads !== false
   const [state, setState] = useState<AttentionState>({ status: 'loading' })
   const [nonce, setNonce] = useState(0)
   const [elapsedMs, setElapsedMs] = useState(0)
@@ -53,7 +55,7 @@ export function useAttention(): UseAttention {
     let alive = true
     // a reload keeps what is shown; only a first load shows the skeleton
     setState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
-    Promise.all([fetchNeedsYou(), fetchHeadsUp().catch((): HeadsUpRow[] => [])])
+    Promise.all([fetchNeedsYou(), withHeads ? fetchHeadsUp().catch((): HeadsUpRow[] => []) : Promise.resolve<HeadsUpRow[]>([])])
       .then(([needs, heads]) => {
         if (!alive) return
         loadedAtRef.current = Date.now()

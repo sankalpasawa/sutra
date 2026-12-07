@@ -8,9 +8,12 @@
  *  Break the replay and every save in the app fails silently after a restart.
  *
  *  Nothing here touches a server: fetch is stubbed, and the only write paths used are settings writes. */
-import { ApiError, api } from '../api/client'
-import { resetHeal } from '../api/tabHeal'
-import { saveWorkdir } from '../api/settings'
+import type { ApiError as ApiErrorType } from '../api/client'
+
+// the client keeps the tab's token and tabHeal keeps its one-heal-per-window guard, both at module level: every test loads fresh copies
+let ApiError: typeof import('../api/client').ApiError
+let api: typeof import('../api/client').api
+let saveWorkdir: typeof import('../api/settings').saveWorkdir
 
 /** The new server's refusal of a token the old server minted (sutra_app/ui/boot.py: 401 bad_token). */
 const BAD_TOKEN = { error: { code: 'bad_token', message: 'that key is not this launch’s key' } }
@@ -72,7 +75,7 @@ function restartedServer(opts: ServerOpts): { seen: Seen[]; dead: string } {
   return { seen, dead }
 }
 
-async function caught(p: Promise<unknown>): Promise<ApiError> {
+async function caught(p: Promise<unknown>): Promise<ApiErrorType> {
   try {
     await p
   } catch (err) {
@@ -84,7 +87,11 @@ async function caught(p: Promise<unknown>): Promise<ApiError> {
 
 const WORKDIR_OK = { path: '~/Work/atlas', usable: true, problem: null, access: 'edit', preview: null, instructions: null }
 
-beforeEach(() => resetHeal())
+beforeEach(async () => {
+  vi.resetModules()
+  ;({ ApiError, api } = await import('../api/client'))
+  ;({ saveWorkdir } = await import('../api/settings'))
+})
 afterEach(() => vi.unstubAllGlobals())
 
 describe('a write that outlives a server restart', () => {
@@ -115,7 +122,6 @@ describe('a write that outlives a server restart', () => {
     await saveWorkdir('~/Work/atlas')
     expect(first.seen).toHaveLength(3)
     vi.unstubAllGlobals()
-    resetHeal()
 
     // the same server, still happy with FRESH: one request, no page re-read
     const again = restartedServer({ pageToken: 'never-used-token-aaaa', replay: WORKDIR_OK })

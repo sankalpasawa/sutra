@@ -9,7 +9,7 @@ import type { TeamRow, TeamTone } from '../api/orgTeams'
 /** One colour per team tone (the same five tones as the sidebar dot and the Agent Org cards). */
 const TONE_COLOR: Record<TeamTone, string> = {
   needs: '#d9822b',
-  making: '#e0b341',
+  making: '#5b86b8', // the blue of the status dot's spinning ring, a mid-tone that shows in both themes
   problem: '#c4553f',
   done: '#3e8e5e',
   idle: '#b8b3a9',

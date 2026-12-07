@@ -1,4 +1,4 @@
-import { useEffect, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { useDisclosure } from '../../hooks/useDisclosure'
 import { Fold } from './Fold'
 import { Icon } from './Icon'
@@ -24,8 +24,8 @@ export interface DisclosureProps {
   children: ReactNode
 }
 
-/** The one disclosure (D530). Closed on mount, always: there is NO `defaultOpen`. The header is a native `<button>`, so Enter and
- *  Space work as the browser defines them; `aria-expanded` and `aria-controls` point at a `role="region"` panel.
+/** The one disclosure (D536). Closed on mount, always: there is NO `defaultOpen`. The header is a native `<button>`, so Enter and
+ *  Space work as the browser defines them; `aria-expanded` and `aria-controls` point at a `role="region"` panel that is always in the DOM (closed: `hidden`, children unmounted when lazy).
  *  Trees (the Vault, the Org list) are built from `useDisclosureSet` + `useTreeNav` instead; this is for sections and rows. */
 export function Disclosure({
   title,
@@ -49,6 +49,13 @@ export function Disclosure({
     // only a change of `reveal` is a reveal; a re-render must not undo the person's own close
   }, [reveal])
 
+  // The region element is ALWAYS in the DOM, so the header's `aria-controls` never points at nothing. Closed it is `hidden`: at
+  // once when its children stay mounted (`lazy={false}`), and once the closing tween has ended when they are lazy.
+  const [settled, setSettled] = useState(!isOpen)
+  useEffect(() => {
+    if (isOpen) setSettled(false)
+  }, [isOpen])
+
   const toggle = (): void => {
     const next = !isOpen
     if (!controlled) own.setOpen(next)
@@ -61,9 +68,9 @@ export function Disclosure({
       role="region"
       aria-labelledby={own.panelProps['aria-labelledby']}
       className="ui-disc-panel"
-      hidden={lazy ? undefined : !isOpen}
+      hidden={lazy ? !isOpen && settled : !isOpen}
     >
-      {children}
+      {lazy ? <Fold open={isOpen} onExitComplete={() => setSettled(true)}>{children}</Fold> : children}
     </div>
   )
 
@@ -84,7 +91,7 @@ export function Disclosure({
         <span className="ui-disc-title">{title}</span>
         {meta !== undefined && <span className="ui-disc-meta">{meta}</span>}
       </button>
-      {lazy ? <Fold open={isOpen}>{panel}</Fold> : panel}
+      {panel}
     </div>
   )
 }

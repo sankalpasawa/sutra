@@ -65,8 +65,12 @@
   font-weight: 400;
 }
 .pp-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   text-align: left;
   padding: 8px 10px;
   border: none;
@@ -84,10 +88,62 @@
   font-weight: 600;
 }
 .pp-item.pp-new,
-.pp-item.pp-files {
+.pp-item.pp-files,
+.pp-item.pp-none-pick,
+.pp-item.pp-all {
   color: var(--muted);
+}
+.pp-item.pp-all {
+  text-decoration: none;
+  color: var(--accent);
+}
+.pp-item.pp-new,
+.pp-item.pp-files,
+.pp-item.pp-all {
   border-top: 1px solid var(--line-2);
   margin-top: 4px;
+}
+/* the row's dot: a flex box of its own, so the sidebar's .dot (an empty inline span) gets its 10px */
+.pp-dot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+/* a row's name: one line, clipped with an ellipsis, so a long project name never wraps under its dot */
+.pp-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-find {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  height: 34px;
+  margin: 0 0 4px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.pp-group {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+.pp-none {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 /* ---- output pick ---- */

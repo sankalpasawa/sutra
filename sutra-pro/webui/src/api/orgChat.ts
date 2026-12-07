@@ -26,6 +26,7 @@
 import { api } from './client'
 import type { ChatSessionOut, SendResult } from './chat'
 import type { FileCarry } from './attachments'
+import { decideBody } from './startDecide'
 import { outputBody } from './output'
 
 /** The org conversation's session id — the single, app-wide chat with the chat agent.
@@ -59,16 +60,18 @@ export const ORG_PHASE_LABEL: Record<OrgChatPhase, string> = {
  *
  *  `output` is the output type the owner picked on the Start screen (D517, ChatPost.output): the planner gives
  *  it to EVERY step the request fans out to, as it does the budget. Only a real type goes (outputBody): null
- *  and `auto` leave the key out. */
+ *  and `auto` leave the key out. `decide` is the composer's Decide for me switch (ChatPost.decide_for_me): `true` rides the request, anything else
+ *  leaves the key out. */
 export function sendOrgMessage(
   text: string,
   files: FileCarry[] = [],
   usd: number | null = null,
   output: string | null = null,
+  decide: boolean | null = null,
 ): Promise<SendResult> {
-  const body: { text: string; files?: FileCarry[]; usd_budget?: number; output?: string } = { text }
+  const body: { text: string; files?: FileCarry[]; usd_budget?: number; output?: string; decide_for_me?: true } = { text }
   if (files.length > 0) body.files = files
   if (usd !== null) body.usd_budget = usd
-  Object.assign(body, outputBody(output))
+  Object.assign(body, outputBody(output), decideBody(decide))
   return api.post<SendResult>(`/api/chats/${ORG_SESSION_ID}/messages`, body)
 }

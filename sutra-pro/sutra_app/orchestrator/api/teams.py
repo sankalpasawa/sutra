@@ -5,18 +5,24 @@
     DELETE /api/teams/{dept_id}                                           -> 200 {"hidden": true}
     GET    /api/teams/last                                                -> {dept}   the project last picked on Attention, "" for Let Sutra choose
     PUT    /api/teams/last       {dept}                                   -> {dept}
+    GET    /api/teams/{dept_id}/archive[?run=j2-...]                      -> a zip         every file of the team's run that its Files tab lists (the current run, or the saved `run`); 404 when there is none. A read: no token
+    GET    /api/teams/{dept_id}/folder                                    -> {path}        the team's own folder as `~/...` (or as it is outside the home folder), "" when it has none; a read
 
 A refusal names the field it is about in `details.field` (`name` or `folder`) so the Create project box shows it under that field.
 `/api/teams/{dept}/agents` (agent_chats.py) is another route under the same prefix; `/api/projects` belongs to SUTRA_NODES_V1.
 """
+import os
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from sutra_app.engine.api.ctx import RUN_PARAM_RE, current_ref, run_dir_of
 from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
+from sutra_app.orchestrator.errors import NotFound
+from sutra_app.orchestrator.team_archive import archive_of, tilde
 from sutra_app.orchestrator.team_admin import TeamAdmin, team_admin_of
 
 __all__ = ["router", "build_router"]
@@ -74,6 +80,35 @@ def build_router() -> APIRouter:
     async def delete_team(request: Request, dept_id: str = Path(pattern=DEPT_ID_RE)) -> RedactedJSONResponse:
         await run_blocking(_admin(request).hide, dept_id)
         return _json(request, {"hidden": True})
+
+    @router.get("/{dept_id}/archive", summary="Every file the team made, as one zip")
+    async def get_archive(request: Request, dept_id: str = Path(pattern=DEPT_ID_RE), run: Optional[str] = Query(None, pattern=RUN_PARAM_RE)) -> Response:
+        services = services_of(request)
+
+        def build() -> tuple[bytes, int]:
+            if services.department(dept_id) is None:
+                raise NotFound("that project")
+            ref = services.resolve_run(run, dept_id) if run else current_ref(services, dept_id)      # the run the page shows: `?run=` a saved one, else the current one (none after a reset)
+            folder = run_dir_of(services, dept_id, ref) if ref is not None and ref.dept_id == dept_id else None
+            made = archive_of(folder, services.redact)
+            if not made.names:
+                raise NotFound("a file of that project")
+            return made.data, made.skipped
+        data, skipped = await run_blocking(build)
+        return Response(content=data, media_type="application/zip", headers={
+            "Content-Disposition": f'attachment; filename="{dept_id}-files.zip"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+            "X-Archive-Skipped": str(skipped)})
+
+    @router.get("/{dept_id}/folder", summary="The project's own folder, written ~/...")
+    async def get_folder(request: Request, dept_id: str = Path(pattern=DEPT_ID_RE)) -> RedactedJSONResponse:
+        services = services_of(request)
+
+        def read() -> str:
+            if services.department(dept_id) is None:
+                raise NotFound("that project")
+            found = _admin(request).folders.for_team(dept_id).get()
+            return tilde(found, os.path.expanduser("~")) if found else ""
+        return _json(request, {"path": await run_blocking(read)})
 
     return router
 

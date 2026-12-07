@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -50,6 +50,10 @@ export function ProjectScreen(): ReactElement {
   return <ProjectView key={state.data.snapshot.project.id} data={state.data} reload={reload} />
 }
 
+/** The chat is open with the page where it is a column beside the work (the one default-open layout column, no-default-open.guard.test.ts); under 981px (livechat.css) it is a
+ *  drawer over the work, so it is closed before the first paint there and its header button opens it. */
+const isNarrow = (): boolean => typeof window.matchMedia === 'function' && !window.matchMedia('(min-width: 981px)').matches
+
 function ProjectView({
   data,
   reload,
@@ -60,6 +64,9 @@ function ProjectView({
   const { snapshot, audit, messages, detail, filesError } = data
   const [tab, setTab] = useState<Tab>('The work')
   const [chatOpen, setChatOpen] = useState(true)
+  useLayoutEffect(() => {
+    if (isNarrow()) setChatOpen(false)
+  }, [])
   const [agentViewOpen, setAgentViewOpen] = useState(false)
 
   // The project's live chat is the team's own chat session, keyed on the dept id (the snapshot
@@ -95,6 +102,7 @@ function ProjectView({
       <ArchivedBanner archived={archived.archived} note={archived.note} />
       <ProjectHeader
         snapshot={snapshot}
+        audit={audit}
         reload={reload}
         chatOpen={chatOpen}
         onToggleChat={() => setChatOpen((o) => !o)}
@@ -126,7 +134,7 @@ function ProjectView({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: DUR.fast, ease: EASE_OUT }}
         >
-          {tab === 'The work' && <WorkView projectId={projectId} snapshot={snapshot} reload={reload} />}
+          {tab === 'The work' && <WorkView projectId={projectId} snapshot={snapshot} audit={audit} reload={reload} />}
           {tab === 'Result' && <ResultView snapshot={snapshot} messages={messages} />}
           {tab === 'Files' && <GeneralView detail={detail} snapshot={snapshot} filesError={filesError} />}
           {tab === 'How it was made' && (
@@ -143,6 +151,8 @@ function ProjectView({
             thread={detail.chat}
             sid={chatSid}
             deptId={detail.deptId}
+            snapshot={snapshot}
+            reload={reload}
             onClose={() => setChatOpen(false)}
           />
         )}

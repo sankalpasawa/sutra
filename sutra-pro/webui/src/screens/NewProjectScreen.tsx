@@ -7,33 +7,31 @@ import '../styles/settings-extras.css'
 import '../styles/new-project-chips.css'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent, ReactElement } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { projectRoute } from '../lib/routes'
 import { Icon } from '../components/ui/Icon'
 import { BudgetChip } from '../components/ui/BudgetChip'
+import { FileChipMarks } from '../components/FileChipMarks'
 import {
   ACCESS_WORDS,
   BRIEF_CHARS,
   FOLDER_CHARS,
-  KIND_TILE,
   NAME_CHARS,
   canCreate,
   checkFiles,
   desktopFolderPicker,
-  fileKind,
-  fileSize,
   filesOf,
   hasFiles,
   isWindows,
-  savedIn,
 } from '../api/newProject'
 import type { Access } from '../api/newProject'
+import { folderSeed, folderSummary } from './start/folderDrop'
 import { useNewProject } from '../hooks/useNewProject'
-import type { NewProjectResult } from '../hooks/useNewProject'
-
-const STEP_WORDS = { project: 'Making the project…', files: 'Adding files…', start: 'Sending your request…' } as const
-
-const withStop = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`)
+import { AshaDialogue } from './new/AshaDialogue'
+import { Confirmation } from './new/Confirmation'
+import { useNewProjectStyle } from './new/newProjectStyle'
+import { STEP_WORDS, withStop } from './new/words'
+import { WhereMenu } from './new/WhereMenu'
 
 /** New project (deck screen 07; named projects D426, D427; project files D451; the first request D326).
  *  The owner names the project (Create stays disabled until they do), may choose a folder of their own
@@ -42,8 +40,13 @@ const withStop = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`)
  *  is sent). Create makes the project with no model call; only a written first request starts work. */
 export function NewProjectScreen(): ReactElement {
   const { state, create, sendStart, dismissError, reset } = useNewProject()
-  const [name, setName] = useState('')
-  const [folder, setFolder] = useState('')
+  const style = useNewProjectStyle()
+  /** A folder dropped on Start arrives as `/new?folder=&name=` (start/folderDrop.ts newFolderRoute). It is read ONCE, when the page opens:
+   *  the project is named for the folder and lives in it, and the trust question below is still the owner's to answer. */
+  const { search } = useLocation()
+  const [seed, setSeed] = useState(() => folderSeed(search))
+  const [name, setName] = useState(seed?.name ?? '')
+  const [folder, setFolder] = useState(seed?.folder ?? '')
   const [access, setAccess] = useState<Access | null>(null)
   /** The trust question re-opened on a folder that already has an answer, so the owner can flip it in one click. */
   const [changingAccess, setChangingAccess] = useState(false)
@@ -59,7 +62,7 @@ export function NewProjectScreen(): ReactElement {
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
-  const folderField = useRef<HTMLButtonElement>(null)
+  const folderField = useRef<HTMLButtonElement | null>(null)
   const trustFirst = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
   /** Who had the focus when the box opened, so closing gives it back (create_project.js:152-158).
@@ -111,11 +114,12 @@ export function NewProjectScreen(): ReactElement {
     setUsd(null)
     setBudgetSeq((n) => n + 1)
     setFiles([])
+    setSeed(null) // the dropped folder was for the project that was just made, not for the next one
   }
 
   if (state.phase === 'done') {
     return (
-      <Done
+      <Confirmation
         result={state.result}
         sending={state.sending}
         onSend={sendStart}
@@ -127,6 +131,12 @@ export function NewProjectScreen(): ReactElement {
         }}
       />
     )
+  }
+
+  // Settings > Appearance > New project: the same questions asked one at a time by Asha. It makes the project through the
+  // same hook as the form below, so the two send the same requests.
+  if (style === 'conversation') {
+    return <AshaDialogue seed={seed} state={state} create={create} dismissError={dismissError} onClose={close} />
   }
 
   function forgetFolderError(): void {
@@ -333,6 +343,13 @@ export function NewProjectScreen(): ReactElement {
           </p>
         )}
 
+        {/* the folder that was dropped on Start: its name, and how many files it holds when the drop could say */}
+        {seed && folder === seed.folder && (
+          <p className="npf-hint" role="status">
+            {folderSummary(seed)}
+          </p>
+        )}
+
         {editingFolder ? (
           <>
             <div className="npf-pathrow" role="group" aria-label="Source folder">
@@ -397,55 +414,18 @@ export function NewProjectScreen(): ReactElement {
             </div>
           </div>
         ) : (
-          <div className="npf-where">
-            <button
-              ref={folderField}
-              type="button"
-              className="np-folder"
-              disabled={busy}
-              title={folder ? 'Choose a different folder' : 'Choose a folder'}
-              aria-label={
-                folder && access
-                  ? `Folder ${folder}, ${ACCESS_WORDS[access]}. Choose a different folder`
-                  : `${savedIn(name, win)}. Choose a folder of your own`
-              }
-              onClick={() => void chooseFolder()}
-            >
-              <Icon name="folder" size={15} />
-              {folder && access ? (
-                <>
-                  <span className="npf-path">{folder}</span>
-                  <span className="npf-access">{ACCESS_WORDS[access]}</span>
-                </>
-              ) : (
-                <span className="npf-saved">{savedIn(name, win)}</span>
-              )}
-              <Icon name="chevron" size={14} />
-            </button>
-            {folder && access && (
-              <button
-                type="button"
-                className="btn ghost npf-small"
-                disabled={busy}
-                aria-label={`Change access, now ${ACCESS_WORDS[access]}`}
-                onClick={() => setChangingAccess(true)}
-              >
-                Change access
-              </button>
-            )}
-            {folder && (
-              <button
-                type="button"
-                className="npf-x"
-                disabled={busy}
-                aria-label="Remove the folder"
-                title="Save in Documents/Sutra Pro instead"
-                onClick={dropFolder}
-              >
-                <Icon name="close" size={13} />
-              </button>
-            )}
-          </div>
+          <WhereMenu
+            chipRef={folderField}
+            name={name}
+            folder={folder}
+            access={access}
+            busy={busy}
+            win={win}
+            dialog={desktopFolderPicker() !== null}
+            onNew={dropFolder}
+            onOwn={() => void chooseFolder()}
+            onChangeAccess={() => setChangingAccess(true)}
+          />
         )}
         {error?.field === 'folder' && (
           <p className="npf-err" role="alert">
@@ -459,7 +439,7 @@ export function NewProjectScreen(): ReactElement {
             maxLength={BRIEF_CHARS}
             readOnly={busy}
             onChange={(e) => setBrief(e.target.value)}
-            placeholder="What should we make first? (optional)"
+            placeholder={seed && folder === seed.folder ? 'What should we do with what is in this folder?' : 'What should we make first? (optional)'}
             aria-label="What should we make first?"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -479,12 +459,8 @@ export function NewProjectScreen(): ReactElement {
                 >
                   <Icon name="attach" size={13} />
                   <span className="fc-name">{f.name}</span>
-                  {/* the old chip's own two marks (attach_bar.js:59-61): what the file weighs, and a
-                      tile for what it is. The tile is decoration — the name already says it. */}
-                  <small className="fc-size">{`(${fileSize(f.size)})`}</small>
-                  <span className="fc-tile" aria-hidden="true">
-                    {KIND_TILE[fileKind(f.name)]}
-                  </span>
+                  {/* the old chip's own two marks (attach_bar.js:59-61), the same component Start's chips use */}
+                  <FileChipMarks name={f.name} size={f.size} />
                   <button
                     type="button"
                     aria-label={`Remove ${f.name}`}
@@ -548,109 +524,6 @@ export function NewProjectScreen(): ReactElement {
           </p>
         )}
       </form>
-    </div>
-  )
-}
-
-/** The made project: what the server stored, the files it took, and where the first request stands. */
-function Done({
-  result,
-  sending,
-  onSend,
-  onOpen,
-  onOrg,
-  onNew,
-}: {
-  result: NewProjectResult
-  sending: boolean
-  onSend: () => void
-  onOpen: (projectId: string) => void
-  onOrg: () => void
-  onNew: () => void
-}): ReactElement {
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    heading.current?.focus()
-  }, [])
-
-  let said = ''
-  if (result.start === 'sent') {
-    said =
-      (result.turn === 'queued' ? 'Your first request is queued behind another request.' : 'Your first request is with the team.') +
-      (result.projectId ? ' Its project is in the sidebar.' : ' Its project shows in the sidebar when its plan is made.')
-  } else if (result.start === 'held') {
-    said = 'Your first request has not been sent, because some files could not be added.'
-  } else if (result.start === 'failed') {
-    said = `Your first request could not be sent: ${withStop(result.startError)}`
-  }
-
-  return (
-    <div className="np npf">
-      <section className="npf-done" aria-labelledby="npf-done-h">
-        <span className="npf-badge">Project made</span>
-        <h1 id="npf-done-h" ref={heading} tabIndex={-1} className="bric">
-          {result.name}
-        </h1>
-        <dl className="npf-facts">
-          <div>
-            <dt>Folder</dt>
-            <dd>
-              <code>{result.folder}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>Access</dt>
-            <dd>{ACCESS_WORDS[result.access]}</dd>
-          </div>
-          {(result.added > 0 || result.failed.length > 0) && (
-            <div>
-              <dt>Files</dt>
-              <dd>{result.added === 1 ? '1 added' : `${result.added} added`}</dd>
-            </div>
-          )}
-        </dl>
-        {result.failed.length > 0 && (
-          <div className="npf-err" role="alert">
-            <p>These files could not be added:</p>
-            <ul>
-              {result.failed.map((line, i) => (
-                <li key={`${line}-${i}`}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {said && (
-          <p className="npf-said" role={result.start === 'failed' ? 'alert' : 'status'}>
-            {said}
-          </p>
-        )}
-        <div className="npf-acts">
-          {/* The project was made, so the owner can always open it — whatever became of the files or
-              of the first request (the old box offered "Open the project" after a failed upload too,
-              create_project.js:215-221). Its own page exists once a request has made a plan (D334);
-              until then, and for a project made with no first request, that is its team in Agent Org. */}
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => (result.projectId ? onOpen(result.projectId) : onOrg())}
-          >
-            Open the project
-          </button>
-          {(result.start === 'held' || result.start === 'failed') && (
-            <button type="button" className="btn" disabled={sending} onClick={onSend}>
-              {sending ? 'Sending…' : result.start === 'held' ? 'Send it anyway' : 'Try again'}
-            </button>
-          )}
-          {result.projectId && (
-            <button type="button" className="btn" onClick={onOrg}>
-              See it in Agent Org
-            </button>
-          )}
-          <button type="button" className="btn ghost" onClick={onNew}>
-            New project
-          </button>
-        </div>
-      </section>
     </div>
   )
 }

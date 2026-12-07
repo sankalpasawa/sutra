@@ -1,5 +1,7 @@
 /** Where a team's run is, in plain words (ports j2_ui.html sPhase :1118, sTitle :1089, stage :1015, isReady/failed :1013-1014,
  *  needsYou :2038, sModel :1081, sPlanHTML :1323). Pure: the state and the chat rows in, words out. No names of agents, no ids. */
+import { questionBody } from '../../api/attention'
+import type { NeedsYouItem } from '../../api/attention'
 import type { ChatRow, StreamLine, StudioPart, TeamState } from '../../api/teamRun'
 import { PERSONAS, plain } from './persona'
 
@@ -22,16 +24,25 @@ export interface OpenQuestion {
   line: string
 }
 
-/** The questions waiting on the owner: the paused run's own, else the last message when it is a pause from Identity. */
-export function needsYou(s: TeamState, chat: ChatRow[]): OpenQuestion[] {
+/** The open items of this team as `GET /api/needs-you` lists them (the rows whose `dept_id` is this team): a question held only
+ *  there is one the run's own state does not carry. */
+export type TeamAsks = ReadonlyArray<Pick<NeedsYouItem, 'messageId' | 'kind' | 'text'>>
+
+/** The questions waiting on the owner: the paused run's own, else the last message when it is a pause from Identity, else the team's
+ *  open items from `GET /api/needs-you` (a saved run never waits, so it ignores those). */
+export function needsYou(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): OpenQuestion[] {
   const p = s.paused
   if (p) return p.questions.length ? p.questions.map((line) => ({ msg: p.msg, line })) : [{ msg: p.msg, line: p.label || 'Identity is waiting on your answer.' }]
   const last = [...chat].reverse().find((m) => m.who !== 'system')
-  return last && last.pause && last.who === 'identity' ? [{ msg: last.id, line: (last.text || 'Identity is waiting on your answer.').replace(/\s+/g, ' ').trim() }] : []
+  if (last && last.pause && last.who === 'identity') return [{ msg: last.id, line: (last.text || 'Identity is waiting on your answer.').replace(/\s+/g, ' ').trim() }]
+  return s.saved ? [] : asks.map((a) => ({ msg: String(a.messageId), line: questionBody(a.text).replace(/\s+/g, ' ').trim() || 'Identity is waiting on your answer.' }))
 }
 
+/** The open question asks for an OK (an approval) rather than an answer: the paused run's kind, else the kind of the open items. */
+export const isApproval = (s: TeamState, asks: TeamAsks = []): boolean => (s.paused ? APPROVE.includes(s.paused.kind) : asks.some((a) => a.kind !== 'question'))
+
 /** A question is open for the owner (a saved run never waits). */
-export const isAsking = (s: TeamState, chat: ChatRow[]): boolean => needsYou(s, chat).length > 0 && s.status !== 'running' && !s.saved
+export const isAsking = (s: TeamState, chat: ChatRow[], asks: TeamAsks = []): boolean => needsYou(s, chat, asks).length > 0 && s.status !== 'running' && !s.saved
 
 /** What the run makes, in a noun: "design documents", "document", else the run's own output label. */
 export function noun(s: TeamState): string {
@@ -56,16 +67,16 @@ export function titleOf(s: TeamState, chat: ChatRow[]): string {
 }
 
 /** One plain sentence for where the run is. */
-export function phase(s: TeamState, chat: ChatRow[]): string {
+export function phase(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): string {
   const what = noun(s)
-  const open = needsYou(s, chat)
+  const open = needsYou(s, chat, asks)
   if (isFailed(s)) return s.error || /^Crashed/.test(s.outcome) ? 'Something went wrong. You can start over.' : 'The team stopped here. You can start over.'
   if (isReady(s)) {
     return s.docset.length > 1
       ? 'Your design documents are ready'
       : `Your ${what} is ready` + (/^Done with open items/.test(s.outcome) ? '. Some things were left as they are.' : '')
   }
-  if (open.length) return s.saved ? 'Saved while it waited for you' : APPROVE.includes(s.paused?.kind ?? '') ? 'Waiting for your OK' : 'Waiting for your answer'
+  if (open.length) return s.saved ? 'Saved while it waited for you' : isApproval(s, asks) ? 'Waiting for your OK' : 'Waiting for your answer'
   if (s.status !== 'running') return s.saved ? 'Saved project' : 'Waiting for your message'
   const doing = s.parts.find((p) => p.st === 'doing')
   const st = stage(s)
@@ -75,14 +86,30 @@ export function phase(s: TeamState, chat: ChatRow[]): string {
   return s.doc ? 'Checking the document' : 'Checking it on a phone and a laptop'
 }
 
-export type StatusTone = 'bad' | 'ask' | 'on' | 'done' | ''
+/** The address text under the centre's tab strip (j2_ui.html sViews :1363): "how your project was made" once the run is ready or a
+ *  saved one, else "your team, live". */
+export const addressText = (s: TeamState): string => (isReady(s) || s.saved ? 'how your project was made' : 'your team, live')
 
-/** The status dot: broken, waiting on you, working, finished, or quiet. */
-export function statusTone(s: TeamState, chat: ChatRow[]): StatusTone {
-  if (isFailed(s)) return 'bad'
-  if (needsYou(s, chat).length && !s.saved) return 'ask'
-  if (isRunning(s)) return 'on'
-  return isReady(s) ? 'done' : ''
+/** What Asha's chat shows under the conversation (j2_ui.html sChat :1290-1292): the one sentence of where the run is, how many parts
+ *  are built, and how far along the track is. */
+export interface AshaProgress {
+  sentence: string
+  /** "3 of 11 parts built", or '' while the plan has no parts. */
+  built: string
+  pct: number
+}
+export function ashaProgress(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): AshaProgress {
+  const pct = isReady(s) ? 100 : s.partsTotal ? 8 + (84 * s.partsDone) / s.partsTotal : ([4, 8, 8, 8][stage(s)] ?? 8)
+  return { sentence: phase(s, chat, asks), built: s.partsTotal ? `${s.partsDone} of ${s.partsTotal} parts built` : '', pct: Math.round(pct) }
+}
+
+/** The chat box's placeholder follows the run (j2_ui.html sChat :1297): a question open, ready, working, else a plain prompt. A saved
+ *  run has none of its own (its chat is the team's live one), so it keeps the chat's default. */
+export function chatPlaceholder(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): string | undefined {
+  if (s.saved) return undefined
+  if (isAsking(s, chat, asks)) return 'Or type your answer here…'
+  if (isReady(s)) return 'Ask for a change…'
+  return s.status === 'running' ? 'The team is working…' : 'Write a message…'
 }
 
 /* ---- the plan ---- */

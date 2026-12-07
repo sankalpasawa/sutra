@@ -1,7 +1,7 @@
 import '../../styles/sidebar-sections.css'
 import '../../styles/sidebar-projects.css'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactElement } from 'react'
+import type { DragEvent, KeyboardEvent, ReactElement } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { Fold } from '../ui/Fold'
@@ -15,6 +15,8 @@ import {
   filterGrouped,
   findWords,
   groupProjects,
+  isArchivedOnItsOwn,
+  isArchivedTeam,
   nameMatches,
   sectionOfTeam,
 } from '../../api/sections'
@@ -39,22 +41,33 @@ import { projectRoute, teamRoute } from '../../lib/routes'
 /** How a name box was left: Enter keeps the name, Escape drops it, leaving the box keeps a typed name. */
 type Finish = 'enter' | 'escape' | 'blur'
 
-/** The two groups that are not one of the owner's sections. */
+/** The groups that are not one of the owner's sections. */
 const ALL = 'all'
 const PLANS = 'plans'
+const ARCHIVED = 'archived'
 /** The sidebar is navigation, not a paged list: a group shows at most this many rows, then a link to Work. */
 export const ROW_CAP = 30
+/** What a dragged project row carries: its team id. */
+const DRAG_TYPE = 'application/x-sutra-project'
 
-/** The group that holds what the route shows, or null when that is not known yet (the team or the sections are still being
- *  read) or the route shows no team or plan of the sidebar. Derived, never saved: it only opens a group, for this visit. */
-function groupOfRoute(pathname: string, doc: SectionsDoc, teams: TeamRow[], plans: Project[], ready: boolean): string | null {
+/** The words of the Undo toast, one per kind of change. */
+const movedWords = (project: string, where: string): string => `Moved ${project} to ${where}.`
+
+/** The groups that hold what the route shows (the Archived group and the archived section both, for a project in one), or
+ *  none when that is not known yet (the team or the sections are still being read) or the route shows no team or plan of the
+ *  sidebar. Derived, never saved: it only opens groups, for this visit. */
+function groupsOfRoute(pathname: string, doc: SectionsDoc, teams: TeamRow[], plans: Project[], ready: boolean): string[] {
   const team = /^\/team\/([^/]+)/.exec(pathname)
   if (team) {
     const id = decodeURIComponent(team[1])
-    return ready && teams.some((t) => t.id === id) ? (sectionOfTeam(doc, id) ?? ALL) : null
+    if (!ready || !teams.some((t) => t.id === id)) return []
+    if (isArchivedOnItsOwn(doc, id)) return [ARCHIVED]
+    const sid = sectionOfTeam(doc, id)
+    if (sid === null) return [ALL]
+    return doc.sections.find((s) => s.id === sid)?.archived ? [ARCHIVED, sid] : [sid]
   }
   const plan = /^\/project\/([^/]+)/.exec(pathname)
-  return plan && plans.some((p) => p.id === decodeURIComponent(plan[1])) ? PLANS : null
+  return plan && plans.some((p) => p.id === decodeURIComponent(plan[1])) ? [PLANS] : []
 }
 
 /** The projects part of the sidebar. A "project" is a TEAM (a department, page `/team/<id>`): the rows come from the one
@@ -97,8 +110,9 @@ export function SidebarProjects({
   const addButton = useRef<HTMLButtonElement>(null)
 
   // the groups opened in this visit (a reveal or a click); a section's own saved fold is `collapsed`
-  const routeGroup = groupOfRoute(location.pathname, snap.doc, teams, plans, snap.status === 'ready' && teamsStatus === 'ready')
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(routeGroup ? [routeGroup] : []))
+  const routeGroups = groupsOfRoute(location.pathname, snap.doc, teams, plans, snap.status === 'ready' && teamsStatus === 'ready')
+  const routeKey = routeGroups.join(' ')
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(routeGroups))
   const open = (key: string): void => setOpened((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
   const shut = (key: string): void =>
     setOpened((prev) => {
@@ -110,8 +124,8 @@ export function SidebarProjects({
   // the page that is open is shown on arrival and when the route (or where the team is filed) changes; a re-render never
   // undoes the owner's own close
   useEffect(() => {
-    if (routeGroup) open(routeGroup)
-  }, [routeGroup])
+    for (const key of routeKey ? routeKey.split(' ') : []) open(key)
+  }, [routeKey])
 
   const query = find.query
   const words = useMemo(() => findWords(query), [query])
@@ -119,13 +133,18 @@ export function SidebarProjects({
   const grouped = useMemo(() => groupProjects(snap.doc, teams), [snap.doc, teams])
   const shown = useMemo(() => filterGrouped(grouped, words), [grouped, words])
   const shownPlans = useMemo(() => (finding ? plans.filter((p) => nameMatches(p.name, words)) : plans), [plans, finding, words])
-  const nothing = finding && shown.sections.length === 0 && shown.rest.length === 0 && shownPlans.length === 0
+  const archivedCount = shown.archivedProjects.length + shown.archivedSections.reduce((n, g) => n + g.projects.length, 0)
+  const anyArchived = grouped.archivedProjects.length + grouped.archivedSections.length > 0
+  const nothing =
+    finding && shown.sections.length === 0 && shown.rest.length === 0 && shownPlans.length === 0 && shown.archivedSections.length === 0 && shown.archivedProjects.length === 0
 
   // the projects already shown in the sidebar, so the cross-org panel only adds what the sidebar does not hold
   const visibleIds = useMemo(() => {
     const ids = new Set<string>()
     for (const g of shown.sections) for (const p of g.projects) ids.add(p.id)
     for (const p of shown.rest) ids.add(p.id)
+    for (const p of shown.archivedProjects) ids.add(p.id)
+    for (const g of shown.archivedSections) for (const p of g.projects) ids.add(p.id)
     return ids
   }, [shown])
   const extraTeams: FindTeam[] = (find.result?.teams ?? []).filter((t) => !visibleIds.has(t.teamId))
@@ -248,7 +267,7 @@ export function SidebarProjects({
           return
         }
         // no empty entry left in its section, then refresh the list; leave its page if it is the one open
-        if (sectionOfTeam(snap.doc, team.id) !== null) sectionsStore.move(team.id, null)
+        if (sectionOfTeam(snap.doc, team.id) !== null || isArchivedOnItsOwn(snap.doc, team.id)) sectionsStore.move(team.id, null)
         reload?.()
         if (location.pathname === teamRoute(team.id)) navigate('/')
       },
@@ -256,9 +275,69 @@ export function SidebarProjects({
     )
   }
 
+  /* ---- dragging a project onto a group (the menu's "Move to section" stays the keyboard path) ---- */
+
+  const [dragId, setDragId] = useState('')
+  const [dragOver, setDragOver] = useState('')
+
+  /** The handlers of one place a project can be dropped on: `key` marks it while a project is over it, `onProject` does the move. */
+  function dropProps(key: string, onProject: (t: TeamRow) => void) {
+    return {
+      onDragOver: (e: DragEvent<HTMLElement>): void => {
+        if (!dragId) return // a file or a text from outside the app is not a project
+        e.preventDefault()
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+        setDragOver(key)
+      },
+      onDragLeave: (e: DragEvent<HTMLElement>): void => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver((now) => (now === key ? '' : now))
+      },
+      onDrop: (e: DragEvent<HTMLElement>): void => {
+        if (!dragId) return
+        e.preventDefault()
+        e.stopPropagation()
+        const id = e.dataTransfer?.getData(DRAG_TYPE) || dragId
+        setDragId('')
+        setDragOver('')
+        const team = teams.find((t) => t.id === id)
+        if (team) onProject(team)
+      },
+    }
+  }
+
+  /* ---- moving and archiving (each one shows the Undo toast) ---- */
+
+  function moveProject(t: TeamRow, sectionId: string | null): void {
+    const where = sectionId === null ? 'All projects' : (snap.doc.sections.find((s) => s.id === sectionId)?.name ?? '')
+    sectionsStore.move(t.id, sectionId, movedWords(t.name, where))
+    open(sectionId ?? ALL) // where it went is shown (this visit only)
+  }
+
+  function archiveProject(t: TeamRow): void {
+    sectionsStore.archiveTeam(t.id, `Archived ${t.name}.`)
+    open(ARCHIVED)
+  }
+
+  function unarchiveProject(t: TeamRow): void {
+    const label = `${t.name} is back in All projects.`
+    if (isArchivedOnItsOwn(snap.doc, t.id)) sectionsStore.unarchiveTeam(t.id, label)
+    else sectionsStore.move(t.id, null, label) // it sat in an archived section: leaving it is the same move
+    open(ALL)
+  }
+
+  function archiveSection(section: SectionEntry): void {
+    sectionsStore.archiveSection(section.id, `Archived the section ${section.name}.`)
+    open(ARCHIVED)
+  }
+
+  function unarchiveSection(section: SectionEntry): void {
+    sectionsStore.unarchiveSection(section.id, `The section ${section.name} is back in your sections.`)
+  }
+
   const rowProps = {
-    sections: snap.doc.sections,
+    sections: snap.doc.sections.filter((s) => !s.archived),
     sectionOf: (id: string) => sectionOfTeam(snap.doc, id),
+    archivedOf: (id: string) => isArchivedTeam(snap.doc, id),
     renamingTeam,
     onOpen: (t: TeamRow) => navigate(teamRoute(t.id)),
     onStartRename: (t: TeamRow) => {
@@ -268,10 +347,9 @@ export function SidebarProjects({
       setRenamingTeam(t.id)
     },
     onFinishRename: finishRenamingTeam,
-    onMove: (t: TeamRow, sectionId: string | null) => {
-      sectionsStore.move(t.id, sectionId)
-      open(sectionId ?? ALL) // where it went is shown (this visit only)
-    },
+    onMove: moveProject,
+    onArchive: archiveProject,
+    onUnarchive: unarchiveProject,
     onNewSectionFor: (t: TeamRow) => {
       setProjectError('')
       setRenaming('')
@@ -279,9 +357,84 @@ export function SidebarProjects({
       setAdding(true)
     },
     onDelete: deleteProject,
+    onDragStart: (t: TeamRow, e: DragEvent<HTMLElement>) => {
+      if (e.dataTransfer) {
+        e.dataTransfer.setData(DRAG_TYPE, t.id) // Firefox starts no drag without data
+        e.dataTransfer.effectAllowed = 'move'
+      }
+      setDragId(t.id)
+    },
+    onDragEnd: () => {
+      setDragId('')
+      setDragOver('')
+    },
   }
 
   const ready = teamsStatus === 'ready'
+
+  /** One of the owner's sections (or an archived one, drawn inside the Archived group). */
+  function renderSection({ section, projects: rows }: { section: SectionEntry; projects: TeamRow[] }, archived: boolean): ReactElement {
+    const isOpen = finding || opened.has(section.id) || (!archived && !section.collapsed)
+    const target = !archived ? dropProps(section.id, (t) => moveProject(t, section.id)) : {}
+    return (
+      <div
+        key={section.id}
+        className={`sb-sec${archived ? ' sb-sec-archived' : ''}${fresh === section.id ? ' sb-sec-new' : ''}${dragOver === section.id ? ' sb-over' : ''}`}
+        onAnimationEnd={(e) => {
+          if (e.animationName === 'sb-new') setFresh('')
+        }}
+        {...target}
+      >
+        {renaming === section.id ? (
+          <NameBox
+            initial={section.name}
+            label={`New name for ${section.name}`}
+            onDone={(name, how) => finishRenaming(section.id, name, how)}
+          />
+        ) : (
+          <div className="sb-secrow">
+            <GroupHead
+              name={section.name}
+              count={rows.length}
+              open={isOpen}
+              fixed={finding}
+              headRef={register(section.id)}
+              title={archived ? 'Click to fold' : 'Click to fold. Double-click to rename.'}
+              onToggle={() => (archived ? toggleLocal(section.id) : toggleSection(section))}
+              onRename={
+                archived
+                  ? undefined
+                  : () => {
+                      setAdding(false)
+                      setRenaming(section.id)
+                    }
+              }
+            />
+            <SectionMenu
+              name={section.name}
+              archived={archived}
+              projects={rows.length}
+              onRename={() => {
+                setAdding(false)
+                setRenaming(section.id)
+              }}
+              onArchive={() => (archived ? unarchiveSection(section) : archiveSection(section))}
+              onDelete={() => deleteSection(section.id)}
+            />
+          </div>
+        )}
+        <Fold open={isOpen}>
+          {rows.length > 0 ? (
+            <Rows teams={rows} {...rowProps} />
+          ) : archived ? (
+            <p className="sb-empty">No projects in this section.</p>
+          ) : (
+            <p className="sb-empty sb-dropzone">Drag projects here</p>
+          )}
+        </Fold>
+      </div>
+    )
+  }
 
   return (
     <div className="sb-projects" aria-busy={snap.saving || undefined}>
@@ -366,51 +519,10 @@ export function SidebarProjects({
         {finding ? foundText(shown, shownPlans.length) : ''}
       </p>
 
-      {shown.sections.map(({ section, projects: rows }) => {
-        const isOpen = finding || opened.has(section.id) || !section.collapsed
-        return (
-          <div
-            key={section.id}
-            className={`sb-sec${fresh === section.id ? ' sb-sec-new' : ''}`}
-            onAnimationEnd={(e) => {
-              if (e.animationName === 'sb-new') setFresh('')
-            }}
-          >
-            {renaming === section.id ? (
-              <NameBox
-                initial={section.name}
-                label={`New name for ${section.name}`}
-                onDone={(name, how) => finishRenaming(section.id, name, how)}
-              />
-            ) : (
-              <div className="sb-secrow">
-                <GroupHead
-                  name={section.name}
-                  count={rows.length}
-                  open={isOpen}
-                  fixed={finding}
-                  headRef={register(section.id)}
-                  onToggle={() => toggleSection(section)}
-                />
-                <SectionMenu
-                  name={section.name}
-                  onRename={() => {
-                    setAdding(false)
-                    setRenaming(section.id)
-                  }}
-                  onDelete={() => deleteSection(section.id)}
-                />
-              </div>
-            )}
-            <Fold open={isOpen}>
-              {rows.length > 0 ? <Rows teams={rows} {...rowProps} /> : <p className="sb-empty">No projects in this section.</p>}
-            </Fold>
-          </div>
-        )
-      })}
+      {shown.sections.map((group) => renderSection(group, false))}
 
       {(!finding || shown.rest.length > 0) && (
-        <div className="sb-sec sb-all">
+        <div className={`sb-sec sb-all${dragOver === ALL ? ' sb-over' : ''}`} {...dropProps(ALL, (t) => moveProject(t, null))}>
           <div className="sb-secrow">
             <GroupHead
               name="All projects"
@@ -455,7 +567,35 @@ export function SidebarProjects({
         </div>
       )}
 
+      {/* the Archived group: when something is archived (or a project is being dragged, so it has somewhere to go), closed until the owner opens it, last in the list */}
+      {(anyArchived || dragId !== '') && (!finding || archivedCount > 0) && (
+        <div className={`sb-sec sb-archived${dragOver === ARCHIVED ? ' sb-over' : ''}`} {...dropProps(ARCHIVED, archiveProject)}>
+          <div className="sb-secrow">
+            <GroupHead
+              name="Archived"
+              count={archivedCount}
+              open={finding || opened.has(ARCHIVED)}
+              fixed={finding}
+              onToggle={() => toggleLocal(ARCHIVED)}
+            />
+          </div>
+          <Fold open={finding || opened.has(ARCHIVED)}>
+            {shown.archivedProjects.length > 0 && <Rows teams={shown.archivedProjects} {...rowProps} />}
+            {shown.archivedSections.map((group) => renderSection(group, true))}
+          </Fold>
+        </div>
+      )}
+
       {showOrgPanel && <OrgFindPanel status={find.status} error={find.error} teams={extraTeams} chats={chats} truncated={find.result?.truncated === true} onOpen={(route) => navigate(route)} />}
+
+      {snap.undo && (
+        <div className="sb-undo" role="status">
+          <span className="sb-undo-text">{snap.undo.label}</span>
+          <button type="button" className="sb-undo-btn" onClick={() => sectionsStore.undo()}>
+            Undo
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -468,14 +608,19 @@ function GroupHead({
   open,
   fixed,
   headRef,
+  title,
   onToggle,
+  onRename,
 }: {
   name: string
   count: number | null
   open: boolean
   fixed: boolean
   headRef?: (el: HTMLElement | null) => void
+  title?: string
   onToggle: () => void
+  /** A double-click on the name (two clicks fold and unfold it again, so the fold is as it was). */
+  onRename?: () => void
 }): ReactElement {
   const body = (
     <>
@@ -496,7 +641,7 @@ function GroupHead({
     )
   }
   return (
-    <button type="button" className="sb-sectoggle" aria-expanded={open} ref={headRef} onClick={onToggle}>
+    <button type="button" className="sb-sectoggle" aria-expanded={open} ref={headRef} title={title} onClick={onToggle} onDoubleClick={onRename}>
       {body}
     </button>
   )
@@ -588,15 +733,22 @@ function foundText(shown: GroupedProjects<TeamRow>, plans: number): string {
 }
 
 interface RowProps {
+  /** The sections a project can be moved into (not the archived ones). */
   sections: SectionEntry[]
   sectionOf: (id: string) => string | null
+  /** The project is in the Archived group (on its own, or in an archived section). */
+  archivedOf: (id: string) => boolean
   renamingTeam: string
   onOpen: (t: TeamRow) => void
   onStartRename: (t: TeamRow) => void
   onFinishRename: (t: TeamRow, name: string | null, how: Finish) => void
   onMove: (t: TeamRow, sectionId: string | null) => void
+  onArchive: (t: TeamRow) => void
+  onUnarchive: (t: TeamRow) => void
   onNewSectionFor: (t: TeamRow) => void
   onDelete: (t: TeamRow) => void
+  onDragStart: (t: TeamRow, e: DragEvent<HTMLElement>) => void
+  onDragEnd: () => void
 }
 
 function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement {
@@ -614,8 +766,8 @@ function Rows({ teams, ...row }: { teams: TeamRow[] } & RowProps): ReactElement 
             />
           </div>
         ) : (
-          <div className="projrow-wrap" key={t.id}>
-            <NavLink to={teamRoute(t.id)} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
+          <div className="projrow-wrap" key={t.id} draggable onDragStart={(e) => row.onDragStart(t, e)} onDragEnd={row.onDragEnd}>
+            <NavLink to={teamRoute(t.id)} draggable={false} className={({ isActive }) => `projrow${isActive ? ' sel' : ''}`}>
               <StatusDot tone={t.tone} word={t.word} />
               <span className="label">{t.name}</span>
             </NavLink>
@@ -634,17 +786,21 @@ function ProjectMenu({
   project,
   sections,
   sectionOf,
+  archivedOf,
   onOpen,
   onStartRename,
   onMove,
+  onArchive,
+  onUnarchive,
   onNewSectionFor,
   onDelete,
-}: { project: TeamRow } & Omit<RowProps, 'renamingTeam' | 'onFinishRename'>): ReactElement {
+}: { project: TeamRow } & Omit<RowProps, 'renamingTeam' | 'onFinishRename' | 'onDragStart' | 'onDragEnd'>): ReactElement {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const menuId = useId()
-  const inSection = sectionOf(project.id)
+  const archived = archivedOf(project.id)
+  const inSection = archived ? null : sectionOf(project.id)
   const working = project.tone === 'making'
 
   useEffect(() => {
@@ -738,6 +894,16 @@ function ProjectMenu({
             type="button"
             role="menuitem"
             tabIndex={-1}
+            className="sb-mi"
+            onClick={choose(() => (archived ? onUnarchive(project) : onArchive(project)))}
+          >
+            {archived ? 'Unarchive' : 'Archive'}
+            <span className="sb-mi-note">{archived ? 'Back in All projects' : 'Moves it to Archived'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
             className="sb-mi sb-mi-bad"
             disabled={working}
             onClick={choose(() => onDelete(project))}
@@ -816,8 +982,23 @@ function NameBox({
   )
 }
 
-/** A section's "..." menu: Rename, Delete section. Arrow keys move, Escape closes and returns to the button. */
-function SectionMenu({ name, onRename, onDelete }: { name: string; onRename: () => void; onDelete: () => void }): ReactElement {
+/** A section's "..." menu: Rename, Archive section (Unarchive section), Delete section. Arrow keys move, Escape closes and returns to the button. */
+function SectionMenu({
+  name,
+  archived,
+  projects,
+  onRename,
+  onArchive,
+  onDelete,
+}: {
+  name: string
+  /** The section is in the Archived group: it offers Unarchive and no Rename. */
+  archived: boolean
+  projects: number
+  onRename: () => void
+  onArchive: () => void
+  onDelete: () => void
+}): ReactElement {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -867,8 +1048,8 @@ function SectionMenu({ name, onRename, onDelete }: { name: string; onRename: () 
         ref={button}
         type="button"
         className="iconbtn sb-more"
-        aria-label={`Rename or delete ${name}`}
-        title="Rename or delete"
+        aria-label={`More for section ${name}`}
+        title="More"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -878,8 +1059,20 @@ function SectionMenu({ name, onRename, onDelete }: { name: string; onRename: () 
       </button>
       {open && (
         <div ref={menu} id={menuId} className="sb-menu" role="menu" aria-label={`${name} options`} onKeyDown={onKeyDown}>
-          <button type="button" role="menuitem" tabIndex={-1} className="sb-mi" onClick={choose(onRename)}>
-            Rename
+          {!archived && (
+            <button type="button" role="menuitem" tabIndex={-1} className="sb-mi" onClick={choose(onRename)}>
+              Rename
+            </button>
+          )}
+          <button type="button" role="menuitem" tabIndex={-1} className="sb-mi" onClick={choose(onArchive)}>
+            {archived ? 'Unarchive section' : 'Archive section'}
+            <span className="sb-mi-note">
+              {archived
+                ? 'Back in your sections, with its projects'
+                : projects > 0
+                  ? `Moves it and its ${projects} ${projects === 1 ? 'project' : 'projects'} to Archived`
+                  : 'Moves it to Archived'}
+            </span>
           </button>
           <button type="button" role="menuitem" tabIndex={-1} className="sb-mi sb-mi-bad" onClick={choose(onDelete)}>
             Delete section

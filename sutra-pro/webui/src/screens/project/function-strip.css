@@ -1,0 +1,177 @@
+/* The five function agents as a strip of cards (FunctionStrip). Colours, sizes and type are tokens. Alignment contract: a card head is one centre line
+   (24px badge, name, pill); the name is the only thing that shrinks and it ellipsises; the role and the last line wrap by sentence, never word by word
+   (every grid child has min-width 0). Wide: five cards in a row with an arrow between each; narrow: the cards wrap and the arrows go. */
+.fs {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.fs-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.fs-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.fs-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+.fs-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.fs-card[data-state='working'] {
+  border-color: var(--blue);
+}
+.fs-card[data-state='needs'] {
+  border-color: var(--amber);
+}
+.fs-card[data-state='back'] {
+  border-color: var(--red);
+}
+.fs-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fs-head .avatar {
+  flex: 0 0 24px;
+}
+.fs-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+.fs-pill {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.fs-pill-done {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.fs-pill-working {
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.fs-pill-needs {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.fs-pill-back {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.fs-role {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.fs-line {
+  margin: 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.fs-see {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--control-h-sm);
+  margin-top: auto;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.fs-see:hover {
+  background: var(--hover);
+}
+.fs-rework {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* the live line breathes: the pulse is the only motion, and only for people who allow it */
+@media (prefers-reduced-motion: no-preference) {
+  .fs-line.live {
+    animation: fs-breathe 1.6s ease-in-out infinite;
+  }
+}
+@keyframes fs-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* wide: one row of five, a thin arrow in the gap after every card but the last */
+@container (min-width: 900px) {
+  .fs-cards {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .fs-card:not(:last-child)::after {
+    content: '→';
+    position: absolute;
+    top: 18px;
+    right: calc(var(--space-3) / -2 - 5px);
+    width: 10px;
+    color: var(--muted-2);
+    font-size: 12px;
+    line-height: 1;
+    text-align: center;
+    pointer-events: none;
+  }
+}

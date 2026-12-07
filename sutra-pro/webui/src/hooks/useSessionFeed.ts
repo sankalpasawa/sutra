@@ -20,8 +20,8 @@ import type {
 export const POLL_MS = 1000
 /** How often an agent target (no pinned run) is looked up again: the agent may have started a new session. */
 export const RERESOLVE_MS = 10_000
-/** The most events kept in memory. Past it the oldest (following) or the newest (paging back) are dropped. */
-export const MAX_EVENTS = 1500
+/** D537: a live tail is a bounded ring of the newest events. Past it the oldest (following) or the newest (paging back) are dropped. */
+export const RING_EVENTS = 500
 
 export type SessionFeedStatus = 'resolving' | 'loading' | 'ready' | 'empty' | 'error'
 
@@ -46,6 +46,8 @@ export interface SessionFeed {
   error: string | null
   hasEarlier: boolean
   loadingEarlier: boolean
+  /** How many older events the ring cut off the front while following (0 = nothing was cut). Loading earlier events brings them back. */
+  droppedOldest: number
   /** The list is an older window (paging back past the cap dropped the newest end); following is off. */
   windowed: boolean
   loadEarlier: () => void
@@ -74,6 +76,7 @@ interface Feed {
   agent: TranscriptAgent | null
   skipped: Record<string, number>
   prevBefore: number | null
+  droppedOldest: number
   windowed: boolean
   loadingEarlier: boolean
 }
@@ -96,12 +99,12 @@ const errorText = (e: unknown): string => (e instanceof Error ? e.message : Stri
 function freshFeed(sid: string, q: string): Feed {
   return {
     sid, q, loaded: false, error: null, events: [], meta: null, live: false, liveCall: null, resume: null,
-    source: 'none', reason: '', agent: null, skipped: {}, prevBefore: null, windowed: false, loadingEarlier: false,
+    source: 'none', reason: '', agent: null, skipped: {}, prevBefore: null, droppedOldest: 0, windowed: false, loadingEarlier: false,
   }
 }
 
 /** One Claude session as a live list of events: resolve the target, read the newest page, follow it while the
- *  session is live, page earlier events on request, keep at most MAX_EVENTS in memory. It never invents events.
+ *  session is live, page earlier events on request, keep at most RING_EVENTS in memory. It never invents events.
  *  Following is polling (no SSE type, no EventSource): `after=<next_after>` every second while `live` and the page
  *  is visible, one last read when `live` turns false. */
 export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: string | number } = {}): SessionFeed {
@@ -184,6 +187,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
       f.events = page.events
       f.prevBefore = page.prev_before
       f.skipped = { ...page.skipped }
+      f.droppedOldest = 0
       f.windowed = false
       cursor = page.next_after
     }
@@ -254,8 +258,9 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
           take(page)
           addSkipped(page.skipped)
           let events = f.events.concat(page.events)
-          if (events.length > MAX_EVENTS) {
-            events = events.slice(events.length - MAX_EVENTS)
+          if (events.length > RING_EVENTS) {
+            f.droppedOldest += events.length - RING_EVENTS
+            events = events.slice(events.length - RING_EVENTS)
             f.prevBefore = events[0].off // the dropped ones are earlier events now
           }
           f.events = events
@@ -289,8 +294,10 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
         const page = await fetchTranscript(sid, { before: f.prevBefore, limit: PAGE_LIMIT, q })
         if (dead) return
         let events = page.events.concat(f.events)
-        if (events.length > MAX_EVENTS) {
-          events = events.slice(0, MAX_EVENTS) // the newest end goes: this is an older window now
+        // the events the ring cut off the front are the ones this page brings back
+        f.droppedOldest = Math.max(0, f.droppedOldest - page.events.length)
+        if (events.length > RING_EVENTS) {
+          events = events.slice(0, RING_EVENTS) // the newest end goes: this is an older window now
           f.windowed = true
           clearTimeout(timer)
         }
@@ -373,6 +380,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
     skipped: cur?.skipped ?? {},
     error: res.kind === 'error' ? res.message : (cur?.error ?? null),
     hasEarlier: cur?.prevBefore != null,
+    droppedOldest: cur?.droppedOldest ?? 0,
     loadingEarlier: cur?.loadingEarlier ?? false,
     windowed: cur?.windowed ?? false,
     loadEarlier,

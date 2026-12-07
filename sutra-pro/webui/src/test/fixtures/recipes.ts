@@ -1,7 +1,19 @@
 /** Recipes fixtures for TESTS ONLY (src/test/fixtures: never imported from production source). The Recipes hook reads the
  *  network and nothing else; a test serves these through `routeFetch`. Wire-shaped (LiveRecipe), so the same mappers run as
  *  in the app. The four starters are the real ones (sutra_app/orchestrator/recipes_starter.py). */
-import type { LiveRecipe, LiveRecipeRow, RecipeBody } from '../../api/recipes'
+import type { LiveRecipe, RecipeBody, RecipeKind, RecipeStatus } from '../../api/recipes'
+
+/** One row of GET /api/recipes: RecipeService.list (recipes.py:169-176), the owner's first
+ *  (newest change first), then the starters (only when `archived` is off). */
+interface LiveRecipeRow {
+  id: string
+  title: string
+  kind: RecipeKind
+  status: RecipeStatus
+  version: number
+  overview: string
+  updated_at: string | null
+}
 
 const NEVER_CHANGE = ['Do not change, create or delete any file in the folder.', 'Do not run anything that changes the folder.']
 

@@ -34,6 +34,7 @@ export interface PageRecords {
   longText: { sel: string; lines: number; maxLines: number; dataClamped: string | null; expanded: boolean }[]
   textNodes: { sel: string; text: string }[]
   hscrollers: { sel: string; scrollWidth: number; clientWidth: number; allowedBy: string | null }[]
+  clippedTop: { sel: string; top: number; containerTop: number; container: string }[]
 }
 
 export interface Finding {
@@ -60,6 +61,7 @@ export interface LayoutConfig {
     cardSlotTop: number
     minFontPx: number
     hscrollTolerance: number
+    clipTopTolerance: number
   }
   [key: string]: unknown
 }

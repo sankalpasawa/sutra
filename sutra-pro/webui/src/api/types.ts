@@ -45,14 +45,6 @@ export interface AttentionItem {
 
 /** The five function agents (architecture doc). */
 export type AgentKey = 'identity' | 'adaptation' | 'priority' | 'coordination' | 'audit'
-export type AgentState = 'done' | 'working' | 'idle'
-export interface Agent {
-  key: AgentKey
-  name: string
-  worker: string
-  blurb: string
-  state: AgentState
-}
 
 export type FileGroup = 'documents' | 'code' | 'results'
 export interface ProjectFile {
@@ -75,18 +67,6 @@ export interface ProjectDoc {
   sections: DocSection[]
 }
 
-export type AtomState = 'done' | 'working' | 'todo'
-export interface WorkAtom {
-  n: string
-  title: string
-  worker: string
-  state: AtomState
-}
-export interface WorkPhase {
-  label: string
-  atoms: WorkAtom[]
-}
-
 export type ChatRole = 'user' | 'agent'
 export interface ChatMessage {
   id: string
@@ -97,30 +77,16 @@ export interface ChatMessage {
 export interface ChatLogLine {
   id: string
   text: string
-}
-export interface DecisionOption {
-  title: string
-  detail: string
-}
-/** Where a decision's answer goes (live projects): a step's own question, by its
- *  chat message id, or an approval at a gate, by its approval id. */
-export interface DecisionTarget {
-  kind: 'question' | 'approval'
-  projectId: string
-  id: string
-}
-export interface Decision {
-  title: string
-  options: DecisionOption[]
-  /** Set for a live project: choosing an option POSTs the answer here. */
-  answer?: DecisionTarget
+  /** When it happened (ISO), when the row says. */
+  at?: string
+  /** Who did it: the step's name, when the row names one. */
+  who?: string
 }
 export interface ChatThread {
   who: string
   blurb: string
   messages: ChatMessage[]
   log: ChatLogLine[]
-  decision?: Decision
 }
 
 export type ProjectType = 'agent' | 'website'
@@ -131,7 +97,6 @@ export interface ProjectDetail {
    *  From the frozen plan's caps; undefined for a brand-new project still being planned. */
   deptId?: string
   name: string
-  breadcrumb: string
   type: ProjectType
   status: string
   statusTone: StatusTone
@@ -139,14 +104,10 @@ export interface ProjectDetail {
   partsTotal: number
   spent: number
   budget: number
-  agents: Agent[]
   files: ProjectFile[]
   doc: ProjectDoc
-  work: WorkPhase[]
-  /** The General tab's chat (Identity). */
+  /** The chat column's handed-in thread (Identity), shown read-only until the team's chat session resolves. */
   chat: ChatThread
-  /** The Agent/Website tabs' chat (Asha, the Client Lead) — carries decisions. */
-  asha?: ChatThread
 }
 
 /* ---------------- graph (Three.js views) ---------------- */
@@ -160,6 +121,8 @@ export interface GraphNode {
   group?: string
   /** Relative node size, 1 = default. */
   size?: number
+  /** What the node is, as the server names it (`note`, `artifact`, `template`, `skill`, `run`, `agent`...): the Vault's links name their target by it. */
+  kind?: string
 }
 export interface GraphEdge {
   source: string
@@ -184,14 +147,20 @@ export interface VaultChip {
  *  and unique: `d:<ref>`, `r:<ref>/<run>`, `lib`, `lib:templates`, `lib:skills`, `notes`, `tr`, `tr:<ref>/<run>`, or a note's own path. */
 export interface VaultNode {
   key: string
-  kind: 'group' | 'note'
+  /** `agent`: the notes one agent wrote inside a run that two or more agents wrote notes in (`a:<ref>/<run>/<agent>`); it opens like a group and carries `initials` and `color`. */
+  kind: 'group' | 'note' | 'agent'
   label: string
+  /** An `agent` node: the badge, as the note's own agent chip draws it. */
+  initials?: string
+  color?: string
   /** The notes under a group (struck rows are not counted); 1 for a note, 0 for a struck one. */
   count: number
   /** A note: its vault path (what `?note=` carries). */
   noteId?: string
   /** A note the engine lists and the disk lacks: drawn struck, not openable. */
   missing?: boolean
+  /** A run the server holds more notes of than the tree listed: read the rest from `GET /api/vault/tree?run=<ref>&offset=<offset>`. */
+  more?: { ref: string; offset: number }
   children: VaultNode[]
 }
 export interface VaultTree {

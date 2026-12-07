@@ -4,7 +4,9 @@ import type { AvatarStyle } from '../../api/appearance'
 import { failureWords } from '../../api/settings'
 import { useAppearance, useWriter } from '../../hooks/useSettings'
 import { setTheme, useTheme, type Theme } from '../../lib/theme'
+import { START_STYLES, setStartStyle, useStartStyle } from '../../lib/startPrefs'
 import { Group, LoadState, WriteLine } from './parts'
+import { NEW_PROJECT_STYLES, setNewProjectStyle, useNewProjectStyle } from '../new/newProjectStyle'
 
 const THEMES: { key: Theme; label: string }[] = [
   { key: 'system', label: 'System' },
@@ -73,10 +75,12 @@ function Face({ style, person, size = 40 }: { style: AvatarStyle; person: (typeo
  *  restart; a small preview shows each style, like Home. */
 export function AppearanceGroup(): ReactElement {
   const { theme } = useTheme()
+  const startStyle = useStartStyle()
   const res = useAppearance()
   const w = useWriter()
   const data = res.state.status === 'ready' ? res.state.data : null
   const style = data?.avatars ?? 'classic'
+  const newProject = useNewProjectStyle()
 
   const pick = (next: AvatarStyle): void => {
     if (next === style) return
@@ -113,6 +117,25 @@ export function AppearanceGroup(): ReactElement {
         ))}
       </div>
 
+      <h3 className="sg-sub">Start screen</h3>
+      <p className="sg-lede">How Home looks when you open Sutra. Kept in this browser, for you alone.</p>
+      <div className="set-seg" role="group" aria-label="Start screen">
+        {START_STYLES.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            className={`set-seg-btn ${startStyle === s.key ? 'on' : ''}`}
+            aria-pressed={startStyle === s.key}
+            onClick={() => setStartStyle(s.key)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <p className="sg-lede" role="status">
+        {START_STYLES.find((s) => s.key === startStyle)?.note}
+      </p>
+
       <h3 className="sg-sub">Team avatars</h3>
       <p className="sg-lede">How the five teammates are drawn on Home, the team page and the live view.</p>
       <LoadState state={res.state} what="the avatar style" onRetry={() => void res.reload()} />
@@ -133,6 +156,22 @@ export function AppearanceGroup(): ReactElement {
           <WriteLine note={w.note} target="avatars" />
         </>
       )}
+
+      <h3 className="sg-sub">New project</h3>
+      <p className="sg-lede">How New project asks: one form, or a conversation where Asha asks one question at a time. Kept in this browser only.</p>
+      <div className="set-seg" role="group" aria-label="New project">
+        {NEW_PROJECT_STYLES.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            className={`set-seg-btn ${newProject === s.key ? 'on' : ''}`}
+            aria-pressed={newProject === s.key}
+            onClick={() => setNewProjectStyle(s.key)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
     </Group>
   )
 }

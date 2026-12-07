@@ -78,6 +78,25 @@ describe('GET /api/* from fixtures', () => {
     expect(s.takeLog()).toEqual({ writes: [], unmapped: [] })
   })
 
+  it('sends a string body as the raw text file it stands for, not as a quoted JSON string', async () => {
+    writeFileSync(join(fixtures, 'c.json'), JSON.stringify({ '/api/artifact?name=prd.md&dept=web-design': '# Agent product requirements\n\n## Problem\n\nMail goes quiet.\n' }))
+    const s = await start()
+    const res = await fetch(`${s.url}/api/artifact?name=prd.md&dept=web-design`)
+    expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8')
+    expect(await res.text()).toBe('# Agent product requirements\n\n## Problem\n\nMail goes quiet.\n')
+    expect((await fetch(`${s.url}/api/departments`)).headers.get('content-type')).toBe('application/json; charset=utf-8')
+  })
+
+  it('serves /view?name=&dept= (the sandboxed page preview) as the HTML of the file the fixtures record for that query, and reports one nobody recorded', async () => {
+    writeFileSync(join(fixtures, 'c.json'), JSON.stringify({ '/api/artifact?name=site%2Findex.html&dept=bean-there': '<!doctype html><h1>Bean There</h1>' }))
+    const s = await start()
+    const res = await fetch(`${s.url}/view?name=site%2Findex.html&dept=bean-there`)
+    expect([res.status, res.headers.get('content-type'), await res.text()]).toEqual([200, 'text/html; charset=utf-8', '<!doctype html><h1>Bean There</h1>'])
+    expect(s.takeLog().unmapped).toEqual([])
+    expect((await fetch(`${s.url}/view?name=other.html&dept=bean-there`)).status).toBe(404)
+    expect(s.takeLog().unmapped).toEqual([{ method: 'GET', url: '/view?name=other.html&dept=bean-there' }])
+  })
+
   it('answers an unmapped GET 404 and reports it as unmapped-read (a query string is part of the URL)', async () => {
     const s = await start()
     const miss = await fetch(`${s.url}/api/chats?limit=51`)

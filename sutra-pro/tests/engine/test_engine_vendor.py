@@ -227,10 +227,10 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     Requester's own work is still going (D507); P84 reminds an open question (D508); P85 asks at once about a grant over the budget
     (D509); P86 keeps several questions whole (D510); P87 is the data files edited or added by hand: the PRD's eleven sections, the
     agent PRD, HLD and LLD, the notes form (D457, D458, D472); P88 has Audit judge what a built program does: its own
-    scenarios, a real run's entry looked up on every audit, a program's charter of mostly file items refused (D550)."""
+    scenarios, a real run's entry looked up on every audit, a program's charter of mostly file items refused (D557)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P88"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P88: D550
+    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P88"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P88: D557
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)

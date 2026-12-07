@@ -117,8 +117,13 @@ describe('Sidebar sections (served app)', () => {
     expect(put.path).toBe('/api/sections')
     expect(put.token).toBeTruthy()
     expect(put.body).toEqual({
-      version: 1,
-      sections: [...DOC.sections, { id: expect.stringMatching(/^sec_[a-z0-9]{6}$/), name: 'Research', teams: [], collapsed: true }],
+      version: 2,
+      sections: [
+        { ...DOC.sections[0], archived: false },
+        { ...DOC.sections[1], archived: false },
+        { id: expect.stringMatching(/^sec_[a-z0-9]{6}$/), name: 'Research', teams: [], collapsed: true, archived: false },
+      ],
+      archived_teams: [],
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -129,8 +134,12 @@ describe('Sidebar sections (served app)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Internal' }))
     await waitFor(() => expect(puts(server.calls)).toHaveLength(1))
     expect(puts(server.calls)[0].body).toEqual({
-      version: 1,
-      sections: [DOC.sections[0], { ...DOC.sections[1], collapsed: false }],
+      version: 2,
+      sections: [
+        { ...DOC.sections[0], archived: false },
+        { ...DOC.sections[1], collapsed: false, archived: false },
+      ],
+      archived_teams: [],
     })
     expect(screen.getByRole('button', { name: 'Internal' })).toHaveAttribute('aria-expanded', 'true')
   })

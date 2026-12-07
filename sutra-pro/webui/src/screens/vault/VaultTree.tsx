@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { CSSProperties, ReactElement } from 'react'
-import type { VaultNode, VaultTree as VaultTreeModel } from '../../api/types'
+import type { VaultNode } from '../../api/types'
 import { Fold } from '../../components/ui/Fold'
 import { Icon } from '../../components/ui/Icon'
 import { Pagination } from '../../components/ui/Pagination'
@@ -8,10 +9,19 @@ import { ancestorsOf, useDisclosureSet, useTreeNav } from '../../hooks/useDisclo
 import type { DisclosureSet } from '../../hooks/useDisclosure'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { SEARCH_MAX, useVaultSearch } from '../../hooks/useVaultSearch'
-import type { Loaded } from '../../hooks/useVault'
+import type { VaultTreeState } from '../../hooks/useVault'
 
 /** A group lists at most this many children at once; more are paged (D537). */
 export const GROUP_PAGE = 50
+
+/** The "Unfiled" folder's glyph (the deck's tray): a 16px line icon like the others in `components/ui/Icon`. */
+function UnfiledIcon(): ReactElement {
+  return (
+    <svg className="icon vficon" width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true" data-glyph="unfiled" style={{ '--ic': '14px' } as CSSProperties}>
+      <path d="M2 9.5 3.7 3.5h8.6L14 9.5V13H2zM2 9.5h3.3l1 1.7h3.4l1-1.7H14" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  )
+}
 
 interface Ctx {
   set: DisclosureSet
@@ -19,6 +29,13 @@ interface Ctx {
   /** The selected note and every group above it: the way a reveal is found on the page of a long group. */
   chain: ReadonlySet<string>
   onSelect: (id: string) => void
+  /** The one pager row below the scrolling tree, and which long group owns it now: the one opened last that is still open. */
+  slot: HTMLElement | null
+  pagerOwner: string | null
+  joinPager: (key: string) => void
+  leavePager: (key: string) => void
+  /** Reading the rest of a run the tree did not list in full (`GET /api/vault/tree?run=`). */
+  more: Pick<VaultTreeState, 'loadMore' | 'moreBusy' | 'moreError'>
 }
 
 const indent = (level: number): CSSProperties => ({ '--lvl': level }) as CSSProperties
@@ -41,7 +58,9 @@ function NoteRow({ node, level, ctx }: { node: VaultNode; level: number; ctx: Ct
       }}
     >
       <Icon name="file" size={14} className="vmd" />
-      <span className="vlabel">{node.label}</span>
+      <span className="vlabel" title={node.label}>
+        {node.label}
+      </span>
     </button>
   )
 }
@@ -63,21 +82,47 @@ function GroupRow({ node, level, ctx }: { node: VaultNode; level: number; ctx: C
         <span className="vchev" data-open={open ? 'true' : 'false'} aria-hidden="true">
           <Icon name="chevron" size={14} />
         </span>
-        <Icon name="folder" size={14} className="vficon" />
-        <span className="vlabel">{node.label}</span>
+        {node.kind === 'agent' ? (
+          <span className="vwho" style={{ background: node.color }} data-agent-badge aria-hidden="true">
+            {node.initials}
+          </span>
+        ) : node.key === 'unfiled' ? (
+          <UnfiledIcon />
+        ) : (
+          <Icon name="folder" size={14} className="vficon" />
+        )}
+        <span className="vlabel" title={node.label}>
+          {node.label}
+        </span>
         <span className="vcount">{node.count.toLocaleString()}</span>
       </button>
       <Fold open={open}>
         <div role="group" aria-label={node.label}>
-          <Rows nodes={node.children} level={level + 1} label={node.label} ctx={ctx} />
+          <Rows nodes={node.children} level={level + 1} label={node.label} groupKey={node.key} more={node.more} ctx={ctx} />
         </div>
       </Fold>
     </>
   )
 }
 
-/** The children of one group, `GROUP_PAGE` at a time. A new selection inside the group turns to the page that holds it. */
-function Rows({ nodes, level, label, ctx }: { nodes: VaultNode[]; level: number; label: string; ctx: Ctx }): ReactElement {
+/** The children of one group, `GROUP_PAGE` at a time. A new selection inside the group turns to the page that holds it. A group of more than a page
+ *  hands its pager to the one row BELOW the scrolling tree (`ctx.slot`), so it never scrolls away; with several long groups open the one opened
+ *  last owns it. A run the server holds more notes of than it listed ends with "Show more notes" on its last page. */
+function Rows({
+  nodes,
+  level,
+  label,
+  groupKey,
+  more,
+  ctx,
+}: {
+  nodes: VaultNode[]
+  level: number
+  label: string
+  groupKey: string
+  more?: VaultNode['more']
+  ctx: Ctx
+}): ReactElement {
   const list = usePagedList({ total: nodes.length, defaultSize: GROUP_PAGE, mode: 'state' })
   const at = nodes.findIndex((n) => ctx.chain.has(n.key))
   const handled = useRef('')
@@ -87,16 +132,47 @@ function Rows({ nodes, level, label, ctx }: { nodes: VaultNode[]; level: number;
     handled.current = ctx.selectedId
     if (at >= 0) setPage(Math.floor(at / GROUP_PAGE) + 1)
   }, [ctx.selectedId, at, setPage])
+
+  const paged = nodes.length > GROUP_PAGE
+  const { joinPager, leavePager } = ctx
+  useEffect(() => {
+    if (!paged) return
+    joinPager(groupKey)
+    return () => leavePager(groupKey)
+  }, [paged, groupKey, joinPager, leavePager])
+
+  const lastPage = list.page >= list.pages
+  const busy = ctx.more.moreBusy.has(groupKey)
+  const error = ctx.more.moreError[groupKey]
   return (
     <>
       {pageSlice(nodes, list).map((n) =>
         n.kind === 'note' ? <NoteRow key={n.key} node={n} level={level} ctx={ctx} /> : <GroupRow key={n.key} node={n} level={level} ctx={ctx} />,
       )}
-      {nodes.length > GROUP_PAGE && (
-        <div className="vpager">
-          <Pagination list={list} label={label} />
+      {more && lastPage && (
+        <div className="vmore" style={indent(level)}>
+          <button type="button" className="vmore-btn" disabled={busy} onClick={() => ctx.more.loadMore(groupKey)}>
+            {busy ? 'Reading…' : 'Show more notes'}
+          </button>
+          {error && (
+            <p className="vmore-err" role="alert">
+              {error}
+            </p>
+          )}
         </div>
       )}
+      {paged &&
+        ctx.slot &&
+        ctx.pagerOwner === groupKey &&
+        createPortal(
+          <>
+            <span className="vpager-of" title={label}>
+              {label}
+            </span>
+            <Pagination list={list} label={label} />
+          </>,
+          ctx.slot,
+        )}
     </>
   )
 }
@@ -109,7 +185,7 @@ function Message({ children, alert = false }: { children: string; alert?: boolea
   )
 }
 
-/** The department > run > note tree (read-only projection of the run folders), the library, the owner's notes and the transcripts.
+/** The department > run > note tree (read-only projection of the run folders; inside a run that two or more agents wrote notes in, an agent level with its initials badge), the library, the owner's notes and the transcripts.
  *  Every group starts CLOSED and nothing is selected for you: a selection (from the address, a link or the graph) opens exactly the
  *  groups above it, once, and the person's own opens and closes are never undone. The search box replaces the tree with a paged
  *  result list while it holds text, and the tree comes back, as it was, when it is cleared. */
@@ -118,7 +194,7 @@ export function VaultTree({
   selectedId,
   onSelect,
 }: {
-  state: Loaded<VaultTreeModel>
+  state: VaultTreeState
   selectedId: string
   onSelect: (id: string) => void
 }): ReactElement {
@@ -135,11 +211,26 @@ export function VaultTree({
     return new Set([...ancestorsOf(parentOf, selectedId), selectedId])
   }, [parentOf, selectedId])
   const { reveal } = set
+  // the pager of the long group opened last sits in the row below the tree (TREE-7)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [pagers, setPagers] = useState<string[]>([])
+  const joinPager = useCallback((key: string) => setPagers((p) => [...p.filter((k) => k !== key), key]), [])
+  const leavePager = useCallback((key: string) => setPagers((p) => p.filter((k) => k !== key)), [])
   useEffect(() => {
     if (chain.size > 0) reveal([...chain].filter((k) => k !== selectedId))
   }, [chain, selectedId, reveal])
 
-  const ctx: Ctx = { set, selectedId, chain, onSelect }
+  const ctx: Ctx = {
+    set,
+    selectedId,
+    chain,
+    onSelect,
+    slot,
+    pagerOwner: pagers.length > 0 ? pagers[pagers.length - 1] : null,
+    joinPager,
+    leavePager,
+    more: { loadMore: state.loadMore, moreBusy: state.moreBusy, moreError: state.moreError },
+  }
   const searching = search.active
 
   let body: ReactElement
@@ -180,7 +271,7 @@ export function VaultTree({
   } else {
     body = (
       <div role="tree" aria-label="Vault notes" ref={treeRef}>
-        <Rows nodes={tree.roots} level={1} label="Vault" ctx={ctx} />
+        <Rows nodes={tree.roots} level={1} label="Vault" groupKey="" ctx={ctx} />
       </div>
     )
   }
@@ -216,6 +307,7 @@ export function VaultTree({
       )}
       <div className="vtree-scroll">{body}</div>
       {searching && <Pagination list={search.list} label="Search results" busy={search.busy} />}
+      <div className="vpager" ref={setSlot} hidden={searching || pagers.length === 0} />
     </aside>
   )
 }

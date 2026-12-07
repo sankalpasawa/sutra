@@ -71,7 +71,11 @@ export function GlobalGraphOverlay({
         </button>
       </div>
       <div className="vglobal-stage">
-        {data ? (
+        {data && data.graph.nodes.length === 0 ? (
+          <p className="vglobal-empty" role="status">
+            Nothing filed yet
+          </p>
+        ) : data ? (
           <GraphView data={data.graph} selectedId={selectedId} onSelect={select} fallbackSize={560} />
         ) : (
           <p className="vlempty" role={state.status === 'error' ? 'alert' : 'status'}>

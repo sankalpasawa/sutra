@@ -97,6 +97,104 @@
       }
     ]
   },
+  "/api/graph?level=full": {
+    "version": 1,
+    "chart_version": 1,
+    "nodes": [
+      {
+        "id": "root",
+        "kind": "root",
+        "label": "Sutra Pro",
+        "status": "idle",
+        "chat_session_id": "cs_org"
+      },
+      {
+        "id": "web-design",
+        "kind": "department",
+        "label": "sutra-pulse",
+        "status": "waiting_on_you",
+        "dept_id": "web-design",
+        "chat_session_id": "cs_dept_web-design"
+      },
+      {
+        "id": "web-design.identity",
+        "kind": "function",
+        "label": "Identity",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "identity",
+        "chat_session_id": "cs_000000000001"
+      },
+      {
+        "id": "web-design.adaptation",
+        "kind": "function",
+        "label": "Adaptation",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "adaptation",
+        "chat_session_id": "cs_000000000002"
+      },
+      {
+        "id": "web-design.priority",
+        "kind": "function",
+        "label": "Priority",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "priority",
+        "chat_session_id": "cs_000000000003"
+      },
+      {
+        "id": "web-design.coordination",
+        "kind": "function",
+        "label": "Coordination",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "coordination",
+        "chat_session_id": "cs_000000000004"
+      },
+      {
+        "id": "web-design.audit",
+        "kind": "function",
+        "label": "Audit",
+        "status": "idle",
+        "dept_id": "web-design",
+        "fn": "audit",
+        "chat_session_id": "cs_000000000005"
+      }
+    ],
+    "edges": [
+      {
+        "src": "root",
+        "dst": "web-design",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.identity",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.adaptation",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.priority",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.coordination",
+        "kind": "contains"
+      },
+      {
+        "src": "web-design",
+        "dst": "web-design.audit",
+        "kind": "contains"
+      }
+    ]
+  },
   "/api/chart": {
     "version": 1,
     "nodes": [

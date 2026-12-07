@@ -1,0 +1,97 @@
+/* The Page tab of the team page: the page in its frame, and beside it (or under it, when the room is narrow) how far the plan is and the parts of
+   the page. Colours, sizes and type come from tokens.css; every flex child that holds text has min-width:0. */
+.pp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.pp-main {
+  flex: 1 1 520px;
+  min-width: 0;
+}
+.pp-side {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 340px;
+}
+.pp-whole {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.pp-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.pp-row,
+.pp-part {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+button.pp-row {
+  cursor: pointer;
+}
+button.pp-row:hover {
+  background: var(--hover);
+}
+.pp-row.ask {
+  border-color: var(--dot-warn);
+  background: var(--amber-bg);
+}
+.pp-row.bad {
+  border-color: var(--red);
+}
+.pp-row.next {
+  border-style: dashed;
+}
+.pp-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+}
+.pp-row-note {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pp-kind {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+.pp-ask {
+  flex: none;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pp-part {
+  flex-wrap: wrap;
+}

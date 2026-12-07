@@ -13,6 +13,7 @@ const STATUS_WORDS: Record<ToolStatus, string> = {
   done: 'Done',
   failed: 'Failed',
   interrupted: 'Interrupted',
+  unloaded: 'Not loaded',
   unknown: 'Not logged',
 }
 

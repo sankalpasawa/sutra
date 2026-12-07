@@ -1,7 +1,7 @@
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 import { COUNTS, libraryPage, templateRows, wireSkill, wireTemplate } from '../test/fixtures/library'
-import { fetchSkills, fetchTemplates, libraryUrl, mapSkill, mapTemplate, originsOf } from '../api/libraryItems'
+import { fetchSkills, fetchTemplates, isNewToday, libraryUrl, mapSkill, mapTemplate, originsOf } from '../api/libraryItems'
 
 let h: Harness | null = null
 afterEach(() => {
@@ -40,6 +40,29 @@ describe('mapping', () => {
     expect(mapTemplate(wireTemplate(1, { origin: 'mock' }))).toBeNull()
     expect(mapTemplate(wireTemplate(1, { origin: undefined }))).toBeNull()
     expect(mapTemplate(wireTemplate(1, { made_by: { run: '  ' } }))?.madeBy).toBeNull()
+  })
+
+  it('a template carries its field count, the id it extends, its reuse count and its time; an unknown stays null, never a zero (LIB-8, LIB-10)', () => {
+    expect(mapTemplate(wireTemplate(1, { fields: 14, extends: ' prd/overview@generic/1 ', reused: 6, mtime: 1700000000 }))).toMatchObject({
+      fields: 14,
+      extends: 'prd/overview@generic/1',
+      reused: 6,
+      mtime: 1700000000,
+    })
+    expect(mapTemplate(wireTemplate(1, { fields: null, extends: null, reused: undefined, mtime: null }))).toMatchObject({ fields: null, extends: null, reused: 0, mtime: null })
+    expect(mapTemplate(wireTemplate(1, { fields: 0 }))?.fields).toBe(0)
+    expect(mapTemplate(wireTemplate(1, { fields: -2, extends: 4, reused: -1 }))).toMatchObject({ fields: null, extends: null, reused: 0 })
+    expect(mapSkill(wireSkill(1, 1, { reused: 3, mtime: 5 }))).toMatchObject({ reused: 3, mtime: 5 })
+  })
+
+  it('"new today" is an agent item written less than 24 hours ago, and never a built-in or one dated in the future', () => {
+    const now = 1_800_000_000_000
+    const agent = { run: 'j2-1' }
+    expect(isNewToday({ madeBy: agent, mtime: now / 1000 - 86399 }, now)).toBe(true)
+    expect(isNewToday({ madeBy: agent, mtime: now / 1000 - 86400 }, now)).toBe(false)
+    expect(isNewToday({ madeBy: agent, mtime: now / 1000 + 60 }, now)).toBe(false)
+    expect(isNewToday({ madeBy: null, mtime: now / 1000 - 10 }, now)).toBe(false)
+    expect(isNewToday({ madeBy: agent, mtime: null }, now)).toBe(false)
   })
 
   it('keeps a skill only when an agent made it', () => {

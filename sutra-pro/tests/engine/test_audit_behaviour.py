@@ -1,4 +1,4 @@
-"""P88 (D550): Audit judges what a built program does, not only which files it has. Runs 7369 and a068 of the Pulse team:
+"""P88 (D557): Audit judges what a built program does, not only which files it has. Runs 7369 and a068 of the Pulse team:
 25 of 26 items were "a file is in the folder", 14 behaviour items rode on one test file the builder wrote, and the real run
 failed `-m pulse.main` (no module) after Pulse was declared workable, so Audit never saw it run. Made-up data only, in pytest
 temp folders; no network, no model."""

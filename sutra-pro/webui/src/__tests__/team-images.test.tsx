@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import state from '../test/fixtures/teamState.web-design.json'
 import res from '../test/fixtures/teamResult.web-design.json'
+import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { TeamScreen } from '../screens/TeamScreen'
 
@@ -43,7 +44,7 @@ afterEach(() => {
 })
 
 function boot(extra: RouteTable, path: string, listing: object = res.listing): void {
-  h = routeFetch({ 'GET /api/departments/web-design': DEPT, [STATE]: state, [ARTS]: listing, ...extra })
+  h = routeFetch({ ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: state, [ARTS]: listing, ...extra })
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -66,7 +67,7 @@ describe('team page Files tab: a picture is an <img>, never a frame', () => {
     expect(img.getAttribute('src')).toBe('blob:img-1')
     expect(made.map((b) => b.type)).toEqual(['image/png'])
     expect(document.querySelector('iframe')).toBeNull()
-    expect(urls().filter((u) => u.startsWith('GET /api/artifact?') || u.startsWith('GET /view'))).toEqual([A])
+    expect(urls().filter((u) => (u.startsWith('GET /api/artifact?') && !u.includes('receipts.jsonl')) || u.startsWith('GET /view'))).toEqual([A])
     expect(revoked).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'All files' }))
     await waitFor(() => expect(revoked).toEqual(['blob:img-1']))
@@ -74,7 +75,7 @@ describe('team page Files tab: a picture is an <img>, never a frame', () => {
 
   it('an svg is an <img> typed image/svg+xml (it runs no script), not markup in the page and not a frame', async () => {
     const A = 'GET /api/artifact?name=logo.svg&dept=web-design'
-    boot({ [A]: () => bytes() }, '/team/web-design?tab=files', pics('logo.svg'))
+    boot({ [A]: () => bytes(), 'GET /api/record?dept=web-design&art=logo.svg': () => new Response('{}', { status: 404 }) }, '/team/web-design?tab=files', pics('logo.svg'))
     fireEvent.click(await screen.findByRole('button', { name: /logo\.svg/ }))
     const img = await screen.findByRole('img', { name: 'logo.svg' })
     expect(img.tagName).toBe('IMG')

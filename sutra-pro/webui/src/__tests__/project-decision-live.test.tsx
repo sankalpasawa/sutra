@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ProjectScreen } from '../screens/ProjectScreen'
 
@@ -50,19 +50,21 @@ function openProject(): void {
 }
 
 /** What this pins is the CAPABILITY: a live question on the project page can be seen and
- *  answered. It is answered from the waiting card the project body draws. The chat column
- *  carries a second, redundant copy of the card that does not render in the live app — a
- *  known cosmetic gap, recorded rather than hidden, because the answer path below works. */
+ *  answered. It is answered from the waiting card the project body draws (The work tab); the chat column
+ *  carries a decision card of the same question since FEAT-HEADER (project-chat-card.test.tsx), so the body's is asked for by place. */
+const waiting = async () => within(await screen.findByRole('region', { name: 'Waiting for you' }))
+
 describe("a project's live question can be seen and answered on the project page", () => {
   it('shows the question from the live snapshot', async () => {
     openProject()
-    expect(await screen.findByText('Keep the old copy, or rewrite it?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Rewrite' })).toBeInTheDocument()
+    const card = await waiting()
+    expect(await card.findByText('Keep the old copy, or rewrite it?')).toBeInTheDocument()
+    expect(card.getByRole('button', { name: 'Rewrite' })).toBeInTheDocument()
   })
 
   it("posts the owner's choice to the real question route", async () => {
     openProject()
-    fireEvent.click(await screen.findByRole('button', { name: 'Rewrite' }))
+    fireEvent.click(await (await waiting()).findByRole('button', { name: 'Rewrite' }))
     await waitFor(() => {
       // exact path on purpose: a substring match would still pass if the route gained a suffix
       const answer = calls.find((c) => c.method === 'POST' && c.url === '/api/projects/prj_9f8e7d6c5b4a/questions/77/answer')

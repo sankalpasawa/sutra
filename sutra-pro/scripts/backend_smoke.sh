@@ -10,11 +10,13 @@
 #   tests/orchestrator     the orchestrator
 #   tests/ui/test_legacy_ui_frozen.py   the gate that keeps the legacy HTML UI frozen (AGENTS.md: the UI is React + Three.js)
 #   tests/ui/test_legacy_redirect.py    the old page addresses redirect into the React app (nothing in the app may land on the old UI)
+#   tests/ui/test_webui.py              the React host: the served index, its token, and the CSP that lets the pre-paint theme script run
+#   tests/connectors/test_claude_argv_persist.py   the D549 pin: only a builder tools call keeps its Claude session (the argv it builds)
 # WHAT IT LEAVES OUT, on purpose, and why:
 #   tests/engine           slow rather than red: about 18 minutes and one hang; tracked separately (see the header of
 #                          .github/workflows/sutra-pro-ci.yml)
 #   the RED_FILES          red since the engine's J2-vendoring migration (17 failures in tests/library)
-#   tests/e2e, tests/integration, tests/connectors, tests/ops, tests/release, tests/live, and the rest of tests/ui
+#   tests/e2e, tests/integration, the rest of tests/connectors, tests/ops, tests/release, tests/live, and the rest of tests/ui
 #                          not part of this gate; scripts/gate.sh is the full local gate
 # THE PATH LIST IS 'tests/test_*.py', NEVER 'tests/*.py': the latter pulls in tests/conftest.py, and pytest dies with
 # "import file mismatch" against tests/connectors/conftest.py.
@@ -46,7 +48,8 @@ if [ ! -f "${TOP_LEVEL[0]}" ]; then
   exit 2
 fi
 
-ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py tests/ui/test_legacy_redirect.py)
+ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py tests/ui/test_legacy_redirect.py
+      tests/ui/test_webui.py tests/connectors/test_claude_argv_persist.py)
 for f in "${RED_FILES[@]}"; do ARGS+=(--ignore="$f"); done
 
 echo "backend smoke: scripts/py -m pytest ${ARGS[*]} $*"

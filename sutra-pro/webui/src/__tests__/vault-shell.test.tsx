@@ -157,7 +157,7 @@ describe('the ribbon CSS is gone and the Vault fits the main pane', () => {
   it('vault.css lays the links pane over the reader below 1280px and keeps it beside the reader above', () => {
     expect(vaultCss).toMatch(/@media \(max-width: 1279px\) \{[\s\S]*\.vlinks \{[^}]*position: absolute/)
     expect(vaultCss).toMatch(/\.vlinks \{\s*width: 320px;/)
-    expect(vaultCss).toMatch(/\.vtree \{\s*width: 264px;/)
+    expect(vaultCss).toMatch(/\.vtree \{\s*width: var\(--sidebar-w\);/)
     expect(vaultCss).not.toMatch(/\.vlinks \{\s*display: none/)
   })
 })

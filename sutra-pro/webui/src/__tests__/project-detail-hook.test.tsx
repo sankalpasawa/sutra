@@ -134,7 +134,8 @@ describe('toProjectDetail — the lossy projection for the chat column / Files t
     expect(d.spent).toBe(3.25)
     expect(d.budget).toBe(20)
     expect(d.deptId).toBe('pulse')
-    expect(d.agents).toEqual([])
+    // the deck port's fields nothing reads (work, agents, asha, breadcrumb) are gone: the detail is exactly what the page reads
+    expect(Object.keys(d).sort()).toEqual(['budget', 'chat', 'deptId', 'doc', 'files', 'id', 'name', 'partsDone', 'partsTotal', 'spent', 'status', 'statusTone', 'type'])
     expect(d.files).toEqual([])
     expect(d.doc.sections[0].body).toEqual(['Read my Gmail and send a Slack digest.', 'Only the lead gets it.'])
     expect(d.chat.log[0].text).toBe('Read Gmail handed its work to Build the digest')

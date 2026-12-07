@@ -1,6 +1,6 @@
 {
   "/api/sections": {
-    "version": 1,
+    "version": 2,
     "sections": [
       {
         "id": "sec_ab12cd",
@@ -9,8 +9,18 @@
           "web-design"
         ],
         "collapsed": false
+      },
+      {
+        "id": "sec_ef34ab",
+        "name": "Finished studio sites from the last three years",
+        "teams": [
+          "ops"
+        ],
+        "collapsed": false,
+        "archived": true
       }
-    ]
+    ],
+    "archived_teams": []
   },
   "/api/departments": [
     {
@@ -100,5 +110,36 @@
       "budget_usd": 10,
       "created_at": "2026-11-28T14:00:00Z"
     }
-  ]
+  ],
+  "/api/find?q=sut": {
+    "teams": [
+      {
+        "team_id": "web-design",
+        "team_name": "sutra-pulse",
+        "node_id": "web-design",
+        "kind": "department",
+        "address": "sutra-pulse",
+        "matched_on": [
+          "name",
+          "purpose"
+        ],
+        "snippet": "Design and build the marketing site for the pilates studio"
+      }
+    ],
+    "counts": {
+      "teams": 1,
+      "messages": 1
+    },
+    "truncated": false,
+    "messages": [
+      {
+        "session_id": "cs_dept_web-design",
+        "message_id": 3,
+        "title": "sutra-pulse",
+        "snippet": "Yes. I am asking the web team to start on it.",
+        "at": "2026-12-05T08:00:00Z",
+        "archived": false
+      }
+    ]
+  }
 }

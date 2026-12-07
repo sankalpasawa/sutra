@@ -7,22 +7,28 @@ import type { ChatRow, TeamState } from '../api/teamRun'
 import { ArchivedBanner } from '../components/ArchivedBanner'
 import { TeamAgents } from '../components/session/TeamAgents'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
+import { useTeamList } from '../hooks/useTeamList'
 import { useArtifacts, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
 import { agentOrgRoute, teamRoute } from '../lib/routes'
 import type { TeamTab } from '../lib/routes'
 import { AgentPanel } from './team/AgentPanel'
+import type { DraftSeed } from '../components/chat/Composer'
 import { AshaChat } from './team/AshaChat'
 import { CenterTabs, resolveTab } from './team/CenterTabs'
 import { CrewRail } from './team/CrewRail'
 import { MadeTab } from './team/MadeTab'
+import { PagePreview, pageOf } from './team/PagePreview'
 import { PartDrawer } from './team/PartDrawer'
 import type { DrawerSubject } from './team/PartDrawer'
 import { PlanRail } from './team/PlanRail'
+import { TeamBanner } from './team/TeamBanner'
 import { TeamEmpty } from './team/TeamEmpty'
 import { TeamHeader } from './team/TeamHeader'
 import { crew } from './team/crew'
 import { progressOf } from './team/journey'
-import { isRunning, phase, statusTone, titleOf } from './team/phase'
+import { addressText, ashaProgress, chatPlaceholder, isAsking, isRunning, titleOf } from './team/phase'
+import { useCrumb } from './team/crumb'
+import { useTeamAsks } from './team/useTeamAsks'
 import '../styles/team.css'
 import '../styles/team-chat.css'
 
@@ -69,7 +75,7 @@ export function TeamScreen(): ReactElement {
 function TeamPage({ deptId, dept }: { deptId: string; dept: DepartmentWire }): ReactElement {
   const [params, setParams] = useSearchParams()
   const run = params.get('run') || undefined
-  const tab = resolveTab(params.get('tab'))
+  const tabParam = params.get('tab')
   const archived = useArchivedBanner()
   const { read, reload } = useTeamRun(deptId, run)
   const name = dept.name || deptId
@@ -137,7 +143,7 @@ function TeamPage({ deptId, dept }: { deptId: string; dept: DepartmentWire }): R
       state={read.state}
       chat={read.chat}
       archived={archived}
-      tab={tab}
+      tabParam={tabParam}
       dept={dept}
       side={side}
       onTab={(t) => setQuery({ tab: t })}
@@ -162,7 +168,7 @@ function TeamRunView({
   state,
   chat,
   archived,
-  tab,
+  tabParam,
   dept,
   side,
   onTab,
@@ -174,7 +180,8 @@ function TeamRunView({
   state: TeamState
   chat: ChatRow[]
   archived: { archived: boolean; note: string }
-  tab: TeamTab
+  /** The `?tab=` value as the address holds it; the tab it names depends on whether the team builds a page. */
+  tabParam: string | null
   dept: DepartmentWire
   side: Side
   onTab: (t: TeamTab) => void
@@ -183,7 +190,25 @@ function TeamRunView({
 }): ReactElement {
   const [drawer, setDrawer] = useState<DrawerSubject | null>(null)
   const artifacts = useArtifacts(deptId, run, `${state.total}|${state.status}|${state.versions}`)
-  const lines = useMemo(() => crew(state, chat), [state, chat])
+  const asks = useTeamAsks(deptId)
+  const { teams } = useTeamList()
+  const row = teams.find((t) => t.id === deptId) ?? null
+  const title = titleOf(state, chat)
+  const crumb = useCrumb(deptId, title)
+  const [planOpen, setPlanOpen] = useState(false)
+  const lines = useMemo(() => crew(state, chat, asks.items), [state, chat, asks.items])
+  // a team that builds a page has a Page tab: the run says it (`page`), or the run's own list holds a page
+  const hasPage = state.page !== '' || pageOf(artifacts.list) !== null
+  const tab = resolveTab(tabParam, hasPage)
+  // "Ask for a change" on the Page tab opens Asha's chat with the sentence started (a new object each time: one ask, one fill)
+  const [seed, setSeed] = useState<DraftSeed | null>(null)
+  const askChange = useCallback(
+    (text: string) => {
+      setSeed({ text })
+      onSide({ chat: true, agent: null })
+    },
+    [onSide],
+  )
   const closeDrawer = useCallback(() => setDrawer(null), [])
   const openPart = useCallback((sec: string) => setDrawer({ kind: 'part', sec }), [])
   const openArt = useCallback(
@@ -207,11 +232,14 @@ function TeamRunView({
       <TeamHeader
         deptId={deptId}
         run={run}
-        title={titleOf(state, chat)}
-        phase={phase(state, chat)}
-        tone={statusTone(state, chat)}
+        title={title}
+        row={row}
+        crumb={crumb}
         progress={progressOf(state)}
         state={state}
+        chat={chat}
+        asks={asks.items}
+        fileCount={(artifacts.list?.deliverables.length ?? 0) + (artifacts.list?.records ?? 0)}
         archived={archived.archived}
         liveTaskId={typeof dept.live_task_id === 'string' ? dept.live_task_id : null}
         chatOpen={openChat}
@@ -222,12 +250,38 @@ function TeamRunView({
       />
       <div className={`team-body${hasSide ? ' has-side' : ''}`}>
         <aside className="team-rail" aria-label="Your team and the plan">
-          <CrewRail lines={lines} open={openedPerson} onOpen={(who) => onSide({ chat: false, agent: openedPerson === who ? null : who })} />
-          <PlanRail state={state} onOpenPart={openPart} />
+          <CrewRail
+            lines={lines}
+            open={openedPerson}
+            onOpen={(who) => onSide({ chat: false, agent: openedPerson === who ? null : who })}
+            plan={{ done: state.partsDone, total: state.partsTotal, open: planOpen, onToggle: () => setPlanOpen((o) => !o) }}
+            chat={{ open: openChat, ask: lines.asha.ask, onToggle: () => (openChat ? closeSide() : onSide({ chat: true, agent: null })) }}
+          />
+          <PlanRail state={state} phoneOpen={planOpen} onOpenPart={openPart} />
         </aside>
         <section className="team-main" aria-label="The work">
-          <CenterTabs tab={tab} onTab={onTab} live={isRunning(state)}>
-            <MadeTab dept={deptId} run={run} state={state} chat={chat} artifacts={artifacts} onOpenPart={openPart} onOpenArt={openArt} />
+          <TeamBanner state={state} chat={chat} asks={asks.items} onAnswer={() => onSide({ chat: true, agent: null })} />
+          <CenterTabs
+            tab={tab}
+            onTab={onTab}
+            live={isRunning(state)}
+            address={addressText(state)}
+            page={
+              hasPage ? (
+                <PagePreview
+                  dept={deptId}
+                  run={run}
+                  parts={state.parts}
+                  list={artifacts.list}
+                  live={isRunning(state)}
+                  waiting={isRunning(state) || isAsking(state, chat, asks.items)}
+                  onAsk={askChange}
+                  onOpenPart={openPart}
+                />
+              ) : null
+            }
+          >
+            <MadeTab dept={deptId} run={run} state={state} chat={chat} asks={asks.items} artifacts={artifacts} onOpenPart={openPart} onOpenArt={openArt} />
           </CenterTabs>
         </section>
         {hasSide && (
@@ -239,7 +293,18 @@ function TeamRunView({
             }}
           >
             {openChat ? (
-              <AshaChat deptId={deptId} sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null} archived={archived.archived} onClose={closeSide} />
+              <AshaChat
+                deptId={deptId}
+                asks={asks}
+                state={state}
+                chat={chat}
+                sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null}
+                archived={archived.archived}
+                progress={ashaProgress(state, chat, asks.items)}
+                placeholder={chatPlaceholder(state, chat, asks.items)}
+                seed={seed}
+                onClose={closeSide}
+              />
             ) : openAgents ? (
               <TeamAgents deptId={deptId} runId={run} onClose={closeSide} />
             ) : (

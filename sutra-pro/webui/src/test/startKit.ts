@@ -17,8 +17,10 @@ export function startReads(over: RouteTable = {}): RouteTable {
     'GET /api/chats/cs_org': sessionWire({ id: 'cs_org' }),
     'GET /api/chats/cs_org/messages?after=0&limit=200': { messages: [], next_after: 0 },
     'GET /api/sections': START_SECTIONS,
+    'GET /api/teams/last': { dept: '' },
     'GET /api/departments': [],
     'GET /api/needs-you': [],
+    'GET /api/decided?limit=20': { total: 0, rows: [] },
     'GET /api/ops/welcome': { seen: true, facts: null },
     ...over,
   }

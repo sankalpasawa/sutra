@@ -21,7 +21,8 @@
                 "name": "report",
                 "mtime": 1,
                 "missing": false,
-                "kind": "note"
+                "kind": "note",
+                "agent": "identity"
               },
               {
                 "path": "departments/web/runs/r1/plan.md",
@@ -30,7 +31,8 @@
                 "name": "plan",
                 "mtime": 1,
                 "missing": false,
-                "kind": "note"
+                "kind": "note",
+                "agent": "W-3"
               }
             ]
           },
@@ -339,6 +341,276 @@
           "mtime": 1,
           "missing": false,
           "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-31/v1.md",
+          "title": "Template 31",
+          "label": "Template 31",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-32/v1.md",
+          "title": "Template 32",
+          "label": "Template 32",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-33/v1.md",
+          "title": "Template 33",
+          "label": "Template 33",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-34/v1.md",
+          "title": "Template 34",
+          "label": "Template 34",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-35/v1.md",
+          "title": "Template 35",
+          "label": "Template 35",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-36/v1.md",
+          "title": "Template 36",
+          "label": "Template 36",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-37/v1.md",
+          "title": "Template 37",
+          "label": "Template 37",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-38/v1.md",
+          "title": "Template 38",
+          "label": "Template 38",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-39/v1.md",
+          "title": "Template 39",
+          "label": "Template 39",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-40/v1.md",
+          "title": "Template 40",
+          "label": "Template 40",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-41/v1.md",
+          "title": "Template 41",
+          "label": "Template 41",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-42/v1.md",
+          "title": "Template 42",
+          "label": "Template 42",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-43/v1.md",
+          "title": "Template 43",
+          "label": "Template 43",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-44/v1.md",
+          "title": "Template 44",
+          "label": "Template 44",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-45/v1.md",
+          "title": "Template 45",
+          "label": "Template 45",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-46/v1.md",
+          "title": "Template 46",
+          "label": "Template 46",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-47/v1.md",
+          "title": "Template 47",
+          "label": "Template 47",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-48/v1.md",
+          "title": "Template 48",
+          "label": "Template 48",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-49/v1.md",
+          "title": "Template 49",
+          "label": "Template 49",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-50/v1.md",
+          "title": "Template 50",
+          "label": "Template 50",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-51/v1.md",
+          "title": "Template 51",
+          "label": "Template 51",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-52/v1.md",
+          "title": "Template 52",
+          "label": "Template 52",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-53/v1.md",
+          "title": "Template 53",
+          "label": "Template 53",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-54/v1.md",
+          "title": "Template 54",
+          "label": "Template 54",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-55/v1.md",
+          "title": "Template 55",
+          "label": "Template 55",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-56/v1.md",
+          "title": "Template 56",
+          "label": "Template 56",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-57/v1.md",
+          "title": "Template 57",
+          "label": "Template 57",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-58/v1.md",
+          "title": "Template 58",
+          "label": "Template 58",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-59/v1.md",
+          "title": "Template 59",
+          "label": "Template 59",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
+        },
+        {
+          "path": "library/prd/specs/spec-60/v1.md",
+          "title": "Template 60",
+          "label": "Template 60",
+          "name": "v1",
+          "mtime": 1,
+          "missing": false,
+          "kind": "template"
         }
       ],
       "skills": []
@@ -373,7 +645,7 @@
         ]
       }
     ],
-    "doc_rows": 38,
+    "doc_rows": 68,
     "truncated": false,
     "generated_at": "2026-12-05T00:00:00Z"
   },

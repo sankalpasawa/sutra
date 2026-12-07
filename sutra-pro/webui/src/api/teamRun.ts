@@ -93,6 +93,8 @@ export interface TeamState {
   saved: string
   siteName: string
   outputLabel: string
+  /** The page type the run builds (`page` of the snapshot: its output, else one of its stages), '' when it builds no page. */
+  page: string
   docset: string[]
   doc: boolean
   docsetFiles: DocFile[]
@@ -180,6 +182,7 @@ export function mapTeamState(raw: unknown): TeamState {
     saved: str(r.saved),
     siteName: str(goal.site_name),
     outputLabel: str(r.output_label),
+    page: str(r.page),
     docset: list(r.docset).map(str).filter(Boolean),
     doc: !!r.doc,
     docsetFiles: list(r.docset_files).map(mapDocFile).filter((d): d is DocFile => d !== null),

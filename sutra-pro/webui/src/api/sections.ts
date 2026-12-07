@@ -1,19 +1,22 @@
 /** The owner's sidebar sections: named groups of projects ("Clients", "Internal") that the server keeps whole, so they
  *  survive a restart and a new port (sutra_app/orchestrator/sections.py; routes in sutra_app/orchestrator/api/sections.py).
  *
- *    GET /api/sections  -> {version, sections}              read, no token; the empty default when nothing was saved
- *    PUT /api/sections  {version, sections} -> as kept      write, X-Sutra-Token; replaces the WHOLE document, or answers
- *                                                           422 `validation` naming each refusal (sections.py:110-115)
+ *    GET /api/sections  -> {version, sections, archived_teams}   read, no token; the empty default when nothing was saved
+ *    PUT /api/sections  {version, sections, archived_teams} -> as kept
+ *                                                           write, X-Sutra-Token; replaces the WHOLE document, or answers
+ *                                                           422 `validation` naming each refusal (sections.py clean_doc)
  *
- *  The document (sections.py:8-14): {"version": 1, "sections": [{"id": "sec_ab12cd", "name": "Clients",
- *  "teams": ["web-development"], "collapsed": false}]}. A team is a department id (engine/spec.py:36), in at most one
- *  section; a team in none shows under "All projects". The helpers here never change the document they are given. */
+ *  The document (sections.py:8-16): {"version": 2, "sections": [{"id": "sec_ab12cd", "name": "Clients",
+ *  "teams": ["web-development"], "collapsed": false, "archived": false}], "archived_teams": ["old-site"]}. A team is a
+ *  department id (engine/spec.py:36), in ONE place: a section, the Archived group (`archived_teams`), or neither, which shows
+ *  it under "All projects". An archived section sits in the Archived group with its teams. Version 1 (before archiving) is
+ *  still read: nothing is archived. The helpers here never change the document they are given. */
 import { ApiError, api } from './client'
 import type { Section } from './types'
 
 export const SECTIONS_PATH = '/api/sections'
 /** sections.py:36-40: the document's version, at most 30 sections, a name of 1 to 40 characters, ids like sec_ab12cd. */
-export const SECTIONS_VERSION = 1
+export const SECTIONS_VERSION = 2
 export const MAX_SECTIONS = 30
 export const SECTION_NAME_CHARS = 40
 export const SECTION_ID_RE = /^sec_[a-z0-9]{4,16}$/
@@ -27,30 +30,43 @@ export interface SectionEntry {
   teams: string[]
   /** Folded shut in the sidebar. */
   collapsed: boolean
+  /** Filed away in the Archived group, with its teams (the section's menu: Archive section). */
+  archived: boolean
 }
 
 export interface SectionsDoc {
   version: typeof SECTIONS_VERSION
   sections: SectionEntry[]
+  /** The teams archived one by one (the project menu: Archive); `archived_teams` on the wire. In no section. */
+  archivedTeams: string[]
 }
 
-export const emptySectionsDoc = (): SectionsDoc => ({ version: SECTIONS_VERSION, sections: [] })
+export const emptySectionsDoc = (): SectionsDoc => ({ version: SECTIONS_VERSION, sections: [], archivedTeams: [] })
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
-const copySection = (s: SectionEntry): SectionEntry => ({ id: s.id, name: s.name, teams: [...s.teams], collapsed: s.collapsed })
+const copySection = (s: SectionEntry): SectionEntry => ({ id: s.id, name: s.name, teams: [...s.teams], collapsed: s.collapsed, archived: s.archived })
 
-/** Exactly the fields the server takes: it refuses any other (sections.py:60-61, 77-78). */
-const copyDoc = (doc: SectionsDoc): SectionsDoc => ({ version: SECTIONS_VERSION, sections: doc.sections.map(copySection) })
+/** A document built from `sections` and the archived teams (the document's version is always the current one). */
+const build = (sections: SectionEntry[], archivedTeams: string[]): SectionsDoc => ({ version: SECTIONS_VERSION, sections, archivedTeams })
+
+const copyDoc = (doc: SectionsDoc): SectionsDoc => build(doc.sections.map(copySection), [...doc.archivedTeams])
+
+/** The body of PUT /api/sections: exactly the fields the server takes, it refuses any other (sections.py clean_doc). */
+export const wireDoc = (doc: SectionsDoc): { version: number; sections: SectionEntry[]; archived_teams: string[] } => ({
+  version: SECTIONS_VERSION,
+  sections: doc.sections.map(copySection),
+  archived_teams: [...doc.archivedTeams],
+})
 
 /** Pure: the body of GET or PUT /api/sections -> a well-formed document. Every field the server keeps is kept as it came,
  *  the teams and the folded state too, so the next PUT of the whole document never drops them; an entry that is not a
  *  section (no id) is left out, and anything else reads as the empty default, as the old sidebar does (sections_store.js). */
 export function mapSectionsDoc(raw: unknown): SectionsDoc {
   const list = isObj(raw) && Array.isArray(raw.sections) ? raw.sections : []
-  return {
-    version: SECTIONS_VERSION,
-    sections: list
+  const shelved = isObj(raw) && Array.isArray(raw.archived_teams) ? raw.archived_teams : []
+  return build(
+    list
       .filter(isObj)
       .filter((s) => typeof s.id === 'string' && s.id !== '')
       .map((s) => ({
@@ -58,12 +74,14 @@ export function mapSectionsDoc(raw: unknown): SectionsDoc {
         name: typeof s.name === 'string' ? s.name : '',
         teams: Array.isArray(s.teams) ? s.teams.filter((t): t is string => typeof t === 'string') : [],
         collapsed: s.collapsed === true,
+        archived: s.archived === true,
       })),
-  }
+    shelved.filter((t): t is string => typeof t === 'string'),
+  )
 }
 
 /** Pure: the {id, name} list the rest of the app reads (the Start screen's scope menu). */
-export const toSections = (doc: SectionsDoc): Section[] => doc.sections.map(({ id, name }) => ({ id, name }))
+export const toSections = (doc: SectionsDoc): Section[] => doc.sections.filter((s) => !s.archived).map(({ id, name }) => ({ id, name }))
 
 /** A name as the server keeps it (sections.py:51-53): control characters dropped, then trimmed. A non-string is "". */
 export function cleanSectionName(value: unknown): string {
@@ -100,7 +118,7 @@ export function newSectionId(taken: Iterable<string>, random: (n: number) => str
 
 export type SectionChange = { ok: true; doc: SectionsDoc } | { ok: false; problem: string }
 
-/** Pure: a new document with a section named `name` at the end (a fresh id, no teams, FOLDED SHUT: every group starts closed, D530), as the old sidebar's add(). */
+/** Pure: a new document with a section named `name` at the end (a fresh id, no teams, FOLDED SHUT: every group starts closed, D536), as the old sidebar's add(). */
 export function addSection(
   doc: SectionsDoc,
   name: string,
@@ -110,8 +128,9 @@ export function addSection(
   const problem = sectionNameProblem(clean)
   if (problem) return { ok: false, problem }
   if (doc.sections.length >= MAX_SECTIONS) return { ok: false, problem: TOO_MANY_SECTIONS }
-  const section: SectionEntry = { id: newSectionId(doc.sections.map((s) => s.id), random), name: clean, teams: [], collapsed: true }
-  return { ok: true, doc: { version: SECTIONS_VERSION, sections: [...doc.sections.map(copySection), section] }, section }
+  const section: SectionEntry = { id: newSectionId(doc.sections.map((s) => s.id), random), name: clean, teams: [], collapsed: true, archived: false }
+  const copy = copyDoc(doc)
+  return { ok: true, doc: build([...copy.sections, section], copy.archivedTeams), section }
 }
 
 /** Pure: a new document with that section renamed (the same name rules). */
@@ -120,39 +139,70 @@ export function renameSection(doc: SectionsDoc, id: string, name: string): Secti
   const problem = sectionNameProblem(clean)
   if (problem) return { ok: false, problem }
   if (!doc.sections.some((s) => s.id === id)) return { ok: false, problem: 'That section is not there any more.' }
-  return { ok: true, doc: { version: SECTIONS_VERSION, sections: doc.sections.map((s) => (s.id === id ? { ...copySection(s), name: clean } : copySection(s))) } }
+  const copy = copyDoc(doc)
+  return { ok: true, doc: build(copy.sections.map((s) => (s.id === id ? { ...s, name: clean } : s)), copy.archivedTeams) }
 }
 
 /** Pure: a new document without that section; its teams go back to All projects. */
 export function removeSection(doc: SectionsDoc, id: string): SectionsDoc {
-  return { version: SECTIONS_VERSION, sections: doc.sections.filter((s) => s.id !== id).map(copySection) }
+  const copy = copyDoc(doc)
+  return build(copy.sections.filter((s) => s.id !== id), copy.archivedTeams)
 }
 
 /** Pure: a new document with that section folded the other way. */
 export function toggleSection(doc: SectionsDoc, id: string): SectionsDoc {
-  return { version: SECTIONS_VERSION, sections: doc.sections.map((s) => (s.id === id ? { ...copySection(s), collapsed: !s.collapsed } : copySection(s))) }
+  const copy = copyDoc(doc)
+  return build(copy.sections.map((s) => (s.id === id ? { ...s, collapsed: !s.collapsed } : s)), copy.archivedTeams)
 }
 
-/** Pure: a new document with `teamId` in `sectionId` and out of every other section, or in none when `sectionId` is null
- *  (back to "All projects"), as the old rail's assign() does (sections_store.js:824-832). An unknown section id changes
- *  nothing (the document comes back unchanged), and an empty team id is a no-op. A team sits in at most one section. */
+/** Pure: a new document with `teamId` in `sectionId` and out of every other section AND out of the Archived group, or in
+ *  none when `sectionId` is null (back to "All projects"), as the old rail's assign() does (sections_store.js:824-832). An
+ *  unknown section id changes nothing (the document comes back unchanged), and an empty team id is a no-op. A team sits in
+ *  one place only. */
 export function assignTeam(doc: SectionsDoc, teamId: string, sectionId: string | null): SectionsDoc {
   if (!teamId) return copyDoc(doc)
   if (sectionId !== null && !doc.sections.some((s) => s.id === sectionId)) return copyDoc(doc)
-  return {
-    version: SECTIONS_VERSION,
-    sections: doc.sections.map((s) => {
+  return build(
+    doc.sections.map((s) => {
       const without = s.teams.filter((t) => t !== teamId)
-      const teams = s.id === sectionId ? [...without, teamId] : without
-      return { id: s.id, name: s.name, teams, collapsed: s.collapsed }
+      return { ...copySection(s), teams: s.id === sectionId ? [...without, teamId] : without }
     }),
-  }
+    doc.archivedTeams.filter((t) => t !== teamId),
+  )
 }
 
-/** Which section a team is filed under now, or null for "All projects" (the first section that lists it). */
+/** Which section a team is filed under now, or null for "All projects" or the Archived group (the first section that lists it). */
 export function sectionOfTeam(doc: SectionsDoc, teamId: string): string | null {
   for (const s of doc.sections) if (s.teams.includes(teamId)) return s.id
   return null
+}
+
+/** The team was archived on its own (project menu: Archive); a team in an archived SECTION is not (see `isArchivedTeam`). */
+export const isArchivedOnItsOwn = (doc: SectionsDoc, teamId: string): boolean => doc.archivedTeams.includes(teamId)
+
+/** The team is in the Archived group: archived on its own, or filed in an archived section. */
+export function isArchivedTeam(doc: SectionsDoc, teamId: string): boolean {
+  return isArchivedOnItsOwn(doc, teamId) || doc.sections.some((s) => s.archived && s.teams.includes(teamId))
+}
+
+/** Pure: the team moves into the Archived group: out of its section, into `archivedTeams`. Archived already: unchanged. */
+export function archiveTeam(doc: SectionsDoc, teamId: string): SectionsDoc {
+  if (!teamId) return copyDoc(doc)
+  return build(
+    doc.sections.map((s) => ({ ...copySection(s), teams: s.teams.filter((t) => t !== teamId) })),
+    [...doc.archivedTeams.filter((t) => t !== teamId), teamId],
+  )
+}
+
+/** Pure: the team leaves the Archived group and is back under "All projects". */
+export function unarchiveTeam(doc: SectionsDoc, teamId: string): SectionsDoc {
+  return assignTeam(doc, teamId, null)
+}
+
+/** Pure: that section moves into the Archived group with its teams (or out of it again). An unknown id changes nothing. */
+export function setSectionArchived(doc: SectionsDoc, id: string, archived: boolean): SectionsDoc {
+  const copy = copyDoc(doc)
+  return build(copy.sections.map((s) => (s.id === id ? { ...s, archived } : s)), copy.archivedTeams)
 }
 
 /* ---------------- grouping and the find box ---------------- */
@@ -162,9 +212,14 @@ export interface SectionGroup<P> {
   projects: P[]
 }
 export interface GroupedProjects<P> {
+  /** The sections that are not archived, in order. */
   sections: SectionGroup<P>[]
-  /** Every project in no section: "All projects". */
+  /** Every project in no section and not archived: "All projects". */
   rest: P[]
+  /** The Archived group: the archived sections (each with its projects) ... */
+  archivedSections: SectionGroup<P>[]
+  /** ... and the projects archived on their own. */
+  archivedProjects: P[]
 }
 
 /** Pure: the old sidebar's group() (sections_store.js): each section in order with the sidebar's projects its `teams`
@@ -175,12 +230,19 @@ export function groupProjects<P extends { id: string }>(doc: SectionsDoc, projec
   for (const p of projects) if (p.id && !first.has(p.id)) first.set(p.id, p)
   const shown = projects.filter((p) => first.get(p.id) === p)
   const placed = new Set<string>()
-  const sections = doc.sections.map((section) => {
+  const groups = doc.sections.map((section) => {
     const mine = new Set(section.teams.filter((t) => !placed.has(t)))
     mine.forEach((t) => placed.add(t))
     return { section, projects: shown.filter((p) => mine.has(p.id)) }
   })
-  return { sections, rest: shown.filter((p) => !placed.has(p.id)) }
+  const own = new Set(doc.archivedTeams.filter((t) => !placed.has(t)))
+  own.forEach((t) => placed.add(t))
+  return {
+    sections: groups.filter((g) => !g.section.archived),
+    archivedSections: groups.filter((g) => g.section.archived),
+    archivedProjects: shown.filter((p) => own.has(p.id)),
+    rest: shown.filter((p) => !placed.has(p.id)),
+  }
 }
 
 const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -202,12 +264,18 @@ export function nameMatches(name: string, words: string[]): boolean {
  *  whose names match, and is left out when none does. No words: the groups as they are. */
 export function filterGrouped<P extends { name: string }>(grouped: GroupedProjects<P>, words: string[]): GroupedProjects<P> {
   if (words.length === 0) return grouped
-  const sections = grouped.sections.flatMap((g) => {
-    if (nameMatches(g.section.name, words)) return [g]
-    const projects = g.projects.filter((p) => nameMatches(p.name, words))
-    return projects.length ? [{ section: g.section, projects }] : []
-  })
-  return { sections, rest: grouped.rest.filter((p) => nameMatches(p.name, words)) }
+  const keep = (groups: SectionGroup<P>[]): SectionGroup<P>[] =>
+    groups.flatMap((g) => {
+      if (nameMatches(g.section.name, words)) return [g]
+      const projects = g.projects.filter((p) => nameMatches(p.name, words))
+      return projects.length ? [{ section: g.section, projects }] : []
+    })
+  return {
+    sections: keep(grouped.sections),
+    archivedSections: keep(grouped.archivedSections),
+    archivedProjects: grouped.archivedProjects.filter((p) => nameMatches(p.name, words)),
+    rest: grouped.rest.filter((p) => nameMatches(p.name, words)),
+  }
 }
 
 /* ---------------- the two routes ---------------- */
@@ -220,7 +288,7 @@ export async function fetchSectionsDoc(): Promise<SectionsDoc> {
 /** PUT /api/sections (write: api.put attaches X-Sutra-Token) with the WHOLE document, as the old sidebar sends it
  *  (sections_store.js save()). Answers the document as the server kept it (sections.py:141-145). */
 export async function saveSectionsDoc(doc: SectionsDoc): Promise<SectionsDoc> {
-  return mapSectionsDoc(await api.put<unknown>(SECTIONS_PATH, copyDoc(doc)))
+  return mapSectionsDoc(await api.put<unknown>(SECTIONS_PATH, wireDoc(doc)))
 }
 
 /** A failed save, in words: a 422 is the server refusing the document (sections.py:110-115); anything else did not arrive. */

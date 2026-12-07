@@ -13,6 +13,20 @@
     ],
     "edges": []
   },
+  "/api/graph?level=full": {
+    "version": 1,
+    "chart_version": 1,
+    "nodes": [
+      {
+        "id": "root",
+        "kind": "root",
+        "label": "Sutra Pro",
+        "status": "idle",
+        "chat_session_id": "cs_org"
+      }
+    ],
+    "edges": []
+  },
   "/api/chart": {
     "version": 1,
     "nodes": [

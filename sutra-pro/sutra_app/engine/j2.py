@@ -65,7 +65,7 @@ from . import j2_realization
 from . import j2_rules
 from . import runenv as j2_runenv      # P42 (D447): Sutra's copy of J2's j2_runenv.py, the environment a built script runs in
 from . import runout as j2_runout      # P49 (D464): Sutra's own module, the record code keeps of a real run
-from . import probe as j2_probe      # P88 (D550): Sutra's own module, Audit's evidence of what a built program does
+from . import probe as j2_probe      # P88 (D557): Sutra's own module, Audit's evidence of what a built program does
 from . import j2_schema
 from . import j2_send
 from . import j2_studio
@@ -1161,15 +1161,15 @@ def sandbox_rerun(folder, runner, target, timeout, extra=None, tail=1500):
     With J2_SANDBOX=1 inside the sandbox runtime (J2_SANDBOX_CMD, e.g. srt, with sandbox_settings); without it (the
     default) as a plain process. {"pass": True/False, or None when it could not run, "exit", "sha256" of the test file, "seconds",
     "output" (the end of it), "evidence"}."""
-    extra = extra or {}      # P88 (D550): {relative path: text} written into the copy only (Audit's scenarios); tail: the output's end kept
+    extra = extra or {}      # P88 (D557): {relative path: text} written into the copy only (Audit's scenarios); tail: the output's end kept
     cmd = llm.sandbox_cmd() if sandbox_on() else None
     path = os.path.realpath(os.path.join(folder, str(target or "")))
     if sandbox_on() and not cmd:
         return {"pass": None, "exit": None, "not_run": "no_sandbox_command",      # P59 (D477): a result that did not run names its cause
                 "evidence": "J2_SANDBOX_CMD is not set, so the test was not rerun"}
-    if not target or not llm.inside(path, folder) or not (os.path.isfile(path) or target in extra):      # P88 (D550): or one of extra
+    if not target or not llm.inside(path, folder) or not (os.path.isfile(path) or target in extra):      # P88 (D557): or one of extra
         return {"pass": False, "exit": None, "evidence": f"the test {target!r} is not a file in the folder"}
-    if target in extra:      # P88 (D550)
+    if target in extra:      # P88 (D557)
         sha = hashlib.sha256(extra[target].encode("utf-8")).hexdigest()
     else:
         with open(path, "rb") as f:
@@ -1186,7 +1186,7 @@ def sandbox_rerun(folder, runner, target, timeout, extra=None, tail=1500):
     t0 = time.time()
     try:
         shutil.copytree(folder, copy, dirs_exist_ok=True, symlinks=True)
-        for rel, text in extra.items():      # P88 (D550)
+        for rel, text in extra.items():      # P88 (D557)
             with open(os.path.join(copy, rel), "w", encoding="utf-8") as f:
                 f.write(text)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -1194,7 +1194,7 @@ def sandbox_rerun(folder, runner, target, timeout, extra=None, tail=1500):
         run_argv = shlex.split(cmd) + ["-s", conf, "-c", shlex.join(as_run)] if cmd else as_run
         p = subprocess.run(run_argv, cwd=copy, capture_output=True, text=True, timeout=timeout,
                            env=llm.run_env())      # P41 (D446): the test rerun gets the base only
-        out = ((p.stdout or "") + (p.stderr or ""))[-tail:]      # P88 (D550): tail
+        out = ((p.stdout or "") + (p.stderr or ""))[-tail:]      # P88 (D557): tail
         last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
         where = "in the sandbox" if cmd else "on a copy, without a sandbox"
         return {"pass": p.returncode == 0, "exit": p.returncode, "sha256": sha, "seconds": round(time.time() - t0, 2),
@@ -2456,7 +2456,7 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
 
 # conditions checked on an output folder's files (J2Run._folder_condition), not on its text
 FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present")
-FOLDER_CHECKS += ("real-run-entry",)      # P88 (D550): each planned real run's command would start (looked up, not run)
+FOLDER_CHECKS += ("real-run-entry",)      # P88 (D557): each planned real run's command would start (looked up, not run)
 
 
 def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
@@ -5327,7 +5327,7 @@ class J2Run:
         the run folder before and after it: the record ("tools" in calls.jsonl) keeps every tool call, the files
         written, the cost and why it stopped. A change outside the folder, or a folder over a limit, raises
         BuilderToolFault after the call is logged (_tool_fault); a change outside wins over any other error."""
-        if fn == "audit" and max_tokens == 1600:      # P88 (D550): Audit's findings call; its reply budget grows with its rows
+        if fn == "audit" and max_tokens == 1600:      # P88 (D557): Audit's findings call; its reply budget grows with its rows
             max_tokens = j2_probe.reply_tokens(len((self.goal or {}).get("done_when") or []) + len(self.out.get("rubric") or []))
         board = j2_board.enabled() and json_reply and fn in FUNCTIONS and not answer_only
         if board and reply_format.rstrip().endswith("}") and '"board_question"' not in reply_format:
@@ -7636,7 +7636,7 @@ class J2Run:
                       f"WHAT THE RUN DID TO THE FOLDER: {json.dumps({k: diff.get(k) or [] for k in ('created', 'changed', 'deleted')}, ensure_ascii=False)}\n"
                       f"ITS RESULT FILE (by code): {j2_runout.audit_result_line(self.dir, extra)}\n"      # P49 (D464)
                       f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
-                      + f"WHAT THE CREATED AND CHANGED FILES HOLD NOW (by code; a database as its tables): "      # P88 (D550)
+                      + f"WHAT THE CREATED AND CHANGED FILES HOLD NOW (by code; a database as its tables): "      # P88 (D557)
                       f"{j2_probe.file_view(rr['folder'], (diff.get('created') or []) + (diff.get('changed') or []), redact=j2_runout.redactor(rr))}\n"
                       + (DRY_RUN_JUDGE_LINE if dry else "") +      # P80 (D502)
                       "Judge each item only from this output, what the run did to the folder and the result file, against the "
@@ -8069,13 +8069,13 @@ class J2Run:
                 if k and not target_ok(k):
                     why.append(f"done-when item {n}'s check can't be run: {k['type']} with target {k.get('target')!r} and expect "
                                f"{k.get('expect')!r}; {TARGET_NEEDS[k['type']]}")
-            why += self._file_only_items(g)      # P88 (D550)
+            why += self._file_only_items(g)      # P88 (D557)
             if why:
                 return False, "; ".join(why)
         return True, "passes code checks"
 
     def _file_only_items(self, g):
-        """P88 (D550): a program's charter says what it does. With a test runner, at most half of the done-when items (when
+        """P88 (D557): a program's charter says what it does. With a test runner, at most half of the done-when items (when
         three or more) may be met by a file being there: run 7369's 25 of 26 file-exists items passed before Pulse ever ran.
         Live runs only: the mock Identity's checks are what the mock build passes (mock_item_check: file-exists main.py)."""
         crit = g.get("done_when") or []
@@ -15539,7 +15539,7 @@ class J2Run:
         if self.doc or self.folder:      # a document or a folder: text checks; no browser, screenshot or design rubric
             r, extra = self._audit_doc(site, crit)
             mech, shot, measured = {}, None, {}
-            if "scenarios" in extra:      # P88 (D550): Audit's own scenarios and what they did, kept with the machine's evidence
+            if "scenarios" in extra:      # P88 (D557): Audit's own scenarios and what they did, kept with the machine's evidence
                 mech["scenarios"] = extra.pop("scenarios")
         else:
             r, mech, shot, measured, conds = self._audit_site(site, crit)
@@ -15547,7 +15547,7 @@ class J2Run:
         results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
         self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502)
         self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
-        self._scenario_gate(results, (mech.get("scenarios") or {}).get("results"))      # P88 (D550)
+        self._scenario_gate(results, (mech.get("scenarios") or {}).get("results"))      # P88 (D557)
         forced = self._force_fail(results)
         if waiting := self.__dict__.pop("cond_not_run", None):      # P59 (D477): the folder conditions whose rerun did not run
             mech.setdefault("not_run", {}).update(waiting)
@@ -15769,7 +15769,7 @@ class J2Run:
                                         + rr["evidence"]) if rr["pass"] is not None else rr["evidence"]
         if k == "inside-folder":      # a build that changed anything outside its folder is stopped before this
             return True, "no build changed anything outside the folder"
-        if k == "real-run-entry":      # P88 (D550)
+        if k == "real-run-entry":      # P88 (D557)
             return self._entry_condition(folder)
         items = [x for f in cond.get("charter_fields") or () for x in charter_list(g, f)]
         miss = [x for x in items if squash(x) not in squash(folder_text(folder))]
@@ -15843,7 +15843,7 @@ class J2Run:
         the done-when items and the document rubric from the text and says what it read. Returns (reply, the audit's
         extra fields)."""
         conds = self._conditions(doc)
-        scen = self._audit_scenarios(doc, crit)      # P88 (D550)
+        scen = self._audit_scenarios(doc, crit)      # P88 (D557)
         assumed = self._plan_assumptions()      # P61 (D479)
         real_data = bool(self.out.get("test_runner"))      # P80 (D502): a program: its items may depend on a service's real data (#26)
         read = "; ".join(f"{h} ({md_words(b)} words)" for lv, h, b in md_sections(doc) if lv == 2) or "no sections"
@@ -15889,7 +15889,7 @@ class J2Run:
                       + ("PLAN ASSUMPTIONS (the plan had not got these facts and built on what it says here; not confirmed "
                          "by the Requester. Where the text does something else, say so in assumption_differences; that "
                          "alone fails no item):\n" + "".join(f"  - {f}: {h}\n" for f, h in assumed) if assumed else "")      # P61 (D479)
-                      + (self._scenario_text(scen) if scen else "")      # P88 (D550)
+                      + (self._scenario_text(scen) if scen else "")      # P88 (D557)
                       + f"NECESSARY CONDITIONS (checked by code on the text; evidence; {WARN_NOTE}): {json.dumps(conds, ensure_ascii=False)}\n"
                       + (f"ADDED BY CODE: the closing \"## {ASSUMPTIONS_HEADING}\" section lists every Assumption: line "
                          "the builders wrote, gathered by code after their sections. No builder wrote it and none can "
@@ -15906,7 +15906,7 @@ class J2Run:
             self._event("audit", "invalid_move", "didn't say what it read")
         return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None,
                    **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {}),      # P61 (D479)
-                   **({"scenarios": scen} if scen else {})}      # P88 (D550)
+                   **({"scenarios": scen} if scen else {})}      # P88 (D557)
 
     def _real_data_gate(self, results, findings):
         """P80 (D502, #26): an item Audit passed only on a test with made-up data while it depends on a service's real data
@@ -15924,7 +15924,7 @@ class J2Run:
                 self._event("validator", "needs_real_data", f"item {row['item']} passed on made-up data only")
 
     def _entry_condition(self, folder):
-        """P88 (D550): (met, evidence) of C6: the command of every built workflow's planned real run would start, looked up
+        """P88 (D557): (met, evidence) of C6: the command of every built workflow's planned real run would start, looked up
         from its own folder with the environment it runs in (j2_probe.entry_problem), on every audit. Run 7369's real run
         failed `-m pulse.main` (no module) only after Pulse was declared workable; P42's check runs at the real run itself.
         Packages not installed yet are C2's to report, not this one's."""
@@ -15940,11 +15940,11 @@ class J2Run:
         return not bad, "; ".join(bad) if bad else f"the real run of {', '.join(w['id'] for w in runs)} would start (looked up, not run)"
 
     def _scenarios_wanted(self):
-        """P88 (D550): Audit writes scenarios for a folder its form can run (a test runner); mock replies write none."""
+        """P88 (D557): Audit writes scenarios for a folder its form can run (a test runner); mock replies write none."""
         return bool(self.folder and self.out.get("test_runner")) and not llm.MOCK
 
     def _audit_scenarios(self, doc, crit):
-        """P88 (D550): Audit's own scenarios, run by code on a copy of this version. Audit writes them from the brief and the
+        """P88 (D557): Audit's own scenarios, run by code on a copy of this version. Audit writes them from the brief and the
         items (never from the builder's tests), one function scenario_<item>_<name>() each, standard library only; code
         runs them with the form's runner through sandbox_rerun (the folder itself is never changed) and returns {"file",
         "ran", "results"} for the findings call, or None. They are written once and run again on every later version; Audit
@@ -15999,14 +15999,14 @@ class J2Run:
 
     @staticmethod
     def _scenario_text(scen):
-        """P88 (D550): the scenarios' results in Audit's findings call."""
+        """P88 (D557): the scenarios' results in Audit's findings call."""
         return ("YOUR OWN SCENARIOS (you wrote them from the brief; code ran them on a copy of this version; evidence: a "
                 "failed scenario fails its item whatever you file; an error may be your scenario's fault or the program's, "
                 f"say which in its finding): {json.dumps(scen['results'], ensure_ascii=False)}"
                 + ("" if scen["results"] else f" (none ran: {scen['ran']})") + "\n")
 
     def _scenario_gate(self, results, runs):
-        """P88 (D550): an item one of Audit's own scenarios failed (its assert) cannot pass: NEEDS_REVISION with the
+        """P88 (D557): an item one of Audit's own scenarios failed (its assert) cannot pass: NEEDS_REVISION with the
         scenario's words. An error decides nothing by itself: Audit reads it. Code reads only the result field."""
         failed = {}
         for s in runs or []:

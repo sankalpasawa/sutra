@@ -21,6 +21,7 @@ export const RULE_IDS = [
   'unclamped-long-text',
   'min-font',
   'unexpected-hscroll',
+  'clipped-top',
 ]
 
 const finding = (rule, selector, detail, severity = 'error') => ({ rule, selector, detail, severity })
@@ -180,6 +181,13 @@ const RULE_FUNCTIONS = {
     rec.hscrollers
       .filter((h) => h.allowedBy === null && h.scrollWidth - h.clientWidth > cfg.thresholds.hscrollTolerance)
       .map((h) => finding('unexpected-hscroll', h.sel, `scrolls sideways: scrollWidth ${h.scrollWidth} > clientWidth ${h.clientWidth}`)),
+
+  // R17: a visible box starts above the top of the scroll container (or the page) that holds it, at scrollTop 0: nothing can scroll it into view.
+  // The collector reports the outermost box of each clipped group and exempts fixed boxes; the tolerance is sub-pixel rounding.
+  'clipped-top': (rec, cfg) =>
+    rec.clippedTop
+      .filter((c) => c.containerTop - c.top > cfg.thresholds.clipTopTolerance)
+      .map((c) => finding('clipped-top', c.sel, `top ${c.top} is ${(c.containerTop - c.top).toFixed(1)}px above the top of ${c.container} (${c.containerTop}) at scrollTop 0: it cannot be scrolled to`)),
 }
 
 /** Every finding of every rule over one page's records. */

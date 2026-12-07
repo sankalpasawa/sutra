@@ -43,6 +43,14 @@ export interface LibraryTemplate {
   origin: LibraryOrigin
   madeBy: MadeBy | null
   business: string | null
+  /** How many fields the template's record lists (a generic: across its sections); null when the server does not know (never a zero). */
+  fields: number | null
+  /** The id of the template this one extends (`prd/goals@generic/1`), exactly as its record writes it; null when it names none. */
+  extends: string | null
+  /** How many runs, other than the one that made it, used the template: counted by the server. */
+  reused: number
+  /** When the version was written (seconds), null when unknown. */
+  mtime: number | null
 }
 
 export type RuleWord = 'always' | 'ask' | 'never'
@@ -61,7 +69,12 @@ export interface LibrarySkill {
   /** All the rules the skill holds; `rules` carries only the first ones the server sent. */
   ruleCount: number
   rules: LibrarySkillRule[]
+  /** `v2`, when the skill is versioned; null when the server sent none (a version is never invented). */
+  version: string | null
   madeBy: MadeBy | null
+  /** How many runs, other than the one that made it, used the skill: counted by the server. */
+  reused: number
+  mtime: number | null
 }
 
 export interface LibraryPage<T> {
@@ -128,6 +141,10 @@ interface WireItem {
   version?: unknown
   template_kind?: unknown
   business?: unknown
+  fields?: unknown
+  extends?: unknown
+  reused?: unknown
+  mtime?: unknown
   rules?: unknown
   rule_count?: unknown
   functions?: unknown
@@ -143,6 +160,16 @@ interface WirePage {
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const whole = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.trunc(v) : fallback)
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const stamp = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
+
+/** "New today": an item an agent wrote in the last 24 hours. Only an agent-made item can be new: a built-in's time is when the app was installed, not
+ *  when anyone made it. `now` is in milliseconds, `mtime` in seconds (the server's own). */
+export const NEW_WINDOW_S = 24 * 60 * 60
+export function isNewToday(item: { madeBy: MadeBy | null; mtime: number | null }, now: number): boolean {
+  if (item.madeBy === null || item.mtime === null) return false
+  const age = now / 1000 - item.mtime
+  return age >= 0 && age < NEW_WINDOW_S
+}
 
 const isListed = (v: unknown): v is LibraryOrigin => v === 'base' || v === 'starter' || v === 'agent'
 const isRuleWord = (v: unknown): v is RuleWord => v === 'always' || v === 'ask' || v === 'never'
@@ -171,6 +198,10 @@ export function mapTemplate(raw: WireItem): LibraryTemplate | null {
     // only an agent-made template names its maker: the server also sends a seed run's `made_by` for a built-in example, and that run never happened here
     madeBy: raw.origin === 'agent' ? madeByOf(raw.made_by) : null,
     business: text(raw.business) || null,
+    fields: typeof raw.fields === 'number' && Number.isFinite(raw.fields) && raw.fields >= 0 ? Math.trunc(raw.fields) : null,
+    extends: text(raw.extends) || null,
+    reused: whole(raw.reused, 0),
+    mtime: stamp(raw.mtime),
   }
 }
 
@@ -189,7 +220,10 @@ export function mapSkill(raw: WireItem): LibrarySkill | null {
     functions: list(raw.functions).map(text).filter(Boolean),
     ruleCount: Math.max(whole(raw.rule_count, rules.length), rules.length),
     rules,
+    version: whole(raw.version, 0) >= 1 ? `v${whole(raw.version, 0)}` : null,
     madeBy: madeByOf(raw.made_by),
+    reused: whole(raw.reused, 0),
+    mtime: stamp(raw.mtime),
   }
 }
 

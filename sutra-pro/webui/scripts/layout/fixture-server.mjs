@@ -91,7 +91,27 @@ export async function startFixtureServer({ distDir, fixturesDir, port = 0, boot 
     }
 
     if (path.startsWith('/api/')) {
-      if (fixtures && fixtures.has(url)) return json(200, fixtures.get(url))
+      if (fixtures && fixtures.has(url)) {
+        const body = fixtures.get(url)
+        // a string is a text file the server reads out as it is (a Markdown document, a receipts.jsonl); anything else is JSON
+        if (typeof body === 'string') {
+          res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+          return res.end(body)
+        }
+        return json(200, body)
+      }
+      log.unmapped.push({ method, url })
+      return json(404, { detail: 'unmapped-read' })
+    }
+
+    // the page preview frame (`/view?name=&dept=`, sandboxed): the server answers a file of the run as a page; here, the text of the file the
+    // fixtures record for the same query under /api/artifact. An unrecorded one is reported like any other read nobody recorded.
+    if (path === '/view') {
+      const file = fixtures?.get(`/api/artifact${url.slice(path.length)}`)
+      if (typeof file === 'string') {
+        res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' })
+        return res.end(file)
+      }
       log.unmapped.push({ method, url })
       return json(404, { detail: 'unmapped-read' })
     }

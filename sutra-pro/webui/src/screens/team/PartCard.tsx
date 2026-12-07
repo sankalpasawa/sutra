@@ -12,8 +12,11 @@ const Lines = (): ReactElement => (
   </span>
 )
 
-/** One block of the output: the person on it tagged, its number and name, three lines until it is made, and a note. `waiting` is
- *  whether the run is running or waits on an answer, which decides what "next" says. Opens the part's record. */
+/** The state tag of a part, in words (the colour of the card says it too, but a colour alone is not a state). */
+export const STATE_TAG: Record<StudioPart['st'], string> = { doing: 'Working', fix: 'Fixing', ask: 'Needs you', done: 'Done', bad: 'Failed', next: 'Next' }
+
+/** One block of the output: its number and its state tag on a head line, the person on it tagged, its name, three lines until it is made, and a
+ *  note. `waiting` is whether the run is running or waits on an answer, which decides what "next" says. Opens the part's record. */
 export function PartCard({
   part,
   index,
@@ -30,6 +33,15 @@ export function PartCard({
   const note = part.st === 'next' ? (waiting ? `${who.name} next` : 'Not made in this run') : part.st === 'bad' ? "Couldn't be made" : ''
   return (
     <button type="button" className={`team-part ${part.st}`} data-who={part.person} onClick={() => onOpen(part.sec)}>
+      <span className="team-part-head">
+        <span className="team-part-n" aria-hidden="true">
+          {String(index).padStart(2, '0')}
+        </span>
+        <span className="team-state" data-st={part.st} title={part.st === 'done' ? `${who.name} finished this` : undefined}>
+          {part.st === 'done' && <span aria-hidden="true">✓ </span>}
+          {part.fixing && part.st === 'doing' ? 'Fixing' : STATE_TAG[part.st]}
+        </span>
+      </span>
       {working && (
         <span className="team-tag">
           <TeamAvatar who={part.person} size={20} />
@@ -42,14 +54,6 @@ export function PartCard({
           <span className="trunc">Parked on your answer</span>
         </span>
       )}
-      {part.st === 'done' && (
-        <span className="team-ok" title={`${who.name} finished this`}>
-          ✓
-        </span>
-      )}
-      <span className="team-part-n" aria-hidden="true">
-        {String(index).padStart(2, '0')}
-      </span>
       <b className="team-part-name">{part.name}</b>
       <Lines />
       {note && <small className="team-part-note">{note}</small>}

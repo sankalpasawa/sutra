@@ -5,11 +5,12 @@ import { createSectionsStore } from '../hooks/useSections'
 
 /** The owner's sections with one project filed under "Clients" (sections.py:8-14). */
 const DOC: SectionsDoc = {
-  version: 1,
+  version: 2,
   sections: [
-    { id: 'sec_ab12cd', name: 'Clients', teams: ['web-development'], collapsed: false },
-    { id: 'sec_ef34gh', name: 'Internal', teams: [], collapsed: true },
+    { id: 'sec_ab12cd', name: 'Clients', teams: ['web-development'], collapsed: false, archived: false },
+    { id: 'sec_ef34gh', name: 'Internal', teams: [], collapsed: true, archived: false },
   ],
+  archivedTeams: [],
 }
 const clone = (d: SectionsDoc): SectionsDoc => JSON.parse(JSON.stringify(d)) as SectionsDoc
 
