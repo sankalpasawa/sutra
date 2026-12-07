@@ -344,6 +344,35 @@ export default {
           return t === ctx.theme ? true : 'data-theme is ' + t + ', the theme chosen before boot was ' + ctx.theme
         })()`,
       },
+      // V-HERO: the Start heading is one line wherever it fits. "Fits" is measured, not assumed: the heading is cloned with white-space: nowrap and its natural width is compared with
+      // the width of the page it sits in (the scroller less its padding). A heading that fits and still wraps is a finding; one that does not fit may wrap (a narrow window, a long project name).
+      {
+        name: 'the Start heading is one line where it fits',
+        expr: `(() => {
+          const h = document.querySelector('.start h1')
+          if (!h) return 'no Start heading is on the page'
+          const page = h.closest('.start')
+          if (!page) return 'the heading is not inside the .start page'
+          const cs = getComputedStyle(page)
+          const room = page.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+          const probe = h.cloneNode(true)
+          probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;flex-wrap:nowrap;width:max-content;max-width:none'
+          h.parentElement.appendChild(probe)
+          const natural = probe.getBoundingClientRect().width
+          probe.remove()
+          const tops = []
+          const walker = document.createTreeWalker(h, NodeFilter.SHOW_TEXT)
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.nodeValue.trim()) continue
+            const range = document.createRange()
+            range.selectNodeContents(n)
+            for (const r of range.getClientRects()) if (r.width > 0 && !tops.some((t) => Math.abs(t - r.top) < 4)) tops.push(r.top)
+          }
+          const text = h.textContent.replace(/\\s+/g, ' ').trim()
+          if (natural <= room && tops.length !== 1) return '"' + text + '" is ' + Math.round(natural) + 'px on one line and the page is ' + Math.round(room) + 'px wide, yet the heading is in ' + tops.length + ' lines'
+          return true
+        })()`,
+      },
     ],
     // ACC-1: first paint of the BUILT app. The Vault opens with every group closed and no note listed; the Library's disclosure starts closed
     '/vault': [

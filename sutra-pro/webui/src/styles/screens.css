@@ -107,8 +107,8 @@
   line-height: 1.08;
   text-align: center;
   color: var(--ink);
+  /* one line wherever it fits (V-HERO): no `max-width` in `ch` here (18ch was about 400px and broke a 512px heading in a 968px page); where it does not fit it wraps, balanced */
   text-wrap: balance;
-  max-width: 18ch;
 }
 .composer {
   width: min(780px, 100%);

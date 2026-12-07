@@ -119,6 +119,10 @@ describe('the layout audit visits the screens the owner complained about', () =>
     expect(config.assertions['/']![0]!.name).toBe('the sidebar link of a team is #/team/<id> under /webui/, in the chosen theme')
   })
 
+  it('checks that the Start heading is one line where it fits, on the Start page as the built app draws it (V-HERO)', () => {
+    expect(config.assertions['/']!.map((a) => a.name)).toContain('the Start heading is one line where it fits')
+  })
+
   it('checks the pager of a group of more than 50 rows after the group is opened, and the click on a team in the sidebar', () => {
     const pager = config.interactions.find((i) => i.name === 'a long group open with its pager')!
     expect(pager.assertions!.map((a) => a.name)).toEqual(['the pager of a group of more than 50 rows is inside the viewport'])
