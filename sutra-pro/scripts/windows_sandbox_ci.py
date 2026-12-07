@@ -9,7 +9,8 @@ raw answers (srt-win's own JSON, the server's answers, each check's report, the 
 
   1  GET /api/engine/sandbox on a real server, before setup: win32, needs_setup, setup possible, the plain words, the start-up line
   1b the refusal of a real run, as the engine process of a run decides it (its own environment, `engine.json` layered over it, `llm.real_run_refusal`): the plain
-     words before the setup; the server's J2_SANDBOX does not reach the engine, engine.json's `"sandbox": false` does (3b: no refusal once the sandbox is ready)
+     words before the setup; the server's J2_SANDBOX does not reach the engine, engine.json's `"sandbox": false` does; the owner's switch "run without the
+     sandbox" (D574): refused without `confirm`, on with it, the engine the launcher then builds, gone once ready (3b: no refusal once ready, the switch refused), not back after step 6
   2  `srt-win.exe user status` in both forms the app tries, the exact JSON shape, and what `winsandbox.probe` makes of it
   3  the one-time setup with no click: POST /api/engine/sandbox/setup, the same route the button uses, on the real srt-win; then ready, the local
      user, the local group and the registry key `windows-install` really makes
