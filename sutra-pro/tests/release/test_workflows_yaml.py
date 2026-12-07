@@ -2,10 +2,13 @@
 
 Two layers. The RULES are small functions over a parsed workflow (pinned actions, permissions, secrets, untrusted input); they
 are applied to every workflow in the folder, so the next workflow added is held to them too, and each rule is proved on
-synthetic bad workflows so it cannot go quiet. The SHAPE tests pin what ci.yml (the smoke gate, desktop, package) and release-wheel.yml promise (docs/RELEASE.md).
+synthetic bad workflows so it cannot go quiet. The SHAPE tests pin what ci.yml (the smoke gate, webui, layout, e2e, desktop, package: every job, its time limit and its steps) and release-wheel.yml promise (docs/RELEASE.md).
 """
 import fnmatch
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -506,23 +509,94 @@ def test_ci_reads_the_repository_and_cancels_superseded_runs(ci):
     assert ci["concurrency"] == {"group": "sutra-pro-ci-${{ github.ref }}", "cancel-in-progress": True}
 
 
-# mutation: change the backend-smoke timeout-minutes from 30 to 25 -> this test goes red
-def test_ci_has_the_jobs_backend_smoke_webui_desktop_and_package_with_their_time_limits(ci):
-    assert list(ci["jobs"]) == ["backend-smoke", "webui", "desktop", "package"]
-    assert {job_id: job["timeout-minutes"] for job_id, job in ci["jobs"].items()} == {"backend-smoke": 30, "webui": 20, "desktop": 20, "package": 20}
+# mutation: change the backend-smoke timeout-minutes from 30 to 25 (or the layout one from 15 to 20) -> this test goes red
+def test_ci_has_the_jobs_backend_smoke_webui_layout_e2e_desktop_and_package_with_their_time_limits(ci):
+    assert list(ci["jobs"]) == ["backend-smoke", "webui", "layout", "e2e", "desktop", "package"]
+    assert {job_id: job["timeout-minutes"] for job_id, job in ci["jobs"].items()} == \
+        {"backend-smoke": 30, "webui": 15, "layout": 15, "e2e": 20, "desktop": 20, "package": 20}
 
 
-# mutation: delete the "Layout audit" step from the webui job (or drop LAYOUT_FAIL_ON_WARNING from it) -> this test goes red
-def test_ci_webui_job_type_checks_tests_builds_and_runs_the_layout_audit_that_fails_on_any_finding(ci):
+# mutation: put the "Layout audit" step back into the webui job (or drop a step from it) -> this test goes red
+def test_ci_webui_job_type_checks_tests_and_builds_and_leaves_the_layout_audit_to_its_own_job(ci):
     job = ci["jobs"]["webui"]
     assert job["runs-on"] == "ubuntu-latest"
     (node,) = action_steps(job, "actions/setup-node@")
     assert str(node["with"]["node-version"]) == "22"
     runs = [step["run"] for step in steps_of(job) if "run" in step]
-    assert runs == ["npm ci --no-audit --no-fund", "npx tsc --noEmit", "npx vitest run", "npm run build", "npm run test:layout:selftest", "npm run test:layout"]
-    audit = next(step for step in steps_of(job) if step.get("run") == "npm run test:layout")
-    assert audit["env"] == {"LAYOUT_REQUIRE": "1", "LAYOUT_NO_SANDBOX": "1", "LAYOUT_FAIL_ON_WARNING": "1"}, "no Chrome, a finding or a warning must fail the job"
+    assert runs == ["npm ci --no-audit --no-fund", "npx tsc --noEmit", "npx vitest run", "npm run build"]
     assert all(step["working-directory"] == "sutra-pro/webui" for step in steps_of(job) if "run" in step)
+    assert not [where for where, text in env_names_and_scripts(ci) if where.startswith("jobs.webui") and "LAYOUT" in text], "the layout audit is the layout job's"
+
+
+# mutation: change the D530 in the comment above the webui job back to D517 -> this test goes red
+def test_ci_comment_cites_the_stack_rule_decision_d530_not_d517():
+    text = (WORKFLOWS / "sutra-pro-ci.yml").read_text()
+    assert "(D530 stack rule: the UI is React + Three.js, never native HTML)" in text
+    assert "D517" not in text, "D517 is not the stack rule"
+
+
+# ---- the layout audit as a matrix job (D568)
+
+LAYOUT_DIR = ROOT / "webui" / "scripts" / "layout"
+
+
+# mutation: drop `dark` from the matrix's theme list (or fail-fast: true) -> this test goes red
+def test_ci_layout_is_a_matrix_of_state_x_theme_cells_each_with_its_own_name_and_limit(ci):
+    job = ci["jobs"]["layout"]
+    assert job["name"] == "layout (${{ matrix.state }}/${{ matrix.theme }})"
+    assert job["runs-on"] == "ubuntu-latest" and job["timeout-minutes"] == 15
+    assert job["strategy"] == {"fail-fast": False, "matrix": {"state": ["full", "empty"], "theme": ["dark", "light"]}}, "every cell reports; any cell fails the job"
+    assert "continue-on-error" not in job and not any("continue-on-error" in step for step in steps_of(job)), "a failing cell must fail the workflow"
+    assert "needs" not in job, "the cells run beside the webui job, not after it"
+
+
+# mutation: remove LAYOUT_THEMES or LAYOUT_FAIL_ON_WARNING from the audit step's env -> this test goes red
+def test_ci_layout_cell_builds_proves_the_rules_and_audits_its_own_state_and_theme_failing_on_any_warning(ci):
+    job = ci["jobs"]["layout"]
+    (node,) = action_steps(job, "actions/setup-node@")
+    assert str(node["with"]["node-version"]) == "22" and node["with"]["cache-dependency-path"] == "sutra-pro/webui/package-lock.json"
+    runs = [step["run"] for step in steps_of(job) if "run" in step]
+    assert runs == ["npm ci --no-audit --no-fund", "npm run build", "npm run test:layout:selftest", "node scripts/layout/run-parallel.mjs"]
+    assert all(step["working-directory"] == "sutra-pro/webui" for step in steps_of(job) if "run" in step)
+    selftest = next(step for step in steps_of(job) if step.get("run") == "npm run test:layout:selftest")
+    assert selftest["env"] == {"LAYOUT_REQUIRE": "1", "LAYOUT_NO_SANDBOX": "1"}
+    audit = next(step for step in steps_of(job) if step.get("run") == "node scripts/layout/run-parallel.mjs")
+    assert audit["env"] == {"LAYOUT_STATE": "${{ matrix.state }}", "LAYOUT_THEMES": "${{ matrix.theme }}", "LAYOUT_REQUIRE": "1",
+                            "LAYOUT_NO_SANDBOX": "1", "LAYOUT_FAIL_ON_WARNING": "1"}, "no Chrome, a finding or a warning must fail the cell"
+    assert "--state" not in audit["run"], "a --state argument would beat LAYOUT_STATE and every cell would audit the same state"
+
+
+# mutation: change the report artifact's name to a constant (every cell would overwrite one name) -> this test goes red
+def test_ci_layout_keeps_each_failing_cells_report_under_its_own_name(ci):
+    (upload,) = action_steps(ci["jobs"]["layout"], "actions/upload-artifact@")
+    assert upload["if"] == "failure()"
+    assert upload["with"] == {"name": "layout-report-${{ matrix.state }}-${{ matrix.theme }}", "path": "sutra-pro/webui/.layout",
+                              "if-no-files-found": "ignore", "retention-days": 7}
+
+
+def node_plan(states):
+    """The shards the layout runner itself plans for `states` (webui/scripts/layout/shards.mjs over config.mjs), as `state/theme` labels."""
+    code = ("import config from './config.mjs'; import { shardPlan, shardLabel } from './shards.mjs';"
+            "console.log(JSON.stringify(shardPlan({ states: process.argv[1].split(','), themes: config.themes, baselineEntries: 0 }).map(shardLabel)))")
+    done = subprocess.run(["node", "--input-type=module", "-e", code, ",".join(states)], cwd=LAYOUT_DIR, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+# mutation: add `partial` to the matrix's state list, or drop `empty` from it -> this test goes red
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed: the runner's planner cannot be asked")
+def test_ci_layout_cells_are_exactly_the_shards_npm_run_test_layout_plans(ci):
+    script = json.loads((ROOT / "webui" / "package.json").read_text())["scripts"]["test:layout"]
+    (states,) = re.findall(r"--state=(\S+)", script)
+    matrix = ci["jobs"]["layout"]["strategy"]["matrix"]
+    cells = sorted(f"{state}/{theme}" for state in matrix["state"] for theme in matrix["theme"])
+    assert cells == sorted(node_plan(states.split(","))), "the job audits the pages one `npm run test:layout` audits: no more, no fewer"
+
+
+# mutation: add one entry to webui/scripts/layout/baseline.json -> this test goes red
+def test_the_matrix_split_holds_only_while_the_layout_baseline_is_empty():
+    assert json.loads((LAYOUT_DIR / "baseline.json").read_text()) == [], \
+        "with baseline entries the runner audits ONE process (an entry would look stale in a cell that never visits its page): the layout job must then not be a matrix"
 
 
 # mutation: add a job named evidence to sutra-pro-ci.yml -> this test goes red
@@ -555,6 +629,99 @@ def test_ci_backend_smoke_installs_the_project_then_runs_the_smoke_script_uncond
     assert "continue-on-error" not in job
 
 
+# ---- the real-server end-to-end gate (D568)
+
+def e2e_start(ci):
+    return next(step for step in steps_of(ci["jobs"]["e2e"]) if step.get("name") == "Start the real server and seed one team")
+
+
+# mutation: reorder the steps (the test before the start) or drop the Build step -> this test goes red
+def test_ci_e2e_builds_the_app_starts_the_server_runs_the_gate_shows_the_log_and_always_stops_the_server(ci):
+    job = ci["jobs"]["e2e"]
+    assert job["runs-on"] == "ubuntu-latest" and job["timeout-minutes"] == 20 and "strategy" not in job and "needs" not in job
+    assert [s["uses"] for s in steps_of(job) if "uses" in s] == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/setup-node@v4"]
+    (node,) = action_steps(job, "actions/setup-node@")
+    assert str(node["with"]["node-version"]) == "22", "the bundled srt needs Node 22.12 or newer (D462) and the app is built with it"
+    assert [(step["name"], step.get("run"), step.get("working-directory")) for step in steps_of(job) if "run" in step] == [
+        ("Create the virtual environment (scripts/run.sh and scripts/py need it)", "uv venv .venv --python 3.11", None),
+        ("Install the project", "uv pip install -e .", None),
+        ("Install the webui's packages", "npm ci --no-audit --no-fund", "sutra-pro/webui"),
+        ("Build (the server serves webui/dist)", "npm run build", "sutra-pro/webui"),
+        ("Start the real server and seed one team", e2e_start(ci)["run"], None),
+        ("Run the end-to-end gate (reads only)", "npm run test:e2e", "sutra-pro/webui"),
+        ("Show the server's log", 'tail -n 80 "$RUNNER_TEMP/e2e-server.log" || true', None),
+        ("Stop the server", steps_of(job)[-1]["run"], None),
+    ]
+    log, stop = steps_of(job)[-2:]
+    assert log["if"] == "failure()" and stop["if"] == "always()", "the log only when something failed, the stop always"
+    gate = next(step for step in steps_of(job) if step.get("run") == "npm run test:e2e")
+    assert "if" not in gate and "continue-on-error" not in gate and "env" not in gate, "E2E_BASE comes from the start step through $GITHUB_ENV"
+
+
+# mutation: drop SUTRA_OFFLINE (or SUTRA_RECIPES_V1) from the start step's env, or change a flag to "0" -> this test goes red
+def test_ci_e2e_server_runs_offline_with_the_flags_the_desktop_app_sets_on_a_throwaway_data_folder(ci):
+    step = e2e_start(ci)
+    assert step["env"] == {
+        "SUTRA_DATA_DIR": "${{ runner.temp }}/e2e-data", "SUTRA_TOKEN": "e2e-token-0123456789", "SUTRA_WEBUI": "1", "SUTRA_VAULT_V1": "1",
+        "SUTRA_NODES_V1": "1", "SUTRA_WORK_V1": "1", "SUTRA_RECIPES_V1": "1", "SUTRA_OFFLINE": "1",
+    }
+    # the same five switches desktop/src/main.js turns on when it bundles the React app
+    main = (ROOT / "desktop" / "src" / "main.js").read_text()
+    for name in ("SUTRA_WEBUI", "SUTRA_VAULT_V1", "SUTRA_NODES_V1", "SUTRA_WORK_V1", "SUTRA_RECIPES_V1"):
+        assert f"serverEnv.{name} = '1'" in main and step["env"][name] == "1", name
+    assert 16 <= len(step["env"]["SUTRA_TOKEN"]) <= 200, "the server refuses a shorter token and never starts"
+
+
+# mutation: change `--port "$port"` to a fixed port, or drop --no-browser, or the health wait -> this test goes red
+def test_ci_e2e_start_step_takes_a_free_port_waits_for_health_seeds_one_team_and_hands_the_base_on(ci):
+    run = e2e_start(ci)["run"]
+    assert run.index('mkdir -p -m 700 "$SUTRA_DATA_DIR"') < run.index("scripts/py -c 'import socket;") < run.index('scripts/run.sh --port "$port" --no-browser')
+    assert 's.bind(("127.0.0.1", 0))' in run, "a free port, asked of the system"
+    assert run.index('scripts/run.sh --port "$port" --no-browser > "$RUNNER_TEMP/e2e-server.log" 2>&1 &') < run.index('curl -fsS --max-time 2 "$base/api/health"')
+    assert 'echo "$!" > "$RUNNER_TEMP/e2e-server.pid"' in run, "the stop step needs the pid"
+    assert run.index('"$base/api/health"') < run.index('"$base/api/chart/changes"') < run.index('echo "E2E_BASE=$base" >> "$GITHUB_ENV"')
+    assert 'base="http://127.0.0.1:$port"' in run and run.count("::error::") == 2, "an early exit and a late server both fail the step with a message"
+    assert 'for _ in $(seq 1 120)' in run, "two minutes to start"
+    assert run.startswith("set -euo pipefail")
+
+
+def seed_body(ci):
+    (body,) = re.findall(r"-d '(\{.*?\})' ", e2e_start(ci)["run"], re.S)
+    return json.loads(body)
+
+
+# mutation: change the seed's `kind` from add to anything else, or ask any other route in the start step -> this test goes red
+def test_ci_e2e_only_reads_and_seeds_one_team_through_the_charts_write_route(ci):
+    run = e2e_start(ci)["run"]
+    assert sorted(set(re.findall(r"/api/[a-z/_-]+", run))) == ["/api/chart/changes", "/api/health"], "no run, no chat turn, no model call is asked for"
+    assert run.count("-X POST") == 1 and run.index("-X POST") > run.index("/api/health"), "one write, after the server answered"
+    assert '-H "X-Sutra-Token: $SUTRA_TOKEN"' in run
+    body = seed_body(ci)
+    assert body["kind"] == "add" and [op["node"]["name"] for op in body["ops"]] == ["sutra-pulse"] and body["ops"][0]["node"]["kind"] == "department"
+    stop = steps_of(ci["jobs"]["e2e"])[-1]["run"]
+    assert 'kill "$pid"' in stop and "kill -9" not in stop, "a plain SIGTERM; nothing is killed hard"
+
+
+# mutation: change the seed's base_revision to 2 (the route answers 409 stale_chart) -> this test goes red
+def test_the_seed_the_e2e_job_posts_is_accepted_by_the_real_route_and_starts_nothing(ci, tmp_path):
+    """The workflow's own JSON, posted to the real app in process: 200, the team is on the chart, and no run was launched."""
+    from fastapi.testclient import TestClient
+
+    from sutra_app.config import Settings
+    from sutra_app.main import create_app
+    from sutra_app.orchestrator.testing.fake_engine import FakeLauncher
+    from sutra_app.orchestrator.testing.scripted import ScriptedConnector
+
+    token = e2e_start(ci)["env"]["SUTRA_TOKEN"]
+    settings = Settings.load({}, data_dir=tmp_path / "data", token=token, env_file=tmp_path / "none.env", engine="fake", offline=True, watch_ms=20)
+    launcher, connector = FakeLauncher(), ScriptedConnector()
+    with TestClient(create_app(settings, connector=connector, launcher=launcher), base_url="http://127.0.0.1:8780") as client:
+        answer = client.post("/api/chart/changes", json=seed_body(ci), headers={"X-Sutra-Token": token})
+        assert answer.status_code == 200, answer.text
+        assert "sutra-pulse" in [node["name"] for node in client.get("/api/chart").json()["nodes"]]
+    assert not launcher.started and not connector.calls, "the seed starts no run and asks no model"
+
+
 # mutation: change tests/test_*.py to tests/*.py in the script, or chmod -x it -> this test goes red
 def test_the_smoke_script_exists_is_executable_and_uses_the_py_wrapper():
     script = ROOT / "scripts" / "backend_smoke.sh"
@@ -577,20 +744,33 @@ def test_ci_desktop_tests_the_window_on_three_systems_without_downloading_electr
         "--ignore-scripts keeps Electron's 100 MB download out of a job that never starts it"
 
 
-def test_ci_package_builds_checks_installs_and_keeps_the_distribution(ci):
+STAGE_STEPS = ["npm ci --no-audit --no-fund", "npm run build", "scripts/py scripts/stage_webui.py"]
+
+
+# mutation: move the "Stage the React app into the package" step after "Build the sdist and the wheel" (or delete it) -> this test goes red
+def test_ci_package_builds_and_stages_the_react_app_then_builds_checks_installs_proves_and_keeps_the_distribution(ci):
     job = ci["jobs"]["package"]
-    assert job["runs-on"] == "ubuntu-latest"
+    assert job["runs-on"] == "ubuntu-latest" and job["timeout-minutes"] == 20
+    assert [s["uses"] for s in steps_of(job) if "uses" in s] == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/setup-node@v4", "actions/upload-artifact@v4"]
+    (node,) = action_steps(job, "actions/setup-node@")
+    assert str(node["with"]["node-version"]) == "22" and node["with"]["cache-dependency-path"] == "sutra-pro/webui/package-lock.json"
     run = commands(job)
     assert run[0] == "uv venv .venv --python 3.11"
-    assert run[1] == "uv build"
-    assert run[2] == "scripts/py scripts/check_wheel.py dist/*.whl"
-    install = run[3]
+    assert run[1:4] == STAGE_STEPS, "the app is built and staged into the package BEFORE the wheel is built from it"
+    assert [step.get("working-directory") for step in steps_of(job) if step.get("run") in STAGE_STEPS[:2]] == ["sutra-pro/webui"] * 2
+    assert run[4] == "uv build"
+    assert run[5] == "scripts/py scripts/check_wheel.py dist/*.whl"
+    install = run[6]
     assert 'uv venv "$RUNNER_TEMP/clean" --python 3.11' in install
     assert 'uv pip install --python "$RUNNER_TEMP/clean/bin/python" dist/*.whl' in install
     assert install.index("cd \"$RUNNER_TEMP\"") < install.index('"$RUNNER_TEMP/clean/bin/sutra-pro" --help'), "run it outside the checkout"
-    assert len(run) == 4
+    assert run[7] == 'scripts/py scripts/prove_wheel_serves_react.py "$RUNNER_TEMP/clean/bin/sutra-pro"', "the INSTALLED wheel serves React by default"
+    assert len(run) == 8
     (upload,) = action_steps(job, "actions/upload-artifact@")
     assert upload["with"]["path"] == "sutra-pro/dist/" and upload["with"]["name"] == "dist" and upload["with"]["if-no-files-found"] == "error"
+    names = [step.get("name") for step in steps_of(job)]
+    assert names.index("The installed wheel serves the React app by default") > names.index("Install the wheel in a clean environment and run it")
+    assert names.index("The installed wheel serves the React app by default") < names.index("Keep the built distributions")
 
 
 def test_ci_package_does_not_run_the_test_suites(ci):
@@ -678,8 +858,9 @@ def test_the_build_builds_checks_the_wheel_and_writes_a_checksum_for_each_asset(
     job = rel["jobs"]["build"]
     assert job["runs-on"] == "ubuntu-latest"
     run = commands(job)
-    assert run[:3] == ["uv venv .venv --python 3.11", "uv build", "scripts/py scripts/check_wheel.py dist/*.whl"]
-    stage = run[3]
+    assert run[:6] == ["uv venv .venv --python 3.11", *STAGE_STEPS, "uv build", "scripts/py scripts/check_wheel.py dist/*.whl"]
+    assert "prove_wheel_serves_react.py" in run[6]
+    stage = run[7]
     assert 'shasum -a 256 "$asset" > "$asset.sha256"' in stage
     assert 'for asset in "$wheel" sutra_pro-py3-none-any.whl; do' in stage, "one checksum for the versioned wheel and one for the alias"
     assert 'cp "dist/$wheel" "release/$wheel"' in stage and 'cp "dist/$wheel" release/sutra_pro-py3-none-any.whl' in stage
@@ -698,8 +879,37 @@ def test_the_build_checks_the_wheel_name_against_the_tag_through_env(rel):
 def test_the_build_checks_the_wheel_before_it_names_or_uploads_anything(rel):
     run = [s.get("run", s.get("uses")) for s in steps_of(rel["jobs"]["build"])]
     positions = {key: next(i for i, text in enumerate(run) if key in text)
-                 for key in ("uv build", "check_wheel.py", "shasum", "softprops/action-gh-release")}
-    assert positions["uv build"] < positions["check_wheel.py"] < positions["shasum"] < positions["softprops/action-gh-release"]
+                 for key in ("stage_webui.py", "uv build", "check_wheel.py", "prove_wheel_serves_react.py", "shasum", "softprops/action-gh-release")}
+    assert list(positions.values()) == sorted(positions.values()), positions
+    assert len(set(positions.values())) == len(positions)
+
+
+# mutation: delete the prove_wheel_serves_react.py line from the build job's "The wheel serves the React app by default" step -> this test goes red
+def test_the_build_proves_the_wheel_serves_the_react_app_by_default_before_it_is_named(rel):
+    job = rel["jobs"]["build"]
+    (node,) = action_steps(job, "actions/setup-node@")
+    assert str(node["with"]["node-version"]) == "22" and node["with"]["cache-dependency-path"] == "sutra-pro/webui/package-lock.json"
+    assert [step.get("working-directory") for step in steps_of(job) if step.get("run") in STAGE_STEPS[:2]] == ["sutra-pro/webui"] * 2
+    step = next(s for s in steps_of(job) if s.get("name") == "The wheel serves the React app by default")
+    assert step["run"].index("uv pip install --python \"$RUNNER_TEMP/clean/bin/python\" dist/*.whl") < step["run"].index(
+        'scripts/py scripts/prove_wheel_serves_react.py "$RUNNER_TEMP/clean/bin/sutra-pro"')
+    assert "env" not in step and "if" not in step and "continue-on-error" not in step, "a wheel that does not serve React is never released"
+
+
+@pytest.mark.parametrize("name", ["release-macos.yml", "release-windows.yml"])
+# mutation: delete the "Build the React app and stage it into the package" step from either workflow -> this test goes red for it
+def test_the_desktop_release_wheels_carry_the_react_app_too(name):
+    """check_wheel.py now fails a wheel without the app, and both desktop builds run it on the wheel they install into the app."""
+    job = next(job for job in named(name)["jobs"].values() if "steps" in job and any("check_wheel.py" in s.get("run", "") for s in steps_of(job)))
+    steps = steps_of(job)
+    stage = next(i for i, s in enumerate(steps) if s.get("name") == "Build the React app and stage it into the package")
+    build = next(i for i, s in enumerate(steps) if s.get("name") == "Build the wheel")
+    venv = next(i for i, s in enumerate(steps) if s.get("run") == "uv venv .venv --python 3.11")
+    assert venv < stage < build, "after the virtual environment scripts/py needs, before the wheel is built"
+    assert "(cd webui && npm ci --no-audit --no-fund && npm run build)" in steps[stage]["run"] and "scripts/py scripts/stage_webui.py" in steps[stage]["run"]
+    assert steps[stage]["run"].index("npm run build") < steps[stage]["run"].index("stage_webui.py")
+    assert "check_wheel.py" in steps[build]["run"]
+    assert any(str(s["with"].get("cache-dependency-path", "")).find("sutra-pro/webui/package-lock.json") >= 0 for s in action_steps(job, "actions/setup-node@"))
 
 
 def test_the_build_uploads_the_wheels_and_their_checksums_under_the_tag(rel):
@@ -789,7 +999,8 @@ def test_the_release_doc_names_the_workflows_jobs_assets_and_commands_that_exist
             assert f"**{workflow} / {job_id}" in doc, f"docs/RELEASE.md does not describe {workflow} / {job_id}"
     for needle in ("sutra_pro-py3-none-any.whl", "sutra_pro-X.Y.Z-py3-none-any.whl", "sutra-pro-vX.Y.Z-beta.N", "uv tool install",
                    "gh workflow run sutra-pro-release-wheel -f tag=sutra-pro-vX.Y.Z --ref sutra-pro-vX.Y.Z", "shasum -a 256 -c", "REL-2", "check_wheel.py",
-                   "check_release_tag.py", "scripts/backend_smoke.sh"):
+                   "check_release_tag.py", "scripts/backend_smoke.sh", "scripts/stage_webui.py", "prove_wheel_serves_react.py", "layout-report-<state>-<theme>",
+                   "npm run test:e2e", "There is no separate release gate (D567)"):
         assert needle in doc, f"docs/RELEASE.md does not mention {needle!r}"
     assert "sutra_pro-py3-none-any.whl" in (WORKFLOWS / "sutra-pro-release-wheel.yml").read_text()
 

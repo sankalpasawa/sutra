@@ -100,7 +100,7 @@ default branch; a tag push runs the workflow files of the tagged commit.
 
 | Workflow | Runs on | Jobs |
 |---|---|---|
-| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `backend-smoke`, `webui`, `package` (ubuntu-latest) and `desktop` (three systems) |
+| `sutra-pro-ci` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `backend-smoke`, `webui`, `e2e`, `package` (ubuntu-latest), `layout` (four cells, ubuntu-latest) and `desktop` (three systems) |
 | `sutra-pro-release-wheel` | push of a tag `sutra-pro-v*`, manual (input `tag`) | `guard`, `build`, `verify` (ubuntu-latest, macos-15 and windows-latest) |
 | `sutra-pro-release-macos` | the same tag, manual | `guard`, `dmg` (arm64 and x86_64), `verify` |
 | `sutra-pro-release-windows` | the same tag, manual | `guard`, `exe`, `verify` |
@@ -118,25 +118,45 @@ gate by itself, and a failing test fails the job. `tests/engine` is not in it: t
 separately; `scripts/gate.sh` still runs everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
 A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04.
 
-**sutra-pro-ci / webui.** The web app, one job on ubuntu-latest (20 minutes at most): Node 22, `npm ci` in `webui/`, then `npx tsc --noEmit`, `npx vitest run` (it includes the
-UI stack gates and the no-sample-data guard), `npm run build` (the build also scans the bundle for sample strings), the layout audit's selftest (`npm run test:layout:selftest`:
-every rule must still fire on a deliberately broken page) and the layout audit itself (`npm run test:layout`). The audit starts headless Chrome and measures every route at 1280, 1024
-and 768 px in both themes, in a full-data and an empty state, against the built app served with recorded fixtures (GET only: no server, no model, no quota). Overflow, wrapped labels,
-misaligned icons, uneven control heights and text under 11 px fail the job; `webui/scripts/layout/baseline.json` is empty, so any finding, and any warning, fails.
-`LAYOUT_REQUIRE=1` makes a missing Chrome a failure rather than a skip. When the audit fails, its report is kept as the `layout-report` artifact for seven days.
+**sutra-pro-ci / webui.** The web app's unit gate, one job on ubuntu-latest (15 minutes at most; the whole job took about 15 of its old 20 minutes with the layout audit in it, the audit alone about 9.3): Node 22, `npm ci` in `webui/`, then `npx tsc --noEmit`,
+`npx vitest run` (it includes the UI stack gates and the no-sample-data guard) and `npm run build` (the build also scans the bundle for sample strings). The layout audit and the
+real-server end-to-end gate are their own jobs below (D568): they took most of this job's old 20 minutes.
+
+**sutra-pro-ci / layout (state/theme).** The layout audit, a matrix job of four cells, `full/dark`, `full/light`, `empty/dark` and `empty/light`, each on its own ubuntu-latest runner with
+its own name and a 15-minute limit; any cell that finds anything fails the job and so the workflow, and `fail-fast` is off so every cell reports. The four are exactly the shards
+`npm run test:layout` plans (`webui/scripts/layout/shards.mjs`: one per state and theme; together they are every page), so `tests/release/` asks the planner itself and fails when
+the matrix and the plan differ. A cell installs the packages, builds the app (the audit serves `webui/dist`), runs the audit's selftest (`npm run test:layout:selftest`: every rule
+must still fire on a deliberately broken page), then audits its cell: headless Chrome measures every route at 1280, 1024 and 768 px in that theme and state (a full-data state and an
+empty one), against the built app served with recorded fixtures (GET only: no server, no model, no quota). Overflow, wrapped labels, misaligned icons, uneven control heights and
+text under 11 px fail the cell; `webui/scripts/layout/baseline.json` is empty, so any finding, and any warning, fails. The split is valid only while that file is empty (with entries the
+runner audits as one process so a baseline entry is not called stale in a cell that never visits its page); a test pins that too. `LAYOUT_REQUIRE=1` makes a missing Chrome a
+failure rather than a skip. When a cell fails, its report is kept as the `layout-report-<state>-<theme>` artifact for seven days.
+
+**sutra-pro-ci / e2e.** The web app against a real server, one job on ubuntu-latest (20 minutes at most): Python 3.11 in `.venv`, `uv pip install -e .`, Node 22, `npm ci` and `npm run build`
+in `webui/`, then it starts `scripts/run.sh` on a free port with a throwaway `SUTRA_DATA_DIR`, `SUTRA_TOKEN`, `SUTRA_WEBUI=1`, `SUTRA_VAULT_V1=1`, `SUTRA_NODES_V1=1`, `SUTRA_WORK_V1=1`,
+`SUTRA_RECIPES_V1=1` and `SUTRA_OFFLINE=1` (the flags the desktop app sets for the React screens, and no model), waits for `GET /api/health`, seeds one team through `POST /api/chart/changes`
+(a chart change: no run, no chat turn, no model call) and runs `E2E_BASE=http://127.0.0.1:<port> npm run test:e2e` (`webui/src/e2e`: the app's own api modules, hooks and every screen
+against the live server, 52 tests today, reads only). The server's log is shown when a step failed and the server is stopped in a last step that always runs. To run the same locally:
+build `webui/`, start `scripts/run.sh` with those variables on a free port, seed with the same POST, then `E2E_BASE=... npm run test:e2e` in `webui/`, and stop the server.
 
 **sutra-pro-ci / desktop.** Node 22 (the packager needs 22.12 or newer), `npm ci --ignore-scripts` in `desktop/` (Electron's own 100 MB download is skipped: nothing
 here starts it), then `npm test`: the supervisor against a fake server (attach, start, crash, slow start, the stop ladder), the navigation guard, the
 pages, the menu, the log, the self-test's verdict and the packager's options. The same tests run on three systems; those that need POSIX signals say so
 and skip on Windows. That the packaged app really runs is proved by the release workflows (D120).
 
-**sutra-pro-ci / package.** `uv build` (the sdist, then the wheel from that sdist), `scripts/check_wheel.py` on the wheel, an install of the
-wheel into a clean environment outside the checkout, `sutra-pro --help`, and the built `dist/` kept as a workflow artifact.
+**sutra-pro-ci / package.** The wheel carries the React app and serves it by default (D566), so the app comes first: Node 22, `npm ci` and `npm run build` in `webui/`, then
+`scripts/stage_webui.py` copies `webui/dist` (without source maps) into `sutra_app/webui_dist`, which `pyproject.toml` lists as package data and `MANIFEST.in` puts in the
+sdist. Then `uv build` (the sdist, then the wheel from that sdist), `scripts/check_wheel.py` on the wheel, an install of the wheel into a clean environment outside the checkout,
+`sutra-pro --help`, `scripts/prove_wheel_serves_react.py` on the installed command (it starts it offline on a throw-away folder with no setting at all and asks it: `GET /` must
+be a 307 into `/webui/`, the page must carry its launch token and name a script the server serves, the Vault, Work and Recipes routes must exist; and with `SUTRA_WEBUI=0` the
+old home must be back and `/webui/` a 404), and the built `dist/` kept as a workflow artifact. Locally: `scripts/py scripts/stage_webui.py --build`, `uv build`, then the same two
+scripts on the wheel.
 
 **sutra-pro-release-wheel / guard** (first, seconds, no costly runner). `scripts/check_release_tag.py` compares the tag with
 `[project].version` and writes the release name and the pre-release flag the other jobs use. For a manual run it also requires that the tag already exists.
 
-**sutra-pro-release-wheel / build** (the only job allowed to write). `uv build`, `scripts/check_wheel.py`, then the assets are named, a
+**sutra-pro-release-wheel / build** (the only job allowed to write). The same steps as `package` (build and stage the React app, `uv build`, `scripts/check_wheel.py`, install the
+wheel in a clean environment and prove with `scripts/prove_wheel_serves_react.py` that it serves the React app by default), then the assets are named, a
 checksum is written for each by this same job, and `softprops/action-gh-release@v2` attaches them to the release of the tag, which owns the
 release text. A beta tag makes a pre-release.
 
@@ -144,7 +164,8 @@ release text. A beta tag makes a pre-release.
 the stable-name file is byte-for-byte the versioned wheel, installs the wheel in a fresh environment and runs `sutra-pro --help`,
 on ubuntu-latest, macos-15 and windows-latest.
 
-**sutra-pro-release-macos / guard.** The same tag check. **sutra-pro-release-macos / dmg.** Two legs, one per architecture, each built natively: the Electron app is
+**sutra-pro-release-macos / guard.** The same tag check. **sutra-pro-release-macos / dmg.** Two legs, one per architecture, each built natively (the React app is built and staged
+into the wheel first, as above: `check_wheel.py` refuses a wheel without it; the same step is in the Windows build): the Electron app is
 built with the Python inside it, signed (ad hoc, or Developer ID and notarized when all five secrets exist; `scripts/sign_desktop_app.sh` audits every Mach-O
 file before the round trip to Apple), proved by running the signed app with the network cut (`scripts/prove_desktop_app.py`: the window starts its server,
 draws the page and stops it; a team runs its first turn), put into a DMG, and attached with its checksum; the proof's picture and logs are kept as an
@@ -179,11 +200,13 @@ replaces an asset, and `shasum -c` then reports a corrupt download that is only 
 | `check_wheel.py` | Every glob of `[tool.setuptools.package-data]` has at least one wheel member whose source file exists in the tree. A glob with no file in the tree fails too. | one `::error::` per problem |
 | `check_wheel.py` | `entry_points.txt` declares `sutra-pro = sutra_app.__main__:main` under `console_scripts`. | same |
 | `check_wheel.py` | `METADATA` has `Name: sutra-pro`. | same |
+| `check_wheel.py` | The wheel holds the React app (D566): `sutra_app/webui_dist/index.html` with the one `<!--SUTRA-BOOT-->` marker and at least one `assets/*.js`; its `config.py` names `REACT_SWITCHES` (the default is wired); neither `config.py`, `ui/webui.py` nor `main.py` still says the React UI is off by default. | same |
+| `prove_wheel_serves_react.py` | The installed command serves the React app with no setting at all, and `SUTRA_WEBUI=0` brings the old pages back. | one `::error::` per problem and the end of the server's log |
 | build | `dist/` holds exactly one wheel, and its name is `sutra_pro-<tag's X.Y.Z>-py3-none-any.whl`. | `::error::` |
 | every upload | `make_latest: "false"`, the release name from the guard, `fail_on_unmatched_files`. | `tests/release/` |
 | verify | Checksums match, the stable name is the same file, the wheel installs and `sutra-pro --help` exits 0. | job fails |
 
-The same checks run locally: `uv build`, `scripts/py scripts/check_wheel.py dist/*.whl`, `scripts/py scripts/check_release_tag.py sutra-pro-vX.Y.Z`.
+The same checks run locally: `scripts/py scripts/stage_webui.py --build`, `uv build`, `scripts/py scripts/check_wheel.py dist/*.whl`, `scripts/py scripts/check_release_tag.py sutra-pro-vX.Y.Z`.
 
 ## Install a release
 

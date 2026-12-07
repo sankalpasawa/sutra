@@ -4,8 +4,10 @@
 #   `backend-smoke` runs scripts/backend_smoke.sh: tests/test_*.py, tests/contracts, tests/library (minus three red files),
 #   tests/orchestrator and tests/ui/test_legacy_ui_frozen.py, unsharded, on ubuntu-latest (about 5,800 tests). A new test file in
 #   one of those folders joins the gate by itself; what is left out, and why, is written at the top of that script.
-#   `desktop` (the Electron window's node tests, three systems) and `package` (builds the wheel, checks it, installs and runs it)
-#   run beside it. release.py gates on this whole workflow being green on the release commit.
+#   `webui` (type-check, the unit tests with the UI stack rules, the build and its bundle scan), `layout` (the layout audit, one
+#   runner per state x theme), `e2e` (the web app against a real server, reads only), `desktop` (the Electron window's node tests,
+#   three systems) and `package` (builds the wheel, checks it, installs and runs it) run beside it. release.py gates on this whole
+#   workflow being green on the release commit. Every job and its time limit is pinned in tests/release/test_workflows_yaml.py.
 #
 # WHAT IT DOES NOT COVER, with the real numbers (measured 2026-12-05): the full backend suite is NOT 149 red tests. It is 62
 #   failures in 16 files: 29 in tests/engine, 17 in tests/library (three files, left out here), 15 stale tests of this workflow
@@ -77,13 +79,14 @@ jobs:
       - name: Backend smoke gate
         run: scripts/backend_smoke.sh
 
-  # The React UI gate (D517 stack rule: the UI is React + Three.js, never native HTML). `npx vitest run` includes
+  # The React UI gate (D530 stack rule: the UI is React + Three.js, never native HTML). `npx vitest run` includes
   # webui/src/__tests__/ui-stack-rules.test.ts; the legacy-UI-frozen gate (tests/ui/test_legacy_ui_frozen.py) runs in
   # `backend-smoke`, together with tests/test_diagram_decisions.py and tests/test_ownership.py (all under tests/test_*.py).
+  # The build also scans the bundle for sample strings (webui/scripts/check-bundle.mjs). The layout audit is its own job below.
   webui:
     name: webui
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -111,12 +114,45 @@ jobs:
         working-directory: sutra-pro/webui
         run: npm run build
 
-      # The layout audit (webui/scripts/layout): headless Chrome measures every route x 3 widths x both themes against
-      # the built app, served with recorded fixtures (GET only, no server, no model quota). Overflow, wrapped labels,
-      # misaligned icons and badges, uneven control heights and text under 11px fail the build; baseline.json is empty,
-      # so any finding, and any warning (LAYOUT_FAIL_ON_WARNING), fails. The selftest first proves each rule still fires on a deliberately broken page.
-      # ubuntu-latest has Google Chrome; LAYOUT_REQUIRE=1 turns "no Chrome" into a failure instead of a skip, and
-      # LAYOUT_NO_SANDBOX=1 because the runner's user namespaces refuse Chrome's sandbox (a throwaway profile on a CI VM).
+  # The layout audit (D568; webui/scripts/layout): headless Chrome measures every route x 3 widths x both themes against the built app,
+  # served with recorded fixtures (GET only, no server, no model quota). Overflow, wrapped labels, misaligned icons and badges, uneven
+  # control heights and text under 11px fail the build; baseline.json is empty, so any finding, and any warning (LAYOUT_FAIL_ON_WARNING),
+  # fails. It took 9.3 of the webui job's 15 minutes, so it is split exactly as `npm run test:layout` splits it (shards.mjs: one shard
+  # per state x theme, the union is every page): one runner per cell, each with its own name and timeout, so the cells run side by side
+  # and the slowest one sets the time. A cell that finds anything fails the job and so the workflow. fail-fast is off: every cell reports.
+  # The split is valid only while baseline.json is empty (with entries the runner audits as ONE process, or an entry would look stale
+  # in a cell that never visits its page); tests/release/test_workflows_yaml.py pins both.
+  # Each cell builds the app itself (the audit serves webui/dist), proves the rules on a deliberately broken page, then audits its cell.
+  # ubuntu-latest has Google Chrome; LAYOUT_REQUIRE=1 turns "no Chrome" into a failure instead of a skip, and LAYOUT_NO_SANDBOX=1
+  # because the runner's user namespaces refuse Chrome's sandbox (a throwaway profile on a CI VM).
+  layout:
+    name: layout (${{ matrix.state }}/${{ matrix.theme }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        state: [full, empty]
+        theme: [dark, light]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sutra-pro/webui/package-lock.json
+
+      - name: Install the webui's packages
+        working-directory: sutra-pro/webui
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        working-directory: sutra-pro/webui
+        run: npm run build
+
       - name: Layout audit selftest
         working-directory: sutra-pro/webui
         env:
@@ -124,22 +160,111 @@ jobs:
           LAYOUT_NO_SANDBOX: "1"
         run: npm run test:layout:selftest
 
-      - name: Layout audit
+      - name: Layout audit (this state and theme)
         working-directory: sutra-pro/webui
         env:
+          LAYOUT_STATE: ${{ matrix.state }}
+          LAYOUT_THEMES: ${{ matrix.theme }}
           LAYOUT_REQUIRE: "1"
           LAYOUT_NO_SANDBOX: "1"
           LAYOUT_FAIL_ON_WARNING: "1"
-        run: npm run test:layout
+        run: node scripts/layout/run-parallel.mjs
 
       - name: Keep the layout report when the audit fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: layout-report
+          name: layout-report-${{ matrix.state }}-${{ matrix.theme }}
           path: sutra-pro/webui/.layout
           if-no-files-found: ignore
           retention-days: 7
+
+  # The real-server end-to-end gate (D568): the web app's OWN api modules, hooks and screens (webui/src/e2e) run against a REAL server
+  # started from this checkout with the flags the desktop app sets for its React screens, on a throwaway data folder. One team is seeded
+  # through the chart's own write route. READS ONLY: nothing here starts a run, a chat turn or a model call (SUTRA_OFFLINE=1 plays no
+  # model either), so it spends no quota. The server is always stopped, and its log is shown when a step failed.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # srt, bundled in sutra_app/vendor/srt (D462), needs Node 22.12 or newer; the web app is built with it too
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sutra-pro/webui/package-lock.json
+
+      - name: Create the virtual environment (scripts/run.sh and scripts/py need it)
+        run: uv venv .venv --python 3.11
+
+      - name: Install the project
+        run: uv pip install -e .
+
+      - name: Install the webui's packages
+        working-directory: sutra-pro/webui
+        run: npm ci --no-audit --no-fund
+
+      - name: Build (the server serves webui/dist)
+        working-directory: sutra-pro/webui
+        run: npm run build
+
+      - name: Start the real server and seed one team
+        env:
+          SUTRA_DATA_DIR: ${{ runner.temp }}/e2e-data
+          SUTRA_TOKEN: e2e-token-0123456789
+          SUTRA_WEBUI: "1"
+          SUTRA_VAULT_V1: "1"
+          SUTRA_NODES_V1: "1"
+          SUTRA_WORK_V1: "1"
+          SUTRA_RECIPES_V1: "1"
+          SUTRA_OFFLINE: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p -m 700 "$SUTRA_DATA_DIR"
+          port="$(scripts/py -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+          base="http://127.0.0.1:$port"
+          scripts/run.sh --port "$port" --no-browser > "$RUNNER_TEMP/e2e-server.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/e2e-server.pid"
+          ready=0
+          for _ in $(seq 1 120); do
+            if curl -fsS --max-time 2 "$base/api/health" > /dev/null 2>&1; then ready=1; break; fi
+            kill -0 "$(cat "$RUNNER_TEMP/e2e-server.pid")" 2> /dev/null || { echo "::error::the server ended before it answered /api/health"; exit 1; }
+            sleep 1
+          done
+          [ "$ready" = 1 ] || { echo "::error::the server did not answer /api/health within 120 seconds"; exit 1; }
+          # one team, made by the chart's own write route (no run, no model call): the screens that need a team have one to draw
+          curl -fsS --max-time 20 -X POST -H "X-Sutra-Token: $SUTRA_TOKEN" -H "Content-Type: application/json" \
+            -d '{"kind":"add","id":"chg-0001","task_id":"tsk_000000000001","base_revision":1,"reason":"seed","reuses":[],"ops":[{"op":"add","node":{"ref":"$pulse","kind":"department","name":"sutra-pulse","purpose":"x","parent":"root"}}]}' \
+            "$base/api/chart/changes" > /dev/null
+          echo "E2E_BASE=$base" >> "$GITHUB_ENV"
+
+      - name: Run the end-to-end gate (reads only)
+        working-directory: sutra-pro/webui
+        run: npm run test:e2e
+
+      - name: Show the server's log
+        if: failure()
+        run: tail -n 80 "$RUNNER_TEMP/e2e-server.log" || true
+
+      - name: Stop the server
+        if: always()
+        run: |
+          pid_file="$RUNNER_TEMP/e2e-server.pid"
+          [ -f "$pid_file" ] || exit 0
+          pid="$(cat "$pid_file")"
+          kill "$pid" 2> /dev/null || exit 0
+          for _ in $(seq 1 20); do kill -0 "$pid" 2> /dev/null || exit 0; sleep 0.5; done
+          echo "::warning::the server was still running ten seconds after SIGTERM; the runner ends it with the job"
 
   desktop:
     name: desktop (${{ matrix.os }})
@@ -182,8 +307,27 @@ jobs:
         with:
           enable-cache: true
 
+      # The wheel carries the React app and serves it by default (D566), so the app is built first and staged into the package; Node 22 builds it.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sutra-pro/webui/package-lock.json
+
       - name: Create the virtual environment (scripts/py needs it)
         run: uv venv .venv --python 3.11
+
+      - name: Install the webui's packages
+        working-directory: sutra-pro/webui
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the React app
+        working-directory: sutra-pro/webui
+        run: npm run build
+
+      - name: Stage the React app into the package
+        run: scripts/py scripts/stage_webui.py
 
       # uv build makes the sdist first and then the wheel FROM that sdist, so a file missing from the sdist is missing here too.
       - name: Build the sdist and the wheel
@@ -200,6 +344,11 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/clean/bin/python" dist/*.whl
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/clean/bin/sutra-pro" --help
+
+      # check_wheel.py looks inside; this starts the installed command offline on a throw-away folder: it must serve the React app with nothing switched on,
+      # and SUTRA_WEBUI=0 must bring the old pages back (scripts/prove_wheel_serves_react.py). Nothing of the checkout answers for the wheel.
+      - name: The installed wheel serves the React app by default
+        run: scripts/py scripts/prove_wheel_serves_react.py "$RUNNER_TEMP/clean/bin/sutra-pro"
 
       - name: Keep the built distributions
         uses: actions/upload-artifact@v4

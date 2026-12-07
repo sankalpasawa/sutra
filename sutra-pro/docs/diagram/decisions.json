@@ -2607,8 +2607,18 @@
   "anchor": "Chat agent (orchestrator)"
  },
  {
+  "id": "D566",
+  "label": "the wheel ships the React UI and serves it by default",
+  "anchor": null
+ },
+ {
   "id": "D567",
   "label": "the dormant release gate is removed; the gates are the CI jobs",
+  "anchor": null
+ },
+ {
+  "id": "D568",
+  "label": "CI: layout audit as a four-cell matrix, a real-server e2e job",
   "anchor": null
  }
 ]
