@@ -16,7 +16,8 @@ const fromPage = (url) => ({ senderFrame: { url } });
 
 /* A data folder with one team's run, a project folder, and a folder the app does not serve, each with a file. Returns the paths and a `shell` that records. */
 function world() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sutra-open-')));
+  // the native resolver, as the handler uses (fs.promises.realpath): on Windows the JS one keeps a short 8.3 name such as RUNNER~1, the native one gives the long name
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'sutra-open-')));
   const data = path.join(root, 'data');
   const run = path.join(data, 'departments', 'pulse', 'runs', 'j2-20261201-0001');
   const project = path.join(root, 'Documents', 'Pulse');
@@ -64,7 +65,7 @@ test('a `..` that climbs out of the folder, written out or hidden in the middle,
   const w = world();
   try {
     const climbs = `${w.run}/site/../../../../../../elsewhere/secret.txt`;           // path.join would fold the dots away: this is the spelling as the page sends it
-    assert.equal(fs.realpathSync(climbs), w.secret, 'the spelling really reaches the secret');
+    assert.equal(fs.realpathSync.native(climbs), w.secret, 'the spelling really reaches the secret');
     for (const given of [climbs, `${w.run}/../../../../../elsewhere/secret.txt`, `${w.prd}/../../x`]) {
       const answer = await w.ask(given);
       assert.deepEqual(answer, { ok: false, error: WORDS.climbs }, given);
