@@ -9,7 +9,7 @@ srt 0.0.83 ships `srt-win.exe` (x64 and arm64) and runs a program as a separate 
                  plain sentence, nothing runs) when a path holds a character cmd.exe reads as a command (CMD_UNSAFE)
   windows_launch the whole launch: the sidecar JSON (argv, environment, folder), the settings file translated for Windows, the argv of
                  the bundled srt; nothing but paths in double quotes reaches the command line, so no value and no secret can
-  launch_failure reads srt-win's own refusal (a JSON line with a `code` on stderr, gated on its exit code) so a sandbox that cannot start
+  launch_failure reads srt-win's own refusal (a JSON line with a `code` on stderr, gated on its exit code, or one of two plain-text lines at exit 1: D573) so a sandbox that cannot start
                  is never reported as a failed test
   Setup          the owner's explicit click: runs `<node> srt.mjs windows-install` once in the background (it elevates itself, one UAC
                  prompt), and says in plain words how it ended (`setup_outcome`: every exit code a sentence)
@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 __all__ = ["COULD_NOT_START_EXIT", "READY", "NEEDS_SETUP", "BROKEN", "Probe", "probe", "reset_cache", "srt_win_exe", "parse_status", "cmd_refusal", "cmd_line",
-           "Launch", "windows_launch", "translate_policy", "launch_failure", "SetupOutcome", "setup_outcome", "Setup", "spawn_install", "is_windows",
+           "Launch", "windows_launch", "translate_policy", "deny_roots", "profile_entries", "launch_failure", "SetupOutcome", "setup_outcome", "Setup", "spawn_install", "is_windows",
            "BUILDER_NOTE", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP", "SANDBOX_ENV", "UNFENCED_ENV", "UNFENCED_LINE"]
 
 COULD_NOT_START_EXIT = 197      # the exit status of "the sandbox could not start": no test runner uses it (ticket-sandbox-cannot-start); winwrap.py repeats it
@@ -203,14 +203,55 @@ def _posix_only(path: str) -> bool:
     return path.startswith("/") and not path.startswith("//")
 
 
-def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = ()) -> dict[str, Any]:
+FILE_ATTRIBUTE_SYSTEM, FILE_ATTRIBUTE_REPARSE_POINT = 0x4, 0x400
+
+
+def profile_entries(home: str) -> list[str]:
+    """What sits directly inside the profile folder `home`: its folders and files, sorted, without reparse points (junctions such as `Application Data` point at
+    folders that are listed under their own names) and without system files (`NTUSER.DAT` and its logs, which Windows holds). Empty when `home` cannot be listed."""
+    found = []
+    try:
+        with os.scandir(home) as entries:
+            for entry in entries:
+                try:
+                    attributes = getattr(entry.stat(follow_symlinks=False), "st_file_attributes", 0)
+                    if entry.is_symlink() or attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_SYSTEM):
+                        continue
+                except OSError:
+                    continue
+                found.append(entry.path)
+    except OSError:
+        return []
+    return sorted(found)
+
+
+def deny_roots(deny: Iterable[str], home: Optional[str] = None) -> list[str]:
+    """The folders srt-win is asked to deny reading, for a policy that denies `~` (D573). srt-win makes a denied folder safe against being renamed away by also
+    denying FILE_DELETE_CHILD on its PARENT, and that needs the right to change the access rights of the parent: `C:\\Users` for `~`, which only an elevated
+    administrator has (a run as a standard user, or as an administrator whose process is not elevated, failed with "srt-win: deny_fdc '\\\\?\\C:\\Users' ...
+    WIN32_ERROR=0x00000005" and exit 1). So `~` is asked as what is directly in it, whose parent is the profile folder the user owns: the same denial, with the
+    same exceptions (the allowRead entries below a denied folder still win), in a form every user can make. An empty or unreadable profile folder keeps `~`."""
+    home = home or os.path.expanduser("~")
+    same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))  # noqa: E731
+    out: list[str] = []
+    for path in (str(p) for p in deny):
+        if path.rstrip("/\\") == "~" or same(path, home):
+            out.extend(profile_entries(home) or [path])
+        else:
+            out.append(path)
+    return list(dict.fromkeys(out))
+
+
+def translate_policy(settings: Mapping[str, Any], *, reads: Iterable[str] = (), home: Optional[str] = None) -> dict[str, Any]:
     """The shared settings schema, fixed for Windows: the POSIX-only write denials (/tmp/claude) are dropped (no such path), and the files and
     folders the sandboxed Python needs (its home, the wrapper, the sidecar: `reads`) are allowed to be read next to what the plan allows, when
-    the policy denies reading the home folder (the allow-list form: `denyRead: ["~"]` plus allowRead, as on macOS and Linux)."""
+    the policy denies reading the home folder (the allow-list form: `denyRead: ["~"]` plus allowRead, as on macOS and Linux), and the denial of `~`
+    is made of what is inside it (`deny_roots`, `home` is the profile folder: the user's own unless a test names one)."""
     fs = dict(settings.get("filesystem") or {})
     fs["denyWrite"] = [p for p in fs.get("denyWrite") or [] if not _posix_only(str(p))]
     if fs.get("denyRead"):
         fs["allowRead"] = list(dict.fromkeys([*(fs.get("allowRead") or []), *reads]))
+        fs["denyRead"] = deny_roots(fs["denyRead"], home)
     return {**settings, "filesystem": fs}
 
 
@@ -259,6 +300,15 @@ LAUNCH_FAILURES: dict[str, tuple[tuple[int, ...], str]] = {
 }
 
 
+# srt-win's and srt's plain-text refusals, seen on GitHub's Windows runners (D573): they carry no code, and the exit status is the generic 1. A line that starts
+# with one of these prefixes, at exit status 1, is the sandbox refusing to start (a standard user whose launch needs a change of access rights to a folder it does
+# not own: "5 of 8 path(s) could not be granted"; a user who is not the interactive one: "WFP egress fence could not be verified"). A program's own exit 1 stays its own.
+REFUSAL_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("srt-win: error: ", "Windows would not let the sandbox change who may read folders this run needs"),
+    ("Error: WFP egress fence could not be verified", "the sandbox could not check its network fence on this PC"),
+)
+
+
 def launch_failure(returncode: Optional[int], stderr: str) -> str:
     """The plain sentence for a launch srt-win itself refused (so the program never ran), or "" when it did not (the program's own failure, or a
     pass). Reads the JSON lines of `stderr` that carry a `code` and takes one only when the exit status is one that code is known to give;
@@ -267,6 +317,12 @@ def launch_failure(returncode: Optional[int], stderr: str) -> str:
         line = next((x.strip() for x in (stderr or "").splitlines() if x.strip().startswith(OWN_LINES)), "")
         if line:
             return line
+    if returncode == 1:      # srt-win's and srt's own errors have no code; they print one line that starts as below, and exit 1
+        for line in (x.strip() for x in (stderr or "").splitlines()):
+            for prefix, plain in REFUSAL_PREFIXES:
+                if line.startswith(prefix):
+                    said = (line[len("srt-win: error: "):] if prefix.startswith("srt-win") else line[len("Error: "):]).rstrip(".")
+                    return f"the sandbox could not start: {plain} ({said if len(said) <= 200 else '...' + said[-197:]})"      # the reason is at the end of a long line
     for line in (stderr or "").splitlines():
         line = line.strip()
         if not line.startswith("{"):
