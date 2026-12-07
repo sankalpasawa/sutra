@@ -43,10 +43,6 @@
 .sa-chip.selected {
   border-color: var(--blue);
 }
-.sa-chip:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
-}
 .sa-chip .avatar {
   flex: 0 0 20px;
 }
@@ -180,7 +176,7 @@
   border-color: var(--blue);
 }
 .av-step:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--ring);
   outline-offset: -2px;
 }
 .av-step-name {
