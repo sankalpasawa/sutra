@@ -170,7 +170,7 @@ def cmd_refusal(paths: Iterable[str]) -> str:
 def cmd_line(python: str, wrapper: str, sidecar: str) -> str:
     """`"python.exe" -I "winwrap.py" "sidecar.json"`: the whole command line cmd.exe /d /s /c is given. Double quotes only, no shlex. Call
     `cmd_refusal` on the three paths first (`windows_launch` does)."""
-    return " ".join([f'"{python}"', "-I", f'"{wrapper}"', f'"{sidecar}"'])
+    return " ".join([f'"{python}"', "-I", f'"{wrapper}"', f'{sidecar}'])
 
 
 # ---- the launch -------------------------------------------------------------------------------------------------------------------
