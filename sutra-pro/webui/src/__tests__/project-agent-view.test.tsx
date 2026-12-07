@@ -12,6 +12,7 @@ import type { ProjectSnapshot } from '../api/project'
 import type { TaskOut } from '../api/sessionFeed'
 import { ProjectScreen } from '../screens/ProjectScreen'
 import { routeFetch } from '../test/liveHarness'
+import { NOTHING_SCORED } from '../test/fixtures/teamNeighbours'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { page, tailUrl, userPrompt } from '../test/sessionKit'
 import { stripRoutes } from '../test/stripKit'
@@ -80,6 +81,7 @@ function table(needs: unknown[], extra: RouteTable = {}): RouteTable {
     [`GET /api/projects/${PID}/messages?after=0&limit=500`]: [],
     ...stripRoutes(DEPT),
     [`GET /api/artifacts?dept=${DEPT}`]: { deliverables: [], records: [] }, // the Files tab's "What the team made"
+    [`GET /api/audit-scores?dept=${DEPT}`]: NOTHING_SCORED, // and the result Audit wrote for each file
     [`GET /api/teams/${DEPT}/files`]: FILES,
     [`GET /api/teams/${DEPT}/instructions`]: { text: '', rev: 'r', updated_at: null, max_chars: 4000 },
     [`GET /api/teams/${DEPT}/memory`]: { enabled: true, entries: [], rev: 'r', max_entries: 30, entry_chars: 300 },
