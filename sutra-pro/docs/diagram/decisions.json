@@ -2645,5 +2645,10 @@
   "id": "D572",
   "label": "a new page type is complete, a broken one is mended (P98)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D574",
+  "label": "an owner switch runs without the sandbox on Windows",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

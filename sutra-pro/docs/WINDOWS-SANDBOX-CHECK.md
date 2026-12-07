@@ -74,6 +74,14 @@ Before the setup (or on a second PC), `J2_SANDBOX` unset: a real run that a proj
 ready (it needs one-time setup), so the real run was not started." and the project chat shows the **Sandbox** card with the button. Skip this step if it
 would call a model: the unit tests already prove the refusal; this only checks the card on screen.
 
+## 5a. The switch "Run without the sandbox" (optional, 2 minutes, no model call, only while the sandbox is not set up; D574)
+On the Sandbox card (Settings, Engine), with the sandbox **not** ready: press **Run without the sandbox**. Expect a question, "Run without the sandbox on this PC?",
+with **Yes, run without the sandbox** and **Cancel**; Cancel changes nothing. Press Yes: the card says **Not fenced** and shows **Turn it off**, and
+`GET /api/engine/sandbox` (the page's Network tab) has `"bypass": {"available": true, "on": true}`. Press **Turn it off** (no question): back to the switch.
+Then turn it on again and run the setup (step 1): when the card says the sandbox is ready the switch must be **gone** and `bypass` must read
+`{"available": false, "on": false}`. Not checked on a real PC yet, and needing a real run: that a run started while the switch is on really runs its program
+without the fence, and that its own feed says "This run was not fenced (you chose this on this PC)." exactly once.
+
 ## 6. Undo (optional)
 `node <the folder that holds srt.mjs>\srt.mjs windows-uninstall` (one prompt; with the app's own executable and `$env:ELECTRON_RUN_AS_NODE=1` when no
 node is installed). Then Settings, Engine, **Check again**: expect "needs one-time setup" again.
