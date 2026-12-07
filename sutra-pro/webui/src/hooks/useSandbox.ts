@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
-import { answerNotNow, fetchSandbox, startSandboxSetup } from '../api/sandbox'
+import { answerNotNow, fetchSandbox, setBypass, startSandboxSetup } from '../api/sandbox'
 import type { SandboxInfo } from '../api/sandbox'
 
 /** While a one-time setup runs, the page asks again this often (the setup itself takes a Windows prompt and a few minutes). */
@@ -21,6 +21,8 @@ export interface UseSandbox {
   check: () => Promise<void>
   /** "Not now": the server keeps it. */
   notNow: () => Promise<void>
+  /** The owner's switch "run without the sandbox" (D574): `true` only after the confirmation dialog's "Yes" (one PUT with the explicit confirm), `false` is the one click "Turn it off". */
+  bypass: (on: boolean) => Promise<void>
 }
 
 const words = (e: unknown, fallback: string): string => (e instanceof ApiError && e.message.trim() ? e.message : fallback)
@@ -82,5 +84,9 @@ export function useSandbox(): UseSandbox {
     setup: useCallback(() => act(startSandboxSetup, 'The sandbox setup could not be started. Try again.'), [act]),
     check: useCallback(() => act(() => fetchSandbox(true), 'The sandbox could not be checked. Try again.'), [act]),
     notNow: useCallback(() => act(answerNotNow, 'Your answer could not be kept. It will be asked again.'), [act]),
+    bypass: useCallback(
+      (on: boolean) => act(() => setBypass(on), on ? 'The switch could not be turned on. Try again.' : 'The switch could not be turned off. Try again.'),
+      [act],
+    ),
   }
 }

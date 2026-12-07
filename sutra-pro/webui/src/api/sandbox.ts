@@ -3,15 +3,19 @@
  *    GET  /api/engine/sandbox[?fresh=1]  -> {schema, platform, state, reason, hint, setup_possible, setup, prompt, builder_note}   (a read, no token)
  *    POST /api/engine/sandbox/setup      -> the same body; 202 when the one-time setup started, 200 when it already runs   (the owner's click, token)
  *    PUT  /api/engine/sandbox/prompt     {"answer": "not_now"} -> the same body                                             (token)
+ *    PUT  /api/engine/sandbox/bypass     {"on": true, "confirm": true} | {"on": false} -> the same body                     (token; D574)
  *
  *  `state` is ready, needs_setup (Windows: srt-win is there, the sandbox user is not), broken or off; `reason` is one plain sentence the server wrote;
  *  `setup` is the one-time setup's progress with the sentence to read; `prompt` is `ask` until the owner said "Not now" (kept on the server).
+ *  `bypass` is the owner's switch "run without the sandbox" (D574): `available` only on Windows while the sandbox is on and not ready, `on` when a run started now would run
+ *  without the sandbox. The server refuses to turn it on without `confirm: true`, so the only call this client makes for ON is the one the confirmation dialog's "Yes" sends.
  *  Every field is read defensively: a value that is not what the wire promises is the quiet default, never a thrown error. */
 import { api } from './client'
 
 export const SANDBOX_PATH = '/api/engine/sandbox'
 export const SANDBOX_SETUP_PATH = '/api/engine/sandbox/setup'
 export const SANDBOX_PROMPT_PATH = '/api/engine/sandbox/prompt'
+export const SANDBOX_BYPASS_PATH = '/api/engine/sandbox/bypass'
 export const SANDBOX_FRESH_PATH = `${SANDBOX_PATH}?fresh=1`
 
 export type SandboxStateName = 'ready' | 'needs_setup' | 'broken' | 'off'
@@ -24,6 +28,13 @@ export interface SandboxSetup {
   exit: number | null
 }
 
+export interface SandboxBypass {
+  /** Windows, and the sandbox is on and not ready: the switch may be drawn. */
+  available: boolean
+  /** The owner chose it and it applies now: runs started now are not fenced. */
+  on: boolean
+}
+
 export interface SandboxInfo {
   platform: string
   state: SandboxStateName
@@ -34,6 +45,7 @@ export interface SandboxInfo {
   prompt: 'ask' | 'not_now'
   /** "Builder commands on this PC are not fenced." on Windows; null elsewhere. */
   builderNote: string | null
+  bypass: SandboxBypass
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -46,6 +58,7 @@ export function parseSandbox(raw: unknown): SandboxInfo | null {
   if (!isObj(raw) || !STATES.includes(raw.state as SandboxStateName)) return null
   const setup = isObj(raw.setup) ? raw.setup : {}
   const phase = PHASES.includes(setup.phase as SetupPhase) ? (setup.phase as SetupPhase) : 'idle'
+  const bypass = isObj(raw.bypass) ? raw.bypass : {}
   return {
     platform: str(raw.platform),
     state: raw.state as SandboxStateName,
@@ -55,6 +68,7 @@ export function parseSandbox(raw: unknown): SandboxInfo | null {
     setup: { phase, sentence: str(setup.sentence) || null, exit: typeof setup.exit === 'number' ? setup.exit : null },
     prompt: raw.prompt === 'not_now' ? 'not_now' : 'ask',
     builderNote: str(raw.builder_note) || null,
+    bypass: { available: bypass.available === true, on: bypass.available === true && bypass.on === true },
   }
 }
 
@@ -83,4 +97,10 @@ export async function startSandboxSetup(): Promise<SandboxInfo> {
 /** "Not now": the server keeps the answer, so the question does not come back by itself after a reload or an update. */
 export async function answerNotNow(): Promise<SandboxInfo> {
   return read(await api.put<unknown>(SANDBOX_PROMPT_PATH, { answer: 'not_now' }))
+}
+
+/** The owner's switch "run without the sandbox" (D574). ON is sent only after the confirmation dialog's "Yes" and carries the explicit `confirm: true` the server insists on;
+ *  OFF is one click and sends nothing else. The body that comes back is the sandbox state with the switch as it is now. */
+export async function setBypass(on: boolean): Promise<SandboxInfo> {
+  return read(await api.put<unknown>(SANDBOX_BYPASS_PATH, on ? { on: true, confirm: true } : { on: false }))
 }

@@ -48,6 +48,7 @@ from ..rehydrate import HOST_FILES
 from ..spec import (
     EngineSettings, is_output_name, is_run_template_id, run_template_keys, SettingsError, TaskSpec, read_settings_file,
 )
+from ..winsandbox import SANDBOX_ENV, UNFENCED_ENV, UNFENCED_LINE
 from .heartbeat import Heartbeat, heartbeat_interval
 from .inbox import Inbox
 from .toollog import ToolLog, log_path
@@ -169,6 +170,7 @@ class Host:
         self._saved_hook = None
         self._saved_sigterm = None
         self._function_nodes_off: Optional[str] = None     # why the function-node layer could not be built, else None
+        self.unfenced = False                       # the owner's switch "run without the sandbox" is in force for this run (D574): the launcher said so and the settings agree
 
     # ---- the whole process --------------------------------------------------------------------------------------------
     def execute(self) -> int:
@@ -307,12 +309,17 @@ class Host:
     def _settings_and_env(self) -> None:
         paths, task = self.paths, self.task
         load_env_file()
+        refused = [name for name in task.settings if name == SANDBOX_ENV]      # D574: the sandbox is the owner's switch, never a task's, whatever a task.json holds
+        if refused:
+            self.trace("task.settings_refused", {"keys": refused})
         try:
             self.settings = EngineSettings.layered(os.environ, read_settings_file(paths.engine_json),
-                                                   read_settings_file(paths.dept_engine_json), task.settings)
+                                                   read_settings_file(paths.dept_engine_json), {k: v for k, v in task.settings.items() if k not in refused})
         except SettingsError as exc:
             raise StartFailed(f"settings: {exc}") from None
         self.mock = bool(self.args.mock or llm.env_mock() or task.connector == "stub")
+        said = os.environ.pop(UNFENCED_ENV, None) == "1"      # the launcher's word, taken out of the environment for good (a child program never sees it)
+        self.unfenced = said and self.settings.sandbox is False and not self.mock      # in force for THIS run only when the settings really say the sandbox is off
         self._choose_output()
         try:
             _atomic_write(paths.settings_json, json.dumps(self.settings.model_dump(), indent=2) + "\n")
@@ -679,6 +686,8 @@ class Host:
             lines.append(said_of_template)
         if self._function_nodes_off:
             lines.append(f"function nodes are off: {self._function_nodes_off}")
+        if self.unfenced:
+            lines.append(UNFENCED_LINE)                 # D574: said once, in the run's own feed, only for a run that really ran without the sandbox
         if task.framing.strip():
             lines.append(f"Context from the team lead: {task.framing.strip()}")
         upstream = self._upstream_line()

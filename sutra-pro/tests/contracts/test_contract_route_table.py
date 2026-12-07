@@ -31,7 +31,8 @@ SETTINGS_PATH = "/api/engine/settings"
 # D420: the Stop button reads the team's live task and calls the stop ladder through SutraCtx.api: the orchestrator's routes, not J2's
 STOP_PATHS = {"/api/departments/", "/api/tasks/"}
 SANDBOX_GET, SANDBOX_SETUP, SANDBOX_PROMPT = "/api/engine/sandbox", "/api/engine/sandbox/setup", "/api/engine/sandbox/prompt"      # D571: the sandbox's state, its one-time setup on a click, the answer to its question; Sutra's own, not J2's
-SANDBOX_PATHS = {SANDBOX_GET, SANDBOX_SETUP, SANDBOX_PROMPT}
+SANDBOX_BYPASS = "/api/engine/sandbox/bypass"      # D574: the owner's "run without the sandbox" switch (Windows, only while the sandbox is not ready); the one way to turn it on
+SANDBOX_PATHS = {SANDBOX_GET, SANDBOX_SETUP, SANDBOX_PROMPT, SANDBOX_BYPASS}
 CAPABILITIES_PATH = "/api/engine/capabilities"      # D126: what the engine can do (a read for the owner and the doctor; no page calls it, no team)
 # served by a package that has not merged yet (ORCH-8: health); the page calls them, no router of this repo has them
 NOT_MOUNTED_YET = {"/api/health"}
@@ -99,7 +100,7 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     gets -= set(artifact_files.PATHS)
     assert set(audit_scores_routes.PATHS) <= gets and len(audit_scores_routes.PATHS) == 1          # Sutra's own (D569): what the judge and Audit scored, read from the run's files; not J2's
     gets -= set(audit_scores_routes.PATHS)
-    assert SANDBOX_GET in gets and SANDBOX_SETUP in posts          # Sutra's own (D571): the sandbox's state and its setup click; the prompt answer is its one PUT
+    assert SANDBOX_GET in gets and SANDBOX_SETUP in posts          # Sutra's own (D571): the sandbox's state and its setup click; the prompt answer and the owner's switch are its two PUTs
     gets -= {SANDBOX_GET}
     posts -= {SANDBOX_SETUP}
     posts -= RUN_OUTPUT_POSTS
@@ -111,11 +112,11 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     gets -= shared_gets
     posts -= shared_posts
     templated = {path for path in gets if "{" in path}
-    assert {path for (method, path) in table if method == "PUT"} == {SETTINGS_PATH, SANDBOX_PROMPT}
+    assert {path for (method, path) in table if method == "PUT"} == {SETTINGS_PATH, SANDBOX_PROMPT, SANDBOX_BYPASS}
     assert len(gets - {SETTINGS_PATH, CAPABILITIES_PATH}) == 33 and len(posts) == 7      # 33 GET paths (/site/{key} answers two rows), J2 sync 4's, /api/timing (sync 5) and /api/run-template (sync 6) included
     assert len(table) == (33 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2 + len(artifact_files.PATHS) + len(artifact_files.POSTS)      # D500: an artifact's own routes;
                           + len(audit_scores_routes.PATHS)      # D569: the audit scores route;
-                          + len(SANDBOX_PATHS)      # D571: the sandbox's three routes;
+                          + len(SANDBOX_PATHS)      # D571, D574: the sandbox's four routes;
                           + 4)      # D501: the central library's four routes; the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
     assert len(templated) == 5 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)
     for prefix in prefixes:

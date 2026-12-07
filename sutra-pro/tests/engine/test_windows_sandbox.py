@@ -437,7 +437,7 @@ def test_windows_needs_setup_is_on_and_fails_closed_and_says_what_to_do(win):
     win(True, reason="the sandbox user is not set up on this PC", state=winsandbox.NEEDS_SETUP)
     state = llm.sandbox_state(mock=False)
     assert (state.state, state.on, state.reason, state.setup_possible) == ("needs_setup", True, "The sandbox needs one-time setup on this PC.", True)
-    assert state.hint == llm.SETUP_HINT == ("Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data")
+    assert state.hint == llm.SETUP_HINT == ("Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data")
     assert llm.sandbox_status(mock=False) == (True, "the sandbox user is not set up on this PC")
 
 
@@ -500,14 +500,14 @@ def test_a_sandbox_command_override_on_windows_is_not_probed(win, monkeypatch, t
 def test_the_refusal_of_a_real_run_has_exact_words(win):
     win(True, reason="the sandbox user is not set up on this PC", state=winsandbox.NEEDS_SETUP)
     assert llm.real_run_refusal(mock=False) == ("this PC has no sandbox ready (it needs one-time setup), so the real run was not started. "
-                                                "Open Settings > Engine and press Set up the sandbox, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data")
+                                                "Open Settings > Engine and press Set up the sandbox, or turn on Run without the sandbox there for a PC that uses made-up data")
     win(False, reason="the Secondary Logon service is disabled on this PC, and the sandbox needs it", state=winsandbox.NEEDS_SETUP)
     assert llm.real_run_refusal(mock=False) == ("this PC has no sandbox ready (this PC does not allow it: the Secondary Logon service is disabled on this PC, and the "
-                                                "sandbox needs it), so the real run was not started. Open Settings > Engine and press Check again, or set J2_SANDBOX=0 to "
-                                                "run without one on a PC that uses made-up data")
+                                                "sandbox needs it), so the real run was not started. Open Settings > Engine and press Check again, or turn on Run without the "
+                                                "sandbox there for a PC that uses made-up data")
     win(False, reason="srt-win.exe did not answer within 15 seconds", state=winsandbox.BROKEN)
     assert llm.real_run_refusal(mock=False) == ("this PC has no sandbox ready (it is broken: srt-win.exe did not answer within 15 seconds), so the real run was not started. "
-                                                "Open Settings > Engine and press Check again, or set J2_SANDBOX=0 to run without one on a PC that uses made-up data")
+                                                "Open Settings > Engine and press Check again, or turn on Run without the sandbox there for a PC that uses made-up data")
 
 
 @pytest.mark.parametrize("platform", ["darwin", "linux"])
@@ -557,7 +557,7 @@ def test_the_stand_in_when_the_sandbox_needs_setup_says_so_and_exits_with_the_co
     ran = subprocess.run(argv + ["-s", "x", "-c", "touch should-not-exist"], capture_output=True, text=True, cwd=tmp_path, timeout=30)
     assert ran.returncode == llm.COULD_NOT_START_EXIT
     assert ran.stderr.strip() == ("the sandbox runtime cannot start: the sandbox needs one-time setup on this PC. Open Settings > Engine and press Set up the sandbox, "
-                                  "or set J2_SANDBOX=0 to run without one on a PC that uses made-up data")
+                                  "or turn on Run without the sandbox there for a PC that uses made-up data")
     assert not (tmp_path / "should-not-exist").exists()
 
 
