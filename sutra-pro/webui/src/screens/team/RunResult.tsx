@@ -157,9 +157,12 @@ function useTable(dept: string, id: string, run: string | undefined): TableRead 
         }
         if (!alive) return
         text += got.text
-        const last = got.eof || got.next <= offset
-        setRead({ text, done: last, failed: false })
-        if (last) return
+        if (got.eof) {
+          setRead({ text, done: true, failed: false })
+          return
+        }
+        if (got.next <= offset) break // a part that does not move on: what is read is all there will be, and it is not the whole file
+        setRead({ text, done: false, failed: false })
         offset = got.next
       }
       if (alive) setRead({ text, done: false, failed: true })

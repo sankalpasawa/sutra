@@ -308,6 +308,38 @@ describe('Result tab: a long text result is read one numbered page of bytes at a
     expect(h!.unmatched()).toEqual([])
   })
 
+  it('a table whose part does not move on is a failure, said in words, after one request: never a table that looks whole', async () => {
+    const stuck = { text: 'id,name\n1,Ann\n', offset: 0, next: 0, size: 900000, eof: false, name: 'rows.csv' }
+    boot(
+      {
+        [GROUPS]: ONE_RUN,
+        [RECORD]: { ...res.record, main_result: { ...res.record.main_result, path: 'rows.csv', size: 900000, lines: 30000 } },
+        [part(0, CHUNK)]: stuck,
+      },
+      '/team/web-design?tab=result',
+    )
+    expect(await screen.findByText('This result is in your folder; its record could not be read here.')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'id' })).toBeInTheDocument() // what was read is shown, with the sentence under it
+    expect(urls().filter((u) => u.includes('/api/run-output/result'))).toEqual([part(0, CHUNK)])
+  })
+
+  it('a table that cannot be read after its first part keeps the rows it has and says so', async () => {
+    const rows = Array.from({ length: 12000 }, (_, i) => `${i + 1},name ${i + 1},${'x'.repeat(10)}`)
+    const csv = bytesOf(['id,name,note', ...rows].join('\n') + '\n')
+    const first = serveResult(csv, 0, CHUNK)
+    boot(
+      {
+        [GROUPS]: ONE_RUN,
+        [RECORD]: { ...res.record, main_result: { ...res.record.main_result, path: 'rows.csv', size: csv.length } },
+        [part(0, CHUNK)]: first,
+        [part(first.next, CHUNK)]: () => errorEnvelope(500, 'internal', 'boom'),
+      },
+      '/team/web-design?tab=result',
+    )
+    expect(await screen.findByText('This result is in your folder; its record could not be read here.')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'id' })).toBeInTheDocument()
+  })
+
   it('the viewer has no Show more, Show all or Show the part before in its words', () => {
     expect(source).not.toMatch(/Show more|Show all|Show the part before|show earlier/i)
   })
