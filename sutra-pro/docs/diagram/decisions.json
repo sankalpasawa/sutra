@@ -2569,5 +2569,10 @@
   "id": "D556",
   "label": "decision cards show only what the wire says",
   "anchor": null
+ },
+ {
+  "id": "D557",
+  "label": "each workflow states how it runs (P89)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

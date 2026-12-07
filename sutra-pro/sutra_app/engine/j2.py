@@ -71,6 +71,7 @@ from . import j2_studio
 from . import j2_template_lib
 from . import j2_types
 from . import llm
+from . import model_choice      # P89 (D557): Sutra's own module, the table that picks a workflow's model and effort
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
 from .port import ModelError as _ModelError      # P8: the code of a failed model call, for run_error
 from .run_budget import USD_PER_MTOK_FALLBACK, RunBudget, call_usd      # P51 (D467): the run's dollar limit, held by llm.ask
@@ -5227,8 +5228,11 @@ class J2Run:
                                           "fix_rule": "one 'fix' part per Audit finding fixed"}
                                          if RATES and not blind else None)}, ensure_ascii=False)
 
+    HOW_KEYS = ("how", "check_fails")      # P89 (D557): how a workflow runs is code's, never an agent's state
+
     def _wfs_state(self, blind):
-        wfs = [{k: v for k, v in w.items() if k not in self.COST_KEYS} for w in self.workflows] if blind else self.workflows
+        drop = self.COST_KEYS + self.HOW_KEYS if blind else self.HOW_KEYS
+        wfs = [{k: v for k, v in w.items() if k not in drop} for w in self.workflows]
         return [{**w, "atoms": [slim_atom(a) for a in w.get("atoms") or []]} if w.get("atoms") else w
                 for w in wfs] if slim() else wfs
 
@@ -5338,12 +5342,14 @@ class J2Run:
         self.art_sent = schema is not None
         self.call_timeouts = 0
         before = self._tool_start() if tools else None
+        pick = self._how_pick(fn)      # P89 (D557): a builder runs on its workflow's how; every other call as before
         try:
             while True:
                 try:
                     raw = _ask(self._ask_tag(fn, "agent_turn", self.calls, self.atom or None), system, user, mock,
-                               max_tokens=max_tokens, effort="low" if json_reply else "high", json_mode=json_reply,
-                               images=images, schema=schema, timeout=timeout, tools=tools)
+                               max_tokens=max_tokens, effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),
+                               json_mode=json_reply, images=images, schema=schema, timeout=timeout, tools=tools,
+                               **({"provider": pick["provider"], "model": pick["model"]} if pick else {}))
                     break
                 except llm.CallTimeout as e:
                     self.call_timeouts += 1
@@ -5840,6 +5846,14 @@ class J2Run:
 
     def _wf(self, wid):
         return next((w for w in self.workflows if w["id"] == wid), None)
+
+    def _how_pick(self, fn):
+        """P89 (D557): the provider, model and effort a builder call of `fn` runs on, from its workflow's how (the backup after two
+        failed check runs); None for any other call and for a workflow without a how."""
+        w = self._wf(fn) if is_wf_agent(fn) else None
+        if not w or not w.get("how"):
+            return None
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")))
 
     def _conflict(self, cid):
         return next(c for c in self.conflicts if c["id"] == cid)
@@ -9209,7 +9223,11 @@ class J2Run:
 
     # ------------------------------------------------------------------ J2.b / J2.c: Adaptation <-> Priority
     WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "goal_gap": str, "expected_outcome": str, "outputs": [str], '
-              '"completion_check": str, "dependencies": [str], "parts": [rate-card item, repeated for quantity], '
+              '"completion_check": str, '
+              '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
+              'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
+              'Audit\'s judgment decides, or a wrong result is expensive to undo), "check_reason": str (one sentence), '      # P89 (D557)
+              '"dependencies": [str], "parts": [rate-card item, repeated for quantity], '
               '"covers": [int] (the done-when item numbers this workflow builds), "fixes": [str] (the Audit finding ids '
               'it fixes, e.g. "F-3", "R-6"), '
               '"revises": str|null (registered workflow id whose site section this one rewrites; null adds a new '
@@ -10153,7 +10171,8 @@ class J2Run:
         named and Adaptation gets one retry; what is still incomplete after it is dropped from the proposal."""
         for retry in (True, False):
             pool = norm(r.get("workflows"))
-            bad = {w.get("name") or "?": m for w in pool if (m := self._kind_problem(w) + self._atom_problems(w, pool))}
+            bad = {w.get("name") or "?": m for w in pool
+                   if (m := self._kind_problem(w) + self._check_problem(w) + self._atom_problems(w, pool))}      # P89 (D557)
             if not bad:
                 break
             why = [self._reject(n, "; ".join(m), ("atoms_checked",)) for n, m in bad.items()]      # key: P22 (D431)
@@ -10182,6 +10201,16 @@ class J2Run:
         return [] if k in ("build", "audit") else \
             ["no kind: set \"kind\" to \"build\" or \"audit\""] if k in (None, "") else \
             [f"kind {k!r} is not \"build\" or \"audit\""]
+
+    def _check_signals(self, w):
+        """P89 (D557): every verification type and expected-output kind of the workflow's atoms."""
+        return [x.get(k) for a in w.get("atoms") or [] if isinstance(a, dict)
+                for f, k in (("verification", "type"), ("expected_output", "kind")) for x in a.get(f) or [] if isinstance(x, dict)]
+
+    def _check_problem(self, w):
+        """P89 (D557): a check Adaptation stated that cannot stand ("code" with no test check, or neither code nor judge)."""
+        m = model_choice.check_problem(w.get("check"), self._check_signals(w))
+        return [m] if m else []
 
     def _refused_for(self, w, reason):
         """The validator refused or dropped w: its items and sections keep the reason (_item_status, _doc_plan_gaps)."""
@@ -11638,6 +11667,10 @@ class J2Run:
                     wf["kept"] = self._keep_version(artifact_path(src))     # the version a "previous" ruling restores
             if self.real is not None:   # J2_REALIZATION: stage and certainty zone, from the plan or inherited (_place_wf); the late judgement stays on it
                 self._place_wf(wf, w, src)
+                how = model_choice.how(wf.get("certainty"), w.get("check"), w.get("check_reason"), self._check_signals(wf),
+                                       self._general())      # P89 (D557): its zone and its check pick its model and effort
+                if how is not None:
+                    wf["how"] = how
             add_workflow_agent(wf["id"])
             wf["agent"] = NAMES[wf["id"]]
             self._supersede(wf, w.get("replaces"))
@@ -12459,7 +12492,8 @@ class J2Run:
         p = self.call("priority", '{"say": str, "decision": "HOLD"|"REQUEST_APPROVAL", "reason": str, '
                       + next_field(("coordination", "identity"), "Coordination for HOLD; Identity to request approval")
                       + "}",
-                      f"RUN ENVELOPE CHECK for {json.dumps(w)}: over limit ({'; '.join(over)}). Budget "
+                      f"RUN ENVELOPE CHECK for {json.dumps({k: v for k, v in w.items() if k not in self.HOW_KEYS})}: "      # P89 (D557)
+                      f"over limit ({'; '.join(over)}). Budget "
                       f"{self.spent}/{self.budget} used. HOLD it (it doesn't run; Coordination carries on with other "
                       "work) or REQUEST_APPROVAL from Identity." + (" Approval was already asked for this workflow, so "
                                                                     "HOLD." if asked else ""),
@@ -15329,6 +15363,8 @@ class J2Run:
                                    if any(a.get("status") == "could not run" for a in atoms or w["atoms"]) else
                                    "all passed")
                                 + ".", checks=w["id"])
+        if failed and w.get("how"):      # P89 (D557): a workflow's failed check runs; its builder takes the backup model after two
+            w["check_fails"] = as_int(w.get("check_fails")) + 1
         self.save("workflows.json", self.workflows)
         self.check_times.append({"who": w["id"], "step": self.step, "seconds": round(time.time() - t0, 2)})
         return failed

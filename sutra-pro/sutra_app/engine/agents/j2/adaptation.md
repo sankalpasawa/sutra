@@ -28,6 +28,8 @@ proposal:
   steps: ordered actions
   trigger: event that makes it ready
   completion_check: observable pass/fail test
+  check: code | judge   # code: a test that code runs decides pass or fail; judge: only Audit's judgment decides
+  check_reason: one sentence
   capabilities: tools or access required
   dependencies: prior artifacts or workflows
   estimated_resources:
@@ -37,6 +39,15 @@ proposal:
   risks: bounded list
   authority_touched: local | cross_department | external
 ```
+
+## Check: a test or a judge
+
+Every workflow says how its result is checked. This and its certainty zone decide which model builds it.
+
+- `code`: a test that code runs decides pass or fail. One of its atoms must then carry a test check (`test-passed`, `named-test` or `behavior-steps`, or an expected output of kind `test` or `behavior`). The validator refuses `code` without one.
+- `judge`: only Audit's judgment decides, or a wrong result is expensive to undo because later workflows build on it.
+
+Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
 
 ## Operating procedure
 
