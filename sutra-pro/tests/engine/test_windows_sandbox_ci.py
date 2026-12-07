@@ -285,3 +285,91 @@ def test_the_check_command_the_job_runs_asserts_every_field(job, tmp_path):
 
 def test_a_job_command_is_a_list_of_strings(job, tmp_path):
     assert all(isinstance(x, str) for x in job.check_command("C:\\Zo\u00eb", tmp_path / "c.json", standard=False)) and subprocess  # noqa: B018
+
+
+# ---------------------------------------------------------------- what srt printed when it could not start (recorded on a runner, as a standard user)
+
+def stderr_of(name):
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+# mutation: delete the REFUSAL_PREFIXES loop from winsandbox.launch_failure -> this goes red (a refused launch would read as a failed test)
+def test_a_launch_srt_win_refused_for_a_folder_it_could_not_open_up_is_the_sandbox_failing_to_start_not_a_failed_test():
+    said = winsandbox.launch_failure(1, stderr_of("srt_acl_grant_refused.stderr.txt"))
+    assert said == ("the sandbox could not start: Windows would not let the sandbox change who may read folders this run needs "
+                    "(5 of 8 path(s) could not be granted; batch rolled back)")
+
+
+# mutation: drop the "Error: WFP egress fence" prefix -> this goes red
+def test_a_launch_whose_network_fence_could_not_be_checked_is_the_sandbox_failing_to_start_too():
+    said = winsandbox.launch_failure(1, stderr_of("srt_egress_fence_unverified.stderr.txt"))
+    assert said.startswith("the sandbox could not start: the sandbox could not check its network fence on this PC (")
+    assert "NTSTATUS 0xC0000022" in said and "broker lacks WRITE_DAC on the session BNO (not the interactive user?)" in said and len(said) < 360, "the end of a long line is kept: it is the reason"
+
+
+# mutation: take any exit status for srt's -> the exit 0 and 2 rows go red
+@pytest.mark.parametrize("code,text", [
+    (0, "srt-win: error: 5 of 8 path(s) could not be granted"), (2, "srt-win: error: 5 of 8 path(s) could not be granted"),
+    (1, "FAILED tests/test_x.py::test_y - AssertionError"), (1, "an `srt-win: error: x` quoted in the middle of a line"), (1, ""), (None, "srt-win: error: x"),
+])
+def test_a_programs_own_exit_status_or_a_line_that_only_mentions_srt_win_is_not_a_refusal(code, text):
+    assert winsandbox.launch_failure(code, text) == ""
+
+
+# ---------------------------------------------------------------- the check script on a machine that is not Windows (a fake srt that runs the real wrapper)
+
+def test_the_check_says_what_to_do_when_the_sandbox_is_not_ready_and_never_installs(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(check.sys, "platform", "win32")
+    monkeypatch.setattr(llm, "sandbox_state", lambda mock=None, environ=None: llm.SandboxState(
+        "needs_setup", True, "x", "The sandbox needs one-time setup on this PC.", True, llm.SETUP_HINT))
+    out = tmp_path / "report.json"
+    assert check.main(["--assert", "--json-out", str(out)]) == 1
+    said = json.loads(capsys.readouterr().out)
+    assert said["state"] == "needs_setup" and said["next"].startswith("Set the sandbox up first: Settings, Engine, Set up the sandbox")
+    assert said["problems"] == [f"state: was {{\"state\": \"needs_setup\", \"reason\": \"{said['reason']}\", \"why\": \"x\"}}, must be ready"]
+    assert json.loads(out.read_text(encoding="utf-8")) == said
+
+
+@pytest.fixture
+def fake_srt(monkeypatch, tmp_path):
+    """A stand-in for the sandbox: it runs the command srt was given, so the real launch code, sidecar and wrapper do the rest. No network is asked."""
+    monkeypatch.setattr(check.sys, "platform", "win32")
+    monkeypatch.setattr(winsandbox, "is_windows", lambda: True)
+    fake = tmp_path / "srt.py"
+    fake.write_text(f"#!{sys.executable}\nimport os, shlex, subprocess, sys\na = sys.argv[1:]\nparts = shlex.split(a[a.index('-c') + 1])\n"
+                    "sys.exit(subprocess.run(parts, env={'PATH': os.environ.get('PATH', ''), 'HOME': os.environ.get('HOME', '')}).returncode)\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("J2_SANDBOX_CMD", str(fake))
+    monkeypatch.setattr(llm, "sandbox_state", lambda mock=None, environ=None: llm.SandboxState("ready", True, "x", "The sandbox is ready on this PC."))
+    monkeypatch.setattr(check, "PROBE", check.PROBE.replace("import getpass, json, os, sys, urllib.request", "import getpass, json, os, sys, urllib.request\n"
+                        "urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(OSError('no network in the test'))"))
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(check.os.path, "expanduser", lambda p: str(home) if p == "~" else p)
+    return home
+
+
+def test_the_check_launches_three_times_through_the_one_launch_every_run_uses_and_removes_what_it_made(fake_srt, capsys, tmp_path):
+    root = tmp_path / "Zo\u00eb \u00dcnal"
+    code = check.main(["--workroot", str(root)])
+    out = json.loads(capsys.readouterr().out)
+    first = out["launch_with_home_denied"]
+    assert code == 0 and first["exit"] == 0 and first["could_not_start"] == "", out
+    assert first["program"]["argv"] == ["a b", "100%", "x&y", "it's"] and first["program"]["env"]["CHECK_VALUE"] == "from the plan"
+    assert first["program"]["write_inside"]["ok"] is True and out["launch_with_home_denied_again"]["exit"] == 0 and out["launch_without_home_deny"]["exit"] == 0
+    assert out["workroot"] == str(root) and str(root) in first["program"]["cwd"], "the program started inside the folder with the accented letter"
+    assert not list(fake_srt.iterdir()), "the canary and the outside file are removed (a Mac has no sandbox, so the outside write succeeded here and was cleaned up)"
+    assert list(root.iterdir()) == [], "the work folders are removed too"
+    assert "problems" not in out, "without --assert nothing is verified"
+
+
+# mutation: skip `verify` when --assert is given (or return 0 whatever it finds) -> this goes red
+def test_with_assert_the_check_exits_1_and_says_in_one_line_each_what_a_machine_without_a_sandbox_gets_wrong(fake_srt, capsys, tmp_path):
+    code = check.main(["--assert", "--json-out", str(tmp_path / "r.json")])
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert code == 1 and out["problems"], "a Mac has no sandbox: the outside write and the canary read succeed, the account is not srt-sandbox"
+    lines = [x for x in captured.err.splitlines() if x.startswith("CHECK FAILED ")]
+    assert len(lines) == len(out["problems"]) and all(" was " in x and ", must be " in x for x in lines)
+    fields = {x.split(":", 1)[0] for x in out["problems"]}
+    assert {"program.user", "program.write_outside", "program.read_canary", "outside_file_written", "program.env.USERPROFILE"} <= fields

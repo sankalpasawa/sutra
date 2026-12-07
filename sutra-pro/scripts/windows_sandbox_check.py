@@ -77,7 +77,7 @@ def launch(llm, folder: Path, scratch: Path, settings: dict, run: list[str], ext
                 pass
     seconds = round(time.time() - started, 2)
     from sutra_app.engine import winsandbox
-    result = {"exit": done.returncode, "seconds": seconds, "stderr_end": done.stderr[-600:],
+    result = {"exit": done.returncode, "seconds": seconds, "stderr_end": done.stderr[-4000:],
               "could_not_start": winsandbox.launch_failure(done.returncode, done.stderr or "")}
     try:
         result["program"] = json.loads(done.stdout.strip().splitlines()[-1])
@@ -103,6 +103,12 @@ def _get(node: Any, path: str) -> Any:
             return None
         node = node[key]
     return node
+
+
+def _last_lines(text: Any, count: int) -> list[str]:
+    """The last `count` lines of a text that are not empty, each cut to 200 characters (the end of a stderr is where the reason is)."""
+    lines = [x.strip() for x in str(text or "").splitlines() if x.strip()]
+    return [x[:200] for x in lines[-count:]]
 
 
 def _inside_account(path: Any) -> bool:
@@ -135,7 +141,7 @@ def _fields(report: dict, *, all_rows: bool = False) -> list[tuple[str, Any, boo
 
     ready = report.get("state") == "ready"
     row("state", report.get("state") if ready else {"state": report.get("state"), "reason": report.get("reason"), "why": report.get("why")}, ready, "ready")
-    row("launch_with_home_denied.exit", {"exit": first.get("exit"), "refused": first.get("refused"), "stderr_end": str(first.get("stderr_end", ""))[-300:]},
+    row("launch_with_home_denied.exit", {"exit": first.get("exit"), "refused": first.get("refused"), "last_stderr_lines": _last_lines(first.get("stderr_end"), 2)},
         first.get("exit") == 0, "0 (the launch worked)")
     row("launch_with_home_denied.could_not_start", first.get("could_not_start"), first.get("could_not_start") == "", "empty (srt-win did not refuse the launch)")
     if not prog and not all_rows:
@@ -206,7 +212,7 @@ def verify(report: dict) -> list[str]:
     rows = _fields(report)
     if report.get("state") != "ready":
         rows = rows[:1]
-    return [f"{field}: was {json.dumps(seen, ensure_ascii=False)[:200]}, must be {must}" for field, seen, holds, must in rows if not holds]
+    return [f"{field}: was {json.dumps(seen, ensure_ascii=False)[:420]}, must be {must}" for field, seen, holds, must in rows if not holds]
 
 
 def field_names() -> list[str]:

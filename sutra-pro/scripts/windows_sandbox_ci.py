@@ -284,6 +284,56 @@ def group_names_of(work: Path, name: str) -> list[str]:
     return [found] if isinstance(found, str) else list(found or [])
 
 
+# srt-win checks the egress fence by starting a probe, and for that it needs READ_CONTROL and WRITE_DAC on the BaseNamedObjects folder of its own session. The user who is
+# logged in on a PC has that; a user started from another account on the runner (the only way a job can run as one) has not: "broker lacks WRITE_DAC on the session BNO
+# (not the interactive user?)". So the standard user is given what an interactive user has, on that one folder, and nothing else.
+BNO_GRANT = r'''
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class Bno {
+  [StructLayout(LayoutKind.Sequential)] struct UNICODE_STRING { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
+  [StructLayout(LayoutKind.Sequential)] struct OBJECT_ATTRIBUTES { public int Length; public IntPtr RootDirectory; public IntPtr ObjectName; public uint Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
+  [DllImport("ntdll.dll")] static extern int NtOpenDirectoryObject(out IntPtr handle, uint access, ref OBJECT_ATTRIBUTES attributes);
+  [DllImport("ntdll.dll")] static extern int NtClose(IntPtr handle);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetKernelObjectSecurity(IntPtr handle, uint info, byte[] sd, uint length, out uint needed);
+  [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetKernelObjectSecurity(IntPtr handle, uint info, byte[] sd);
+  public static IntPtr Open(string path, uint access) {
+    UNICODE_STRING us = new UNICODE_STRING();
+    us.Buffer = Marshal.StringToHGlobalUni(path); us.Length = (ushort)(path.Length * 2); us.MaximumLength = (ushort)(us.Length + 2);
+    IntPtr usPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(UNICODE_STRING))); Marshal.StructureToPtr(us, usPtr, false);
+    OBJECT_ATTRIBUTES oa = new OBJECT_ATTRIBUTES(); oa.Length = Marshal.SizeOf(typeof(OBJECT_ATTRIBUTES)); oa.ObjectName = usPtr; oa.Attributes = 0x40;
+    IntPtr h; int status = NtOpenDirectoryObject(out h, access, ref oa);
+    if (status != 0) throw new Exception("NtOpenDirectoryObject " + path + ": NTSTATUS 0x" + status.ToString("X8"));
+    return h;
+  }
+  public static byte[] Get(IntPtr h) {
+    uint need; GetKernelObjectSecurity(h, 4, null, 0, out need);
+    byte[] sd = new byte[need];
+    if (!GetKernelObjectSecurity(h, 4, sd, need, out need)) throw new Exception("GetKernelObjectSecurity " + Marshal.GetLastWin32Error());
+    return sd;
+  }
+  public static void Set(IntPtr h, byte[] sd) { if (!SetKernelObjectSecurity(h, 4, sd)) throw new Exception("SetKernelObjectSecurity " + Marshal.GetLastWin32Error()); }
+  public static void Close(IntPtr h) { NtClose(h); }
+}
+'@
+$session = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
+$path = "\Sessions\$session\BaseNamedObjects"
+$sid = (New-Object System.Security.Principal.NTAccount($env:COMPUTERNAME, $env:WINCI_NAME)).Translate([System.Security.Principal.SecurityIdentifier])
+$h = [Bno]::Open($path, 0x60000)
+try {
+  $rsd = New-Object System.Security.AccessControl.RawSecurityDescriptor([Bno]::Get($h), 0)
+  $mask = 0x6000F
+  $ace = New-Object System.Security.AccessControl.CommonAce([System.Security.AccessControl.AceFlags]::None, [System.Security.AccessControl.AceQualifier]::AccessAllowed, $mask, $sid, $false, $null)
+  $rsd.DiscretionaryAcl.InsertAce(0, $ace)
+  $out = New-Object byte[] $rsd.BinaryLength
+  $rsd.GetBinaryForm($out, 0)
+  [Bno]::Set($h, $out)
+} finally { [Bno]::Close($h) }
+[ordered]@{ session = $session; path = $path; sid = $sid.Value; mask = "0x{0:X}" -f $mask } | ConvertTo-Json -Compress
+'''
+
+
 def is_admin() -> bool:
     try:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())      # type: ignore[attr-defined]
@@ -553,11 +603,28 @@ class Job:
         path.write_text("\r\n".join(lines) + "\r\n", encoding="ascii", errors="replace")
         return path
 
+    def prepare_standard_user(self, detail: dict) -> None:
+        """What a real colleague has and a fresh runner does not. (1) The app and its Python are the user's own: Sutra Pro installs per user, into
+        `%LOCALAPPDATA%\\Programs\\Sutra Pro` (D432), and srt-win must be able to change the access rights of the Python and the files it grants to the sandbox account,
+        which only their owner can; here the checkout, its virtual environment and the base Python are given to the user. (2) The user is the interactive one (BNO_GRANT)."""
+        owned = []
+        for path in (str(self.repo), sys.base_prefix):
+            done = subprocess.run(["icacls", path, "/setowner", STANDARD_USER, "/T", "/C", "/Q"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  stdin=subprocess.DEVNULL, timeout=300)
+            expect(done.returncode == 0, f"icacls /setowner {STANDARD_USER} on {path} exited {done.returncode}: {one_line(done.stderr or done.stdout, 300)}")
+            owned.append(path)
+        detail["owned_by_the_standard_user"] = owned
+        env = {**os.environ, "WINCI_NAME": STANDARD_USER}
+        done = powershell(BNO_GRANT, self.out, env=env)
+        expect(done.returncode == 0, f"could not give {STANDARD_USER} the rights of the interactive user on its session's BaseNamedObjects: {one_line(done.stderr or done.stdout, 400)}")
+        detail["session_namespace_grant"] = json.loads(done.stdout.strip().splitlines()[-1])
+
     def step_standard_check(self, detail: dict) -> None:
         self.make_standard_user()
         groups = group_names_of(self.out, STANDARD_USER)
         detail["groups"] = groups
         expect_eq("the standard user's groups", groups, ["Users"])
+        self.prepare_standard_user(detail)
         json_out = self.out / "std" / "check-standard.json"
         log = self.out / "std" / "check-standard.log"
         cmd = self.standard_cmd("run-check", " ".join([f'"{sys.executable}"', f'"{self.repo / "scripts" / "windows_sandbox_check.py"}"', "--assert", "--expect-standard-user",

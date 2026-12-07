@@ -1,10 +1,11 @@
 """D571: the sandbox on Windows, proved as far as a Mac can: pure builders with the platform patched (the pattern of test_sandbox_runtime.py), golden
 command lines parsed by Windows' own rules, the wrapper run for real, the probe against output shaped like srt-win's, the refusal of a real run.
 
-Not proved here, because only a Windows PC shows it (docs/WINDOWS-SANDBOX-CHECK.md lists each): that cmd.exe /d /s /c starts the wrapper, that the
-environment arrives in the sandbox account, what the profile deny costs, that the bundled Python is readable, the UAC click, a managed PC's policy.
-The `user status` JSON below is built from the field names of upstream's source (user.exists, cred_present, seclogon, setup_version); it was not
-captured from a PC.
+What only a real Windows machine shows (that cmd.exe /d /s /c starts the wrapper, that the environment arrives in the sandbox account, that the bundled
+Python is readable, the setup, a standard user's run) is proved by the `windows-sandbox` job of sutra-pro-ci on GitHub's Windows runners (D573;
+scripts/windows_sandbox_ci.py, tests/engine/test_windows_sandbox_ci.py); what no runner shows is listed in docs/WINDOWS-SANDBOX-CHECK.md.
+The `user status` JSON below is built from the field names of upstream's source (user.exists, cred_present, seclogon, setup_version); the answers
+the real srt-win printed on those runners are recorded in tests/engine/fixtures/windows_ci/ and read by test_windows_sandbox_ci.py.
 """
 import json
 import os
@@ -620,51 +621,6 @@ def test_the_setup_command_is_the_bundled_srt_s_windows_install_with_the_app_as_
     assert argv == [r"C:\Sutra Pro\Sutra Pro.exe", r"C:\srt\srt.mjs", "windows-install"] and env["ELECTRON_RUN_AS_NODE"] == "1"
     monkeypatch.setattr(llm, "bundled_srt", lambda environ=None: ([], "the bundled sandbox runtime is missing at C:\\srt", ""))
     assert llm.sandbox_setup_command() == "the bundled sandbox runtime is missing at C:\\srt"
-
-
-# ---- the check a person runs on a real Windows PC (docs/WINDOWS-SANDBOX-CHECK.md) -------------------------------------------------
-
-def check_script():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("windows_sandbox_check", Path(__file__).resolve().parents[2] / "scripts" / "windows_sandbox_check.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def test_the_windows_check_script_is_for_windows_and_never_installs_or_elevates(monkeypatch, capsys):
-    script = check_script()
-    assert script.main() == 2 and "for a Windows PC" in capsys.readouterr().out
-    monkeypatch.setattr(script.sys, "platform", "win32")
-    monkeypatch.setattr(llm, "sandbox_state", lambda mock=None, environ=None: llm.SandboxState(
-        "needs_setup", True, "x", "The sandbox needs one-time setup on this PC.", True, llm.SETUP_HINT))
-    assert script.main() == 1
-    said = json.loads(capsys.readouterr().out)
-    assert said["state"] == "needs_setup" and said["next"].startswith("Set the sandbox up first: Settings, Engine, Set up the sandbox")
-    assert "windows-install" not in Path(script.__file__).read_text(encoding="utf-8")      # it never starts the install itself
-
-
-def test_the_windows_check_script_launches_through_the_one_launch_every_run_uses(monkeypatch, tmp_path, capsys):
-    """With a ready sandbox (a fake srt that runs the real wrapper) the script's own program reports what it saw; the script removes what it made."""
-    script = check_script()
-    monkeypatch.setattr(script.sys, "platform", "win32")
-    monkeypatch.setattr(winsandbox, "is_windows", lambda: True)
-    fake = tmp_path / "srt.py"
-    fake.write_text(f"#!{sys.executable}\nimport os, shlex, subprocess, sys\na = sys.argv[1:]\nparts = shlex.split(a[a.index('-c') + 1])\n"
-                    "sys.exit(subprocess.run(parts, env={'PATH': os.environ.get('PATH', ''), 'HOME': os.environ.get('HOME', '')}).returncode)\n")
-    fake.chmod(0o755)
-    monkeypatch.setenv("J2_SANDBOX_CMD", str(fake))
-    monkeypatch.setattr(llm, "sandbox_state", lambda mock=None, environ=None: llm.SandboxState("ready", True, "x", "The sandbox is ready on this PC."))
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setattr(script.os.path, "expanduser", lambda p: str(home) if p == "~" else p)
-    code = script.main()
-    out = json.loads(capsys.readouterr().out)
-    first = out["launch_with_home_denied"]
-    assert code == 0 and first["exit"] == 0 and first["could_not_start"] == "", out
-    assert first["program"]["argv"] == ["a b", "100%", "x&y", "it's"] and first["program"]["env"]["CHECK_VALUE"] == "from the plan"
-    assert first["program"]["write_inside"]["ok"] is True and out["launch_without_home_deny"]["exit"] == 0
-    assert not list(home.iterdir()), "the canary and the outside file are removed (a Mac has no sandbox, so the outside write succeeded here and was cleaned up)"
 
 
 def test_the_startup_line_on_windows_says_what_is_true_and_that_builder_commands_are_not_fenced(win, monkeypatch):

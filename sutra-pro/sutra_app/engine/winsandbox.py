@@ -253,6 +253,15 @@ LAUNCH_FAILURES: dict[str, tuple[tuple[int, ...], str]] = {
 }
 
 
+# srt-win's and srt's plain-text refusals, seen on GitHub's Windows runners (D573): they carry no code, and the exit status is the generic 1. A line that starts
+# with one of these prefixes, at exit status 1, is the sandbox refusing to start (a standard user whose launch needs a change of access rights to a folder it does
+# not own: "5 of 8 path(s) could not be granted"; a user who is not the interactive one: "WFP egress fence could not be verified"). A program's own exit 1 stays its own.
+REFUSAL_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("srt-win: error: ", "Windows would not let the sandbox change who may read folders this run needs"),
+    ("Error: WFP egress fence could not be verified", "the sandbox could not check its network fence on this PC"),
+)
+
+
 def launch_failure(returncode: Optional[int], stderr: str) -> str:
     """The plain sentence for a launch srt-win itself refused (so the program never ran), or "" when it did not (the program's own failure, or a
     pass). Reads the JSON lines of `stderr` that carry a `code` and takes one only when the exit status is one that code is known to give;
@@ -261,6 +270,12 @@ def launch_failure(returncode: Optional[int], stderr: str) -> str:
         line = next((x.strip() for x in (stderr or "").splitlines() if x.strip().startswith(OWN_LINES)), "")
         if line:
             return line
+    if returncode == 1:      # srt-win's and srt's own errors have no code; they print one line that starts as below, and exit 1
+        for line in (x.strip() for x in (stderr or "").splitlines()):
+            for prefix, plain in REFUSAL_PREFIXES:
+                if line.startswith(prefix):
+                    said = (line[len("srt-win: error: "):] if prefix.startswith("srt-win") else line[len("Error: "):]).rstrip(".")
+                    return f"the sandbox could not start: {plain} ({said if len(said) <= 200 else '...' + said[-197:]})"      # the reason is at the end of a long line
     for line in (stderr or "").splitlines():
         line = line.strip()
         if not line.startswith("{"):

@@ -1,0 +1,1 @@
+Error: WFP egress fence could not be verified — `srt-win wfp verify` exited 1 with unparseable output "" (stderr: "srt-win: error: spawn runner for egress probe: NtOpenDirectoryObject(\\Sessions\\2\\BaseNamedObjects, READ_CONTROL|WRITE_DAC): NTSTATUS 0xC0000022 — broker lacks WRITE_DAC on the session BNO (not the interactive user?)")

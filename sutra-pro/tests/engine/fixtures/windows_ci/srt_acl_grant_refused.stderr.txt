@@ -1,0 +1,5 @@
+s\Python\3.11.9\x64'): WIN32_ERROR=0x00000005
+srt-win: deny_fdc '\\?\C:\Users': recompose '\\?\C:\Users' (SbAceSet { grant: None, deny: None, deny_fdc: true, deny_delete: false }): recompose '\\?\C:\Users': SetNamedSecurityInfoW('\\?\C:\Users'): WIN32_ERROR=0x00000005
+srt-win: acl grant (persistent) — 1 root(s): 1 DACL write(s), 0 path(s) unchanged, 0 written without a walk of the tree
+srt-win: acl grant — 8 path(s) (3 fresh, 0 already held, 5 FAILED — rolled back); recovery pruned 0 dead broker(s), revoked 0 orphan ACE(s)
+srt-win: error: 5 of 8 path(s) could not be granted; batch rolled back

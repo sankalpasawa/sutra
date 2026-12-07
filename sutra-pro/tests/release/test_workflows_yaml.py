@@ -509,11 +509,11 @@ def test_ci_reads_the_repository_and_cancels_superseded_runs(ci):
     assert ci["concurrency"] == {"group": "sutra-pro-ci-${{ github.ref }}", "cancel-in-progress": True}
 
 
-# mutation: change the backend-smoke timeout-minutes from 30 to 25 (or the layout one from 15 to 20) -> this test goes red
-def test_ci_has_the_jobs_backend_smoke_webui_layout_e2e_desktop_and_package_with_their_time_limits(ci):
-    assert list(ci["jobs"]) == ["backend-smoke", "webui", "layout", "e2e", "desktop", "package"]
+# mutation: change the backend-smoke timeout-minutes from 30 to 25 (or the layout one from 15 to 20, or remove the windows-sandbox job) -> this test goes red
+def test_ci_has_the_jobs_backend_smoke_webui_layout_e2e_desktop_package_and_windows_sandbox_with_their_time_limits(ci):
+    assert list(ci["jobs"]) == ["backend-smoke", "webui", "layout", "e2e", "desktop", "package", "windows-sandbox"]
     assert {job_id: job["timeout-minutes"] for job_id, job in ci["jobs"].items()} == \
-        {"backend-smoke": 30, "webui": 15, "layout": 15, "e2e": 20, "desktop": 20, "package": 20}
+        {"backend-smoke": 30, "webui": 15, "layout": 15, "e2e": 20, "desktop": 20, "package": 20, "windows-sandbox": 20}
 
 
 # mutation: put the "Layout audit" step back into the webui job (or drop a step from it) -> this test goes red
@@ -775,6 +775,88 @@ def test_ci_package_builds_and_stages_the_react_app_then_builds_checks_installs_
 
 def test_ci_package_does_not_run_the_test_suites(ci):
     assert not any("pytest" in c or "gate.sh" in c for c in commands(ci["jobs"]["package"]))
+
+
+# ---- the Windows sandbox on real Windows (D573)
+
+WIN_PROVE = '.venv/Scripts/python.exe scripts/windows_sandbox_ci.py --out "$RUNNER_TEMP/windows-sandbox"'
+
+
+# mutation: change a matrix label (or drop windows-11-arm), the timeout, fail-fast, or add continue-on-error to the job -> this test goes red
+def test_ci_windows_sandbox_runs_on_both_hosted_windows_images_and_a_failure_in_one_does_not_hide_the_other(ci):
+    job = ci["jobs"]["windows-sandbox"]
+    assert job["name"] == "windows-sandbox (${{ matrix.os }})" and job["runs-on"] == "${{ matrix.os }}" and job["timeout-minutes"] == 20
+    assert job["strategy"] == {"fail-fast": False, "matrix": {"os": ["windows-latest", "windows-11-arm"]}}
+    assert job["env"] == {"PYTHONUTF8": "1"} and "needs" not in job and "if" not in job and "continue-on-error" not in job and "services" not in job
+    assert "permissions" not in job, "the proof needs nothing but the checkout"
+
+
+# mutation: reorder the steps, or add continue-on-error or an `if` to the proof step -> this test goes red
+def test_ci_windows_sandbox_installs_the_project_then_runs_the_proof_unconditionally(ci):
+    job = ci["jobs"]["windows-sandbox"]
+    assert [s["uses"] for s in steps_of(job) if "uses" in s] == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/setup-node@v4", "actions/upload-artifact@v4"]
+    (node,) = action_steps(job, "actions/setup-node@")
+    assert str(node["with"]["node-version"]) == "22", "the bundled srt needs Node 22.12 or newer (D462)"
+    assert [step["name"] for step in steps_of(job)] == [
+        "Checkout", "Set up uv", "Set up Node", "Create the virtual environment", "Install the project", "Prove the sandbox on this Windows machine",
+        "Stop what the job started", "Write the job summary", "Keep the results"]
+    venv, install, prove = steps_of(job)[3:6]
+    assert (venv["run"], install["run"], prove["run"]) == ("uv venv .venv --python 3.11", "uv pip install -e .", WIN_PROVE)
+    assert venv["env"] == {"UV_PYTHON_INSTALL_DIR": "${{ runner.temp }}/uv-python"}, "uv's own Pythons must not go to the profile folder the sandbox account cannot read"
+    assert not {"if", "continue-on-error", "env", "working-directory"} & set(prove), "a red proof must fail the job, and it runs from the product folder"
+
+
+# mutation: drop `if: always()` from the summary, the stop step or the upload, or change the artifact's name or path -> this test goes red
+def test_ci_windows_sandbox_stops_its_processes_writes_the_summary_and_uploads_the_results_whether_it_passed_or_not(ci):
+    job = ci["jobs"]["windows-sandbox"]
+    stop, summary, upload = steps_of(job)[-3:]
+    assert stop["if"] == summary["if"] == upload["if"] == "always()"
+    assert stop["shell"] == "pwsh" and "winci-std" in stop["run"] and "sutra_app --port" in stop["run"] and "Stop-Process -Force" in stop["run"]
+    assert "$RUNNER_TEMP/windows-sandbox/summary.md" in summary["run"] and '>> "$GITHUB_STEP_SUMMARY"' in summary["run"]
+    assert upload["with"] == {"name": "windows-sandbox-${{ matrix.os }}", "path": "${{ runner.temp }}/windows-sandbox", "if-no-files-found": "warn", "retention-days": 14}
+
+
+# mutation: add a route that starts a run or a chat turn to scripts/windows_sandbox_ci.py, or `--online` to the check -> this test goes red
+def test_the_windows_proof_asks_the_sandbox_routes_and_health_only_and_never_a_model():
+    text = (ROOT / "scripts" / "windows_sandbox_ci.py").read_text(encoding="utf-8")
+    assert sorted(set(re.findall(r'"(/api/[^"]*)"', text))) == ["/api/engine/sandbox", "/api/engine/sandbox/setup", "/api/engine/sandbox?fresh=1", "/api/health"]
+    assert '"SUTRA_OFFLINE": "1"' in text, "no model: the throwaway server is offline"
+    assert "--online" not in text, "the proof never asks an allowed host of the public internet"
+
+
+# the runners of every workflow are the hosted ones, never a machine of ours (D573)
+HOSTED_RUNNERS = {"ubuntu-latest", "macos-15", "macos-15-intel", "windows-latest", "windows-11-arm"}
+
+
+def runner_problems(wf):
+    """Runner labels that are not on the vetted list: `self-hosted`, or a name this repository has not vetted. Reads every literal in `runs-on` and in a job's matrix."""
+    found = []
+    for job_id, job in wf["jobs"].items():
+        for text in strings([job.get("runs-on"), (job.get("strategy") or {}).get("matrix")]):
+            if "self-hosted" in text:
+                found.append(f"jobs.{job_id}: {text}")
+            for label in re.findall(r"\b((?:ubuntu|macos|windows)-[\w.]+(?:-[\w.]+)*)\b", text):
+                if label not in HOSTED_RUNNERS:
+                    found.append(f"jobs.{job_id}: {label} is not a vetted hosted runner")
+    return found
+
+
+# mutation: add `self-hosted` (or an unvetted label such as windows-2022) to a runs-on or a matrix -> this test goes red
+@pytest.mark.parametrize("path", workflow_paths(), ids=lambda p: p.name)
+def test_no_workflow_uses_a_self_hosted_runner_or_a_label_nobody_vetted(path):
+    assert runner_problems(load(path)) == []
+
+
+@pytest.mark.parametrize("runs_on,matrix,expected", [
+    ("self-hosted", None, 1), (["self-hosted", "windows"], None, 1), ("windows-2022-custom", None, 1), ("${{ matrix.os }}", {"os": ["windows-latest", "windows-2019"]}, 1),
+    ("${{ matrix.os }}", {"os": ["windows-latest", "windows-11-arm"]}, 0), ("ubuntu-latest", None, 0), ("${{ inputs.runner || 'macos-15' }}", None, 0),
+    ("${{ inputs.runner || 'macos-99' }}", None, 1),
+])
+def test_the_runner_rule_finds_a_self_hosted_or_unvetted_label(runs_on, matrix, expected):
+    job = {"runs-on": runs_on, "steps": [{"run": "x"}]}
+    if matrix:
+        job["strategy"] = {"matrix": matrix}
+    assert len(runner_problems({"jobs": {"j": job}})) == expected
 
 
 # ---------------------------------------------------------------- release-wheel.yml
