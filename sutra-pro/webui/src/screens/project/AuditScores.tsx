@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { ReactElement } from 'react'
-import type { AuditScores, FileResult, StepScore } from '../../api/auditScores'
+import type { AuditScores, JudgedFile, StepScore } from '../../api/auditScores'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Pagination } from '../../components/ui/Pagination'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
@@ -113,7 +113,7 @@ export function StepScores({ scores }: { scores: AuditScores }): ReactElement {
 }
 
 /** The result chip of one made file, or nothing when Audit judged none of the items its makers cover. */
-export function FileChip({ result }: { result: FileResult | null }): ReactElement | null {
-  if (!result || result.result === null) return null
+export function FileChip({ result }: { result: JudgedFile | null }): ReactElement | null {
+  if (!result) return null
   return <VerdictChip verdict={result.result} passed={result.passed} items={result.items} />
 }

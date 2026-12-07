@@ -61,6 +61,9 @@ export interface FileResult {
   items: number[]
 }
 
+/** A file Audit judged: `result` is a verdict word, not null. */
+export type JudgedFile = FileResult & { result: string }
+
 export interface AuditScores {
   workflow: RunScore
   steps: StepScore[]
@@ -88,8 +91,8 @@ export async function fetchAuditScores(dept: string, run?: string): Promise<Audi
   return mapAuditScores(await api.get<unknown>(`/api/audit-scores?dept=${enc(dept)}${run ? `&run=${enc(run)}` : ''}`))
 }
 
-/** The result Audit wrote for one file, by its path; null when the run recorded none (nothing is drawn then). */
-export function resultOf(scores: AuditScores | null, file: string): FileResult | null {
+/** The result Audit wrote for one file, by its exact path; null when the run recorded none (nothing is drawn then). */
+export function resultOf(scores: AuditScores | null, file: string): JudgedFile | null {
   const row = scores?.files.find((f) => f.path === file)
-  return row && row.result !== null ? row : null
+  return row && row.result !== null ? { ...row, result: row.result } : null
 }

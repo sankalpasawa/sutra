@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
-import type { FileResult } from '../../api/auditScores'
+import type { JudgedFile } from '../../api/auditScores'
 import { Icon } from '../../components/ui/Icon'
 import { FileView } from '../team/FileView'
 import { FileChip } from './AuditScores'
@@ -23,7 +23,7 @@ export function ArtifactDialog({
   run?: string
   file: string
   title: string
-  result?: FileResult | null
+  result?: JudgedFile | null
   onClose: () => void
 }): ReactElement {
   const panelRef = useRef<HTMLElement>(null)
