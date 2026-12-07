@@ -403,13 +403,6 @@
   color: var(--muted);
   margin: 0 0 8px;
 }
-.fv-frame {
-  width: 100%;
-  height: 420px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: #fff;
-}
 
 /* ---------- Rules ---------- */
 .rl {

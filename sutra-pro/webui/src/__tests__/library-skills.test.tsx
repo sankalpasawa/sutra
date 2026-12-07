@@ -13,7 +13,7 @@ describe('Skills tab', () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [], 0, 0, 12) })
     expect(await screen.findByText('No skills yet.')).toBeInTheDocument()
     expect(screen.getByText('A skill appears here when an agent writes one. Nothing is shown that an agent did not make.')).toBeInTheDocument()
-    expect(document.querySelectorAll('.lib-card')).toHaveLength(0)
+    expect(document.querySelectorAll('.card')).toHaveLength(0)
     expect(screen.queryByText('Money movement')).toBeNull()
     expect(screen.queryByText('Product build')).toBeNull()
   })
@@ -38,15 +38,15 @@ describe('Skills tab', () => {
       [S]: libraryPage('skill', [wireSkill(1, 2, { reused: 4, mtime: now - 5 * 86400 }), wireSkill(2, 2, { reused: 0, mtime: now - 60 }), wireSkill(3, 2, { reused: 0, mtime: now - 9 * 86400 })], 3, 0, 12, { agent: 3 }),
     })
     await screen.findByText('Skill 1')
-    const foot = (title: string): string => (screen.getByText(title).closest('.lib-card') as HTMLElement).querySelector('.foot-row .reuse')?.textContent ?? ''
+    const foot = (title: string): string => (screen.getByText(title).closest('.card') as HTMLElement).querySelector('.foot-row .reuse')?.textContent ?? ''
     expect([foot('Skill 1'), foot('Skill 2'), foot('Skill 3')]).toEqual(['reused 4×', 'new today', ''])
-    expect((screen.getByText('Skill 3').closest('.lib-card') as HTMLElement).querySelector('.reuse')).toBeNull()
+    expect((screen.getByText('Skill 3').closest('.card') as HTMLElement).querySelector('.reuse')).toBeNull()
   })
 
   it('a skill with 14 rules shows 4 and "+10 more rules", which opens the rest', async () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [wireSkill(1, 14)], 1, 0, 12, { agent: 1 }) })
     await screen.findByText('Skill 1')
-    const card = screen.getByText('Skill 1').closest('.lib-card') as HTMLElement
+    const card = screen.getByText('Skill 1').closest('.card') as HTMLElement
     expect(card.querySelectorAll(':scope > .rules > .rule')).toHaveLength(4)
     const more = within(card).getByRole('button', { name: '+10 more rules' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
@@ -73,7 +73,7 @@ describe('Skills tab', () => {
       ),
     })
     await screen.findByText('Skill 1')
-    const card = (n: number): HTMLElement => screen.getByText(`Skill ${n}`).closest('.lib-card') as HTMLElement
+    const card = (n: number): HTMLElement => screen.getByText(`Skill ${n}`).closest('.card') as HTMLElement
     expect(card(1).querySelector('.pill')?.textContent).toBe('payments')
     expect(card(1).querySelector('.ver')?.textContent).toBe('v2')
     expect(card(2).querySelector('.pill')?.textContent).toBe('audit, identity +2')
@@ -99,7 +99,7 @@ describe('Skills tab', () => {
   it('a skill with 4 rules has no "more" row; the maker is the run, and the rule words are the three tags', async () => {
     await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [wireSkill(2, 4)], 1, 0, 12) })
     await screen.findByText('Skill 2')
-    const card = screen.getByText('Skill 2').closest('.lib-card') as HTMLElement
+    const card = screen.getByText('Skill 2').closest('.card') as HTMLElement
     expect(within(card).queryByRole('button')).toBeNull()
     expect([...card.querySelectorAll('.rule-tag')].map((t) => t.textContent)).toEqual(['always', 'ask', 'never', 'always'])
     expect(within(card).getByText('Run j2-2026-skill-2')).toBeInTheDocument()
@@ -110,7 +110,7 @@ describe('Skills tab', () => {
       [S]: libraryPage('skill', [wireSkill(3, 2, { origin: 'base' }), wireSkill(4, 2, { origin: undefined })], 2, 0, 12),
     })
     await waitFor(() => expect(screen.queryByText('Loading skills…')).toBeNull())
-    expect(document.querySelectorAll('.lib-card')).toHaveLength(0)
+    expect(document.querySelectorAll('.card')).toHaveLength(0)
     expect(screen.queryByText('Skill 3')).toBeNull()
     expect(screen.queryByText('Skill 4')).toBeNull()
   })
@@ -135,5 +135,20 @@ describe('Skills tab', () => {
     await screen.findByText('Skill 13')
     expect(screen.getByText('13–24 of 30')).toBeInTheDocument()
     expect(net.calls().at(-1)?.url).toBe('/api/vault/library?kind=skill&offset=12&limit=12')
+  })
+})
+
+describe('Skills tab: the card is the shared primitive', () => {
+  it('draws each skill as a `.card` in the grid, its footer as the `.card-foot` that closes it, and no `.lib-card`', async () => {
+    await mountLibrary('/library?tab=skills', { [S]: libraryPage('skill', [wireSkill(1, 2), wireSkill(2, 2)], 2, 0, 12, { agent: 2 }) })
+    await screen.findByText('Skill 1')
+    const drawn = [...document.querySelectorAll('.grid-skl > .card')]
+    expect(drawn).toHaveLength(2)
+    for (const card of drawn) {
+      expect(card.tagName).toBe('ARTICLE')
+      expect(card.className).toBe('card')
+      expect(card.lastElementChild).toHaveClass('foot-row', 'card-foot')
+    }
+    expect(document.querySelector('.lib-card')).toBeNull()
   })
 })

@@ -4,6 +4,7 @@ import { Icon } from '../../components/ui/Icon'
 import { Pill } from '../../components/ui/Pill'
 import { Pagination } from '../../components/ui/Pagination'
 import { FileImage, TextBody } from '../../components/ui/FileBody'
+import { PageFrame } from '../../components/ui/PageFrame'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import {
   artifactUrl,
@@ -340,8 +341,8 @@ function useProgram(dept: string, artifact: Artifact): ProgramFacts | null {
   return facts
 }
 
-/** One file of an artifact, in the viewer for its kind: a BUILT page or site in a sandboxed (`sandbox=""`) /view frame (the only thing
- *  a frame is for), a picture as an image, and everything else (Markdown, text, code, a paged CSV/TSV table, JSON) from /api/artifact
+/** One file of an artifact, in the viewer for its kind: a BUILT page or site in the shared PageFrame (components/ui/PageFrame.tsx owns the
+ *  `sandbox=""` frame, its height and its Laptop / Phone switch; the only thing a frame is for), a picture as an image, and everything else (Markdown, text, code, a paged CSV/TSV table, JSON) from /api/artifact
  *  through the app's one document viewer (components/ui/FileBody.tsx); a download link and Open file / Show in folder (D500). The file is
  *  named by the run's own list, never built from the client. */
 function FileViewer({
@@ -403,7 +404,7 @@ function FileViewer({
       </div>
       {msg && <p className="fv-msg" role="status">{msg}</p>}
       {kind === 'frame' ? (
-        <iframe className="fv-frame" sandbox="" title={path} src={viewUrl(dept, name, run)} />
+        <PageFrame title={path} src={viewUrl(dept, name, run)} />
       ) : kind === 'image' ? (
         <FileImage src={artifactUrl(dept, name, run)} file={name} alt={path} />
       ) : kind === 'download' ? (
