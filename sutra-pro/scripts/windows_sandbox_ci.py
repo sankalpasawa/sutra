@@ -469,7 +469,7 @@ class Job:
         expect_eq("GET /api/engine/sandbox status", status, 200)
         if view.get("state") == "ready":
             raise Failed("the runner already has the sandbox user (state is ready before the setup): this job cannot prove the setup, and it will not skip")
-        problems = view_problems(view, state="needs_setup", setup_possible=True, reason=WORDS["needs_setup"], hint=WORDS["setup_hint"])
+        problems = view_problems(view, state="ready", setup_possible=True, reason=WORDS["needs_setup"], hint=WORDS["setup_hint"])
         expect(not problems, "; ".join(problems))
         time.sleep(1)      # the start-up line is printed by the server after it listens
         line = next((x for x in self.log_text(self.server_log).splitlines() if x.startswith("Builder tools:")), "")
