@@ -178,7 +178,7 @@ describe('NewProjectScreen (served)', () => {
     const writes = net.calls().filter((c) => c.method !== 'GET')
     expect(writes).toEqual([
       { method: 'POST', url: '/api/teams', body: { name: 'Pulse' } },
-      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page' } },
+      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page', team_id: 'pulse' } },
     ])
 
     fireEvent.click(screen.getByRole('button', { name: 'New project' }))

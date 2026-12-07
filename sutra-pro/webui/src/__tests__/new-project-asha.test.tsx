@@ -258,7 +258,7 @@ async function conversationRun(): Promise<Call[]> {
 }
 
 describe('the same calls as the form', () => {
-  it('a name and a request: POST /api/teams {name}, then POST /api/projects {client_id, text}, then the made project', async () => {
+  it('a name and a request: POST /api/teams {name}, then POST /api/projects {client_id, text, team_id}, then the made project', async () => {
     open('conversation')
     say('Project name', 'Pulse')
     press('Next')
@@ -272,7 +272,7 @@ describe('the same calls as the form', () => {
     expect(screen.getByText('Your request').closest('figure')?.querySelector('blockquote')).toHaveTextContent('A landing page')
     expect(writes()).toEqual([
       { method: 'POST', url: '/api/teams', body: { name: 'Pulse' } },
-      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page' } },
+      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page', team_id: 'pulse' } },
     ])
   })
 
@@ -281,7 +281,7 @@ describe('the same calls as the form', () => {
     expect(asked).toEqual([
       { method: 'POST', url: '/api/teams', body: { name: 'Pulse', folder: '~/work/pulse', access: 'read' } },
       { method: 'POST', url: '/api/teams/pulse/files', body: { name: 'brief.md', content_b64: btoa('# Brief') } },
-      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page', usd_budget: 12.5 } },
+      { method: 'POST', url: '/api/projects', body: { client_id: CLIENT_ID, text: 'A landing page', team_id: 'pulse', usd_budget: 12.5 } },
     ])
     net.restore()
     net = routeFetch(table())

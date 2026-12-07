@@ -62,7 +62,9 @@ export type NewProjectState =
   | { phase: 'working'; step: 'project' | 'files' | 'start' }
   | { phase: 'done'; sending: boolean; result: NewProjectResult }
 
-/** A 404 on POST /api/projects: the route exists only with SUTRA_NODES_V1 on (api/projects.py:79-82). */
+/** The route exists only with SUTRA_NODES_V1 on: with it off, POST /api/projects answers the guard's own bare `NotFound("that")` (api/projects.py `nodes_enabled`;
+ *  errors.py NotFound). Any OTHER 404 is the server saying what it did not find, a `team_id` it refuses for one, and its sentence is the page's, as for every refusal. */
+const ROUTE_OFF = 'that was not found'
 const START_OFF = 'This version of Sutra Pro cannot start a request from this page.'
 
 function formErrorOf(err: unknown): FormError {
@@ -78,7 +80,7 @@ async function sendFirst(start: StartIn): Promise<Pick<NewProjectResult, 'start'
     const accepted = await startFirstRequest(start)
     return { start: 'sent', turn: accepted.turn, startError: '' }
   } catch (err) {
-    const message = err instanceof RefusedError ? (err.status === 404 ? START_OFF : err.message) : FAILED
+    const message = err instanceof RefusedError ? (err.status === 404 && err.message.trim().toLowerCase() === ROUTE_OFF ? START_OFF : err.message) : FAILED
     return { start: 'failed', turn: null, startError: message }
   }
 }
@@ -99,8 +101,8 @@ async function uploadAll(teamId: string, files: File[]): Promise<{ added: number
 }
 
 /** The New project box. POST /api/teams makes the project (no model call), each
- *  file goes to POST /api/teams/{id}/files, and a written first request goes to POST /api/projects with the
- *  Budget chip's dollars (D423, D516), sent only when the owner set an amount; a refusal shows under the field it names, and nothing is ever made up. When a file could not be
+ *  file goes to POST /api/teams/{id}/files, and a written first request goes to POST /api/projects naming the team that was just made
+ *  (`team_id`) and carrying the Budget chip's dollars (D423, D516), sent only when the owner set an amount; a refusal shows under the field it names, and nothing is ever made up. When a file could not be
  *  added the first request waits for the owner. After a send it looks for the started project
  *  (GET /api/projects?client_id=) on each project event. */
 export function useNewProject(): {
@@ -130,8 +132,8 @@ export function useNewProject(): {
     (req: CreateRequest): void => {
       if (busy.current) return
       const team = teamBody(req.name, req.folder, req.access)
-      const start = startBody(req.brief, newClientId(), req.usd)
-      pending.current = start
+      const clientId = newClientId()
+      pending.current = null
       busy.current = true
       void (async () => {
         put({ phase: 'working', step: 'project' })
@@ -143,6 +145,10 @@ export function useNewProject(): {
           put({ phase: 'editing', error: formErrorOf(err) })
           return
         }
+        // The first request names the team that was just made (`team_id`): the server plans it inside that team, so a new project
+        // is its own world. It can only be built now, once POST /api/teams has answered with the team's id.
+        const start = startBody(req.brief, clientId, made.id, req.usd)
+        pending.current = start
         if (req.files.length) put({ phase: 'working', step: 'files' })
         const { added, failed } = await uploadAll(made.id, req.files)
         const base: NewProjectResult = {

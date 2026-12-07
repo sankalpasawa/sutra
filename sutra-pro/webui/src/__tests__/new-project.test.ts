@@ -83,19 +83,30 @@ describe('teamBody (POST /api/teams, as the old box builds it)', () => {
 
 describe('startBody (POST /api/projects: StartBody)', () => {
   it('is null with no first request', () => {
-    expect(startBody('  \n', 'abcdefgh12', 12.5)).toBeNull()
+    expect(startBody('  \n', 'abcdefgh12', 'pulse', 12.5)).toBeNull()
   })
 
   // mutation: spread `usd_budget: usd` into the body unconditionally -> the first expectation gains `usd_budget: null`
-  it('carries the trimmed words, the client_id, and the dollars only when the owner set an amount', () => {
-    expect(startBody('  A landing page \n', 'abcdefgh12')).toEqual({ client_id: 'abcdefgh12', text: 'A landing page' })
-    expect(startBody('A landing page', 'abcdefgh12', null)).toEqual({ client_id: 'abcdefgh12', text: 'A landing page' })
-    expect(startBody('A landing page', 'abcdefgh12', 12.5)).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', usd_budget: 12.5 })
+  it('carries the trimmed words, the client_id, the team, and the dollars only when the owner set an amount', () => {
+    expect(startBody('  A landing page \n', 'abcdefgh12', 'pulse')).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', team_id: 'pulse' })
+    expect(startBody('A landing page', 'abcdefgh12', 'pulse', null)).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', team_id: 'pulse' })
+    expect(startBody('A landing page', 'abcdefgh12', 'pulse', 12.5)).toEqual({
+      client_id: 'abcdefgh12',
+      text: 'A landing page',
+      team_id: 'pulse',
+      usd_budget: 12.5,
+    })
+  })
+
+  // mutation: leave `team_id` out of the body again -> the first request is planned in whatever team the planner picks, and this fails
+  it('always names the team the request belongs to, whatever id the server made', () => {
+    expect(startBody('x', 'abcdefgh12', 'pulse-2')).toMatchObject({ team_id: 'pulse-2' })
+    expect(startBody('x', 'abcdefgh12', 'web-design')).toMatchObject({ team_id: 'web-design' })
   })
 
   // mutation: add `budget` (work credits) to the body again -> the exact key list differs
   it('never sends a name, a folder or work credits: StartBody is closed', () => {
-    expect(Object.keys(startBody('x', 'abcdefgh12', 5) ?? {}).sort()).toEqual(['client_id', 'text', 'usd_budget'])
+    expect(Object.keys(startBody('x', 'abcdefgh12', 'pulse', 5) ?? {}).sort()).toEqual(['client_id', 'team_id', 'text', 'usd_budget'])
   })
 
   it('makes client_ids the server accepts', () => {
@@ -361,15 +372,15 @@ describe('the calls (fetch stubbed; no server is reached)', () => {
 
   it('POST /api/projects sends the StartBody and reads the 202', async () => {
     answer = () => json(202, { message_id: 3, turn: 'started', duplicate: false, client_id: 'abcdefgh12' })
-    const accepted = await startFirstRequest({ client_id: 'abcdefgh12', text: 'A landing page', usd_budget: 12.5 })
+    const accepted = await startFirstRequest({ client_id: 'abcdefgh12', text: 'A landing page', team_id: 'pulse', usd_budget: 12.5 })
     expect(accepted).toEqual({ duplicate: false, turn: 'started' })
     expect(calls[0].url).toBe('/api/projects')
-    expect(JSON.parse(String(calls[0].init.body))).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', usd_budget: 12.5 })
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ client_id: 'abcdefgh12', text: 'A landing page', team_id: 'pulse', usd_budget: 12.5 })
   })
 
   it('a failed connection is the plain sentence', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
-    const err = await startFirstRequest({ client_id: 'abcdefgh12', text: 'x' }).catch((e: unknown) => e)
+    const err = await startFirstRequest({ client_id: 'abcdefgh12', text: 'x', team_id: 'pulse' }).catch((e: unknown) => e)
     expect(err).toMatchObject({ status: 0, code: 'network', message: FAILED })
   })
 })

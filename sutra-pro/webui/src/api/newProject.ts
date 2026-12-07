@@ -8,9 +8,11 @@
  *                                  A project is a team (D426): made by code, no model call, no credits. The folder is
  *                                  checked (team_admin.py:282-286); without one the server makes Documents/Sutra Pro/<name>.
  *    POST /api/teams/{id}/files    {name, content_b64} -> 201 FileOut      api/project_context.py:127-137, UploadIn api/chat_v2.py:85-87 (D451)
- *    POST /api/projects            {client_id, text, usd_budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate: false, client_id}
+ *    POST /api/projects            {client_id, text, team_id, usd_budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate: false, client_id}
  *                                  a repeated client_id -> 200 {duplicate: true, message_id, client_id}
  *                                  api/projects.py (StartBody, closed and strict; the route, D326). It has no name or folder field.
+ *                                  `team_id` is the id POST /api/teams just answered: the first request is planned INSIDE the team it
+ *                                  made, so a new project is its own world and never runs in an older team.
  *                                  `usd_budget` is the Budget chip's dollars at API price for this one request (D423, carried by
  *                                  this route since D516). The route's work-credits `budget` is never sent from here (D423).
  *    GET  /api/projects?client_id= -> ProjectOut[]   the project that POST started; [] until its plan is made (api/projects.py:132-142, D334)
@@ -138,6 +140,8 @@ export interface TeamIn {
 export interface StartIn {
   client_id: string
   text: string
+  /** The team POST /api/teams made for this project (its `team.id`): the server plans the request inside it. */
+  team_id: string
   /** D516: the Budget chip's dollars for this one request. Left out for the team's own default. */
   usd_budget?: number
 }
@@ -184,15 +188,18 @@ export function teamBody(name: string, folder: string, access: Access | null): T
   return out
 }
 
-/** The body of POST /api/projects, or null when there is no first request. Nothing is sent for a
+/** The body of POST /api/projects, or null when there is no first request. The ONE builder of a first request for a just-made team
+ *  (the form, Asha and a dropped folder all send it through `useNewProject`): it always names the team (`team_id`, the id
+ *  POST /api/teams answered), so the request is planned inside the new team and never in an older one. Nothing else is sent for a
  *  default: no `usd_budget` unless the owner set an amount on the Budget chip (D423, D516) — an absent
  *  field means the team's own budget. No credits are ever sent (D423). */
-export function startBody(brief: string, clientId: string, usd: number | null = null): StartIn | null {
+export function startBody(brief: string, clientId: string, teamId: string, usd: number | null = null): StartIn | null {
   const text = brief.trim()
   if (!text) return null
   return {
     client_id: clientId,
     text,
+    team_id: teamId,
     ...(usd == null ? {} : { usd_budget: usd }),
   }
 }
@@ -390,7 +397,10 @@ export interface StartAccepted {
 /** POST /api/projects' answer: 202 {message_id, turn, duplicate: false} or 200 {duplicate: true} (api/projects.py:152-157; Accepted models.py:587-589). */
 export function mapStartAccepted(raw: unknown): StartAccepted {
   const r = isObj(raw) ? raw : {}
-  return { duplicate: r.duplicate === true, turn: r.turn === 'started' || r.turn === 'queued' ? r.turn : null }
+  return {
+    duplicate: r.duplicate === true,
+    turn: r.turn === 'started' || r.turn === 'queued' ? r.turn : null,
+  }
 }
 
 /** The id of the project a POST started (GET /api/projects?client_id=, ProjectOut models.py:787-803), null until it exists. */

@@ -97,9 +97,9 @@ describe('NewProjectScreen in the served app', () => {
     ])
     expect(sent[0].body).toEqual({ name: 'Pulse' })
     expect(sent[1].body).toEqual({ name: 'brief.md', content_b64: btoa('# Brief') })
-    const start = sent[2].body as { client_id: string; text: string }
-    // no budget of either kind: credits are never asked for (D423) and the chip was left on the default (D516)
-    expect(start).toEqual({ client_id: start.client_id, text: 'A landing page' })
+    const start = sent[2].body as { client_id: string; text: string; team_id: string }
+    // no budget of either kind: credits are never asked for (D423) and the chip was left on the default (D516); the request names the team POST /api/teams made
+    expect(start).toEqual({ client_id: start.client_id, text: 'A landing page', team_id: 'pulse' })
     expect(start).not.toHaveProperty('usd_budget')
     expect(start.client_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
     expect(sent[3].url).toBe(`/api/projects?client_id=${start.client_id}`)
@@ -130,8 +130,8 @@ describe('NewProjectScreen in the served app', () => {
 
     expect(await screen.findByText(/A plan for Pulse is being drafted\./)).toBeInTheDocument()
     const start = writes().find((c) => c.method === 'POST' && c.url === '/api/projects')
-    const body = start?.body as { client_id: string; text: string; usd_budget?: number }
-    expect(body).toEqual({ client_id: body.client_id, text: 'A landing page', usd_budget: 12.5 })
+    const body = start?.body as { client_id: string; text: string; team_id: string; usd_budget?: number }
+    expect(body).toEqual({ client_id: body.client_id, text: 'A landing page', team_id: 'pulse', usd_budget: 12.5 })
   })
 
   it('sends no dollars when the owner picks the default back', async () => {
