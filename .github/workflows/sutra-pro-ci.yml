@@ -20,6 +20,12 @@
 #   scripts/gate.sh (the separate release gate and its evidence were deleted, D567). Until then, run `scripts/gate.sh` locally
 #   before trusting a change to the engine.
 #
+# `windows-sandbox` (D573) proves the sandbox of D571 on GitHub's real Windows machines, x64 (Windows Server 2025) and ARM64 (Windows 11): the REAL
+# srt-win.exe runs the one-time setup through the app's own route, a real sandboxed launch is made from a folder with a space and one with an accented
+# letter, a standard (non-administrator) user runs the same check, and `windows-uninstall` puts the machine back. Every expected value is an assertion
+# (scripts/windows_sandbox_ci.py, scripts/windows_sandbox_check.py); the results and seconds per step are uploaded whether it passed or not.
+# What a GitHub runner cannot show is listed in docs/WINDOWS-SANDBOX-CHECK.md and D573.
+#
 # `desktop` runs the node tests of the Electron window (sutra-pro/desktop) on three systems. Electron itself is not downloaded
 # (npm ci --ignore-scripts). `package` builds the sdist and the wheel the way a release does, looks inside the wheel, installs
 # it in a clean environment and starts the command; its `dist` artifact is the prebuilt wheel.
@@ -356,3 +362,56 @@ jobs:
           name: dist
           path: sutra-pro/dist/
           if-no-files-found: error
+
+  # The Windows sandbox on real Windows (D573). windows-latest is Windows Server 2025 (x64) and windows-11-arm is Windows 11 Enterprise (ARM64): both
+  # are throwaway VMs with an administrator account and UAC set to elevate without asking, so `windows-install` runs with no click. The job never calls
+  # a model: the throwaway server answers the sandbox routes and /api/health only (SUTRA_OFFLINE=1). A standard user is made on the VM and removed.
+  # uv's own Pythons go to the runner's temp folder (readable by every user): uv's default, the profile folder, is one the sandbox account cannot read.
+  windows-sandbox:
+    name: windows-sandbox (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      # srt, bundled in sutra_app/vendor/srt (D462), needs Node 22.12 or newer
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Create the virtual environment
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+        run: uv venv .venv --python 3.11
+
+      - name: Install the project
+        run: uv pip install -e .
+
+      - name: Prove the sandbox on this Windows machine
+        run: .venv/Scripts/python.exe scripts/windows_sandbox_ci.py --out "$RUNNER_TEMP/windows-sandbox"
+
+      - name: Write the job summary
+        if: always()
+        run: |
+          summary="$RUNNER_TEMP/windows-sandbox/summary.md"
+          if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; else echo "The job ended before it wrote a summary." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-sandbox-${{ matrix.os }}
+          path: ${{ runner.temp }}/windows-sandbox
+          if-no-files-found: warn
+          retention-days: 14
