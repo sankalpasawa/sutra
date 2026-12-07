@@ -247,7 +247,7 @@ def run_check(llm, workroot: Optional[str] = None, *, online: bool = False, expe
     try:
         net = {"allowedDomains": ["example.org"], "deniedDomains": []}
         reads = [str(work), str(folder)]
-        fs = {"denyRead": ["~"], "allowRead": reads, "allowWrite": [str(folder)], "denyWrite": ["/tmp/claude"]}
+        fs = {"denyRead": ["~"], "allowRead": reads, "allowWrite": [str(folder), str(home)], "denyWrite": ["/tmp/claude"]}
         run = [sys.executable, str(work / "probe.py"), *ARGV]
         extra = {"CHECK_VALUE": "from the plan", "CHECK_FILE": str(work / "key.txt"), "CHECK_OUTSIDE": str(outside), "CHECK_CANARY": str(canary),
                  **({"CHECK_ONLINE": "1"} if online else {})}
