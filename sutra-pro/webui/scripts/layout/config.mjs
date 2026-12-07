@@ -164,6 +164,28 @@ export default {
     { name: 'header menu open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'More actions' } }] },
     { name: 'live line popover open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'A step is working on “Build the digest”' } }] },
     { name: 'a step opened', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'W-2Build the digest', contains: true } }] },
+    // D569: the opened step's story holds the plan's score as a meter with the gate marked, a disclosure of each workflow's score (closed first, 12 to a page) and a result chip on each file it made
+    {
+      name: 'a step opened, its score and the workflows scored',
+      route: '/project/prj_0a1b2c3d4e5f',
+      states: ['full'],
+      steps: [{ click: { role: 'button', name: 'W-2Build the digest', contains: true } }, { click: { role: 'button', name: 'Each workflow', contains: true } }],
+      assertions: [
+        {
+          name: 'the plan score is a meter with its exact number and the gate on its bar, the workflows are paged 12 to a page, and the files carry Audit’s word',
+          expr: `(() => {
+            const m = document.querySelector('.aud-run [role="meter"]')
+            if (!m) return 'no score meter in the step story'
+            if (m.getAttribute('aria-valuenow') !== '0.62') return 'the meter says ' + m.getAttribute('aria-valuenow') + ', the fixture scored 0.62'
+            if (!m.querySelector('.aud-gate')) return 'the gate is not marked on the bar'
+            const rows = document.querySelectorAll('.aud-row').length
+            if (rows !== 12) return rows + ' workflow rows on the first page, not 12'
+            if (!document.querySelector('.ss-made .aud-chip')) return 'no result chip on the files the step made'
+            return true
+          })()`,
+        },
+      ],
+    },
     { name: 'agent record dialog open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }] },
     { name: 'agent record, raw', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }, { click: { role: 'button', name: 'Raw' } }] },
     // the chat is a column beside the work from 981px and a drawer that starts closed below it

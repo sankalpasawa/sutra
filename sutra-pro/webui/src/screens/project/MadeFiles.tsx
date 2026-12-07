@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchMade } from '../../api/agentStory'
 import type { MadeFile } from '../../api/agentStory'
+import { resultOf } from '../../api/auditScores'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Icon } from '../../components/ui/Icon'
 import { Pagination } from '../../components/ui/Pagination'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { ArtifactDialog } from './ArtifactDialog'
+import { FileChip } from './AuditScores'
 import { GROUP_WORD, inGroups, madeSub } from './madeWords'
+import { useAuditScores } from './useAuditScores'
 import './made-files.css'
 
 /** Files to a page. */
@@ -16,10 +19,12 @@ export const MADE_PAGE = 12
 type Read = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; files: MadeFile[] }
 
 /** "What the team made" on the Files tab: the files the team's run made (`GET /api/artifacts?dept=`), under Documents, Code and Results, each row with the
- *  workflows that wrote it and its version. A row opens the file in the shared viewer. A closed disclosure, like every dropdown; the owner's own context
- *  files are the tree below it, under "Your files". The engine records no audit result per file, so none is drawn. */
+ *  workflows that wrote it and its version, and the result Audit wrote for it (`GET /api/audit-scores`; no chip for a file Audit judged nothing of). A row
+ *  opens the file in the shared viewer. A closed disclosure, like every dropdown; the owner's own context files are the tree below it, under "Your files". */
 export function MadeFiles({ dept }: { dept: string }): ReactElement {
   const [read, setRead] = useState<Read>({ status: 'loading' })
+  const scores = useAuditScores(dept)
+  const scored = scores.status === 'ready' ? scores.data : null
   const [open, setOpen] = useState<MadeFile | null>(null)
   const heading = useRef<HTMLDivElement>(null)
   const files = read.status === 'ready' ? inGroups(read.files) : []
@@ -61,6 +66,7 @@ export function MadeFiles({ dept }: { dept: string }): ReactElement {
                     <span className="ft-name">{f.name}</span>
                     <span className="ft-sub">{madeSub(f)}</span>
                   </span>
+                  <FileChip result={resultOf(scored, f.file)} />
                 </button>
               </div>
             ))}
@@ -68,7 +74,12 @@ export function MadeFiles({ dept }: { dept: string }): ReactElement {
           <Pagination list={pager} label="Files the team made" headingRef={heading} />
         </>
       )}
-      {open && <ArtifactDialog dept={dept} file={open.file} title={open.name} onClose={() => setOpen(null)} />}
+      {scores.status === 'error' && read.status === 'ready' && (
+        <p className="mf-note" role="alert">
+          {scores.message}
+        </p>
+      )}
+      {open && <ArtifactDialog dept={dept} file={open.file} title={open.name} result={resultOf(scored, open.file)} onClose={() => setOpen(null)} />}
     </Disclosure>
   )
 }

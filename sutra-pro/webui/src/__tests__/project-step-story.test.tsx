@@ -65,6 +65,7 @@ const AGENTS_URL = 'GET /api/teams/d_1/agents?run=r_1'
 const STORY = 'GET /api/state?dept=d_1&since=0&run=r_1'
 const LIBRARY = 'GET /api/run-templates?dept=d_1&run=r_1'
 const MADE = 'GET /api/artifacts?dept=d_1&run=r_1'
+const SCORES = 'GET /api/audit-scores?dept=d_1&run=r_1'
 
 const DECISIONS = {
   decisions: [
@@ -155,7 +156,7 @@ describe('an opened step: what its agents said', () => {
     expect(screen.queryByText('A new run started.')).toBeNull()
     expect(screen.queryByText('Read my Gmail.')).toBeNull()
     expect(screen.queryByText('Gate says ok.')).toBeNull()
-    expect(h!.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual([AGENTS_URL, LIBRARY, MADE, STORY, TASK].sort())
+    expect(h!.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual([AGENTS_URL, LIBRARY, MADE, SCORES, STORY, TASK].sort())
   })
 
   it('marks the line of the agent that works now as live, and only that one', async () => {

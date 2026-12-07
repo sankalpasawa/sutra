@@ -1,0 +1,473 @@
+[
+ {
+  "id": "W-1",
+  "proposal_id": null,
+  "name": "Plan",
+  "covers": [],
+  "fixes": [],
+  "covers_text": [],
+  "purpose": "One plan every build follows",
+  "cost": 5,
+  "estimate": 5,
+  "envelope": {
+   "money_limit": 5,
+   "model_call_limit": 2,
+   "time_limit_minutes": 10,
+   "retry_limit": 1,
+   "stop_loss": "stop if the build fails twice"
+  },
+  "charged": true,
+  "calls_used": 1,
+  "retries_used": 0,
+  "outputs": [
+   "artifacts/plan.md"
+  ],
+  "completion_check": "Every done-when item has a place in the plan",
+  "dependencies": [],
+  "status": "done",
+  "cycle": 1,
+  "kind": "build",
+  "section": "W-1",
+  "revises": null,
+  "stage": "product",
+  "stage_from": "plan",
+  "certainty": "analyze",
+  "certainty_from": "plan",
+  "how": {
+   "check": "judge",
+   "check_from": "checks",
+   "model": "opus",
+   "effort": "high",
+   "backup": "fable",
+   "template": "none",
+   "skills": [],
+   "reason": "analyze: a decision is still open; someone has to judge the result"
+  },
+  "agent": "W-1 Builder",
+  "item_status": {},
+  "version": 0,
+  "artifact": "artifacts/plan.md"
+ },
+ {
+  "id": "W-2",
+  "proposal_id": null,
+  "name": "Build item 1",
+  "covers": [
+   1
+  ],
+  "fixes": [],
+  "covers_text": [
+   "The menu with prices is shown"
+  ],
+  "purpose": "Item 1 is real",
+  "cost": 10,
+  "estimate": 10,
+  "envelope": {
+   "money_limit": 10,
+   "model_call_limit": 2,
+   "time_limit_minutes": 10,
+   "retry_limit": 1,
+   "stop_loss": "stop if the build fails twice"
+  },
+  "charged": true,
+  "calls_used": 1,
+  "retries_used": 0,
+  "outputs": [
+   "index.html"
+  ],
+  "completion_check": "Item 1 is on the page and its check passes",
+  "dependencies": [
+   "Plan"
+  ],
+  "status": "done",
+  "cycle": 1,
+  "kind": "build",
+  "section": "W-2",
+  "revises": null,
+  "stage": "build",
+  "stage_from": "plan",
+  "certainty": "operate",
+  "certainty_from": "plan",
+  "how": {
+   "check": "code",
+   "check_from": "checks",
+   "model": "haiku",
+   "effort": "low",
+   "backup": "sonnet",
+   "template": "none",
+   "skills": [],
+   "reason": "operate: everything is already decided; a test checks the result"
+  },
+  "agent": "W-2 Builder",
+  "last_check": "style guide, usable section",
+  "style_guide": true,
+  "item_status": {
+   "The menu with prices is shown": {
+    "status": "built",
+    "reason": ""
+   }
+  },
+  "version": 1
+ },
+ {
+  "id": "W-3",
+  "proposal_id": null,
+  "name": "Build item 2",
+  "covers": [
+   2
+  ],
+  "fixes": [],
+  "covers_text": [
+   "Opening hours are listed"
+  ],
+  "purpose": "Item 2 is real",
+  "cost": 10,
+  "estimate": 10,
+  "envelope": {
+   "money_limit": 10,
+   "model_call_limit": 2,
+   "time_limit_minutes": 10,
+   "retry_limit": 1,
+   "stop_loss": "stop if the build fails twice"
+  },
+  "charged": true,
+  "calls_used": 1,
+  "retries_used": 0,
+  "outputs": [
+   "index.html"
+  ],
+  "completion_check": "Item 2 passes its check",
+  "dependencies": [
+   "Plan"
+  ],
+  "status": "done",
+  "cycle": 1,
+  "kind": "build",
+  "section": "W-3",
+  "revises": null,
+  "stage": "build",
+  "stage_from": "plan",
+  "certainty": "operate",
+  "certainty_from": "plan",
+  "how": {
+   "check": "code",
+   "check_from": "checks",
+   "model": "haiku",
+   "effort": "low",
+   "backup": "sonnet",
+   "template": "none",
+   "skills": [],
+   "reason": "operate: everything is already decided; a test checks the result"
+  },
+  "agent": "W-3 Builder",
+  "last_check": "usable section",
+  "item_status": {
+   "Opening hours are listed": {
+    "status": "built",
+    "reason": ""
+   }
+  },
+  "version": 2
+ },
+ {
+  "id": "W-4",
+  "proposal_id": null,
+  "name": "Build item 3",
+  "covers": [
+   3
+  ],
+  "fixes": [],
+  "covers_text": [
+   "The address and a map link are shown"
+  ],
+  "purpose": "Item 3 is real",
+  "cost": 10,
+  "estimate": 10,
+  "envelope": {
+   "money_limit": 10,
+   "model_call_limit": 2,
+   "time_limit_minutes": 10,
+   "retry_limit": 1,
+   "stop_loss": "stop if the build fails twice"
+  },
+  "charged": true,
+  "calls_used": 1,
+  "retries_used": 0,
+  "outputs": [
+   "index.html"
+  ],
+  "completion_check": "Item 3 passes its check",
+  "dependencies": [
+   "Plan"
+  ],
+  "status": "done",
+  "cycle": 1,
+  "kind": "build",
+  "section": "W-4",
+  "revises": null,
+  "stage": "build",
+  "stage_from": "plan",
+  "certainty": "operate",
+  "certainty_from": "plan",
+  "how": {
+   "check": "code",
+   "check_from": "checks",
+   "model": "haiku",
+   "effort": "low",
+   "backup": "sonnet",
+   "template": "none",
+   "skills": [],
+   "reason": "operate: everything is already decided; a test checks the result"
+  },
+  "agent": "W-4 Builder",
+  "last_check": "usable section",
+  "item_status": {
+   "The address and a map link are shown": {
+    "status": "built",
+    "reason": ""
+   }
+  },
+  "version": 3
+ },
+ {
+  "id": "W-5",
+  "proposal_id": null,
+  "name": "Build item 4",
+  "covers": [
+   4
+  ],
+  "fixes": [],
+  "covers_text": [
+   "Visitors can pre-order a coffee for pickup with a form"
+  ],
+  "purpose": "Item 4 is real",
+  "cost": 10,
+  "estimate": 10,
+  "envelope": {
+   "money_limit": 10,
+   "model_call_limit": 2,
+   "time_limit_minutes": 10,
+   "retry_limit": 1,
+   "stop_loss": "stop if the build fails twice"
+  },
+  "charged": true,
+  "calls_used": 2,
+  "retries_used": 0,
+  "outputs": [
+   "index.html"
+  ],
+  "completion_check": "Item 4 passes its check",
+  "dependencies": [
+   "Plan"
+  ],
+  "status": "done",
+  "cycle": 1,
+  "kind": "build",
+  "section": "W-5",
+  "revises": null,
+  "stage": "build",
+  "stage_from": "plan",
+  "certainty": "operate",
+  "certainty_from": "plan",
+  "how": {
+   "check": "code",
+   "check_from": "checks",
+   "model": "haiku",
+   "effort": "low",
+   "backup": "sonnet",
+   "template": "none",
+   "skills": [],
+   "reason": "operate: everything is already decided; a test checks the result"
+  },
+  "agent": "W-5 Builder",
+  "last_check": "usable section",
+  "check_fails": 2,
+  "item_status": {
+   "Visitors can pre-order a coffee for pickup with a form": {
+    "status": "built",
+    "reason": ""
+   }
+  },
+  "version": 5
+ },
+ {
+  "id": "W-6",
+  "proposal_id": null,
+  "name": "Build item 5",
+  "covers": [
+   5
+  ],
+  "fixes": [],
+  "covers_text": [
+   "A section about the beans and the farms they come from"
+  ],
+  "purpose": "Item 5 is real",
+  "cost": 10,
+  "estimate": 10,
+  "envelope": {
+   "money_limit": 10,
+   "model_call_limit": 2,
+   "time_limit_minutes": 10,
+   "retry_limit": 1,
+   "stop_loss": "stop if the build fails twice"
+  },
+  "charged": true,
+  "calls_used": 1,
+  "retries_used": 0,
+  "outputs": [
+   "index.html"
+  ],
+  "completion_check": "Item 5 passes its check",
+  "dependencies": [
+   "Plan"
+  ],
+  "status": "done",
+  "cycle": 1,
+  "kind": "build",
+  "section": "W-6",
+  "revises": null,
+  "stage": "build",
+  "stage_from": "plan",
+  "certainty": "operate",
+  "certainty_from": "plan",
+  "how": {
+   "check": "code",
+   "check_from": "checks",
+   "model": "haiku",
+   "effort": "low",
+   "backup": "sonnet",
+   "template": "none",
+   "skills": [],
+   "reason": "operate: everything is already decided; a test checks the result"
+  },
+  "agent": "W-6 Builder",
+  "last_check": "usable section",
+  "item_status": {
+   "A section about the beans and the farms they come from": {
+    "status": "built",
+    "reason": ""
+   }
+  },
+  "version": 6
+ },
+ {
+  "id": "W-7",
+  "proposal_id": null,
+  "name": "Build item 6",
+  "covers": [
+   6
+  ],
+  "fixes": [],
+  "covers_text": [
+   "A loyalty-card explainer (buy 9, get the 10th free)"
+  ],
+  "purpose": "Item 6 is real",
+  "cost": 10,
+  "estimate": 10,
+  "envelope": {
+   "money_limit": 10,
+   "model_call_limit": 2,
+   "time_limit_minutes": 10,
+   "retry_limit": 1,
+   "stop_loss": "stop if the build fails twice"
+  },
+  "charged": true,
+  "calls_used": 1,
+  "retries_used": 0,
+  "outputs": [
+   "index.html"
+  ],
+  "completion_check": "Item 6 passes its check",
+  "dependencies": [
+   "Plan"
+  ],
+  "status": "done",
+  "cycle": 1,
+  "kind": "build",
+  "section": "W-7",
+  "revises": null,
+  "stage": "build",
+  "stage_from": "plan",
+  "certainty": "operate",
+  "certainty_from": "plan",
+  "how": {
+   "check": "code",
+   "check_from": "checks",
+   "model": "haiku",
+   "effort": "low",
+   "backup": "sonnet",
+   "template": "none",
+   "skills": [],
+   "reason": "operate: everything is already decided; a test checks the result"
+  },
+  "agent": "W-7 Builder",
+  "last_check": "usable section",
+  "item_status": {
+   "A loyalty-card explainer (buy 9, get the 10th free)": {
+    "status": "built",
+    "reason": ""
+   }
+  },
+  "version": 7
+ },
+ {
+  "id": "W-8",
+  "proposal_id": null,
+  "name": "Build item 7",
+  "covers": [
+   7
+  ],
+  "fixes": [],
+  "covers_text": [
+   "Layout works on a phone"
+  ],
+  "purpose": "Item 7 is real",
+  "cost": 10,
+  "estimate": 10,
+  "envelope": {
+   "money_limit": 10,
+   "model_call_limit": 2,
+   "time_limit_minutes": 10,
+   "retry_limit": 1,
+   "stop_loss": "stop if the build fails twice"
+  },
+  "charged": true,
+  "calls_used": 1,
+  "retries_used": 0,
+  "outputs": [
+   "index.html"
+  ],
+  "completion_check": "Item 7 passes its check",
+  "dependencies": [
+   "Plan"
+  ],
+  "status": "done",
+  "cycle": 1,
+  "kind": "build",
+  "section": "W-8",
+  "revises": null,
+  "stage": "build",
+  "stage_from": "plan",
+  "certainty": "operate",
+  "certainty_from": "plan",
+  "how": {
+   "check": "code",
+   "check_from": "checks",
+   "model": "haiku",
+   "effort": "low",
+   "backup": "sonnet",
+   "template": "none",
+   "skills": [],
+   "reason": "operate: everything is already decided; a test checks the result"
+  },
+  "agent": "W-8 Builder",
+  "last_check": "usable section and head tags",
+  "item_status": {
+   "Layout works on a phone": {
+    "status": "built",
+    "reason": ""
+   }
+  },
+  "version": 8
+ }
+]
