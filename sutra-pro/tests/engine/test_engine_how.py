@@ -1,4 +1,4 @@
-"""D557 (P89): every workflow with a certainty zone states how it runs, and its builder calls run on it.
+"""D558 (P89): every workflow with a certainty zone states how it runs, and its builder calls run on it.
 
 A registered workflow that has a zone (`certainty`, realization on) carries `how` (check, model, effort, backup, template, skills,
 reason) from `model_choice`; Adaptation states `check`, and the validator refuses `check: "code"` without a test check. A builder

@@ -58,7 +58,7 @@ The builder already retries inside a workflow with the failed checks attached (u
 - `j2.py` (vendored, patch P89): the reply format asks for `check` and `check_reason`; the validator refuses a false `code`; registration stores `how` on the workflow when it has a zone; builder calls take model and effort from it; a failed check run is counted in `check_fails`; neither key goes into the agents' state, so no prompt grows.
 - `adaptation.md` (P89, prompt-changing): the proposal lists `check` and `check_reason`, with a short section on the two answers.
 - `j2_studio.record` (P89) adds `how` to a part's record; the team page's part drawer shows a "Runs on" row in React.
-- Decision D557. P88 is left for work in flight on another branch.
+- Decision D558. P88 is left for work in flight on another branch.
 
 ## Left to the builder
 

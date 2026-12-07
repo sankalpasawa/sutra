@@ -88,7 +88,7 @@ _SHELF_VIEW = ({"shelf", "shelf.schema", "shelf.agent", "shelf.agent[].name", "s
                | {f"shelf.summary.outputs[].{k}" for k in ("id", "label", "run", "section", "type", "workflow")})
 # D475, D500: the form of an artifact's type and whether it makes a program (views.artifact_extra); a program's recorded facts are their own request
 _ARTIFACT_EXTRA = {"artifacts[].form", "artifacts[].is_program"}
-# D557 (P89): how a workflow with a zone runs, and its failed check runs (the J2 the golden is recorded from has neither)
+# D558 (P89): how a workflow with a zone runs, and its failed check runs (the J2 the golden is recorded from has neither)
 _HOW = {"workflows[].check_fails", "workflows[].how"} | {f"workflows[].how.{k}" for k in (
     "check", "check_from", "model", "effort", "backup", "template", "skills", "reason")}
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW, "call": {"provider", "usd"},

@@ -14,7 +14,7 @@
 
 - Work only in the worktree `D:\sutra-workflow-how` on branch `feat/workflow-how`. Never touch `C:\Users\sandi\Documents\sutra`: another session has uncommitted work there. All commands run from `D:\sutra-workflow-how\sutra-pro`.
 - Run Python as `scripts/py -m pytest ...` from that folder (it must import `D:\sutra-workflow-how\sutra-pro\sutra_app`; check once with `scripts/py -c "import sutra_app; print(sutra_app.__file__)"`).
-- The engine is vendored J2. Every change to a file under `sutra_app/engine` that J2 owns (`j2.py`, `j2_studio.py`, `agents/j2/adaptation.md`) belongs to patch **P89** in `sutra_app/engine/VENDORED.md`. P88 is reserved by work in flight; do not use it. The decision is **D557** (`git fetch origin` first; if `origin/main` already has D557 or P89, take the next free numbers and use them everywhere below).
+- The engine is vendored J2. Every change to a file under `sutra_app/engine` that J2 owns (`j2.py`, `j2_studio.py`, `agents/j2/adaptation.md`) belongs to patch **P89** in `sutra_app/engine/VENDORED.md`. P88 is reserved by work in flight; do not use it. The decision is **D558** (`git fetch origin` first; if `origin/main` already has D558 or P89, take the next free numbers and use them everywhere below).
 - Code inside vendored J2 files stays Python 3.9 syntax (`Optional[...]`, no `X | Y` types), as their headers say.
 - The interface is React only: nothing new under `sutra_app/ui`.
 - Never write a person's name, a login or an absolute home path into any file under `sutra-pro/`.
@@ -351,10 +351,10 @@ Expected: all pass.
 
 - [ ] **Step 6: Record the patch and the decision**
 
-- `VENDORED.md`: add a row after P87 in "## Patches": `| P89 | (D557, prompt-changing per D249: Adaptation's reply format gains check and check_reason, and adaptation.md says what they mean) every workflow with a certainty zone states how it runs (model, effort, backup, template, skills, reason) from its zone and its check; the validator refuses check "code" without a test check; a builder call takes its model and effort from it, the backup after two failed check runs; neither how nor check_fails is put into an agent's state | <file:line ranges of every edit, in the row style of P85> |`. In "## Files", add `P89` to the patch lists of `j2.py` and `agents/j2/adaptation.md` and replace their vendored sha256 with `sha256sum` of the edited files.
+- `VENDORED.md`: add a row after P87 in "## Patches": `| P89 | (D558, prompt-changing per D249: Adaptation's reply format gains check and check_reason, and adaptation.md says what they mean) every workflow with a certainty zone states how it runs (model, effort, backup, template, skills, reason) from its zone and its check; the validator refuses check "code" without a test check; a builder call takes its model and effort from it, the backup after two failed check runs; neither how nor check_fails is put into an agent's state | <file:line ranges of every edit, in the row style of P85> |`. In "## Files", add `P89` to the patch lists of `j2.py` and `agents/j2/adaptation.md` and replace their vendored sha256 with `sha256sum` of the edited files.
 - `tests/engine/test_engine_vendor.py`: append `"P89"` to the pinned id list (after `"P87"`), and add to `marks`: `"P89": ("j2.py", "def _how_pick")`.
-- `docs/DECISIONS.md`: append `## D557 — Each workflow states how it runs; two questions pick its model and effort (P89; D249 applies)` with the lines `- Sources:` (the owner, 2026-12-07; the Pulse run where all 21 builds ran on one model at low effort), `- Decided:` (the two questions; the table with its values; Adaptation states check and code refuses a false code; the plan pick travels on the call and any owner pick beats it; the backup after two failed check runs; how and check_fails stay out of agents' state; template none and skills empty until later tasks), `- Prompt change (D249):` (WF_FMT and adaptation.md; the seven prompt goldens re-recorded), `- Why:`, `- Rejected:` (an effort rating by counting inputs; a free pick by Adaptation; reading check from the checks alone; writing choices.json from the engine), `- Known limits:` (only builders; Claude only; rework after an Audit finding starts on the first model again), `- Diagram: label "each workflow states how it runs (P89)", pill on band:DEPARTMENT RUNTIME.` Match the style of D549.
-- `docs/diagram/decisions.json`: append `{"id": "D557", "label": "each workflow states how it runs (P89)", "anchor": "band:DEPARTMENT RUNTIME"}`.
+- `docs/DECISIONS.md`: append `## D558 — Each workflow states how it runs; two questions pick its model and effort (P89; D249 applies)` with the lines `- Sources:` (the owner, 2026-12-07; the Pulse run where all 21 builds ran on one model at low effort), `- Decided:` (the two questions; the table with its values; Adaptation states check and code refuses a false code; the plan pick travels on the call and any owner pick beats it; the backup after two failed check runs; how and check_fails stay out of agents' state; template none and skills empty until later tasks), `- Prompt change (D249):` (WF_FMT and adaptation.md; the seven prompt goldens re-recorded), `- Why:`, `- Rejected:` (an effort rating by counting inputs; a free pick by Adaptation; reading check from the checks alone; writing choices.json from the engine), `- Known limits:` (only builders; Claude only; rework after an Audit finding starts on the first model again), `- Diagram: label "each workflow states how it runs (P89)", pill on band:DEPARTMENT RUNTIME.` Match the style of D549.
+- `docs/diagram/decisions.json`: append `{"id": "D558", "label": "each workflow states how it runs (P89)", "anchor": "band:DEPARTMENT RUNTIME"}`.
 - `scripts/record_api_shapes.py`: add a set `_HOW = {"workflows[].check_fails", "workflows[].how"} | {f"workflows[].how.{k}" for k in ("check", "check_from", "model", "effort", "backup", "template", "skills", "reason")}` and union it into the `"state"` and `"state_since"` entries of `ADDITIVE`.
 
 - [ ] **Step 7: Re-record the goldens and run the engine tests**
@@ -372,7 +372,7 @@ Expected: `--check` exits 0; pytest passes. `git diff --stat tests/engine/golden
 
 ```bash
 git add sutra_app/engine docs/DECISIONS.md docs/diagram/decisions.json scripts/record_api_shapes.py tests/engine
-git commit -m "D557 (P89): each workflow states how it runs; two questions pick its model and effort"
+git commit -m "D558 (P89): each workflow states how it runs; two questions pick its model and effort"
 ```
 
 ---
@@ -447,7 +447,7 @@ Expected: all pass (the vitest run includes `ui-stack-rules`, `no-sample-data.gu
 
 ```bash
 git add sutra_app/engine/j2_studio.py sutra_app/engine/VENDORED.md scripts/record_api_shapes.py tests/engine webui/src
-git commit -m "feat(webui): a part's drawer shows what it runs on: model, effort, template, skills, reason (D557)"
+git commit -m "feat(webui): a part's drawer shows what it runs on: model, effort, template, skills, reason (D558)"
 ```
 
 ---
@@ -458,7 +458,7 @@ git commit -m "feat(webui): a part's drawer shows what it runs on: model, effort
 
 - [ ] **Step 1: Take in `origin/main`**
 
-Run: `git fetch origin && git merge origin/main`. If `origin/main` now holds D557 or P89, renumber ours to the next free ones in every file of Task 3 Step 6 before going on. Resolve conflicts in `j2.py`, `VENDORED.md` and `test_engine_vendor.py` by keeping both sides; re-run Task 3 Step 7 if `j2.py` or `adaptation.md` changed.
+Run: `git fetch origin && git merge origin/main`. If `origin/main` now holds D558 or P89, renumber ours to the next free ones in every file of Task 3 Step 6 before going on. Resolve conflicts in `j2.py`, `VENDORED.md` and `test_engine_vendor.py` by keeping both sides; re-run Task 3 Step 7 if `j2.py` or `adaptation.md` changed.
 
 - [ ] **Step 2: Run the whole gate in the foreground**
 

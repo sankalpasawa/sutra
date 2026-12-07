@@ -247,7 +247,7 @@ export interface RecordLine {
   met: boolean | null
 }
 
-/** What one workflow of a part runs on (D557): the model and effort the plan picked, its template and skills, and why. */
+/** What one workflow of a part runs on (D558): the model and effort the plan picked, its template and skills, and why. */
 export interface PartHow {
   workflow: string
   model: string
@@ -264,7 +264,7 @@ export interface PartRecord {
   output: RecordLine[]
   check: RecordLine[]
   checked: boolean
-  /** Empty for a run saved before D557, and for a part whose workflows have no certainty zone. */
+  /** Empty for a run saved before D558, and for a part whose workflows have no certainty zone. */
   how: PartHow[]
   history: Array<{ name: string; fix: boolean; done: boolean }>
 }

@@ -154,7 +154,7 @@ describe('opening a part or a thing the team made', () => {
     expect(screen.queryByRole('dialog', { name: 'Hero copy' })).not.toBeInTheDocument()
   })
 
-  it('a part shows what it runs on: model, effort, template, skills and the reason (D557)', async () => {
+  it('a part shows what it runs on: model, effort, template, skills and the reason (D558)', async () => {
     h = routeFetch({
       'GET /api/departments/web-design': DEPT,
       [STATE]: withParts(THREE),

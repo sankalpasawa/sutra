@@ -794,8 +794,8 @@ def record(ctx: RunCtx, q: dict) -> Reply:
 
 
 def _part_how(snap: dict, docs: dict, sec: Optional[str]) -> list:
-    """What each workflow of one part runs on (D557): `{workflow, model, effort, template, skills, reason}` for every workflow of the
-    part that states its `how`, in workflow order. Empty for a run saved before D557 and for workflows with no certainty zone. Added
+    """What each workflow of one part runs on (D558): `{workflow, model, effort, template, skills, reason}` for every workflow of the
+    part that states its `how`, in workflow order. Empty for a run saved before D558 and for workflows with no certainty zone. Added
     here, beside the record, so `j2_studio.py` stays a byte copy of J2's."""
     part = next((p for p in j2_studio.parts(snap, docs) if p["sec"] == sec), None)
     ids = set(part["workflows"]) if part else set()
