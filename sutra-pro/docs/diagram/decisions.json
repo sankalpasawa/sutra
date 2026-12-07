@@ -2604,5 +2604,10 @@
   "id": "D564",
   "label": "a new project is its own world: planned inside its team (D564)",
   "anchor": "Chat agent (orchestrator)"
+ },
+ {
+  "id": "D565",
+  "label": "the function agents, planner and judge keep their Claude session (P95)",
+  "anchor": null
  }
 ]
