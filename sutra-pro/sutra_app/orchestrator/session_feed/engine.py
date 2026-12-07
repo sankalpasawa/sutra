@@ -1,8 +1,12 @@
 """The engine source of the session feed (S-BE2, design 7): the AI calls of one engine agent, read from its run folder.
 
-An engine agent (a function agent such as `identity`, or a builder's step `W-3`) has no Claude session file: each of its calls is a one-shot, so what is
+An engine agent (a function agent such as `identity`, or a builder's step `W-3`) has, of itself, no Claude session file: each of its calls is a one-shot, so what is
 persisted is one row of `<run>/calls.jsonl` when the call ENDS (its system prompt, prompt, raw reply, the tool calls and the usage) and, while a call is in
-flight, the agent's entry in `<run>/agent_live.json`. This module finds the run folder of an agent's chat session and serves those rows by the SAME byte
+flight, the agent's entry in `<run>/agent_live.json`. A call that DID keep its Claude session (a builder's tools call, D549; a function agent's turn with the engine setting
+`keep_sessions` on, D565) names it in its row (`tools.session`, `tools.cwd`), and `?call=N` reads that file: the reader below keys the row by the agent's name (`fn`), so it is
+the same for a builder and a function agent. The planner's and the judge's calls are no rows of `calls.jsonl`: their kept sessions are the run's transcripts in the Vault.
+
+This module finds the run folder of an agent's chat session and serves those rows by the SAME byte
 cursor as a Claude file (`cursor._backward` / `cursor._forward`, so tailing, paging back, the page budget and a torn last line behave identically), keeping
 only the rows whose `fn` is this agent, each cleaned like a Claude record (`clean.clean_event`: secrets, credential shapes, the 20,000-character cut).
 
@@ -13,7 +17,7 @@ Guards (read only throughout; the client names only the chat session id):
 | G7 | the run folder comes from `tasks.store.run_dir_of` (a SELECT), `calls.jsonl` and `agent_live.json` are opened by `safe_child(<real run folder>, name)` and refused when the name is a link |
 | G6 | the same byte caps as a Claude file: 8 MB per tailing request, 12 MB scanned by `q`, 200 events and 1.5 MB per page, 6 MB for a download |
 | G9 | a session with nothing to read is a page with a `reason`, never an error |
-| G10 | `?call=N` (D549): the call's `tools.session` must be a plain id (no `/`, no `..`), its `tools.cwd` a relative folder whose real path lies inside the run folder; the file is then found by `claude.locate` under the projects folder (G3 to G5) |
+| G10 | `?call=N` (D549, D565): the call's `tools.session` must be a plain id (no `/`, no `..`), its `tools.cwd` a relative folder (a builder's folder, or a function agent's `agent-sessions/<agent>`) whose real path lies inside the run folder; the file is then found by `claude.locate` under the projects folder (G3 to G5) |
 
 `live_call` and `live` are true only while the agent is listed in `agent_live.json` AND its run is live: a run that was killed leaves its last entries behind.
 """
@@ -328,7 +332,7 @@ def _plain_id(value: Any) -> bool:
 
 def _locate_call(found: Engine, call: int, projects_dir: str | os.PathLike | None) -> Resolved:
     """The Claude file of call `call` of the engine agent `found`, as a `Resolved` (`path` None with a `reason` when there is none). Raises NotFound for a call
-    the agent never made. The builder's folder is the row's `tools.cwd` under the run folder, and the CLI keys its session folder by that real path."""
+    the agent never made. The call's folder (a builder's, or a function agent's `agent-sessions/<agent>`) is the row's `tools.cwd` under the run folder, and the CLI keys its session folder by that real path."""
     assert found.run_real is not None and found.agent is not None
     session_id = found.session_id
     path, why = _file(found.run_real, CALLS_FILE)
@@ -352,7 +356,7 @@ def _locate_call(found: Engine, call: int, projects_dir: str | os.PathLike | Non
         cwd_real = os.path.realpath(os.path.join(found.run_real, cwd))
     except (OSError, ValueError):
         return Resolved(session_id, uuid, None, None, "file_missing")
-    if not inside(cwd_real, found.run_real):                    # the builder's folder is inside its run folder, or the call is not read
+    if not inside(cwd_real, found.run_real):                    # the call's folder is inside its run folder, or the call is not read
         return Resolved(session_id, uuid, None, None, "file_missing")
     where = default_projects_dir() if projects_dir is None else projects_dir
     hit = locate(where, uuid, encode_cwd(cwd_real))
@@ -361,7 +365,7 @@ def _locate_call(found: Engine, call: int, projects_dir: str | os.PathLike | Non
 
 def page_of_call(db: Database, store: Any, session_id: str, call: int, *, projects_dir: str | os.PathLike | None = None,
                  scrub: Callable[[Any], Any] | None = None, after: int | None = None, before: int | None = None, limit: int = 100, q: str = "") -> dict:
-    """One page of the Claude record that engine call `call` of the agent of chat session `session_id` kept (D549): the same page as a Claude chat, with
+    """One page of the Claude record that engine call `call` of the agent of chat session `session_id` kept (D549, D565): the same page as a Claude chat, with
     `agent` set. A call that kept no session, or whose file is gone, is a page with `source: "none"` and a `reason`; a call the agent never made is NotFound."""
     session_feed.check_query(after=after, before=before, limit=limit, q=q)
     found = resolve(db, store, session_id)
