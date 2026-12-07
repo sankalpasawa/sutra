@@ -251,6 +251,16 @@ def test_the_environment_has_j2_sandbox_0_and_the_marker_exactly_when_the_switch
         assert plain["SUTRA_DATA_DIR"] == "/d"
 
 
+def test_no_setting_and_no_extra_variable_can_give_the_engine_the_sandbox_names():
+    # mutation: `child_environment` stops skipping OWNER_ONLY_NAMES in its settings / `extra` loop (red: a task setting or a test's extra turns the sandbox off)
+    from sutra_app.orchestrator.runs import OWNER_ONLY_NAMES, child_environment
+    assert set(OWNER_ONLY_NAMES) == {"J2_SANDBOX", "SUTRA_RUN_UNFENCED"}
+    env = child_environment({"J2_SANDBOX": "0", "SUTRA_RUN_UNFENCED": "1", "J2_BUDGET": "9"}, {"PATH": "/bin"}, {"J2_SANDBOX": "0", "SUTRA_RUN_UNFENCED": "1", "SUTRA_X": "y"})
+    assert env == {"PATH": "/bin", "J2_BUDGET": "9", "SUTRA_X": "y"}
+    launcher = ProcessLauncher(environ={"PATH": "/bin"}, extra_env={"J2_SANDBOX": "0", "SUTRA_RUN_UNFENCED": "1"})
+    assert "J2_SANDBOX" not in launcher.environment(spec()) and "SUTRA_RUN_UNFENCED" not in launcher.environment(spec())
+
+
 @pytest.mark.parametrize("windows_, state, setting, want", [
     (True, winsandbox.NEEDS_SETUP, True, True),
     (True, winsandbox.BROKEN, True, True),
