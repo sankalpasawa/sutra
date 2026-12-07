@@ -32,9 +32,12 @@ SECONDS_LIMIT = 150.0                       # a launch that takes longer than th
 LAUNCHES = ("launch_with_home_denied", "launch_with_home_denied_again", "launch_without_home_deny")
 
 PROBE = r'''
-import getpass, json, os, sys, urllib.request
+import getpass, json, os, re, sys, urllib.request
 out = {"argv": sys.argv[1:], "user": getpass.getuser(), "cwd": os.getcwd()}
 out["env"] = {k: os.environ.get(k) for k in ("CHECK_VALUE", "CHECK_FILE", "HOME", "USERPROFILE", "TEMP", "HTTPS_PROXY", "HTTP_PROXY")}
+for k in ("HTTPS_PROXY", "HTTP_PROXY"):      # the sandbox's proxy URL carries a user name and a password of its own for this run: never recorded
+    if out["env"][k]:
+        out["env"][k] = re.sub(r"//[^@/]*@", "//***@", out["env"][k])
 
 
 def attempt(name, fn):
