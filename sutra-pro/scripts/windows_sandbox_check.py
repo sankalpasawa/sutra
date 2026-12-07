@@ -116,20 +116,39 @@ def _port(proxy: Any) -> Optional[int]:
     return int(tail) if tail.isdigit() else None
 
 
-def _fields(report: dict) -> list[tuple[str, Any, bool, str]]:
-    """(field, what it is, whether that is right, what it must be) for every field of the report; the first launch is `launch_with_home_denied`."""
+class _Rows(list):
+    """The expected-value rows: `add(field, what it is, whether that is right, what it must be)`."""
+
+    def add(self, field: str, seen: Any, holds: Any, must: str) -> None:
+        self.append((field, seen, bool(holds), must))
+
+
+def _fields(report: dict, *, all_rows: bool = False) -> list[tuple[str, Any, bool, str]]:
+    """(field, what it is, whether that is right, what it must be) for every field of the report; the first launch is `launch_with_home_denied`. When the
+    first launch printed no report of the program, its fields are not listed (they would all be consequences): `program` says so, with the launch's stderr."""
     caller = report.get("caller") or {}
     first = report.get("launch_with_home_denied") or {}
     prog = first.get("program") or {}
     env = prog.get("env") or {}
-    rows: list[tuple[str, Any, bool, str]] = []
+    rows = _Rows()
+    row = rows.add
 
-    def row(field: str, seen: Any, holds: bool, must: str) -> None:
-        rows.append((field, seen, bool(holds), must))
-
-    row("state", report.get("state"), report.get("state") == "ready", "ready")
-    row("launch_with_home_denied.exit", first.get("exit"), first.get("exit") == 0, "0 (the launch worked)")
+    ready = report.get("state") == "ready"
+    row("state", report.get("state") if ready else {"state": report.get("state"), "reason": report.get("reason"), "why": report.get("why")}, ready, "ready")
+    row("launch_with_home_denied.exit", {"exit": first.get("exit"), "refused": first.get("refused"), "stderr_end": str(first.get("stderr_end", ""))[-300:]},
+        first.get("exit") == 0, "0 (the launch worked)")
     row("launch_with_home_denied.could_not_start", first.get("could_not_start"), first.get("could_not_start") == "", "empty (srt-win did not refuse the launch)")
+    if not prog and not all_rows:
+        row("program", {"stdout_end": str(first.get("stdout_end", ""))[-200:]}, False, "the program's own report (the launch printed none)")
+    else:
+        rows.extend(_program_rows(report, prog, env, caller))
+    return rows + _other_launch_rows(report)
+
+
+def _program_rows(report: dict, prog: dict, env: dict, caller: dict) -> list[tuple[str, Any, bool, str]]:
+    rows = _Rows()
+    row = rows.add
+
     row("program.argv", prog.get("argv"), prog.get("argv") == ARGV, f"exactly {ARGV!r}")
     row("program.cwd", prog.get("cwd"), str(prog.get("cwd", "")).endswith("plan folder"), "a path that ends with `plan folder` (it holds a space)")
     row("program.env.CHECK_VALUE", env.get("CHECK_VALUE"), env.get("CHECK_VALUE") == "from the plan", "from the plan")
@@ -157,6 +176,14 @@ def _fields(report: dict) -> list[tuple[str, Any, bool, str]]:
         asked = prog.get("reach_allowed_host")
         row("program.reach_allowed_host", asked, _get(prog, "reach_allowed_host.ok") is True or (asked is not None and "allow list" not in str(asked.get("detail"))),
             "reached through the proxy (the site may answer with its own error, never the proxy's refusal)")
+    return rows
+
+
+def _other_launch_rows(report: dict) -> list[tuple[str, Any, bool, str]]:
+    rows = _Rows()
+    row = rows.add
+    caller = report.get("caller") or {}
+
     for name in LAUNCHES[1:]:
         launched = report.get(name) or {}
         row(f"{name}.exit", launched.get("exit"), launched.get("exit") == 0, "0 (the launch worked)")
@@ -184,7 +211,7 @@ def verify(report: dict) -> list[str]:
 
 def field_names() -> list[str]:
     """Every field `verify` checks (the docs table and the tests list the same names)."""
-    return [field for field, _, _, _ in _fields({"online": True, "expect_standard_user": True})]
+    return [field for field, _, _, _ in _fields({"online": True, "expect_standard_user": True}, all_rows=True)]
 
 
 # ---- the run ---------------------------------------------------------------------------------------------------------------------------

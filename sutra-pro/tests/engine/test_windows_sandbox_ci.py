@@ -1,0 +1,287 @@
+"""W2-WINCI (D573): the pieces of the Windows-sandbox proof that run anywhere.
+
+The proof itself is the `windows-sandbox` job of sutra-pro-ci on GitHub's real Windows machines (scripts/windows_sandbox_ci.py). Here are the parts that
+decide whether that job can pass or fail, tested on any machine: every expected value of the check (`verify`), the shape of srt-win's `user status` and of
+the server's answers, the plain-words sentences, the recorder that writes the results, and the files made for the standard user. The recorded answers in
+tests/engine/fixtures/windows_ci/ are what the real runners printed (the run each came from is named in that folder's README).
+
+Each test says, in a `# mutation:` line, the edit that turns it red; the PR carries the table of what was tried.
+"""
+import copy
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from sutra_app.engine import llm, winsandbox
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = Path(__file__).parent / "fixtures" / "windows_ci"
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+check = load("windows_sandbox_check")
+ci = load("windows_sandbox_ci")
+
+
+def recorded(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------- the shape of srt-win's `user status` (recorded on a real runner)
+
+def test_the_recorded_status_before_setup_is_what_the_app_reads_as_needs_setup():
+    text = (FIXTURES / "user_status_before_setup.json").read_text(encoding="utf-8")
+    probe = winsandbox.parse_status(text)
+    assert (probe.state, probe.setup_possible) == (winsandbox.NEEDS_SETUP, True)
+    assert ci.status_problems(ci.parse_user_status(text), installed=False) == []
+
+
+def test_the_recorded_status_after_setup_is_what_the_app_reads_as_ready():
+    text = (FIXTURES / "user_status_after_setup.json").read_text(encoding="utf-8")
+    probe = winsandbox.parse_status(text)
+    assert (probe.state, probe.facts["user_exists"], probe.facts["cred_present"], probe.facts["seclogon"], probe.facts["setup_version"]) == (winsandbox.READY, True, True, "ok", 3)
+    assert ci.status_problems(ci.parse_user_status(text), installed=True) == []
+
+
+# mutation: drop `user.exists` from the expected fields, or stop comparing the marker with the setup version -> these rows go red
+@pytest.mark.parametrize("edit,field", [
+    (lambda d: d["user"].update(exists=False), "user.exists"),
+    (lambda d: d.update(cred_present=False), "cred_present"),
+    (lambda d: d["user"].update(name="other"), "user.name"),
+    (lambda d: d.update(seclogon="disabled"), "seclogon"),
+    (lambda d: d.update(setup_version=4), "setup_version"),
+    (lambda d: d["user"].update(group_exists=False), "user.group_exists"),
+    (lambda d: d["user"].update(in_sandbox_group=False), "user.in_sandbox_group"),
+    (lambda d: d["user"].update(in_builtin_users=False), "user.in_builtin_users"),
+    (lambda d: d["user"].update(hidden_from_logon=False), "user.hidden_from_logon"),
+    (lambda d: d.update(marker_version=2), "marker_version == setup_version"),
+    (lambda d: d.update(profile_grant={"state": "none"}), "profile_grant.state"),
+    (lambda d: d.pop("cred_present"), "fields missing from user status: cred_present"),
+    (lambda d: d["user"].pop("in_sandbox_group"), "user.in_sandbox_group"),
+])
+def test_each_field_of_the_status_after_setup_is_asserted(edit, field):
+    doc = recorded("user_status_after_setup.json")
+    edit(doc)
+    problems = ci.status_problems(doc, installed=True)
+    assert any(field in line for line in problems), (field, problems)
+
+
+def test_a_status_before_setup_that_already_has_a_marker_is_refused():
+    doc = recorded("user_status_before_setup.json")
+    doc["marker_version"] = 3
+    assert any("marker_version" in line for line in ci.status_problems(doc, installed=False))
+
+
+@pytest.mark.parametrize("text", ["", "not json", "[]", '{"user": 3}', "{}"])
+def test_a_status_that_is_not_the_status_object_fails_with_what_it_was(text):
+    with pytest.raises(ci.Failed) as err:
+        ci.parse_user_status(text)
+    assert "user status" in str(err.value)
+
+
+# ---------------------------------------------------------------- the server's answers
+
+def view(**over):
+    base = {"schema": "engine-sandbox/1", "platform": "win32", "state": "needs_setup", "reason": winsandbox.WORDS["needs_setup"], "hint": llm.SETUP_HINT,
+            "setup_possible": True, "setup": {"phase": "idle", "sentence": None, "exit": None}, "prompt": "ask", "builder_note": winsandbox.BUILDER_NOTE}
+    return {**base, **over}
+
+
+NEEDS = dict(state="needs_setup", setup_possible=True, reason=winsandbox.WORDS["needs_setup"], hint=llm.SETUP_HINT)
+
+
+def test_the_words_the_job_expects_are_the_words_the_app_says():
+    """The job writes the plain sentences out (a change of wording must be made twice): they are the app's."""
+    assert ci.WORDS["needs_setup"] == winsandbox.WORDS["needs_setup"] and ci.WORDS["ready"] == winsandbox.WORDS["ready"]
+    assert ci.WORDS["done"] == winsandbox.setup_outcome(0).sentence and ci.WORDS["cancelled"] == winsandbox.CANCELLED
+    assert ci.WORDS["builder_note"] == winsandbox.BUILDER_NOTE and ci.WORDS["setup_hint"] == llm.SETUP_HINT
+    assert ci.WORDS["running"] == "Setting up the sandbox. Windows will ask for permission once; this can take a few minutes."
+    assert (ci.SANDBOX_USER, ci.SANDBOX_GROUP) == ("srt-sandbox", "sandbox-runtime-users") and check.SANDBOX_ACCOUNT == ci.SANDBOX_USER
+
+
+def test_the_view_before_setup_has_no_problem():
+    assert ci.view_problems(view(), **NEEDS) == []
+
+
+# mutation: drop one expectation from `wanted` in view_problems -> its row goes red
+@pytest.mark.parametrize("over,field", [
+    ({"schema": "engine-sandbox/2"}, "schema"), ({"platform": "darwin"}, "platform"), ({"state": "ready"}, "state"), ({"reason": "x"}, "reason"),
+    ({"hint": ""}, "hint"), ({"setup_possible": False}, "setup_possible"), ({"prompt": "not_now"}, "prompt"), ({"builder_note": None}, "builder_note"),
+    ({"setup": {"phase": "running", "sentence": "x", "exit": None}}, "setup.phase"), ({"setup": {"phase": "idle", "sentence": "x", "exit": None}}, "setup was"),
+    ({"extra": 1}, "the body's fields"),
+])
+def test_each_field_of_the_server_answer_is_asserted(over, field):
+    problems = ci.view_problems(view(**over), **NEEDS)
+    assert any(field in line for line in problems), (field, problems)
+
+
+# ---------------------------------------------------------------- the plain-words sentences
+
+def test_every_way_a_setup_ends_is_a_plain_sentence_the_job_recognises():
+    endings = {0: "", 2: "", 10: "", 12: "", 14: "", 17: "", 18: "", 13: "", 1: "Error: something odd happened", 99: "boom"}
+    kinds = {code: ci.plain_sentence(winsandbox.setup_outcome(code, text).sentence) for code, text in endings.items()}
+    assert kinds == {0: "done", 2: "cancelled", 10: "cancelled", 12: "blocked", 14: "blocked", 17: "blocked", 18: "blocked", 13: "conflict", 1: "did_not_finish", 99: "did_not_finish"}
+    assert ci.plain_sentence(winsandbox.setup_outcome(None, error="no node").sentence) == "could_not_start"
+    assert ci.plain_sentence(winsandbox.setup_outcome(None, timed_out=True).sentence) == "timed_out"
+    assert ci.plain_sentence(winsandbox.Setup().snapshot()["sentence"] or ci.WORDS["running"]) == "running"
+
+
+# mutation: let plain_sentence return a kind for any text -> this goes red
+@pytest.mark.parametrize("text", [None, "", "Traceback (most recent call last):", "Error: spawn EACCES", "Setup did not finish", "The sandbox is set up.", 5])
+def test_a_text_that_is_not_one_of_the_sentences_is_not_plain_words(text):
+    assert ci.plain_sentence(text) is None
+
+
+# ---------------------------------------------------------------- the recorder
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        self.t += 2.5
+        return self.t
+
+
+def make_recorder(tmp_path):
+    said = []
+    return ci.Recorder(tmp_path / "out", clock=Clock(), announce=said.append), said
+
+
+def test_a_step_that_passes_is_recorded_with_its_seconds(tmp_path):
+    rec, said = make_recorder(tmp_path)
+    assert rec.step("1", "first", lambda detail: detail.update(seen="x")) is True
+    results = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
+    assert results["schema"] == "windows-sandbox-ci/1" and results["ok"] is True
+    assert results["steps"][0] == {"id": "1", "name": "first", "ok": True, "seconds": 2.5, "reason": "", "detail": {"seen": "x"}}
+    assert results["timings"] == {"1": 2.5} and said == ["[1] PASS first (2.5s)"]
+
+
+# mutation: make Failed pass silently (catch it and set ok) -> this goes red
+def test_a_failed_assertion_fails_the_step_with_one_line_and_an_error_annotation(tmp_path):
+    rec, said = make_recorder(tmp_path)
+
+    def bad(detail):
+        ci.expect_eq("state", "ready", "needs_setup")
+
+    assert rec.step("1", "first", bad) is False and rec.ok is False
+    step = rec.steps[0]
+    assert step["reason"] == 'state: was "ready", must be "needs_setup"' and "\n" not in step["reason"]
+    assert said[-1] == '::error title=windows-sandbox step 1::state: was "ready", must be "needs_setup"'
+
+
+# mutation: record a crash as a pass -> this goes red
+def test_a_crash_is_a_failed_step_with_its_traceback_kept(tmp_path):
+    rec, _ = make_recorder(tmp_path)
+    assert rec.step("1", "first", lambda detail: 1 / 0) is False
+    assert rec.steps[0]["reason"].startswith("crashed: ZeroDivisionError") and "ZeroDivisionError" in rec.steps[0]["detail"]["traceback"]
+
+
+# mutation: ignore `requires` -> this goes red
+def test_a_step_that_needs_a_failed_step_is_not_run_and_the_run_fails(tmp_path):
+    rec, said = make_recorder(tmp_path)
+    ran = []
+    rec.step("1", "first", lambda detail: ci.expect(False, "no"))
+    assert rec.step("2", "second", lambda detail: ran.append(1), requires=("1",)) is False
+    assert ran == [] and rec.steps[1]["skipped"] is True and rec.steps[1]["reason"] == "not run: step 1 did not pass" and rec.ok is False
+    assert said[-1] == "[2] SKIP second (2.5s): not run: step 1 did not pass"
+
+
+def test_an_empty_run_is_not_a_pass(tmp_path):
+    rec, _ = make_recorder(tmp_path)
+    assert rec.ok is False
+
+
+def test_the_summary_is_a_table_with_one_row_per_step_and_no_pipe_in_a_reason(tmp_path):
+    rec, _ = make_recorder(tmp_path)
+    rec.runner = {"os": "Microsoft Windows Server 2025 Datacenter", "build": "26100", "arch": "AMD64", "image": "win25 1"}
+    rec.step("1", "first", lambda detail: None)
+    rec.step("2", "second", lambda detail: ci.expect(False, "a | b"))
+    text = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert text.startswith("### Windows sandbox on a real runner: FAILED")
+    assert "| 1 first | pass | 2.5 |  |" in text and "| 2 second | FAIL | 2.5 | a / b |" in text
+
+
+def test_redact_removes_every_secret():
+    assert ci.redact("pw=abc token=def abc", "abc", "def", "") == "pw=*** token=*** ***"
+
+
+# ---------------------------------------------------------------- what the job writes for the standard user
+
+@pytest.fixture
+def job(tmp_path):
+    return ci.Job(tmp_path / "out", ROOT, announce=lambda text: None)
+
+
+def test_the_password_and_the_token_are_masked_and_never_written_to_a_file(tmp_path):
+    said = []
+    made = ci.Job(tmp_path / "out", ROOT, announce=said.append)
+    assert said == [f"::add-mask::{made.password}", f"::add-mask::{made.token}"]
+    assert 16 <= len(made.token) <= 200 and len(made.password) >= 20 and re.search(r"[A-Z]", made.password) and re.search(r"\d", made.password)
+    made.save("note.txt", f"token {made.token} and password {made.password}")
+    assert (tmp_path / "out" / "note.txt").read_text(encoding="utf-8") == "token *** and password ***"
+
+
+def test_the_cmd_file_gives_the_standard_users_own_profile_and_runs_the_body(job):
+    path = job.standard_cmd("run-check", 'echo hi\r\nexit /b %ERRORLEVEL%', extra_env={"SUTRA_TOKEN": "t"})
+    text = path.read_bytes().decode("ascii")
+    assert "\r\n" in text and text.startswith("@echo off\r\n")
+    for line in ('set "USERPROFILE=C:\\Users\\winci-std"', 'set "TEMP=C:\\Users\\winci-std\\AppData\\Local\\Temp"', 'set "USERNAME=winci-std"', 'set "PYTHONUTF8=1"',
+                 'set "SUTRA_TOKEN=t"', 'if not exist "%TEMP%" mkdir "%TEMP%"'):
+        assert line in text.splitlines(), line
+    assert text.index("USERPROFILE") < text.index("echo hi") and text.rstrip().endswith("exit /b %ERRORLEVEL%")
+    assert job.password not in text
+
+
+def test_the_server_gets_the_flags_the_e2e_job_uses_and_the_sandbox_switched_on(job, tmp_path):
+    env = job.server_env(tmp_path / "data")
+    assert {k: env[k] for k in ci.FLAGS} == ci.FLAGS and env["SUTRA_OFFLINE"] == "1" and env["J2_SANDBOX"] == "1", "offline alone turns the sandbox off: it must be forced on to be probed"
+    assert env["SUTRA_DATA_DIR"] == str(tmp_path / "data") and env["SUTRA_TOKEN"] == job.token and (tmp_path / "data").is_dir()
+    for name in ("SUTRA_WEBUI", "SUTRA_VAULT_V1", "SUTRA_NODES_V1", "SUTRA_WORK_V1", "SUTRA_RECIPES_V1"):
+        assert env[name] == "1"
+
+
+def test_both_scripts_refuse_off_windows_with_exit_2(tmp_path, capsys):
+    assert ci.main(["--out", str(tmp_path / "x")]) == 2 and "for a Windows machine" in capsys.readouterr().out
+    assert check.main([]) == 2 and "for a Windows PC" in capsys.readouterr().out
+    assert not (tmp_path / "x").exists()
+
+
+# mutation: add `[*argv, "windows-install"]` to the check script, or to the job -> this goes red
+def test_the_scripts_never_install_or_elevate_by_themselves():
+    """The check never installs. The job installs only through the app's own route (the click's), and takes the sandbox away with the bundled srt's own command."""
+    check_text = (ROOT / "scripts" / "windows_sandbox_check.py").read_text(encoding="utf-8")
+    ci_text = (ROOT / "scripts" / "windows_sandbox_ci.py").read_text(encoding="utf-8")
+    for text in (check_text, ci_text):
+        assert not re.search(r"""["']windows-install["']""", text) and "sandbox_setup_command" not in text and "spawn_install" not in text
+        assert "RunAs" not in text and "-Verb" not in text
+    assert '"/api/engine/sandbox/setup"' in ci_text and '"windows-uninstall"' in ci_text and "windows-uninstall" not in check_text
+
+
+def test_the_scripts_hold_no_owner_name_and_no_home_path():
+    for name in ("windows_sandbox_check.py", "windows_sandbox_ci.py"):
+        text = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        assert not re.search(r"/Users/[a-z]|/home/[a-z]", text), name
+
+
+def test_the_check_command_the_job_runs_asserts_every_field(job, tmp_path):
+    argv = job.check_command("C:\\x y", tmp_path / "c.json", standard=True)
+    assert argv[1].endswith("windows_sandbox_check.py") and "--assert" in argv and "--expect-standard-user" in argv and argv[argv.index("--workroot") + 1] == "C:\\x y"
+    assert "--expect-standard-user" not in job.check_command(None, tmp_path / "c.json", standard=False)
+    assert "--online" not in argv, "the job never asks an allowed host of the public internet"
+
+
+def test_a_job_command_is_a_list_of_strings(job, tmp_path):
+    assert all(isinstance(x, str) for x in job.check_command("C:\\Zo\u00eb", tmp_path / "c.json", standard=False)) and subprocess  # noqa: B018

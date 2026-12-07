@@ -48,7 +48,7 @@ FLAGS = {"SUTRA_WEBUI": "1", "SUTRA_VAULT_V1": "1", "SUTRA_NODES_V1": "1", "SUTR
          "J2_SANDBOX": "1", "PYTHONUTF8": "1"}      # the e2e job's flags; J2_SANDBOX=1 because offline alone turns the sandbox "off" and the probe would never be asked
 SETUP_TIMEOUT_S = 600.0         # the setup took 2 or 3 seconds on GitHub's runners; ten minutes is a hang
 STANDARD_SETUP_WAIT_S = 90.0    # how long a standard user's setup is watched (it may wait for a Windows prompt nobody can answer)
-CHECK_TIMEOUT_S = 900.0
+CHECK_TIMEOUT_S = 420.0      # a check took 35 to 60 seconds on GitHub's runners (the first launch of the sandbox account is 30 to 40 of them)
 
 # the plain words the app gives (docs/WINDOWS-SANDBOX-CHECK.md quotes them): written out here on purpose, so a change of wording is a change in two places
 WORDS = {
@@ -92,7 +92,7 @@ def expect_eq(name: str, got: Any, want: Any) -> None:
         raise Failed(f"{name}: was {json.dumps(got, ensure_ascii=False)[:200]}, must be {json.dumps(want, ensure_ascii=False)[:200]}")
 
 
-def one_line(text: Any, limit: int = 500) -> str:
+def one_line(text: Any, limit: int = 900) -> str:
     return " ".join(str(text).split())[:limit]
 
 
@@ -228,15 +228,27 @@ def redact(text: str, *secrets_: str) -> str:
 # ---- Windows and the app (only here do things touch the machine) --------------------------------------------------------------------------
 
 def powershell(script: str, work: Path, *, env: Optional[dict] = None, timeout: float = 180) -> subprocess.CompletedProcess:
-    """Windows PowerShell 5.1 runs `script` from a file (UTF-8 with a mark, so accents survive) and stops at its first error; its output is read as UTF-8."""
+    """Windows PowerShell 5.1 runs `script` from a file (UTF-8 with a mark, so accents survive) and stops at its first error. Its output goes to files, not
+    pipes: a process it starts as another user (and that outlives it) would otherwise keep a pipe open and `subprocess.run` would never return."""
     work.mkdir(parents=True, exist_ok=True)
-    path = work / f"ps-{time.time_ns()}.ps1"
+    stamp = time.time_ns()
+    path, out, err = (work / f"ps-{stamp}.{ext}" for ext in ("ps1", "out", "err"))
     path.write_text("$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\n$ProgressPreference = 'SilentlyContinue'\n" + script, encoding="utf-8-sig")
     try:
-        return subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(path)], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=timeout, env=env)
+        with open(out, "wb") as o, open(err, "wb") as e:
+            try:
+                done = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(path)], stdout=o, stderr=e,
+                                      stdin=subprocess.DEVNULL, timeout=timeout, env=env)
+            except subprocess.TimeoutExpired:
+                raise Failed(f"PowerShell did not finish within {timeout:g} seconds") from None
+        read = lambda f: f.read_text(encoding="utf-8", errors="replace")  # noqa: E731
+        return subprocess.CompletedProcess(done.args, done.returncode, read(out), read(err))
     finally:
-        path.unlink(missing_ok=True)
+        for leftover in (path, out, err):
+            try:
+                leftover.unlink()
+            except OSError:
+                pass
 
 
 def ps_json(script: str, work: Path, *, env: Optional[dict] = None) -> Any:
@@ -553,6 +565,7 @@ class Job:
         code, pid, error = self.as_standard_user(cmd, self.repo, wait=True, timeout=CHECK_TIMEOUT_S)
         detail["exit"], detail["pid"] = code, pid
         self.save("check-standard.log", self.log_text(log))
+        detail["log_tail"] = self.log_text(log)[-600:]
         expect(not error, f"could not run the check as {STANDARD_USER}: {error}")
         report = json.loads(json_out.read_text(encoding="utf-8")) if json_out.exists() else {}
         self.save("check-standard.json", report)
@@ -627,8 +640,7 @@ class Job:
                    f"a standard user's setup must not have created the sandbox user (state {last['state']!r})")
             expect(last["state"] == "needs_setup" and last["reason"] != "", f"the state after the standard user's attempt is {last['state']!r}, must stay needs_setup")
         finally:
-            for pid_ in self.std_pids:
-                subprocess.run(["taskkill", "/PID", str(pid_), "/T", "/F"], capture_output=True)
+            self.stop_standard_user_processes()
             self.save("std-server.log", self.log_text(log))
 
     # -- the facts about the runner, and the end
@@ -645,11 +657,19 @@ class Job:
         detail.update(self.rec.runner)
         expect(is_admin(), "the job must run as an administrator (a GitHub-hosted Windows runner does)")
 
+    def stop_standard_user_processes(self) -> None:
+        """Everything the standard user still runs (its server, a stuck setup, a prompt nobody can answer) is stopped: a file one of them holds cannot be uploaded."""
+        for pid in self.std_pids:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, stdin=subprocess.DEVNULL)
+        try:
+            powershell(f"Get-Process -IncludeUserName | Where-Object {{ $_.UserName -like '*\\{STANDARD_USER}' }} | Stop-Process -Force -ErrorAction SilentlyContinue", self.out, timeout=60)
+        except Failed:
+            pass
+
     def cleanup(self) -> None:
         self.stop_server()
-        for pid in self.std_pids:
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
         if self.standard_ready:
+            self.stop_standard_user_processes()
             powershell(f"Remove-LocalUser -Name '{STANDARD_USER}' -ErrorAction SilentlyContinue", self.out)
         for leftover in (*(self.out / "std").glob("*.cmd"), ):      # the .cmd files hold the throwaway token; the server's data folder is nobody's business
             leftover.unlink(missing_ok=True)

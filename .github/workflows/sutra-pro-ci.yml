@@ -401,6 +401,14 @@ jobs:
       - name: Prove the sandbox on this Windows machine
         run: .venv/Scripts/python.exe scripts/windows_sandbox_ci.py --out "$RUNNER_TEMP/windows-sandbox"
 
+      # a job that is cancelled or times out leaves the server (and whatever the standard user started) running, and a file one of them holds cannot be uploaded
+      - name: Stop what the job started
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process -IncludeUserName -ErrorAction SilentlyContinue | Where-Object { $_.UserName -like '*\winci-std' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.CommandLine -like '*sutra_app --port*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
       - name: Write the job summary
         if: always()
         run: |
