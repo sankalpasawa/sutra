@@ -9,6 +9,7 @@ import time
 
 import pytest
 from orchestrator.test_api_chat_v2 import H, error_code, rig, say, wait_for, world  # noqa: F401  (the fixtures of the chat v2 routes)
+from orchestrator.turn_guard import settle_direct_turns
 
 from sutra_app.connectors.cancel import CancelToken
 from sutra_app.connectors.chat_blocks import BlockAccumulator
@@ -37,6 +38,25 @@ class Gate:
         end = time.time() + seconds
         while time.time() < end:
             if cancel is not None and cancel.requested:
+                raise CallCancelledError("stopped")
+            if self.event.wait(0.01):
+                return
+
+
+class LingeringGate(Gate):
+    """A Gate whose turn does not end the moment the stop token is requested: it waits for `leave` first, as a process that is still dying does (the cancel ladder takes seconds). The test
+    decides when it goes, so what it checks while the turn is "still answering" never depends on how fast the machine is."""
+
+    def __init__(self):
+        super().__init__()
+        self.leave = threading.Event()
+
+    def wait(self, cancel, seconds=15):
+        self.reached.set()
+        end = time.time() + seconds
+        while time.time() < end:
+            if cancel is not None and cancel.requested:
+                self.leave.wait(10)
                 raise CallCancelledError("stopped")
             if self.event.wait(0.01):
                 return
@@ -118,11 +138,8 @@ def live(rig):
     bus.publish_one = record
     services.seen = seen
     yield client, world, chats, bus, services
-    for sid in list(direct_running.RUNNING):
-        token = direct_running.token_of(sid)
-        if token is not None:
-            token.request()
-    assert wait_for(lambda: not direct_running.RUNNING, 10)
+    lost = settle_direct_turns()        # waits for every turn to END; one that never does is cleared out of the registry, so only THIS test fails and the next starts clean
+    assert lost is None, lost
 
 
 def post(client, sid, text="hello there", **extra):
@@ -327,12 +344,13 @@ def test_stop_answers_at_once_while_the_process_is_still_being_stopped_and_the_t
 def test_stop_before_the_stream_starts_ends_the_turn_and_a_second_stop_is_fine(live):
     client, world, chats, bus, services = live
     sid = world.session_of["web"]
-    gate = Gate()
+    gate = LingeringGate()
     services.chat_port = LivePort(gate, attempt(), started(), text("x"))                     # the port is still in session setup
     post(client, sid, client_id=CID)
     assert gate.reached.wait(10)
     first = client.post(f"/api/chats/{sid}/direct/stop", headers=H).json()
-    second = client.post(f"/api/chats/{sid}/direct/stop", headers=H).json()
+    second = client.post(f"/api/chats/{sid}/direct/stop", headers=H).json()                  # the turn is still dying: it was asked to stop, it has not ended
+    gate.leave.set()
     assert first["stopped"] is True and second["stopped"] is True
     assert done(chats, sid, 2)
     assert [m.kind for m in chats.messages(sid)[1:]] == ["note"] and chats.messages(sid)[1].text.startswith("Stopped before the model wrote anything")
