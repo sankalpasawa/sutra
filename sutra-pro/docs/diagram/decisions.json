@@ -2655,5 +2655,10 @@
   "id": "D574",
   "label": "an owner switch runs without the sandbox on Windows",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D576",
+  "label": "the edge of a box you write in is 3:1 at rest (D576)",
+  "anchor": null
  }
 ]

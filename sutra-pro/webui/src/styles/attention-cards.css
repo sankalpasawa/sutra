@@ -157,7 +157,7 @@
   font-size: 13.5px;
   color: var(--ink);
   background: var(--surface-2);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius-sm);
   padding: 9px 11px;
   line-height: 1.4;

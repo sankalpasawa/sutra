@@ -35,6 +35,7 @@ export interface PageRecords {
   textNodes: { sel: string; text: string }[]
   hscrollers: { sel: string; scrollWidth: number; clientWidth: number; allowedBy: string | null }[]
   clippedTop: { sel: string; top: number; containerTop: number; container: string }[]
+  fieldBoxes: { sel: string; edge: string; edgeWidth: number; edgeStyle: string; fill: string | null; behind: string | null }[]
 }
 
 export interface Finding {
@@ -62,6 +63,7 @@ export interface LayoutConfig {
     minFontPx: number
     hscrollTolerance: number
     clipTopTolerance: number
+    fieldEdgeContrast: number
   }
   [key: string]: unknown
 }
@@ -75,6 +77,8 @@ export interface BaselineEntry {
 }
 
 export const RULE_IDS: string[]
+export function parseColour(text: string): { r: number; g: number; b: number; a: number } | null
+export function contrastRatio(a: string, b: string): number | null
 export function junkOf(text: string): string | null
 export function rawMarkdownOf(text: string): string | null
 export function judge(records: PageRecords, cfg?: LayoutConfig): Finding[]

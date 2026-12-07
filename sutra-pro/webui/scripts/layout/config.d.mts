@@ -4,6 +4,7 @@ import type { Assertion, Interaction } from './steps.mjs'
 
 declare const config: LayoutConfig & {
   hscrollers: { selector: string; reason: string }[]
+  fieldBoxes: string[]
   controls: string
   routes: string[]
   emptyRoutes: string[]
