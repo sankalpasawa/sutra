@@ -400,6 +400,58 @@ describe('Engine: the "Applies to" scope', () => {
   })
 })
 
+/** D565: the engine switch that keeps the function agents', the planner's and the judge's Claude session. The engine lists it as an ordinary editable boolean; the page gives it its words
+ *  and its own sub-group, and saves it like any other (PUT /api/engine/settings {set: {keep_sessions: true}}). */
+describe('Engine: keeping each agent’s Claude session (D565)', () => {
+  const KEEP = {
+    ...ENGINE,
+    defaults: { ...ENGINE.defaults, keep_sessions: false },
+    effective: { ...ENGINE.effective, keep_sessions: false },
+    editable: [...ENGINE.editable, 'keep_sessions'],
+  }
+  const HINT =
+    'The five function agents, the planner and the judge keep their Claude session, as the builders do, so the Session panel can show their tool results and thinking. It writes one file for each call under ~/.claude/projects, which Sutra does not clean up. Claude only: a call that works in your working folder keeps none. Off by default.'
+
+  // mutation: engineSettings.ts' `keep_sessions` entry of FIELD_TEXT deleted (the row is named keep sessions and has no hint); or its sub-group deleted (the row falls among the plain rows, with no heading)
+  it('is a switch in its own sub-group, off, with the words that say what it writes and where', async () => {
+    fakeServer({ 'GET /api/engine/settings': () => [200, KEEP] })
+    renderScreen()
+    const engine = group('engine')
+    const sw = await within(engine).findByRole('switch', { name: 'Keep each agent’s Claude session' })
+    expect(sw).not.toBeChecked()
+    const row = engine.querySelector('[data-field="keep_sessions"]') as HTMLElement
+    expect(row).toHaveTextContent(HINT)
+    expect(within(engine).getByRole('heading', { name: 'Agent records' })).toBeInTheDocument()
+    expect(within(engine).getByText('What is kept of each agent’s work, beyond the run’s own files.')).toBeInTheDocument()
+    expect(row.closest('div.sg-fields')?.previousElementSibling).toHaveTextContent('What is kept of each agent’s work')
+  })
+
+  // mutation: engineBody drops a boolean `true` (nothing is sent), or the field is sent under another name
+  it('turning it on and saving sends exactly that one field', async () => {
+    const server = fakeServer({
+      'GET /api/engine/settings': () => [200, KEEP],
+      'PUT /api/engine/settings': () => [200, { ...KEEP, global: { ...KEEP.global, keep_sessions: true }, effective: { ...KEEP.effective, keep_sessions: true } }],
+    })
+    renderScreen()
+    const engine = group('engine')
+    fireEvent.click(await within(engine).findByRole('switch', { name: 'Keep each agent’s Claude session' }))
+    fireEvent.click(within(engine).getByRole('button', { name: 'Save' }))
+
+    expect(await within(engine).findByText('Saved. Changes apply to the next run.')).toBeInTheDocument()
+    expect(server.sent('PUT', '/api/engine/settings').map((c) => c.body)).toEqual([{ set: { keep_sessions: true }, unset: [] }])
+    expect(within(engine).getByRole('switch', { name: 'Keep each agent’s Claude session' })).toBeChecked()
+  })
+
+  it('an engine that does not list it (an older one) draws no row and no sub-group', async () => {
+    fakeServer()
+    renderScreen()
+    const engine = group('engine')
+    await within(engine).findByRole('switch', { name: 'Reviewer notes' })
+    expect(engine.querySelector('[data-field="keep_sessions"]')).toBeNull()
+    expect(within(engine).queryByRole('heading', { name: 'Agent records' })).toBeNull()
+  })
+})
+
 describe('Engine: unsaved changes', () => {
   // mutation: the Undo changes button's onClick `setForm({})` -> `void 0` (the edit stays and Save stays enabled)
   it('Undo changes puts the values back and sends nothing', async () => {
