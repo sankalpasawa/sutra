@@ -1,4 +1,4 @@
-"""D572 (P96): a new page type is complete, an incomplete one is refused, a broken saved one is mended. `-k d572_` selects all.
+"""D572 (P98): a new page type is complete, an incomplete one is refused, a broken saved one is mended. `-k d572_` selects all.
 Made-up data only; no network, no model: the planner is the offline mock.
 
 The bug: Adaptation made a second page type, `web_app`. Its run stopped with "missing conditions, rubric, done, intake,
