@@ -2579,5 +2579,10 @@
   "id": "D558",
   "label": "each workflow states how it runs (P89)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D559",
+  "label": "a built schedule that sends is asked as recurring",
+  "anchor": null
  }
 ]

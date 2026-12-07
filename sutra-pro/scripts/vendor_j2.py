@@ -6088,7 +6088,7 @@ def _texts_under(dirs, suffixes):
                 try:
                     if f.endswith(suffixes) and os.path.getsize(p) <= 262144:
                         with open(p, encoding="utf-8", errors="ignore") as fh:
-                            yield os.path.relpath(p, root), fh.read()
+                            yield os.path.relpath(p, root).replace(os.sep, "/"), fh.read()      # D559: one path form on every OS
                 except OSError:
                     pass
 
@@ -6100,9 +6100,21 @@ def dry_flag(cmd):
 
 def send_marks(rr, dirs):
     """P69 (D488): why a real run's program can post outward: the hosts it lists that send (SEND_HOSTS) and the SEND_MARKS in
-    the code under `dirs`. [] when none is seen."""
+    the code under `dirs`; D559: and each built schedule that sends (scheduled_sends). [] when none is seen."""
     hosts = [h for h in real_hosts(rr) if any(m in h.lower() for m in SEND_HOSTS)]
-    return hosts + sorted({m for _, t in _texts_under(dirs, CODE_SUFFIXES) for m in SEND_MARKS if m in t})
+    return (hosts + sorted({m for _, t in _texts_under(dirs, CODE_SUFFIXES) for m in SEND_MARKS if m in t})
+            + [f"{f} sends on a schedule" for f in scheduled_sends(dirs)])      # D559 (amends P69's text)
+
+
+SCHEDULE_FILES = (".plist", ".timer", ".service", ".cron", "crontab", ".xml")      # D559: launchd, systemd, cron, Task Scheduler
+SEND_ARG = re.compile(r"(?<![\w-])--send(?![\w-])")
+
+
+def scheduled_sends(dirs):
+    """D559 (amends P69's text): the built schedules under `dirs` (a launchd plist, a systemd unit, a crontab, a Task Scheduler
+    file) whose command passes --send and no --dry-run: each time one fires it sends again, and nobody is asked then."""
+    # ponytail: only a --send argument is seen; a scheduled program that sends with no such argument is caught by send_marks alone
+    return sorted(f for f, t in _texts_under(dirs, SCHEDULE_FILES) if SEND_ARG.search(t) and not re.search(r"--dry[-_]?run", t, re.I))
 
 
 def real_run_send_problems(rr, dirs):
@@ -6184,11 +6196,15 @@ def is_page(kind):
                 f"wrote no {SEND_PREVIEW} in the shape asked" if res.get("exit") == 0 else f"did not pass: {res.get('evidence')}"))
         total = sum(preview.values())
         lines = "; ".join(f"{n} to {t} ({v})" for (v, t), n in preview.items()) or "nothing"
+        sched = scheduled_sends([out])      # D559 (amends P69's text): a built schedule that sends is asked as a recurring send
+        once = (f"It also sets up {and_list(sched)}, which sends again each time it runs, without asking you again." if sched
+                else "It runs for real once, only after your yes.")      # a schedule's sends are not once (at most 3 sentences)
         self._ask_user(f"{wid}'s real run sends outside Sutra. Its dry run sent nothing and says it would send {total} "
-                       f"message{'s' if total != 1 else ''}: {lines}. It runs for real once, only after your yes.",
-                       [{"question": f"Send {'them' if total != 1 else 'it'} for real now?",
-                         "options": ["Yes, send them", "No, don't send"]}], "send_approval",
-                       handoff={"send_approval": wid, "r": r})
+                       f"message{'s' if total != 1 else ''}: {lines}. {once}",
+                       [{"question": f"Send {'them' if total != 1 else 'it'} for real now" + (", and on that schedule from now on?"
+                                                                                               if sched else "?"),
+                         "options": ["Yes, send now and on that schedule" if sched else "Yes, send them", "No, don't send"]}],
+                       "send_approval", handoff={"send_approval": wid, "r": r})
         return True
 
     def _send_answer(self, h, q, answer):
