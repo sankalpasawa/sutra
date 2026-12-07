@@ -2604,5 +2604,10 @@
   "id": "D564",
   "label": "a new project is its own world: planned inside its team (D564)",
   "anchor": "Chat agent (orchestrator)"
+ },
+ {
+  "id": "D571",
+  "label": "the sandbox runs on Windows; a real run is refused until it is ready (P96, P97)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
