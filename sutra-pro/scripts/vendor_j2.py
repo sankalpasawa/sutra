@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P94" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P95" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -6634,6 +6634,10 @@ def built_folder_write(output, out_dir):
         return {"ran": True, "exit": p.returncode,'''),
     Edit("P92", "artifacts/real_run.md", r''' Never plan a real run the brief does not ask for.''',
          r''' When it runs, the folder it was built in is read-only: the script writes only under "folder", taking each output path from there or from its arguments, never from its own file's location. Never plan a real run the brief does not ask for.'''),
+    # ---- P95 (D565): a one-shot that kept its Claude session (the engine setting `keep_sessions`) names it in its row, as a builder's row does
+    Edit("P95", "j2.py", r'''               **({"tools": tools} if tools else {}),
+''', r'''               **({"tools": tools} if tools else {"tools": kept} if (kept := llm.kept_session(meta)) else {}),      # P95 (D565): a one-shot that kept its Claude session names it (`session`, `cwd`), as a builder's row does
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS
@@ -6707,6 +6711,7 @@ PATCH_NOTES = {
     "P92": "(D561, prompt-changing per D249: one sentence in `artifacts/real_run.md`, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) the folder a program was built in is read-only when it runs for real or dry: the sandbox writes only the plan's folder. The planner is told to take each output path from that folder or the arguments, never from the script's own location; and a run that exited non-zero after a write was refused inside the built folder says so in its evidence (`built_folder_write`: \"could not write <path>: the folder it was built in is read-only when it runs; write under its working directory\") in place of the program's last line, which the evidence cut at 160 characters.",
     "P93": "(D562, prompt-changing per D249 only when the product folder holds files) Adaptation, Coordination and the plan judge of a late proposal read the product folder's files as code lists them (`product_files_text`: paths from inside the folder and sizes, never text; hidden folders, node_modules, __pycache__ and virtual environments skipped; at most 300, then how many more); for the judge (through the goal it is given, `product_files`) a file listed there counts for I1: already there, not made by a listed workflow, unless the plan changes it and no workflow in inputs_from makes the new version.",
     "P94": "(D563, prompt-changing per D249 only when a waiting workflow names a failed one) a dependency only failed or superseded workflows carry never becomes done, so it no longer blocks: `_schedule_rows` gives it as `failed_dependencies` (only on a row that has one) instead of in `waits_for`, and Coordination's header says what that key means only when some row has it.",
+    "P95": "(D565; no model prompt changes) the row of a one-shot call that kept its Claude session (`llm.kept_session`: the five function agents' turns, the planner and the judge, with the engine setting `keep_sessions` on) carries `tools: {cwd, session}`, the two keys of a builder's row that the transcript route reads; a call that kept none has no `tools`, as before.",
 }
 
 
