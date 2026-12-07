@@ -691,3 +691,12 @@ def test_the_startup_line_on_macos_is_the_one_it_always_was(monkeypatch):
     monkeypatch.setattr(llm, "bundled_srt", lambda environ=None: (["node", "srt.mjs"], None, "bundled srt 0.0.83 at /opt/srt, node 24.22.1"))
     assert engine_port.builder_tools_line(None, offline=False, agent_tools=False) == (
         "Builder tools: off (J2_AGENT_TOOLS=0): J2 builds through its section path. Sandbox: on (bundled srt 0.0.83 at /opt/srt, node 24.22.1).")
+
+
+def test_what_an_ending_means_is_kept_before_the_ending_is_shown():
+    """A read that sees "cancelled" must see "Not now" kept too: the done callback runs while the setup still says running."""
+    seen = []
+    setup = winsandbox.Setup(lambda argv, env, timeout: (2, "", "", False))
+    setup.start(["x"], {}, lambda outcome: seen.append((outcome.phase, setup.snapshot()["phase"])))
+    setup.wait(10)
+    assert seen == [("cancelled", "running")] and setup.snapshot()["phase"] == "cancelled"

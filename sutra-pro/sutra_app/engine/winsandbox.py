@@ -364,13 +364,13 @@ class Setup:
         except Exception as exc:  # noqa: BLE001  (a thread must always end in an outcome the owner can read)
             outcome = SetupOutcome("failed", f"Setup stopped by an error: {type(exc).__name__}.")
         reset_cache()
-        with self._lock:
-            self._snap = {"phase": outcome.phase, "sentence": outcome.sentence, "exit": outcome.exit}
-        if done is not None:
+        if done is not None:      # what the owner's answer or this PC's refusal means is kept BEFORE the ending is shown: a read that sees "cancelled" sees "Not now" too
             try:
                 done(outcome)
             except Exception:  # noqa: BLE001
                 pass
+        with self._lock:
+            self._snap = {"phase": outcome.phase, "sentence": outcome.sentence, "exit": outcome.exit}
 
     def wait(self, timeout: Optional[float] = None) -> None:
         """Join the setup thread (tests)."""
