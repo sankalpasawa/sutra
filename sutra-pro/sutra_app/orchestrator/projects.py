@@ -217,12 +217,13 @@ class ProjectService:
     # ---- planning: the Gatekeeper's rules, then the rows ---------------------------------------------------------------------------
 
     def reserve(self, request_id: str, title: str, steps: Sequence[ProjectStep], *, budget: int | None = None, decide_for_me: bool = False,
-                planner_node_id: str = "", plan_defaults: bool = False, failure_policy: str = "stop_branch", usd: float | None = None) -> Reservation | None:
+                planner_node_id: str = "", plan_defaults: bool = False, failure_policy: str = "stop_branch", usd: float | None = None, allow_single: bool = False) -> Reservation | None:
         """Make the project and its nodes for a request, before its tasks exist (the tasks are linked as they are made: `link_task`). None when this is not a project: fewer than two steps (D255:
-        a one-step request keeps today's path). The plan goes through `gatekeeper.evaluate`; a refused plan makes a project that is `failed` and no node. A plan that needs the owner (a question
+        a one-step request keeps today's path), unless `allow_single` (a request bound to a team the owner just made is always a project, D564: the owner is sent to the project's page, so it must
+        exist whatever the step count). The plan goes through `gatekeeper.evaluate`; a refused plan makes a project that is `failed` and no node. A plan that needs the owner (a question
         about a tier above the defaults, a wide scope, or an estimate over the confirm threshold) makes the project `awaiting_approval` with its questions stored as approvals; nothing starts until
         they are answered (MAN-8) or run out (MAN-7). One transaction."""
-        if len(steps) < 2:
+        if len(steps) < (1 if allow_single else 2):
             return None
         decide_for_me = bool(decide_for_me) or bool(self._owner_decides([step.dept_id for step in steps]))      # one switch, one meaning: the request's OR the owner's own (D319)
         slice_credits = budget if budget is not None else DEFAULT_SLICE

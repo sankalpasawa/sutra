@@ -9,8 +9,10 @@
     POST /api/nodes/{id}/stop     {}         -> {stopped: bool}                that node's task through the stop ladder; 404 for a node that does not exist
 
     GET  /api/projects            ?status=&limit=&offset=&client_id=  -> ProjectOut[]                  (MAN-5: the projects, newest first)
-    POST /api/projects            {client_id, text, budget?, usd_budget?, output?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate:false}; a repeated client_id -> 200 {duplicate:true}   (MAN-13, D326;
-                                  `usd_budget` D516: the Budget chip's dollars for this one request, as `POST /api/say` takes them; `output` D517: the output type the owner picked, given to every step of the project as J2_OUTPUT)
+    POST /api/projects            {client_id, text, budget?, usd_budget?, output?, team_id?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate:false}; a repeated client_id -> 200 {duplicate:true}   (MAN-13, D326;
+                                  `usd_budget` D516: the Budget chip's dollars for this one request, as `POST /api/say` takes them; `output` D517: the output type the owner picked, given to every step of the project as J2_OUTPUT;
+                                  `team_id` D564: the project the owner just made with `POST /api/teams`: the request is its FIRST request, planned inside that one team (the planner sees only the owner's words and the team's
+                                  name and purpose, never another team, the company chat or the owner's notes) and always a project, even with one step; an unknown or deleted team -> 404 not_found, nothing stored)
     GET  /api/decided             ?limit=                  -> {total, rows}                  what Decide for me answered for the owner across every project, newest first (the Start page's "Sutra decided N things for you"); a row is an audit row + project_title
     GET  /api/projects/{id}/messages ?after=&limit=         -> node-message/1[] in seq order (MAN-6; 1, 2, 3 ... per project with no gap, D297)
     GET  /api/projects/{id}/audit    ?after=&limit=         -> the audit rows of the project
@@ -30,6 +32,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from sutra_app import oslayer
+from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AlreadyDecided, AppError, NotFound
@@ -75,6 +78,9 @@ class StartBody(BaseModel):
     usd_budget: float | None = Field(None, ge=1, le=10_000, allow_inf_nan=False)
     # D517: the output type the owner picked on the Start screen, the same field and the same check as `ChatPost.output`. Absent or None: nothing is pinned, the planner chooses, exactly as before.
     output: OutputPick | None = None
+    # D564: the project the owner just made (`POST /api/teams`). With it the request is the FIRST request of that project: planned inside that one team, by a planner that sees only the owner's words and
+    # the team's name and purpose, and always a project (even with one step). Absent or None: the request goes through the company chat exactly as before.
+    team_id: str | None = Field(None, pattern=DEPT_ID_RE)
     failure_policy: Literal["stop_branch", "stop_all"] = "stop_branch"
     decide_for_me: bool = False
 
@@ -164,7 +170,9 @@ def build_router() -> APIRouter:
     @router.post("/api/projects", summary="Start a project from a request in the owner's own words", dependencies=[Depends(require_token)])
     async def start_project(request: Request, body: StartBody) -> RedactedJSONResponse:
         """The request goes to the org chat as the owner's line, exactly as if typed there, with the failure policy kept for the project it may become; the plan is made after this answers, so the
-        answer is `202 {message_id, turn}` and the project appears in `GET /api/projects` (D326). A repeated `client_id` answers `200 {duplicate: true, message_id}` and starts nothing."""
+        answer is `202 {message_id, turn}` and the project appears in `GET /api/projects` (D326). A repeated `client_id` answers `200 {duplicate: true, message_id}` and starts nothing.
+        With a `team_id` (D564) the line is the first request of that project: planned inside that team alone, always a project; a `team_id` that is not a team the owner has (unknown, deleted) is `404 not_found`
+        "that project was not found" before anything is stored."""
         runner = getattr(services_of(request), "runner", None)
         if runner is None:
             raise AppError("internal", "the chat agent is not wired")
@@ -172,7 +180,7 @@ def build_router() -> APIRouter:
             return _json(request, {"duplicate": True, "message_id": found, "client_id": body.client_id})
         try:
             accepted = await runner.post_user_message(ORG_SESSION_ID, body.text, None, budget=body.budget, decide_for_me=body.decide_for_me, failure_policy=body.failure_policy,
-                                                      client_id=body.client_id, usd_budget=body.usd_budget, output=body.output)      # D517: `output` goes the way the dollars go. D516: the dollars go the way `budget` goes — kept with the owner's line, read back for the project's ceiling
+                                                      client_id=body.client_id, usd_budget=body.usd_budget, output=body.output, team_id=body.team_id)      # D517: `output` goes the way the dollars go. D516: the dollars go the way `budget` goes — kept with the owner's line, read back for the project's ceiling. D564: so does `team_id`
         except AlreadyDecided:                                                      # the same send, caught while its first request was storing the line
             return _json(request, {"duplicate": True, "message_id": await run_blocking(runner.line_of, body.client_id), "client_id": body.client_id})
         return _json(request, {**accepted.model_dump(mode="json"), "duplicate": False, "client_id": body.client_id}, 202)

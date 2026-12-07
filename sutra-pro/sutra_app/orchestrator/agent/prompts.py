@@ -1,4 +1,4 @@
-"""The chat agent's prompts: template files in `templates/` (four for the plan, a fifth, `nodeplan`, for a project's step requests, D306; a sixth, `follows`, for whether a team-chat line continues an earlier run, D454) read with `str.format` (orchestrator 5.3, S4-fnodes-12).
+"""The chat agent's prompts: template files in `templates/` (four for the plan, a fifth, `nodeplan`, for a project's step requests, D306; a sixth, `follows`, for whether a team-chat line continues an earlier run, D454; a seventh, `teamplan`, for the first request of a project the owner just made, D564) read with `str.format` (orchestrator 5.3, S4-fnodes-12).
 
     render("decide", revision=..., digest=..., ...)    the text of one prompt
     PLACEHOLDERS                                       template name -> the placeholders it has (exactly these are passed)
@@ -26,7 +26,7 @@ __all__ = ["TEMPLATES", "PLACEHOLDERS", "PromptError", "template", "render", "fi
            "violation_lines", "changed_keys"]
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
-TEMPLATES = ("decide", "change", "assign", "retry", "nodeplan", "follows")
+TEMPLATES = ("decide", "change", "assign", "retry", "nodeplan", "follows", "teamplan")
 PLACEHOLDERS: dict[str, frozenset[str]] = {
     "decide": frozenset({"revision", "digest", "conversation", "pending", "message", "notes", "field_digest", "schema"}),
     "change": frozenset({"revision", "digest", "field_digest", "message", "decision", "kind", "schema"}),
@@ -34,6 +34,7 @@ PLACEHOLDERS: dict[str, frozenset[str]] = {
     "retry": frozenset({"n", "max", "violations", "delta"}),
     "nodeplan": frozenset({"steps", "message", "schema"}),
     "follows": frozenset({"dept", "runs", "message", "schema"}),
+    "teamplan": frozenset({"dept", "team", "purpose", "message", "field_digest", "schema"}),
 }
 
 

@@ -132,7 +132,7 @@ class TurnRunner:
 
     async def post_user_message(self, session_id: str, text: str, choice: ChatChoice | None = None, *, budget: int | None = None, decide_for_me: bool = False,
                                  failure_policy: str | None = None, client_id: str | None = None, usd_budget: float | None = None, files: Sequence[dict] = (),
-                                 output: str | None = None) -> Accepted:
+                                 output: str | None = None, team_id: str | None = None) -> Accepted:
         """Store the owner's line (state `pending`), queue the turn and return at once. A click on a card button (`choice`) is stored
         as the owner's line with the option's label. Raises 503 `provider_unavailable` / `cli_missing` before anything is stored when
         a model is needed and none is usable, 429 `too_many_pending`, 409 `already_decided` for a card answered before, 422 `validation`.
@@ -140,21 +140,28 @@ class TurnRunner:
         `failure_policy` and `client_id` come only from `POST /api/projects` (MAN-13, D310 c, D326): the first is kept with the line for the project it may become, the second makes a repeated send find the
         same line (`AlreadyDecided`). `usd_budget` (D423): the same as `budget` for the dollar budget (API price), as J2_USD_BUDGET. `output` (D517): the same again for the output type the owner picked, as J2_OUTPUT of every task.
         `files` (D451): [{id, name}] of files in the attachment store that came with a NEW request: the planner is shown their digest and every task the request makes is given them
-        (`inputs/attached/`); a file that is gone is a 404 before anything is stored, and a card's answer takes none."""
+        (`inputs/attached/`); a file that is gone is a 404 before anything is stored, and a card's answer takes none.
+        `team_id` (D564): the project the owner just made, for the FIRST request of that project (`POST /api/projects`): kept with the owner's line like `output`, read back by `_team_of`; the turn is then
+        planned inside that one team, reading none of the company chat. A team that is not there (unknown, deleted) is a 404 before anything is stored; a bare yes or no is the project's first request, not
+        the answer to a change waiting for approval."""
         if session_id != ORG:
             raise AppError("validation", f"only the org chat {ORG} is answered by the chat agent")
         body = scrubbed(text.strip(), self._redact)                # a secret never lands in the chat store, the team's first line or a prompt
         if not body:
             raise AppError("validation", "write something first")
+        if team_id is not None and choice is not None:
+            raise AppError("validation", "A project's first request is not the answer to a card.")
+        if team_id is not None and not await run_blocking(self._team_is_visible, team_id):
+            raise NotFound("that project")                      # before anything is stored: no line, no task
         resolved = await run_blocking(self._resolve_choice, choice) if choice is not None else None
         if files and choice is not None:
             raise AppError("validation", "Files go with a new request, not with the answer to a card.")
         snapshot = await run_blocking(self.tasks._snapshot, files)          # a file that is gone is a 404 here, before the line is stored (D451)
-        if resolved is None and not await run_blocking(self._is_answer, body):
+        if resolved is None and (team_id is not None or not await run_blocking(self._is_answer, body)):
             self._preflight()                                   # only a request that may call a model needs one
         self._room()
         message_id = await run_blocking(self._store_user_line, resolved.label if resolved is not None else body, choice, budget, decide_for_me, failure_policy, client_id,
-                                        usd_budget, snapshot, output)
+                                        usd_budget, snapshot, output, team_id)
         turn = "queued" if (self._active is not None or self._waiting) else "started"
         self._enqueue(_Item(message_id, resolved.pick if resolved is not None else None))
         return Accepted(message_id=message_id, turn=turn)
@@ -236,6 +243,11 @@ class TurnRunner:
         if waiting >= 1 + self.pending_turns:
             raise AppError("too_many_pending", "Too many requests are waiting. Try again when one is done.")
 
+    def _team_is_visible(self, team_id: str) -> bool:
+        """D564: whether `team_id` is a team (department) of the chart that the owner has not deleted (hidden, D426)."""
+        found = self.db.conn().execute("SELECT d.hidden_at FROM departments d JOIN org_nodes o ON o.id = d.id WHERE d.id = ? AND o.state = 'active'", (team_id,)).fetchone()
+        return found is not None and found["hidden_at"] is None
+
     def _is_answer(self, text: str) -> bool:
         """A bare yes or no while exactly one change waits for approval: it needs no model."""
         return parse_yes_no(text) is not None and len(self.chart.pending()) == 1
@@ -268,7 +280,7 @@ class TurnRunner:
 
     def _store_user_line(self, text: str, choice: ChatChoice | None, budget: int | None = None, decide_for_me: bool = False,
                          failure_policy: str | None = None, client_id: str | None = None, usd_budget: float | None = None, input_files: Sequence[dict] = (),
-                         output: str | None = None) -> int:
+                         output: str | None = None, team_id: str | None = None) -> int:
         with self.db.tx() as tx:
             src = f"choice:{choice.message_id}" if choice is not None else f"{PROJECT_SRC}{client_id}" if client_id else None
             posted = self._post(tx, kind="text", text=text, role="user", who="user", state="pending", src_ref=src)
@@ -280,6 +292,8 @@ class TurnRunner:
                 tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.usd_budget', ?) WHERE id = ?", (float(usd_budget), posted.id))
             if output is not None:      # D517: the output type, the same way; read back by _output_of
                 tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.output', ?) WHERE id = ?", (output, posted.id))
+            if team_id is not None:      # D564: the project this first request belongs to, the same way; read back by _team_of
+                tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.team_id', ?) WHERE id = ?", (team_id, posted.id))
             if input_files:      # D451: the files that came with the request: the snapshot for the tasks it makes, and the receipt the owner's line shows (what the planner and the team are given)
                 from sutra_app.orchestrator.tasks import _receipt_of
                 tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.input_files', json(?), '$.attachments', json(?)) WHERE id = ?",
@@ -319,6 +333,11 @@ class TurnRunner:
         """D517: the output type the owner picked with the request line `message_id` (None: nothing pinned, the planner chooses)."""
         row = self.db.conn().execute("SELECT json_extract(meta_json, '$.output') AS o FROM chat_messages WHERE id = ?", (message_id,)).fetchone()
         return str(row["o"]) if row is not None and row["o"] is not None else None
+
+    def _team_of(self, message_id: int) -> str | None:
+        """D564: the team (project) the owner's line `message_id` was sent for, as its first request (None: an ordinary line of the company chat)."""
+        row = self.db.conn().execute("SELECT json_extract(meta_json, '$.team_id') AS t FROM chat_messages WHERE id = ?", (message_id,)).fetchone()
+        return str(row["t"]) if row is not None and row["t"] else None
 
     def _budget_of(self, message_id: int) -> int | None:
         """D252: the Budget the owner gave with the request line `message_id` (None: the team's own budget)."""
@@ -408,6 +427,10 @@ class TurnRunner:
         if item.pick is not None:
             await self._picked(item.pick, mid)
             return
+        team_id = await run_blocking(self._team_of, mid)
+        if team_id is not None:                                                    # D564: the first request of a project the owner just made: planned inside that team, before anything of the company chat is read
+            await self._turn_in_team(mid, msg.text, team_id)
+            return
         pending = await run_blocking(self.chart.pending)
         answer = parse_yes_no(msg.text)
         if answer is not None and len(pending) == 1:                               # T1
@@ -441,6 +464,20 @@ class TurnRunner:
                     return
         finally:
             self._release_planner(request)                              # the planner's token lives only while the request is planned (D301)
+
+    async def _turn_in_team(self, mid: int, text: str, team_id: str) -> None:
+        """D564: a project's first request. The request carries the owner's words and the digest of the files that came with them, and nothing else: no company-chat history, no pending change (a bare
+        yes or no is not an answer to one), no standing note. The agent plans it for `team_id` alone; the chart is never changed, so there is no stale chart to plan again."""
+        request = self._as_planner(PlanRequest(text=text, message_id=mid, files_note=self._files_note_of(mid)))
+        try:
+            plan = await self.agent.team_plan(request, team_id, phase=lambda name: self._phase(mid, name))
+            await self._carry_out(mid, request, plan)
+        except CallCancelledError:                                                # the owner's Stop ended the planner's running call: no plan is adopted (D301)
+            await self._finish_error(mid, line("stopped"))
+        except ConnectorFailure as exc:
+            await self._connector_down(mid, exc)
+        finally:
+            self._release_planner(request)
 
     def _as_planner(self, request: PlanRequest) -> PlanRequest:
         """With nodes on, the planner's calls carry its node identity and a stop token that the project service keeps while the request is planned (D291, D301). Without: the request as it is."""
@@ -545,9 +582,10 @@ class TurnRunner:
             change_id = applied.result.id if applied is not None else None
             reservation = None
             try:
-                if self.projects is not None and len(drafts) >= 2:      # nodes on and two or more steps: a project (D255); one step keeps today's path
-                    asked, defaulted = await self.agent.node_plan(request, drafts)       # stage D (D306): the scope and the needs the steps ask for; flag on and two or more steps only
-                    reservation = await run_blocking(self._reserve_project, request, drafts, asked, defaulted)
+                bound = bool(plan.team)                                 # D564: a project's first request is always a project, even with one step: the owner is sent to its page
+                if self.projects is not None and (len(drafts) >= 2 or bound):      # nodes on and two or more steps: a project (D255); one step keeps today's path
+                    asked, defaulted = await self.agent.node_plan(request, drafts)       # stage D (D306): the scope and the needs the steps ask for; flag on and two or more steps (or a bound request) only
+                    reservation = await run_blocking(self._reserve_project, request, drafts, asked, defaulted, bound)
                     if reservation is not None and not reservation.ok:  # the Gatekeeper refused the plan: no node, no task, and the owner is told why
                         raise AppError("validation", reservation.why or "the plan was refused")
                     if reservation is not None:
@@ -692,15 +730,16 @@ class TurnRunner:
         return {"v": 1, "message_id": request.message_id, "text": request.text, "keywords": plan.keywords,
                 "decision": json.loads(plan.decision.model_dump_json()) if plan.decision is not None else None}
 
-    def _reserve_project(self, request: PlanRequest, drafts: Sequence[AssignmentDraft], asked: Any = None, defaulted: bool = False) -> Any:
-        """The project of a request with two or more steps, made before its tasks (MAN-5): the plan goes through the Gatekeeper's rules, each step gets a node and a frozen grant."""
+    def _reserve_project(self, request: PlanRequest, drafts: Sequence[AssignmentDraft], asked: Any = None, defaulted: bool = False, bound: bool = False) -> Any:
+        """The project of a request with two or more steps (or a project's first request, `bound`, whatever its steps, D564), made before its tasks (MAN-5): the plan goes through the Gatekeeper's rules,
+        each step gets a node and a frozen grant."""
         from sutra_app.orchestrator.projects import ProjectStep
         asked = asked or {}
         steps = [ProjectStep(ref=d.ref, dept_id=d.dept, depends_on=tuple(r for r in d.depends_on if r != d.ref), scope=asked.get(d.ref, ((), ()))[0], needs=asked.get(d.ref, ((), ()))[1]) for d in drafts]
         title = project_title(request.text)                       # the request's own short title, a whole phrase and not 80 characters cut mid-sentence (D394, D404)
         return self.projects.reserve(request.request_id, title, steps, budget=self._budget_of(request.message_id), planner_node_id=self.projects.planner_id_of(request.request_id),
                                       plan_defaults=defaulted, decide_for_me=self._decide_for_me_of(request.message_id),
-                                      failure_policy=self._failure_policy_of(request.message_id), usd=self._usd_budget_of(request.message_id))
+                                      failure_policy=self._failure_policy_of(request.message_id), usd=self._usd_budget_of(request.message_id), allow_single=bound)
 
     def _create_tasks(self, request: PlanRequest, drafts: Sequence[AssignmentDraft], change_id: str | None, reservation: Any = None) -> list[str]:
         """One transaction per assignment, dependencies first. The owner's words become the first line of the team's chat (the
@@ -718,7 +757,7 @@ class TurnRunner:
         for index, draft in enumerate(drafts, start=1):
             follows = draft.follows
             framing = draft.brief
-            if reservation is not None and reservation.ok:                           # a step of a project is told to do its own job only (D414); an ordinary request keeps its framing as it was
+            if reservation is not None and reservation.ok and len(drafts) > 1:       # a step of a project is told to do its own job only (D414); an ordinary request, and a project of one step, keep their framing as it was
                 framing = step_framing(draft.brief, index, len(drafts), draft.title, [d.title for d in drafts if d is not draft])
             while True:
                 try:

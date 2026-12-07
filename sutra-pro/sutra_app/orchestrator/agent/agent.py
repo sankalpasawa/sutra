@@ -3,6 +3,7 @@
     plan(request, phase=...)       stages A (decide), B (change, only when the chart changes), C (assignments) -> a `Plan`
     resume(request, decision)      stage C only, for a request whose chart change the owner approved
     choice_plan(request, node_id)  the plan for a team the owner picked on a `choice` card (no model call)
+    team_plan(request, dept_id)    the first request of a project the owner just made (D564): one call that sees the owner's words and that one team's name and purpose, never the chart
     follows(dept, text, runs)      whether a team-chat line continues one of the team's earlier runs: one call, no retry (D454)
 
 Every stage is one `call_json(prompt, schema=transport_schema(...), function="chat_agent", step=<stage>, context=...)`; the reply goes
@@ -39,7 +40,7 @@ from sutra_app.orchestrator.agent.ports import (
 from sutra_app.orchestrator.agent.replies import AssignmentDraft, AssignmentPlan, ChatDecision, NodePlan, plan_of
 from sutra_app.orchestrator.chart import ChartStore
 from sutra_app.orchestrator.db import run_blocking
-from sutra_app.orchestrator.errors import AppError
+from sutra_app.orchestrator.errors import AppError, NotFound
 from sutra_app.orchestrator.ids import ORG_SESSION_ID, ROOT_NODE_ID, IdFactory
 from sutra_app.orchestrator.textutil import one_line_title
 
@@ -131,6 +132,7 @@ class Plan:
     calls: int = 0
     revision: int = 0
     added: list[str] = field(default_factory=list)       # ids the change will give new nodes (from the dry run)
+    team: str = ""               # D564: the team a project's first request was planned for (`team_plan`); "" for every other plan. Such a request always becomes a project, whatever its step count
 
 
 class _Budget:
@@ -205,6 +207,25 @@ class ChatAgent:
         candidate = Candidate(node.id, node.name, node.kind)
         change = await self._reuse_change(request, chart, [node.id], reason or f"You picked the {node.name} team.")
         return Plan("work", change=change, drafts=[self._draft_for(request.text, candidate, chart)], revision=chart.revision)
+
+    async def team_plan(self, request: PlanRequest, dept_id: str, *, phase: Phase | None = None) -> Plan:
+        """D564: the plan of the FIRST request of a project the owner just made (`POST /api/projects` with a `team_id`): one call that sees the owner's words (and the digest of the files that came with
+        them), the team's name and its purpose, and nothing else: no chart of other teams, no company chat, no pending change, no standing note. The assignments are 1 to 5 steps ALL for `dept_id`
+        (no scope, no `follows`), with `depends_on` between them; a reply that names another team, a scope or a `follows` is refused and asked again. A stage that runs out of attempts, or the call
+        cap, gives ONE step in the same team holding the owner's words (`_draft_for`): the work never moves to another team. A `ConnectorFailure` (the model cannot be reached) goes up."""
+        notify = phase or (lambda _name: None)
+        chart: OrgChart = await run_blocking(self.chart.planning_chart)          # a team the owner deleted since is not here: nothing is planned for it
+        node = chart.node(dept_id)
+        if node is None or node.kind != "department":
+            raise NotFound("that project")
+        notify("planning")
+        budget = _Budget(self.max_calls)
+        try:
+            drafts = await self._team_assign(request, node.id, node.name, node.purpose, budget)
+        except StageFailed as failed:
+            log.info("request %s: stage %s failed (%s): one step for the team %s", request.request_id, failed.stage, failed.reason, dept_id)
+            drafts = [self._draft_for(request.text, Candidate(node.id, node.name, "department"), chart)]
+        return Plan("work", drafts=drafts, calls=budget.used, revision=chart.revision, team=dept_id)
 
     # ---- after stage A -----------------------------------------------------------------------------------------------------
 
@@ -300,6 +321,25 @@ class ChatAgent:
             return list(model.assignments), found
 
         return await self._stage("assign", "chat_turn", "assignments", prompt, schema, request, budget, build)
+
+    async def _team_assign(self, request: PlanRequest, dept_id: str, name: str, purpose: str, budget: _Budget) -> list[AssignmentDraft]:
+        """The one stage of `team_plan`: the assignments of one team, from its name and purpose and the owner's words alone."""
+        schema = REGISTRY.transport_schema("chat_turn", kind="assignments")
+        prompt = prompts.render("teamplan", dept=dept_id, team=_one_line(name), purpose=_one_line(purpose) or "(not written down)", message=request.message,
+                                field_digest=prompts.field_digest(AssignmentDraft, AssignmentPlan, functions=False), schema=_dump(schema))
+
+        async def build(model: AssignmentPlan) -> tuple[Any, list[Violation]]:
+            found: list[Violation] = []
+            for index, draft in enumerate(model.assignments):
+                if draft.dept != dept_id:
+                    found.append(violation(f"assignments.{index}.dept", "wrong_team", f"every assignment is for the team {dept_id}: `dept` must be exactly that id"))
+                if draft.scope:
+                    found.append(violation(f"assignments.{index}.scope", "no_scope", "leave `scope` empty: this project is one team with no division"))
+                if draft.follows:
+                    found.append(violation(f"assignments.{index}.follows", "no_follows", "leave `follows` empty: this is the first request of the project, there is no run to continue"))
+            return list(model.assignments), found
+
+        return await self._stage("teamplan", "chat_turn", "assignments", prompt, schema, request, budget, build)
 
     async def node_plan(self, request: PlanRequest, drafts: Sequence[AssignmentDraft]) -> tuple[dict[str, tuple[tuple[str, ...], tuple[str, ...]]], bool]:
         """Stage D (D306), only for a request that became a project: per step the write scope and the app tools it asks for, as `{ref: (scope, needs)}`, and whether the defaults had to
@@ -462,3 +502,7 @@ def _teams_of(drafts: Sequence[AssignmentDraft]) -> list[str]:
 
 def _dump(schema: dict) -> str:
     return json.dumps(schema, sort_keys=True, separators=(",", ":"))
+
+
+def _one_line(text: str) -> str:
+    return " ".join(str(text or "").split())
