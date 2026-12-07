@@ -1,9 +1,9 @@
-"""The flag-gated React UI serving (SUTRA_WEBUI, default off): sutra_app/ui/webui.py.
+"""The React UI serving (SUTRA_WEBUI): sutra_app/ui/webui.py.
 
-Off (the default), the desktop app is byte-for-byte the old UI: no /webui route exists.
-On, /webui serves the built React app's index.html through the same boot injector and CSP
-as every page, and /webui/<asset> serves its hashed files. These tests build a tiny fake
-dist so they never need `npm run build`.
+Without a built app, or with SUTRA_WEBUI=0, the app is byte-for-byte the old UI: no /webui route exists.
+With a built app installed (D566) the React app is the default: nothing needs to be switched on. On,
+/webui serves the built React app's index.html through the same boot injector and CSP as every page, and
+/webui/<asset> serves its hashed files. These tests build a tiny fake dist so they never need `npm run build`.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from sutra_app import config
 from sutra_app.config import Settings
 from sutra_app.main import create_app
 from sutra_app.orchestrator.testing.fake_engine import FakeLauncher
@@ -40,9 +41,9 @@ def _dist(tmp_path: Path) -> Path:
     return dist
 
 
-def _app(tmp_path: Path, **over):
+def _app(tmp_path: Path, env: dict | None = None, **over):
     settings = Settings.load(
-        {}, data_dir=tmp_path / "data", token=TOKEN, env_file=tmp_path / "none.env", engine="fake", offline=True, watch_ms=20, **over
+        env or {}, data_dir=tmp_path / "data", token=TOKEN, env_file=tmp_path / "none.env", engine="fake", offline=True, watch_ms=20, **over
     )
     return create_app(settings, connector=ScriptedConnector(), launcher=FakeLauncher())
 
@@ -53,11 +54,37 @@ def boot_block(html: str) -> dict:
     return json.loads(found.group(1))
 
 
-def test_off_by_default_no_webui_route_and_the_old_ui_is_served(tmp_path):
+def test_without_a_built_app_there_is_no_webui_route_and_the_old_ui_is_served(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "packaged_webui_dist", lambda: tmp_path / "no-package-copy")
+    monkeypatch.setattr(config, "project_root", lambda: tmp_path / "no-checkout")
     with TestClient(_app(tmp_path), base_url=BASE, raise_server_exceptions=False) as client:
         assert client.get("/webui/").status_code == 404
         assert client.get("/webui").status_code == 404
         assert client.get("/").status_code == 200  # the old home, byte-for-byte unchanged
+
+
+def test_a_built_app_installed_is_the_default_ui_with_the_switches_its_screens_read(tmp_path, monkeypatch):
+    """D566, end to end: nothing is switched on, the wheel's own copy of the app is there, and the server serves React, redirects the old addresses into it and has the Vault, Work,
+    Recipes and project routes the screens read."""
+    dist = _dist(tmp_path)
+    monkeypatch.setattr(config, "packaged_webui_dist", lambda: dist)      # what an installed wheel holds, and no build of a checkout beside it
+    monkeypatch.setattr(config, "project_root", lambda: tmp_path / "no-checkout")
+    with TestClient(_app(tmp_path), base_url=BASE, raise_server_exceptions=False) as client:
+        assert client.get("/webui/").status_code == 200
+        old = client.get("/", follow_redirects=False)
+        assert old.status_code == 307 and old.headers["location"] == "/webui/"
+        for route in ("/api/vault/tree", "/api/work/count", "/api/recipes"):
+            assert client.get(route).status_code != 404, f"{route} does not exist: its switch is off"
+
+
+def test_an_explicit_webui_off_serves_the_old_pages_even_with_a_built_app_installed(tmp_path, monkeypatch):
+    dist = _dist(tmp_path)
+    monkeypatch.setattr(config, "packaged_webui_dist", lambda: dist)
+    monkeypatch.setattr(config, "project_root", lambda: tmp_path / "no-checkout")
+    with TestClient(_app(tmp_path, {"SUTRA_WEBUI": "0"}), base_url=BASE, raise_server_exceptions=False) as client:
+        assert client.get("/webui/").status_code == 404
+        assert client.get("/", follow_redirects=False).status_code == 200      # the old home
+        assert client.get("/api/vault/tree").status_code == 404                # the switches are at their old defaults too
 
 
 def test_on_serves_the_react_index_with_the_token_and_its_assets(tmp_path, monkeypatch):
