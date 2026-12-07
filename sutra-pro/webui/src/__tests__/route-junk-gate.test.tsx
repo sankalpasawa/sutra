@@ -116,6 +116,8 @@ const ROUTE_URLS: RouteCase[] = [
       `/api/projects/${PLAN}`,
       `/api/projects/${PLAN}/audit?after=0&limit=500`,
       `/api/projects/${PLAN}/messages?after=0&limit=500`,
+      // the Page tab: has the plan's team made a page?
+      '/api/artifacts?dept=web-design',
       // the five-agent strip on The work tab
       '/api/teams/web-design/agents',
       '/api/state?dept=web-design&since=0',

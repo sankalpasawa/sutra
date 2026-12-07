@@ -2604,5 +2604,10 @@
   "id": "D564",
   "label": "a new project is its own world: planned inside its team (D564)",
   "anchor": "Chat agent (orchestrator)"
+ },
+ {
+  "id": "D570",
+  "label": "library entries link; a document opens in its own app; project Page tab",
+  "anchor": null
  }
 ]

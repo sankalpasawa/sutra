@@ -262,13 +262,20 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 /** The project's team/dept id: the first plan step that names one (projects.py caps.plan).
  *  Undefined while a new project is still being planned. */
 export function deptOf(snapshot: Pick<ProjectSnapshot, 'caps'>): string | undefined {
+  return deptsOf(snapshot)[0]
+}
+
+/** Every team the plan's steps run in, each once, in the order the plan first names them (projects.py caps.plan). Empty while a new project is
+ *  still being planned. */
+export function deptsOf(snapshot: Pick<ProjectSnapshot, 'caps'>): string[] {
   const caps = snapshot.caps as { plan?: Array<{ dept?: unknown }> } | undefined
   const plan = Array.isArray(caps?.plan) ? caps!.plan : []
+  const found: string[] = []
   for (const step of plan) {
     const dept = isObj(step) ? step.dept : undefined
-    if (typeof dept === 'string' && dept) return dept
+    if (typeof dept === 'string' && dept && !found.includes(dept)) found.push(dept)
   }
-  return undefined
+  return found
 }
 
 /** A step's name in the owner's words (project_store.js `nodeName`): its title, else "Step

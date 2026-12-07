@@ -29,29 +29,40 @@ function sectionNote(p: StudioPart, waiting: boolean): string {
   return waiting ? 'Up next' : 'Not made in this run'
 }
 
-/** The plan's parts that build the page, a page of rows at a time. */
-function SectionRows({ rows, waiting, onOpen }: { rows: StudioPart[]; waiting: boolean; onOpen: (sec: string) => void }): ReactElement {
+/** The plan's parts that build the page, a page of rows at a time. A row opens its part's drawer when the host has one (`onOpen`); without, it is a plain row. */
+function SectionRows({ rows, waiting, onOpen }: { rows: StudioPart[]; waiting: boolean; onOpen?: (sec: string) => void }): ReactElement {
   const pager = usePagedList({ total: rows.length, defaultSize: ROWS })
   return (
     <>
       <ul className="pp-list">
-        {pageSlice(rows, pager).map((p) => (
-          <li key={p.sec}>
-            <button type="button" className={`pp-row ${p.st}`} onClick={() => onOpen(p.sec)}>
+        {pageSlice(rows, pager).map((p) => {
+          const cells = (
+            <>
               <TeamAvatar who={p.person} size={20} />
               <span className="pp-row-name trunc">{p.name}</span>
               <span className="pp-row-note trunc">{sectionNote(p, waiting)}</span>
-            </button>
-          </li>
-        ))}
+            </>
+          )
+          return (
+            <li key={p.sec}>
+              {onOpen ? (
+                <button type="button" className={`pp-row ${p.st}`} onClick={() => onOpen(p.sec)}>
+                  {cells}
+                </button>
+              ) : (
+                <div className={`pp-row ${p.st}`}>{cells}</div>
+              )}
+            </li>
+          )
+        })}
       </ul>
       <Pagination list={pager} label="Parts of the plan" />
     </>
   )
 }
 
-/** The parts of the page itself (read from its source), each with its own "Ask for a change", a page of rows at a time. */
-function LandmarkRows({ rows, onAsk }: { rows: PageLandmark[]; onAsk: (draft: string) => void }): ReactElement {
+/** The parts of the page itself (read from its source), each with its own "Ask for a change" when the host has a chat to ask in (`onAsk`), a page of rows at a time. */
+function LandmarkRows({ rows, onAsk }: { rows: PageLandmark[]; onAsk?: (draft: string) => void }): ReactElement {
   const pager = usePagedList({ total: rows.length, defaultSize: ROWS })
   return (
     <>
@@ -62,9 +73,11 @@ function LandmarkRows({ rows, onAsk }: { rows: PageLandmark[]; onAsk: (draft: st
             <span className="pp-row-name trunc" title={l.title}>
               {l.title}
             </span>
-            <button type="button" className="btn ghost pp-ask" aria-label={`Ask for a change to ${l.title}`} onClick={() => onAsk(changeDraft(l.title))}>
-              Ask for a change
-            </button>
+            {onAsk && (
+              <button type="button" className="btn ghost pp-ask" aria-label={`Ask for a change to ${l.title}`} onClick={() => onAsk(changeDraft(l.title))}>
+                Ask for a change
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -98,7 +111,9 @@ function usePageSource(dept: string, file: string | null, run: string | undefine
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** The Page tab: the page the team is building, live, in the sandboxed frame at laptop or phone width; beside it how far each part of the plan is,
- *  and the parts of the page with a way to ask for a change to one of them (which opens Asha's chat with the sentence started; nothing is sent). */
+ *  and the parts of the page with a way to ask for a change to one of them (which opens Asha's chat with the sentence started; nothing is sent).
+ *  The team page gives it `onAsk` and `onOpenPart`; the project page's Page tab has no Asha chat or part drawer to open, gives neither, and the
+ *  asks and the clickable rows are then not drawn. */
 export function PagePreview({
   dept,
   run,
@@ -118,8 +133,8 @@ export function PagePreview({
   /** The run is going or waits on an answer: what "up next" says. */
   waiting: boolean
   /** Asha's chat opens with this in the message box. */
-  onAsk: (draft: string) => void
-  onOpenPart: (sec: string) => void
+  onAsk?: (draft: string) => void
+  onOpenPart?: (sec: string) => void
 }): ReactElement {
   const page = pageOf(list)
   const sections = useMemo(() => pageSections(parts), [parts])
@@ -142,9 +157,11 @@ export function PagePreview({
         )}
       </div>
       <div className="pp-side">
-        <button type="button" className="btn pp-whole" onClick={() => onAsk(WHOLE_PAGE_DRAFT)}>
-          Ask for a change to the page
-        </button>
+        {onAsk && (
+          <button type="button" className="btn pp-whole" onClick={() => onAsk(WHOLE_PAGE_DRAFT)}>
+            Ask for a change to the page
+          </button>
+        )}
         {sections.length > 0 && (
           <Disclosure title="Parts of the plan" meta={`${done} of ${sections.length} made`}>
             <SectionRows rows={sections} waiting={waiting} onOpen={onOpenPart} />
@@ -158,12 +175,12 @@ export function PagePreview({
               </p>
             ) : source.status === 'failed' ? (
               <p className="team-none" role="alert">
-                The page could not be read, so its parts are not listed. You can still ask for a change to the page.
+                {`The page could not be read, so its parts are not listed.${onAsk ? ' You can still ask for a change to the page.' : ''}`}
               </p>
             ) : found.length ? (
               <LandmarkRows rows={found} onAsk={onAsk} />
             ) : (
-              <p className="team-none">The page has no parts to name yet. Ask for a change to the page as a whole.</p>
+              <p className="team-none">{`The page has no parts to name yet.${onAsk ? ' Ask for a change to the page as a whole.' : ''}`}</p>
             )}
           </Disclosure>
         )}
