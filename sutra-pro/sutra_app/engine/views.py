@@ -788,7 +788,19 @@ def record(ctx: RunCtx, q: dict) -> Reply:
         rec = j2_studio.deliverable_record(snap, docs, row) if row and snap else None
     else:
         rec = j2_studio.record(snap, docs, q.get("sec")) if snap else None
+        if rec:
+            rec = {**rec, "how": _part_how(snap, docs, q.get("sec"))}
     return _json(rec) if rec else _json({"error": "no such part"}, 404)
+
+
+def _part_how(snap: dict, docs: dict, sec: Optional[str]) -> list:
+    """What each workflow of one part runs on (D557): `{workflow, model, effort, template, skills, reason}` for every workflow of the
+    part that states its `how`, in workflow order. Empty for a run saved before D557 and for workflows with no certainty zone. Added
+    here, beside the record, so `j2_studio.py` stays a byte copy of J2's."""
+    part = next((p for p in j2_studio.parts(snap, docs) if p["sec"] == sec), None)
+    ids = set(part["workflows"]) if part else set()
+    return [{"workflow": w.get("id"), **{k: w["how"].get(k) for k in ("model", "effort", "template", "skills", "reason")}}
+            for w in snap.get("workflows") or [] if w.get("id") in ids and isinstance(w.get("how"), dict)]
 
 
 def doc_meta(d: Optional[str], name: str) -> dict:

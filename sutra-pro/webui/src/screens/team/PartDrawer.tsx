@@ -46,6 +46,7 @@ function Row({ n, title, children }: { n: string | number; title: string; childr
 
 function PartBody({ part, state, record }: { part: StudioPart; state: TeamState; record: PartRecord }): ReactElement {
   const who = PERSONAS[part.person]
+  const runsOn = record.how.length > 0
   return (
     <div className="team-rec">
       <Row n={1} title="Goal">
@@ -54,10 +55,22 @@ function PartBody({ part, state, record }: { part: StudioPart; state: TeamState;
       <Row n={2} title="Method">
         <p className="team-mono">{plain(record.method || `Made by ${who.name} to the plan.`)}</p>
       </Row>
-      <Row n={3} title="Output">
+      {runsOn && (
+        <Row n={3} title="Runs on">
+          {record.how.map((h) => (
+            <div key={h.workflow}>
+              <p className="team-mono">{`${record.how.length > 1 ? `${h.workflow}: ` : ''}${h.model} · ${h.effort}`}</p>
+              <p>{`Template: ${h.template || 'none'}`}</p>
+              <p>{`Skills: ${h.skills.join(', ') || 'none'}`}</p>
+              {h.reason ? <p>{plain(h.reason)}</p> : <></>}
+            </div>
+          ))}
+        </Row>
+      )}
+      <Row n={runsOn ? 4 : 3} title="Output">
         {record.output.length ? <Lines rows={record.output} /> : <p>{part.st === 'done' ? 'The part, on the page.' : 'Not made yet.'}</p>}
       </Row>
-      <Row n={4} title="Check">
+      <Row n={runsOn ? 5 : 4} title="Check">
         {record.check.length ? <Lines rows={record.check} /> : <p>{record.checked ? `Checked with the whole ${noun(state)}.` : 'Nora checks it once it lands.'}</p>}
       </Row>
       {record.history.length > 1 && (

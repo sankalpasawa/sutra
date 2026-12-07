@@ -10,6 +10,7 @@ import {
   fetchTeamState,
   fileHref,
   mapArtifacts,
+  mapPartRecord,
   mapStateRead,
 } from '../api/teamRun'
 import { COALESCE_MS, HEARTBEAT_IDLE_MS, HEARTBEAT_RUNNING_MS, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
@@ -219,5 +220,25 @@ describe('useTeamDept: is there such a team?', () => {
     await flush()
     expect(b.result.current.read.status).toBe('missing')
     expect(urls()).toEqual(['GET /api/departments/ghost'])
+  })
+})
+
+describe('what a part runs on (D557)', () => {
+  it('maps how each workflow of a part runs, and an older record to none', () => {
+    const rec = mapPartRecord({
+      goal: 'g',
+      how: [
+        { workflow: 'W-1', model: 'haiku', effort: 'low', template: 'none', skills: [], reason: 'settings are given' },
+        'junk',
+        { workflow: 'W-2' },
+        { workflow: 'W-3', model: 'opus', effort: 'high', template: 'none', skills: ['a', 7], reason: 'r' },
+      ],
+    })
+    expect(rec.how).toEqual([
+      { workflow: 'W-1', model: 'haiku', effort: 'low', template: 'none', skills: [], reason: 'settings are given' },
+      { workflow: 'W-3', model: 'opus', effort: 'high', template: 'none', skills: ['a'], reason: 'r' },
+    ])
+    expect(mapPartRecord({ goal: 'g' }).how).toEqual([])
+    expect(mapPartRecord({ goal: 'g', how: 'x' }).how).toEqual([])
   })
 })

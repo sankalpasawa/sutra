@@ -148,9 +148,31 @@ describe('opening a part or a thing the team made', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Hero copy' })
     expect(await within(drawer).findByText('Say what the bakery sells.')).toBeInTheDocument()
     expect(within(drawer).getByText('Reads well on a phone')).toBeInTheDocument()
+    expect(within(drawer).queryByText('Runs on')).not.toBeInTheDocument()
     expect(urls()).toContain('GET /api/record?dept=web-design&sec=hero')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Hero copy' })).not.toBeInTheDocument()
+  })
+
+  it('a part shows what it runs on: model, effort, template, skills and the reason (D557)', async () => {
+    h = routeFetch({
+      'GET /api/departments/web-design': DEPT,
+      [STATE]: withParts(THREE),
+      [ARTS]: EMPTY_ARTS,
+      'GET /api/record?dept=web-design&sec=hero': {
+        goal: 'Say what the bakery sells.',
+        how: [{ workflow: 'W-1', model: 'haiku', effort: 'low', template: 'none', skills: [], reason: 'settings are given' }],
+        history: [{ name: 'Hero copy', fix: false, status: 'done' }],
+      },
+    })
+    mount()
+    fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: /Hero copy/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Hero copy' })
+    expect(await within(drawer).findByText('Runs on')).toBeInTheDocument()
+    expect(within(drawer).getByText('haiku · low')).toBeInTheDocument()
+    expect(within(drawer).getByText('Template: none')).toBeInTheDocument()
+    expect(within(drawer).getByText('Skills: none')).toBeInTheDocument()
+    expect(within(drawer).getByText('Settings are given')).toBeInTheDocument()
   })
 
   it('a part the engine has no record of says so (404 no such part)', async () => {

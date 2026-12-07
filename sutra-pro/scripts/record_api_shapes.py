@@ -92,7 +92,8 @@ _ARTIFACT_EXTRA = {"artifacts[].form", "artifacts[].is_program"}
 _HOW = {"workflows[].check_fails", "workflows[].how"} | {f"workflows[].how.{k}" for k in (
     "check", "check_from", "model", "effort", "backup", "template", "skills", "reason")}
 ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW, "call": {"provider", "usd"},
-            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW}
+            "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW,
+            "record_part": {"how"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")}}
 
 
 def key_paths(value, maps=MAPS, opaque=OPAQUE):

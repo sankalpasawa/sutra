@@ -247,18 +247,46 @@ export interface RecordLine {
   met: boolean | null
 }
 
-/** One part's record (j2_studio.record): goal, method, output and check, and its history. */
+/** What one workflow of a part runs on (D557): the model and effort the plan picked, its template and skills, and why. */
+export interface PartHow {
+  workflow: string
+  model: string
+  effort: string
+  template: string
+  skills: string[]
+  reason: string
+}
+
+/** One part's record (j2_studio.record): goal, method, output and check, what it runs on, and its history. */
 export interface PartRecord {
   goal: string
   method: string
   output: RecordLine[]
   check: RecordLine[]
   checked: boolean
+  /** Empty for a run saved before D557, and for a part whose workflows have no certainty zone. */
+  how: PartHow[]
   history: Array<{ name: string; fix: boolean; done: boolean }>
 }
 
 const recordLines = (raw: unknown): RecordLine[] =>
   list(raw).flatMap((o): RecordLine[] => (isObj(o) && str(o.text) ? [{ text: str(o.text), met: typeof o.met === 'boolean' ? o.met : null }] : []))
+
+const partHow = (raw: unknown): PartHow[] =>
+  list(raw).flatMap((h): PartHow[] =>
+    isObj(h) && str(h.workflow) && str(h.model)
+      ? [
+          {
+            workflow: str(h.workflow),
+            model: str(h.model),
+            effort: str(h.effort),
+            template: str(h.template),
+            skills: list(h.skills).filter((s): s is string => typeof s === 'string'),
+            reason: str(h.reason),
+          },
+        ]
+      : [],
+  )
 
 export function mapPartRecord(raw: unknown): PartRecord {
   const r = isObj(raw) ? raw : {}
@@ -268,6 +296,7 @@ export function mapPartRecord(raw: unknown): PartRecord {
     output: recordLines(r.output),
     check: recordLines(r.check),
     checked: r.checked === true,
+    how: partHow(r.how),
     history: list(r.history).flatMap((h) => (isObj(h) ? [{ name: str(h.name), fix: h.fix === true, done: h.status === 'done' }] : [])),
   }
 }

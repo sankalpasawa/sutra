@@ -197,3 +197,27 @@ def test_a_failed_check_run_is_counted_on_the_workflow(j2, tmp_path):
     assert "check_fails" not in passing, "a passing check run leaves the key absent"
     saved = json.loads((Path(run.dir) / "workflows.json").read_text(encoding="utf-8"))
     assert [w.get("check_fails") for w in saved] == [2, None, None], "the count is in the saved record"
+
+
+HOW = {"check": "code", "check_from": "adaptation", "model": "haiku", "effort": "low", "backup": "sonnet", "template": "none",
+       "skills": [], "reason": "settings are given"}
+
+
+def part_snapshot(with_how):
+    return {"workflows": [{"id": "W-1", "section": "s", "name": "Hero copy", "status": "done", "atoms": [{"goal": "g"}],
+                           **({"how": dict(HOW)} if with_how else {})},
+                          {"id": "W-2", "section": "s", "name": "Fix the hero copy", "revises": "W-1", "status": "done",
+                           "atoms": [{"goal": "g"}]}]}
+
+
+def test_a_parts_record_lists_how_each_of_its_workflows_runs():
+    from sutra_app.engine import views
+    assert views._part_how(part_snapshot(True), {}, "s") == [
+        {"workflow": "W-1", "model": "haiku", "effort": "low", "template": "none", "skills": [], "reason": "settings are given"}
+    ], "one entry per workflow of the part that has a how, in workflow order"
+    assert views._part_how(part_snapshot(True), {}, "another part") == []
+
+
+def test_a_part_of_an_older_run_has_an_empty_how():
+    from sutra_app.engine import views
+    assert views._part_how(part_snapshot(False), {}, "s") == []
