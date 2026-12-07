@@ -18,10 +18,10 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from './config.mjs'
 import { auditPage, connectBrowser, findChrome, launchChrome, openAuditTab, pageWsUrl, screenshot, withFreshTab } from './cdp.mjs'
-import { loadFixtures, startFixtureServer } from './fixture-server.mjs'
+import { loadFixtures, loadScope, startFixtureServer } from './fixture-server.mjs'
 import { validateBaseline } from './baseline.mjs'
 import { applyBaseline, judge } from './rules.mjs'
-import { pagesOf, validateSteps } from './steps.mjs'
+import { pagesOf, unmadeWrites, validateSteps } from './steps.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const webui = resolve(here, '..', '..')
@@ -72,6 +72,7 @@ async function main() {
 
   const distDir = join(webui, 'dist')
   const fixturesRoot = join(webui, 'src', 'test', 'fixtures')
+  const scopesDir = join(fixturesRoot, config.scopeDir)
   if (!live && !existsSync(join(distDir, 'index.html'))) {
     console.error('dist/ is missing: run npm run build first')
     return 2
@@ -99,6 +100,12 @@ async function main() {
     const bad = validateSteps(it.steps)
     if (bad.length) {
       console.error(`config.mjs interaction "${it.name}": ${bad.join('; ')}`)
+      return 2
+    }
+    try {
+      loadScope(scopesDir, it.scopes ?? []) // a scope file that is missing or malformed fails the run before Chrome starts, never in the middle of it
+    } catch (err) {
+      console.error(`config.mjs interaction "${it.name}": ${err instanceof Error ? err.message : err}`)
       return 2
     }
   }
@@ -141,18 +148,38 @@ async function main() {
             for (const spec of pagesOfState) {
               const route = spec.label
               fixtureServer?.takeLog() // forget what the previous page asked for
+              // the ONLY writes of a run: the ones the scope of this page names, for this page alone (a live server has no scopes: interactions are never run against it)
+              const scope = fixtureServer && spec.scopes.length ? loadScope(scopesDir, spec.scopes) : null
+              fixtureServer?.scope(scope)
               // everything is decided while the tab is open, so a page with an error can be photographed
-              const { findings, shot } = await withFreshTab(browser, openTab, async (tab) => {
-                const { records, writes, problems } = await auditPage(tab, { url: `${target}/webui/#${spec.route}`, width, height: config.height, theme, config, state, page: spec })
-                const found = [...judge(records, config), ...problems].map((f) => ({ ...f, route }))
-                for (const w of writes) found.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the audit is read-only; a page issued a write', severity: 'error', route })
-                if (fixtureServer) {
-                  const log = fixtureServer.takeLog()
-                  for (const w of log.writes) found.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the fixture server refused a write', severity: 'error', route })
-                  if (strict) for (const u of log.unmapped) found.push({ rule: 'unmapped-read', selector: `GET ${u.url}`, detail: 'no fixture records this URL', severity: 'error', route })
-                }
-                return { findings: found, shot: found.some((f) => f.severity === 'error') ? await screenshot(tab.session) : null }
-              })
+              let audited
+              try {
+                audited = await withFreshTab(browser, openTab, async (tab) => {
+                  const { records, writes, problems } = await auditPage(tab, {
+                    url: `${target}/webui/#${spec.route}`,
+                    width,
+                    height: config.height,
+                    theme,
+                    config,
+                    state,
+                    page: spec,
+                    allowWrites: scope ? [...scope.writes.keys()] : [],
+                  })
+                  const found = [...judge(records, config), ...problems].map((f) => ({ ...f, route }))
+                  for (const w of writes) found.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the audit is read-only; a page issued a write', severity: 'error', route })
+                  if (fixtureServer) {
+                    const log = fixtureServer.takeLog()
+                    for (const w of log.writes) found.push({ rule: 'non-get-request', selector: `${w.method} ${w.url}`, detail: 'the fixture server refused a write', severity: 'error', route })
+                    if (strict) for (const u of log.unmapped) found.push({ rule: 'unmapped-read', selector: `GET ${u.url}`, detail: 'no fixture records this URL', severity: 'error', route })
+                    // a scope exists so the page can reach the state AFTER a write: when it did not make each write, the state measured is not that one
+                    for (const f of unmadeWrites(scope ? scope.writes.keys() : [], log.allowed)) found.push({ ...f, route })
+                  }
+                  return { findings: found, shot: found.some((f) => f.severity === 'error') ? await screenshot(tab.session) : null }
+                })
+              } finally {
+                fixtureServer?.scope(null) // the next page is read-only again, whatever happened to this one
+              }
+              const { findings, shot } = audited
               const page = { route, state, width, theme, findings, screenshot: null }
               if (shot) {
                 const file = join('shots', `${slug(route)}-${state}-${width}-${theme}.png`)

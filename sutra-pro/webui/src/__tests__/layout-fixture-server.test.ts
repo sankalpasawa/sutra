@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { injectBoot, loadFixtures, startFixtureServer } from '../../scripts/layout/fixture-server.mjs'
+import { injectBoot, loadFixtures, loadScope, scopedRead, startFixtureServer } from '../../scripts/layout/fixture-server.mjs'
 import type { FixtureServer } from '../../scripts/layout/fixture-server.mjs'
 
 // The webui has no @types/node (and the audit adds no dependency), so the Node built-ins are loaded untyped.
@@ -75,7 +75,7 @@ describe('GET /api/* from fixtures', () => {
     expect(await (await fetch(`${s.url}/api/chats?limit=50`)).json()).toEqual({ rows: [] })
     expect(await (await fetch(`${s.url}/api/needs-you`)).json()).toEqual({ items: null })
     expect(s.fixtureCount).toBe(3)
-    expect(s.takeLog()).toEqual({ writes: [], unmapped: [] })
+    expect(s.takeLog()).toEqual({ writes: [], unmapped: [], allowed: [] })
   })
 
   it('sends a string body as the raw text file it stands for, not as a quoted JSON string', async () => {
@@ -159,6 +159,88 @@ describe('the server is read-only', () => {
       expect([method, res.status, res.headers.get('allow')]).toEqual([method, 405, 'GET'])
     }
     expect(s.takeLog().writes.map((w) => `${w.method} ${w.url}`)).toEqual(['POST /api/departments', 'PATCH /api/departments', 'PUT /api/departments', 'DELETE /api/departments'])
+  })
+
+  it('has nothing allowed in its log without a scope', async () => {
+    const s = await start()
+    await fetch(`${s.url}/api/teams`, { method: 'POST', body: '{}' })
+    expect(s.takeLog().allowed).toEqual([])
+  })
+})
+
+describe('a scope: the one place a page may write', () => {
+  const post = (url: string, path: string, body: unknown = {}, method = 'POST') => fetch(`${url}${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const made = { writes: new Map([['POST /api/teams', { status: 201, body: { team: { id: 'pilates-studio' } } }]]), reads: new Map<string, unknown>([['/api/projects?client_id=*', []], ['/api/chats/cs_org/messages?after=6&limit=200', { messages: [] }]]) }
+
+  it('answers the write the scope lists with the scope\'s own status and body, and reports it as allowed with the body the page sent', async () => {
+    const s = await start()
+    s.scope(made)
+    const res = await post(s.url, '/api/teams?x=1', { name: 'Pilates studio' })
+    expect([res.status, await res.json()]).toEqual([201, { team: { id: 'pilates-studio' } }])
+    expect(s.takeLog()).toEqual({ writes: [], unmapped: [], allowed: [{ method: 'POST', url: '/api/teams?x=1', body: { name: 'Pilates studio' } }] })
+  })
+
+  it('still refuses every other write while a scope is set: another path, another method on the same path', async () => {
+    const s = await start()
+    s.scope(made)
+    expect((await post(s.url, '/api/projects')).status).toBe(405)
+    expect((await post(s.url, '/api/teams', {}, 'PUT')).status).toBe(405)
+    expect((await post(s.url, '/api/teams', {}, 'DELETE')).status).toBe(405)
+    const log = s.takeLog()
+    expect(log.writes.map((w) => `${w.method} ${w.url}`)).toEqual(['POST /api/projects', 'PUT /api/teams', 'DELETE /api/teams'])
+    expect(log.allowed).toEqual([])
+  })
+
+  it('ends with scope(null): the same write is refused again, and the server is read-only for the next page', async () => {
+    const s = await start()
+    s.scope(made)
+    expect((await post(s.url, '/api/teams')).status).toBe(201)
+    s.scope(null)
+    expect((await post(s.url, '/api/teams')).status).toBe(405)
+    expect(s.takeLog().writes.map((w) => `${w.method} ${w.url}`)).toEqual(['POST /api/teams'])
+  })
+
+  it('is read-only before any scope is set, and a write that is not JSON is kept as the text it was', async () => {
+    const s = await start()
+    expect((await post(s.url, '/api/teams')).status).toBe(405)
+    s.takeLog()
+    s.scope(made)
+    await fetch(`${s.url}/api/teams`, { method: 'POST', body: 'not json' })
+    expect(s.takeLog().allowed).toEqual([{ method: 'POST', url: '/api/teams', body: 'not json' }])
+  })
+
+  it('answers a read the scope holds before the fixtures do (an exact URL, or the longest prefix ending in *), and leaves every other read to the fixtures', async () => {
+    writeFileSync(join(fixtures, 'c.json'), JSON.stringify({ '/api/projects?client_id=real': [{ id: 'from-fixtures' }] }))
+    const s = await start()
+    expect(await (await fetch(`${s.url}/api/projects?client_id=real`)).json()).toEqual([{ id: 'from-fixtures' }])
+    s.scope({ writes: new Map(), reads: new Map<string, unknown>([['/api/projects?client_id=*', []], ['/api/projects?client_id=real*', [{ id: 'longest' }]]]) })
+    expect(await (await fetch(`${s.url}/api/projects?client_id=anything-the-page-made-up`)).json()).toEqual([])
+    expect(await (await fetch(`${s.url}/api/projects?client_id=real`)).json()).toEqual([{ id: 'longest' }])
+    expect(await (await fetch(`${s.url}/api/departments`)).json()).toEqual([{ id: 'web' }])
+    s.scope(null)
+    expect(await (await fetch(`${s.url}/api/projects?client_id=real`)).json()).toEqual([{ id: 'from-fixtures' }])
+    expect((await fetch(`${s.url}/api/projects?client_id=other`)).status).toBe(404)
+    expect(s.takeLog().unmapped).toEqual([{ method: 'GET', url: '/api/projects?client_id=other' }])
+  })
+
+  it('a scope read that is null is an answer, not a miss', () => {
+    expect(scopedRead(new Map<string, unknown>([['/api/x', null]]), '/api/x')).toBeNull()
+    expect(scopedRead(new Map<string, unknown>([['/api/x', null]]), '/api/y')).toBeUndefined()
+  })
+
+  it('loadScope merges the named files in order (a later key replaces an earlier one) and refuses a file that is missing or malformed', () => {
+    const dir = join(root, 'scopes')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'a.json'), JSON.stringify({ writes: { 'POST /api/teams': { status: 201, body: 1 } }, reads: { '/api/x': 'a', '/api/y': 'a' } }))
+    writeFileSync(join(dir, 'b.json'), JSON.stringify({ reads: { '/api/x': 'b' } }))
+    writeFileSync(join(dir, 'bad.json'), JSON.stringify({ writes: { 'GET /api/x': { status: 200, body: 1 } } }))
+    const scope = loadScope(dir, ['a', 'b'])
+    expect([...scope.writes.keys()]).toEqual(['POST /api/teams'])
+    expect([...scope.reads]).toEqual([['/api/x', 'b'], ['/api/y', 'a']])
+    expect(loadScope(dir, []).writes.size).toBe(0)
+    expect(() => loadScope(dir, ['nope'])).toThrow(/scope nope: no such file/)
+    expect(() => loadScope(dir, ['../scopes/a'])).toThrow(/scope \.\.\/scopes\/a: no such file/)
+    expect(() => loadScope(dir, ['bad'])).toThrow(/write "GET \/api\/x" is not/)
   })
 })
 

@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { collectExpression } from './page-audit.mjs'
-import { assertionDetail, assertionExpression, describeStep, locateExpression, targetOf } from './steps.mjs'
+import { assertionDetail, assertionExpression, describeStep, locateExpression, targetOf, writeKey } from './steps.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -156,20 +156,33 @@ export async function connect(wsUrl) {
   return { send, on, once, close: () => ws.close() }
 }
 
-/** The read-only guard. Every non-GET request to `*\/api/*` is failed before it leaves the browser and recorded. */
+/** The read-only guard. Every non-GET request to `*\/api/*` is failed before it leaves the browser and recorded in `writes`, EXCEPT the ones `permit(keys)` named
+ *  (`METHOD /path`, steps.mjs writeKey): those go on to the fixture server, which answers them only inside the page's scope, and are recorded in `allowed`. `permit` is
+ *  per page (auditPage sets it before the page loads and clears it after); a tab starts with nothing permitted. */
 export async function installReadOnlyGuard(session) {
   const writes = []
+  const allowed = []
+  let permitted = new Set()
   session.on('Fetch.requestPaused', (p) => {
     const { method, url } = p.request
-    if (method !== 'GET') {
+    if (method === 'GET') {
+      session.send('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {})
+    } else if (permitted.has(writeKey(method, url))) {
+      allowed.push({ method, url })
+      session.send('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {})
+    } else {
       writes.push({ method, url })
       session.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }).catch(() => {})
-    } else {
-      session.send('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {})
     }
   })
   await session.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/*', requestStage: 'Request' }] })
-  return { writes }
+  return {
+    writes,
+    allowed,
+    permit(keys) {
+      permitted = new Set(keys)
+    },
+  }
 }
 
 /** In-flight request tracking for network idle. The SSE feed never finishes, so it does not count. */
@@ -369,33 +382,41 @@ export async function runAssertions(session, list, ctx) {
 /** Load `url` at a viewport and theme, wait until it is settled, and return what the collector measured.
  *  `tab` comes from openAuditTab. `page` is one entry of steps.mjs pagesOf: its `storage` is set before boot, its `assertions` run at first paint,
  *  its `steps` open what the page hides, its `after` assertions run on the opened page, and then the collector measures what is on screen.
- *  Returns { records, writes, problems } (writes = non-GET requests the page tried; problems = failed assertions and failed steps, as findings).
+ *  `allowWrites` is the list of `METHOD /path` keys (steps.mjs writeKey) the guard lets through for THIS page only (the keys of the page's scope; nothing by default, and
+ *  run.mjs gives nothing to a live server); it is cleared again when the page has been measured.
+ *  Returns { records, writes, allowed, problems } (writes = non-GET requests the guard refused; allowed = the permitted writes the page made; problems = failed assertions
+ *  and failed steps, as findings).
  *  Every page starts from about:blank, so the storage script runs on a brand-new document and no screen inherits the
  *  previous route's state; because of that one invocation can walk every route and width. */
-export async function auditPage(tab, { url, width, height, theme, config, state = 'live', page = { storage: {}, steps: [], assertions: [], after: [] } }) {
+export async function auditPage(tab, { url, width, height, theme, config, state = 'live', page = { storage: {}, steps: [], assertions: [], after: [] }, allowWrites = [] }) {
   const { session } = tab
   await tab.setStorage({ [config.themeKey]: theme, ...page.storage })
   await session.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
   await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   const writesBefore = tab.guard.writes.length
-
-  await navigate(session, 'about:blank')
-  await navigate(session, url)
-  await evaluate(tab.session, 'document.fonts.ready.then(() => true)', { awaitPromise: true })
-  await tab.net.idle(config.settle)
-  await sleep(config.settle.afterMs)
-
-  const ctx = { theme, width, state }
-  const problems = await runAssertions(session, page.assertions, ctx)
-  if (page.steps.length) {
-    problems.push(...(await runSteps(tab, page.steps, config.settle)))
+  const allowedBefore = tab.guard.allowed.length
+  tab.guard.permit(allowWrites)
+  try {
+    await navigate(session, 'about:blank')
+    await navigate(session, url)
+    await evaluate(tab.session, 'document.fonts.ready.then(() => true)', { awaitPromise: true })
     await tab.net.idle(config.settle)
     await sleep(config.settle.afterMs)
-    problems.push(...(await runAssertions(session, page.after, ctx)))
-  }
 
-  const records = await evaluate(session, collectExpression(config))
-  return { records, writes: tab.guard.writes.slice(writesBefore), problems }
+    const ctx = { theme, width, state }
+    const problems = await runAssertions(session, page.assertions, ctx)
+    if (page.steps.length) {
+      problems.push(...(await runSteps(tab, page.steps, config.settle)))
+      await tab.net.idle(config.settle)
+      await sleep(config.settle.afterMs)
+      problems.push(...(await runAssertions(session, page.after, ctx)))
+    }
+
+    const records = await evaluate(session, collectExpression(config))
+    return { records, writes: tab.guard.writes.slice(writesBefore), allowed: tab.guard.allowed.slice(allowedBefore), problems }
+  } finally {
+    tab.guard.permit([])
+  }
 }
 
 /** Replace the current document with static HTML (used by the selftest: no server, no network). */

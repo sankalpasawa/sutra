@@ -18,6 +18,12 @@
 //
 // A target that is not there (after a wait of up to 4s for the app to draw it) or is covered by something else is a FAILED STEP, reported as an
 // `interaction-failed` finding: a step that silently does nothing would let the audit pass while measuring the wrong page.
+//
+// ONE kind of state cannot be reached read-only: what a screen shows AFTER a write (the New project confirmation, drawn once POST /api/teams has answered).
+// An interaction that needs it names `scopes: ['<file>', ...]`, files of src/test/fixtures/layout-scopes/. A scope is the ONLY place a write is allowed, and
+// only for the page of that interaction: it lists the writes the fixture server may answer (`{ status, body }` for each `METHOD /path`) and the reads whose
+// answer differs there. Every other write, on every other page, in every other state, is refused as before (the guard in cdp.mjs and the fixture server), and
+// a live server never gets one (interactions are not run against it).
 
 const ROLES = {
   button: 'button, [role="button"], summary',
@@ -36,6 +42,60 @@ export const STEP_KINDS = ['click', 'hover', 'type', 'wait']
 
 /** The selector a role stands for (an unknown role is matched as `[role="<role>"]`). */
 export const roleSelector = (role) => ROLES[role] ?? `[role="${role}"]`
+
+export const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE']
+
+/** How a request is named in a scope and in the guard: `POST /api/teams` (the method and the path; the query string is not part of it). `url` may be absolute. */
+export function writeKey(method, url) {
+  let path = String(url)
+  try {
+    path = new URL(path, 'http://layout.invalid').pathname
+  } catch {
+    path = path.split('?')[0]
+  }
+  return `${String(method).toUpperCase()} ${path}`
+}
+
+/** The findings for the writes a page's scope allows but the page did not make exactly once (`allowed` is the fixture server's log of the writes it answered). A scope exists
+ *  so a page can reach the state AFTER a write; when the page did not make each write, what was measured is some other state. */
+export function unmadeWrites(keys, allowed) {
+  const out = []
+  for (const key of keys) {
+    const made = allowed.filter((a) => writeKey(a.method, a.url) === key).length
+    if (made !== 1) {
+      out.push({ rule: 'write-not-made', selector: key, detail: `the scope of this page allows ${key} once and the page made it ${made} time(s): the state measured is not the one after the write`, severity: 'error' })
+    }
+  }
+  return out
+}
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+/** Every problem with a scope (the parsed JSON of one scope file) as a sentence; [] means it is well formed. `name` is only for the sentence. */
+export function validateScope(scope, name = 'scope') {
+  const at = `scope ${name}`
+  if (!isObject(scope)) return [`${at}: expected an object of { writes, reads }`]
+  const problems = []
+  for (const k of Object.keys(scope)) if (k !== 'writes' && k !== 'reads') problems.push(`${at}: unknown key ${JSON.stringify(k)} (writes, reads)`)
+  const writes = scope.writes ?? {}
+  const reads = scope.reads ?? {}
+  if (!isObject(writes)) problems.push(`${at}: writes is an object of { "METHOD /api/path": { status, body } }`)
+  else {
+    for (const [key, answer] of Object.entries(writes)) {
+      const m = /^([A-Z]+) (\/api\/[^\s?]*)$/.exec(key)
+      if (!m || !WRITE_METHODS.includes(m[1])) problems.push(`${at}: write ${JSON.stringify(key)} is not "<${WRITE_METHODS.join('|')}> /api/<path>" (no query string)`)
+      if (!(isObject(answer) && Number.isInteger(answer.status) && answer.status >= 200 && answer.status < 300 && 'body' in answer)) problems.push(`${at}: write ${JSON.stringify(key)} answers { status: 2xx, body }`)
+    }
+  }
+  if (!isObject(reads)) problems.push(`${at}: reads is an object of { "/api/url": body }`)
+  else {
+    for (const key of Object.keys(reads)) {
+      if (!key.startsWith('/api/')) problems.push(`${at}: read ${JSON.stringify(key)} is not an /api/ url`)
+      if (key.includes('*') && key.indexOf('*') !== key.length - 1) problems.push(`${at}: read ${JSON.stringify(key)} may end in * (a prefix), nowhere else`)
+    }
+  }
+  return problems
+}
 
 const isTarget = (t) => (typeof t === 'string' && t.trim() !== '') || (t !== null && typeof t === 'object' && !Array.isArray(t) && ((typeof t.role === 'string' && typeof t.name === 'string') || typeof t.text === 'string'))
 
@@ -149,15 +209,16 @@ export function assertionDetail(value) {
  *    - every interaction whose `states` include this state (all of them when it names none).
  *  `label` is what the report prints and the baseline keys on (the route, or `route [name]` for an interaction). `pinned` (LAYOUT_ROUTES) keeps only
  *  the pages whose label or route it names; a name that matches no page is a plain route of its own (a live server's route the config does not
- *  list). `only: 'interactions'` (LAYOUT_ONLY) drops the plain routes. A live server gets plain routes only: interactions and assertions are written against the fixtures. */
+ *  list). `only: 'interactions'` (LAYOUT_ONLY) drops the plain routes. A live server gets plain routes only: interactions, assertions and scopes (the only
+ *  place a write is ever allowed) are written against the fixtures, so a live run can never carry a write. */
 export function pagesOf(cfg, { state, live = false, pinned = null, only = null }) {
-  const plain = (route) => ({ label: route, route, storage: {}, steps: [], assertions: live ? [] : (cfg.assertions?.[route] ?? []).filter((a) => a.when !== 'after-steps'), after: [] })
+  const plain = (route) => ({ label: route, route, storage: {}, scopes: [], steps: [], assertions: live ? [] : (cfg.assertions?.[route] ?? []).filter((a) => a.when !== 'after-steps'), after: [] })
   const routes = state === 'empty' ? [...cfg.routes, ...cfg.emptyRoutes] : cfg.routes
   const all = only === 'interactions' ? [] : routes.map(plain)
   if (!live) {
     for (const it of cfg.interactions ?? []) {
       if (!(it.states ?? ['full', 'empty']).includes(state)) continue
-      all.push({ label: `${it.route} [${it.name}]`, route: it.route, storage: it.storage ?? {}, steps: it.steps, assertions: [], after: it.assertions ?? [] })
+      all.push({ label: `${it.route} [${it.name}]`, route: it.route, storage: it.storage ?? {}, scopes: it.scopes ?? [], steps: it.steps, assertions: [], after: it.assertions ?? [] })
     }
   }
   if (!pinned) return all
