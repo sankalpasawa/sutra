@@ -201,8 +201,8 @@ def _other_launch_rows(report: dict) -> list[tuple[str, Any, bool, str]]:
     for name in LAUNCHES:
         seconds = _get(report, f"{name}.seconds")
         row(f"{name}.seconds", seconds, isinstance(seconds, (int, float)) and 0 < seconds < SECONDS_LIMIT, f"a number of seconds below {SECONDS_LIMIT:g} (the launch did not hang)")
-    if report.get("expect_standard_user"):
-        row("caller.is_admin", caller.get("is_admin"), caller.get("is_admin") is False, "false (this run is the ordinary, non-administrator case)")
+    if report.get("expect_unelevated"):
+        row("caller.is_admin", caller.get("is_admin"), caller.get("is_admin") is False, "false (this process is not elevated: the ordinary case of an administrator or a standard user)")
     return rows
 
 
@@ -217,18 +217,18 @@ def verify(report: dict) -> list[str]:
 
 def field_names() -> list[str]:
     """Every field `verify` checks (the docs table and the tests list the same names)."""
-    return [field for field, _, _, _ in _fields({"online": True, "expect_standard_user": True}, all_rows=True)]
+    return [field for field, _, _, _ in _fields({"online": True, "expect_unelevated": True}, all_rows=True)]
 
 
 # ---- the run ---------------------------------------------------------------------------------------------------------------------------
 
-def run_check(llm, workroot: Optional[str] = None, *, online: bool = False, expect_standard_user: bool = False) -> dict:
+def run_check(llm, workroot: Optional[str] = None, *, online: bool = False, expect_unelevated: bool = False) -> dict:
     """The report: the state, then three launches (cold with the home deny, warm with it, warm without it)."""
     state = llm.sandbox_state(mock=False, environ={})
     home = Path(os.path.expanduser("~"))
     report: dict = {"state": state.state, "reason": state.reason, "why": state.why, "python": sys.executable,
                     "caller": {"user": getpass.getuser(), "home": str(home), "temp": tempfile.gettempdir(), "is_admin": is_admin()},
-                    "expect_standard_user": expect_standard_user, "online": online, "workroot": workroot}
+                    "expect_unelevated": expect_unelevated, "online": online, "workroot": workroot}
     if state.state != "ready":
         report["next"] = "Set the sandbox up first: Settings, Engine, Set up the sandbox (one Windows prompt). Then run this again."
         return report
@@ -272,14 +272,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--json-out", metavar="FILE", help="also write the report (and, with --assert, the problems) to this file")
     parser.add_argument("--workroot", metavar="DIR", help="make the work folders in this one (default: the temp folder); CI passes a folder with a space and one with an accented letter")
     parser.add_argument("--online", action="store_true", help="also ask an allowed host on the public internet (CI never does)")
-    parser.add_argument("--expect-standard-user", action="store_true", help="with --assert: this process must NOT be an administrator (the ordinary case)")
+    parser.add_argument("--expect-unelevated", action="store_true", help="with --assert: this process must NOT be elevated (the ordinary case: a colleague is a standard user, or an administrator whose app is not run as administrator)")
     args = parser.parse_args(argv)
     if not sys.platform.startswith("win"):
         print("This check is for a Windows PC. On macOS and Linux the sandbox is the one srt always had.")
         return 2
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from sutra_app.engine import llm
-    report = run_check(llm, args.workroot, online=args.online, expect_standard_user=args.expect_standard_user)
+    report = run_check(llm, args.workroot, online=args.online, expect_unelevated=args.expect_unelevated)
     problems = verify(report) if args.check else []
     if args.check:
         report["problems"] = problems

@@ -7,7 +7,6 @@ tests/engine/fixtures/windows_ci/ are what the real runners printed (the run eac
 
 Each test says, in a `# mutation:` line, the edit that turns it red; the PR carries the table of what was tried.
 """
-import copy
 import importlib.util
 import json
 import re
@@ -277,14 +276,14 @@ def test_the_scripts_hold_no_owner_name_and_no_home_path():
 
 
 def test_the_check_command_the_job_runs_asserts_every_field(job, tmp_path):
-    argv = job.check_command("C:\\x y", tmp_path / "c.json", standard=True)
-    assert argv[1].endswith("windows_sandbox_check.py") and "--assert" in argv and "--expect-standard-user" in argv and argv[argv.index("--workroot") + 1] == "C:\\x y"
-    assert "--expect-standard-user" not in job.check_command(None, tmp_path / "c.json", standard=False)
+    argv = job.check_command("C:\\x y", tmp_path / "c.json", unelevated=True)
+    assert argv[1].endswith("windows_sandbox_check.py") and "--assert" in argv and "--expect-unelevated" in argv and argv[argv.index("--workroot") + 1] == "C:\\x y"
+    assert "--expect-unelevated" not in job.check_command(None, tmp_path / "c.json", unelevated=False)
     assert "--online" not in argv, "the job never asks an allowed host of the public internet"
 
 
 def test_a_job_command_is_a_list_of_strings(job, tmp_path):
-    assert all(isinstance(x, str) for x in job.check_command("C:\\Zo\u00eb", tmp_path / "c.json", standard=False)) and subprocess  # noqa: B018
+    assert all(isinstance(x, str) for x in job.check_command("C:\\Zo\u00eb", tmp_path / "c.json", unelevated=False)) and subprocess  # noqa: B018
 
 
 # ---------------------------------------------------------------- what srt printed when it could not start (recorded on a runner, as a standard user)

@@ -11,7 +11,8 @@ raw answers (srt-win's own JSON, the server's answers, each check's report, the 
   2  `srt-win.exe user status` in both forms the app tries, the exact JSON shape, and what `winsandbox.probe` makes of it
   3  the one-time setup with no click: POST /api/engine/sandbox/setup, the same route the button uses, on the real srt-win; then ready, the local
      user, the local group and the registry key `windows-install` really makes
-  4  scripts/windows_sandbox_check.py --assert (a real sandboxed launch, every field asserted) from a folder with a SPACE (4a) and with an accented letter (4b)
+  4  scripts/windows_sandbox_check.py --assert (a real sandboxed launch, every field asserted) from a folder with a SPACE (4a) and with an accented letter (4b), and
+     (4c) as an administrator whose process is not elevated (an administrator account's ordinary app)
   5  the ordinary case: a standard local user (member of Users only) runs the same check (5a); after step 6, what a standard user sees and gets when
      setup was NOT done (5b: GET, then POST setup, with whatever Windows does when it needs an administrator that nobody can answer)
   6  `windows-uninstall` (the bundled srt's own command) and the state is needs_setup again, the user and the group gone
@@ -19,7 +20,6 @@ raw answers (srt-win's own JSON, the server's answers, each check's report, the 
 No model call: the throwaway server answers only the sandbox routes and health (SUTRA_OFFLINE=1). It never touches `~/.sutra-pro`: the data folders are throwaway.
 Exit status: 0 every step passed, 1 a step failed, 2 not Windows."""
 import argparse
-import base64
 import ctypes
 import json
 import os
@@ -42,7 +42,6 @@ SCHEMA = "windows-sandbox-ci/1"
 SANDBOX_USER, SANDBOX_GROUP, REGISTRY_KEY = "srt-sandbox", "sandbox-runtime-users", r"HKLM:\SOFTWARE\sandbox-runtime"
 STANDARD_USER = "winci-std"
 USERS_SID = "S-1-5-32-545"
-ADMINS_SID = "S-1-5-32-544"
 TOKEN_HEADER = "X-Sutra-Token"
 FLAGS = {"SUTRA_WEBUI": "1", "SUTRA_VAULT_V1": "1", "SUTRA_NODES_V1": "1", "SUTRA_WORK_V1": "1", "SUTRA_RECIPES_V1": "1", "SUTRA_OFFLINE": "1",
          "J2_SANDBOX": "1", "PYTHONUTF8": "1"}      # the e2e job's flags; J2_SANDBOX=1 because offline alone turns the sandbox "off" and the probe would never be asked
@@ -537,15 +536,15 @@ class Job:
         expect_eq("the sandbox user's sid", doc["user"]["sid"], user["Sid"])
 
     # -- steps 4 and 5
-    def check_command(self, workroot: Optional[str], json_out: Path, *, standard: bool) -> list[str]:
+    def check_command(self, workroot: Optional[str], json_out: Path, *, unelevated: bool) -> list[str]:
         return [sys.executable, str(self.repo / "scripts" / "windows_sandbox_check.py"), "--assert", "--json-out", str(json_out),
-                *(["--workroot", workroot] if workroot else []), *(["--expect-standard-user"] if standard else [])]
+                *(["--workroot", workroot] if workroot else []), *(["--expect-unelevated"] if unelevated else [])]
 
     def run_check(self, label: str, workroot: Path) -> dict:
         """The check as the administrator from a folder named `workroot` (it is the script's work root AND its working directory)."""
         workroot.mkdir(parents=True, exist_ok=True)
         json_out = self.out / f"check-{label}.json"
-        done = subprocess.run(self.check_command(str(workroot), json_out, standard=False), cwd=workroot, capture_output=True, text=True, encoding="utf-8",
+        done = subprocess.run(self.check_command(str(workroot), json_out, unelevated=False), cwd=workroot, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=CHECK_TIMEOUT_S)
         self.save(f"check-{label}.stderr.txt", done.stderr)
         report = json.loads(json_out.read_text(encoding="utf-8")) if json_out.exists() else {}
@@ -603,17 +602,53 @@ class Job:
         path.write_text("\r\n".join(lines) + "\r\n", encoding="ascii", errors="replace")
         return path
 
-    def prepare_standard_user(self, detail: dict) -> None:
-        """What a real colleague has and a fresh runner does not. (1) The app and its Python are the user's own: Sutra Pro installs per user, into
-        `%LOCALAPPDATA%\\Programs\\Sutra Pro` (D432), and srt-win must be able to change the access rights of the Python and the files it grants to the sandbox account,
-        which only their owner can; here the checkout, its virtual environment and the base Python are given to the user. (2) The user is the interactive one (BNO_GRANT)."""
+    def give_to(self, user: str) -> list[str]:
+        """The app and its Python become `user`'s own, as a per-user install makes them: Sutra Pro installs into `%LOCALAPPDATA%\\Programs\\Sutra Pro` (D432), and srt-win must
+        be able to change the access rights of the Python and the files it grants to the sandbox account, which only their owner (or an elevated administrator) can. A
+        runner's checkout and Python belong to the Administrators group. Here the checkout, its virtual environment and the base Python are given to `user`."""
         owned = []
         for path in (str(self.repo), sys.base_prefix):
-            done = subprocess.run(["icacls", path, "/setowner", STANDARD_USER, "/T", "/C", "/Q"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+            done = subprocess.run(["icacls", path, "/setowner", user, "/T", "/C", "/Q"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   stdin=subprocess.DEVNULL, timeout=300)
-            expect(done.returncode == 0, f"icacls /setowner {STANDARD_USER} on {path} exited {done.returncode}: {one_line(done.stderr or done.stdout, 300)}")
+            expect(done.returncode == 0, f"icacls /setowner {user} on {path} exited {done.returncode}: {one_line(done.stderr or done.stdout, 300)}")
             owned.append(path)
-        detail["owned_by_the_standard_user"] = owned
+        return owned
+
+    def step_unelevated_check(self, detail: dict) -> None:
+        """The same check as the administrator's own account WITHOUT the administrator's token: how every administrator runs an app that was not started as
+        administrator (UAC hides the Administrators group in that token: `runas /trustlevel` makes the same token). Most colleagues who are administrators are this."""
+        me = os.environ["USERNAME"]
+        detail["owned_by"], detail["user"] = self.give_to(me), me
+        folder = self.out / "unelevated"
+        folder.mkdir(parents=True, exist_ok=True)
+        json_out, log, marker, cmd = folder / "check.json", folder / "check.log", folder / "done.txt", folder / "run-check.cmd"
+        for leftover in (json_out, log, marker):
+            leftover.unlink(missing_ok=True)
+        line = " ".join([f'"{sys.executable}"', f'"{self.repo / "scripts" / "windows_sandbox_check.py"}"', "--assert", "--expect-unelevated", "--json-out", f'"{json_out}"',
+                         ">", f'"{log}"', "2>&1"])
+        cmd.write_text("\r\n".join(["@echo off", f'cd /d "{self.repo}"', line, f'echo %ERRORLEVEL%> "{marker}"']) + "\r\n", encoding="ascii")
+        started = subprocess.run(["runas", "/trustlevel:0x20000", f'cmd.exe /d /c "{cmd}"'], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                 stdin=subprocess.DEVNULL, timeout=120)
+        detail["runas"] = {"exit": started.returncode, "said": one_line(started.stdout + " " + started.stderr, 200)}
+        expect(started.returncode == 0, f"runas /trustlevel:0x20000 could not start the check: {one_line(started.stdout + started.stderr, 300)}")
+        began = time.monotonic()
+        while not marker.exists() and time.monotonic() - began < CHECK_TIMEOUT_S:
+            time.sleep(2)
+        self.save("check-unelevated.log", self.log_text(log))
+        expect(marker.exists(), f"the unelevated check did not finish within {CHECK_TIMEOUT_S:g} seconds: {one_line(self.log_text(log)[-300:])}")
+        code = int(marker.read_text(encoding="ascii", errors="replace").strip() or -1)
+        report = json.loads(json_out.read_text(encoding="utf-8")) if json_out.exists() else {}
+        self.save("check-unelevated.json", report)
+        problems = report.get("problems") or [x.replace("CHECK FAILED ", "") for x in self.log_text(log).splitlines() if x.startswith("CHECK FAILED")]
+        detail["exit"] = code
+        expect(code == 0 and report and not problems, f"the check without the administrator's token exit {code}: " + ("; ".join(problems) or one_line(self.log_text(log)[-300:])))
+        detail["seconds"] = {k: report[k]["seconds"] for k in ("launch_with_home_denied", "launch_with_home_denied_again", "launch_without_home_deny")}
+        detail["caller"] = report["caller"]
+
+    def prepare_standard_user(self, detail: dict) -> None:
+        """What a real colleague has and a fresh runner does not: (1) the app and its Python are the user's own (`give_to`); (2) the user is the interactive one
+        (BNO_GRANT)."""
+        detail["owned_by_the_standard_user"] = self.give_to(STANDARD_USER)
         env = {**os.environ, "WINCI_NAME": STANDARD_USER}
         done = powershell(BNO_GRANT, self.out, env=env)
         expect(done.returncode == 0, f"could not give {STANDARD_USER} the rights of the interactive user on its session's BaseNamedObjects: {one_line(done.stderr or done.stdout, 400)}")
@@ -627,7 +662,7 @@ class Job:
         self.prepare_standard_user(detail)
         json_out = self.out / "std" / "check-standard.json"
         log = self.out / "std" / "check-standard.log"
-        cmd = self.standard_cmd("run-check", " ".join([f'"{sys.executable}"', f'"{self.repo / "scripts" / "windows_sandbox_check.py"}"', "--assert", "--expect-standard-user",
+        cmd = self.standard_cmd("run-check", " ".join([f'"{sys.executable}"', f'"{self.repo / "scripts" / "windows_sandbox_check.py"}"', "--assert", "--expect-unelevated",
                                                        "--json-out", f'"{json_out}"', ">", f'"{log}"', "2>&1"]) + "\r\nexit /b %ERRORLEVEL%")
         code, pid, error = self.as_standard_user(cmd, self.repo, wait=True, timeout=CHECK_TIMEOUT_S)
         detail["exit"], detail["pid"] = code, pid
@@ -751,6 +786,7 @@ class Job:
             r.step("3", "the one-time setup with no click (POST setup)", self.step_setup, requires=("1", "2"))
             r.step("4a", "the check from a folder with a space", self.step_check_in("space", "Sutra Pro check"), requires=("3",))
             r.step("4b", "the check from a folder with an accented letter", self.step_check_in("accent", "Zo\u00eb \u00dcnal"), requires=("3",))
+            r.step("4c", "the check as an administrator without the administrator's token", self.step_unelevated_check, requires=("3",))
             r.step("5a", "the check as a standard user", self.step_standard_check, requires=("3",))
             r.step("6", "windows-uninstall, then needs_setup again", self.step_uninstall, requires=("3",))
             r.step("5b", "a standard user, setup not done: GET and POST setup", self.step_standard_without_setup, requires=("6",))
