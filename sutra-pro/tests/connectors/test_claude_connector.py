@@ -16,7 +16,7 @@ import pytest
 from pydantic import BaseModel
 
 from sutra_app.connectors.base import CallInfo, CallRecord, Hooks, MAX_PROMPT_CHARS, prompted_prompt, tool_names
-from sutra_app.connectors.claude import ClaudeConnector, SYSTEM_FILE_THRESHOLD
+from sutra_app.connectors.claude import ISOLATION_ENV, ClaudeConnector, SYSTEM_FILE_THRESHOLD
 from sutra_app.connectors.env import PASS_NAMES
 from sutra_app.connectors.errors import (
     CallCancelledError, EnvelopeExceededError, InvalidJsonError, InvalidRequestError, NotSignedInError,
@@ -85,7 +85,7 @@ def test_one_shot_text_command_line_stdin_cwd_and_env(fake, make, tmp_path, monk
     assert call["argv"] == ONE_SHOT_HEAD + ["high", "--system-prompt", "Be terse."] + TAIL + ["--no-session-persistence"]
     assert call["stdin"] == "What is 2+2?"                            # the prompt is on stdin, never argv
     assert "What is 2+2?" not in " ".join(call["argv"])
-    assert fake.visible_env_keys(call) <= set(PASS_NAMES)
+    assert fake.visible_env_keys(call) <= set(PASS_NAMES) | set(ISOLATION_ENV)      # the allowlist, and the two switches that close the CLI's own memory (D564)
     assert call["cwd_entries"] == []                                  # a fresh EMPTY directory
     work = Path(call["cwd"])
     assert work.parent.parent == Path(os.path.realpath(tmp_path / "work")) and not work.exists()    # removed afterwards

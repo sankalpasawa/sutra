@@ -32,13 +32,15 @@ from sutra_app.library.org_chart import AddOp, ChartChange, ChartChangeRequest, 
 from sutra_app.orchestrator.chart_rules import OPEN_STATUSES
 from sutra_app.orchestrator.errors import AppError, Busy, NotFound
 from sutra_app.orchestrator.models import ChangeContext, DepartmentOut
+from sutra_app.orchestrator.owner_words import json_meta, save_meta
 
-__all__ = ["TeamAdmin", "TeamCreated", "clean_name", "folder_name", "deleted_name", "team_admin_of", "NAME_CHARS", "HOME_FOLDER"]
+__all__ = ["TeamAdmin", "TeamCreated", "clean_name", "folder_name", "deleted_name", "team_admin_of", "is_own_world", "NAME_CHARS", "HOME_FOLDER", "OWN_WORLD_KEY"]
 
 log = logging.getLogger(__name__)
 NAME_CHARS = 80                                  # the chart's own limit on a node name (library/org_chart.py Name)
 HOME_FOLDER = "Sutra Pro"                        # under Documents: where a project with no chosen folder keeps its work
 OWNER_TASK = "owner-teams"                       # the request id of the owner's own team changes (chart_changes.task_id)
+OWN_WORLD_KEY = "pworld:{}"                      # D564: the `meta` row (beside `pinstr:<dept>` and `pmem:<dept>`) of a project made here: it starts as its own world
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 _DEVICE = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 
@@ -76,6 +78,12 @@ def folder_name(name: str, taken: Callable[[str], bool]) -> str:
         n += 1
         found = f"{base} {n}"
     return found
+
+
+def is_own_world(conn: Any, dept_id: str) -> bool:
+    """D564: whether the project `dept_id` was made by the owner here (`TeamAdmin.create`) and so starts as its own world: the owner's standing notes and the names of the other projects stay out of its
+    chats. A project that exists from before has no such row and keeps what it had. The place for the owner to give a project its own rules is the project's instructions (D451)."""
+    return bool(json_meta(conn, OWN_WORLD_KEY.format(dept_id)).get("own_world"))
 
 
 def deleted_name(name: str, today: date) -> str:
@@ -138,6 +146,8 @@ class TeamAdmin:
             if made is not None:
                 _remove_if_empty(made)
             raise
+        with self.db.tx() as tx:                        # D564: made here, so its own world: the flag is written with the team, before anyone can open its chat
+            save_meta(tx.conn, OWN_WORLD_KEY.format(dept_id), {"v": 1, "own_world": True})
         stored = self.ensure_folder(dept_id, clean, chosen or str(made), access)
         return TeamCreated(team=self.departments.get(dept_id), folder=stored, access=access)
 

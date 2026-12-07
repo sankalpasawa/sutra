@@ -149,7 +149,8 @@ def test_a_model_that_cannot_be_reached_keeps_todays_handling_no_project_and_no_
         assert w.count("projects") == 0
         assert w.rows("SELECT COUNT(*) AS n FROM tasks")[0]["n"] == 2                                  # only the two old tasks
         last = w.rows("SELECT kind, text FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1", ORG)[0]
-        assert last["kind"] == "error"
+        assert last["kind"] == "error" and last["text"].startswith("I can't reach Claude or Codex right now")      # `_connector_down`, as for any request
+        assert [c.step for c in w.connector.calls] == ["teamplan"]                                             # no second call, no fallback step: the work is not moved or invented
 
 
 def test_a_reply_that_names_another_team_a_scope_or_a_follows_is_refused_asked_again_and_never_applied(tmp_path):
