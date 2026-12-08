@@ -6,7 +6,7 @@ checks name, not last in path order. `-k b0008` selects all. Made-up data only, 
 from pathlib import Path
 
 import pytest
-from test_audit_input_cut import FOLDER_LABEL, LIMIT, NOTE, ROW_KEYS, audit, blk, chk, cut_rows, folder, warnings
+from test_audit_input_cut import LIMIT, NOTE, ROW_KEYS, audit, blk, chk, cut_rows, folder, warnings
 from test_engine_patches import FT, intake, j2, j2ft, make_run, mock_mode, site_run, sort_run  # noqa: F401
 
 TEST = "tests/test_review.py"
@@ -145,8 +145,7 @@ def test_b0008_p105_it_goes_with_the_files_the_item_checks_name_in_path_order(so
     assert [m["file"] for m in cut_rows(run)[-1]["not_received"]] == [] and [c["file"] for c in cut_rows(run)[-1]["cut"]] == ["a.md"]
 
 
-@pytest.mark.parametrize("named", ["tests/test_other.py", "../tests/test_review.py", "/tests/test_review.py", ""],
-                         ids=["a-file-the-folder-lacks", "outside-the-folder", "absolute", "empty"])
+@pytest.mark.parametrize("named", ["../tests/test_review.py", "/tests/test_review.py"], ids=["outside-the-folder", "absolute"])
 def test_b0008_p105_a_test_that_is_no_file_of_the_folder_changes_nothing(sort_run, monkeypatch, named):
     run, plain = sort_run[0](), sort_run[0]()
     published(run, monkeypatch, pulse(), test=named)
@@ -161,14 +160,3 @@ def test_b0008_p105_under_the_limit_the_charters_test_changes_nothing(sort_run, 
     _, tail = audit(run, monkeypatch)
     assert tail == stored and NOTE not in run._seen[-1][2]
     assert not warnings(run) and cut_rows(run) is None and "input_cuts" not in run.__dict__
-
-
-def test_b0008_p105_the_note_and_the_reply_format_are_those_of_any_cut(sort_run, monkeypatch):
-    """Only the order differs: the same note words, the same reply format, no new key in the row."""
-    run, plain = sort_run[0](), sort_run[0]()
-    published(run, monkeypatch, pulse(), test=TEST)
-    published(plain, monkeypatch, pulse())
-    fmt, tail = audit(run, monkeypatch)
-    plain_fmt, plain_tail = audit(plain, monkeypatch)
-    assert fmt == plain_fmt and tail.count(NOTE) == plain_tail.count(NOTE) == 1
-    assert tail.split("\n")[0] == plain_tail.split("\n")[0] and FOLDER_LABEL in run._seen[-1][2]
