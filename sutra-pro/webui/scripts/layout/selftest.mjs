@@ -397,6 +397,14 @@ async function main() {
     check('a step whose target is not on the page is an interaction-failed finding', missing.length === 1 && missing[0].rule === 'interaction-failed' && missing[0].selector === 'click button "No such button"', JSON.stringify(missing))
     const covered = await runSteps(tab, [{ click: '#under' }], config.settle, fast)
     check('a target covered by something else cannot be clicked, as for a person', covered.length === 1 && /covered by/.test(covered[0].detail), JSON.stringify(covered))
+    // a row that slides in as its branch opens is read half way: the click must land where it comes to rest (the node drawer's "Open <team>" button missed in one run of three)
+    await setDocument(tab.session, STEPS_HTML)
+    await evaluate(
+      tab.session,
+      `setTimeout(() => { const b = document.createElement('button'); b.textContent = 'Slide in'; b.style.cssText = 'position:absolute;left:20px;top:10px;transition:top 150ms linear'; b.onclick = () => { document.title = 'clicked at rest' }; document.body.appendChild(b); requestAnimationFrame(() => requestAnimationFrame(() => { b.style.top = '600px' })) }, 60)`,
+    )
+    const slid = await runSteps(tab, [{ click: { role: 'button', name: 'Slide in' } }], config.settle, fast)
+    check('a target that is still sliding into place is clicked where it comes to rest, not where it was first seen', slid.length === 0 && (await state("document.title === 'clicked at rest'")), JSON.stringify(slid))
     await setDocument(tab.session, STEPS_HTML)
     const hovered = await runSteps(tab, [{ hover: { text: 'Hover me' } }], config.settle, fast)
     check('a hover moves the real mouse onto the element', hovered.length === 0 && (await state("document.getElementById('h').dataset.on === '1'")), JSON.stringify(hovered))

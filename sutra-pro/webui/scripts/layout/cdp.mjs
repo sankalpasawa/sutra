@@ -331,12 +331,23 @@ export async function navigate(session, url, { timeoutMs = 30000 } = {}) {
 
 const mouse = (session, type, x, y, extra = {}) => session.send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...extra })
 
-/** Locate `target`, waiting up to `withinMs` for the app to draw it (a fetched list, a menu that animates in). A covered target is not waited for. */
-async function locateWithWait(session, target, withinMs = 10000) {
+/** Locate `target`, waiting up to `withinMs` for the app to draw it (a fetched list, a menu that animates in). A covered target is not waited for.
+ *  A target that is found is not clicked where it was first seen: a row that slides in as its branch opens is read half way and the mouse then lands on the row that
+ *  was there a frame ago (the node drawer's "Open <team>" button, in one run of three). It is located again `settleMs` later and clicked once two reads agree. */
+async function locateWithWait(session, target, withinMs = 10000, settleMs = 60) {
   const start = Date.now()
+  let seen = null
   for (;;) {
     const hit = await evaluate(session, locateExpression(target))
-    if (hit.ok || hit.covered || Date.now() - start >= withinMs) return hit
+    if (hit.ok) {
+      if (seen && seen.x === hit.x && seen.y === hit.y) return hit
+      seen = hit
+      if (Date.now() - start >= withinMs) return hit // it never came to rest in the time allowed: the click is the best that can be done, and the step's own check says what happened
+      await sleep(settleMs)
+      continue
+    }
+    seen = null
+    if (hit.covered || Date.now() - start >= withinMs) return hit
     await sleep(100)
   }
 }
