@@ -2662,6 +2662,11 @@
   "anchor": "Desktop app · Electron window"
  },
  {
+  "id": "D584",
+  "label": "the React host lives in sutra_app/webhost; deleting the old UI is one listed step (D584)",
+  "anchor": null
+ },
+ {
   "id": "D585",
   "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
   "anchor": "Connector router"
