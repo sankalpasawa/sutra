@@ -72,7 +72,7 @@ SETUP_SENTENCES = {
     "could_not_start": re.compile(r"Setup could not start: .+\.$"),
     "timed_out": re.compile(r"Setup was still running after 35 minutes and was stopped\.$"),
     "stopped_by_error": re.compile(r"Setup stopped by an error: \w+\.$"),
-    "did_not_finish": re.compile(r"Setup did not finish \(exit -?\d+\)(: .+)?\.$"),
+    "did_not_finish": re.compile(r"Setup did not finish \(exit -?\d+\)(: .+)?\. The full output is in server\.log\.$"),
     "running": re.compile(re.escape(WORDS["running"]) + "$"),
 }
 
