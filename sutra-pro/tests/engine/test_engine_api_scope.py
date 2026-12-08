@@ -29,6 +29,8 @@ NOT_FOUND = {"/api/call?id=1", "/api/library/website/hero/main/v1", "/api/code?d
              "/file/prd.md", "/api/record?sec=W-1", "/api/timing",
              "/api/run-template?id=thread-boutique-website"}           # the view's own 404 for a run with nothing in it (here also: a data folder with no library)
 POSTS = ["/api/say", "/api/ask", "/api/settings", "/api/playbooks/clear", "/api/lessons/clear", "/api/output", "/api/reset"]
+SANDBOX_ROUTES = {("GET", "/api/engine/sandbox"), ("POST", "/api/engine/sandbox/setup"), ("PUT", "/api/engine/sandbox/prompt"),
+                  ("PUT", "/api/engine/sandbox/bypass")}      # D571: the state, the one-time setup, the answer to its question; D574: the owner's "run without the sandbox" switch (Sutra's own, not J2's)
 BODIES = {"/api/say": {"text": "hello"}, "/api/ask": {"who": "adaptation", "q": "why?"}, "/api/settings": {"decide_for_me": True},
           "/api/output": {"type": "prd"}}
 
@@ -86,7 +88,8 @@ def test_the_route_table_is_the_40_j2_rows_the_two_settings_routes_the_capabilit
                                                                                   ("GET", "/api/audit-scores"),      # D569
                                                                                   ("GET", "/api/agent-counters"),      # D578
                                                                                   ("GET", "/api/shared-library"), ("POST", "/api/shared-library/sync"),
-                                                                                  ("POST", "/api/shared-library/share/check"), ("POST", "/api/shared-library/share")}      # D501
+                                                                                  ("POST", "/api/shared-library/share/check"), ("POST", "/api/shared-library/share")} \
+        | SANDBOX_ROUTES      # D501; D571, D574
     assert not [path for _, path in table if path.startswith("/d/")]
 
 
@@ -247,7 +250,8 @@ def test_every_write_route_depends_on_the_token_guard(api):
     assert {(next(iter(r.methods)), r.path) for r in writes} == {("POST", p) for p in POSTS} | {("PUT", "/api/engine/settings")} \
         | {("POST", "/api/run-output/open"), ("POST", "/api/run-output/folder")} \
         | {("POST", "/api/artifact/open"), ("POST", "/api/artifact/folder")} \
-        | {("POST", "/api/shared-library/sync"), ("POST", "/api/shared-library/share/check"), ("POST", "/api/shared-library/share")}      # P49 (D464); D500; D501
+        | {("POST", "/api/shared-library/sync"), ("POST", "/api/shared-library/share/check"), ("POST", "/api/shared-library/share")} \
+        | {route for route in SANDBOX_ROUTES if route[0] != "GET"}      # P49 (D464); D500; D501; D571, D574: the sandbox card's three writes
     for route in writes:
         assert api.svc.require_token in [d.dependency for d in route.dependencies], route.path
 

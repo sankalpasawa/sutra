@@ -353,6 +353,7 @@ def test_idle_snapshot_overlays_the_departments_settings_and_restores_j2s_global
     playbooks.write_text('{"id": "P1"}\n', encoding="utf-8")
     memory = w.views.MemoryPaths(str(lessons), str(playbooks))
     monkeypatch.delenv("STUDIO_MOCK")
+    monkeypatch.delenv("SUTRA_OFFLINE", raising=False)                # an offline machine (SUTRA_OFFLINE=1) means mock mode: the test asserts mock is off
     rates, output = w.j2.RATES, w.j2.OUTPUT
     settings = w.views.EngineSettings(output="prd", fixes=1, budget=50, memory=True)
     snap = w.views.idle_snapshot(settings, memory, "j2-idle")

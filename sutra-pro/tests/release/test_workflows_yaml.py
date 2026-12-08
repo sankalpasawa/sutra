@@ -510,11 +510,11 @@ def test_ci_reads_the_repository_and_cancels_superseded_runs(ci):
     assert ci["concurrency"] == {"group": "sutra-pro-ci-${{ github.ref }}", "cancel-in-progress": True}
 
 
-# mutation: change the backend-smoke timeout-minutes from 30 to 25 (or the layout one from 15 to 20, or remove the windows-sandbox job) -> this test goes red
-def test_ci_has_the_jobs_backend_smoke_webui_layout_e2e_desktop_package_and_windows_sandbox_with_their_time_limits(ci):
-    assert list(ci["jobs"]) == ["backend-smoke", "webui", "layout", "e2e", "desktop", "package", "windows-sandbox"]
+# mutation: change the backend-smoke timeout-minutes from 30 to 25 (or the layout one from 15 to 20, or remove the engine or windows-sandbox job) -> this test goes red
+def test_ci_has_the_jobs_backend_smoke_engine_webui_layout_e2e_desktop_package_and_windows_sandbox_with_their_time_limits(ci):
+    assert list(ci["jobs"]) == ["backend-smoke", "engine", "webui", "layout", "e2e", "desktop", "package", "windows-sandbox"]
     assert {job_id: job["timeout-minutes"] for job_id, job in ci["jobs"].items()} == \
-        {"backend-smoke": 30, "webui": 15, "layout": 15, "e2e": 20, "desktop": 20, "package": 20, "windows-sandbox": 20}
+        {"backend-smoke": 30, "engine": 20, "webui": 15, "layout": 15, "e2e": 20, "desktop": 20, "package": 20, "windows-sandbox": 20}
 
 
 # mutation: put the "Layout audit" step back into the webui job (or drop a step from it) -> this test goes red
@@ -605,8 +605,12 @@ def test_ci_no_longer_has_the_sharded_test_job_or_the_evidence_job(ci):
     # both were removed on purpose (see the header of sutra-pro-ci.yml); nothing of them may linger in the file
     assert "test" not in ci["jobs"] and "evidence" not in ci["jobs"]
     text = "\n".join(strings(ci))        # the parsed workflow: the header comment explains the removal and may name these
-    for gone in ("SUTRA_SHARD", "SUTRA_EVIDENCE", "release_evidence", "scripts/gate.sh", "matrix.shard", "download-artifact", "inputs.slow"):
+    for gone in ("SUTRA_EVIDENCE", "release_evidence", "scripts/gate.sh", "download-artifact", "inputs.slow"):
         assert gone not in text, f"{gone} belongs to the removed test/evidence jobs"
+    # SUTRA_SHARD_* and matrix.shard were theirs too, until D582: the `engine` job splits tests/engine by test file with the same two variables, and
+    # only it may (the shard test below pins how); no other job reads a shard
+    shard_users = {job_id for job_id, job in ci["jobs"].items() if "SUTRA_SHARD" in "\n".join(strings(job)) or "matrix.shard" in "\n".join(strings(job))}
+    assert shard_users <= {"engine"}, f"{shard_users - {'engine'}} reads a shard: only the engine job is split"
 
 
 # mutation: change --reruns 2 to --reruns 3 in the job env -> this test goes red
@@ -628,6 +632,56 @@ def test_ci_backend_smoke_installs_the_project_then_runs_the_smoke_script_uncond
     last = steps_of(job)[-1]
     assert last["run"] == "scripts/backend_smoke.sh" and "if" not in last and "continue-on-error" not in last, "a red smoke run must fail the job"
     assert "continue-on-error" not in job
+
+
+# ---- the engine suite in four shards (D582)
+
+ENGINE_OPTS = "--timeout=180 -rfE --durations=15 --reruns 2 --reruns-delay 3"
+
+
+# mutation: change the matrix to [1, 2, 3] or SUTRA_SHARD_TOTAL to "3", or set fail-fast true -> this test goes red
+def test_ci_engine_is_four_shards_of_tests_engine_each_on_its_own_runner_and_every_shard_reports(ci):
+    job = ci["jobs"]["engine"]
+    assert job["runs-on"] == "ubuntu-latest" and job["name"] == "engine (shard ${{ matrix.shard }} of 4)"
+    assert job["strategy"] == {"fail-fast": False, "matrix": {"shard": [1, 2, 3, 4]}}, "four shards, all of them reported (fail-fast off)"
+    assert job["env"] == {"PYTEST_ADDOPTS": ENGINE_OPTS, "SUTRA_SHARD_TOTAL": "4", "SUTRA_SHARD_INDEX": "${{ matrix.shard }}"}
+    assert job["env"]["PYTEST_ADDOPTS"] == ci["jobs"]["backend-smoke"]["env"]["PYTEST_ADDOPTS"], "the same hang limit and retry as the smoke gate"
+
+
+# mutation: drop --engine from the last step, or add continue-on-error: true to it -> this test goes red
+def test_ci_engine_installs_the_project_then_runs_the_engine_suite_unconditionally(ci):
+    job = ci["jobs"]["engine"]
+    assert [s["uses"] for s in steps_of(job) if "uses" in s] == ["actions/checkout@v4", "astral-sh/setup-uv@v5", "actions/setup-node@v4"]
+    (node,) = action_steps(job, "actions/setup-node@")
+    assert str(node["with"]["node-version"]) == "22"      # the bundled srt needs Node 22.12 or newer (D462): the engine tests start it
+    assert commands(job) == ["uv venv .venv --python 3.11", 'uv pip install -e ".[dev]"', "scripts/backend_smoke.sh --engine"]
+    last = steps_of(job)[-1]
+    assert "if" not in last and "continue-on-error" not in last and "continue-on-error" not in job, "a red shard must fail the job"
+
+
+# mutation: change the shard split in tests/conftest.py to keep the first shard twice, or leave a file out of every shard -> this test goes red
+def test_the_four_shards_run_every_file_of_tests_engine_exactly_once():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("suite_conftest", ROOT / "tests" / "conftest.py")
+    conftest = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(conftest)
+    counts = {}
+    for path in sorted((ROOT / "tests" / "engine").glob("test_*.py")):      # the collected unit of the split is a file; a count per file is enough to place it
+        counts[f"tests/engine/{path.name}"] = max(1, len(re.findall(r"(?m)^(?:async )?def test_", path.read_text(encoding="utf-8"))))
+    assert len(counts) > 50, "the folder was not read"
+    owner = conftest.shard_of_files(counts, 4)
+    assert set(owner) == set(counts) and set(owner.values()) == {0, 1, 2, 3}, "every file goes to a shard, and no shard is empty"
+
+
+# mutation: add `tests/engine` to the ARGS of the smoke gate (it would then run unsharded in the 30-minute job), or drop the --engine branch -> this test goes red
+def test_the_smoke_script_runs_tests_engine_only_with_the_engine_flag_and_the_reduced_gate_never_does():
+    text = (ROOT / "scripts" / "backend_smoke.sh").read_text()
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    assert 'if [ "${1:-}" = "--engine" ]; then' in code and "ENGINE_ARGS=(tests/engine)" in code
+    reduced = code.split("TOP_LEVEL=", 1)[1]      # everything after the engine branch: the reduced gate
+    assert "tests/engine" not in reduced, "tests/engine runs in the engine job's four shards, never in the unsharded smoke job"
+    for where in (ROOT / "scripts" / "backend_smoke.sh", WORKFLOWS / "sutra-pro-ci.yml", ROOT / "docs" / "RELEASE.md"):
+        assert "rather than red" not in where.read_text(), f"{where.name}: the suite is green and gated, so 'slow rather than red' is wrong (D582)"
 
 
 # ---- the real-server end-to-end gate (D568)

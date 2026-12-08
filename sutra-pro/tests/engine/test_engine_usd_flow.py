@@ -129,9 +129,9 @@ def test_the_dollars_themselves_stop_the_run_before_the_call_that_would_pass_the
 
 # ---- review round 1 (R1-2 to R1-5, R1-11): every shortfall the Requester can meet asks in dollars, never in credits ----------------
 CREDIT = re.compile(r"credit", re.I)
-DESIGN_BRIEF = (BREW_LAB + " Write the design docs first. Users: coffee lovers and office staff. Problem: people can't see the menu or "
-                "order ahead. Must-have features: see the menu with prices, pre-order a coffee, find the shop, read the opening "
-                "hours. Constraints: one page only. Success: 30 pre-orders per week.")
+# D472 (P56): a document is a file the plan writes inside the product, never a stage, so the only chain a new run has is its product and then its
+# sends. The chain's funding question (`_stage_gate`, `_stage_decision`, D467) is therefore asked of this brief: the website, then the email of it.
+SEND_BRIEF = BREW_LAB + " Write the PRD for it as well and email it to me."
 
 
 def asked(run):
@@ -213,11 +213,11 @@ def test_ruling_shortfall_asks_in_dollars(tmp_path):
         assert len(run.usd_raises) == 1 and not [r for r in run.raises if f"{c['id']} ruling" in r["why"]], (run.usd_raises, run.raises)
 
 
-def test_document_chain_shortfall_asks_in_dollars(tmp_path):
-    """R1-4: a chain of documents the dollars can't cover: code tops up first, then asks in dollars ("[adds $Z]")."""
+def test_a_chain_shortfall_asks_in_dollars(tmp_path):
+    """R1-4: a chain (the product, then its email) the dollars can't cover: code tops up first, then asks in dollars ("[adds $Z]")."""
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET="1") as j2:
         run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261104-100002-7f3a")
-        say(run, DESIGN_BRIEF)
+        say(run, SEND_BRIEF)
         p = run.paused
         assert p and p["handoff"].get("kind") == "stage_decision", run.outcome
         words = asked(run)
@@ -322,8 +322,8 @@ def test_ruling_raise_funds_the_ruling(tmp_path, rate):
 
 
 @RUN_RATES
-def test_chain_raise_funds_the_documents(tmp_path, rate):
-    """The first document fits; before the second, the dollars left are cut to a cent at `rate`, so the chain's gate asks."""
+def test_chain_raise_funds_the_stages_left(tmp_path, rate):
+    """The product fits; before its email, the dollars left are cut to a cent at `rate`, so the chain's gate asks."""
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET="8") as j2:
         run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261104-100002-7f3a")
         advance, asked_at = run._advance, {}
@@ -334,7 +334,7 @@ def test_chain_raise_funds_the_documents(tmp_path, rate):
                 asked_at.update(need=sum(run._stage_cost(k) for k in run.stages[i:]), stages=list(run.stages))
             return advance(i)
         run._advance = cut
-        say(run, DESIGN_BRIEF)
+        say(run, SEND_BRIEF)
         h = run.paused and run.paused["handoff"]
         assert asked_at and h and h.get("kind") == "stage_decision" and h["stage_i"] == 1, run.outcome
         seen = credits_after_raise(run)
@@ -470,9 +470,9 @@ def test_a_no_to_the_ruling_question_never_raises_whatever_the_model_reads(tmp_p
 
 
 def at_stages(j2, tmp_path):
-    """The document chain's dollar question, with a model that fails the test if it is asked to read the answer (D467)."""
+    """The chain's dollar question (the product, then its email), with a model that fails the test if it is asked to read the answer (D467)."""
     run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261104-100002-7f3a")
-    say(run, DESIGN_BRIEF)
+    say(run, SEND_BRIEF)
     assert run.paused["handoff"].get("kind") == "stage_decision" and run.paused["handoff"].get("usd"), run.outcome
 
     def never(*a, **k):
@@ -481,7 +481,7 @@ def at_stages(j2, tmp_path):
     return run
 
 
-@pytest.mark.parametrize("text", ["yes", "Add $1 please", "add 30", "whatever you think", "No, don't add $1", "Add $0", "leave out the HLD", "no thanks, leave out LLD"])
+@pytest.mark.parametrize("text", ["yes", "Add $1 please", "add 30", "whatever you think", "No, don't add $1", "Add $0", "leave out the email", "no thanks, leave out the test email"])
 def test_the_stage_question_asks_again_for_anything_but_the_card_an_amount_or_a_no(tmp_path, text):
     """SUT-20 (D467, review R2-2): no free text raises, refuses or leaves a stage out, and no model reads it."""
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET="1") as j2:

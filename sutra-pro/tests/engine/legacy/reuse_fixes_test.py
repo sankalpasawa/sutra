@@ -37,6 +37,8 @@ import tempfile
 
 import j2_flow_test as t          # sets STUDIO_MOCK, J2_MEMORY=0, J2_REALIZATION=0, temp runs and library folders
 from sutra_app.engine import j2      # noqa: E402  (engine port: the vendored engine, not J2's flat modules)
+import old_chain      # P56 (D472): documents are files the plan writes now, so this script's brief of documents plans as before D472 (the chain stays for old runs)
+old_chain.restore(j2)
 from sutra_app.engine import j2_artifact_lib as A      # noqa: E402  (engine port: the vendored engine, not J2's flat modules)
 from sutra_app.engine import j2_template_lib as L      # noqa: E402  (engine port: the vendored engine, not J2's flat modules)
 

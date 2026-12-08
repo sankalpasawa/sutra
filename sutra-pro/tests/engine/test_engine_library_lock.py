@@ -361,8 +361,13 @@ def run_brew_lab(j2, base: Path):
     return run, json.loads((folder / "templates.json").read_text())
 
 
-def test_a_run_that_cannot_get_the_lock_falls_back_to_the_generic_template(tmp_path, llm_reset):
+def test_a_run_that_cannot_get_the_lock_falls_back_to_the_generic_template(tmp_path, llm_reset, monkeypatch):
+    from sutra_app.engine import artifact_store
     llm_reset.configure(mock=True)
+    # P56 (D472): every passed output is also stored in the shared library, under the same lock. `artifact_store` is Sutra's own module and is
+    # imported once per process, so it holds the j2_template_lib of whichever test imported it first, never the fresh one below: its wait is
+    # set where it reads it (alone, this test passed by luck of order; after any test that stored an artifact the run waited 30 s a call)
+    monkeypatch.setattr(artifact_store.L, "LOCK_WAIT_S", 0.2)
     with fresh_j2(tmp_path) as j2:
         j2.j2_template_lib.LOCK_WAIT_S = 0.2
         with lock_held_by_another_process(tmp_path / "library"):

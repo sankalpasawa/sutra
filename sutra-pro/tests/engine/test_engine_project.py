@@ -642,6 +642,7 @@ def test_a_website_run_and_a_prd_run_made_by_the_host_get_no_extra_row(j2, make_
     from legacy_chain import restore      # P56 (D472): a PRD run is an old run's shape: it plans as before D472
     with monkeypatch.context() as m:
         restore(m, sys.modules.get("sutra_app.engine.j2"), j2)
+        m.setattr(j2, "BUDGET", 200)      # D457: an eleven-section PRD costs 148 work credits on the rate card and the default budget is 100 (the module read it when the fixture imported it)
         go(prd)
     for run_dir, expect in ((site, []), (prd, ["prd"])):
         ref = register_run(fake_services, run_dir)
