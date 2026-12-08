@@ -46,3 +46,30 @@ describe('the project header: the screen sheet does not lose a tie to the global
     expect(specificity(screenSel)).toBeGreaterThan(specificity(globalSel))
   })
 })
+
+/** The header's status block (`.ph-mid`: the status word, the parts bar, the spend, Live) is deck screen 00's header. A rule from the first build set it to `display: none` below
+ *  1180px, so a window of 1024px or 768px had no status, no parts count and no money spent in the header. It now wraps inside its own row. jsdom has no layout: the contract is read
+ *  from the stylesheet, and the layout audit measures it in the built app (config.mjs assertions for the project route). */
+describe('the project header keeps its status block at every width', () => {
+  const css = strip(project)
+  const decl = (selector: string): string => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const m = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^{}]*)\\}`).exec(css)
+    if (!m) throw new Error(`no rule for ${selector}`)
+    return m[1].replace(/\s+/g, ' ').trim()
+  }
+
+  it('.ph-mid is a flex row that wraps and may shrink, so a narrow window gives it a row instead of cutting it', () => {
+    const mid = decl('.ph-mid')
+    expect(mid).toContain('display: flex')
+    expect(mid).toContain('flex-wrap: wrap')
+    expect(mid).toContain('min-width: 0')
+  })
+
+  it('no media query hides .ph-mid (a width is never a reason to drop the status, the parts or the spend)', () => {
+    const inMedia = [...css.matchAll(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].map((m) => m[1])
+    expect(inMedia.length).toBeGreaterThan(0)
+    expect(inMedia.filter((body) => /\.ph-mid\b/.test(body))).toEqual([])
+    expect(css).not.toMatch(/\.ph-mid\s*\{[^}]*display:\s*none/)
+  })
+})

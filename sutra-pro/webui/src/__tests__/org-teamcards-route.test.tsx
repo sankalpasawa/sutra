@@ -51,6 +51,13 @@ describe('the Agent Org team cards', () => {
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/team/web-design'))
   })
 
+  it('the name carries its full text as its title, so a name cut with an ellipsis can still be read', async () => {
+    mount()
+    const card = await screen.findByRole('link', { name: /^sutra-pulse, Not started yet\./ })
+    expect(card.querySelector('b.orgname')?.getAttribute('title')).toBe('sutra-pulse')
+    expect(harness.unmatched()).toEqual([])
+  })
+
   it('still shows the purpose and the five agents of a team (the card lost nothing but the old link)', async () => {
     mount()
     const growth = await screen.findByRole('link', { name: /^Growth, Needs your answer\./ })

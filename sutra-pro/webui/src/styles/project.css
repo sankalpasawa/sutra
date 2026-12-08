@@ -33,8 +33,11 @@
 }
 .ph-mid {
   display: flex;
+  /* the status, the parts and the spend are never dropped: in a narrow window the block takes a row of the header (.ph-row wraps) and wraps inside it */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 6px 14px;
+  min-width: 0;
 }
 .ph-budget {
   font-size: 13px;
@@ -284,11 +287,6 @@
 }
 
 /* ---------- responsive ---------- */
-@media (max-width: 1180px) {
-  .ph-mid {
-    display: none;
-  }
-}
 @media (max-width: 980px) {
   .file-tree {
     width: 190px;

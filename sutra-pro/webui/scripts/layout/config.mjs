@@ -646,6 +646,23 @@ export default {
         })()`,
       },
     ],
+    // The project header keeps its status, its parts and its spend at every width. A rule from the first build hid the whole block below 1180px (the owner at 1024px or 768px saw no
+    // status, no parts and no money spent, which deck screen 00 puts in the header); it now takes its own row. Measured in the built app, at the width the audit is at.
+    '/project/prj_0a1b2c3d4e5f': [
+      {
+        name: 'the project header draws its status, its parts and its spend at every width, inside the window',
+        expr: `(() => {
+          if (ctx.state !== 'full') return true // the empty server has no plan to draw
+          const mid = document.querySelector('.ph-mid')
+          if (!mid || mid.getClientRects().length === 0) return 'the header status block is not drawn at ' + ctx.width + 'px'
+          const text = mid.innerText
+          if (!/\\d+ of \\d+ parts/.test(text)) return 'no parts count in ' + JSON.stringify(text)
+          if (!/\\$\\d+(\\.\\d+)? of \\$\\d+/.test(text)) return 'no spend in ' + JSON.stringify(text)
+          const r = mid.getBoundingClientRect()
+          return r.left >= 0 && r.right <= window.innerWidth ? true : 'the block runs outside the window: ' + Math.round(r.left) + ' to ' + Math.round(r.right) + ' of ' + window.innerWidth
+        })()`,
+      },
+    ],
   },
   widths: [1280, 1024, 768],
   themes: ['dark', 'light'],
