@@ -461,10 +461,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  /* a name too long to sit beside the state puts the state under it: the name is never broken at its hyphen (R4, "software-engineering" was two lines in a 260px card) */
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 .orgname {
   font-size: 15px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .orgstate {
   display: inline-flex;

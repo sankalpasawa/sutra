@@ -17,7 +17,7 @@ export function TeamCards(): ReactElement | null {
       {teams.map((t) => (
         <Link key={t.id} className="orgcard" to={teamRoute(t.id)} data-dept={t.id} aria-label={`${t.name}, ${t.word}. Open its team page`}>
           <span className="orgcardhead">
-            <b className="orgname">{t.name}</b>
+            <b className="orgname" title={t.name}>{t.name}</b>
             <span className="orgstate">
               <StatusDot tone={t.tone} decorative />
               {t.word}

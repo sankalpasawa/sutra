@@ -63,6 +63,18 @@ describe('the team strip', () => {
     expect(strip['overflow-x']).toBe('auto')
     expect(strip.flex).toBe('none')
   })
+
+  it("a card's name stays on one line: the state drops beneath a long name, and the name is nowrap, may shrink and ends in an ellipsis (R4: 'software-engineering' was two lines)", () => {
+    const head = decls(css('workflow-graph.css'), '.orgcardhead')
+    expect(head.display).toBe('flex')
+    expect(head['flex-wrap']).toBe('wrap')
+    const name = decls(css('workflow-graph.css'), '.orgname')
+    expect(name['white-space']).toBe('nowrap')
+    expect(name['min-width']).toBe('0')
+    expect(name['max-width']).toBe('100%')
+    expect(name.overflow).toBe('hidden')
+    expect(name['text-overflow']).toBe('ellipsis')
+  })
 })
 
 describe('the List row', () => {
