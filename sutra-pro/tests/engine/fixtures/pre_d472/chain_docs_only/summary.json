@@ -1,0 +1,548 @@
+{
+  "run": "20261104-100002-7f3a",
+  "output_type": "lld",
+  "j2_fixes": 0,
+  "design_documents": {
+    "requested": [
+      "prd",
+      "hld",
+      "lld"
+    ],
+    "stages": [
+      "prd",
+      "hld",
+      "lld"
+    ],
+    "files": {
+      "prd": "prd.md",
+      "hld": "hld.md",
+      "lld": "lld.md"
+    },
+    "chain": [
+      {
+        "requirement": "R1",
+        "component": "C1",
+        "lld_section": "S1",
+        "atoms": []
+      },
+      {
+        "requirement": "R2",
+        "component": "C2",
+        "lld_section": "S2",
+        "atoms": []
+      },
+      {
+        "requirement": "R3",
+        "component": "C3",
+        "lld_section": "S3",
+        "atoms": []
+      },
+      {
+        "requirement": "R4",
+        "component": "C4",
+        "lld_section": "S4",
+        "atoms": []
+      }
+    ],
+    "lld_revisions": [],
+    "lld_compare": null
+  },
+  "provider": null,
+  "sections": [
+    {
+      "heading": "Pages and sections",
+      "words": 40
+    },
+    {
+      "heading": "Interactive elements",
+      "words": 56
+    },
+    {
+      "heading": "Form fields",
+      "words": 32
+    },
+    {
+      "heading": "File structure",
+      "words": 15
+    },
+    {
+      "heading": "Responsive and accessibility rules",
+      "words": 18
+    }
+  ],
+  "conditions": {
+    "met": 6,
+    "total": 6,
+    "warnings": 0,
+    "list": [
+      {
+        "id": "L1",
+        "met": true,
+        "evidence": "all 5 sections present, none empty"
+      },
+      {
+        "id": "L2",
+        "met": true,
+        "evidence": "10 entry ids and 8 selectors, all unique"
+      },
+      {
+        "id": "L3",
+        "met": true,
+        "evidence": "each of the 4 interactive element(s) has a selector, a trigger and a behaviour"
+      },
+      {
+        "id": "L4",
+        "met": true,
+        "evidence": "each of the 2 form field(s) has a name, a type and a required flag"
+      },
+      {
+        "id": "L5",
+        "met": true,
+        "evidence": "each of C1, C2, C3, C4 appears in Pages and sections"
+      },
+      {
+        "id": "L6",
+        "met": true,
+        "evidence": "every number, email and proper name comes from the charter or the Requester's answers, or sits in an Assumption: line"
+      }
+    ]
+  },
+  "necessary_conditions": {
+    "met": 6,
+    "total": 6,
+    "warnings": 0,
+    "list": [
+      {
+        "id": "L1",
+        "text": "All five sections are present and not empty",
+        "met": true,
+        "evidence": "all 5 sections present, none empty"
+      },
+      {
+        "id": "L2",
+        "text": "Section, element and field ids are unique, and every section has an id",
+        "met": true,
+        "evidence": "10 entry ids and 8 selectors, all unique"
+      },
+      {
+        "id": "L3",
+        "text": "Every interactive element has a selector, a trigger and a behaviour",
+        "met": true,
+        "evidence": "each of the 4 interactive element(s) has a selector, a trigger and a behaviour"
+      },
+      {
+        "id": "L4",
+        "text": "Every form field has a name, a type and a required flag",
+        "met": true,
+        "evidence": "each of the 2 form field(s) has a name, a type and a required flag"
+      },
+      {
+        "id": "L5",
+        "text": "Every HLD component appears in an LLD section",
+        "met": true,
+        "evidence": "each of C1, C2, C3, C4 appears in Pages and sections"
+      },
+      {
+        "id": "L6",
+        "text": "No invented facts: every number, email and proper name comes from the charter, the Requester's answers or the earlier documents, or sits in an Assumption: line",
+        "met": true,
+        "evidence": "every number, email and proper name comes from the charter or the Requester's answers, or sits in an Assumption: line",
+        "severity": "warn",
+        "assumptions": []
+      }
+    ]
+  },
+  "export": {
+    "file": "lld.docx",
+    "written": true,
+    "note": null
+  },
+  "force_audit_fail": null,
+  "test_lessons": false,
+  "force_question": null,
+  "has_board": false,
+  "model": null,
+  "mock": true,
+  "brief": "Write the PRD, the HLD and the LLD for Brew Lab, a small specialty coffee shop's one-page ordering page. Users: coffee lovers and office staff. Problem: people can't see the menu or order ahead. Must-have features: see the menu with prices, pre-order a coffee, find the shop, read the opening hours. Constraints: one page only. Success: 30 pre-orders per week.",
+  "change_requests": [],
+  "status": "done",
+  "outcome": "Done: the design documents are workable. Every done-when item, rubric item and necessary condition passes in each.",
+  "budget": {
+    "start": 900,
+    "granted": 900,
+    "used": 334,
+    "raises": []
+  },
+  "ai_calls": 58,
+  "cycles": 3,
+  "links": {
+    "identity->adaptation": 1,
+    "validator->adaptation": 1,
+    "adaptation->priority": 3,
+    "validator->coordination": 3,
+    "coordination->priority": 22,
+    "priority->W": 22,
+    "W->coordination": 22,
+    "audit->identity": 3,
+    "identity->requester": 1
+  },
+  "verification": {
+    "passed": 22,
+    "failed": 0,
+    "escalated": 0,
+    "could_not_run": 0,
+    "checks_run": 49
+  },
+  "identity_to_requester_decisions": 0,
+  "identity_to_requester_facts": 0,
+  "priority_rulings": {
+    "grant": 3,
+    "counter": 0,
+    "refuse": 0
+  },
+  "questions_to_user": [],
+  "conflicts": [],
+  "validator_rejections": [
+    {
+      "cycle": 2,
+      "workflow": "plan",
+      "reason": "no workflow builds H4 (Every PRD requirement appears in an HLD component)"
+    },
+    {
+      "cycle": 2,
+      "workflow": "plan",
+      "reason": "no workflow builds H4 (Every PRD requirement appears in an HLD component)"
+    }
+  ],
+  "holds": [],
+  "audits": [
+    {
+      "cycle": 3,
+      "version": 5,
+      "all_pass": true,
+      "verdicts": [
+        {
+          "id": "F-1",
+          "item": 1,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-2",
+          "item": 2,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-3",
+          "item": 3,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-4",
+          "item": 4,
+          "verdict": "PASS"
+        },
+        {
+          "id": "F-5",
+          "item": 5,
+          "verdict": "PASS"
+        },
+        {
+          "id": "D-1",
+          "item": "D-1",
+          "verdict": "PASS"
+        },
+        {
+          "id": "D-2",
+          "item": "D-2",
+          "verdict": "PASS"
+        },
+        {
+          "id": "D-3",
+          "item": "D-3",
+          "verdict": "PASS"
+        },
+        {
+          "id": "D-4",
+          "item": "D-4",
+          "verdict": "PASS"
+        },
+        {
+          "id": "D-5",
+          "item": "D-5",
+          "verdict": "PASS"
+        }
+      ]
+    }
+  ],
+  "site_versions": 5,
+  "workable": [],
+  "to_be_confirmed": [],
+  "dropped_by_requester": [],
+  "workflow_agents": [
+    {
+      "id": "W-1",
+      "agent": "W-1 Builder",
+      "section": "W-1",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-2",
+      "agent": "W-2 Builder",
+      "section": "W-2",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-3",
+      "agent": "W-3 Builder",
+      "section": "W-3",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-4",
+      "agent": "W-4 Builder",
+      "section": "W-4",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-5",
+      "agent": "W-5 Builder",
+      "section": "W-5",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-6",
+      "agent": "W-6 Builder",
+      "section": "W-6",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-7",
+      "agent": "W-7 Builder",
+      "section": "W-7",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-8",
+      "agent": "W-8 Builder",
+      "section": "W-8",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-9",
+      "agent": "W-9 Builder",
+      "section": "W-9",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-10",
+      "agent": "W-10 Builder",
+      "section": "W-10",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-11",
+      "agent": "W-11 Builder",
+      "section": "W-11",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-12",
+      "agent": "W-12 Builder",
+      "section": "W-12",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-13",
+      "agent": "W-13 Builder",
+      "section": "W-13",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-14",
+      "agent": "W-14 Builder",
+      "section": "W-14",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-15",
+      "agent": "W-15 Builder",
+      "section": "W-15",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-16",
+      "agent": "W-16 Builder",
+      "section": "W-16",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-17",
+      "agent": "W-17 Builder",
+      "section": "W-17",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-18",
+      "agent": "W-18 Builder",
+      "section": "W-18",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-19",
+      "agent": "W-19 Builder",
+      "section": "W-19",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-20",
+      "agent": "W-20 Builder",
+      "section": "W-20",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-21",
+      "agent": "W-21 Builder",
+      "section": "W-21",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    },
+    {
+      "id": "W-22",
+      "agent": "W-22 Builder",
+      "section": "W-22",
+      "revises": null,
+      "status": "done",
+      "calls": 1,
+      "retries": 0
+    }
+  ],
+  "limits_hit": [],
+  "lessons": {
+    "memory": false,
+    "saved": [],
+    "used": []
+  },
+  "playbooks": {
+    "saved": null,
+    "used": []
+  },
+  "business_type": "lld",
+  "style_guide": false,
+  "rubric": [
+    {
+      "id": "D-1",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "D-2",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "D-3",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "D-4",
+      "pass": true,
+      "verdict": "PASS"
+    },
+    {
+      "id": "D-5",
+      "pass": true,
+      "verdict": "PASS"
+    }
+  ],
+  "done_when": [
+    {
+      "item": 1,
+      "criterion": "The Pages and sections section is written for Brew Lab, and names every component (C1, C2, C3, C4) it implements",
+      "pass": true
+    },
+    {
+      "item": 2,
+      "criterion": "The Interactive elements section is written for Brew Lab",
+      "pass": true
+    },
+    {
+      "item": 3,
+      "criterion": "The Form fields section is written for Brew Lab",
+      "pass": true
+    },
+    {
+      "item": 4,
+      "criterion": "The File structure section is written for Brew Lab",
+      "pass": true
+    },
+    {
+      "item": 5,
+      "criterion": "The Responsive and accessibility rules section is written for Brew Lab",
+      "pass": true
+    }
+  ],
+  "route_check_violations": []
+}

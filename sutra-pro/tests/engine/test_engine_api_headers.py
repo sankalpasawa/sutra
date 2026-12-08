@@ -23,12 +23,13 @@ def api(fake_services):
     svc = fake_services
     ref = svc.add_run("web", status="waiting_user", files={
         "chat.jsonl": json.dumps({"meta": True, "run": "x", "output": "prd"}) + "\n", "summary.json": {"output_type": "prd"},
+        "documents.json": {"prd": {"workflows": []}},      # D591: a run made before D472 still opens, and its documents are still served
         "site/v1.html": PAGE, "site/shots/v1.png": b"\x89PNG-bytes", "prd.md": "# Title", "prd.docx": b"PK\x03\x04docx",
         "site/prd-v1.md": "# Title"})
     folder = svc.data_dir / ref.dir
     snap = views.idle_snapshot(EngineSettings(), views.MemoryPaths(str(folder / "l"), str(folder / "p")), ref.run_id)
     (folder / "snapshot.json").write_text(json.dumps({**snap, "status": "waiting", "saved": None}))
-    (folder / "live.json").write_text(json.dumps({**views.EMPTY_LIVE, "pid": os.getpid(), "sites": 1, "output": "prd", "doc": False}))
+    (folder / "live.json").write_text(json.dumps({**views.EMPTY_LIVE, "pid": os.getpid(), "sites": 1, "output": "website", "doc": False}))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     mount(app, svc)
     return SimpleNamespace(svc=svc, ref=ref, client=TestClient(app, raise_server_exceptions=False))

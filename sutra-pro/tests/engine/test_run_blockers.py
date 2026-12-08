@@ -8,11 +8,12 @@ from pathlib import Path
 
 import pytest
 from test_engine_patches import no_dry_run  # noqa: F401  (D502: the real-data dry run is switched off here, as in test_engine_patches.py: these tests are about the real run after it)
-from test_engine_patches import (CAMPUS_DOCS, FT, MORNING, P31_FAIL, P31_OK, SORT_DONE_WHEN, intake, j2, j2ft, make_run, mock_mode,  # noqa: F401
+from test_engine_patches import (BREW_LAB, CAMPUS_DOCS, FT, MORNING, P31_FAIL, P31_OK, SORT_DONE_WHEN, intake, j2, j2ft, make_run, mock_mode,  # noqa: F401
                                  p31, p31_audit, passing_rows, say, site_run, sort_proposals, sort_run)
 
+from sutra_app.engine.capabilities import project as P
+from sutra_app.engine.capabilities.base import OutputSpec
 from sutra_app.library.records import RecordRejected, check_record
-from legacy_chain import restore
 
 # ---------------------------------------------------------------------------------------------- bug 1: a check's target (FR-1 to FR-16)
 T = "The Requirements section lists testable requirements with unique ids."
@@ -56,18 +57,41 @@ def test_p54_check_shapes(j2):
     assert j2.target_ok(chk("inside-folder")) is True and j2.target_ok({"type": "made-up"}) is True
 
 
-def test_p54_check_repairs(j2):
-    fix = lambda t, target, kind="agent_prd", **k: [c["target"] for c in j2.repaired_checks({"type": t, "target": target, **k}, kind)]
+SPEC = "spec_doc"
+SPEC_SECTIONS = {"Requirements": "R", "Users": None, "Goals": None, "Must never do": "N", "Steps": "S"}      # section: the id prefix it declares
+
+
+@pytest.fixture
+def spec_doc(j2, tmp_path):
+    """A made-up host type of the document form whose sections declare id prefixes (D591: the agent PRD and HLD that did are gone). The
+    engine's own rule for what a check's target may be is data: the template's section names and prefixes."""
+    tpl = j2.j2_types.template_for(SPEC, "Spec doc", list(SPEC_SECTIONS))
+    for row in tpl["templates"]:
+        if SPEC_SECTIONS[row["section"]]:
+            row["rules"].append({"rule": "ids_sequential", "path": "text", "prefix": SPEC_SECTIONS[row["section"]],
+                                 "name": f"{row['section']} ids run in order", "from": "C1"})
+    path = tmp_path / "spec_doc.generic.json"
+    path.write_text(json.dumps(tpl, indent=1), encoding="utf-8")
+    spec = OutputSpec(name=SPEC, label="Spec doc", noun="spec", file="spec_doc.md", sections=tuple(SPEC_SECTIONS), rubric=P.PROJECT_RUBRIC,
+                      check_types=P.CHECK_TYPES, done="Done: the spec is workable.", conditions=P.CONDITIONS_FILE, builder=str(P.DATA / "project.builder.md"),
+                      intake=str(P.DATA / "project.intake.md"), charter_format=str(P.DATA / "project.charter.txt"),
+                      atom_rules=str(P.DATA / "project.atom_rules.md"), template=str(path), tag="Spec")
+    j2.j2_types.register(spec.to_type_entry("tests"), spec.extras())
+    return SPEC
+
+
+def test_p54_check_repairs(j2, spec_doc):
+    fix = lambda t, target, kind=SPEC, **k: [c["target"] for c in j2.repaired_checks({"type": t, "target": target, **k}, kind)]
     for target in ("Requirements", "requirements", "## Requirements", "**Requirements**:", "Requirements section", ["Requirements"], ["R"]):
         assert fix("ids-unique", target) == ["R"], target
-    assert fix("ids-unique", "Must never do") == ["N"] and fix("ids-unique", "Steps", "agent_hld") == ["S"]
+    assert fix("ids-unique", "Must never do") == ["N"] and fix("ids-unique", "Steps") == ["S"]
     for target in ("All numbers", "Cross section", "Req", "Problem", "", None, 3, ["All numbers"], ["R", "G"], "Q"):
         assert fix("ids-unique", target) == [], target
     assert fix("ids-unique", "Requirements", "website") == []      # no section of that type declares a prefix
     assert fix("section-not-empty", "Requirements section") == ["Requirements"] and fix("heading-present", "Users:") == ["Users"]
     assert fix("heading-present", "Cross section") == [] and fix("heading-present", "Users") == [] and fix("heading-present", "Budget section") == []
     assert fix("heading-present", ["Users"]) == ["Users"] and fix("section-not-empty", ["Users", "Goals"]) == ["Users", "Goals"]
-    assert j2.repaired_checks(chk("section-not-empty", ["Users", "Goals"], 4), "agent_prd")[1] == chk("section-not-empty", "Goals", 4)
+    assert j2.repaired_checks(chk("section-not-empty", ["Users", "Goals"], 4), SPEC)[1] == chk("section-not-empty", "Goals", 4)
     assert fix("heading-present", ["Users", ""]) == []
     assert fix("file-exists", ["index.html"]) == ["index.html"] and fix("file-exists", [""]) == [] and fix("named-test", ["page-parses"]) == ["page-parses"]
     for t, target in (("facts-present", "₹500"), ("facts-present", ["₹500"]), ("behavior-steps", ["click #a"]), ("test-passed", ["t.py"]),
@@ -76,11 +100,11 @@ def test_p54_check_repairs(j2):
 
 
 @pytest.fixture
-def doc_run(make_run):
-    """A made-up agent PRD run whose charter's one item T has the check `c`; go(c, doc) is the row the gate leaves."""
+def doc_run(make_run, spec_doc):
+    """A made-up spec run whose charter's one item T has the check `c`; go(c, doc) is the row the gate leaves."""
     run = make_run()
-    run.post("user", "An agent PRD for Campus Pulse")
-    run._apply_output("agent_prd")
+    run.post("user", "A spec for Campus Pulse")
+    run._apply_output(spec_doc)
 
     def go(c, doc=REQS, note="Audit saw it"):
         run.goal = {"statement": "x", "done_when": [T], "charter_items": [T], "item_checks": {T: c}}
@@ -235,11 +259,11 @@ OK_CHECK = chk("heading-present", "Users")
 
 
 @pytest.fixture
-def prd_intake(make_run, monkeypatch):
+def prd_intake(make_run, monkeypatch, spec_doc):
     run = make_run()
-    run.post("user", "An agent PRD for Campus Pulse")
-    run.request = "An agent PRD for Campus Pulse"
-    run._apply_output("agent_prd")
+    run.post("user", "A spec for Campus Pulse")
+    run.request = "A spec for Campus Pulse"
+    run._apply_output(spec_doc)
     run.out = {**run.out, "min_done_when": 1}
     run.started = []
     monkeypatch.setattr(run, "_start_work", lambda *a: run.started.append(a))
@@ -289,44 +313,8 @@ def test_p54_check_both_faults_in_one_refusal(prd_intake, monkeypatch):
     assert "done-when item(s) [1] have no runnable check" in handed[0]["feedback"] and "'All numbers'" in handed[0]["feedback"]
 
 
-def chain_with_check(make_run, c):
-    """CAMPUS_DOCS with Identity giving the PRD's Requirements item the check c (and every other item one that passes); the
-    PRD offers ids-unique here."""
-    run = make_run()
-    run.budget, real = 400, run.call
-
-    def call(fn, fmt, task, mock, *a, **k):
-        def scripted():
-            text = mock()
-            if fn != "identity" or '"item_checks"' not in fmt:
-                return text
-            r = json.loads(text)
-            if isinstance(r.get("goal"), dict):
-                r["item_checks"] = [c if "Requirements" in x else chk("heading-present", "Problem") for x in r["goal"]["done_when"]]
-            return json.dumps(r)
-        return real(fn, fmt, task, scripted, *a, **k)
-    run.call = call
-    run._item_check_types = lambda: ["facts-present", "heading-present", "ids-unique", "real-run", "section-not-empty"]
-    say(run, CAMPUS_DOCS)
-    return run
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-@pytest.mark.parametrize("c", [chk("ids-unique", "Requirements"), chk("section-not-empty", "Requirements section"), chk("ids-unique", "All numbers")])
-def test_p54_check_chain_has_no_limit_pause(make_run, c):
-    run = chain_with_check(make_run, c)
-    assert not run.paused and str(run.outcome).startswith("Done"), (run.paused, run.outcome)
-    assert [a["stage"] for a in run.stage_archive] == ["prd", "hld", "lld"]
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_check_chain_a_wrong_heading_still_pauses(make_run):
-    run = chain_with_check(make_run, chk("heading-present", "Costs"))
-    assert run.paused and run.paused["kind"] == "limit", (run.paused, run.outcome)
-
-
 # ---------------------------------------------------------------------------------------------- bug 2: a removed stage (FR-20 to FR-39)
-EMAIL = CAMPUS_DOCS + " When the documents are finished, send a test email to me with a short summary of the PRD."
+EMAIL = BREW_LAB + " Write a short summary of it as a file and send a test email to me with it."
 
 
 def scripted(run, edit):
@@ -354,11 +342,13 @@ def texts(run, since=0):
 
 
 def at_charter_drop(make_run, stages, monkeypatch, **reply):
-    """EMAIL's chain, paused at charter_drop; the next intake reply carries drop_stages=stages. (run, the identity prompts)"""
+    """EMAIL's run (the site, then the test email of a written file), paused at charter_drop; the next intake reply carries
+    drop_stages=stages. (run, the identity prompts)"""
     monkeypatch.setenv("J2_TEST_EMAIL", "me@example.invalid")
     monkeypatch.delenv("J2_SEND_MODE", raising=False)
     run, intakes = make_run(), []
     run.budget = 400
+    run.mock_deliverables, run.mock_documents = ["website"], [{"file": "summary.md", "why": "the brief asks for it"}]      # D591: a test names a document
 
     def edit(fn, fmt, r):
         if fn == "identity" and '"item_checks"' in fmt and isinstance(r.get("goal"), dict):
@@ -369,91 +359,44 @@ def at_charter_drop(make_run, stages, monkeypatch, **reply):
                 r.update(drop_stages=stages, **reply)
     seen = scripted(run, edit)
     say(run, EMAIL)
-    assert run.paused["kind"] == "charter_drop" and run.stages == ["prd", "hld", "lld", "send_email"], (run.paused, run.stages)
+    assert run.paused["kind"] == "charter_drop" and run.stages == ["website", "send_email"], (run.paused, run.stages)
     return run, seen
 
 
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_stage_removed_at_charter_drop(make_run, monkeypatch):
     run, seen = at_charter_drop(make_run, ["send_email"], monkeypatch, to_requester="MADE UP CLAIM", say="MADE UP CLAIM", to_agents="MADE UP CLAIM")
     n = len(run.chat)
     say(run, "Keep them. Remove the test email stage.")
-    assert run.stages == ["prd", "hld", "lld"] and run.docset == ["prd", "hld", "lld"], run.stages
+    assert run.stages == ["website"], run.stages
     assert str(run.outcome).startswith("Done"), run.outcome
     assert run.deed_log == [] and not [r for r in run.receipts if "send" in str(r.get("type"))]
     assert run.decisions[0]["left_out"] == ["send_email"]
-    assert "drop_stages" in seen[-1][0] and '"send_email"' in seen[-1][1] or any('"send_email"' in t for _, t in seen)
+    assert any('"send_email"' in t for _, t in seen)
     after = texts(run, n)
     assert "MADE UP CLAIM" not in after and "Left out on the Requester's decision: the test email" in after, after
     assert after.count("test email") == after[:after.index("Charter valid")].count("test email") + 0, after      # never again once work starts
-    d = json.loads((Path(run.dir) / "summary.json").read_text())["design_documents"]
-    assert d["stages"] == ["prd", "hld", "lld"]
     plan = json.loads((Path(run.dir) / "deliverables.json").read_text())
     assert plan["deliverables"] and "send_email" not in run.snapshot().get("stages", run.stages)
 
 
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_stage_all_later_removed_ends(make_run, monkeypatch):
-    run, _ = at_charter_drop(make_run, ["lld", "send_email", "hld", "hld"], monkeypatch)
+    run, _ = at_charter_drop(make_run, ["website", "send_email", "send_email"], monkeypatch)      # the product is no later stage: only the email goes
     n = len(run.chat)
-    say(run, "Keep them. Only the PRD, please.")
-    assert run.stages == ["prd"] and str(run.outcome).startswith("Done:"), (run.stages, run.outcome)
+    say(run, "Keep them. Only the site, please.")
+    assert run.stages == ["website"] and str(run.outcome).startswith("Done:"), (run.stages, run.outcome)
     assert "goes on with" not in texts(run, n) and "Not made" not in run.outcome and not run.paused
-    # FR-35: the file prefix stays the one the first version got, for the run and for a follow-up
-    names = sorted(p.name for p in (Path(run.dir) / "site").glob("*.md"))
-    assert names and all(x.startswith("prd-v") for x in names), names
-    follow = make_run()
-    follow.rehydrate(run.dir)
-    assert follow.site_tag == "prd-" and len(follow.sites) == len(run.sites)
 
 
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
 def test_p54_stage_bad_keys(make_run, monkeypatch):
-    for bad in (["prd"], ["send_fax"], "send_email", {"send_email": True}, [["send_email"]], None, 3):
+    for bad in (["website"], ["send_fax"], "send_email", {"send_email": True}, [["send_email"]], None, 3):
         run, _ = at_charter_drop(make_run, bad, monkeypatch, to_requester="MADE UP CLAIM", say="MADE UP CLAIM")
         n = len(run.chat)
         run._advance = lambda i: False      # this stage is enough
         say(run, "Keep them.")
-        assert run.stages == ["prd", "hld", "lld", "send_email"] and not run.error, (bad, run.stages)
-        if bad in (["prd"], ["send_fax"]):
+        assert run.stages == ["website", "send_email"] and not run.error, (bad, run.stages)
+        if bad in (["website"], ["send_fax"]):
             assert "MADE UP CLAIM" not in texts(run, n), bad      # FR-37: code's words only
             assert "left_out" not in run.decisions[0] or run.decisions[0]["left_out"] == []
-
-
-def at_limit(make_run, answers=()):
-    """EMAIL's chain paused at a limit question about the PRD (its Requirements item's check names a heading that is not there);
-    answers: the identity reply fields of each later hears-reply, in turn."""
-    run, left = make_run(), list(answers)
-    run.budget = 400
-
-    def edit(fn, fmt, r):
-        if fn != "identity":
-            return
-        if '"item_checks"' in fmt and isinstance(r.get("goal"), dict):
-            r["item_checks"] = [chk("heading-present", "Costs" if "Requirements" in x else "Problem") for x in r["goal"]["done_when"]]
-        elif '"still_to_be_confirmed"' in fmt and left:
-            r.update(left.pop(0))
-    run.seen = scripted(run, edit)
-    say(run, EMAIL)
-    assert run.paused["kind"] == "limit" and run.stages[-1] == "send_email", run.paused
-    return run
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_stage_removed_at_limit_then_option_2(make_run, monkeypatch):
-    monkeypatch.setenv("J2_TEST_EMAIL", "me@example.invalid")
-    run = at_limit(make_run, [{"drop_stages": ["send_email"], "decision": None, "drop_items": [], "add": None}])
-    assert "stop" in run.paused["handoff"]["choices"] and any("test email" in o for o in run.paused["questions"][0]["options"])
-    say(run, "Take the test email out of the plan.")
-    assert run.stages == ["prd", "hld", "lld"]
-    h, q = run.paused["handoff"], run.paused["questions"][0]
-    assert len(h["choices"]) == len(q["options"]) == len(q.get("budget") or q["options"]) and "stop" not in h["choices"], (h, q)
-    assert not any(w in json.dumps(q) for w in ("test email", "goes on with", "design")), q      # no stage words (FR-32 as cut)
-    n = h["choices"].index("ship") + 1
-    say(run, f"Option {n}")
-    assert run.decisions[-1]["decision"] == "ship" and run.deed_log == [], run.decisions
-    assert "go on with the" in texts(run) and str(run.outcome).startswith("Done"), run.outcome
-    assert [a["stage"] for a in run.stage_archive] == ["prd", "hld", "lld"]
 
 
 def hears(run, answer, reply, *, choices=("continue", "ship", "stop"), **h):
@@ -478,15 +421,14 @@ def hears(run, answer, reply, *, choices=("continue", "ship", "stop"), **h):
 
 @pytest.fixture
 def stage_run(make_run, monkeypatch):
-    """A PRD run with the HLD, the LLD and a test email still to make, its charter and one version there."""
-    def go(stages=("prd", "hld", "lld", "send_email")):
+    """A website run with a test email still to make, its charter and one version there (D591: what follows a product is a send)."""
+    def go(stages=("website", "send_email")):
         run = make_run()
         run.post("user", CAMPUS_DOCS)
-        run.request, run.stages, run.stage_i, run.site_tag = CAMPUS_DOCS, list(stages), 0, "prd-"
-        run.docset = [k for k in stages if k in ("prd", "hld", "lld")]
-        run._apply_output("prd")
+        run.request, run.stages, run.stage_i = CAMPUS_DOCS, list(stages), 0
+        run._apply_output("website")
         run.goal = {"statement": "x", "done_when": list(MORNING), "charter_items": list(MORNING)}
-        run.sites = ["## Problem\n"]
+        run.sites = ["<html></html>"]
         return run
     return go
 
@@ -499,7 +441,7 @@ def test_p54_stage_picks_and_auto_remove_nothing(stage_run, answer, h):
     if h.get("auto"):
         run.post("user", answer, auto=True)
     calls = hears(run, answer, {"drop_stages": ["send_email"], "decision": "ship"})
-    assert run.stages == ["prd", "hld", "lld", "send_email"]
+    assert run.stages == ["website", "send_email"]
     assert all("drop_stages" not in f and "STAGES STILL TO MAKE" not in t for f, t in calls), "the prompt of a pick is unchanged"
 
 
@@ -516,7 +458,7 @@ def test_p54_stage_drop_with_only_a_stage_keeps_items(stage_run):
     run = stage_run()
     hears(run, "Leave the test email out", {"decision": "drop", "drop_stages": ["send_email"]}, choices=("continue", "drop", "ship", "stop"),
           drop_texts=MORNING[:1], drop_named=["item 1"])
-    assert run.goal["done_when"] == MORNING and run.stages == ["prd", "hld", "lld"]
+    assert run.goal["done_when"] == MORNING and run.stages == ["website"]
     assert run.paused and run.paused["handoff"]["choices"] == ["continue", "drop", "ship"], run.paused
     assert run.paused["questions"][0]["options"] == ["Keep going", "Leave out item 1", "Finish as it is: x"]
     assert run.paused["questions"][0]["question"] == "What should the team do now?"
@@ -526,7 +468,7 @@ def test_p54_stage_and_item_removed_together(stage_run):
     run = stage_run()
     hears(run, "Leave out the email and item 1", {"decision": "drop", "drop_items": [1], "drop_stages": ["send_email"]},
           choices=("continue", "drop", "ship", "stop"), drop_texts=MORNING[:1], drop_named=["item 1"])
-    assert run.goal["done_when"] == MORNING[1:] and run.stages == ["prd", "hld", "lld"] and run.turn == "audit"
+    assert run.goal["done_when"] == MORNING[1:] and run.stages == ["website"] and run.turn == "audit"
 
 
 def test_p54_stage_identitys_claim_never_stands_alone(stage_run):
@@ -534,17 +476,16 @@ def test_p54_stage_identitys_claim_never_stands_alone(stage_run):
     hears(run, "Take the email out and keep going", {"decision": "continue", "to_requester": "The test email stage is removed."})
     assert run.stages[-1] == "send_email"
     assert any("Still to be made:" in m["text"] and "the test email" in m["text"] for m in run.chat), texts(run)
-    for stages in (["send_fax"], ["hld"]):      # unknown; needed by the LLD
+    for stages in (["send_fax"], ["website"]):      # unknown; the product itself, which is no later stage
         run = stage_run()
         hears(run, "Take it out and keep going", {"decision": "continue", "drop_stages": stages, "to_requester": "MADE UP CLAIM",
                                                   "to_agents": "MADE UP CLAIM"})
-        assert run.stages == ["prd", "hld", "lld", "send_email"] and "MADE UP CLAIM" not in texts(run), texts(run)
+        assert run.stages == ["website", "send_email"] and "MADE UP CLAIM" not in texts(run), texts(run)
         assert "Still to be made:" in texts(run)
-    assert f"{run._sw('hld')} is not left out: {run._sw('lld')} is still to be made".lower() in texts(run).lower(), texts(run)
 
 
 def test_p54_stage_prompt_without_later_stages_is_unchanged(stage_run, site_run, monkeypatch):
-    run = stage_run(("prd",))
+    run = stage_run(("website",))
     (fmt, task), = hears(run, "Please keep going", {"decision": "continue"})
     assert "drop_stages" not in fmt and "STAGES STILL TO MAKE" not in task
     assert "Still to be made" not in texts(run)
@@ -562,68 +503,26 @@ def test_p54_stage_intake_prompt_only_with_an_answer_or_a_change(stage_run, monk
     run._identity_intake({"kind": "intake"})
     assert "drop_stages" not in seen[0][0] and run.stages[-1] == "send_email"
     run._identity_intake({"kind": "intake", "answer": "Here. No email.", "asked": [{"question": "Where?", "options": []}]})      # FR-29: before the questions
-    assert "drop_stages" in seen[1][0] and '"send_email": "the test email' in seen[1][1] and run.stages == ["prd", "hld", "lld"]
+    assert "drop_stages" in seen[1][0] and '"send_email": "the test email' in seen[1][1] and run.stages == ["website"]
     run = stage_run()
     monkeypatch.setattr(run, "call", lambda fn, fmt, task, *a, **k: {"enough": False, "questions": [{"question": "Which?", "options": []}],
                                                                     "say": "One.", "drop_stages": ["send_email"]})
     run._identity_intake({"kind": "intake", "change": "Leave the test email out"})      # a change request has no decision of its own
-    assert run.stages == ["prd", "hld", "lld"] and not any("left_out" in d for d in run.decisions)
+    assert run.stages == ["website"] and not any("left_out" in d for d in run.decisions)
 
 
-# needs
-def app_run(j2ft, tmp_path, plan=None):
-    """The evidence run's shape: agent PRD, HLD, LLD, a test email and an app (a made-up type with no depends_on)."""
-    run = j2ft.J2Run(run_dir=tmp_path / "runs" / f"j2-20261130-2000{len(os.listdir(tmp_path)):02d}-7f3a")
-    run.post("user", "go")
-    run.stages = ["agent_prd", "agent_hld", "agent_lld", "send_email", "copy_script"]
-    run.docset, run.stage_i = run.stages[:3], 0
-    run._apply_output("agent_prd")
-    if plan is not None:
-        (Path(run.dir) / "deliverables.json").write_text(plan if isinstance(plan, str) else json.dumps({"plan": plan}))
-    return run
-
-
-PLAN = {"workflows": [{"name": "Write the PRD", "serves": "agent_prd", "inputs_from": []},
-                      {"name": "Write the HLD", "serves": "agent_hld", "inputs_from": ["Write the PRD"]},
-                      {"name": "Write the LLD", "serves": "agent_lld", "inputs_from": ["Write the HLD"]},
-                      {"name": "Build", "serves": "copy_script", "inputs_from": ["Write the LLD", "Write the HLD"]}]}
-
-
-@pytest.mark.parametrize("keys,left", [
-    (["agent_lld"], []), (["agent_lld", "copy_script"], ["agent_lld", "copy_script"]), (["agent_hld", "agent_lld"], []),
-    (["agent_lld", "send_email"], ["send_email"]), (["agent_hld"], []), (["copy_script"], ["copy_script"]), (["send_email"] * 2, ["send_email"])])
-def test_p54_stage_needs(j2ft, tmp_path, keys, left):
-    run = app_run(j2ft, tmp_path, PLAN)
-    gone = run._drop_stages(keys)
-    assert gone == left and run.stages == [k for k in ["agent_prd", "agent_hld", "agent_lld", "send_email", "copy_script"] if k not in left]
-    assert run.docset == [k for k in run.stages if k.startswith("agent_")]
-    refused = [k for k in dict.fromkeys(keys) if k not in left]
-    for k in refused:
-        assert f"{run._sw(k)} is not left out" in texts(run).lower(), texts(run)
-    if keys == ["agent_lld"]:
-        assert run._sw("copy_script") in texts(run), texts(run)
-
-
-def test_p54_stage_needs_without_a_plan(j2ft, tmp_path):
-    run = app_run(j2ft, tmp_path)
-    assert run._drop_stages(["agent_lld"]) == ["agent_lld"]      # depends_on alone: the app declares nothing
-    run = app_run(j2ft, tmp_path)
-    assert run._drop_stages(["agent_hld"]) == []      # the LLD declares it
-    run = app_run(j2ft, tmp_path, "{not json")
-    assert run._drop_stages(["agent_lld", "send_email"]) == ["send_email"]      # NFR-5: needs unknown, so no document goes
-    run = app_run(j2ft, tmp_path, {"workflows": [{"name": "Build", "serves": "copy_script", "inputs_from": 7}]})
-    assert run._drop_stages(["agent_lld"]) == []
-
-
-def test_p54_stage_only_later_ones(j2ft, tmp_path):
-    run = app_run(j2ft, tmp_path, PLAN)
-    run.stage_i = 2
-    assert run._drop_stages(["agent_prd", "agent_lld", "nothing", "send_email"]) == ["send_email"]
-    assert [e for e in run.events if e["type"] == "drop_stages"]
-    for i, key in ((3, "send_email"), (4, "copy_script")):      # the running stage, which nothing later needs (R1-7)
-        run = app_run(j2ft, tmp_path, PLAN)
-        run.stage_i = i
-        assert run._drop_stages([key]) == [] and key in run.stages
+# only a stage still to be made can be left out
+def test_p54_stage_only_later_ones(stage_run):
+    run = stage_run(("website", "send_email", "send_slack_message"))
+    run.stage_i = 1
+    assert run._drop_stages(["website", "send_slack_message", "nothing", "send_email"]) == ["send_slack_message"]
+    assert run.stages == ["website", "send_email"] and [e for e in run.events if e["type"] == "drop_stages"]
+    run = stage_run()
+    run.stage_i = 1      # the running stage, which is no later stage (R1-7)
+    assert run._drop_stages(["send_email"]) == [] and run.stages == ["website", "send_email"]
+    run = stage_run(("website", "send_email", "send_slack_message"))
+    assert run._drop_stages(["send_email", "send_email"]) == ["send_email"] and run.stages == ["website", "send_slack_message"]
+    assert "Left out on the Requester's decision: the test email" in texts(run), texts(run)
 
 
 def stage_question(run, d, **h):
@@ -636,19 +535,15 @@ def stage_question(run, d, **h):
 def test_p54_stage_refused_in_full_asks_again(stage_run):
     run = stage_run()
     run._advance = lambda i: True
-    stage_question(run, {"decision": "drop", "drop_items": [1]})      # 1: the HLD, which the LLD needs
-    assert run.stages == ["prd", "hld", "lld", "send_email"] and run.paused["handoff"]["reasked"], run.stages
-    assert "is not left out" in texts(run) and "left_out" not in run.decisions[-1]
-    assert "unclear" not in run.decisions[-1] and "couldn't tell" not in texts(run)      # R1-9: the answer was clear, only not possible
-    assert "None of that can be left out, for the reason above." in texts(run) and not [e for e in run.events if e["type"] == "unclear_answer"]
+    stage_question(run, {"decision": "drop", "drop_items": [9]})      # 9: no such stage still to be made
+    assert run.stages == ["website", "send_email"] and run.paused["handoff"]["reasked"], run.stages
+    assert "left_out" not in run.decisions[-1] and run.decisions[-1]["unclear"] is True and "I couldn't tell which option you chose." in texts(run)
     run.paused = None
-    stage_question(run, {"decision": None})      # an answer that names no option is still said to be unclear
-    assert run.decisions[-1]["unclear"] is True and "I couldn't tell which option you chose." in texts(run)
+    stage_question(run, {"decision": None})      # an answer that names no option is the same
+    assert run.decisions[-1]["unclear"] is True and run.paused["handoff"]["reasked"]
     run.paused = None
-    stage_question(run, {"decision": "drop", "drop_items": [1, 3]})      # the HLD is refused, the email goes
-    assert run.stages == ["prd", "hld", "lld"] and run.decisions[-1]["left_out"] == ["send_email"] and not run.paused
-    stage_question(run, {"decision": "drop", "drop_items": [1, 2]})      # together: both
-    assert run.stages == ["prd"] and run.docset == ["prd"]
+    stage_question(run, {"decision": "drop", "drop_items": [9, 1]})      # one of them is a stage: it goes
+    assert run.stages == ["website"] and run.decisions[-1]["left_out"] == ["send_email"] and not run.paused
 
 
 def test_p54_stage_a_question_asked_again_keeps_the_recommended_mark(stage_run, j2):
@@ -658,147 +553,7 @@ def test_p54_stage_a_question_asked_again_keeps_the_recommended_mark(stage_run, 
     assert q["options"] == ["Keep going", "Finish as it is: y (recommended)"], q
 
 
-def test_p54_stage_prefix_stays(stage_run):
-    run = stage_run(("prd", "hld"))
-    run._advance = lambda i: True
-    stage_question(run, {"decision": "drop", "drop_items": [1]})
-    assert run.stages == ["prd"]
-    run._write_doc("prd", "## Problem\n\nx\n", version=2)
-    assert (Path(run.dir) / "site" / "prd-v2.md").is_file() and not (Path(run.dir) / "site" / "v2.md").exists()
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_stage_auto_reuse_keeps_it_out(stage_run, j2, monkeypatch):
-    run = stage_run()
-    run.decisions = [{"kind": "charter_drop", "left_out": ["lld", "send_email"]}]
-    run.stages, run.docset = ["prd", "hld"], ["prd", "hld"]
-    lib = j2.j2_template_lib
-    monkeypatch.setattr(j2, "auto_reuse_on", lambda: True)
-    monkeypatch.setattr(lib, "match_run_templates", lambda *a, **k: [{"id": "T-1", "name": "Campus", "score": 0.99, "eligible": True}])
-    monkeypatch.setattr(lib, "get_run_template", lambda i: type("RT", (), {"id": i})())
-    monkeypatch.setattr(lib, "mark_run_template_used", lambda *a, **k: None)
-    monkeypatch.setattr(run, "_take_run_template", lambda rt: setattr(run, "run_tpl", {
-        "id": "T-1", "name": "Campus", "total": 3, "selected": [], "stages": ["prd", "hld", "lld", "website"]}))
-    monkeypatch.setattr(run, "_run_tpl_record", lambda: {})
-    run.auto_pick = None
-    run._auto_reuse_pick()
-    assert run.stages == ["prd", "hld", "website"] and run.docset == ["prd", "hld"], run.stages
-    assert run.run_tpl["added_stages"] == []
-
-
-# ---------------------------------------------------------------------------------------------- bug 3: a send the planner lists (FR-50 to FR-57)
-NO_SEND = CAMPUS_DOCS + (" Don't send Slack messages or emails while we review. The product sends me one Slack message each morning, "
-                         "and never emails me anything.")
-ABSENT = object()
-
-
-def planned(j2, make_run, monkeypatch, brief, *sends, types=("prd",), words=False):
-    """A run whose planner replies with these types and, call by call, these `sends` (ABSENT: no such field). The brief's words
-    are never read (words=True: detect_deeds may run)."""
-    real, n = j2.j2_realization.deliverable_mocks, [0]
-
-    def mocks(goal, names, *a, **k):
-        m = real(goal, names)
-        plan = m["plan"]
-
-        def reply(rnd):
-            p = json.loads(plan(rnd))
-            p.pop("sends", None)
-            v = sends[min(n[0], len(sends) - 1)]
-            n[0] += 1
-            if v is not ABSENT:
-                p["sends"] = v
-            return json.dumps(p)
-        return {**m, "plan": reply, "revise": reply}
-    monkeypatch.setattr(j2.j2_realization, "deliverable_mocks", mocks)
-
-    def never(*a):
-        raise AssertionError("the brief's words were read")
-    if not words:
-        monkeypatch.setattr(j2.j2_send, "detect_deeds", never)
-    run = make_run()
-    run.post("user", brief)
-    run.request, run.mock_deliverables = brief, types if callable(types) else list(types)
-    return run
-
-
 SEND_LINES = ("A send needs a document", "You named a different")
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_send_not_from_words(j2, make_run, monkeypatch):
-    for brief, types in ((NO_SEND, ("prd", "hld")), (NO_SEND, ("website",)), (EMAIL + " Email it to bob@example.invalid.", ("prd", "hld"))):
-        run = planned(j2, make_run, monkeypatch, brief, ABSENT, types=types, words=True)      # words=True: the old code fails on the stage it adds
-        run._plan_stages()
-        assert run.stages == (list(types) if "prd" in types else []), run.stages
-        assert not any(x in texts(run) for x in SEND_LINES), texts(run)
-        monkeypatch.undo()
-        restore(monkeypatch, j2)      # P56 (D472): undo also took the old chain back
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_send_the_words_are_never_read(j2, make_run, monkeypatch):
-    run = planned(j2, make_run, monkeypatch, NO_SEND, ABSENT)
-    run._plan_stages()
-    assert run.stages == ["prd"]
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_send_explicit_sends(j2, make_run, monkeypatch):
-    run = planned(j2, make_run, monkeypatch, CAMPUS_DOCS, ["send_slack_message", "send_email", "send_email", "milestone_email", "fax", 3],
-                  types=("prd", "website"))
-    run._plan_stages()
-    assert run.stages == ["prd", "send_email", "send_slack_message", "website"], run.stages
-    assert [e for e in run.events if e["type"] == "sends" and "fax" in json.dumps(e) and "milestone_email" in json.dumps(e)]
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-@pytest.mark.parametrize("bad", [None, "send_email", {"send_email": True}, 3, [["send_email"]]])
-def test_p54_send_a_bad_field_is_none(j2, make_run, monkeypatch, bad):
-    run = planned(j2, make_run, monkeypatch, EMAIL, bad, words=True)
-    run._plan_stages()
-    assert run.stages == ["prd"], run.stages
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_send_last_plan_counts(j2, make_run, monkeypatch):
-    two = lambda i: ["no_such_type"] if i == 0 else ["prd"]      # the first plan has a fault, so it is revised
-    run = planned(j2, make_run, monkeypatch, EMAIL, ["send_email"], ABSENT, types=two, words=True)
-    run._plan_stages()
-    assert run.stages == ["prd"], run.stages
-    monkeypatch.undo()
-    restore(monkeypatch, j2)      # P56 (D472): undo also took the old chain back
-    run = planned(j2, make_run, monkeypatch, CAMPUS_DOCS, ABSENT, ["send_email"], types=two)
-    run._plan_stages()
-    assert run.stages == ["prd", "send_email"], run.stages
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_send_lines_follow_the_planner(j2, make_run, monkeypatch):
-    run = planned(j2, make_run, monkeypatch, EMAIL + " Email it to bob@example.invalid.", ["send_email"])
-    run._plan_stages()
-    assert run.stages == ["prd", "send_email"] and SEND_LINES[1] in texts(run)
-    run = planned(j2, make_run, monkeypatch, "A website for Campus Pulse", ["send_email"], types=("website",))
-    run._plan_stages()
-    assert run.stages == [] and SEND_LINES[0] in texts(run)
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_send_four_template_paths(j2, make_run, monkeypatch):
-    def templated(stages, whole, types, *sends):
-        run = planned(j2, make_run, monkeypatch, EMAIL, *sends, types=types, words=True)
-        monkeypatch.setattr(j2.j2_template_lib, "mark_run_template_used", lambda *a, **k: None)
-        monkeypatch.setattr(run, "_run_tpl_record", lambda: {})
-        rows = [{"stage": k, "key": f"W-{i}"} for i, k in enumerate(stages, 1)]
-        run.run_tpl = {"id": "T-1", "name": "Campus", "total": len(rows) + (not whole), "added": [], "rows": rows,
-                       "selected": [r["key"] for r in rows], "stages": list(stages)}
-        run._plan_stages()
-        return run.stages
-    assert templated(["prd", "hld"], False, ["prd"], ["send_email"]) == ["prd", "hld"]      # in part: no planner, no send
-    assert templated(["prd"], True, ["prd", "hld"], ["send_email"]) == ["prd", "hld", "send_email"]      # whole: the planner's
-    assert templated(["prd"], True, ["prd", "hld"], ABSENT) == ["prd", "hld"]
-    assert templated(["gone_type"], True, ["prd"], ["send_slack_message"]) == ["prd", "send_slack_message"]      # nothing buildable in it
-    assert templated(["prd"], True, lambda i: ["no_such_type"], ["send_email"]) == ["prd"]      # the planner named nothing buildable
 
 
 def test_p54_send_prompt_rule_and_plain_fmt(j2):
@@ -809,20 +564,6 @@ def test_p54_send_prompt_rule_and_plain_fmt(j2):
     rule = ("list a send only when the Requester asks that a finished file of this run be sent to them by email or Slack. What the "
             "built product will do is not a send of this run, and a sentence that forbids sending is not one.")
     assert rule in R.types_text(types)
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_send_the_offline_mock_still_reads_the_brief(j2, make_run):
-    run = make_run()
-    run.post("user", EMAIL)
-    run.request = EMAIL
-    run._plan_stages()
-    assert run.stages == ["prd", "hld", "lld", "send_email"]
-    run = make_run()
-    run.post("user", EMAIL)
-    run.request, run.mock_sends = EMAIL, []
-    run._plan_stages()
-    assert run.stages == ["prd", "hld", "lld"]
 
 
 # ---------------------------------------------------------------------------------------------- bug 4: real runs (FR-60 to FR-72)
@@ -970,84 +711,6 @@ def test_p54_run_an_earlier_stages_rows_decide_nothing(folder_run):
     assert audited(run)[TEST]["verdict"] == "PASS" and run._real_run_open() == []
     reg, refused, _ = run._register([folder_run.check(run)])
     assert reg and run._real_run_items(pending=True, own=True) == [TEST], refused
-
-
-# a follow-up of a chain with two stages that are no documents (review R1-2)
-def app_chain(j2ft, tmp_path, monkeypatch, script, name="1108"):
-    """A whole mock chain, PRD, app, website, run to its end. Only the app's stage is made up: one done workflow (W-12) whose real
-    run checks its item 3. The website's item 3 has a check of its own that passes."""
-    real = tmp_path / "sort-me"
-    real.mkdir(exist_ok=True)
-    monkeypatch.setenv("J2_SANDBOX", "0")
-    monkeypatch.setattr(j2ft, "MAX_TURNS", 200)
-    package = sys.modules[j2ft.__name__.rpartition(".")[0]]      # rehydrate imports J2 from its package: this module's copy
-    monkeypatch.setattr(package, "j2", j2ft)
-    monkeypatch.setattr(package, "j2_types", j2ft.j2_types)
-    run = j2ft.J2Run(run_dir=tmp_path / "runs" / f"j2-20261201-{name}01-0c75")
-    run.mock_deliverables, run.budget, begin = ["prd", FT, "website"], 900, run._begin_stage
-
-    def stage(kind, base):
-        begin(kind, base)
-        if kind == FT:
-            run.goal, run.stamped = {"statement": "x", "done_when": list(SORT_DONE_WHEN)}, True
-            reg, refused, _ = run._register(sort_proposals(str(real), fix=True))
-            assert [w["id"] for w in reg] == ["W-12"] and not refused, refused
-            done(run, reg)
-            os.makedirs(run._out_dir(), exist_ok=True)
-            (Path(run._out_dir()) / "sort_files.py").write_text(script)
-            p31_audit(run)
-            assert run._real_run_next({})
-    run._begin_stage = stage
-    say(run, CAMPUS_DOCS + f" And a script to run on {real}, and a website.")
-    assert run.stage_kind == "website" and [r["workflow"] for r in receipts(run)] == ["W-12"], (run.stage_kind, run.outcome)
-    return run
-
-
-def follow_up(j2ft, tmp_path, run, name="1208"):
-    nxt = j2ft.J2Run(run_dir=tmp_path / "runs" / f"j2-20261201-{name}01-0c75")
-    nxt.rehydrate(run.dir)
-    return nxt
-
-
-APP_LINE = f"{FT.upper()} W-12's real run did not pass"
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-@pytest.mark.parametrize("ok", [True, False])
-def test_p54_run_a_follow_up_does_not_take_an_earlier_stages_real_run_for_the_last_stage(j2ft, tmp_path, monkeypatch, ok):
-    run = app_chain(j2ft, tmp_path, monkeypatch, P31_OK if ok else "import sys\nsys.exit(1)\n")
-    assert str(run.outcome).startswith("Done: " if ok else "Done with open items: ") and (APP_LINE in run.outcome) is not ok, run.outcome
-    nxt = follow_up(j2ft, tmp_path, run)
-    ids, past, open_, n = [w["id"] for w in nxt.workflows], [w["id"] for w in nxt.past_workflows], nxt._real_run_open(), len(nxt.audits)
-    say(nxt, "Make the heading bigger")
-    assert not nxt.error and len(nxt.audits) > n and all(r["pass"] for r in nxt.audits[-1]["results"]), (nxt.outcome, nxt.audits[-1]["results"])
-    assert open_ == [] and nxt._real_rows() == []      # W-12 is not the website's
-    assert ids == [w["id"] for w in run.workflows] and past == [w["id"] for w in run.past_workflows] and past[-1] == "W-12"
-    assert str(nxt.outcome).startswith("Done: " if ok else "Done with open items: ") and nxt.outcome.count("real run") == (0 if ok else 1), nxt.outcome
-    assert (APP_LINE in nxt.outcome) is not ok      # the app's own failure is still said, by its stage
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_run_a_follow_up_never_passes_an_item_on_an_earlier_stages_receipt(j2ft, tmp_path, monkeypatch):
-    run = app_chain(j2ft, tmp_path, monkeypatch, P31_OK)
-    item, own = run.goal["done_when"][2], run.workflows[0]      # made up: the website's item 3 is decided by a real run, whose workflow failed
-    run.goal["item_checks"][item] = {"type": "real-run"}
-    own.update(status="failed", real_run={"checks": [3]})
-    run.save("goal.json", run.goal)
-    run.save("workflows.json", run.workflows)
-    nxt = follow_up(j2ft, tmp_path, run)
-    rows = passing_rows(nxt.goal["done_when"])
-    nxt._item_check_gate(rows, nxt.sites[-1], {})
-    assert [r["pass"] for r in rows] == [True, True, False], rows
-    assert nxt._real_run_receipt(item) == (None, None) and nxt._real_run_open() == [f"{own['id']}'s real run has not run"]
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p54_run_a_follow_up_keeps_only_check_rows_in_memory(j2ft, tmp_path, monkeypatch):
-    """A real run's row has no atom: a follow-up's first build or ruling stopped on it (KeyError)."""
-    run = app_chain(j2ft, tmp_path, monkeypatch, P31_OK)
-    nxt = follow_up(j2ft, tmp_path, run)
-    assert nxt.receipts == run.receipts != [] and receipts(nxt) == receipts(run)
 
 
 def test_p54_run_two_done_workflows(folder_run):
@@ -1649,7 +1312,7 @@ def test_p54_item_the_files_it_leaves_are_valid_records(folder_run):
     assert rows
     for line in rows:
         check_record("receipts.jsonl", json.loads(line))
-    check_record("stage-prd.json", {"stage": "prd", "goal": {}, "audits": [], "sections": [], "workflows": ["W-1"], "blocked": ["x"]})
+    check_record("stage-website.json", {"stage": "website", "goal": {}, "audits": [], "sections": [], "workflows": ["W-1"], "blocked": ["x"]})
     check_record("deliverables.json", {"plan": {"sends": ["send_email"]}})
     with pytest.raises(RecordRejected) as no:      # the made-up charter has a statement and its items only
         check_record("goal.json", run.goal)

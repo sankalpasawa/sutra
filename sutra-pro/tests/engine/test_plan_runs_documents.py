@@ -141,15 +141,15 @@ def test_p56_plan_app_plus_documents(j2ft, make_run_ft, monkeypatch):
     monkeypatch.setenv("J2_AGENT_TOOLS", "1")
     run = planned_docs(j2ft, make_run_ft, monkeypatch, [FT], documents=["prd.md", "hld.md"])
     assert run._plan_stages() is not False
-    assert run.output == FT and run.stages == [] and run.docset == [] and not run.doc
+    assert run.output == FT and run.stages == [] and not run.doc
     assert [d["file"] for d in run.run_documents] == ["prd.md", "hld.md"]
     assert not any("each from the one before" in t for t in texts(run))
 
 
 def test_p56_plan_doc_type_named_anyway(j2, make_run, monkeypatch):
-    run = planned_docs(j2, make_run, monkeypatch, ["prd", "website"])
+    run = planned_docs(j2, make_run, monkeypatch, ["prd", "website"])      # D591: "prd" is no type any more: a name the plan was never offered is ignored
     run._plan_stages()
-    assert run.output == "website" and "prd" not in run.stages and not run.doc and run.docset == []
+    assert run.output == "website" and "prd" not in run.stages and not run.doc and run.run_documents == []
 
 
 def test_p56_plan_second_product_noted(j2ft, make_run_ft, monkeypatch):
@@ -175,14 +175,23 @@ def test_p56_plan_send_needs_a_file(j2, make_run, monkeypatch):
 def test_p56_plan_send_after_documents(j2, make_run, monkeypatch):
     run = planned_docs(j2, make_run, monkeypatch, ["website"], documents=["prd.md"], sends=["send_email"])
     run._plan_stages()
-    assert run.stages == ["website", "send_email"] and run.site_tag == "" and run.output == "website"
+    assert run.stages == ["website", "send_email"] and run.output == "website"
 
 
-def test_p56_j2_output_doc_type_ignored(j2, tmp_path, monkeypatch):
-    monkeypatch.setenv("J2_OUTPUT", "prd")
-    run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261201-120001-7f3a")
-    assert run.output == "prd"      # the start page's choice is read when the run starts
-    run2 = planned_docs(j2, lambda: run, monkeypatch, ["website"])
+def local_doc_types(j2local, monkeypatch, *names):
+    """Local types of the document form, made before D472 (such as the beta's operating_design): D591 left no document type in types.json."""
+    with monkeypatch.context() as m:
+        m.setattr(j2local.j2_types, "create_problems", lambda *a, **k: [])
+        for n in names:
+            j2local.j2_types.create(n, n.replace("_", " ").capitalize(), ["Scope"], f"{n}.md", form="document")
+
+
+def test_p56_j2_output_doc_type_ignored(j2local, tmp_path, monkeypatch):
+    local_doc_types(j2local, monkeypatch, "operating_design")
+    monkeypatch.setenv("J2_OUTPUT", "operating_design")
+    run = j2local.J2Run(run_dir=tmp_path / "runs" / "j2-20261201-120001-7f3a")
+    assert run.output == "operating_design"      # the start page's choice is read when the run starts
+    run2 = planned_docs(j2local, lambda: run, monkeypatch, ["website"])
     run2._plan_stages()
     assert run.output == "website" and not run.doc
     assert sum("a document type; the plan decides what is built" in t for t in texts(run)) == 1
@@ -451,11 +460,21 @@ def test_p56_fix_output_outside_the_run_is_never_read(j2, make_run, tmp_path):
         assert run._output_passed({"id": "W-1", "name": "x", "outputs": [bad]}) == [], bad
 
 
-def test_p56_fix_dropped_document_types_become_documents(j2, make_run, monkeypatch):
-    run = planned_docs(j2, make_run, monkeypatch, ["prd", "hld"])
-    monkeypatch.setattr(j2.llm, "tools_on", lambda: True)
+def test_p56_fix_dropped_document_types_become_documents(j2local, tmp_path, monkeypatch):
+    local_doc_types(j2local, monkeypatch, "operating_design", "run_book")
+    run = planned_docs(j2local, lambda: j2local.J2Run(run_dir=tmp_path / "runs" / "j2-20261201-120011-7f3a"), monkeypatch,
+                       ["operating_design", "run_book"])
+    monkeypatch.setattr(j2local.llm, "tools_on", lambda: True)
     run._plan_stages()
-    assert [d["file"] for d in run.run_documents] == ["prd.md", "hld.md"] and run.output == "documents" and not run.doc
+    assert [d["file"] for d in run.run_documents] == ["operating_design.md", "run_book.md"] and run.output == "documents" and not run.doc
+
+
+def test_d591_a_retired_chain_type_named_by_the_plan_is_no_document_and_no_product(j2, make_run, monkeypatch):
+    """prd, hld and lld are no types any more: a plan that names only them has named nothing J2 can build, and the run says so."""
+    run = planned_docs(j2, make_run, monkeypatch, ["prd", "hld", "lld"])
+    monkeypatch.setattr(j2.llm, "tools_on", lambda: True)
+    assert run._plan_stages() is False
+    assert run.run_documents == [] and str(run.outcome).startswith("Stopped: the plan chose nothing J2 can build")
 
 
 def test_p56_fix_follow_up_keeps_the_named_documents(j2, tmp_path):

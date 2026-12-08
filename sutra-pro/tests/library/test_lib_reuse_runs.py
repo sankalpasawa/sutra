@@ -1,6 +1,5 @@
 """Strict mode accepts every file of mock runs of the vendored J2 with the reuse flags in every state (J2 sync 6, D186; lane L done-when):
-flags off, auto-reuse on, the content door on (a first run, the same brief served from it, another business over its template), and a run
-template chosen by name. The runs are made by `reuse_runs.py` in a child process (J2 reads its environment at import, and the run is a
+flags off, auto-reuse on, and a run template chosen by name (the content door and its runs went with the document chain, D591). The runs are made by `reuse_runs.py` in a child process (J2 reads its environment at import, and the run is a
 real mock run of the engine); the six runs take about ten seconds. The tests of the same models on small files cut from such runs are
 in `test_lib_reuse.py`.
 
@@ -21,7 +20,7 @@ from sutra_app.ops import doctor
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-RUNS = ("off", "auto", "door1", "door2", "door3", "tpl")
+RUNS = ("off", "auto", "tpl")
 
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory) -> Path:
@@ -68,23 +67,20 @@ def test_the_flags_show_in_the_files_each_state_is_meant_to_write(runs):
     auto = json.loads((runs / "auto" / "templates.json").read_text())
     assert auto["auto_reuse"]["picked"] and auto["run_template"]["auto"] is True
     assert not (runs / "auto" / "reuse.json").exists()
-    door = json.loads((runs / "door2" / "reuse.json").read_text())
-    assert {d["door"] for d in door["decisions"]} == {"reuse"} and all(d["held"] and d["refunded"] for d in door["decisions"])
-    assert any(d.get("new_family") for d in json.loads((runs / "door3" / "templates.json").read_text())["decisions"])
     tpl = json.loads((runs / "tpl" / "templates.json").read_text())
     assert tpl["run_template"]["selected"] == ["W-1", "W-3"] and tpl["run_template"]["id"] == "thread-boutique-website"
-    head = json.loads((runs / "door2" / "chat.jsonl").read_text().splitlines()[0])
+    head = json.loads((runs / "auto" / "chat.jsonl").read_text().splitlines()[0])
     assert head["by"] == "sutra-pro"
 
 
 def test_every_version_the_runs_stored_validates_and_every_run_template_is_a_bundle(runs):
     library = runs / "library"
     versions = sorted(library.glob("*/*/*/v*/meta.json"))
-    assert len(versions) > len(list(doctor.seed_dir().glob("*/*/*/v*/meta.json")))             # the runs added versions of their own
+    assert len(versions) >= len(list(doctor.seed_dir().glob("*/*/*/v*/meta.json")))             # D591: the runs add none of their own now (the content door saved them)
     for path in versions:
         TemplateMeta.model_validate(json.loads(path.read_text(encoding="utf-8")))
     bundles = sorted(library.glob("run-templates/*/template.json"))
-    assert any(p.parent.name == "a-rerun-of-still-point-yoga" for p in bundles)
+    assert bundles and any(p.parent.name == "thread-boutique-website" for p in bundles)
     for path in bundles:
         data = json.loads(path.read_text(encoding="utf-8"))
         assert RunTemplateBundle.model_validate(data).id == path.parent.name

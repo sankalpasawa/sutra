@@ -34,13 +34,14 @@ def api(fake_services):
         "chat.jsonl": json.dumps({"meta": True, "run": "x", "output": "prd"}) + "\n" + json.dumps(chat[0]) + "\n",
         "calls.jsonl": json.dumps({"id": 1, "fn": "identity", "reply": f"saw {SECRET}", "prompt": SECRET, "system": "s", "raw": SECRET}) + "\n",
         "summary.json": {"output_type": "prd", "brief": f"brief {SECRET}"}, "goal.json": {"goal": f"goal {SECRET}"},
+        "documents.json": {"prd": {"workflows": []}},      # D591: a run made before D472 still opens, and its documents are still served
         "site/v1.html": f"<p>{SECRET}</p>", "prd.md": f"# {SECRET}", "prd.docx": b"PK\x03" + SECRET.encode(),
         "site/shots/v1.png": b"\x89PNG" + SECRET.encode()})
     folder = svc.data_dir / ref.dir
     snap = views.idle_snapshot(EngineSettings(), views.MemoryPaths(str(folder / "l"), str(folder / "p")), ref.run_id)
     (folder / "snapshot.json").write_text(json.dumps({**snap, "status": "waiting", "saved": None, "chat": chat, "outcome": SECRET}))
     shutil.copy(LIVE_FIXTURE, folder / "agent_live.json")      # D453: the agents at work now (FR-11)
-    (folder / "live.json").write_text(json.dumps({**views.EMPTY_LIVE, "pid": os.getpid(), "sites": 1, "output": "prd", "doc": False}))
+    (folder / "live.json").write_text(json.dumps({**views.EMPTY_LIVE, "pid": os.getpid(), "sites": 1, "output": "website", "doc": False}))
     (svc.data_dir / "departments" / "web" / "engine.json").write_text(json.dumps({"test_email": SECRET, "budget": 7}))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     mount(app, svc)

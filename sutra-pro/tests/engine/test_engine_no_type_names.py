@@ -6,6 +6,9 @@ The names are the four of J2's own types and the three that the app has met: `we
 Where a literal has an owner, the owner is named here with the reason, and the test fails if the owner stops needing it:
 
     capabilities/project.py   `project`: the capability's own type, defined once as `TYPE` (D128); everything else reads `project.TYPE`
+    host/loop.py              `prd`, `hld`, `lld`, `business_report`: the document types that went with the chain (D591), named once in
+                              `RETIRED_TYPES` so a team's settings that still pin one are dropped; they are in no data file any more, so
+                              there is nothing else to read the names from
     forms.py                  `document`: J2's form word, defined once as `DOCUMENT`, with `is_document()` (D168)
     artifact_store.py         `document`: the key of a workflow_artifacts.jsonl line that marks a named document, defined once as
                               `NAMED_DOC_KEY` (D472); not a type
@@ -26,6 +29,7 @@ TABLE = re.compile(r"\bj2\.OUTPUTS\b|\bOUTPUT_NAMES\b|\bSTAGE_WORDS\b")
 
 OWNERS = {                                               # file (relative to sutra_app/) -> {literal: how many times it may be spelled}
     "engine/capabilities/project.py": {"project": 1},     # TYPE = "project"
+    "engine/host/loop.py": {"prd": 1, "hld": 1, "lld": 1, "business_report": 1},      # RETIRED_TYPES (D591): names of types that no longer exist
     "engine/forms.py": {"document": 1},                   # DOCUMENT = "document"
     "engine/artifact_store.py": {"document": 1},          # NAMED_DOC_KEY = "document" (D472): a record key, not a type
 }

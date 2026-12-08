@@ -225,6 +225,22 @@ def test_a_patchs_line_ranges_move_with_every_overlay_laid_over_the_text():
     assert ranges == {"P5": [(3, 5)], "P7": [(9, 10)], "P80": [(10, 10)]}
 
 
+# mutation: leave the ranges of the patches inside deleted lines where they were (D591: no drop, no trim) -> this test goes red
+def test_an_overlay_that_deletes_lines_takes_with_it_the_patches_wholly_inside_them_and_trims_the_one_cut_in_two():
+    module = vendor_module()
+    plain = (module.Edit("P5", "f", "c\n", "c\nc2\nc3\n"),        # a b c c2 c3 d e f g h: P5 is lines 3-5
+             module.Edit("P7", "f", "g\n", "g\ng2\n"))             # ... g g2 h: lines 9-10
+    text = "".join(f"{x}\n" for x in "abcdefgh")
+    # c2 and c3 deleted (the lines 4 and 5 of the text above it): P5 keeps its first line only, P7 moves up by two
+    result, ranges = module.apply_edits(text, plain + (over("P80", "c\nc2\nc3\nd\n", "c\nd\n", "f"),), name="f")
+    assert result == "a\nb\nc\nd\ne\nf\ng\ng2\nh\n"
+    assert ranges == {"P5": [(3, 3)], "P7": [(7, 8)], "P80": [(4, 4)]}
+    # g and g2 deleted whole: P7 has no line left, so it is not a patch of the file any more, and P5 is untouched
+    result, ranges = module.apply_edits(text, plain + (over("P80", "f\ng\ng2\nh\n", "f\nh\n", "f"),), name="f")
+    assert result == "a\nb\nc\nc2\nc3\nd\ne\nf\nh\n"
+    assert ranges == {"P5": [(3, 5)], "P80": [(9, 9)]}
+
+
 # ---- Sutra's own files, held to a hash -----------------------------------------------------------------------------------
 
 OWN = "sutra_app/engine/conditions/mine.json"
@@ -298,7 +314,7 @@ def test_the_pinned_own_files_are_the_second_table_and_the_files_on_disk():
     module = vendor_module()
     section = MD.read_text(encoding="utf-8").split("## Sutra's own data files")[1]
     table = dict(re.findall(r"^\| `([^`]+)` \| P87 \| `([0-9a-f]{64})` \|$", section, re.M))
-    assert table == module.OWN_FILES and len(table) == 23
+    assert table == module.OWN_FILES and len(table) == 5
     for rel, digest in module.OWN_FILES.items():
         assert sha((REPO / rel).read_bytes()) == digest, rel
 
@@ -327,7 +343,7 @@ def test_the_checkout_is_exactly_what_the_pin_and_the_patches_make(capsys):
     module = vendor_module()
     assert module.main(["--from-git", "--check"]) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[-1] == "vendor_j2 --check: 550 files, ok", out
+    assert out.splitlines()[-1] == "vendor_j2 --check: 512 files, ok", out
 
 
 def managed_copy(module, files, tmp_path):
@@ -356,17 +372,18 @@ def test_one_hand_edit_to_the_real_engine_is_named_by_file_line_and_patch_and_it
     assert original.count(line) == 1
     target.write_text(original.replace(line, line.replace("the table", "a table")), encoding="utf-8")
     found = module.compare(built, copy, ranges)
-    assert len(found) == 1 and found[0].startswith("differs: sutra_app/engine/j2.py (1 region(s))\n    line 74 (inside P8, P89): expected ")
+    assert len(found) == 1 and found[0].startswith("differs: sutra_app/engine/j2.py (1 region(s))\n    line 73 (inside P8, P89): expected ")
     assert found[0].split("\n")[1].endswith(
         "expected \"...Sutra's own module, the table that picks a workflow's model and effort\", "
         "found \"...Sutra's own module, a table that picks a workflow's model and effort\"")      # cut 20 characters before the first one that differs
-    # and one inside a data file's patch: the PRD's first condition, which P87 changed
-    prd = copy / "sutra_app/engine/conditions/prd.json"
-    prd.write_text(prd.read_text(encoding="utf-8").replace("All eleven sections", "All ten sections"), encoding="utf-8")
+    # and one inside a data file's patch: the `documents` type that P56 added to types.json
+    types = copy / "sutra_app/engine/artifacts/types.json"
+    types_text = types.read_text(encoding="utf-8")
+    types.write_text(types_text.replace('"noun": "documents", "deliverable": true', '"noun": "documentz", "deliverable": true'), encoding="utf-8")
     found = module.compare(built, copy, ranges)
-    assert [f.split("\n")[0] for f in found] == ["differs: sutra_app/engine/conditions/prd.json (1 region(s))", "differs: sutra_app/engine/j2.py (1 region(s))"]
-    assert found[0].split("\n")[1].startswith("    line 5 (inside P87): expected ")
-    prd.write_text(prd.read_text(encoding="utf-8").replace("All ten sections", "All eleven sections"), encoding="utf-8")
+    assert [f.split("\n")[0] for f in found] == ["differs: sutra_app/engine/artifacts/types.json (1 region(s))", "differs: sutra_app/engine/j2.py (1 region(s))"]
+    assert found[0].split("\n")[1].startswith("    line 114 (inside P56, P107): expected ")
+    types.write_text(types_text, encoding="utf-8")
     target.write_text(original, encoding="utf-8")
     assert module.compare(built, copy, ranges) == []      # the revert is clean
     # one of Sutra's own files, a space added: named with the pinned hash

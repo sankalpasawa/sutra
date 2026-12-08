@@ -121,20 +121,6 @@ def plain_entry(data, entry):
     return plain
 
 
-@pytest.mark.parametrize("artifact", ["prd", "hld", "lld"])
-def test_the_document_generic_of_a_prd_hld_or_lld_loads_through_the_library_models(artifact):
-    """agent-views/1: the whole document as one object, the last entry of the vendored templates/<artifact>/generic.json."""
-    data = json.loads((ENGINE_TEMPLATES / artifact / "generic.json").read_text(encoding="utf-8"))
-    document = data["templates"][-1]
-    assert [x["section"] for x in data["templates"]].count("Document") == 1 and document["section"] == "Document"
-    plain = plain_entry(data, document)
-    g = T.GenericTemplate.model_validate(plain)
-    g = g.evolve(sha=g.compute_sha())
-    assert (g.kind, g.artifact, g.section, g.version) == ("generic", artifact, "Document", 1)
-    assert T.spec_json(g) == {**plain, "sha": g.sha} and len(g.sha) == 64
-    assert GATE.check("template", {**plain, "sha": g.sha}).kind == "generic"
-
-
 @pytest.mark.parametrize("artifact", sorted(p.name for p in ENGINE_TEMPLATES.iterdir() if (p / "generic.json").is_file()))
 def test_every_generic_entry_of_the_vendored_tree_is_a_generic_template(artifact):
     """Every type's generic.json (a type J2 adds later too: the glob names none) holds entries the library can read."""

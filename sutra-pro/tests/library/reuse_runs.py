@@ -1,12 +1,11 @@
 """Child process of `test_lib_reuse_runs.py` (not a test): mock runs of the VENDORED J2 with the reuse flags in the states the sync 6 design lists, each run
 folder copied to the folder given as the first argument.
 
-    off      flags off, a document brief (a Pilates studio)
-    auto     J2_AUTO_REUSE=1, the Yoga documents brief: the best run template of the library is picked and followed
-    door1    J2_ARTIFACT_LIBRARY=1, the same brief: the picked run template's source run is not here, every door is "unknown"
-    door2    the same brief again after run door1 was saved as a run template: every section is served (door reuse), refunded
-    door3    the Pilates brief over that template: sections are reused, adapted or built, with the adapted-family keys
+    off      flags off, a page brief (a Pilates studio)
+    auto     J2_AUTO_REUSE=1, the Yoga page brief: the best run template of the library is picked and followed
     tpl      J2_RUN_TEMPLATES=1, a run template chosen by name with two of its workflows (`set_run_template`)
+
+D591: the content door (J2_ARTIFACT_LIBRARY) and its three runs went with the document chain.
 
 The library is a scratch copy of the app's seed. Nothing is written outside the two folders. J2_RUN_BY and J2_PUSH_RUNS are what the host fixes."""
 import os
@@ -22,13 +21,13 @@ SCRATCH = tempfile.mkdtemp(prefix="sutra-reuse-runs-")
 os.environ.update({"STUDIO_MOCK": "1", "J2_MEMORY": "0", "J2_REALIZATION": "0", "J2_RUN_BY": "sutra-pro", "J2_PUSH_RUNS": "0",
                    "J2_MEMORY_FILE": os.path.join(SCRATCH, "lessons.jsonl"), "J2_PLAYBOOK_FILE": os.path.join(SCRATCH, "playbooks.jsonl"),
                    "J2_RUNS_DIR": os.path.join(SCRATCH, "runs"), "J2_LIBRARY_DIR": os.path.join(SCRATCH, "library")})
-for flag in ("J2_ARTIFACT_LIBRARY", "J2_AUTO_REUSE", "J2_TEMPLATE_LIBRARY", "J2_RUN_TEMPLATES", "J2_ARTIFACT_SCHEMA"):
+for flag in ("J2_AUTO_REUSE", "J2_TEMPLATE_LIBRARY", "J2_RUN_TEMPLATES", "J2_ARTIFACT_SCHEMA"):
     os.environ.pop(flag, None)
 shutil.copytree(SEED, os.environ["J2_LIBRARY_DIR"])
 
-from sutra_app.engine import j2, j2_template_lib as L          # noqa: E402  (after the environment: J2 reads some of it at import)
+from sutra_app.engine import j2          # noqa: E402  (after the environment: J2 reads some of it at import)
 
-YOGA = ("Create the design documents (PRD, HLD and LLD) for Still Point Yoga, a small yoga studio at 4th Floor, 22 Church Street, Bengaluru "
+YOGA = ("A website for Still Point Yoga, a small yoga studio at 4th Floor, 22 Church Street, Bengaluru "
         "560001.\n\nThe page shows the name Still Point Yoga and the address as text, with no embedded map.\n\nThe weekly class list has five "
         "classes, each with day, time and price in rupees:\nMonday 7:00 am Gentle Flow 500\nTuesday 6:30 pm Strength Yoga 600\nThursday 7:00 am "
         "Breath and Stretch 450\nSaturday 9:00 am Beginners Basics 400\nSunday 8:00 am Slow Sunday 500\n\nThe page has a class booking form with "
@@ -65,14 +64,8 @@ def run_of(brief, name, before=None):
 OUT.mkdir(parents=True, exist_ok=True)
 run_of(PILATES, "off")
 os.environ["J2_AUTO_REUSE"] = "1"
-run_of(YOGA, "auto")
+run_of(BOUTIQUE, "auto")
 del os.environ["J2_AUTO_REUSE"]
-os.environ["J2_ARTIFACT_LIBRARY"] = "1"
-first = run_of(YOGA, "door1")
-L.save_run_template(L.run_template_from_run(first.dir, name="A rerun of Still Point Yoga"))
-run_of(YOGA, "door2")
-run_of(PILATES, "door3")
-del os.environ["J2_ARTIFACT_LIBRARY"]
 os.environ["J2_RUN_TEMPLATES"] = "1"
 run_of(BOUTIQUE, "tpl", before=lambda run: print("set_run_template:", run.set_run_template("thread-boutique-website", "W-1,W-3")))
 shutil.copytree(os.environ["J2_LIBRARY_DIR"], OUT / "library")

@@ -19,14 +19,12 @@ import tempfile
 
 import j2_flow_test as t          # sets STUDIO_MOCK, J2_MEMORY=0, J2_REALIZATION=0, temp runs and library folders
 from sutra_app.engine import j2      # noqa: E402  (engine port: the vendored engine, not J2's flat modules)
-import old_chain      # P56 (D472): documents are files the plan writes now, so this script's brief of documents plans as before D472 (the chain stays for old runs)
-old_chain.restore(j2)
 from sutra_app.engine import j2_template_lib as L      # noqa: E402  (engine port: the vendored engine, not J2's flat modules)
 
 passed = 0
-FLAGS = ("J2_ARTIFACT_LIBRARY", "J2_AUTO_REUSE", "J2_TEMPLATE_LIBRARY", "J2_RUN_TEMPLATES", "J2_ARTIFACT_SCHEMA", "J2_PUSH_RUNS")
-YOGA_DOCS = (t.YOGA_BRIEF.replace("and then build the website for", "for")
-             .replace(" The documents and the website must agree with each other.", ""))
+FLAGS = ("J2_AUTO_REUSE", "J2_TEMPLATE_LIBRARY", "J2_RUN_TEMPLATES", "J2_ARTIFACT_SCHEMA", "J2_PUSH_RUNS")
+YOGA_SITE = (t.YOGA_BRIEF.replace("Create the design documents (PRD, HLD and LLD) and then build the website for", "Build the website for")
+             .replace(" The documents and the website must agree with each other.", ""))      # D591: a document is a file now, so a run that saves a template is a website's
 SAID = "Saved run template "
 
 
@@ -87,7 +85,7 @@ for k in FLAGS:
 try:
     # ---- (6) the flag off: nothing is saved
     fresh_library("off")
-    r0 = run_of(YOGA_DOCS)
+    r0 = run_of(YOGA_SITE)
     ok(j2.ended_workable(r0.dir), "flag off: the run ended workable")
     ok(not L.run_template_list() and not said(r0) and not os.path.isdir(os.path.join(L.lib_dir(), L.RUN_TEMPLATE_DIR)),
        f"flag off: no run template is saved and the chat says nothing of one: {L.run_template_list()}")
@@ -95,7 +93,7 @@ try:
     # ---- (1) a workable run saves one run template
     os.environ["J2_RUN_TEMPLATES"] = "1"
     fresh_library("on")
-    r1 = run_of(YOGA_DOCS)
+    r1 = run_of(YOGA_SITE)
     s1 = json.load(open(os.path.join(r1.dir, "summary.json"), encoding="utf-8"))
     ok(s1["status"] == "done" and j2.ended_workable(r1.dir), f"the run is done and workable: {s1['status']}")
     rows = L.run_template_list()
@@ -122,7 +120,7 @@ try:
     ok(len(L.run_template_list()) == 1 and by_hand.created == rt.created, "saved again by the command line's way: one template, its created time kept")
 
     # ---- (3) a second workable run of the same business replaces nothing and adds nothing
-    r2 = run_of(YOGA_DOCS)
+    r2 = run_of(YOGA_SITE)
     ok(j2.ended_workable(r2.dir) and os.path.basename(r2.dir) != os.path.basename(r1.dir), "a second run of the same brief ended workable")
     rows = L.run_template_list()
     ok(len(rows) == 1 and rows[0]["made_from_run"] == os.path.basename(r1.dir) and not made_from(r2) and not said(r2),
@@ -131,7 +129,7 @@ try:
 
     # ---- (4) not workable, stopped, crashed: never saved
     fresh_library("not-workable")
-    r3 = run_of(YOGA_DOCS, prep=always_fails)
+    r3 = run_of(YOGA_SITE, prep=always_fails)
     end_as_it_is(r3)
     ok(not r3.paused and r3.done, f"the run with a failing item ended: {r3.outcome} (paused: {(r3.paused or {}).get('kind')})")
     s3 = json.load(open(os.path.join(r3.dir, "summary.json"), encoding="utf-8"))
