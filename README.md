@@ -14,28 +14,20 @@ curl -fsSL https://sankalpasawa.github.io/sutra/install.sh | bash
 Then in any project: `cd your/project && claude` → `/core:start`.
 The story, pillars, and hardstops: **[sutra website](https://sankalpasawa.github.io/sutra/)**.
 
-## Desktop app (optional)
+## Desktop app: Sutra Pro
 
-Sutra also ships a macOS desktop app — the placement registry (departments, charters,
-placements) with a Claude chat panel, terminal, git diff and file editor beside it. It
-drives your local `claude` CLI, so it **bills as your existing subscription, never the
-API**.
+The desktop app is **Sutra Pro** ([`sutra-pro/`](sutra-pro/README.md)) for macOS and
+Windows: you chat with Sutra, and one org chart of departments grows with each request.
+It drives your own `claude` or `codex` login, never an API key. Downloads are the
+releases tagged `sutra-pro-v*`
+([all Sutra Pro releases](https://github.com/sankalpasawa/sutra/releases?q=sutra-pro));
+moving chats over from the old app: [`sutra-pro/docs/MIGRATING-FROM-SUTRA.md`](sutra-pro/docs/MIGRATING-FROM-SUTRA.md).
 
-```bash
-cd marketplace/plugin/sutra-ui && ./install.sh
-```
-
-```bash
-open -a Sutra
-```
-
-The installer builds a real Electron app at `/Applications/Sutra.app` (it runs
-`npm install` for you on first run) and a `sutra-ui` CLI that serves on a free port.
-Re-run `./install.sh` to update; `./install.sh --uninstall` removes both.
-
-macOS only today, and it needs the `claude` CLI already logged in. Full details —
-permission modes, the workdir picker, the gated editor, what each pane reads —
-are in **[`marketplace/plugin/sutra-ui/README.md`](marketplace/plugin/sutra-ui/README.md)**.
+The older 2.x desktop app ("Sutra" / "Sutra Beta", formerly `marketplace/plugin/sutra-ui/`)
+was **retired on 2026-12-04**. Nothing builds, tests or releases it any more; its code,
+release pipeline and docs are kept verbatim in
+[`archive/2026-12-04-sutra-desktop-retired/`](archive/2026-12-04-sutra-desktop-retired/README.md),
+with restore steps in [`archive/README.md`](archive/README.md#restore-the-sutra-desktop-app).
 
 ## What is Native?
 
@@ -69,7 +61,8 @@ OPEN items — lives in **[CLARITY.md](CLARITY.md)**.
 | Path | What it is |
 |---|---|
 | `marketplace/plugin/` | The shipping Sutra plugin (skills, hooks, governance) |
-| `marketplace/plugin/sutra-ui/` | The macOS desktop app — registry, chat, terminal, git, editor |
+| `sutra-pro/` | Sutra Pro, the desktop app (macOS, Windows) |
+| `archive/` | Retired code and docs kept verbatim, including the 2.x desktop app ([index](archive/README.md)) |
 | `os/engines/NATIVE-ENGINE.md` | Native's canonical charter (source of truth) |
 | `os/decisions/` | ADRs — decision rationale of record |
 | `os/native/` | Native canon, one part-file per concern ([index](os/native/README.md)) |

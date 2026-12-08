@@ -75,6 +75,8 @@ export default {
     '/team/bean-there?tab=page',
     '/team/web-design',
     '/team/studio-docs',
+    // PAG-11: a real run's 600,000-byte log, read one numbered page of bytes at a time: it opens on its last page with the pager above the text
+    '/team/quarterly-report?tab=result',
   ],
   /** What each fixture state serves: folders under src/test/fixtures, laid over each other in this order (a later folder's URL replaces an earlier one's; see
    *  fixture-server.mjs loadFixtures). `empty` is `full` with the URLs a server answers differently when it has nothing to show. */
@@ -368,6 +370,38 @@ export default {
     { name: 'files tab, a document opened with its bar', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'Product requirements', contains: true } }] },
     { name: 'files tab, code opened with its tests strip', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'agent.py', contains: true } }] },
     { name: 'files tab, the tests view', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'Tests', contains: true } }] },
+    // ---- Team page with a long result (PAG-11): a log of 600,000 bytes opens on its last page; Prev reads the page before it. The pager sits ABOVE the text box and OUTSIDE every
+    // scrolling region, so a long page scrolls inside its box and the pager stays reachable; the page is replaced, never grown: no Show more, no Show all. At 1024px and below this
+    // tab is far down the page (the team's crew stacks above it), so "reachable" is measured by scrolling the pager into view and hit-testing it, not by where it is at first paint
+    {
+      name: 'a long log, the page before the last',
+      route: '/team/quarterly-report?tab=result',
+      states: ['full'],
+      steps: [{ click: { role: 'button', name: 'Prev' } }],
+      assertions: [
+        {
+          name: 'the pager of a result of more than one page can be scrolled into the window and clicked, counts the bytes of its page, and nothing on the page grows in place',
+          expr: `(() => {
+            const p = document.querySelector('.tr-body .ui-pager')
+            if (!p) return 'no pager is shown for a log of 600,000 bytes'
+            if (p.closest('.tr-text, .tr-codetext, .tr-table-wrap, .tr-doc')) return 'the pager is inside the region it pages: it would scroll away with the text'
+            p.scrollIntoView({ block: 'center' })
+            const r = p.getBoundingClientRect()
+            if (!(r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth)) return 'the pager scrolled into view is at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' to ' + Math.round(r.right) + ',' + Math.round(r.bottom) + ' in a window ' + window.innerWidth + 'x' + window.innerHeight
+            const next = Array.from(p.querySelectorAll('button')).find((b) => b.textContent === 'Next')
+            if (!next) return 'the pager has no Next'
+            const at = next.getBoundingClientRect()
+            const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
+            if (hit !== next && !next.contains(hit)) return 'Next is covered by ' + (hit ? hit.tagName.toLowerCase() + '.' + String(hit.className) : 'nothing')
+            const said = (p.querySelector('.ui-pager-count')?.textContent ?? '').trim()
+            if (said !== '100,001–350,000 of 600,000 bytes') return 'the pager counts ' + JSON.stringify(said)
+            if (!document.querySelector('.tr-body .tr-text')?.textContent) return 'the page of the log is empty'
+            const grows = Array.from(document.querySelectorAll('button')).find((b) => /show (more|all)|the part before/i.test(b.textContent ?? ''))
+            return grows ? 'a button that grows the text in place is on the page: ' + grows.textContent.trim() : true
+          })()`,
+        },
+      ],
+    },
     // ---- Team page with a built page: the Phone switch, the parts of the page and of the plan
     { name: 'page tab, phone switch on, parts of the page open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Phone' } }, { click: { role: 'button', name: 'Parts of the page5 parts' } }] },
     { name: 'page tab, parts of the plan open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Parts of the plan2 of 5 made' } }] },

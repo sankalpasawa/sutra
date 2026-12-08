@@ -34,8 +34,6 @@ interface Ctx {
   pagerOwner: string | null
   joinPager: (key: string) => void
   leavePager: (key: string) => void
-  /** Reading the rest of a run the tree did not list in full (`GET /api/vault/tree?run=`). */
-  more: Pick<VaultTreeState, 'loadMore' | 'moreBusy' | 'moreError'>
 }
 
 const indent = (level: number): CSSProperties => ({ '--lvl': level }) as CSSProperties
@@ -98,7 +96,7 @@ function GroupRow({ node, level, ctx }: { node: VaultNode; level: number; ctx: C
       </button>
       <Fold open={open}>
         <div role="group" aria-label={node.label}>
-          <Rows nodes={node.children} level={level + 1} label={node.label} groupKey={node.key} more={node.more} ctx={ctx} />
+          <Rows nodes={node.children} level={level + 1} label={node.label} groupKey={node.key} ctx={ctx} />
         </div>
       </Fold>
     </>
@@ -107,20 +105,18 @@ function GroupRow({ node, level, ctx }: { node: VaultNode; level: number; ctx: C
 
 /** The children of one group, `GROUP_PAGE` at a time. A new selection inside the group turns to the page that holds it. A group of more than a page
  *  hands its pager to the one row BELOW the scrolling tree (`ctx.slot`), so it never scrolls away; with several long groups open the one opened
- *  last owns it. A run the server holds more notes of than it listed ends with "Show more notes" on its last page. */
+ *  last owns it. */
 function Rows({
   nodes,
   level,
   label,
   groupKey,
-  more,
   ctx,
 }: {
   nodes: VaultNode[]
   level: number
   label: string
   groupKey: string
-  more?: VaultNode['more']
   ctx: Ctx
 }): ReactElement {
   const list = usePagedList({ total: nodes.length, defaultSize: GROUP_PAGE, mode: 'state' })
@@ -141,25 +137,10 @@ function Rows({
     return () => leavePager(groupKey)
   }, [paged, groupKey, joinPager, leavePager])
 
-  const lastPage = list.page >= list.pages
-  const busy = ctx.more.moreBusy.has(groupKey)
-  const error = ctx.more.moreError[groupKey]
   return (
     <>
       {pageSlice(nodes, list).map((n) =>
         n.kind === 'note' ? <NoteRow key={n.key} node={n} level={level} ctx={ctx} /> : <GroupRow key={n.key} node={n} level={level} ctx={ctx} />,
-      )}
-      {more && lastPage && (
-        <div className="vmore" style={indent(level)}>
-          <button type="button" className="vmore-btn" disabled={busy} onClick={() => ctx.more.loadMore(groupKey)}>
-            {busy ? 'Reading…' : 'Show more notes'}
-          </button>
-          {error && (
-            <p className="vmore-err" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
       )}
       {paged &&
         ctx.slot &&
@@ -229,7 +210,6 @@ export function VaultTree({
     pagerOwner: pagers.length > 0 ? pagers[pagers.length - 1] : null,
     joinPager,
     leavePager,
-    more: { loadMore: state.loadMore, moreBusy: state.moreBusy, moreError: state.moreError },
   }
   const searching = search.active
 
