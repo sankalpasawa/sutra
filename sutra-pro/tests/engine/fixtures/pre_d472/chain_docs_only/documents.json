@@ -1,0 +1,227 @@
+{
+  "prd": {
+    "file": "prd.md",
+    "docx": "prd.docx",
+    "agent_output": {
+      "kind": "prd",
+      "requirements": [
+        {
+          "id": "R1",
+          "text": "Coffee lovers can see the menu with prices"
+        },
+        {
+          "id": "R2",
+          "text": "Coffee lovers can pre-order a coffee"
+        },
+        {
+          "id": "R3",
+          "text": "Coffee lovers can find the shop"
+        },
+        {
+          "id": "R4",
+          "text": "Coffee lovers can read the opening hours"
+        }
+      ]
+    },
+    "calls": {
+      "from": 1,
+      "to": 27
+    },
+    "workflows": [
+      "W-1",
+      "W-2",
+      "W-3",
+      "W-4",
+      "W-5",
+      "W-6",
+      "W-7",
+      "W-8",
+      "W-9",
+      "W-10",
+      "W-11"
+    ],
+    "atoms": [
+      "W-1.a1",
+      "W-2.a1",
+      "W-3.a1",
+      "W-4.a1",
+      "W-5.a1",
+      "W-6.a1",
+      "W-7.a1",
+      "W-8.a1",
+      "W-9.a1",
+      "W-10.a1",
+      "W-11.a1"
+    ]
+  },
+  "hld": {
+    "file": "hld.md",
+    "docx": "hld.docx",
+    "agent_output": {
+      "kind": "hld",
+      "components": [
+        {
+          "id": "C1",
+          "name": "see the menu with prices",
+          "responsibility": "builds and shows see the menu with prices",
+          "covers": [
+            "R1"
+          ]
+        },
+        {
+          "id": "C2",
+          "name": "pre-order a coffee",
+          "responsibility": "builds and shows pre-order a coffee",
+          "covers": [
+            "R2"
+          ]
+        },
+        {
+          "id": "C3",
+          "name": "find the shop",
+          "responsibility": "builds and shows find the shop",
+          "covers": [
+            "R3"
+          ]
+        },
+        {
+          "id": "C4",
+          "name": "read the opening hours",
+          "responsibility": "builds and shows read the opening hours",
+          "covers": [
+            "R4"
+          ]
+        }
+      ]
+    },
+    "calls": {
+      "from": 28,
+      "to": 44
+    },
+    "workflows": [
+      "W-12",
+      "W-13",
+      "W-14",
+      "W-15",
+      "W-16",
+      "W-17"
+    ],
+    "atoms": [
+      "W-12.a1",
+      "W-13.a1",
+      "W-14.a1",
+      "W-15.a1",
+      "W-16.a1",
+      "W-17.a1"
+    ]
+  },
+  "lld": {
+    "file": "lld.md",
+    "docx": "lld.docx",
+    "agent_output": {
+      "kind": "lld",
+      "sections": [
+        {
+          "id": "S1",
+          "anchor": "sec-1",
+          "page": "index.html",
+          "implements": [
+            "C1"
+          ]
+        },
+        {
+          "id": "S2",
+          "anchor": "sec-2",
+          "page": "index.html",
+          "implements": [
+            "C2"
+          ]
+        },
+        {
+          "id": "S3",
+          "anchor": "sec-3",
+          "page": "index.html",
+          "implements": [
+            "C3"
+          ]
+        },
+        {
+          "id": "S4",
+          "anchor": "sec-4",
+          "page": "index.html",
+          "implements": [
+            "C4"
+          ]
+        }
+      ],
+      "elements": [
+        {
+          "id": "E1",
+          "section": "S1",
+          "selector": "#act-1",
+          "trigger": "click",
+          "behaviour": "shows the result in `#res-1`"
+        },
+        {
+          "id": "E2",
+          "section": "S2",
+          "selector": "#act-2",
+          "trigger": "click",
+          "behaviour": "shows the result in `#res-2`"
+        },
+        {
+          "id": "E3",
+          "section": "S3",
+          "selector": "#act-3",
+          "trigger": "click",
+          "behaviour": "shows the result in `#res-3`"
+        },
+        {
+          "id": "E4",
+          "section": "S4",
+          "selector": "#act-4",
+          "trigger": "click",
+          "behaviour": "shows the result in `#res-4`"
+        }
+      ],
+      "fields": [
+        {
+          "id": "F1",
+          "section": "S1",
+          "form": "form-1",
+          "name": "name-1",
+          "type": "text",
+          "required": true,
+          "validation": "not empty"
+        },
+        {
+          "id": "F3",
+          "section": "S3",
+          "form": "form-3",
+          "name": "name-3",
+          "type": "text",
+          "required": true,
+          "validation": "not empty"
+        }
+      ]
+    },
+    "calls": {
+      "from": 45,
+      "to": 58
+    },
+    "workflows": [
+      "W-18",
+      "W-19",
+      "W-20",
+      "W-21",
+      "W-22"
+    ],
+    "atoms": [
+      "W-18.a1",
+      "W-19.a1",
+      "W-20.a1",
+      "W-21.a1",
+      "W-22.a1"
+    ]
+  }
+}

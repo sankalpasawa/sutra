@@ -6,6 +6,7 @@ checks name, not last in path order. `-k b0008` selects all. Made-up data only, 
 from pathlib import Path
 
 import pytest
+from sutra_app.engine.capabilities import register
 from test_audit_input_cut import LIMIT, NOTE, ROW_KEYS, audit, blk, chk, cut_rows, folder, warnings
 from test_engine_patches import FT, intake, j2, j2ft, make_run, mock_mode, site_run, sort_run  # noqa: F401
 
@@ -37,13 +38,14 @@ def test_b0008_p104_a_folder_charter_keeps_an_item_that_names_javascript_errors(
 
 def test_b0008_p104_a_document_charter_keeps_an_item_that_names_js_errors(j2ft, tmp_path, monkeypatch):
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261208-100001-0b08")
-    run._apply_output("prd")
-    run.request = "A PRD for the review page"
+    register(j2ft)      # D591: the document form left is project work, a type the host registers
+    run._apply_output("project")
+    run.request = "A report on the review page"
     assert run.doc and not run.folder
-    item = "The PRD says the page must show no JS errors."
+    item = "The report says the page must show no JS errors."
     heading = {"type": "heading-present", "target": "Overview", "expect": True}
-    goal = charter(run, monkeypatch, [item, "The PRD has an overview."], [heading, heading])
-    assert goal["done_when"] == [item, "The PRD has an overview."]
+    goal = charter(run, monkeypatch, [item, "The report has an overview."], [heading, heading])
+    assert goal["done_when"] == [item, "The report has an overview."]
     assert goal["item_checks"][item] == heading and j2ft.GATE_TEXT not in goal["item_checks"]
 
 

@@ -55,14 +55,11 @@ HARNESS = textwrap.dedent(r'''
         sys.exit(0)
     run = j2.J2Run(run_dir=base / "runs" / "j2-20261104-100004-7f3a")
     brief = rec.BREW_LAB
-    if scenario == "prd":      # P56 (D472): a PRD run is an old run's shape: it plans as before D472 (as test_lib_records.py does)
-        sys.path.insert(0, os.path.join(str(repo), "tests", "engine"))
-        import legacy_chain
-        j2.J2Run._doc_type = staticmethod(lambda k: False)
-        j2.J2Run._plan_stages = legacy_chain.old_plan_stages
-        run.set_output("prd")
-        run.budget = 200      # D457: an eleven-section PRD costs 148; the default 100 funds none of it (as the prd golden scenario)
-        brief = "Write a PRD for QuickQueue, a mobile app that lets clinic patients join a waiting line remotely. Users: patients at small clinics and the front-desk staff who manage the line. Problem: patients wait 45 minutes on average in crowded waiting rooms. Must-have features: join the queue from a phone, live position updates, SMS alert when 2 patients are ahead, staff dashboard to call the next patient. Constraints: works on low-end Android phones; no patient health data stored. Success: average in-room wait under 10 minutes; 60% of patients join remotely within 3 months."
+    if scenario == "doc":      # D591: the document form that is left is project work, a type the host registers
+        from sutra_app.engine import capabilities
+        capabilities.register(j2)
+        run.set_output("project")
+        brief = 'Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at the settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do.'
     assert run.user_says(brief) is True
     end = time.time() + 60
     while run.status != "waiting":
@@ -102,7 +99,7 @@ def run_scenario(scenario: str, folder: Path) -> Path:
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("wire")
-    return {name: run_scenario(name, base / name) for name in ("site", "prd", "board", "plan", "late")}
+    return {name: run_scenario(name, base / name) for name in ("site", "doc", "board", "plan", "late")}
 
 
 def load(folder: Path, name: str):
@@ -138,7 +135,7 @@ def says(errors, *words) -> bool:
 
 
 # ---- real J2 output ------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("scenario", ["site", "prd", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
 def test_the_map_j2_wrote_and_served_is_accepted_and_comes_back_unchanged(runs, scenario):
     folder = runs[scenario]
     for name in ("map.json", "map.live.json", "map.saved.json"):
@@ -153,11 +150,11 @@ def test_a_site_run_map_has_the_function_row_the_teams_and_the_constellations(ru
     assert any(e.kind == "speaks_to" and e.source.file == "chat.jsonl" for e in doc.edges)
 
 
-@pytest.mark.parametrize("scenario", ["site", "prd", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
 def test_the_artifacts_the_run_listed_and_the_tree_it_served_are_accepted(runs, scenario):
     folder = runs[scenario]
     rows = passes("artifacts", load(folder, "artifacts.json")).rows
-    assert any(r.deliverable for r in rows)
+    assert any(r.deliverable for r in rows) or scenario == "doc"      # project work's report is a record row, not a deliverable
     for name in ("artifacts_tree.live.json", "artifacts_tree.saved.json"):
         tree = passes("artifacts_tree", load(folder, name))
         assert [g.id for g in tree.groups] == ["plan", "specs", "deliverables", "proof"]
@@ -170,19 +167,23 @@ def test_the_tree_keeps_nested_children_to_any_depth(runs):
     assert sections.count == len(sections.children) > 0 and sections.children[0].code.section
 
 
-@pytest.mark.parametrize("scenario", ["site", "prd", "board"])
+@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
 def test_the_summary_j2_wrote_is_accepted_and_carries_the_budget(runs, scenario):
     summary = passes("run_summary", load(runs[scenario], "summary.json"))
     assert summary.budget.start <= summary.budget.granted and summary.budget.used >= 0
     assert summary.status == "done"
 
 
-def test_a_document_run_summary_has_the_export_and_the_design_documents(runs):
-    summary = passes("run_summary", load(runs["prd"], "summary.json"))
-    assert summary.export is not None and summary.design_documents is not None
+OLD_CHAIN = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "pre_d472" / "chain_with_site"
 
 
-@pytest.mark.parametrize("scenario", ["site", "prd", "board"])
+def test_the_summary_of_a_run_made_before_d472_has_the_export_and_the_design_documents():
+    """D591: no engine run writes these two keys any more; the model still reads them for the runs that did (a recorded one)."""
+    summary = passes("run_summary", load(OLD_CHAIN, "summary.json"))
+    assert summary.design_documents is not None and summary.design_documents.requested == ["prd", "hld", "lld"]
+
+
+@pytest.mark.parametrize("scenario", ["site", "doc", "board"])
 def test_every_agent_card_j2_served_is_accepted_even_for_an_agent_it_never_heard_of(runs, scenario):
     folder = runs[scenario]
     for who in ("identity", "adaptation", "priority", "coordination", "audit", "W-1"):

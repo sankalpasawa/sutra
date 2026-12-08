@@ -74,7 +74,7 @@ def test_snapshot_and_live_are_replaced_atomically_and_only_when_they_changed(ma
     snap_path, live_path = run_dir / "snapshot.json", run_dir / "live.json"
     snap, live = json.loads(snap_path.read_text()), json.loads(live_path.read_text())
     assert snap["status"] == "idle" and snap["saved"] is None and live["schema"] == "engine-live/1" and live["pid"] == os.getpid()
-    assert {"output", "doc", "docset", "stages", "stage_i", "docs", "board", "site_tag", "sites", "at"} <= set(live)
+    assert {"output", "doc", "stages", "stage_i", "board", "sites", "at"} <= set(live) and not {"docset", "docs", "site_tag"} & set(live)
     assert oct(snap_path.stat().st_mode & 0o777) == "0o600"
     inode, count = snap_path.stat().st_ino, pub.publishes
     time.sleep(1.1)                                       # `at` moves on by a second, which alone is no change

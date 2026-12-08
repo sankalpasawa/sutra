@@ -2513,13 +2513,6 @@ def test_p30_intake_prompt_asks_one_item_per_required_behaviour(j2, make_run, mo
     assert j2.BEHAVIOUR_RULE in task and '"real-run"' in fmt
 
 
-def test_p30_code_made_items_carry_code_checks(j2):
-    g = j2.stage_goal("hld", {"product_name": "Morning"}, {})
-    secs = j2.output_def("hld")["sections"]
-    assert len(g["done_when"]) == len(secs)
-    assert [g["item_checks"][t] for t in g["done_when"]] == [{"type": "section-not-empty", "target": s, "expect": 1} for s in secs]
-
-
 def test_p30_a_charter_with_an_item_without_an_allowed_check_is_refused(site_run, monkeypatch):
     intake(site_run, monkeypatch, MORNING, [{"type": "file-exists", "target": "index.html"}, {"type": "made-up-check"}, None])
     assert set(site_run.goal["item_checks"]) == {MORNING[0]}
@@ -2616,21 +2609,20 @@ def finish(run, statuses):
         if statuses is not None:
             run._store_item_status(w, {"item_status": [{"item": run._no(t), **statuses.get(t, {"status": "built", "reason": ""})}
                                                        for t in w["covers_text"]]})
-    run.audits = [audit_v0(MORNING, [], output="prd", version=1)]
+    run.sites = run.sites or ["<html></html>"]
+    run.audits = [{**audit_v0(MORNING, [], output="website", version=1), "mechanical": {"available": True, "js_errors": [], "broken_in_page_links": []}}]
     run.outcome = None
     run._goal_done({})
     return run.outcome
 
 
-def test_p30_done_only_when_every_item_is_built_and_passes(make_run):
-    run = make_run()
-    run.post("user", "A PRD for a morning file list")
-    run._apply_output("prd")
+def test_p30_done_only_when_every_item_is_built_and_passes(site_run):
+    run = site_run
     morning_goal(run)
     out = finish(run, {MORNING[1]: {"status": "blocked", "reason": "a channel token"}})
     assert out.startswith("Done with open items: not every done-when item is built."), out
     assert f"done-when item 2: {MORNING[1].rstrip('.')} blocked: needs a channel token. Send it as a follow-up to finish." in out
-    run.sites = ["## Users"]
+    run.sites = ["<html></html>"]
     assert f"{MORNING[1].rstrip('.')} blocked: needs a channel token. Send it as a follow-up to finish." in run._ship_outcome("on request")
     assert finish(run, {}).startswith("Done:") and run._ship_outcome("on request").startswith("Done:")
     # the no-errors gate is code's own check: no workflow owns it, and it is not an open item for that
@@ -2640,10 +2632,8 @@ def test_p30_done_only_when_every_item_is_built_and_passes(make_run):
     assert run._open_items() == []
 
 
-def test_p30_a_charter_without_item_checks_behaves_as_before(make_run):
-    run = make_run()
-    run.post("user", "A PRD for a morning file list")
-    run._apply_output("prd")
+def test_p30_a_charter_without_item_checks_behaves_as_before(site_run):
+    run = site_run
     morning_goal(run, checks=False)
     assert run._stamp_check() == (True, "passes code checks")
     rows = passing_rows(MORNING)
@@ -2662,23 +2652,6 @@ def test_p30_inside_folder_is_no_item_check_and_the_mock_folder_default_is_file_
     assert set(got) == set(crit[1:])
     assert j2ft.mock_item_check(run.out) == {"type": "file-exists", "target": "main.py", "expect": True}
     assert "main.py" in j2ft.mock_form_folder_files(FT, {})      # the file the mock folder builder always writes
-
-
-def test_p30_a_served_section_carries_the_earlier_runs_status_or_not_built(site_run, tmp_path):
-    # review R1-6: code copies the status the earlier run's builder set; it never sets one
-    run = site_run
-    morning_goal(run)
-    old = tmp_path / "earlier-run"
-    old.mkdir()
-    (old / "workflows.json").write_text(json.dumps([
-        {"id": "W-1", "status": "done", "item_status": {MORNING[0]: {"status": "built", "reason": ""},
-                                                        MORNING[1]: {"status": "blocked", "reason": "no channel token given"}}},
-        {"id": "W-2", "status": "failed", "item_status": {MORNING[1]: {"status": "built", "reason": ""}}}]))
-    w = {"id": "W-1", "covers_text": list(MORNING)}
-    assert run._served_status(w, {"dir": str(old), "workflow": "W-1"}) == [
-        {"item": 1, "status": "built", "reason": ""}, {"item": 2, "status": "blocked", "reason": "no channel token given"},
-        {"item": 3, "status": "not_built", "reason": "the earlier run stored no status for it"}]
-    assert {x["status"] for x in run._served_status(w, {"dir": str(tmp_path / "gone"), "workflow": "W-1"})} == {"not_built"}
 
 
 # ---- P46 (D452): a planned real run runs once, unasked, when the rest is workable (P31's question is gone) --------------------
@@ -2983,7 +2956,7 @@ def test_p46_every_chain_ending_names_the_open_real_run(p31, ending):
 
 def test_p46_the_chat_never_says_done_while_a_real_run_is_open(p31, monkeypatch):
     """Review R1-2 (FR-40): an ending that sets "Done: ..." itself (here a change with nothing to build) is turned into "Done
-    with open items: <why>" straight after the loop, before the board tally, the export and the closing system line, so
+    with open items: <why>" straight after the loop, before the export and the closing system line, so
     neither the snapshot (the page's run summary, review R2-1), a chat line nor summary.json starts "Done:"."""
     go, _ = p31
     run = go(P31_OK)
@@ -2992,12 +2965,13 @@ def test_p46_the_chat_never_says_done_while_a_real_run_is_open(p31, monkeypatch)
     def ends(*a, **k):
         run.turn, run.outcome = None, "Done: the change left the charter's items, rules and standards as they were; nothing to build."
     monkeypatch.setattr(run, "_handoff", ends)
-    seen, tally = [], run._board_tally      # review R2-1: the snapshot (the page's run summary) is right from the loop's end
+    seen, post = [], run.post      # review R2-1: the snapshot (the page's run summary) is right when the closing line is posted
 
-    def tally_sees():
-        seen.append(run.snapshot()["outcome"])
-        return tally()
-    monkeypatch.setattr(run, "_board_tally", tally_sees)
+    def post_sees(who, text, *a, **k):
+        if who == "system" and str(text).startswith(("Done", "Stopped")):
+            seen.append(run.snapshot()["outcome"])
+        return post(who, text, *a, **k)
+    monkeypatch.setattr(run, "post", post_sees)
     run.post("user", "change nothing")
     run._run()
     assert seen and seen[0].startswith(f"Done with open items: {P46_OPEN}."), seen
@@ -3518,148 +3492,40 @@ def test_p30_a_follow_up_without_a_to_be_confirmed_item_skips_identitys_intake(m
 
 # ---- review R4-1, P30 amended (D433): a stage left with a blocked item is named in the run's outcome -------------------------
 CAMPUS_DOCS = ("Design docs for Campus Notes. Users: students and teachers. Problem: students lose track of their notes. "
-               "Must-have features: upload notes, search notes. Constraints: free to use. Success: 50 uploads per week.")
+               "Must-have features: upload notes, search notes. Constraints: free to use. Success: 50 uploads per week.")      # a brief only: D591, no word of it picks a document
 
 
 NEW_RUN = "Start a new run with it to finish."      # review R5-3: the hint of an earlier stage's blocked item
 
 
-def blocked_prd(make_run, text=CAMPUS_DOCS, stages=("prd",)):
-    """A mock design-document chain whose builders in the given stages set the stage's first item blocked (a reason ending
-    in ".", R4-3); the other stages are clean. Returns the finished run and the PRD's blocked line up to "blocked" (with
-    more stages, {stage: that line})."""
-    run = make_run()
-    run.budget, real_call, targets = 400, run.call, {}
-
-    def call(fn, fmt, task, mock, *a, **k):
-        def scripted():
-            text = mock()      # a section builder's reply: its JSON, then the section's markdown
-            r, end = json.JSONDecoder().raw_decode(text) if run.stage_kind in stages and fn.startswith("W-") else (None, 0)
-            if not isinstance(r, dict) or not r.get("item_status"):
-                return text
-            target = targets.setdefault(run.stage_kind, r["item_status"][0]["item"])
-            for s in r["item_status"]:
-                if s["item"] == target:
-                    s.update(status="blocked", reason=f"{WEBHOOK}.")
-            return json.dumps(r) + text[end:]
-        return real_call(fn, fmt, task, scripted, *a, **k)
-    run.call = call
-    say(run, text)
-    assert set(targets) == set(stages), (run.stages, targets)
-    goals = {a["stage"]: a["goal"] for a in run.stage_archive}
-    items = {k: f"done-when item {n}: {goals[k]['done_when'][n - 1].rstrip('.')}" for k, n in targets.items()}
-    return run, (f"PRD {items['prd']}" if stages == ("prd",) else items)
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p30_a_blocked_item_in_an_earlier_stage_is_named_when_the_chain_ends(make_run):
-    """Fix d ends the PRD stage at once and the chain moves on, so the run must end "Done with open items" naming it."""
-    run, item = blocked_prd(make_run)
-    assert run.stages == ["prd", "hld", "lld"], run.stages
-    out = str(run.outcome)
-    assert out.startswith("Done with open items"), out
-    assert f"{item} blocked: needs {WEBHOOK}. {NEW_RUN}" in out and FOLLOW_UP not in out, out      # R5-3
-    assert out.count(f"needs {WEBHOOK}") == 1 and ".." not in out, out      # R4-3
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p30_only_an_earlier_stages_blocked_item_says_start_a_new_run(make_run):
-    """review R5-3: a follow-up continues the last stage only, so an earlier stage's blocked item says start a new run, and
-    the last stage's keeps "Send it as a follow-up to finish."."""
-    run, items = blocked_prd(make_run, stages=("prd", "lld"))
-    out = str(run.outcome)
-    assert out.startswith("Done with open items"), out
-    assert f"PRD {items['prd']} blocked: needs {WEBHOOK}. {NEW_RUN}" in out, out
-    assert f"{items['lld']} blocked: needs {WEBHOOK}. {FOLLOW_UP}" in out, out
-    assert out.count(NEW_RUN) == 1 and out.count(FOLLOW_UP) == 1 and ".." not in out, out
-
-
-def assert_names_blocked(out, item):
-    assert out.startswith("Done with open items") and not out.startswith("Done:"), out
-    assert f"{item} blocked: needs {WEBHOOK}. {NEW_RUN}" in out and out.count(f"needs {WEBHOOK}") == 1 and ".." not in out, out
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p30_a_chain_that_ends_in_a_send_names_an_earlier_stages_blocked_item(make_run, monkeypatch):
-    """review R5-1: the chain's last stage is a send deed, so _deeds_finished writes the outcome."""
+# ---- P55 (D471): a real run that did not pass in a stage that is not the last is named in the run's outcome --------------------
+# D591: what follows a product is a send, so the stage that is not the last is the product (the app, its W-1 and its real run) and
+# the one after it a test email of a document the run wrote.
+def app_then_send(p31, monkeypatch, script, stages=(FT, "send_email")):
+    """The app is the product, a test email follows it, and a document is there to send; the app's stage is at its end: everything
+    but its real run passes."""
     monkeypatch.setenv("J2_TEST_EMAIL", "me@example.invalid")
     monkeypatch.delenv("J2_SEND_MODE", raising=False)
-    run, item = blocked_prd(make_run, CAMPUS_DOCS + " When the documents are finished, send a test email to me with a "
-                                                    "short summary of the PRD.")
-    assert run.stages == ["prd", "hld", "lld", "send_email"] and run.deed_log, run.stages
-    assert_names_blocked(str(run.outcome), item)
-    assert run.deed_log[0]["note"] in run.outcome, run.outcome      # what the send did is still said
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-@pytest.mark.parametrize("ending", ["_stages_finished", "_run_tpl_stage_end"])
-def test_p30_every_chain_ending_names_an_earlier_stages_blocked_item(make_run, ending):
-    """review R5-1: the stage gate's "leave out" (_stages_finished) and a run template's partial stage end write the outcome
-    themselves; at the end of the same chain each must still name the PRD's blocked item."""
-    run, item = blocked_prd(make_run)
-    run.outcome, run.turn = None, None
-    if ending == "_run_tpl_stage_end":
-        run.run_tpl = {"name": "Campus", "total": 2, "selected": ["x"]}
-    getattr(run, ending)()
-    assert_names_blocked(str(run.outcome), item)
-
-
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_p30_finishing_as_it_is_at_the_stage_gate_names_an_earlier_stages_blocked_item(make_run):
-    """review R6-1: the stage gate's "finish as it is" (_stage_decision, ship) writes its own outcome; after a PRD with a
-    blocked item it must name it, keeping its own "finished as it is ... Not made: ..." words."""
-    run, item = blocked_prd(make_run)
-    run.outcome, run.turn = None, None      # back to the gate after the PRD: the HLD stage not started
-    run.stage_archive = [a for a in run.stage_archive if a["stage"] == "prd"]
-    run.stage_i = 0
-    run.decisions.append({"kind": "stage"})
-    run._read_decision = lambda *a, **k: {"decision": "ship"}
-    run._stage_decision({"answer": "Finish as it is", "choices": ["continue", "drop", "ship"], "stage_i": 1,
-                         "asked": [{"question": "q"}]})
-    out = str(run.outcome)
-    assert out.startswith("Done with open items: finished as it is on the Requester's decision. Not made: "), out
-    # the gate runs before the HLD begins, so the PRD is still the current stage (stage_kind) and keeps the follow-up hint (R5-3)
-    assert f"Still not workable: {item} blocked: needs {WEBHOOK}. {FOLLOW_UP}" in out, out
-    assert out.count(f"needs {WEBHOOK}") == 1 and ".." not in out, out
-
-
-# ---- P55 (D471): a real run that did not pass in a stage that is not the last is named in the run's outcome --------------------
-def app_then_website(p31, script, stages=("prd", FT, "website")):
-    """A chain PRD, app (W-1 and its real run), website; the app's stage is at its end: everything but its real run passes.
-    Made up: the PRD is an archived stage."""
     go, _ = p31
     run = go(script)
-    run.stages, run.stage_i, run.docset, run.budget, run.site_tag = list(stages), 1, ["prd"], 900, FT + "-"
-    run.stage_archive = [{"stage": "prd", "goal": {**run.goal, "product_name": "Sorter"}, "audits": [], "sections": {}}]
+    run.stages, run.stage_i, run.budget = list(stages), 0, 900
+    (Path(run.dir) / "artifacts").mkdir(exist_ok=True)
+    (Path(run.dir) / "artifacts" / "summary.md").write_text("# Sorted\n\nThe files are sorted.\n")
     p31_audit(run)
     return run
 
 
-def website_ends(run, ending="_goal_done"):
-    """The website stage, begun by the chain itself, ends with nothing open of its own."""
-    assert run.stage_kind == "website" and run.workflows == [], (run.stage_kind, run.workflows)
-    items = ["The page shows its name."]
-    run.goal, run.sites = {"statement": "x", "done_when": items}, ["<html></html>"]
-    run.audits = [{"output": "website", "rubric": [], "conditions": [], "cycle": 1, "version": 1, "all_pass": True, "results": passing_rows(items),
-                   "mechanical": {"available": True, "js_errors": [], "broken_in_page_links": []}}]
-    if ending == "_run_tpl_stage_end":
-        run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
-    if ending == "_ship_outcome":
-        run.outcome = run._ship_outcome("on the Requester's decision")
-    elif ending == "change":      # J2_CHANGE: an ending that writes "Done: ..." itself, through the run's own loop
-        run.turn, run.paused = None, None
-        run.goal["to_be_confirmed"] = []
+def change_ends(run):
+    """J2_CHANGE: an ending that writes "Done: ..." itself, through the run's own loop (its net reads every earlier stage)."""
+    run.turn, run.paused = None, None
+    run.goal["to_be_confirmed"] = []
 
-        def ends(*a, **k):
-            run.turn, run.outcome = None, "Done: the change left the charter's items, rules and standards as they were; nothing to build."
-        run._handoff = ends
-        run.done = True
-        run.post("user", "change nothing")
-        run._run()
-    elif ending == "_goal_done":
-        run._goal_done({})
-    else:
-        getattr(run, ending)()
+    def ends(*a, **k):
+        run.turn, run.outcome = None, "Done: the change left the charter's items, rules and standards as they were; nothing to build."
+    run._handoff = ends
+    run.done = True
+    run.post("user", "change nothing")
+    run._run()
     return str(run.outcome)
 
 
@@ -3668,36 +3534,35 @@ P55_CASES = pytest.mark.parametrize("script,done", [("import sys\nsys.exit(1)\n"
 
 
 @P55_CASES
-def test_p55_a_failed_real_run_before_the_last_stage_is_named_when_the_chain_ends(p31, script, done):
-    run = app_then_website(p31, script)
-    assert run._real_run_next({}) is True and len(p31_receipts(run)) == 1      # it runs once, then the chain goes on to the website
-    out = website_ends(run)
+def test_p55_a_failed_real_run_before_the_last_stage_is_named_when_the_chain_ends(p31, monkeypatch, script, done):
+    run = app_then_send(p31, monkeypatch, script)
+    assert run._real_run_next({}) is True and len(p31_receipts(run)) == 1      # it runs once, then the chain goes on to the email
+    assert run.stage_kind == "send_email" and [x["kind"] for x in run.deed_log] == ["send_email"], (run.stage_kind, run.deed_log)
+    out = str(run.outcome)
     if done:
         assert out.startswith("Done: ") and "real run" not in out and p46_summary_status(run) == "done", out
-        assert "blocked" not in run.stage_archive[1]
+        assert "blocked" not in run.stage_archive[0]
     else:
         assert out.startswith("Done with open items:") and out.count(P55_LINE + "did not pass: python3 sort_files.py") == 1, out
         assert p46_summary_status(run) == "done_with_open_items"
         assert "did not pass" in json.loads((Path(run.dir) / f"stage-{FT}.json").read_text())["blocked"][0]      # a follow-up reads it there
 
 
-@pytest.mark.parametrize("ending", ["_goal_done", "_stages_finished", "_run_tpl_stage_end", "_ship_outcome", "change", "_deeds_finished"])
 @P55_CASES
-def test_p55_every_chain_ending_names_the_earlier_stages_failed_real_run(p31, ending, script, done):
-    run = app_then_website(p31, script)
+def test_p55_the_net_of_the_loop_names_the_earlier_stages_failed_real_run(p31, monkeypatch, script, done):
+    """An ending that writes "Done: ..." itself after the chain: the loop's net names the earlier stage's line, once."""
+    run = app_then_send(p31, monkeypatch, script)
     run._real_run_next({})
-    if ending == "_deeds_finished":
-        run.deed_log = [{"note": "Sent.", "pass": True, "status": "done"}]
-    out = website_ends(run, ending)
+    out = change_ends(run)
     assert out.count(P55_LINE) == (0 if done else 1) and out.startswith("Done with open items:") is not done, out
 
 
 def test_p55_a_real_run_that_never_started_or_was_not_judged_is_named(p31, monkeypatch):
-    run = app_then_website(p31, P31_OK)      # not started: the stage ends as a run template's partial stage
+    run = app_then_send(p31, monkeypatch, P31_OK)      # not started: the stage ends as a run template's partial stage, and the email goes
     run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
     run._run_tpl_stage_end()
-    assert P55_LINE + "has not run" in website_ends(run)
-    run = app_then_website(p31, P31_OK)      # ran, and Audit's reading failed: not judged
+    assert P55_LINE + "has not run" in str(run.outcome), run.outcome
+    run = app_then_send(p31, monkeypatch, P31_OK)      # ran, and Audit's reading failed: not judged
 
     def boom(*a, **k):
         raise RuntimeError("the model is away")
@@ -3705,19 +3570,19 @@ def test_p55_a_real_run_that_never_started_or_was_not_judged_is_named(p31, monke
     with pytest.raises(RuntimeError):
         run._real_run_next({})
     run._goal_done({})
-    out = website_ends(run)
+    out = str(run.outcome)
     assert out.startswith("Done with open items:") and P55_LINE + "did not pass" in out, out
-    run = app_then_website(p31, P46_NO_MODULE)      # sent back to the build, and the stage is left without it
+    run = app_then_send(p31, monkeypatch, P46_NO_MODULE)      # sent back to the build, and the stage is left without it
     assert run._real_run_next({}) is True and run.workflows[0]["status"] == "failed"
     run._goal_done({})
-    assert P55_LINE + "has not run" in website_ends(run)
+    assert P55_LINE + "has not run" in str(run.outcome), run.outcome
 
 
-@pytest.mark.parametrize("ending", ["gate_ship", "gate_drop", "last_stage_tpl"])
+@pytest.mark.parametrize("ending", ["gate_drop", "last_stage_tpl"])      # D591: the funding question has no "finish as it is" (that was the documents's)
 def test_p55_an_ending_at_the_stage_itself_names_its_real_run_once(p31, monkeypatch, ending):
-    """The stage is archived and still the current one (the funding question before the website, or the last stage): its
+    """The stage is archived and still the current one (the funding question before the email, or the last stage): its
     real run is named, once."""
-    run = app_then_website(p31, P31_FAIL, ("prd", FT) if ending == "last_stage_tpl" else ("prd", FT, "website"))
+    run = app_then_send(p31, monkeypatch, P31_FAIL, (FT,) if ending == "last_stage_tpl" else (FT, "send_email"))
     if ending == "last_stage_tpl":
         run._real_run_once(run.workflows[0])
         run.run_tpl = {"name": "t", "selected": ["W-1"], "total": 2}
@@ -3727,17 +3592,17 @@ def test_p55_an_ending_at_the_stage_itself_names_its_real_run_once(p31, monkeypa
         run._real_run_next({})
         run.decisions.append({"kind": "stage"})
         run._read_decision = lambda *a, **k: {"decision": ending[5:], "drop_items": [1]}
-        run._stage_decision({"answer": "x", "choices": ["continue", "drop", "ship"], "stage_i": 2, "asked": [{"question": "q"}]})
+        run._stage_decision({"answer": "x", "choices": ["continue", "drop", "ship"], "stage_i": 1, "asked": [{"question": "q"}]})
     out = str(run.outcome)
     assert out.startswith("Done with open items:") and out.count("W-1's real run did not pass") == 1, out
 
 
-@pytest.mark.parametrize("last", [False, True], ids=["then a website", "last stage"])
+@pytest.mark.parametrize("last", [False, True], ids=["then a test email", "last stage"])
 @pytest.mark.parametrize("case", ["passes", "exit 1", "did not start", "not judged", "Audit says no", "sent back"])
 def test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passed(p31, j2ft, monkeypatch, case, last):
     """review R2-1: the line at a stage's end, right after its real run."""
     script = {"exit 1": P31_FAIL, "sent back": P46_NO_MODULE}.get(case, P31_OK)
-    run = app_then_website(p31, script, ("prd", FT) if last else ("prd", FT, "website"))
+    run = app_then_send(p31, monkeypatch, script, (FT,) if last else (FT, "send_email"))
     noun, why = run.out["noun"], "W-1's real run did not pass: "
     if case == "did not start":
         monkeypatch.setattr(j2ft, "real_run", lambda *a, **k: {"ran": False, "exit": None, "evidence": "nothing was run"})
@@ -3764,9 +3629,9 @@ def test_p55_the_chat_says_workable_at_a_stages_end_only_when_its_real_run_passe
         assert said[0].endswith(".") and not said[0].endswith(".."), said
 
 
-def app_with_a_blocked_item(p31, script, reason="a channel token"):
-    """app_then_website whose app stage also has an item its builder set blocked (D433), left for the website."""
-    run = app_then_website(p31, script)
+def app_with_a_blocked_item(p31, monkeypatch, script, reason="a channel token"):
+    """app_then_send whose app stage also has an item its builder set blocked (D433), left for the end of the run."""
+    run = app_then_send(p31, monkeypatch, script)
     crit = run.goal["done_when"]
     run.goal["item_checks"] = {crit[0]: {"type": "file-exists", "target": "sort_files.py", "expect": True},
                                crit[1]: {"type": "file-exists", "target": "test_sort_files.py", "expect": True},
@@ -3778,21 +3643,19 @@ def app_with_a_blocked_item(p31, script, reason="a channel token"):
     return run, f"{FT.upper()} done-when item 2: {crit[1].rstrip('.')} blocked: needs {reason.rstrip('.')}. {NEW_RUN}"
 
 
-@pytest.mark.parametrize("ending", ["_goal_done", "_stages_finished", "_run_tpl_stage_end", "_ship_outcome", "change", "_deeds_finished"])
-def test_p55_a_failed_real_run_and_a_blocked_item_of_one_earlier_stage_are_both_named(p31, ending):
+@pytest.mark.parametrize("ending", ["chain", "change"])
+def test_p55_a_failed_real_run_and_a_blocked_item_of_one_earlier_stage_are_both_named(p31, monkeypatch, ending):
     """review R2-3: the real run's line joins the stage's blocked lines, it never takes their place."""
-    run, item = app_with_a_blocked_item(p31, P31_FAIL)
-    if ending == "_deeds_finished":
-        run.deed_log = [{"note": "Sent.", "pass": True, "status": "done"}]
-    out = website_ends(run, ending)
+    run, item = app_with_a_blocked_item(p31, monkeypatch, P31_FAIL)
+    out = change_ends(run) if ending == "change" else str(run.outcome)
     assert out.startswith("Done with open items:") and out.count(P55_LINE + "did not pass") == 1 and out.count(item) == 1, out
 
 
 @pytest.mark.parametrize("script", [P31_OK, P31_FAIL], ids=["passes", "fails"])
-def test_p55_the_net_of_every_ending_never_doubles_the_full_stop(p31, script):
+def test_p55_the_net_of_every_ending_never_doubles_the_full_stop(p31, monkeypatch, script):
     """review R2-4 (R4-3's rule): an earlier stage's line ends in "." already."""
-    run, item = app_with_a_blocked_item(p31, script)
-    out = website_ends(run, "change")
+    run, item = app_with_a_blocked_item(p31, monkeypatch, script)
+    out = change_ends(run)
     assert out.endswith(item) and ".." not in out, out
 
 
@@ -5555,24 +5418,6 @@ def test_a_folder_the_charter_lists_is_present_when_it_holds_a_file(j2, tmp_path
     assert not j2.charter_folder_has_file(str(tmp_path / "absent"))
 
 
-@pytest.mark.usefixtures("old_chain")      # P56 (D472): the chain machinery of an old run
-def test_a_send_workflow_is_a_valid_workflow_record(j2, make_run, monkeypatch):
-    """The test Slack message's workflow had outputs None and an empty completion_check: workflows.json was refused as a
-    record on each of the 23 saves that followed."""
-    from sutra_app.library.records import check_record
-    monkeypatch.setenv("J2_TEST_EMAIL", "me@example.invalid")
-    monkeypatch.delenv("J2_SEND_MODE", raising=False)
-    run = make_run()
-    run.budget = 400
-    say(run, CAMPUS_DOCS + " When the documents are finished, send a test email to me with a short summary of the PRD.")
-    sends = [w for w in run.past_workflows + run.workflows if w.get("agent") == "Code"]
-    assert sends and run.deed_log, run.stages
-    for w in sends:
-        assert isinstance(w["outputs"], list) and w["outputs"] and w["completion_check"], w
-        assert not j2.is_artifact(w), w["outputs"]      # words, not a file path: no artifact file is expected of a send
-        check_record("workflows.json", [w])             # raises RecordRejected on a row the library refuses
-
-
 # ---- P52 (D468): a repeated hold or rejection changes something, never loops ---------------------------------------------------
 # The beta run inbox-agent/j2-20261127-164638-ecbf, its names kept (INBOX_DIR for INBOX_AGENT_DIR): Coordination held W-14, W-15, W-16
 # and W-18 because completion_check said pytest and INBOX_OUT_DIR while the constraints and steps said unittest and INBOX_DIR.
@@ -5842,13 +5687,6 @@ def test_p52_a_repeat_about_money_is_asked_about_again_and_never_left_unbuilt(in
         run._agree([digest_row()])
         assert run.handoff["kind"] == "limit"
     assert not left(run)
-
-
-def test_p52_a_new_stage_forgets_what_repeated(inbox_run):
-    run = inbox_run
-    run.hold_log, run.rejects_asked, run.last_rejected, run.refused_sig = {"W-1": {}}, {"k"}, [("a", "b", "c")], {"s": {}}
-    run._begin_stage(FT, None)
-    assert (run.hold_log, run.rejects_asked, run.last_rejected, run.refused_sig) == ({}, set(), [], {})
 
 
 def test_p52_the_one_limit_question_about_a_repeat_marks_the_recommended_option(inbox_run, monkeypatch):
@@ -6800,7 +6638,7 @@ def test_p52_changed_work_is_never_called_identical(inbox_run, tmp_path, monkeyp
     """R1-1: what the validator and the judge read is compared, and the rest of the proposal where the refusal read the rest."""
     run = inbox_run
     Agents(run, monkeypatch, identity=identity())
-    for change in ({"replaces": ["W-1"]}, {"goal_gap": "now given"}, {"lld_sections": ["1"]}):
+    for change in ({"replaces": ["W-1"]}, {"goal_gap": "now given"}):
         run._drop_identical([digest_row("", goal_gap="")])
         run._agree([digest_row("", goal_gap="")])
         run.repeat_rejected, run.last_rejected = [], []

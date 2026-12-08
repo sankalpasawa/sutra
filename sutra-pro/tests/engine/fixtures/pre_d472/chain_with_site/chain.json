@@ -1,0 +1,34 @@
+[
+  {
+    "requirement": "R1",
+    "component": "C1",
+    "lld_section": "S1",
+    "atoms": [
+      "W-24.a1"
+    ]
+  },
+  {
+    "requirement": "R2",
+    "component": "C2",
+    "lld_section": "S2",
+    "atoms": [
+      "W-25.a1"
+    ]
+  },
+  {
+    "requirement": "R3",
+    "component": "C3",
+    "lld_section": "S3",
+    "atoms": [
+      "W-26.a1"
+    ]
+  },
+  {
+    "requirement": "R4",
+    "component": "C4",
+    "lld_section": "S4",
+    "atoms": [
+      "W-27.a1"
+    ]
+  }
+]

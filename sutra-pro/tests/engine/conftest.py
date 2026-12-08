@@ -259,11 +259,3 @@ class FakeServices:
 def fake_services(data_dir) -> FakeServices:
     return FakeServices(data_dir)
 
-
-@pytest.fixture
-def old_chain(request, monkeypatch):
-    """P56 (D472): plan as before D472 (a document chain), for a test of the chain machinery that stays for old runs."""
-    import sys
-    from legacy_chain import restore
-    mods = [sys.modules.get("sutra_app.engine.j2")] + [request.getfixturevalue(n) for n in ("j2", "j2ft") if n in request.fixturenames]
-    restore(monkeypatch, *mods)

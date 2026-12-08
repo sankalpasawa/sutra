@@ -701,9 +701,14 @@ def test_a_paid_build_is_not_taken_again_for_one_sentence(tmp_path, monkeypatch,
 def test_a_stop_outside_a_turn_ends_the_run_in_the_same_words_with_its_receipt(tmp_path, monkeypatch, mock_mode):
     """R1-13: a refused call that no turn made (the run's closing steps) still says why, by code, and is no crash."""
     with fresh_j2(tmp_path / "env", J2_USD_BUDGET="10000") as j2:
-        def refused(self):
-            raise BudgetReached(20.4, 20.0, 0.2)
-        monkeypatch.setattr(j2.J2Run, "_board_tally", refused)
+        real_post, hit = j2.J2Run.post, []
+
+        def refused(self, who, text, *a, **k):      # the closing line of the run: after the loop, in no turn (D591: the board tally that stood here is gone)
+            if who == "system" and "Tell us if you want changes." in str(text) and not hit:
+                hit.append(text)
+                raise BudgetReached(20.4, 20.0, 0.2)
+            return real_post(self, who, text, *a, **k)
+        monkeypatch.setattr(j2.J2Run, "post", refused)
         run = start(j2, tmp_path)
         assert run.outcome == "Stopped: budget reached, $20.40 of $20." and run.status == "waiting" and run.turn is None
         r, = rows_of(run, "budget_stop")

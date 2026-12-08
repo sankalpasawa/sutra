@@ -1,0 +1,68 @@
+[
+  {
+    "id": "N1",
+    "text": "The page opens (it parses, tags balanced)",
+    "check": "page-parses",
+    "met": true,
+    "evidence": "page parses, tags balanced"
+  },
+  {
+    "id": "N2",
+    "text": "No JavaScript errors on load",
+    "check": "no-js-errors",
+    "met": true,
+    "evidence": "no JS errors on load"
+  },
+  {
+    "id": "N3",
+    "text": "No horizontal overflow at 360px and 1280px",
+    "check": "no-overflow",
+    "met": true,
+    "evidence": "no horizontal overflow at 360px and 1280px"
+  },
+  {
+    "id": "N4",
+    "text": "Every in-page link resolves; WhatsApp (wa.me) and tel: links are well formed",
+    "check": "links-well-formed",
+    "met": true,
+    "evidence": "all 11 in-page, tel: and wa.me link(s) resolve and are well formed"
+  },
+  {
+    "id": "N5",
+    "text": "Nothing is \"to be confirmed\"",
+    "check": "nothing-to-be-confirmed",
+    "met": true,
+    "evidence": "nothing to be confirmed"
+  },
+  {
+    "id": "N6",
+    "text": "No invented content: every number, email and phone number on the page comes from the charter or the Requester's answers",
+    "check": "no-invented-facts",
+    "met": true,
+    "evidence": "every number, phone and email comes from the charter or the Requester's answers",
+    "severity": "warn"
+  },
+  {
+    "id": "N7",
+    "text": "Every form has a submit control and a destination (action or mailto)",
+    "check": "forms-have-destination",
+    "met": true,
+    "evidence": "3 form(s), each with a submit control and a destination"
+  },
+  {
+    "id": "N8",
+    "text": "A nav reaches every section, and the hero has one obvious main action",
+    "check": "nav-and-main-action",
+    "met": true,
+    "evidence": "the nav reaches all 10 section(s); the hero has 1 main action(s)",
+    "severity": "warn"
+  },
+  {
+    "id": "N9",
+    "text": "Every charter fact appears exactly",
+    "check": "facts-present-all",
+    "met": true,
+    "evidence": "all 1 exact fact(s) appear",
+    "severity": "warn"
+  }
+]

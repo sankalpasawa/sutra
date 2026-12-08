@@ -145,8 +145,9 @@ def test_p14_a_single_output_is_never_swapped_for_the_documents_the_brief_names(
         run.set_output(output)
         run.request = "update the PRD in the repo and the HLD"
         run.intake = []
+        run.mock_documents = [{"file": f, "why": "the brief asks"} for f in files]      # D591: the offline planner names what a test says, never a brief's words
         run._plan_stages()
-        assert not run.docset and not run.stages and run.output == output, output
+        assert not run.stages and run.output == output, output
         assert [d["file"] for d in run.run_documents] == files, output      # named documents are files the plan writes
 
 
@@ -226,8 +227,8 @@ def test_with_artifact_schema_and_the_template_library_on_a_project_run_still_wo
 
 
 def test_the_whole_reuse_chain_is_forced_off_for_project_work_whatever_the_owner_switched_on(j2, make_run_dir, data_dir):
-    """D178: forcing `template_library` alone would let J2's chain turn it on again through `auto_reuse`; the content door would serve document text."""
-    chain = {"run_templates": True, "auto_reuse": True, "artifact_library": True, "artifact_schema": True, "template_library": True}
+    """D178: forcing `template_library` alone would let J2's chain turn it on again through `auto_reuse`."""
+    chain = {"run_templates": True, "auto_reuse": True, "artifact_schema": True, "template_library": True}
     (data_dir / "engine.json").write_text(json.dumps(chain))
     run_dir = make_run_dir(user_text=BRIEF, settings=PROJECT)
     go(run_dir)
@@ -240,10 +241,10 @@ def test_the_whole_reuse_chain_is_forced_off_for_project_work_whatever_the_owner
     assert not (run_dir / "reuse.json").exists() and not (run_dir / "templates.json").exists()
 
 
-def test_the_project_capability_forces_five_flags_off_for_project_and_none_for_another_output():
+def test_the_project_capability_forces_four_flags_off_for_project_and_none_for_another_output():
     from sutra_app.engine.capabilities.project import ProjectCapability
     assert ProjectCapability().force("project") == {"artifact_schema": False, "template_library": False, "run_templates": False,
-                                                    "auto_reuse": False, "artifact_library": False}
+                                                    "auto_reuse": False}
     assert ProjectCapability().force("website") == {}
     assert set(ProjectCapability().force("project")) <= set(EngineSettings.model_fields)
 
@@ -594,7 +595,7 @@ def test_refs_names_the_project_conditions_and_rubric(api):
 
 
 def test_the_start_pages_output_command_accepts_auto_and_a_type_of_the_data_and_pins_nothing_else(api, fake_services):
-    for kind, expect in (("auto", "auto"), ("project", "project"), ("prd", "prd"), ("pdf", None), ("", None)):
+    for kind, expect in (("auto", "auto"), ("project", "project"), ("website", "website"), ("prd", None), ("pdf", None), ("", None)):
         got = api.post("/api/output?dept=web", json={"type": kind}, headers={"X-Sutra-Token": "fake-token-fake-token-0123"})
         assert got.status_code == 200 and got.json() == {"ok": True, "output": expect}, (kind, got.text)
 
@@ -632,23 +633,6 @@ def test_a_project_runs_report_is_a_row_of_the_documents_group_with_the_summary_
     assert page.status_code == 200 and page.headers["content-type"].startswith("text/html") and "<h2>Findings</h2>" in page.text
     assert "sandbox" in page.headers["content-security-policy"], "a generated page is sandboxed like every html the engine serves (D83)"
     assert api.get(f"/doc/project?dept=web&run={ref.run_id}").text == page.text, "/doc/<name> is the same file as a page"
-
-
-def test_a_website_run_and_a_prd_run_made_by_the_host_get_no_extra_row(j2, make_run_dir, api, fake_services, monkeypatch):
-    site = make_run_dir(run_id="j2-20261104-100001-aaaa", user_text=BREW_LAB, settings=QUIET)
-    go(site)
-    prd = make_run_dir(run_id="j2-20261104-100002-bbbb", user_text=PRD_BRIEF, settings={**QUIET, "J2_OUTPUT": "prd"})
-    import sys
-    from legacy_chain import restore      # P56 (D472): a PRD run is an old run's shape: it plans as before D472
-    with monkeypatch.context() as m:
-        restore(m, sys.modules.get("sutra_app.engine.j2"), j2)
-        m.setattr(j2, "BUDGET", 200)      # D457: an eleven-section PRD costs 148 work credits on the rate card and the default budget is 100 (the module read it when the fixture imported it)
-        go(prd)
-    for run_dir, expect in ((site, []), (prd, ["prd"])):
-        ref = register_run(fake_services, run_dir)
-        body, rows = documents_of(api, ref)
-        assert [r["id"] for r in rows] == expect and set(body["documents"]) == set(expect), run_dir.name
-    assert "project" not in {r["id"] for r in documents_of(api, SimpleNamespace(run_id=prd.name))[1]}
 
 
 def test_a_capability_that_registers_a_second_output_with_a_report_file_is_listed_with_no_code_of_its_own(j2, make_run_dir, api, fake_services):
@@ -701,23 +685,6 @@ def test_a_project_run_makes_no_planner_call_and_its_prompts_carry_the_capabilit
     assert builders and all(PROJECT_BUILDER in s for s in builders)
     assert project_module.PROJECT_PLAN in systems["adaptation"], "the plan guidance moved into Adaptation's addendum"
     assert "## Project work" in systems["audit"]
-
-
-def test_the_atom_rules_and_the_charter_still_equal_the_vendored_prd_texts_with_the_four_edits(j2):
-    """The drift guard that `_atom_rules` was: fails loudly when J2's text under the project's copy moves (deviation 1: the prd type's files)."""
-    from pathlib import Path
-    templates = Path(j2.j2_types.HERE) / "templates" / "prd"
-    edits = ((' ids (target: the id prefix, "R" for requirement ids R1, R2, ...),', ""),
-             (' ids-unique (target: an id prefix, "R" for R1, R2, ...; expect true);', ""),
-             ("in the PRD when", "in the report when"), ("on the PRD after", "on the report after"))
-    rules = (templates / "atom_rules.md").read_text(encoding="utf-8")
-    rules = rules[:-1] if rules.endswith("\n") else rules
-    for old, new in edits:
-        assert old in rules, old
-        rules = rules.replace(old, new)
-    assert project_module._data("project.atom_rules.md") == rules
-    charter = (templates / "charter.txt").read_text(encoding="utf-8")
-    assert project_module._data("project.charter.txt") == (charter[:-1] if charter.endswith("\n") else charter)
 
 
 def test_the_template_file_equals_what_j2_writes_for_a_new_type_of_the_five_sections(j2):

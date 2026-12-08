@@ -1,0 +1,408 @@
+{
+  "stage": "prd",
+  "goal": {
+    "statement": "A PRD for Brew Lab",
+    "product_name": "Brew Lab",
+    "site_name": "Brew Lab",
+    "users": "coffee lovers and office staff",
+    "audience": "coffee lovers and office staff",
+    "user_groups": [
+      {
+        "name": "coffee lovers",
+        "actions": [
+          "see the menu with prices",
+          "pre-order a coffee",
+          "find the shop",
+          "read the opening hours"
+        ]
+      },
+      {
+        "name": "office staff",
+        "actions": []
+      }
+    ],
+    "problem": "people can't see the menu or order ahead",
+    "features": [
+      "see the menu with prices",
+      "pre-order a coffee",
+      "find the shop",
+      "read the opening hours"
+    ],
+    "constraints": [
+      "one page only"
+    ],
+    "success_measures": [
+      "30 pre-orders per week"
+    ],
+    "facts": [
+      "Brew Lab",
+      "see the menu with prices",
+      "pre-order a coffee",
+      "find the shop",
+      "read the opening hours"
+    ],
+    "standards": [
+      "Every requirement testable"
+    ],
+    "rules": [
+      "No invented facts"
+    ],
+    "done_when": [
+      "The Problem section states the problem Brew Lab solves",
+      "The Users section says who the users are",
+      "The Goals section lists the goals as G1, G2, ...",
+      "The Requirements section lists every must-have feature as R1, R2, ...",
+      "The Success metrics section gives a measurable metric for each goal",
+      "The Out of scope section says what the product won't do"
+    ],
+    "to_be_confirmed": [],
+    "dropped_from_brief": [],
+    "business_type": "prd",
+    "visitor_needs": [],
+    "charter_items": [
+      "The Problem section states the problem Brew Lab solves",
+      "The Users section says who the users are",
+      "The Goals section lists the goals as G1, G2, ...",
+      "The Requirements section lists every must-have feature as R1, R2, ...",
+      "The Success metrics section gives a measurable metric for each goal",
+      "The Out of scope section says what the product won't do"
+    ],
+    "core_items": [
+      "The Problem section states the problem Brew Lab solves",
+      "The Requirements section lists every must-have feature as R1, R2, ...",
+      "The Success metrics section gives a measurable metric for each goal"
+    ],
+    "item_kinds": {
+      "The Problem section states the problem Brew Lab solves": "doc_section",
+      "The Users section says who the users are": "doc_section",
+      "The Goals section lists the goals as G1, G2, ...": "doc_section",
+      "The Requirements section lists every must-have feature as R1, R2, ...": "requirements_section",
+      "The Success metrics section gives a measurable metric for each goal": "doc_section",
+      "The Out of scope section says what the product won't do": "doc_section"
+    },
+    "item_checks": {
+      "The Problem section states the problem Brew Lab solves": {
+        "type": "heading-present",
+        "target": "Problem"
+      },
+      "The Users section says who the users are": {
+        "type": "heading-present",
+        "target": "Problem"
+      },
+      "The Goals section lists the goals as G1, G2, ...": {
+        "type": "heading-present",
+        "target": "Problem"
+      },
+      "The Requirements section lists every must-have feature as R1, R2, ...": {
+        "type": "heading-present",
+        "target": "Problem"
+      },
+      "The Success metrics section gives a measurable metric for each goal": {
+        "type": "heading-present",
+        "target": "Problem"
+      },
+      "The Out of scope section says what the product won't do": {
+        "type": "heading-present",
+        "target": "Problem"
+      }
+    },
+    "exact_facts": [
+      {
+        "fact": "Brew Lab",
+        "item": null
+      },
+      {
+        "fact": "see the menu with prices",
+        "item": null
+      },
+      {
+        "fact": "pre-order a coffee",
+        "item": null
+      },
+      {
+        "fact": "find the shop",
+        "item": null
+      },
+      {
+        "fact": "read the opening hours",
+        "item": null
+      }
+    ]
+  },
+  "audits": [
+    {
+      "cycle": 1,
+      "version": 11,
+      "results": [
+        {
+          "id": "F-1",
+          "criterion": "The Problem section states the problem Brew Lab solves",
+          "verdict": "PASS",
+          "note": "Problem: 15 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 1,
+          "pass": true
+        },
+        {
+          "id": "F-2",
+          "criterion": "The Users section says who the users are",
+          "verdict": "PASS",
+          "note": "Users: 19 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 2,
+          "pass": true
+        },
+        {
+          "id": "F-3",
+          "criterion": "The Goals section lists the goals as G1, G2, ...",
+          "verdict": "PASS",
+          "note": "Goals: 6 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 3,
+          "pass": true
+        },
+        {
+          "id": "F-4",
+          "criterion": "The Requirements section lists every must-have feature as R1, R2, ...",
+          "verdict": "PASS",
+          "note": "Requirements: 36 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 4,
+          "pass": true
+        },
+        {
+          "id": "F-5",
+          "criterion": "The Success metrics section gives a measurable metric for each goal",
+          "verdict": "PASS",
+          "note": "Success metrics: 8 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 5,
+          "pass": true
+        },
+        {
+          "id": "F-6",
+          "criterion": "The Out of scope section says what the product won't do",
+          "verdict": "PASS",
+          "note": "Out of scope: 7 words",
+          "severity": "low",
+          "confidence": "high",
+          "needs_requester_fact": null,
+          "item": 6,
+          "pass": true
+        }
+      ],
+      "extra_issues": [],
+      "rubric": [
+        {
+          "id": "D-1",
+          "item": "D-1",
+          "criterion": "Every requirement is specific and testable",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "D-2",
+          "item": "D-2",
+          "criterion": "Goals and success metrics are measurable",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "D-3",
+          "item": "D-3",
+          "criterion": "Users and problem are consistent with the requirements",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "D-4",
+          "item": "D-4",
+          "criterion": "Out of scope is explicit",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        },
+        {
+          "id": "D-5",
+          "item": "D-5",
+          "criterion": "No invented facts: every fact comes from the brief or the Requester's answers, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in the brief",
+          "verdict": "PASS",
+          "note": "Mock: read from the text",
+          "rubric": true,
+          "severity": "medium",
+          "pass": true
+        }
+      ],
+      "mechanical": {},
+      "screenshot": null,
+      "all_pass": true,
+      "output": "prd",
+      "conditions": [
+        {
+          "id": "P1",
+          "text": "All eleven sections are present and not empty",
+          "check": "sections-present",
+          "met": true,
+          "evidence": "all 11 sections present, none empty"
+        },
+        {
+          "id": "P2",
+          "text": "Requirement ids are unique and sequential (R1, R2, ...)",
+          "check": "ids-sequential",
+          "met": true,
+          "evidence": "R1 to R4, unique and in order"
+        },
+        {
+          "id": "P3",
+          "text": "Every brief fact appears exactly",
+          "check": "facts-present-all",
+          "met": true,
+          "evidence": "all 5 exact fact(s) appear",
+          "severity": "warn"
+        },
+        {
+          "id": "P4",
+          "text": "No invented facts: every number, email and proper name comes from the charter or the Requester's answers, or sits in an Assumption: line",
+          "check": "no-invented-facts",
+          "met": false,
+          "evidence": "not in the charter or the Requester's answers, and not marked Assumption: Requester",
+          "severity": "warn",
+          "assumptions": []
+        },
+        {
+          "id": "P5",
+          "text": "Nothing is \"to be confirmed\"",
+          "check": "nothing-to-be-confirmed",
+          "met": true,
+          "evidence": "nothing to be confirmed"
+        },
+        {
+          "id": "P6",
+          "text": "Every goal has a matching success metric",
+          "check": "ids-covered",
+          "met": true,
+          "evidence": "each of G1 has a Success metrics entry"
+        },
+        {
+          "id": "P7",
+          "text": "Every user group named in the charter appears in Requirements or in a \"no actions in this version\" statement",
+          "check": "groups-covered",
+          "met": true,
+          "evidence": "each of the 2 user group(s) has a requirement or a \"no actions\" statement",
+          "severity": "warn"
+        },
+        {
+          "id": "P8",
+          "text": "Each numeric success metric states its measurement window, or says \"measurement window not set\"",
+          "check": "metric-window",
+          "met": true,
+          "evidence": "each of the 1 numeric metric(s) states a window",
+          "severity": "warn"
+        }
+      ],
+      "read": "Read prd.md v11: Problem (15 words); Users (19 words); Goals (6 words); Success metrics (8 words); Approach (29 words); Key flows (18 words); Requirements (36 words); Quality and constraints (17 words); Dependencies (11 words); Risks (24 words); Out of scope (7 words)"
+    }
+  ],
+  "sections": {
+    "W-1": {
+      "owner": "W-1",
+      "head": "",
+      "body": "## Problem\n\npeople can't see the menu or order ahead. Brew Lab exists to solve this.",
+      "workflow": "Write Problem"
+    },
+    "W-2": {
+      "owner": "W-2",
+      "head": "",
+      "body": "## Users\n\nThe users of Brew Lab are coffee lovers and office staff.\n\nOffice staff have no actions in this version.",
+      "workflow": "Write Users"
+    },
+    "W-3": {
+      "owner": "W-3",
+      "head": "",
+      "body": "## Goals\n\n- **G1**: 30 pre-orders per week",
+      "workflow": "Write Goals"
+    },
+    "W-4": {
+      "owner": "W-4",
+      "head": "",
+      "body": "## Success metrics\n\n| Goal | Metric |\n|---|---|\n| G1 | 30 pre-orders per week |",
+      "workflow": "Write Success metrics"
+    },
+    "W-5": {
+      "owner": "W-5",
+      "head": "",
+      "body": "## Approach\n\nBrew Lab gives coffee lovers and office staff what the brief asks for: see the menu with prices; pre-order a coffee; find the shop; read the opening hours.",
+      "workflow": "Write Approach"
+    },
+    "W-6": {
+      "owner": "W-6",
+      "head": "",
+      "body": "## Key flows\n\n- **Main use**: see the menu with prices; pre-order a coffee; find the shop; read the opening hours.",
+      "workflow": "Write Key flows"
+    },
+    "W-7": {
+      "owner": "W-7",
+      "head": "",
+      "body": "## Requirements\n\n1. **R1**: Coffee lovers can see the menu with prices\n2. **R2**: Coffee lovers can pre-order a coffee\n3. **R3**: Coffee lovers can find the shop\n4. **R4**: Coffee lovers can read the opening hours",
+      "workflow": "Write Requirements"
+    },
+    "W-8": {
+      "owner": "W-8",
+      "head": "",
+      "body": "## Quality and constraints\n\n| Area | What must hold | How it is checked |\n|---|---|---|\n| Constraint | one page only | not set in the brief |",
+      "workflow": "Write Quality and constraints"
+    },
+    "W-9": {
+      "owner": "W-9",
+      "head": "",
+      "body": "## Dependencies\n\n| Needed | From | State |\n|---|---|---|\n| the facts in the brief | the Requester | available |",
+      "workflow": "Write Dependencies"
+    },
+    "W-10": {
+      "owner": "W-10",
+      "head": "",
+      "body": "## Risks\n\n| Risk | Effect | What is done about it |\n|---|---|---|\n| a requirement is read differently than meant | the product misses a goal | the Requester reviews this document |",
+      "workflow": "Write Risks"
+    },
+    "W-11": {
+      "owner": "W-11",
+      "head": "",
+      "body": "## Out of scope\n\n- Anything outside this constraint: one page only",
+      "workflow": "Write Out of scope"
+    }
+  },
+  "workflows": [
+    "W-1",
+    "W-2",
+    "W-3",
+    "W-4",
+    "W-5",
+    "W-6",
+    "W-7",
+    "W-8",
+    "W-9",
+    "W-10",
+    "W-11"
+  ]
+}
