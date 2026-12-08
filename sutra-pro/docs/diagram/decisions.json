@@ -2655,5 +2655,10 @@
   "id": "D574",
   "label": "an owner switch runs without the sandbox on Windows",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D583",
+  "label": "Audit gets the charter's test first; the page gate stays out of a folder (P104, P105)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
