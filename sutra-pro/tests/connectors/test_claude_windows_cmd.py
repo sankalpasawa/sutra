@@ -267,7 +267,7 @@ def test_cmd_exes_message_is_the_plain_sentence_and_not_a_crash(windows, tmp_pat
     record, = hooks.records
     assert (record.code, record.ran) == ("command_too_long", False)                        # claude never started: the run's dollar budget counts no cost for it
     said = " ".join(r.getMessage() for r in caplog.records)
-    assert "system prompt is 9000 characters" in said and "in a file" in said and system not in said      # the log holds sizes, never text
+    assert "system prompt is 9000 characters" in said and "in a file" in said and system[:60] not in said      # the log holds sizes, never text (not even the start of it)
 
 
 def test_the_log_says_the_schema_size_too_and_never_the_schema(windows, tmp_path, caplog):
