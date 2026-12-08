@@ -20,7 +20,7 @@ MD = ENGINE / "VENDORED.md"
 SEED_INDEX = ENGINE / "seed" / "library" / "index.json"
 PIN = "ee659fb54aec75bf7f5139516791aee20a0474fa"          # sync 8 (D244): J2 main, a sutra commit that touched prototypes/j2 (not tagged)
 PIN_TREE = "ddc9a7875b4e4d0d2d6af1d8f8764e1f0ddd2d37"     # `git rev-parse <PIN>:prototypes/j2`
-FILES = 527                                               # what the script builds from that extraction, VENDORED.md included (sync 7)
+FILES = 550                                               # what the script builds from that extraction, VENDORED.md and the 23 pinned own files included (D588; 527 before them)
 CODE = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_lib", "j2_artifact_models", "j2_artifacts", "j2_board", "j2_change",
         "j2_check", "j2_map", "j2_realization", "j2_rules", "j2_schema", "j2_send", "j2_story", "j2_studio", "j2_template_lib",
         "j2_types")

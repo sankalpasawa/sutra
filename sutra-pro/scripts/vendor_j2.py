@@ -2,9 +2,11 @@
 """Vendor the J2 prototype's engine into `sutra_app/engine/` (work package E1; engine design 3.1 and 3.4, decision D13).
 
     scripts/py scripts/vendor_j2.py --source /path/to/extraction --commit ee659fb5... [--dest .] [--check]
+    scripts/py scripts/vendor_j2.py --from-git [--commit ee659fb5...] [--dest .] [--check]
 
 Since sync 4 (D136), and in syncs 5 and 6 (D160, D176) again, the source is the folder `prototypes/j2` of this repository at the pinned sutra commit, extracted with
-`git archive <commit> prototypes/j2 | tar -x --strip-components=2 -C <new, empty folder>` (never the working tree).
+`git archive <commit> prototypes/j2 | tar -x --strip-components=2 -C <new, empty folder>` (never the working tree). `--from-git` makes that same extraction
+itself, in a temporary folder, from this repository's history (the `sutra-pro-vendor-check` workflow runs `--from-git --check`; D588).
 
 What it does, in this order, and nothing else:
 
@@ -21,7 +23,11 @@ What it does, in this order, and nothing else:
      list with the line ranges the patches ended up on.
 
 `--check` changes nothing: it builds the same tree in memory and compares it with `--dest` (exit 1 on any difference,
-including a file that should not be there). Re-running the script on an unchanged source writes the same bytes: a re-sync
+including a file that should not be there; a file that differs is reported with the lines that differ and the patches whose lines they
+are, or "outside every patch": an edit nobody wrote down). Every change to a vendored J2 file is an Edit here: a plain one, or an
+overlay (`Over`) when it changes what another patch wrote (D588; the tree was brought up to date that day, so `--check` is clean). The files
+J2 does not have (Sutra's own data files, `OWN_FILES`) cannot be derived: each is held to its sha256 and is never written or removed.
+Re-running the script on an unchanged source writes the same bytes: a re-sync
 to a newer commit of `prototypes/j2` is a new extraction, `--source` plus `--commit`, a review of the diff, and a look at the
 patch table.
 
@@ -29,11 +35,15 @@ The patched files never `import j2` or `import llm` any more: the siblings are p
 imports as `sutra_app.engine.*`. Only the standard library is used here.
 """
 import argparse
+import difflib
 import hashlib
+import io
 import os
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -76,6 +86,15 @@ class Edit:
     old: str
     new: str
     count: int = 1      # how often `old` must occur
+    overlay: bool = False   # D588: applied after every other edit of the file, to the text they made (see `Over`)
+
+
+def Over(patch: str, file: str, old: str, new: str) -> Edit:
+    """An edit laid over the finished text of the plain ones (D588). A plain edit's `new` text must still be there once all the plain
+    edits are done: no edit may undo or split another. An overlay edit may change what a plain one wrote, or insert between its lines,
+    which is what a later patch does to an earlier patch's code; the plain edits are checked first, the overlays one by one in order
+    (each `old` once, each `new` once at the end), and the line ranges a patch gets are moved with every overlay."""
+    return Edit(patch, file, old, new, 1, True)
 
 
 P1_NOTE = ("sibling imports become package-relative by one counted rule over every code line (not comment) of every code module "
@@ -3973,8 +3992,6 @@ def sandbox_rerun(folder, runner, target, timeout):
                   and (x["id"] in self.real_run_unjudged or not self._ran_real_run(x["id"]))), None)
         if w is None:
             return False
-        if w["id"] not in self.real_run_unjudged and (why := llm.real_run_refusal()):      # P97 (D571): Windows, no ready sandbox: not run, and the run says why
-            return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
             return True
         if self._send_held(w, r):      # P69 (D488): a real run that sends runs only after the Requester's yes
@@ -6972,7 +6989,1760 @@ def _check(name, entry):
 '''),
 )
 
-EDITS = J2_EDITS + OTHER_EDITS
+# D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
+# run audit fixes of 27 Nov 2026), written down. Each is an overlay (`Over`): laid over the finished text of the plain edits above, because it
+# changes what an earlier patch wrote or inserts between its lines. They are what `--check` found different in the tree on 8 Dec 2026, one edit per
+# differing region, each patch's own (P21, P80, P87, P89, P97); the plain edits above are unchanged. From here on a change is made here too (or in
+# the plain edits), never to the vendored file alone: that is what `--check` and the `sutra-pro-vendor-check` workflow keep true.
+RECONCILED_EDITS = (
+    # ---- P21 (D549): the Claude session id of a builder's call joins the record `_tool_record` returns (the patch's own text, written by hand in the tree): 1 overlay edit(s)
+    Over("P21", "j2.py", r'''        return {"allowed": list(tools["allow"]), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],
+                "usd": m.get("usd"), "stop": m.get("stop"), "denied": m.get("denied"), "files_written": written,
+                "removed": sorted(k[len(pre):] for k in before if mine(k) and k not in after), "outside": outside,
+''', r'''        return {"allowed": list(tools["allow"]), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],
+                "usd": m.get("usd"), "stop": m.get("stop"), "denied": m.get("denied"), "session": m.get("session"), "files_written": written,
+                "removed": sorted(k[len(pre):] for k in before if mine(k) and k not in after), "outside": outside,
+'''),
+    # ---- P80 (D502): the real-data dry run before a real run (j2.py, j2_artifacts.py): 19 overlay edit(s)
+    Over("P80", "j2.py", r'''
+def real_run(out_dir, rr, timeout, capture=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr)
+    """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
+''', r'''
+def real_run(out_dir, rr, timeout, capture=None, guard=None):      # P49 (D464): capture, a dict, is given all it printed (stdout, stderr); P80 (D502): guard, a dry run's
+    """Run a planned real run once, in the plan's folder (its working directory; P48, D463, D466: every argument
+'''),
+    Over("P80", "j2.py", r'''    either way (P46, D452: no approval, no dry run). {"ran", "exit", "output" (its end), "seconds", "sha256" of the built files it names,
+    "evidence"}."""
+    cmd = llm.sandbox_cmd() if sandbox_on() else None
+''', r'''    either way (P46, D452: no approval, no dry run). {"ran", "exit", "output" (its end), "seconds", "sha256" of the built files it names,
+    "evidence"}. P80 (D502): guard {"dir", "writes", "log"} runs it as a real-data dry run: the in-process guard (dry_run_guard/) is
+    first on its PYTHONPATH with the list of write calls, the sandbox may read both and write the guard's log beside the folder."""
+    cmd = llm.sandbox_cmd() if sandbox_on() else None
+'''),
+    Over("P80", "j2.py", r'''                       "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
+                                      + list((rr.get("secret_files") or {}).values()),      # P41 (D446): the secret files' paths
+                                      "allowWrite": [folder],
+                                      "denyWrite": list(SANDBOX_DENY_WRITE)}}, f)
+''', r'''                       "filesystem": {"denyRead": ["~"], "allowRead": [out_dir, folder] + reads
+                                      + list((rr.get("secret_files") or {}).values())      # P41 (D446): the secret files' paths
+                                      + ([guard["dir"], guard["writes"]] if guard else []),      # P80 (D502): the guard and its list
+                                      "allowWrite": [folder] + ([os.path.dirname(guard["log"])] if guard else []),
+                                      "denyWrite": list(SANDBOX_DENY_WRITE)}}, f)
+'''),
+    Over("P80", "j2.py", r'''        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
+''', r'''        extra = {**(rr.get("settings") or {}), **(rr.get("secret_files") or {})}      # P41 (D446): only what the plan states
+        if guard:      # P80 (D502): the guard loads before the program and refuses every write call of the list
+            extra = {**extra, "PYTHONPATH": guard["dir"], "SUTRA_DRY_RUN_WRITES": guard["writes"], "SUTRA_DRY_RUN_BLOCKED": guard["log"]}
+        if cmd:      # P96 (D571): llm's launch: under srt the names reach the script, never srt (`env NAME=value` in the -c string, on Windows a sidecar)
+'''),
+    Over("P80", "j2.py", r'''        out[k] = out.get(k, 0) + 1
+    return out
+
+
+''', r'''        out[k] = out.get(k, 0) + 1
+    return out
+
+
+# P80 (D502): the real-data dry run. Every Pulse run stalled at its real run: building and testing on made-up data worked, and the
+# only way to the real data was the real run itself, so a test could pass while the real data path was missing (#26). Before a
+# real run, its program now runs once more with --dry-run on the real data: the same keys and settings, its folder copied into the
+# run folder, the sandbox's host list less the hosts that only send, and an in-process guard that refuses every write call of
+# dry_run_writes.json. The Requester approves it once a run; Audit reads what it did; its record is the P49 record, marked.
+# It is also the dry run P69's send question reads its preview from (P69 ran one of its own before).
+DRY_RUN_TYPE, READ_APPROVAL = "real_data_dry_run", "read_approval"
+DRY_RUN_WRITES = os.path.join(HERE, "dry_run_writes.json")
+DRY_RUN_GUARD = os.path.join(HERE, "dry_run_guard")
+DRY_RUN_COPY_MAX = 50 * 1024 * 1024      # the most of a real run's folder a dry run copies; a larger folder is not dry-run
+DRY_RUN_SKIP = (".git", "__pycache__", "node_modules", "venv", ".venv", "env")
+PAUSES[READ_APPROVAL] = "the Requester's yes before a run reads real data in its dry run"
+DECISION_PAUSES += (READ_APPROVAL,)      # P80 (D502): the Requester decides; Decide for me never does (AUTO_ASK)
+AUTO_ASK.add(READ_APPROVAL)
+
+
+def dry_run_writes():
+    """P80 (D502): the list of write calls (dry_run_writes.json), or {} when it cannot be read (a dry run then does not run)."""
+    try:
+        with open(DRY_RUN_WRITES, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) and data.get("schema") == "dry-run-writes/1" else {}
+
+
+def dry_run_hosts(rr, writes):
+    """P80 (D502): the hosts a dry run may reach: the plan's, less every host of the list that only sends (and its subdomains)."""
+    only = [str(h).lower() for h in writes.get("hosts") or []]
+    bare = lambda h: h.split(":")[0].lstrip("*.")
+    return [h for h in real_hosts(rr) if not any(bare(h) == o or bare(h).endswith("." + o) for o in only)]
+
+
+def is_python(cmd):
+    """P80 (D502): the command runs Python (its first word is a python), the only kind of program the in-process guard covers."""
+    return bool(cmd) and re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", os.path.basename(str(cmd[0])), re.I) is not None
+
+
+def shown_args(cmd):
+    """P80 (D502): a command as the Requester's question shows it: an absolute path by its last part, never a value of the home folder."""
+    return shlex.join(os.path.basename(str(x)) if os.path.isabs(str(x)) else str(x) for x in cmd or [])
+
+
+def build_digest(out):
+    """P80 (D502): one sha256 over every built file (path and content): a dry run belongs to the build it ran on."""
+    return hashlib.sha256(json.dumps(sorted(_tree(out).items())).encode()).hexdigest() if out and os.path.isdir(out) else ""
+
+
+def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
+    """P80 (D502): the real run's folder copied for its dry run (a link is copied as a link, never followed; hidden files kept; virtual
+    environments, caches and .git left out). Raises ValueError when it holds more than cap bytes; dst is then left empty."""
+    total = 0
+    for d, sub, fs in os.walk(src):
+        sub[:] = [x for x in sub if x not in DRY_RUN_SKIP]
+        for f in fs:
+            p = os.path.join(d, f)
+            if not os.path.islink(p):
+                total += os.path.getsize(p)
+            if total > cap:
+                raise ValueError(f"its folder holds more than {cap // (1024 * 1024)} MB")
+    shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns(*DRY_RUN_SKIP))
+
+
+# P80 (D502): the prompt text. REAL_DATA_RULE: Audit's findings of a program (a form with a test runner) say which items depend on data a
+# service gives and were shown only by a test on made-up data (#26); code keeps such an item open unless a planned run on the real data
+# decides it. DRY_RUN_JUDGE_LINE: Audit's reading of a dry run. SCRIPT_DRY_RUN_RULE: the tools builder, after P69's line.
+REAL_DATA_RULE = ("REAL DATA: in each finding, also give \"needs_real_data\": true when the item depends on data read from a service the "
+                  "brief names (messages, mail, files, an API) and the only evidence for it is a test that ran on made-up data; else false. "
+                  "Code then keeps the item open until the program has read the real data in a dry run that sends nothing. Never set it "
+                  "for an item that the output, the folder or a check already shows done with real data.\n")
+DRY_RUN_JUDGE_LINE = ("THIS WAS A REAL-DATA DRY RUN: the program read the real data and sent nothing (its sending was switched off and "
+                      "blocked). Judge whether it read and processed the real data as the brief asks. Do not count anything as missing "
+                      "because it was not sent.\n")
+SCRIPT_DRY_RUN_RULE = (" A script that has a real run takes --dry-run even when it only reads: it then reads the real data as usual, sends, "
+                       "posts and changes nothing in any service, and writes only in the folder it runs in.")
+
+
+def blocked_calls(log):
+    """P80 (D502): the write calls the guard refused in a dry run ({host, method, path}), from its log."""
+    try:
+        with open(log, encoding="utf-8") as f:
+            rows = [json.loads(x) for x in f if x.strip()]
+    except (OSError, ValueError):
+        return []
+    return [{k: str(r.get(k) or "")[:300] for k in ("host", "method", "path")} for r in rows if isinstance(r, dict)]
+
+
+'''),
+    Over("P80", "j2.py", r'''            self._send_answer(p["handoff"], p["questions"][0], last_user)
+        elif p:
+''', r'''            self._send_answer(p["handoff"], p["questions"][0], last_user)
+        elif p and p["handoff"].get(READ_APPROVAL) is not None:      # P80 (D502)
+            self._read_answer(p["handoff"], p["questions"][0], last_user)
+        elif p:
+'''),
+    Over("P80", "j2.py", r'''        if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
+            return True
+''', r'''        if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
+            return True
+        if w["id"] not in self.real_run_unjudged and self._real_data_held(w, r):      # P80 (D502): its dry run on the real data first
+            return True
+'''),
+    Over("P80", "j2.py", r'''
+    def _judge_real_run(self, w, res, diff, items, extra=None):
+        """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
+''', r'''
+    def _send_unchecked(self, w, r, why):
+        """P80 (D502): a real run that sends, with no dry run that passed on this build to say what it would send (the sandbox is off,
+        its folder is too large to copy, or the dry run did not pass): it is not run, its items stay open, the run goes on."""
+        why = f"it sends, and {why}, so nothing was sent"
+        self.real_run_why[w["id"]] = why
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "real_run", "workflow": w["id"], **w["real_run"], "ran": False, "exit": None,
+                                "evidence": f"not run: {why}", "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"},
+                               ensure_ascii=False) + "\n")
+        self._event("code", "real_run", f"{w['id']}: not run: {why}")
+        self._goal_done(r)
+        return True
+
+    # ---- P80 (D502): the real-data dry run --------------------------------------------------------------------------------------
+    def _build(self):
+        return build_digest(self._out_dir())
+
+    def _receipt_rows(self, kind):
+        try:
+            with open(os.path.join(self.dir, "receipts.jsonl"), encoding="utf-8") as f:
+                return [x for x in (json.loads(line) for line in f if f'"{kind}"' in line) if isinstance(x, dict) and x.get("type") == kind]
+        except (OSError, ValueError):
+            return []
+
+    def _dry_run_row(self, wid, build):
+        """The last dry-run row of wid on this build, or None."""
+        return next((x for x in reversed(self._receipt_rows(DRY_RUN_TYPE)) if x.get("workflow") == wid and x.get("build") == build), None)
+
+    def _read_said(self, need):
+        """The Requester's answer to the read question that covers need ({hosts, secret_files}): "yes", "no", or None when it was not
+        asked, or a yes did not name a host or a key file this dry run needs. From receipts.jsonl: a resumed run reads the same answer."""
+        rows = self._receipt_rows(READ_APPROVAL)
+        if not rows:
+            return None
+        last = rows[-1]
+        if last.get("answer") != "yes":
+            return "no"
+        yes = [x for x in rows if x.get("answer") == "yes"]
+        hosts = {h for x in yes for h in x.get("hosts") or []}
+        keys = {k for x in yes for k in x.get("secret_files") or []}
+        return "yes" if set(need["hosts"]) <= hosts and set(need["secret_files"]) <= keys else None
+
+    def _read_need(self, rr):
+        return {"hosts": dry_run_hosts(rr, dry_run_writes()), "secret_files": sorted((rr.get("secret_files") or {}).keys())}
+
+    def _real_data_held(self, w, r):
+        """P80 (D502): before w's real run, its program runs once with --dry-run on the real data (_dry_run_once), after the
+        Requester's one yes for the run (the read question, never Decide for me's; a yes to it is never a yes to send). True when it
+        paused, went back to the build or will not run; False when the real run may go on (its dry run passed on this build, or no dry
+        run can run here: the sandbox is off or its folder is too large, and the real run is then as before P80; one that sends is not
+        run, _send_held). A non-Python program that can send is never dry-run in phase 1: it is not run at all."""
+        rr, wid, out = w["real_run"], w["id"], self._out_dir()
+        build = self._build()
+        row = self._dry_run_row(wid, build)
+        if row is not None and row.get("passed"):
+            return False
+        skipped = self.__dict__.setdefault("dry_run_skipped", {})
+        sends = rr.get("sends") is True or (not dry_flag(rr["command"]) and bool(send_marks(rr, [out])))
+        if not sandbox_on():
+            skipped[wid] = "no dry run can run here: the sandbox is off"
+            self._event("code", "dry_run", f"{wid}: {skipped[wid]}")
+            return False
+        if not dry_run_writes():
+            skipped[wid] = "no dry run can run here: its list of write calls could not be read"
+            self._event("code", "dry_run", f"{wid}: {skipped[wid]}")
+            return False
+        if sends and not is_python(rr["command"]):
+            return self._dry_run_refused(w, r, "its program can send and is not Python; a dry run guards only a Python program, so it is not run")
+        if not any(DRY_RUN_FLAG in t for _, t in _texts_under([out], CODE_SUFFIXES)):
+            return self._real_run_back(w, f"{wid}'s real run reads real data, so its program must take {DRY_RUN_FLAG}: it then reads the "
+                                          "real data as usual, sends and posts nothing, and writes only in the folder it runs in")
+        need = self._read_need(rr)
+        said = self._read_said(need)
+        if said == "no":
+            return self._dry_run_refused(w, r, "the Requester did not approve reading real data")
+        if said is None:
+            return self._ask_read(r)
+        return self._dry_run_once(w, r, build, sends)
+
+    def _ask_read(self, r):
+        """P80 (D502): one question for the run: every planned real run still to come, with its command (names only), the hosts its
+        dry run reaches and the names of the key files it reads. Never a value, never a path of the home folder."""
+        todo = [x for x in self.workflows if x.get("real_run") and x["status"] == "done" and not self._ran_real_run(x["id"])]
+        needs = [(x["id"], self._read_need(x["real_run"]), x["real_run"]) for x in todo]
+        hosts = sorted({h for _, n, _ in needs for h in n["hosts"]})
+        keys = sorted({k for _, n, _ in needs for k in n["secret_files"]})
+        lines = "; ".join(f"{wid}: {shown_args(rr['command'] + [DRY_RUN_FLAG])}" for wid, _, rr in needs)
+        self._ask_user(f"Before the program runs for real, it does a dry run on your real data: it reads "
+                       f"{', '.join(hosts) or 'no internet host'} with {', '.join(keys) or 'no key file'}, and it sends, posts and changes "
+                       f"nothing outside its own copy of the folder. {lines}. Sending, if the program sends, is asked separately.",
+                       [{"question": "Run it on your real data now, with nothing sent?", "options": ["Yes, read the real data", "No, not now"]}],
+                       READ_APPROVAL, handoff={READ_APPROVAL: [wid for wid, _, _ in needs], "hosts": hosts, "secret_files": keys, "r": r})
+        return True
+
+    def _read_answer(self, h, q, answer):
+        """P80 (D502): the Requester's answer to the read question, kept as a receipt row (the one record: a resumed run reads it). The
+        first option, or an answer that starts with yes, is a yes; anything else is a no. A yes here is never a yes to send (P69)."""
+        i = option_picked(q, answer) if ONLY_PICK.fullmatch(answer) else None
+        yes = i == 0 if i is not None else bool(re.match(r"\s*yes\b", answer, re.I))
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": READ_APPROVAL, "answer": "yes" if yes else "no", "workflows": h.get(READ_APPROVAL) or [],
+                                "hosts": h.get("hosts") or [], "secret_files": h.get("secret_files") or [],
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "requester"}, ensure_ascii=False) + "\n")
+        self._event("requester", READ_APPROVAL, "yes" if yes else "no")
+        self._goal_done(h.get("r") or {})
+
+    def _dry_run_refused(self, w, r, why):
+        """P80 (D502): no dry run, and so no real run either (the real run reads the same data): a real_run row that says it did not
+        run, so it never runs; its items stay open, named in the outcome; the run goes on."""
+        self.real_run_why[w["id"]] = why
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "real_run", "workflow": w["id"], **w["real_run"], "ran": False, "exit": None,
+                                "evidence": f"not run: {why}", "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"},
+                               ensure_ascii=False) + "\n")
+        self._event("code", "dry_run", f"{w['id']}: not run: {why}")
+        self._goal_done(r)
+        return True
+
+    def _dry_run_once(self, w, r, build, sends):
+        """P80 (D502): w's dry run, once on this build: the folder copied into dry_run/<wid>/work, the command with --dry-run, the hosts
+        less those that only send, the guard on (real_run's guard). Code records it (the P49 record, marked dry_run) and a receipt row
+        (real_data_dry_run). A write call the guard refused, a run that did not pass, Audit's NEEDS_REVISION on an item it decides, or a
+        program that sends and wrote no send_preview.json: back to the build. Else it passed: False, and the real run may go on."""
+        rr, wid, out = w["real_run"], w["id"], self._out_dir()
+        base = os.path.join(self.dir, "dry_run", wid)
+        work, guard_dir = os.path.join(base, "work"), os.path.join(base, "guard")
+        shutil.rmtree(base, ignore_errors=True)
+        os.makedirs(guard_dir)
+        try:
+            copy_for_dry_run(os.path.realpath(rr["folder"]), work)
+        except (OSError, ValueError) as e:
+            shutil.rmtree(base, ignore_errors=True)
+            self.__dict__.setdefault("dry_run_skipped", {})[wid] = f"no dry run can run here: {e}"
+            self._event("code", "dry_run", f"{wid}: no dry run: {e}")
+            return False
+        try:
+            os.remove(os.path.join(work, SEND_PREVIEW))      # what this dry run says, not what a run before it wrote
+        except OSError:
+            pass
+        cmd = list(rr["command"]) + ([] if dry_flag(rr["command"]) else [DRY_RUN_FLAG])
+        dry = {**rr, "command": cmd, "folder": work, "hosts": dry_run_hosts(rr, dry_run_writes())}
+        guard = {"dir": DRY_RUN_GUARD, "writes": DRY_RUN_WRITES, "log": os.path.join(guard_dir, "blocked.jsonl")}
+        snap, capture, started = j2_runout.snapshot(work), {}, time.strftime("%Y-%m-%dT%H:%M:%S")
+        res = real_run(out, dry, builder_timeout(), capture, guard=guard)
+        after = j2_runout.snapshot(work)
+        diff = _tree_diff(j2_runout.tree(snap), j2_runout.tree(after))
+        blocked = blocked_calls(guard["log"])
+        extra = {"result": ""}
+        if res.get("ran"):
+            try:
+                extra = j2_runout.record(self.dir, wid, dry, res, capture, snap, after, started, time.strftime("%Y-%m-%dT%H:%M:%S"), dry_run=True)
+            except Exception as e:
+                self._event("code", "run_output", f"{wid}: its dry run's record was not written ({type(e).__name__}: {str(e)[:200]})")
+        nums = {as_int(c) for c in rr.get("checks") or []}
+        mine = [t for t in (self.goal or {}).get("done_when") or [] if self._no(t) in nums]
+        ok = bool(res.get("ran") and res.get("exit") == 0) and not blocked
+        preview = send_preview(work) if ok and sends else None
+        judged, back = {}, ""
+        if blocked:
+            b = blocked[0]
+            back = (f"its dry run tried to send or change something outside Sutra: {b['method']} {b['host']}{b['path']} (refused; with "
+                    f"{DRY_RUN_FLAG} a program sends and posts nothing)")
+        elif not res.get("ran"):
+            back = f"its dry run on the real data did not run: {res.get('evidence')}"
+        elif res.get("exit") != 0:
+            back = f"its dry run on the real data did not pass: {res.get('evidence')}"
+        elif sends and preview is None:
+            back = f"its dry run ({shown_args(cmd)}) wrote no {SEND_PREVIEW} in the shape asked"
+        elif mine:
+            judged = self._judge_real_run(w, res, diff, mine, extra, dry=True)
+            failed = [v[1] for v in judged.values() if not v[0]]
+            if failed:
+                back = f"its dry run on the real data did not do what the items ask: {failed[0]}"
+        self._run_output_summary(extra, "", judged)
+        passed = not back
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": DRY_RUN_TYPE, "workflow": wid, **dry, **res, "build": build, "passed": passed, "blocked": blocked,
+                                **({"preview": [{"via": v, "to": t, "count": n} for (v, t), n in preview.items()]} if preview is not None else {}),
+                                **({"audit": {self._no(t): {"verdict": "PASS" if v[0] else "NEEDS_REVISION", "evidence": v[1]}
+                                              for t, v in judged.items()}} if judged else {}),
+                                **extra, "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
+        self._event("code", "dry_run", f"{wid}: {res.get('evidence')}" + (f"; {back}" if back else ""))
+        self.post("system", "Dry run on the real data, nothing sent: " + str(res.get("evidence")) + "." + (f" {back[0].upper()}{back[1:]}." if back else ""),
+                  warning=not passed)
+        if back:
+            return self._real_run_back(w, back)
+        return False
+
+    def _judge_real_run(self, w, res, diff, items, extra=None, dry=False):
+        """P33 (D436): one Audit call reads a real run's output (exit 0) and what it did to its folder (diff, D452) against
+'''),
+    Over("P80", "j2.py", r'''                      f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
+                      "Judge each item only from this output, what the run did to the folder and the result file, against the "
+''', r'''                      f"ITS OUTPUT (the end, by code): {res.get('output') or '(no output)'}\n"
+                      + (DRY_RUN_JUDGE_LINE if dry else "") +      # P80 (D502)
+                      "Judge each item only from this output, what the run did to the folder and the result file, against the "
+'''),
+    Over("P80", "j2.py", r'''        (send_marks) and whose command has no --dry-run, never sends without the Requester's yes at run time. Its first
+        execution is the dry run (the command with --dry-run); Identity then shows what would go out and to whom (counts and
+        recipients from send_preview.json, never a message's text) and asks. After a yes the command runs as planned, once
+''', r'''        (send_marks) and whose command has no --dry-run, never sends without the Requester's yes at run time. Its first
+        execution is the dry run (the command with --dry-run; P80, D502: the real-data dry run, _real_data_held, which ran just
+        before on the same build: P69 runs none of its own); Identity then shows what would go out and to whom (counts and
+        recipients from send_preview.json, never a message's text) and asks. After a yes the command runs as planned, once
+'''),
+    Over("P80", "j2.py", r'''                                          "default, and the real run turns it on through its command or settings")
+        if not any(DRY_RUN_FLAG in t for _, t in _texts_under([out], CODE_SUFFIXES)):
+            return self._real_run_back(w, f"{wid}'s real run sends, so its program must take {DRY_RUN_FLAG}: it then sends "
+                                          f"nothing and writes {SEND_PREVIEW} (who would get what, never the text)")
+        folder = os.path.realpath(rr["folder"])
+        try:
+            os.remove(os.path.join(folder, SEND_PREVIEW))      # what this dry run says, not an older one
+        except OSError:
+            pass
+        dry = list(rr["command"]) + [DRY_RUN_FLAG]
+        res = real_run(out, {**rr, "command": dry}, builder_timeout())
+        preview = send_preview(folder) if res.get("exit") == 0 else None
+        with open(os.path.join(self.dir, "receipts.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "send_dry_run", "workflow": wid, "command": dry, "ran": res.get("ran"),
+                                "exit": res.get("exit"), "evidence": res.get("evidence"),
+                                "preview": [{"via": v, "to": t, "count": n} for (v, t), n in (preview or {}).items()],
+                                "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": "code"}, ensure_ascii=False) + "\n")
+        self._event("code", "send_dry_run", f"{wid}: {res.get('evidence')}")
+        if preview is None:
+            return self._real_run_back(w, f"its dry run ({shlex.join(dry)}) " + (
+                f"wrote no {SEND_PREVIEW} in the shape asked" if res.get("exit") == 0 else f"did not pass: {res.get('evidence')}"))
+        total = sum(preview.values())
+''', r'''                                          "default, and the real run turns it on through its command or settings")
+        # P80 (D502): the one dry run is the real-data dry run (_real_data_held), which ran before this on the same build and kept
+        # what it says would go out; P69 no longer runs one of its own, so the real data is read once before the question
+        row = self._dry_run_row(wid, self._build())
+        if row is None or not row.get("passed") or not isinstance(row.get("preview"), list):
+            return self._send_unchecked(w, r, (self.__dict__.get("dry_run_skipped") or {}).get(wid) or "no dry run passed on this build")
+        preview = {(x["via"], x["to"]): x["count"] for x in row["preview"]}
+        total = sum(preview.values())
+'''),
+    Over("P80", "j2.py", r'''                 + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
+                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
+''', r'''                 + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
+                 + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
+                 + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
+'''),
+    Over("P80", "j2.py", r'''        results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
+        self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
+''', r'''        results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
+        self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502)
+        self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
+'''),
+    Over("P80", "j2.py", r'''        assumed = self._plan_assumptions()      # P61 (D479)
+        read = "; ".join(f"{h} ({md_words(b)} words)" for lv, h, b in md_sections(doc) if lv == 2) or "no sections"
+''', r'''        assumed = self._plan_assumptions()      # P61 (D479)
+        real_data = bool(self.out.get("test_runner"))      # P80 (D502): a program: its items may depend on a service's real data (#26)
+        read = "; ".join(f"{h} ({md_words(b)} words)" for lv, h, b in md_sections(doc) if lv == 2) or "no sections"
+'''),
+    Over("P80", "j2.py", r'''                      '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
+                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null}] (exactly one '
+                      'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
+''', r'''                      '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
+                      '"evidence": str (one line: what the text says), "needs_requester_fact": str|null'
+                      + (', "needs_real_data": bool' if real_data else "") + '}] (exactly one '      # P80 (D502)
+                      'finding per done-when item, plus one per extra issue; a PASS needs evidence), "rubric": [{"id": '
+'''),
+    Over("P80", "j2.py", r'''                      + self._real_run_note()
+                      + ("PLAN ASSUMPTIONS (the plan had not got these facts and built on what it says here; not confirmed "
+''', r'''                      + self._real_run_note()
+                      + (REAL_DATA_RULE if real_data else "")      # P80 (D502)
+                      + ("PLAN ASSUMPTIONS (the plan had not got these facts and built on what it says here; not confirmed "
+'''),
+    Over("P80", "j2.py", r'''                   **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
+
+''', r'''                   **({"assumption_differences": self._assumption_differences(r, assumed)} if assumed else {})}      # P61 (D479)
+
+    def _real_data_gate(self, results, findings):
+        """P80 (D502, #26): an item Audit passed only on a test with made-up data while it depends on a service's real data
+        (its finding says needs_real_data) is not done unless a planned real run decides it (its checks): then its dry run on the real
+        data and its real run decide it, as any item a real run checks. One no planned run decides is NEEDS_REVISION, a normal finding:
+        the plan adds a real run that checks it. Code reads only the field, never the words."""
+        said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
+        decided = self._real_run_nums()
+        for row in results:
+            if row.get("pass") and row.get("item") in said and row["item"] not in decided:
+                row.update(verdict="NEEDS_REVISION", **{"pass": False},
+                           note=f"Shown only by a test on made-up data, and it depends on real data no planned run reads: add a real run "
+                                f"that checks item {row['item']}, so its dry run on the real data decides it. (Audit's own note: "
+                                f"{row.get('note') or 'none'})")
+                self._event("validator", "needs_real_data", f"item {row['item']} passed on made-up data only")
+
+'''),
+    Over("P80", "j2_artifacts.py", r'''                recs.append(r)
+            elif isinstance(r, dict) and r.get("type") == "real_run":      # step 7: a build run for real, or refused
+                runs = [x for x in runs if not x.get("id") or x["id"] != r.get("id")]      # P51 (D467): one run, judged after a raise, has two rows: its last
+''', r'''                recs.append(r)
+            elif isinstance(r, dict) and r.get("type") in ("real_run", "real_data_dry_run"):      # step 7: a build run for real, or refused; P80 (D502): or its dry run
+                runs = [x for x in runs if not x.get("id") or x["id"] != r.get("id")]      # P51 (D467): one run, judged after a raise, has two rows: its last
+'''),
+    Over("P80", "j2_artifacts.py", r'''                                                   "evidence", "t")} | ({"approved": r["approved"]} if "approved" in r else {})
+                            | {k: r[k] for k in (*RUN_OUTPUT_KEYS, "not_judged") if k in r})      # P49 (D464): only on a row that has them
+    last = {}
+''', r'''                                                   "evidence", "t")} | ({"approved": r["approved"]} if "approved" in r else {})
+                            | {k: r[k] for k in (*RUN_OUTPUT_KEYS, "not_judged") if k in r}      # P49 (D464): only on a row that has them
+                            | ({"dry_run": True} if r.get("type") == "real_data_dry_run" else {}))      # P80 (D502): read the real data, sent nothing
+    last = {}
+'''),
+    # ---- P87 (D457, D458, D461 and the Pulse run audit fixes of 27 Nov 2026): the edits made to J2's code and data by hand, outside this table: 43 overlay edit(s)
+    Over("P87", "j2.py", r'''
+def first_sentences(t, n):
+    """The first n sentences of t, split as human_problem counts them."""
+    return " ".join([x for x in re.split(r"(?<=[.!?])\s+", str(t or "").strip()) if x][:n])
+
+''', r'''
+# A sentence that says what was not done: not run, not tested, blocked, refused, still needed. A builder puts it last,
+# so a cut to the first sentences lost it and the Requester read a build as finished.
+NOT_DONE = re.compile(r"\b(?:blocked|denied|refused|failed|unable|unverified|untested|not yet|yet to|none of|still needs?|"
+                      r"(?:was|were|am|is|are|has|have|had|did|does|do|could|can|would)(?: not|n't|not) (?:\w+ ){0,2}"
+                      r"(?:run|ran|tested|verified|checked|built|done|finished|allowed|able|read|scanned|sent|completed?))\b",
+                      re.I)
+
+
+def kept_sentences(t, n):
+    """t cut to n sentences, split as human_problem counts them: the first one, then every sentence that says what was
+    not done (NOT_DONE), then the earliest of the rest, in their own order. Text of n sentences or fewer is unchanged."""
+    s = [x for x in re.split(r"(?<=[.!?])\s+", str(t or "").strip()) if x]
+    if len(s) <= n:
+        return " ".join(s)
+    rest = range(1, len(s))
+    order = [0] + [i for i in rest if NOT_DONE.search(s[i])] + [i for i in rest if not NOT_DONE.search(s[i])]
+    return " ".join(s[i] for i in sorted(order[:n]))
+
+'''),
+    Over("P87", "j2.py", r'''    return [str(x).strip() for x in (v if isinstance(v, list) else [v]) if str(x or "").strip()]
+
+''', r'''    return [str(x).strip() for x in (v if isinstance(v, list) else [v]) if str(x or "").strip()]
+
+
+def raises_words(raises):
+    """The report's count of budget raises, by who made each: code's own top-ups (`code`) apart from the Requester's
+    approvals and overrides. "6 raise(s) approved by the Requester" was written for 6 that code made."""
+    code = sum(1 for r in raises or () if r.get("code") and "Requester" not in str(r.get("why")))      # not the credits of a dollar raise the Requester approved
+    asked = len(raises or ()) - code
+    parts = ([f"{asked} raise(s) approved by the Requester"] if asked else []) + ([f"{code} raise(s) made by code"] if code else [])
+    return " and ".join(parts) or "0 raises"
+
+
+def charter_folder_has_file(path):
+    """Whether a folder the charter lists (an entry ending in a slash) is there with at least one file in it."""
+    return os.path.isdir(path) and any(files for _, _, files in os.walk(path))
+
+'''),
+    Over("P87", "j2.py", r'''            "Out of scope": "\n".join(f"- Anything outside this constraint: {c}" for c in g.get("constraints") or [])
+                            or f"- Features beyond the listed requirements of {name}"}[sec]
+    return f"## {sec}\n\n{body}\n"
+''', r'''            "Out of scope": "\n".join(f"- Anything outside this constraint: {c}" for c in g.get("constraints") or [])
+                            or f"- Features beyond the listed requirements of {name}",
+            # D457: the PRD's other sections, from the charter's own words only (mock)
+            "Approach": f"{name} gives {g.get('users') or 'its users'} what the brief asks for: "
+                        + ("; ".join(str(f) for f in feats) or "the listed requirements") + ".",
+            "Key flows": f"- **Main use**: {'; '.join(str(f) for f in feats[:4]) or 'the listed requirements'}.",
+            "Quality and constraints": "| Area | What must hold | How it is checked |\n|---|---|---|\n"
+                                       + ("\n".join(f"| Constraint | {c} | not set in the brief |" for c in g.get("constraints") or [])
+                                          or "| Scope | only what the brief asks for | not set in the brief |"),
+            "Dependencies": "| Needed | From | State |\n|---|---|---|\n| the facts in the brief | the Requester | available |",
+            "Risks": "| Risk | Effect | What is done about it |\n|---|---|---|\n"
+                     "| a requirement is read differently than meant | the product misses a goal | the Requester reviews this document |"}[sec]
+    return f"## {sec}\n\n{body}\n"
+'''),
+    Over("P87", "j2.py", r'''        return {"kind": "hld", "components": parse_hld(doc)}
+    return {"kind": "lld", **parse_lld(doc)}
+''', r'''        return {"kind": "hld", "components": parse_hld(doc)}
+    if kind != "lld" and j2_types.id_prefixes(kind):      # any other document whose template numbers its items
+        return template_agent_output(kind, doc)
+    return {"kind": "lld", **parse_lld(doc)}
+'''),
+    Over("P87", "j2.py", r'''    return {"kind": "lld", **parse_lld(doc)}
+
+''', r'''    return {"kind": "lld", **parse_lld(doc)}
+
+
+def template_agent_output(kind, doc):
+    """A document's agent_output read from its own template, no type named: for every list the template numbers (an
+    ids_sequential rule: its list field and id prefix), the items its section defines, as {id, text}. An id counts
+    where it starts a line, a list item or a table row, as in md_ids."""
+    out = {"kind": kind}
+    for t in j2_types.template(kind):
+        body = md_section(doc, t["section"]) or ""
+        for r in t.get("rules") or []:
+            if r.get("rule") != "ids_sequential":
+                continue
+            p = re.escape(r["prefix"])
+            out[r["path"]] = [{"id": f"{r['prefix']}{m[1]}", "text": strip_md(m[2]).strip(" |")} for m in re.finditer(
+                rf"(?m)^\s*(?:[-*+]\s+|\d+[.)]\s+|\|\s*)?(?:\*\*|__)?{p}-?(\d+)\b(?:\*\*|__)?\s*[:.|-]?\s*(.*)$", body)]
+    return out
+
+
+def doc_files(kind, doc):
+    """The files a document says the build holds, no type named: the entries of every section whose template lists
+    objects with a `path` field, read from the rendered lines ("- `path`: purpose"). [{path, text, test}]; test is true on
+    the entry that says it runs the tests."""
+    out = []
+    for t in j2_types.template(kind):
+        objs = {o.get("name") for o in t.get("objects") or [] if any(f.get("name") == "path" for f in o.get("fields") or [])}
+        if not any(f.get("type") in {f"list[{o}]" for o in objs} for f in t.get("fields") or []):
+            continue
+        for m in re.finditer(r"(?m)^\s*[-*+]\s+`([^`\n]+)`\s*:?\s*(.*)$", md_section(doc, t["section"]) or ""):
+            out.append({"path": m[1].strip().replace("\\", "/"), "text": m[2].strip(),
+                        "test": bool(re.search(r"\bRuns the tests: yes\b", m[2], re.I))})
+    return out
+
+'''),
+    Over("P87", "j2.py", r'''            "to_be_confirmed": [],
+            "dropped_from_brief": [], "visitor_needs": [], "chain": {**chain, "prd_ids": reqs, "hld_ids": comps}}
+
+''', r'''            "to_be_confirmed": [],
+            "dropped_from_brief": [], "visitor_needs": [],
+            # every earlier document's ids under "<type>_ids" (a chain-ids condition's key), not only the PRD's and the HLD's
+            "chain": {**chain, **{f"{k}_ids": [x["id"] for x in v.get("requirements") or v.get("components") or []]
+                                  for k, v in chain.items() if isinstance(v, dict)}, "prd_ids": reqs, "hld_ids": comps}}
+
+'''),
+    Over("P87", "j2.py", r'''            'the section list), ')
+        self.WF_FMT = doc_fmt(J2Run.WF_FMT) if self.doc else J2Run.WF_FMT
+        self.GRANT_FMT = doc_fmt(J2Run.GRANT_FMT) if self.doc else J2Run.GRANT_FMT
+        self.ATOM_RULES = self.out.get("atom_rules") or J2Run.ATOM_RULES
+''', r'''            'the section list), ')
+        # A folder's agents (code, scripts, configs) get the folder form's check types, and files where the page format
+        # says sections, class names and selectors: nothing of a web page is asked of a folder build.
+        folder_fmt = lambda f: f.replace(WF_TYPES, types).replace(WF_KINDS, kinds).replace(
+            ' (section/element only, default 1)', ' (leave out)').replace(', "steps": [str] (behavior only)', '').replace(
+            '"R-6"', f'"{self.out["rubric"][0][0]}"').replace(
+            'whose site section this one rewrites; null adds a new section)', 'whose files this one rewrites; null adds new files)').replace(
+            'naming every section id and class name it creates)', 'naming every file it writes, each a path inside the folder)').replace(
+            '"date_control": str|null (when it covers a done-when item whose rule depends on a date and its output is a '
+            'page: the selector of the control that sets the date, which its behavior steps set), "date_case": str|null '
+            '(the same with no page: the test case that covers the date), ',
+            '"date_case": str|null (when it covers a done-when item whose rule depends on a date: the test case that covers '
+            'the date), ')
+        fmt = doc_fmt if self.doc else folder_fmt if self.folder else (lambda f: f)
+        self.WF_FMT = fmt(J2Run.WF_FMT)
+        self.GRANT_FMT = fmt(J2Run.GRANT_FMT)
+        self.ATOM_RULES = self.out.get("atom_rules") or J2Run.ATOM_RULES
+'''),
+    Over("P87", "j2.py", r'''        self.ATOM_RULES = self.out.get("atom_rules") or J2Run.ATOM_RULES
+        if llm.tools_on() and self.out.get("tools"):      # the general path: builders with tools (builder_tools.atom_rules)
+''', r'''        self.ATOM_RULES = self.out.get("atom_rules") or J2Run.ATOM_RULES
+        if self.folder:      # one way to write a path, in the plan and in its checks: from inside the builder's folder
+            self.ATOM_RULES += ("\nPATHS: every path in outputs, steps, expected_output and verification is written from inside "
+                                f"the builder's folder, never with the folder's own name in front: \"run.py\", never "
+                                f"\"{self.out.get('folder') or 'folder'}/run.py\". Use the same path for a file everywhere.")
+        if llm.tools_on() and self.out.get("tools"):      # the general path: builders with tools (builder_tools.atom_rules)
+'''),
+    Over("P87", "j2.py", r'''        s, w = json.loads(self.state(fn)), self._wf(fn) or {}
+        keep = ("requester_brief", "requester_feedback", "requester_decisions", "site_sections", "style_guide") \
+            + (() if self.doc else ("charter",))
+        fixes, found = {str(f) for f in w.get("fixes") or []}, {}
+''', r'''        s, w = json.loads(self.state(fn)), self._wf(fn) or {}
+        keep = ("requester_brief", "requester_feedback", "requester_decisions") \
+            + (() if self.folder else ("site_sections", "style_guide")) \
+            + (() if self.doc else ("charter",))      # a folder build has no page sections and no style guide
+        fixes, found = {str(f) for f in w.get("fixes") or []}, {}
+'''),
+    Over("P87", "j2.py", r'''            return self._handoff("identity", kind="intake")
+        self.goal = stage_goal(kind, self.stage_archive[0]["goal"], dict(self.chain))
+        if self.intake:      # what the Requester told Identity before the first document (details, form fields) is in every stage's charter
+''', r'''            return self._handoff("identity", kind="intake")
+        if self.folder:      # a folder built after documents: its charter is what the documents say, never a document's charter
+            self.goal = self._folder_stage_goal(kind)
+            if self.goal is None:      # no document lists the files and their test: Identity asks, as for a folder asked for alone
+                self.post("system", f"The documents are done. Now the {self.out['label'].lower()}, built from them.")
+                return self._handoff("identity", kind="intake")
+        else:
+            self.goal = stage_goal(kind, self.stage_archive[0]["goal"], dict(self.chain))
+        if self.intake:      # what the Requester told Identity before the first document (details, form fields) is in every stage's charter
+'''),
+    Over("P87", "j2.py", r'''        self.stamped = True
+        self.post("system", f"Next: the {kind.upper()}, written from the {'PRD' if kind == 'hld' else 'HLD'}'s agent_output.")
+        self._handoff("adaptation", kind="propose", new_cycle=True,
+''', r'''        self.stamped = True
+        # the website documents keep their words; any other stage names the documents it is really written from
+        earlier = and_list(f"the {output_def(k)['noun']}" for k in self.docs if k != kind)
+        self.post("system", f"Next: the {kind.upper()}, written from the {'PRD' if kind == 'hld' else 'HLD'}'s agent_output."
+                  if kind in ("hld", "lld") else
+                  f"Next: the {output_def(kind)['noun']}, {'built' if self.folder else 'written'} from {earlier or 'the charter'}.")
+        self._handoff("adaptation", kind="propose", new_cycle=True,
+'''),
+    Over("P87", "j2.py", r'''                      why=f"The {self.stages[self.stage_i - 1].upper()} is done. Propose the first workflows for the {kind.upper()}.")
+
+''', r'''                      why=f"The {self.stages[self.stage_i - 1].upper()} is done. Propose the first workflows for the {kind.upper()}.")
+
+    def _folder_stage_goal(self, kind):
+        """Code's charter for a folder (code, scripts, configs) built after documents, or None when no finished document
+        lists the build's files with one that runs the tests. The files and the test come from the latest document that
+        lists them (doc_files); what it may touch and what it must never do from the earlier documents' agent_output
+        (their `actions` and `never` lists); `design` holds that document's sections that carry no ids (its limits, its
+        settings), which the chain does not hand on. One done-when item per file and one for the test, each with its check."""
+        own = str(self.out.get("folder") or "").strip("/")
+        for d in reversed(list(self.docs)):
+            try:
+                with open(os.path.join(self.dir, self.docs[d]["file"]), encoding="utf-8") as f:
+                    text = f.read()
+            except (OSError, KeyError, TypeError):
+                continue
+            paths = {}
+            for e in doc_files(d, text):
+                p = re.sub(r"^(?:\./)+", "", e["path"])
+                p = p[len(own) + 1:] if own and p.startswith(own + "/") else p      # a path written with the folder's own name
+                if p and not p.startswith("/") and not re.match(r"[A-Za-z]:", p) and ".." not in p.split("/"):
+                    paths.setdefault(p, e)
+            test = next((p for p, e in paths.items() if e["test"]), None) or next(
+                (p for p in paths if os.path.basename(p).startswith("test")), None)
+            if paths and test:
+                break
+        else:
+            return None
+        goal = stage_goal(kind, self.stage_archive[0]["goal"], dict(self.chain))
+        lists = lambda key: [x for v in self.chain.values() if isinstance(v, dict) for x in v.get(key) or []]
+        items = [f"{p} is in the folder" for p in paths] + [f"The test {test} passes when code runs it"]
+        checks = {f"{p} is in the folder": {"type": "file-exists", "target": p, "expect": True} for p in paths}
+        checks[items[-1]] = {"type": "test-passed", "target": test, "expect": True}
+        made_from = and_list("the " + output_def(k)["noun"] for k in self.docs)
+        goal.update({
+            "statement": f"{self.out['label']} for {goal['product_name']}, built from {made_from}",
+            "audience": goal.get("audience") or goal.get("users") or "",
+            "standards": ["Every file traceable to the documents"],
+            "files": list(paths), "test": test,
+            "may_touch": [f"{x['id']}: {x['text']}" for x in lists("actions")],
+            "never_do": [re.split(r"\.?\s+Shown by:", x["text"])[0].strip() for x in lists("never")],
+            "design": {t["section"]: (md_section(text, t["section"]) or "")[:INPUT_LIMIT] for t in j2_types.template(d)
+                       if not any(r.get("rule") == "ids_sequential" for r in t.get("rules") or [])},
+            "done_when": items, "core": [True] * len(items), "item_kinds": {}, "item_checks": checks})
+        return goal
+
+'''),
+    Over("P87", "j2.py", r'''              "purpose": f"The Requester asked for a {d['words']}", "cost": cost, "estimate": cost,
+              "envelope": {"money_limit": cost, "model_call_limit": 0, "retry_limit": 0}, "charged": True,
+              "calls_used": 0, "retries_used": 0, "outputs": None, "completion_check": "", "dependencies": [],
+              "status": "running", "cycle": self.cycle, "agent": "Code", "section": None, "revises": None, "atoms": [atom]}
+        self.workflows = [wf]
+''', r'''              "purpose": f"The Requester asked for a {d['words']}", "cost": cost, "estimate": cost,
+              "envelope": {"money_limit": cost, "model_call_limit": 0, "retry_limit": 0}, "charged": True,
+              "calls_used": 0, "retries_used": 0, "outputs": [f"the {d['words']}"],
+              "completion_check": atom["verification"][0]["text"], "dependencies": [],
+              "status": "running", "cycle": self.cycle, "agent": "Code", "section": None, "revises": None, "atoms": [atom]}
+        self.workflows = [wf]
+'''),
+    Over("P87", "j2.py", r'''              "envelope": {"money_limit": cost, "model_call_limit": 0, "retry_limit": 0}, "charged": True,
+              "calls_used": 0, "retries_used": 0, "outputs": None, "completion_check": "", "dependencies": [],
+              "status": "running", "cycle": self.cycle, "agent": "Code", "section": None, "revises": None, "atoms": [atom]}
+''', r'''              "envelope": {"money_limit": cost, "model_call_limit": 0, "retry_limit": 0}, "charged": True,
+              "calls_used": 0, "retries_used": 0, "outputs": ["the milestone email"],
+              "completion_check": atom["verification"][0]["text"], "dependencies": [],
+              "status": "running", "cycle": self.cycle, "agent": "Code", "section": None, "revises": None, "atoms": [atom]}
+'''),
+    Over("P87", "j2.py", r'''        for p in (j2_check.problems(mech) if mech.get("available") else ["the browser check didn't run"]) \
+                if last and not self.doc else []:
+            out.setdefault(("check", p), p)
+''', r'''        for p in (j2_check.problems(mech) if mech.get("available") else ["the browser check didn't run"]) \
+                if last and not self.doc and not self.folder else []:      # a folder has no page: no browser check to miss
+            out.setdefault(("check", p), p)
+'''),
+    Over("P87", "j2.py", r'''        """1 to 3 plain sentences saying what the builder built. Code fixes an unusable one itself, with no re-ask
+        (logged, _autofix): a longer one is cut to its first 3 sentences; "done." alone becomes a plain sentence from
+        the workflow's name."""
+''', r'''        """1 to 3 plain sentences saying what the builder built. Code fixes an unusable one itself, with no re-ask
+        (logged, _autofix): a longer one is cut to 3 sentences, keeping those that say what was not done (kept_sentences);
+        "done." alone becomes a plain sentence from
+        the workflow's name."""
+'''),
+    Over("P87", "j2.py", r'''        if p := human_problem(last):
+            new = first_sentences(last, 3) if "longer" in p else f"I built {w['name']} for the {self.out['noun']}."
+            if human_problem(new):
+''', r'''        if p := human_problem(last):
+            new = kept_sentences(last, 3) if "longer" in p else f"I built {w['name']} for the {self.out['noun']}."
+            if human_problem(new):
+'''),
+    Over("P87", "j2.py", r'''            p = atom_human_problem(text) if n == 0 else None
+            if p and ("longer" in p and not atom_human_problem(first_sentences(text, 2)) or "too short" in p):
+                # fixed by code, no re-ask: cut to 2 sentences, or the atom's expected output in plain words
+''', r'''            p = atom_human_problem(text) if n == 0 else None
+            if p and ("longer" in p and not atom_human_problem(kept_sentences(text, 2)) or "too short" in p):
+                # fixed by code, no re-ask: cut to 2 sentences, or the atom's expected output in plain words
+'''),
+    Over("P87", "j2.py", r'''                # fixed by code, no re-ask: cut to 2 sentences, or the atom's expected output in plain words
+                new = first_sentences(text, 2) if "longer" in p else fallback_human(a, self.out["noun"])
+                self._autofix(w["id"], "atom_human_output", f"atom human_output: {p}: {text!r} is now {new!r}")
+''', r'''                # fixed by code, no re-ask: cut to 2 sentences, or the atom's expected output in plain words
+                new = kept_sentences(text, 2) if "longer" in p else fallback_human(a, self.out["noun"])
+                self._autofix(w["id"], "atom_human_output", f"atom human_output: {p}: {text!r} is now {new!r}")
+'''),
+    Over("P87", "j2.py", r'''                                            or [f"Features beyond the listed requirements of {name}"]},
+                   }[section]()
+''', r'''                                            or [f"Features beyond the listed requirements of {name}"]},
+                   # D457: the PRD's other sections, from the charter and the chain only (mock)
+                   "Approach": lambda: {"approach": f"{name} gives {g.get('users') or 'its users'} what the brief asks for: "
+                                                    + ("; ".join(feat(r) for r in reqs) or "the listed requirements") + "."},
+                   "Key flows": lambda: {"key_flows": [{"name": "Main use", "steps": [feat(r) for r in reqs][:4]
+                                                        or ["the listed requirements"]}]},
+                   "Quality and constraints": lambda: {"quality": [{"area": "Constraint", "requirement": str(c)}
+                                                                   for c in g.get("constraints") or []]
+                                                       or [{"area": "Scope", "requirement": "only what the brief asks for"}]},
+                   "Dependencies": lambda: {"dependencies": [{"needed": "the facts in the brief", "source": "the Requester",
+                                                             "state": "available"}]},
+                   "Risks": lambda: {"risks": [{"risk": "a requirement is read differently than meant",
+                                                "effect": "the product misses a goal",
+                                                "mitigation": "the Requester reviews this document"}]},
+                   }[section]()
+'''),
+    Over("P87", "j2.py", r'''                c["from_charter"] = True
+            miss = [f for f in want if not (llm.inside(os.path.join(folder, f), folder)
+''', r'''                c["from_charter"] = True
+            # an entry that ends in a slash names a folder: present when the folder holds at least one file
+            miss = [f for f in want if not (llm.inside(os.path.join(folder, f), folder)
+'''),
+    Over("P87", "j2.py", r'''            miss = [f for f in want if not (llm.inside(os.path.join(folder, f), folder)
+                                            and os.path.isfile(os.path.join(folder, f)))]
+            return (bool(want) and not miss, (f"missing: {', '.join(miss)}" if miss else
+''', r'''            miss = [f for f in want if not (llm.inside(os.path.join(folder, f), folder)
+                                            and (charter_folder_has_file(os.path.join(folder, f)) if f.endswith(("/", "\\"))
+                                                 else os.path.isfile(os.path.join(folder, f))))]
+            return (bool(want) and not miss, (f"missing: {', '.join(miss)}" if miss else
+'''),
+    Over("P87", "j2.py", r'''               f"- Budget {m['budget']['spent']}/{m['budget']['total']} (started {m['budget']['start']}, "
+               f"{len(m['budget']['raises'])} raise(s) approved by the Requester, cap {m['budget']['cap']}; rate card "
+               f"{'on' if m['budget']['rate_card'] else 'off'}), {m['site_versions']} site versions, final site "
+''', r'''               f"- Budget {m['budget']['spent']}/{m['budget']['total']} (started {m['budget']['start']}, "
+               f"{raises_words(m['budget']['raises'])}, cap {m['budget']['cap']}; rate card "
+               f"{'on' if m['budget']['rate_card'] else 'off'}), {m['site_versions']} site versions, final site "
+'''),
+    Over("P87", "j2_artifacts.py", r'''def listing(d):
+    """What the Artifacts tab shows: the saved artifacts.json when the run has one, else the same rows built by
+    scanning the folder. Each row gets its type's label, tag, colour and how to open it."""
+    types = load_types(d)
+''', r'''def listing(d):
+    """What the Artifacts tab shows: the saved artifacts.json when the run has one, plus any deliverable built after it
+    (a resumed run), else the same rows built by scanning the folder. Each row gets its type's label, tag, colour, how
+    to open it and whether it came from the saved file."""
+    types = load_types(d)
+'''),
+    Over("P87", "j2_artifacts.py", r'''    saved = _read(d, "artifacts.json") if d else None
+    base = saved["rows"] if saved else rows(d, types)
+    full = [{**r, "label": by[r["type"]]["label"], "tag": by[r["type"]]["tag"], "color": by[r["type"]]["color"],
+''', r'''    saved = _read(d, "artifacts.json") if d else None
+    base = [{**r, "saved": True} for r in saved["rows"]] if saved else [{**r, "saved": False} for r in rows(d, types)]
+    if saved:      # D461: a run that stopped (artifacts.json written) and was then resumed builds its deliverables after that file:
+        have = {r["file"] for r in base}      # the scan adds each deliverable the saved list does not have yet, unsaved
+        base += [{**r, "saved": False} for r in rows(d, types) if r["deliverable"] and r["file"] not in have]
+    full = [{**r, "label": by[r["type"]]["label"], "tag": by[r["type"]]["tag"], "color": by[r["type"]]["color"],
+'''),
+    Over("P87", "j2_artifacts.py", r'''    full = [{**r, "label": by[r["type"]]["label"], "tag": by[r["type"]]["tag"], "color": by[r["type"]]["color"],
+             "open": OPEN.get(r["form"], "text"), "depends_on_labels": [by[x]["label"] for x in r["depends_on"] if x in by],
+             "saved": bool(saved)} for r in base if r["type"] in by]
+    return {"deliverables": [r for r in full if r["deliverable"]], "records": [r for r in full if not r["deliverable"]]}
+''', r'''    full = [{**r, "label": by[r["type"]]["label"], "tag": by[r["type"]]["tag"], "color": by[r["type"]]["color"],
+             "open": OPEN.get(r["form"], "text"), "depends_on_labels": [by[x]["label"] for x in r["depends_on"] if x in by]}
+            for r in base if r["type"] in by]
+    return {"deliverables": [r for r in full if r["deliverable"]], "records": [r for r in full if not r["deliverable"]]}
+'''),
+    Over("P87", "artifacts/types.json", r'''      "kind": "type",
+      "label": "Product requirements",
+      "tag": "PRD",
+''', r'''      "kind": "type",
+      "label": "Website product requirements",
+      "tag": "PRD",
+'''),
+    Over("P87", "artifacts/types.json", r'''      "kind": "type",
+      "label": "High-level design",
+      "tag": "HLD",
+''', r'''      "kind": "type",
+      "label": "Website high-level design",
+      "tag": "HLD",
+'''),
+    Over("P87", "artifacts/types.json", r'''      "kind": "type",
+      "label": "Low-level design",
+      "tag": "LLD",
+''', r'''      "kind": "type",
+      "label": "Website low-level design",
+      "tag": "LLD",
+'''),
+    Over("P87", "artifacts/types.json", r'''    {"name": "documents", "kind": "type", "label": "Documents", "tag": "Documents", "color": "--other", "form": "notes", "noun": "documents", "deliverable": true, "triggers": [], "groups": [], "depends_on": [], "_note": "P56 (D472): the product of a brief that asks only for writing; its files are the documents the plan names"},
+    {
+''', r'''    {"name": "documents", "kind": "type", "label": "Documents", "tag": "Documents", "color": "--other", "form": "notes", "noun": "documents", "deliverable": true, "triggers": [], "groups": [], "depends_on": [], "_note": "P56 (D472): the product of a brief that asks only for writing; its files are the documents the plan names"},
+    {"name": "agent_prd", "kind": "type", "label": "Agent product requirements", "tag": "Agent PRD", "color": "--other", "form": "document", "template": "templates/agent_prd/generic.json", "file": "agent_prd.md", "export": "docx", "output_label": "Agent PRD document", "noun": "agent PRD", "rubric": [{"id": "D-1", "text": "Every requirement is one checkable behaviour with its acceptance and how it is checked"}, {"id": "D-2", "text": "Every action the agent may take on an outside system is in the authority table, with read or write and who approves it"}, {"id": "D-3", "text": "Every must-never-do item of the charter is a rule with a pass/fail check"}, {"id": "D-4", "text": "The trigger says when a unit of work starts and what one unit reads"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent PRD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_prd/builder.md", "intake": "templates/agent_prd/intake.md", "charter_format": "templates/agent_prd/charter.txt", "atom_rules": "templates/agent_prd/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:PRDs?|product\\s+requirements?)\\b"], "groups": [], "depends_on": [], "conditions": "agent_prd.json", "workflow": {"template": "doc-sections", "refs": "^agent_prd\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Requirements": "requirements_section", "Actions and authority": "requirements_section"}, "parts": {"doc_section": 14, "requirements_section": 2}}},
+    {"name": "agent_hld", "kind": "type", "label": "Agent high-level design", "tag": "Agent HLD", "color": "--other", "form": "document", "template": "templates/agent_hld/generic.json", "file": "agent_hld.md", "export": "docx", "output_label": "Agent HLD document", "noun": "agent HLD", "rubric": [{"id": "D-1", "text": "The run shape is the lowest level that works, and the design says why nothing simpler does"}, {"id": "D-2", "text": "Every component has one clear responsibility, and every tool component performs an action of the agent PRD"}, {"id": "D-3", "text": "Consistent with the agent PRD: every requirement has a component"}, {"id": "D-4", "text": "Safety names a structural control when the agent reads untrusted input, reads private data and acts outside its folder"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the agent PRD, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent HLD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_hld/builder.md", "intake": "templates/agent_hld/intake.md", "charter_format": "templates/agent_hld/charter.txt", "atom_rules": "templates/agent_hld/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:HLDs?|high[- ]level\\s+design|architecture)\\b"], "groups": [], "depends_on": ["agent_prd"], "conditions": "agent_hld.json", "workflow": {"template": "doc-sections", "refs": "^agent_hld\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Components": "requirements_section"}, "parts": {"doc_section": 8, "requirements_section": 1}}},
+    {"name": "agent_lld", "kind": "type", "label": "Agent low-level design", "tag": "Agent LLD", "color": "--other", "form": "document", "template": "templates/agent_lld/generic.json", "file": "agent_lld.md", "export": "docx", "output_label": "Agent LLD document", "noun": "agent LLD", "rubric": [{"id": "D-1", "text": "Every tool has a contract: what it takes, what it returns and what it does on error"}, {"id": "D-2", "text": "The limits are numbers, and say what happens when one is reached"}, {"id": "D-3", "text": "Every agent PRD requirement is covered by a test, and every must-never-do rule is stated by a file and proved by a test"}, {"id": "D-4", "text": "The builder can write the agent from this document alone: every file, prompt and setting is named"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the earlier documents, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent LLD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_lld/builder.md", "intake": "templates/agent_lld/intake.md", "charter_format": "templates/agent_lld/charter.txt", "atom_rules": "templates/agent_lld/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:LLDs?|low[- ]level\\s+design|detailed\\s+design)\\b"], "groups": [], "depends_on": ["agent_prd", "agent_hld"], "conditions": "agent_lld.json", "workflow": {"template": "doc-sections", "refs": "^agent_lld\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Tests": "requirements_section"}, "parts": {"doc_section": 6, "requirements_section": 1}}},
+    {
+'''),
+    Over("P87", "conditions/prd.json", r'''  "conditions": [
+    {"id": "P1", "text": "All six sections are present and not empty", "check": "sections-present", "min_words": 1},
+    {"id": "P2", "text": "Requirement ids are unique and sequential (R1, R2, ...)", "check": "ids-sequential", "section": "Requirements", "prefix": "R"},
+''', r'''  "conditions": [
+    {"id": "P1", "text": "All eleven sections are present and not empty", "check": "sections-present", "min_words": 1},
+    {"id": "P2", "text": "Requirement ids are unique and sequential (R1, R2, ...)", "check": "ids-sequential", "section": "Requirements", "prefix": "R"},
+'''),
+    Over("P87", "templates/prd/builder.md", r'''  with its "## <Section>" heading. Never HTML. Code assembles the PRD from every section, in section order.
+- Use only facts from the charter and the Requester's answers; copy names and numbers exactly. Never write
+''', r'''  with its "## <Section>" heading. Never HTML. Code assembles the PRD from every section, in section order.
+- The product may be anything that is built: a website, an app, an agent, a server, a tool, a service. Write for the
+  product the charter describes. Never assume a page, a screen or a visitor the charter doesn't name.
+- Use only facts from the charter and the Requester's answers; copy names and numbers exactly. Never write
+'''),
+    Over("P87", "templates/prd/builder.md", r'''  "to be confirmed": a missing fact is Identity's question to the Requester.
+- Requirements are a numbered list, one per line: "1. **R1**: ...". Goals are "- **G1**: ...". Every success
+  metric names the goal it measures (a table row "| G1 | metric |" or a line "- **G1**: ..."). Mention an id
+  inside a sentence anywhere else, never at the start of a line.
+- Each requirement is specific and testable; goals and metrics are measurable; out of scope is explicit.
+''', r'''  "to be confirmed": a missing fact is Identity's question to the Requester.
+- What each section holds:
+  - Problem: the problem in the charter's own words, who has it, and why it matters now when the charter says.
+  - Users: one short paragraph per group the charter names, starting with the group's name in bold ("**Shoppers**
+    ..."): who they are and what they do with the product. Under it, on its own line and in quotation marks, their
+    need in their own voice: "When <situation>, I want <what>, so that <outcome>." A group may be someone who sets
+    the product up or runs it, not only someone it serves.
+  - Goals: "- **G1**: ...", each an outcome the users or the business get, not a feature.
+  - Success metrics: a table "| Goal | Metric | Target | Window |", one row per goal, the goal id first.
+  - Approach: three to six sentences on the shape of the solution: what the product does and how it reaches its
+    users. No design, no technology, no part names.
+  - Key flows: the two to five main ways the product is used or runs, the most important first. Each flow is its
+    name in bold on its own line ("**Daily digest**"), then a numbered list of three to six steps (what starts it,
+    what the product and the people do, the result), then one line "If <what goes wrong>: <what happens then>." A
+    product with no screen has flows too: what triggers it, what it does, what comes back.
+  - Requirements: a numbered list, one per line: "1. **R1**: <what the product must do> (must). Serves G1. Accepted
+    when: <one check that passes or fails>." The priority is must, should or could.
+  - Quality and constraints: a table "| Area | What must hold | How it is checked |": privacy, security, speed,
+    reliability, accessibility, platform and the limits the charter sets. Only the areas that matter to this product.
+  - Dependencies: a table "| Needed | From | State |": what the product needs from outside itself (systems, access,
+    data, people). State is what the charter says, e.g. "available" or "not yet verified".
+  - Risks: a table "| Risk | Effect | What is done about it |": what could stop the product meeting its goals.
+  - Out of scope: "- <what the product will not do>: <why>", one per line.
+- A table cell never holds an assumption. When the charter doesn't give a value, write "not set in the brief" in the
+  cell and put the value you propose in an "Assumption:" line under the table.
+- Approach, Key flows, Dependencies and Risks connect and order what the charter says. They add no new number, name
+  or promise: anything new is an "Assumption:" line.
+- Every success metric names the goal it measures. Mention an id inside a sentence anywhere else, never at the start
+  of a line or a table row.
+- Each requirement is specific and testable; goals and metrics are measurable; out of scope is explicit.
+'''),
+    Over("P87", "templates/prd/intake.md", r'''J2.a for a PRD: is there enough information to write it? You need these product facts: the product name, who the users are, the problem, the must-have features, constraints, and how success is measured. Ask the Requester only for the ones the brief lacks (set enough=false, specific questions); ask about nothing else, and never invent a fact. Enough: set enough=true and record the charter from the brief and the answers only. Name every user group in user_groups. For each group whose actions the brief doesn't give, ask the Requester what that group does in the product; if they don't say, record its actions as []. When a success measure is a number, ask for its measurement window ("over what time?") in the same question as the number, unless the brief gives one. done_when is the checklist for the PRD: checkable items for its sections (Problem, Users, Goals, Requirements, Success metrics, Out of scope), each checkable by reading the document and each checking one thing (a section that needs two checks gets two items); mark core=true for the problem, the requirements and the success metrics. facts: the exact strings from the brief or the answers that the PRD must contain (product name, numbers, feature names). Keep everything the brief asks for; if the charter leaves any of it out, list it in dropped_from_brief with the reason. Don't plan costs.
+''', r'''J2.a for a PRD: is there enough information to write it? The product may be anything that is built (a website, an app, an agent, a server, a tool): never assume a page or a screen the brief doesn't name. You need these product facts: the product name, who the users are, the problem, the must-have features, constraints, and how success is measured. Ask the Requester only for the ones the brief lacks (set enough=false, specific questions); ask about nothing else, and never invent a fact. Enough: set enough=true and record the charter from the brief and the answers only. Name every user group in user_groups. For each group whose actions the brief doesn't give, ask the Requester what that group does in the product; if they don't say, record its actions as []. When a success measure is a number, ask for its measurement window ("over what time?") in the same question as the number, unless the brief gives one. done_when is the checklist for the PRD: checkable items for its sections (Problem, Users, Goals, Success metrics, Approach, Key flows, Requirements, Quality and constraints, Dependencies, Risks, Out of scope), each checkable by reading the document and each checking one thing (a section that needs two checks gets two items); mark core=true for the problem, the requirements and the success metrics. facts: the exact strings from the brief or the answers that the PRD must contain (product name, numbers, feature names). Keep everything the brief asks for; if the charter leaves any of it out, list it in dropped_from_brief with the reason. Don't plan costs.
+'''),
+    Over("P87", "templates/prd/generic.json", r'''  "from": "hand-edited: this file is the source of this type's sections, their fields, rules and rendering. J2 builds each section's model and checks from it at load time (j2_artifact_models, j2_rules); python3 j2_template_lib.py checks every generic.json",
+ "assumptions_section": true,
+  "templates": [
+''', r'''  "from": "hand-edited: this file is the source of this type's sections, their fields, rules and rendering. J2 builds each section's model and checks from it at load time (j2_artifact_models, j2_rules); python3 j2_template_lib.py checks every generic.json",
+  "assumptions_section": true,
+  "templates": [
+'''),
+    Over("P87", "templates/prd/generic.json", r'''              "required": false,
+              "description": "what this group needs from the product",
+              "nullable": false
+''', r'''              "required": false,
+              "description": "what this group needs, as one sentence in its own voice: \"When <situation>, I want <what>, so that <outcome>\"",
+              "nullable": false
+'''),
+    Over("P87", "templates/prd/generic.json", r'''              "required": false,
+              "description": "what this group does on the page; empty when this group has no actions in this version",
+              "nullable": false
+''', r'''              "required": false,
+              "description": "what this group does with the product; empty when this group has no actions in this version",
+              "nullable": false
+'''),
+    Over("P87", "templates/prd/generic.json", r'''          "each": "users",
+          "line": "- {group}: {needs|uses the page}[; they {actions}]."
+        },
+''', r'''          "each": "users",
+          "line": "- {group}: {needs|uses the product}[; they {actions}]."
+        },
+'''),
+    Over("P87", "templates/prd/generic.json", r'''          "line": "- **{id}**: {statement}"
+        },
+        {
+          "each": "assumptions",
+          "line": "Assumption: {_}",
+          "after_body": true
+        }
+      ]
+    },
+    {
+      "name": "PRD/1 · Requirements",
+      "artifact": "prd",
+      "section": "Requirements",
+      "version": 1,
+      "kind": "generic",
+      "description": "The generic PRD/1 · Requirements template: the fixed layout of every PRD Requirements section, whatever the business",
+      "model": "PRDRequirements",
+      "conditions": [
+        "P1",
+        "P2"
+      ],
+      "fact_fields": true,
+      "fields": [
+        {
+          "name": "requirements",
+          "type": "list[Requirement]",
+          "required": true,
+          "description": "the requirements, R1, R2, ... in order",
+          "nullable": false
+        },
+        {
+          "name": "assumptions",
+          "type": "list[string]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        }
+      ],
+      "objects": [
+        {
+          "name": "Requirement",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "description": "R1, R2, ... in order",
+              "nullable": false
+            },
+            {
+              "name": "statement",
+              "type": "string",
+              "required": true,
+              "description": "what the product must do, naming the user group that does it",
+              "nullable": false
+            },
+            {
+              "name": "priority",
+              "type": "string",
+              "required": true,
+              "description": "must, should or could",
+              "enum": [
+                "must",
+                "should",
+                "could"
+              ],
+              "nullable": false
+            },
+            {
+              "name": "goals",
+              "type": "list[string]",
+              "required": false,
+              "description": "the goal ids this requirement serves, e.g. [\"G1\"]",
+              "nullable": false
+            }
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "rule": "ids_sequential",
+          "path": "requirements",
+          "prefix": "R",
+          "name": "ids R1, R2, ... unique and in order",
+          "from": "P2"
+        },
+        {
+          "rule": "enum",
+          "path": "requirements[].priority",
+          "values": [
+            "must",
+            "should",
+            "could"
+          ],
+          "name": "priority is must, should or could",
+          "from": "P2"
+        },
+        {
+          "rule": "ref_exists",
+          "path": "requirements[].goals",
+          "target": "this.goals[].id",
+          "name": "goals point at a goal id of this document",
+          "from": "P6"
+        }
+      ],
+      "render": [
+        {
+          "each": "requirements",
+          "line": "{#}. **{id}**: {statement:nodot} ({priority|must}).[ Serves {goals}.]"
+        },
+''', r'''          "line": "- **{id}**: {statement}"
+        },
+'''),
+    Over("P87", "templates/prd/generic.json", r'''    {
+      "name": "PRD/1 · Out of scope",
+''', r'''    {
+      "name": "PRD/1 · Approach",
+      "artifact": "prd",
+      "section": "Approach",
+      "version": 1,
+      "kind": "generic",
+      "description": "The generic PRD/1 · Approach template: the fixed layout of every PRD Approach section, whatever the business",
+      "model": "PRDApproach",
+      "conditions": [
+        "P1"
+      ],
+      "fields": [
+        {
+          "name": "approach",
+          "type": "string",
+          "required": true,
+          "description": "the shape of the solution in a few sentences: what the product does and how it reaches its users, with no design or technical detail",
+          "nullable": false
+        },
+        {
+          "name": "assumptions",
+          "type": "list[string]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        }
+      ],
+      "objects": [],
+      "rules": [
+        {
+          "rule": "not_empty",
+          "path": "approach",
+          "name": "the approach is given",
+          "from": "P1"
+        }
+      ],
+      "render": [
+        {
+          "text": "{approach}"
+        },
+        {
+          "each": "assumptions",
+          "line": "Assumption: {_}",
+          "after_body": true
+        }
+      ]
+    },
+    {
+      "name": "PRD/1 · Key flows",
+      "artifact": "prd",
+      "section": "Key flows",
+      "version": 1,
+      "kind": "generic",
+      "description": "The generic PRD/1 · Key flows template: the fixed layout of every PRD Key flows section, whatever the business",
+      "model": "PRDKeyFlows",
+      "conditions": [
+        "P1"
+      ],
+      "fields": [
+        {
+          "name": "key_flows",
+          "type": "list[KeyFlow]",
+          "required": true,
+          "description": "the main ways the product is used or runs, the most important first",
+          "nullable": false
+        },
+        {
+          "name": "assumptions",
+          "type": "list[string]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        }
+      ],
+      "objects": [
+        {
+          "name": "KeyFlow",
+          "fields": [
+            {
+              "name": "name",
+              "type": "string",
+              "required": true,
+              "description": "a short name for the flow",
+              "nullable": false
+            },
+            {
+              "name": "steps",
+              "type": "list[string]",
+              "required": true,
+              "description": "the steps in order: what starts it, what the product and the people do, and the result",
+              "nullable": false
+            },
+            {
+              "name": "failure",
+              "type": "string",
+              "required": false,
+              "description": "one thing that can go wrong, and what happens then",
+              "nullable": false
+            }
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "rule": "not_empty",
+          "path": [
+            "key_flows[].name",
+            "key_flows[].steps"
+          ],
+          "name": "every flow has a name and its steps",
+          "from": "P1"
+        }
+      ],
+      "render": [
+        {
+          "each": "key_flows",
+          "line": "- **{name}**: {steps}.[ If it fails: {failure:nodot}.]"
+        },
+        {
+          "each": "assumptions",
+          "line": "Assumption: {_}",
+          "after_body": true
+        }
+      ]
+    },
+    {
+      "name": "PRD/1 · Requirements",
+      "artifact": "prd",
+      "section": "Requirements",
+      "version": 1,
+      "kind": "generic",
+      "description": "The generic PRD/1 · Requirements template: the fixed layout of every PRD Requirements section, whatever the business",
+      "model": "PRDRequirements",
+      "conditions": [
+        "P1",
+        "P2"
+      ],
+      "fact_fields": true,
+      "fields": [
+        {
+          "name": "requirements",
+          "type": "list[Requirement]",
+          "required": true,
+          "description": "the requirements, R1, R2, ... in order",
+          "nullable": false
+        },
+        {
+          "name": "assumptions",
+          "type": "list[string]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        }
+      ],
+      "objects": [
+        {
+          "name": "Requirement",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true,
+              "description": "R1, R2, ... in order",
+              "nullable": false
+            },
+            {
+              "name": "statement",
+              "type": "string",
+              "required": true,
+              "description": "what the product must do, naming the user group that does it",
+              "nullable": false
+            },
+            {
+              "name": "priority",
+              "type": "string",
+              "required": true,
+              "description": "must, should or could",
+              "enum": [
+                "must",
+                "should",
+                "could"
+              ],
+              "nullable": false
+            },
+            {
+              "name": "goals",
+              "type": "list[string]",
+              "required": false,
+              "description": "the goal ids this requirement serves, e.g. [\"G1\"]",
+              "nullable": false
+            },
+            {
+              "name": "acceptance",
+              "type": "string",
+              "required": false,
+              "description": "how anyone can tell the requirement is met: one check that passes or fails",
+              "nullable": false
+            }
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "rule": "ids_sequential",
+          "path": "requirements",
+          "prefix": "R",
+          "name": "ids R1, R2, ... unique and in order",
+          "from": "P2"
+        },
+        {
+          "rule": "enum",
+          "path": "requirements[].priority",
+          "values": [
+            "must",
+            "should",
+            "could"
+          ],
+          "name": "priority is must, should or could",
+          "from": "P2"
+        },
+        {
+          "rule": "ref_exists",
+          "path": "requirements[].goals",
+          "target": "this.goals[].id",
+          "name": "goals point at a goal id of this document",
+          "from": "P6"
+        }
+      ],
+      "render": [
+        {
+          "each": "requirements",
+          "line": "{#}. **{id}**: {statement:nodot} ({priority|must}).[ Serves {goals}.][ Accepted when: {acceptance:nodot}.]"
+        },
+        {
+          "each": "assumptions",
+          "line": "Assumption: {_}",
+          "after_body": true
+        }
+      ]
+    },
+    {
+      "name": "PRD/1 · Quality and constraints",
+      "artifact": "prd",
+      "section": "Quality and constraints",
+      "version": 1,
+      "kind": "generic",
+      "description": "The generic PRD/1 · Quality and constraints template: the fixed layout of every PRD Quality and constraints section, whatever the business",
+      "model": "PRDQuality",
+      "conditions": [
+        "P1"
+      ],
+      "fields": [
+        {
+          "name": "quality",
+          "type": "list[QualityNeed]",
+          "required": true,
+          "description": "what must hold however the product is built: privacy, security, speed, reliability, accessibility, platform, and the limits the charter sets",
+          "nullable": false
+        },
+        {
+          "name": "assumptions",
+          "type": "list[string]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        }
+      ],
+      "objects": [
+        {
+          "name": "QualityNeed",
+          "fields": [
+            {
+              "name": "area",
+              "type": "string",
+              "required": true,
+              "description": "the kind of need, e.g. \"Privacy\"",
+              "nullable": false
+            },
+            {
+              "name": "requirement",
+              "type": "string",
+              "required": true,
+              "description": "what must hold",
+              "nullable": false
+            },
+            {
+              "name": "check",
+              "type": "string",
+              "required": false,
+              "description": "how it is checked, or the threshold it must meet",
+              "nullable": false
+            }
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "rule": "not_empty",
+          "path": [
+            "quality[].area",
+            "quality[].requirement"
+          ],
+          "name": "every need says what must hold",
+          "from": "P1"
+        }
+      ],
+      "render": [
+        {
+          "each": "quality",
+          "line": "| {area} | {requirement} | {check|not set in the brief} |",
+          "head": "| Area | What must hold | How it is checked |\n|---|---|---|"
+        },
+        {
+          "each": "assumptions",
+          "line": "Assumption: {_}",
+          "after_body": true
+        }
+      ]
+    },
+    {
+      "name": "PRD/1 · Dependencies",
+      "artifact": "prd",
+      "section": "Dependencies",
+      "version": 1,
+      "kind": "generic",
+      "description": "The generic PRD/1 · Dependencies template: the fixed layout of every PRD Dependencies section, whatever the business",
+      "model": "PRDDependencies",
+      "conditions": [
+        "P1"
+      ],
+      "fields": [
+        {
+          "name": "dependencies",
+          "type": "list[Dependency]",
+          "required": true,
+          "description": "what the product needs from outside itself: systems, access, data, people",
+          "nullable": false
+        },
+        {
+          "name": "assumptions",
+          "type": "list[string]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        }
+      ],
+      "objects": [
+        {
+          "name": "Dependency",
+          "fields": [
+            {
+              "name": "needed",
+              "type": "string",
+              "required": true,
+              "description": "what is needed",
+              "nullable": false
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "required": true,
+              "description": "who or what provides it",
+              "nullable": false
+            },
+            {
+              "name": "state",
+              "type": "string",
+              "required": false,
+              "description": "whether it is available now, as the charter says",
+              "nullable": false
+            }
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "rule": "not_empty",
+          "path": [
+            "dependencies[].needed",
+            "dependencies[].source"
+          ],
+          "name": "every dependency says what is needed and from whom",
+          "from": "P1"
+        }
+      ],
+      "render": [
+        {
+          "each": "dependencies",
+          "line": "| {needed} | {source} | {state|not stated} |",
+          "head": "| Needed | From | State |\n|---|---|---|"
+        },
+        {
+          "each": "assumptions",
+          "line": "Assumption: {_}",
+          "after_body": true
+        }
+      ]
+    },
+    {
+      "name": "PRD/1 · Risks",
+      "artifact": "prd",
+      "section": "Risks",
+      "version": 1,
+      "kind": "generic",
+      "description": "The generic PRD/1 · Risks template: the fixed layout of every PRD Risks section, whatever the business",
+      "model": "PRDRisks",
+      "conditions": [
+        "P1"
+      ],
+      "fields": [
+        {
+          "name": "risks",
+          "type": "list[ProductRisk]",
+          "required": true,
+          "description": "what could stop the product meeting its goals, each with what is done about it",
+          "nullable": false
+        },
+        {
+          "name": "assumptions",
+          "type": "list[string]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        }
+      ],
+      "objects": [
+        {
+          "name": "ProductRisk",
+          "fields": [
+            {
+              "name": "risk",
+              "type": "string",
+              "required": true,
+              "description": "the risk, one line",
+              "nullable": false
+            },
+            {
+              "name": "effect",
+              "type": "string",
+              "required": false,
+              "description": "what it would cost the users or the goals",
+              "nullable": false
+            },
+            {
+              "name": "mitigation",
+              "type": "string",
+              "required": true,
+              "description": "what is done about it",
+              "nullable": false
+            }
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "rule": "not_empty",
+          "path": [
+            "risks[].risk",
+            "risks[].mitigation"
+          ],
+          "name": "every risk has a mitigation",
+          "from": "P1"
+        }
+      ],
+      "render": [
+        {
+          "each": "risks",
+          "line": "| {risk} | {effect|not stated} | {mitigation} |",
+          "head": "| Risk | Effect | What is done about it |\n|---|---|---|"
+        },
+        {
+          "each": "assumptions",
+          "line": "Assumption: {_}",
+          "after_body": true
+        }
+      ]
+    },
+    {
+      "name": "PRD/1 · Out of scope",
+'''),
+    Over("P87", "templates/prd/generic.json", r'''        },
+        {
+          "name": "requirements",
+          "type": "list[Requirement]",
+''', r'''        },
+        {
+          "name": "success_metrics",
+          "type": "list[SuccessMetric]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "approach",
+          "type": "string",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "key_flows",
+          "type": "list[KeyFlow]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "requirements",
+          "type": "list[Requirement]",
+'''),
+    Over("P87", "templates/prd/generic.json", r'''          "type": "list[Requirement]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "success_metrics",
+          "type": "list[SuccessMetric]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "out_of_scope",
+''', r'''          "type": "list[Requirement]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "quality",
+          "type": "list[QualityNeed]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "dependencies",
+          "type": "list[Dependency]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "risks",
+          "type": "list[ProductRisk]",
+          "required": false,
+          "description": "",
+          "nullable": false
+        },
+        {
+          "name": "out_of_scope",
+'''),
+    Over("P87", "templates/prd/generic.json", r'''        "target",
+        "window"
+      ]
+''', r'''        "target",
+        "window",
+        "acceptance",
+        "failure",
+        "check",
+        "state",
+        "effect"
+      ]
+'''),
+    # ---- P89 (D558): a workflow states how it runs; a builder call takes its model and effort from it (j2.py, agents/j2/adaptation.md): 15 overlay edit(s)
+    Over("P89", "j2.py", r'''from . import llm
+from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
+''', r'''from . import llm
+from . import model_choice      # P89 (D558): Sutra's own module, the table that picks a workflow's model and effort
+from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
+'''),
+    Over("P89", "j2.py", r'''
+    def _wfs_state(self, blind):
+''', r'''
+    HOW_KEYS = ("how", "check_fails")      # P89 (D558): how a workflow runs is code's, never an agent's state
+
+    def _wfs_state(self, blind):
+'''),
+    Over("P89", "j2.py", r'''    def _wfs_state(self, blind):
+        wfs = [{k: v for k, v in w.items() if k not in self.COST_KEYS} for w in self.workflows] if blind else self.workflows
+        return [{**w, "atoms": [slim_atom(a) for a in w.get("atoms") or []]} if w.get("atoms") else w
+''', r'''    def _wfs_state(self, blind):
+        drop = self.COST_KEYS + self.HOW_KEYS if blind else self.HOW_KEYS
+        wfs = [{k: v for k, v in w.items() if k not in drop} for w in self.workflows]
+        return [{**w, "atoms": [slim_atom(a) for a in w.get("atoms") or []]} if w.get("atoms") else w
+'''),
+    Over("P89", "j2.py", r'''        before = self._tool_start() if tools else None
+        try:
+''', r'''        before = self._tool_start() if tools else None
+        pick = self._how_pick(fn)      # P89 (D558): a builder runs on its workflow's how; every other call as before
+        try:
+'''),
+    Over("P89", "j2.py", r'''                    raw = _ask(self._ask_tag(fn, "agent_turn", self.calls, self.atom or None), system, user, mock,
+                               max_tokens=max_tokens, effort="low" if json_reply else "high", json_mode=json_reply,
+                               images=images, schema=schema, timeout=timeout, tools=tools)
+                    break
+''', r'''                    raw = _ask(self._ask_tag(fn, "agent_turn", self.calls, self.atom or None), system, user, mock,
+                               max_tokens=max_tokens, effort=(pick or {}).get("effort") or ("low" if json_reply else "high"),
+                               json_mode=json_reply, images=images, schema=schema, timeout=timeout, tools=tools,
+                               **({"provider": pick["provider"], "model": pick["model"]} if pick else {}))
+                    break
+'''),
+    Over("P89", "j2.py", r'''        return next((w for w in self.workflows if w["id"] == wid), None)
+
+''', r'''        return next((w for w in self.workflows if w["id"] == wid), None)
+
+    def _how_pick(self, fn):
+        """P89 (D558): the provider, model and effort a builder call of `fn` runs on, from its workflow's how (the backup after two
+        failed check runs); None for any other call and for a workflow without a how."""
+        w = self._wf(fn) if is_wf_agent(fn) else None
+        if not w or not w.get("how"):
+            return None
+        return model_choice.pick(w["how"], as_int(w.get("check_fails")))
+
+'''),
+    Over("P89", "j2.py", r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "goal_gap": str, "expected_outcome": str, "outputs": [str], '
+              '"completion_check": str, "dependencies": [str], "parts": [rate-card item, repeated for quantity], '
+              '"covers": [int] (the done-when item numbers this workflow builds), "fixes": [str] (the Audit finding ids '
+''', r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "goal_gap": str, "expected_outcome": str, "outputs": [str], '
+              '"completion_check": str, '
+              '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
+              'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
+              'Audit\'s judgment decides, or a wrong result is expensive to undo), "check_reason": str (one sentence), '      # P89 (D558)
+              '"dependencies": [str], "parts": [rate-card item, repeated for quantity], '
+              '"covers": [int] (the done-when item numbers this workflow builds), "fixes": [str] (the Audit finding ids '
+'''),
+    Over("P89", "j2.py", r'''                src = next((x for x in fails if x["id"] == sid), None) if topic == "finding" else self._wf(sid)
+                c = self._open_conflict(topic, ["adaptation", other], sid,
+''', r'''                src = next((x for x in fails if x["id"] == sid), None) if topic == "finding" else self._wf(sid)
+                if topic == "hold" and isinstance(src, dict):          # P89 (D558): the held workflow goes into the dispute's prompts
+                    src = {k: v for k, v in src.items() if k not in self.HOW_KEYS}
+                c = self._open_conflict(topic, ["adaptation", other], sid,
+'''),
+    Over("P89", "j2.py", r'''            pool = norm(r.get("workflows"))
+            bad = {w.get("name") or "?": m for w in pool if (m := self._kind_problem(w) + self._atom_problems(w, pool))}
+            if not bad:
+''', r'''            pool = norm(r.get("workflows"))
+            bad = {w.get("name") or "?": m for w in pool
+                   if (m := self._kind_problem(w) + self._check_problem(w) + self._atom_problems(w, pool))}      # P89 (D558)
+            if not bad:
+'''),
+    Over("P89", "j2.py", r'''            [f"kind {k!r} is not \"build\" or \"audit\""]
+
+''', r'''            [f"kind {k!r} is not \"build\" or \"audit\""]
+
+    def _check_signals(self, w):
+        """P89 (D558): every verification type and expected-output kind of the workflow's atoms."""
+        return [x.get(k) for a in w.get("atoms") or [] if isinstance(a, dict)
+                for f, k in (("verification", "type"), ("expected_output", "kind")) for x in a.get(f) or [] if isinstance(x, dict)]
+
+    def _check_problem(self, w):
+        """P89 (D558): a check Adaptation stated that cannot stand ("code" with no test check, or neither code nor judge)."""
+        m = model_choice.check_problem(w.get("check"), self._check_signals(w))
+        return [m] if m else []
+
+'''),
+    Over("P89", "j2.py", r'''                self._place_wf(wf, w, src)
+            add_workflow_agent(wf["id"])
+''', r'''                self._place_wf(wf, w, src)
+                how = model_choice.how(wf.get("certainty"), w.get("check"), w.get("check_reason"), self._check_signals(wf),
+                                       self._general())      # P89 (D558): its zone and its check pick its model and effort
+                if how is not None:
+                    wf["how"] = how
+            add_workflow_agent(wf["id"])
+'''),
+    Over("P89", "j2.py", r'''                      + "}",
+                      f"RUN ENVELOPE CHECK for {json.dumps(w)}: over limit ({'; '.join(over)}). Budget "
+                      f"{self.spent}/{self.budget} used. HOLD it (it doesn't run; Coordination carries on with other "
+''', r'''                      + "}",
+                      f"RUN ENVELOPE CHECK for {json.dumps({k: v for k, v in w.items() if k not in self.HOW_KEYS})}: "      # P89 (D558)
+                      f"over limit ({'; '.join(over)}). Budget "
+                      f"{self.spent}/{self.budget} used. HOLD it (it doesn't run; Coordination carries on with other "
+'''),
+    Over("P89", "j2.py", r'''                                + ".", checks=w["id"])
+        self.save("workflows.json", self.workflows)
+''', r'''                                + ".", checks=w["id"])
+        if failed and w.get("how"):      # P89 (D558): a workflow's failed check runs; its builder takes the backup model after two
+            w["check_fails"] = as_int(w.get("check_fails")) + 1
+        self.save("workflows.json", self.workflows)
+'''),
+    Over("P89", "agents/j2/adaptation.md", r'''  completion_check: observable pass/fail test
+  capabilities: tools or access required
+''', r'''  completion_check: observable pass/fail test
+  check: code | judge   # code: a test that code runs decides pass or fail; judge: only Audit's judgment decides
+  check_reason: one sentence
+  capabilities: tools or access required
+'''),
+    Over("P89", "agents/j2/adaptation.md", r'''```
+
+''', r'''```
+
+## Check: a test or a judge
+
+Every workflow says how its result is checked. This and its certainty zone decide which model builds it.
+
+- `code`: a test that code runs decides pass or fail. One of its atoms must then carry a test check (`test-passed`, `named-test` or `behavior-steps`, or an expected output of kind `test` or `behavior`). The validator refuses `code` without one.
+- `judge`: only Audit's judgment decides, or a wrong result is expensive to undo because later workflows build on it.
+
+Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
+
+'''),
+    # ---- P97 (D571): on Windows a planned real run starts only in a ready sandbox: 1 overlay edit(s)
+    Over("P97", "j2.py", r'''            return False
+        if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
+''', r'''            return False
+        if w["id"] not in self.real_run_unjudged and (why := llm.real_run_refusal()):      # P97 (D571): Windows, no ready sandbox: not run, and the run says why
+            return self._dry_run_refused(w, r, why)
+        if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
+'''),
+)
+
+EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -7033,12 +8803,15 @@ PATCH_NOTES = {
     "P68": "(D487; no model prompt changes) paths with spaces and the team's working folder. `named_paths` (P65) also finds a quoted path and a path with spaces that runs to a known file extension or the end of its line (`spaced_paths`; unquoted, a path whose text goes on as a sentence is none, and a last part with a space counts only when that path exists), so P65's folder rule and P66's path facts take \"/Users/disha/Documents/Sutra Pro/Pulse_slack_3\". `real_run_named` (P65) also accepts the team's configured working folder and any folder inside it (`work_folder_holds`, from J2_WORK_FOLDER, which the host sets); /, the home folder, the repo and the run folder stay refused by the next rule",
     "P69": "(D488, prompt-changing per D249 only with builder tools on and a form with a `test_runner`, as P46: `REAL_RUN_SEND_RULE` joins `ATOM_RULES` after P46's rule and `SCRIPT_SEND_RULE` follows P46's builder line; reverses D452 for a real run that sends only) a real run that sends never sends without the Requester's yes at run time. A real_run says `sends` (true or false; absent is false); `real_run_send_problems` (key `real_run_sends`) refuses sends: false when its program can post (`send_marks`: a host of `SEND_HOSTS` it lists, or a mark of `SEND_MARKS` in the code built so far) and its command has no --dry-run; `sends` is stored only when true. Before such a real run runs (`_real_run_next`, `_send_held`): a built config that turns sending on (`sends_on_in_configs`) or a program with no --dry-run goes back to the build; else the command runs once with --dry-run, a `send_dry_run` row goes to receipts.jsonl, and Identity shows the counts and recipients of `send_preview.json` (never a message's text) and asks (pause `send_approval`, in `AUTO_ASK`: never Decide for me); a yes runs the command as planned once (`_real_run_once`), a no writes a `real_run` row that did not run, so it never runs and its items stay open (`_send_answer`, `_send_declined`). A real run that only reads keeps D452: no dry run, no question",
     "P70": "(D489, amends D424; no model prompt changes) a project step's own dollars are checked before every call: `STEP_USD` (J2_STEP_USD, which the host sets from the step's dollar cap, D381) is the limit of the run's `RunBudget`, so P51's gate holds every call of the step and pauses the run at it with the raise-or-stop question, while dollar mode (P26) stays off: the step's credits stay its slice (D320, J2_BUDGET and J2_BUDGET_CAP) and run out on their own question, whichever comes first; `_usd_metrics` reports the step's dollars",
+    "P80": "(D502, amends D452 and D488; prompt-changing per D249 in three places, each only with a form that has a `test_runner`: `REAL_DATA_RULE` and the finding field `needs_real_data` in Audit's document check, `DRY_RUN_JUDGE_LINE` in P33's Audit call for a dry run only, `SCRIPT_DRY_RUN_RULE` after P69's builder line) a real-data dry run before a real run: `_real_run_next` runs `_real_data_held` before P69's send question. The program runs once per build with `--dry-run` on the real data: its keys and settings, its folder copied into `dry_run/<workflow>/work`, the plan's hosts less those that only send, and the in-process guard (`dry_run_guard/`, Sutra's own) with the write calls of `dry_run_writes.json` on its PYTHONPATH (`real_run(..., guard=)`). One question a run (`read_approval`, in `AUTO_ASK`), kept as a receipt row and reused while it covers the hosts and key files. The record is P49's with `dry_run: true`, the row `real_data_dry_run`, listed in the groups' `real_runs` (`j2_artifacts.py`). Back to the build: no `--dry-run`, a refused write call, a dry run that did not pass, Audit's NEEDS_REVISION, a sender with no send_preview.json. P69 runs no dry run of its own and reads the preview of this one; with none on the build nothing is sent. An item Audit marks `needs_real_data` is NEEDS_REVISION unless a planned real run checks it (`_real_data_gate`)",
     "P81": "(D503, prompt-changing per D249: the deliverables plan's format) the deliverables planner says `named` (false when the brief does not say clearly what is delivered) and `alternatives`; `_deliverable_ask` then has Identity ask the Requester once (pause `deliverable`, the likely choice first, Decide for me may pick it) before the charter, the answer reuses the plan (`_deliverable_kept`, deliverables.json) and the pick becomes the one deliverable and a charter fact (`_code_facts`, kind `deliverable`, which `_fact_problems` does not source). A start-page choice asks nothing.",
     "P82": "(D504; no model prompt changes offline) code records this computer at intake as charter facts of kind `host` (`host_facts`: the system, the Python built programs run with from `runenv.interpreter`, the schedulers from `host_schedulers`; live runs only), and a workflow that uses a scheduler or tool it does not have is a plan fault (`j2_realization.host_faults` in `plan_faults`) and is held back as the judge holds one (`_host_judge` after `_late_judge`, weakest `host`).",
     "P83": "(D507, prompt-changing per D249: Identity's reply to a Requester's answer) Identity's reply says `wait` when the Requester says something they do is still going (a run still running): code posts Identity's words to them, nobody takes a turn, and the run pauses (`wait`, no question) until their next message or `WAIT_MINUTES` (J2_WAIT_MINUTES, 60; off offline): the host's tick calls `wake`, which hands Identity a code line that nothing came (`woke`, read by `_run`).",
     "P84": "(D508; no model prompt changes) a question still open after `REMIND_MINUTES` (J2_REMIND_MINUTES, 60; off offline) is reminded once (`wake`); a fact question (J2.g) also lets the run go on with the work that does not need the answer, once per question (Identity hears \"not yet\", so the facts stay to be confirmed and their items open); any other question keeps waiting.",
     "P85": "(D509; no model prompt changes) Priority's GRANT over the budget left (that the dollars left do not fund) is no longer treated as REFUSE: code says what it needs and what is left and Identity asks the Requester at once to raise the budget or stop (`_over_budget`: a limit with `budget_needed`, resumed at Priority with the same proposal).",
     "P86": "(D510; no model prompt changes) several questions in one message keep each question whole, on its own numbered line, with its question mark; they were cut at the end and joined with \";\".",
+    "P87": "(D457, D458, D461, D472 and the Pulse run audit fixes of 27 Nov 2026, written down in D588; prompt-changing per D249 for the PRD template only, the rest are new types or code that asks the model nothing new) the edits that were made to the vendored tree by hand, outside this table, now overlay edits and Sutra's own files: the PRD's eleven sections for any product (D457: `conditions/prd.json`, `templates/prd/{builder.md,generic.json,intake.md}`, and the offline builder's text for the other sections in `j2.py`), the agent PRD, HLD and LLD document types (D458: `conditions/agent_{prd,hld,lld}.json`, `templates/agent_{prd,hld,lld}/` and their entries in `artifacts/types.json`; in `j2.py` `template_agent_output` and `doc_files` (a document's agent output and files read from its own template), a folder built after documents takes its charter and stage goal from them, every earlier document's ids reach a chain condition as `<type>_ids`; the website documents' labels), the notes folder form (D472: `conditions/notes.json`, `templates/notes/`), the Artifacts tab's rows after a resumed run (D461: `j2_artifacts.py`) and the Pulse audit's fixes in `j2.py` (a cut to a few sentences keeps those that say what was not done: `kept_sentences`; the report says who made each budget raise: `raises_words`; a charter folder counts when it holds a file: `charter_folder_has_file`; the mock plan's output lines). A file that J2 does not have is in the second table, \"Sutra's own data files\", at the end, each held to its sha256 by `OWN_FILES`",
+    "P89": "(D558, prompt-changing per D249: Adaptation's reply format gains check and check_reason, and adaptation.md says what they mean) every workflow with a certainty zone states how it runs (model, effort, backup, template, skills, reason) from its zone and its check; the validator refuses check \"code\" without a test check; a builder call takes its model and effort from it, the backup after two failed check runs; neither how nor check_fails is put into an agent's state. Code: `model_choice` (Sutra's own module) is imported; `WF_FMT` asks for `check` and `check_reason`; `_check_signals` and `_check_problem` join `_atoms_checked`'s problems (one retry, then dropped, as before); `_register` stores `how` after `_place_wf` (`model_choice.how`, tools from `_general()`); `_how_pick` gives `J2Run.call` the provider, model and effort of a `W-n` builder call, sent through P7's `_ask` (every other call keeps effort low or high and sends no provider or model); `_run_checks` counts `check_fails` on a workflow with a how whose check run failed; `HOW_KEYS` are dropped from `_wfs_state`, from Priority's envelope-check text and from the detail of a HOLD dispute, the three places a registered workflow is put whole into a prompt",
     "P91": "(D560; no model prompt changes) an item Audit files BLOCKED_BY_EVIDENCE with `needs_real_data` while a planned real run is still to come waits for it with the items it checks (`_real_data_waits`, in `after_real_run`), so the real run can start; once no real run is to come, those items stop waiting and Audit judges the work again on the real runs' output (`_real_data_recheck`).",
     "P92": "(D561, prompt-changing per D249: one sentence in `artifacts/real_run.md`, which joins ATOM_RULES only with builder tools on and a form with a test_runner, which no golden scenario has) the folder a program was built in is read-only when it runs for real or dry: the sandbox writes only the plan's folder. The planner is told to take each output path from that folder or the arguments, never from the script's own location; and a run that exited non-zero after a write was refused inside the built folder says so in its evidence (`built_folder_write`: \"could not write <path>: the folder it was built in is read-only when it runs; write under its working directory\") in place of the program's last line, which the evidence cut at 160 characters.",
     "P93": "(D562, prompt-changing per D249 only when the product folder holds files) Adaptation, Coordination and the plan judge of a late proposal read the product folder's files as code lists them (`product_files_text`: paths from inside the folder and sizes, never text; hidden folders, node_modules, __pycache__ and virtual environments skipped; at most 300, then how many more); for the judge (through the goal it is given, `product_files`) a file listed there counts for I1: already there, not made by a listed workflow, unless the plan changes it and no workflow in inputs_from makes the new version.",
@@ -7050,18 +8823,64 @@ PATCH_NOTES = {
 }
 
 
+# ---- Sutra's own data files (P87, D588) ----------------------------------------------------------------------------------
+# Files of the engine's data folders (conditions/, templates/, artifacts/) that J2 does not have: Sutra wrote them, so there is no J2 text to
+# derive them from. The script holds each to its sha256: `--check` says one is missing or changed, and no mode writes or removes one. A
+# deliberate change to one of them is a new hash here (the report names the found one) and in the second table of VENDORED.md, which this
+# script writes from this table.
+OWN_PATCH = "P87"
+OWN_NOTE = ("Files of the engine's data folders that J2 does not have (P87): Sutra added them by hand, so no J2 path and no J2 sha256. "
+            "`tests/engine/test_engine_vendor.py` holds each to its hash and to this list, as it does the table above.")
+OWN_FILES = {
+    "sutra_app/engine/conditions/agent_hld.json": "cc61f40729110306a486bd6f3cb1e5f6e904e6395526f4e21c869b49637b3a73",
+    "sutra_app/engine/conditions/agent_lld.json": "fd0df82e0367749b139684e841ad359a170b9fb0886086eec3821b2e12a24ed2",
+    "sutra_app/engine/conditions/agent_prd.json": "22374fae037898731fd4361789d58738c04fdef78ab83475ade48d1563c6430f",
+    "sutra_app/engine/conditions/notes.json": "cf03aac6be5ba3e1ba99aa3b62a3f10d5927bdd8da3ef7beeaab678768f1d9ee",
+    "sutra_app/engine/templates/agent_hld/atom_rules.md": "447283faba22113006b09e5a1dccdb557eea372609a05de5abd6995cf317e842",
+    "sutra_app/engine/templates/agent_hld/builder.md": "c6c6f963acbeaf7afb75e5fd6d3cd239b77df7d07d85c6efa227e9c1374ad412",
+    "sutra_app/engine/templates/agent_hld/charter.txt": "98ac8de04e225df1e681270f3e6ef834756105d854ec257821305f09401c5f4d",
+    "sutra_app/engine/templates/agent_hld/generic.json": "4ff24e308a1896017b215af19eadb9f81691e2d96e1ec95ff5efa2aefdb7fdf3",
+    "sutra_app/engine/templates/agent_hld/intake.md": "da189eef5e24b98a89425970dcccf5e57be0860367611507ca71c1d4d6186bad",
+    "sutra_app/engine/templates/agent_lld/atom_rules.md": "b7b360b6b9f5faa97e750376014bea39f3f7af276f012750e0a198aaef84b560",
+    "sutra_app/engine/templates/agent_lld/builder.md": "870e70ec142a13522305216437dc129a6884ddb510f8f748c6b37eb8435f3d8b",
+    "sutra_app/engine/templates/agent_lld/charter.txt": "98ac8de04e225df1e681270f3e6ef834756105d854ec257821305f09401c5f4d",
+    "sutra_app/engine/templates/agent_lld/generic.json": "abe3d087137d93a668d217a52d57676dc0708151c5ee1bde68c5161f22b9b335",
+    "sutra_app/engine/templates/agent_lld/intake.md": "9a67dff331b20c1a8e6d82834838d4c636ec814a301090db1917a3ce0ad7920a",
+    "sutra_app/engine/templates/agent_prd/atom_rules.md": "632206706e6268069ea452f18461f5d70cdf01a2b1c52e5b09703bcf8975f2cc",
+    "sutra_app/engine/templates/agent_prd/builder.md": "bab968708e40ebf725e96c9a96bf8058145b0c7976ae3101c2ac301dc7036d4e",
+    "sutra_app/engine/templates/agent_prd/charter.txt": "98ac8de04e225df1e681270f3e6ef834756105d854ec257821305f09401c5f4d",
+    "sutra_app/engine/templates/agent_prd/generic.json": "f4aa06a38d294b4dbeac6098fde95ea9f3400690156c65e596c94d3c5b2abe4a",
+    "sutra_app/engine/templates/agent_prd/intake.md": "8362fd1bbde5c6cc7fbaeb581ac351c68431993cd895c3544164f534367329ce",
+    "sutra_app/engine/templates/notes/atom_rules.md": "fde9c60594fa9a7618813d44221ea96bdec6055f831ee96db2d1b7aabe3a4d40",
+    "sutra_app/engine/templates/notes/builder.md": "800759c15cf4822227ef5268ba0a4f56cb69a7890c6ec70fe679a4ce1f928bf6",
+    "sutra_app/engine/templates/notes/charter.txt": "cb72ae39620b7ed7b9468a73b30328a447d6041ab1b2df1f91a6a0a6c1b6c3b9",
+    "sutra_app/engine/templates/notes/intake.md": "5c0176d9b58afc72def9aff26b0cfc008c7e7e9147c3f5a7290bd9d1e4e242b3",
+}
+
+
+@dataclass(frozen=True)
+class Pinned:
+    """The entry of a file the script cannot derive (one of OWN_FILES): `build` puts it where the bytes of a derived file go, and
+    `compare` holds the file to this sha256."""
+    sha256: str
+
+
 # ---- applying edits -----------------------------------------------------------------------------------------------
 def apply_edits(text: str, edits, *, name: str = "?"):
     """`text` with every edit applied in order. Each `old` must occur exactly `count` times in the text AS IT IS at that
     point; the same holds for the finished text and every `new` (an edit must not be undone or split by a later one).
-    Returns (new text, {patch id: [(first line, last line), ...]})."""
-    for e in edits:
+    The overlay edits (`Over`, D588) come after all the plain ones: the plain ones are checked against the text they made, then each
+    overlay is applied to the text so far (its `old` once) and must still be whole at the end; a patch's line ranges move with every
+    overlay. Returns (new text, {patch id: [(first line, last line), ...]})."""
+    plain = [e for e in edits if not e.overlay]
+    over = [e for e in edits if e.overlay]
+    for e in plain:
         found = text.count(e.old)
         if found != e.count:
             raise VendorError(f"{name}: {e.patch} expects its anchor {e.count} time(s), found {found}: {e.old[:90]!r}")
         text = text.replace(e.old, e.new)
     ranges = {}
-    for e in edits:
+    for e in plain:
         if text.count(e.new) != e.count:
             raise VendorError(f"{name}: after all edits {e.patch} appears {text.count(e.new)} time(s), not {e.count}: {e.new[:90]!r}")
         start = 0
@@ -7070,7 +8889,46 @@ def apply_edits(text: str, edits, *, name: str = "?"):
             first = text.count("\n", 0, at) + 1
             ranges.setdefault(e.patch, []).append((first, first + e.new.rstrip("\n").count("\n")))
             start = at + len(e.new)
-    return text, {k: sorted(v) for k, v in ranges.items()}
+    spans = [[patch, a, b] for patch, pairs in ranges.items() for a, b in pairs]
+    for e in over:
+        found = text.count(e.old)
+        if e.count != 1 or found != 1:
+            raise VendorError(f"{name}: overlay {e.patch} expects its anchor once, found {found} (count {e.count}): {e.old[:90]!r}")
+        at = text.index(e.old)
+        text = text[:at] + e.new + text[at + len(e.old):]
+        # the lines this overlay really changes: what is left of `old` and `new` once their common first and last lines are taken off
+        old_lines, new_lines = e.old.split("\n"), e.new.split("\n")
+        head = 0
+        while head < min(len(old_lines), len(new_lines)) and old_lines[head] == new_lines[head]:
+            head += 1
+        tail = 0
+        while tail < min(len(old_lines), len(new_lines)) - head and old_lines[-1 - tail] == new_lines[-1 - tail]:
+            tail += 1
+        k = text.count("\n", 0, at) + 1 + head                  # the first changed line, in the text before and after (the lines above it are the same)
+        gone, came = len(old_lines) - head - tail, len(new_lines) - head - tail
+        delta = came - gone
+        for s in spans:
+            if gone == 0:                                        # `came` lines inserted before line k
+                if s[1] >= k:                                    # the span starts at or below the insertion: it moves down
+                    s[1] += delta
+                    s[2] += delta
+                elif s[2] >= k:                                  # the insertion is inside the span: it grows
+                    s[2] += delta
+            elif s[2] >= k:                                      # lines k .. k + gone - 1 replaced, and the span is not above them
+                if s[1] >= k + gone:
+                    s[1] += delta
+                    s[2] += delta
+                else:
+                    s[1] = min(s[1], k)
+                    s[2] = max(s[2], k + gone - 1) + delta
+        spans.append([e.patch, k, k + max(came, 1) - 1])
+    for e in over:
+        if text.count(e.new) != 1:
+            raise VendorError(f"{name}: after all edits overlay {e.patch} appears {text.count(e.new)} time(s), not 1: {e.new[:90]!r}")
+    out = {}
+    for patch, a, b in spans:
+        out.setdefault(patch, []).append((a, b))
+    return text, {k: sorted(v) for k, v in out.items()}
 
 
 def sha256(data: bytes) -> str:
@@ -7136,6 +8994,32 @@ class Source:
         if not base.is_dir():
             raise VendorError(f"J2 folder missing: {rel}")
         return sorted(p.relative_to(self.root).as_posix() for p in base.rglob("*") if p.is_file() and not p.is_symlink())      # "/" on every OS
+
+
+def extract_pin(commit: str, into: Path) -> str:
+    """`git archive <commit> prototypes/j2`, unpacked below `into` with the first two path parts taken off: what the module docstring's
+    `git archive ... | tar -x --strip-components=2` makes, with no `tar` and no shell (D588). Needs this repository's history to hold the
+    commit (a CI checkout needs `fetch-depth: 0`). Returns the full commit id."""
+    def git(*args: str) -> bytes:
+        done = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True)
+        if done.returncode:
+            raise VendorError(f"git {' '.join(args)}: {done.stderr.decode(errors='replace').strip()}")
+        return done.stdout
+
+    full = git("rev-parse", "--verify", f"{commit}^{{commit}}").decode().strip()
+    top = git("rev-parse", "--show-toplevel").decode().strip()
+    done = subprocess.run(["git", "-C", top, "archive", "--format=tar", full, "prototypes/j2"], capture_output=True)
+    if done.returncode:
+        raise VendorError(f"git archive {full} prototypes/j2: {done.stderr.decode(errors='replace').strip()}")
+    with tarfile.open(fileobj=io.BytesIO(done.stdout)) as tar:
+        for member in tar.getmembers():
+            parts = Path(member.name).parts
+            if not member.isfile() or parts[:2] != ("prototypes", "j2") or len(parts) < 3 or ".." in parts:
+                continue      # a folder, a link, or a path that is not below prototypes/j2
+            target = into.joinpath(*parts[2:])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(tar.extractfile(member).read())
+    return full
 
 
 # ---- building the tree in memory --------------------------------------------------------------------------------------
@@ -7214,6 +9098,8 @@ def build(src: Source):
         for rel in src.tree(tree):
             data = src.read(rel)
             add(f"docs/reference/j2/{rel}", rel, data, data)
+    for path, digest in OWN_FILES.items():      # D588: Sutra's own files are held to their hash, never derived or written
+        files[path] = Pinned(digest)
     files[VENDORED_MD] = render_vendored_md(src.commit, rows, ranges).encode("utf-8")
     return files, rows, ranges
 
@@ -7280,6 +9166,9 @@ def render_vendored_md(commit: str, rows, ranges) -> str:
                 "(`j2_ui.html`, `j2_ui_render.js`, `j2_graph_layout.js`, `vendor/`: the UI package ports them), "
                 "`docs/mocks/*.html` and `docs/build-on-run-design.md` of the copy (mocks; a design with no code), "
                 "`j2_server.py` (WP E2) and the legacy test scripts (WP E5).", ""]
+    out += ["## Sutra's own data files", OWN_NOTE, "", "| Sutra's file | Patch | sha256 |", "|---|---|---|"]
+    out += [f"| `{path}` | {OWN_PATCH} | `{digest}` |" for path, digest in sorted(OWN_FILES.items())]
+    out.append("")
     return "\n".join(out)
 
 
@@ -7294,24 +9183,118 @@ def existing(dest: Path):
     return found
 
 
-def compare(files: dict, dest: Path) -> list:
-    """Differences between the tree built in memory and the one in `dest`: human-readable lines, empty when equal."""
+_RANGE = re.compile(r"^(.+):(\d+)(?:-(\d+))?$")
+CHECK_HINT = ("A change to a vendored file is a numbered patch (decision D13): write its Edit (an `Over` when it changes what another patch "
+              "wrote) and its PATCH_NOTES row in scripts/vendor_j2.py, then write the tree with this script into an empty folder and copy "
+              "VENDORED.md; a file of Sutra's own goes in OWN_FILES with its sha256.")
+REGIONS_SHOWN = 6          # how many differing regions of one file `compare` spells out
+
+
+def patches_at(ranges, short: str, first: int, last: int) -> list:
+    """The patches whose line ranges (`build`'s `ranges`, in the snapshot's own numbering) cover a line of `first`..`last` in the
+    vendored file `short` (its path below `sutra_app/engine/`)."""
+    found = []
+    for patch, spans in (ranges or {}).items():
+        for span in spans:
+            m = _RANGE.match(span)
+            if m and m[1] == short and int(m[2]) <= last and first <= int(m[3] or m[2]):
+                found.append(patch)
+                break
+    return sorted(found, key=_pnum)
+
+
+def _excerpt(lines) -> str:
+    if not lines:
+        return "nothing"
+    first = lines[0].strip()
+    return repr(first[:70] + ("..." if len(first) > 70 else "")) + (f" and {len(lines) - 1} more line(s)" if len(lines) > 1 else "")
+
+
+def _excerpts(want, got):
+    """The two excerpts of one differing region. Where each side is one line, both are cut round the first character in which they
+    differ, so a change at the end of a long line of j2.py is shown, not hidden behind the same first 70 characters."""
+    if len(want) == 1 and len(got) == 1:
+        a, b = want[0].rstrip(), got[0].rstrip()
+        same = 0
+        while same < min(len(a), len(b)) and a[same] == b[same]:
+            same += 1
+        start = max(0, same - 20)
+
+        def cut(line):
+            return repr(("..." if start else "") + line[start:start + 70] + ("..." if start + 70 < len(line) else ""))
+        return cut(a), cut(b)
+    return _excerpt(want), _excerpt(got)
+
+
+def describe_difference(rel: str, want: bytes, got: bytes, ranges=None) -> str:
+    """Why the vendored file `rel` is not what the snapshot and its patches make (D588): one `differs:` line, then one line per region
+    that differs, in the snapshot's numbering, with the patches whose lines it is in, or "outside every patch" (an edit nobody wrote
+    down). The files are trimmed to their differing middle first, so a single hand edit in a 16,000-line module is found at once."""
+    try:
+        a, b = want.decode("utf-8").splitlines(), got.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        return f"differs: {rel} (not UTF-8 text: {len(want)} bytes expected, {len(got)} found)"
+    head = 0
+    while head < min(len(a), len(b)) and a[head] == b[head]:
+        head += 1
+    tail = 0
+    while tail < min(len(a), len(b)) - head and a[-1 - tail] == b[-1 - tail]:
+        tail += 1
+    ma, mb = a[head:len(a) - tail], b[head:len(b) - tail]
+    matcher = difflib.SequenceMatcher(None, ma, mb, autojunk=False)
+    if len(ma) * len(mb) > 1_000_000 and matcher.quick_ratio() < 0.3:
+        ops = [("replace", 0, len(ma), 0, len(mb))]      # far apart: not worth aligning line by line, one region
+    else:
+        ops = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+    if not ops:
+        return f"differs: {rel} (the same lines, but the line endings or the last newline differ)"
+    short = rel[len("sutra_app/engine/"):] if rel.startswith("sutra_app/engine/") else rel
+    out = [f"differs: {rel} ({len(ops)} region(s))"]
+    for _, i1, i2, j1, j2 in ops[:REGIONS_SHOWN]:
+        if i1 == i2:
+            where, who = f"after line {head + i1}", patches_at(ranges, short, head + i1, head + i1 + 1)
+        else:
+            first, last = head + i1 + 1, head + i2
+            where, who = (f"line {first}" if first == last else f"lines {first}-{last}"), patches_at(ranges, short, first, last)
+        owner = "written by this script" if rel == VENDORED_MD else (f"inside {', '.join(who)}" if who else "outside every patch")
+        want_text, got_text = _excerpts(ma[i1:i2], mb[j1:j2])
+        out.append(f"    {where} ({owner}): expected {want_text}, found {got_text}")
+    if len(ops) > REGIONS_SHOWN:
+        out.append(f"    ... and {len(ops) - REGIONS_SHOWN} more region(s)")
+    return "\n".join(out)
+
+
+def compare(files: dict, dest: Path, ranges=None) -> list:
+    """Differences between the tree built in memory and the one in `dest`: one entry per file that is missing, differs or is not
+    in the snapshot (an entry may take several lines: `describe_difference`), empty when equal. A file of OWN_FILES is held to
+    its sha256."""
     problems = []
     for rel in sorted(files):
         path = dest / rel
+        want = files[rel]
         if not path.is_file():
             problems.append(f"missing: {rel}")
-        elif path.read_bytes() != files[rel]:
-            problems.append(f"differs: {rel}")
+        elif isinstance(want, Pinned):
+            problems += own_problem(rel, want, path)
+        elif path.read_bytes() != want:
+            problems.append(describe_difference(rel, want, path.read_bytes(), ranges))
     for rel in sorted(existing(dest) - set(files)):
-        problems.append(f"not in the J2 snapshot: {rel}")
+        problems.append(f"not in the J2 snapshot: {rel} (a stray file; one of Sutra's own belongs in OWN_FILES)")
     return problems
+
+
+def own_problem(rel: str, want: Pinned, path: Path) -> list:
+    """[] when the file at `path` is the one OWN_FILES pins, else the one line that says so."""
+    got = sha256(path.read_bytes())
+    return [] if got == want.sha256 else [f"differs: {rel} (Sutra's own file, {OWN_PATCH}: pinned sha256 {want.sha256}, found {got})"]
 
 
 def write(files: dict, dest: Path) -> None:
     for rel in sorted(existing(dest) - set(files)):
         (dest / rel).unlink()
     for rel, data in files.items():
+        if isinstance(data, Pinned):      # Sutra's own file: never written, never removed (`compare` holds it to its hash)
+            continue
         path = dest / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.is_file() or path.read_bytes() != data:
@@ -7324,28 +9307,43 @@ def main(argv=None) -> int:
                     help=f"an extraction of this repository's prototypes/j2 (see the module docstring); default: ${J2_ENV}")
     ap.add_argument("--commit", default=None,
                     help="the sutra commit the extraction was taken from (required: an extraction is a plain folder with no history)")
+    ap.add_argument("--from-git", action="store_true",
+                    help="take the source from this repository's own history: `git archive` of --commit (default: the pinned baseline) is "
+                         "unpacked into a temporary folder; replaces --source")
     ap.add_argument("--dest", default=str(REPO), help="the repository to write into (default: this one)")
     ap.add_argument("--check", action="store_true", help="write nothing; exit 1 if the repository differs from the J2 snapshot")
     args = ap.parse_args(argv)
-    if not args.source:
-        ap.error(f"--source (an extraction of prototypes/j2, or ${J2_ENV}) is required")
+    if not args.source and not args.from_git:
+        ap.error(f"--source (an extraction of prototypes/j2, or ${J2_ENV}) or --from-git is required")
+    scratch = tempfile.TemporaryDirectory() if args.from_git else None
     try:
-        src = Source(Path(args.source), args.commit)
+        if scratch:
+            src = Source(Path(scratch.name), extract_pin(args.commit or BASELINE, Path(scratch.name)))
+        else:
+            src = Source(Path(args.source), args.commit)
         if src.commit != BASELINE:
             print(f"note: vendoring {src.commit}, not the baseline {BASELINE}; check the patch table afterwards", file=sys.stderr)
-        files, rows, _ = build(src)
+        files, rows, ranges = build(src)
     except VendorError as exc:
         print(f"vendor_j2: {exc}", file=sys.stderr)
         return 2
+    finally:
+        if scratch:
+            scratch.cleanup()
     dest = Path(args.dest)
     if args.check:
-        problems = compare(files, dest)
+        problems = compare(files, dest, ranges)
         for line in problems:
             print(line)
+        if problems:
+            print(CHECK_HINT)
         print(f"vendor_j2 --check: {len(files)} files, {'ok' if not problems else str(len(problems)) + ' problem(s)'}")
         return 1 if problems else 0
     write(files, dest)
-    print(f"vendor_j2: {len(files)} files written from J2 {src.commit[:7]} into {dest}")
+    own = [problem for rel, pin in files.items() if isinstance(pin, Pinned)
+           for problem in (own_problem(rel, pin, dest / rel) if (dest / rel).is_file() else [f"missing: {rel}"])]
+    print(f"vendor_j2: {len(files)} files written from J2 {src.commit[:7]} into {dest}"
+          + (f" ({len(own)} of Sutra's own files are missing or differ from their pins there: they are never written, `--check` names them)" if own else ""))
     return 0
 
 
