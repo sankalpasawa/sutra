@@ -114,6 +114,20 @@ def test_a_non_retryable_fallback_error_skips_the_retry(tmp_path):
     assert rig.sleeps == [] and rig.sink.rows[0].provider == "codex" and len(rig.claude.calls) == 1
 
 
+def test_a_command_line_windows_refused_is_not_retried_not_a_crash_and_the_other_provider_answers(tmp_path):
+    """D585: the same line fails the same way (no retry, no wait), a long call says nothing about the CLI (three of them never open the crash breaker, never mark claude
+    as not installed), and the note names what happened in plain words."""
+    rig = Rig(tmp_path, policy(max_attempts=3))
+    rig.claude.fail_next("command_too_long", 3)
+    for _ in range(3):
+        rig.ask()
+    assert rig.sleeps == [] and len(rig.claude.calls) == 3 and len(rig.codex.calls) == 3         # claude was asked each time, once each: no retry
+    assert rig.sink.rows[0].detail["note"] == "claude could not start: its command line was too long for Windows, answered by codex"
+    assert rig.router.health.state("claude").state == "ok"                                         # three `crashed` in a minute would have blocked it
+    rig.ask()
+    assert rig.sink.rows[3].provider == "claude" and rig.sink.rows[3].ok
+
+
 @pytest.mark.parametrize("code", ["invalid_request", "reply_truncated", "cancelled"])
 def test_these_errors_never_fall_back(rig, code):
     rig.claude.fail_next(code)
