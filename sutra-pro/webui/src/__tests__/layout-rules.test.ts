@@ -375,7 +375,7 @@ describe('R18 field-edge', () => {
   })
   it('the bar is the one config.mjs names, and the boxes are the ones D576 lists', () => {
     expect(config.thresholds.fieldEdgeContrast).toBe(3)
-    expect(config.fieldBoxes).toEqual(['.lc-area', '.composer', '.npd-make textarea', '.team-ask-box', '.atc-box', '.atc-startfrom textarea'])
+    expect(config.fieldBoxes).toEqual(['.lc-area', '.composer', '.npd-make textarea', '.team-ask-box', '.atc-box', '.atc-startfrom textarea', '.dc-input'])
   })
 })
 

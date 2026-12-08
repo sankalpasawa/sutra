@@ -542,8 +542,8 @@ export default {
 
   /** R18: the boxes a message is written in (D576). Each one's resting border is told apart from what is behind it and from its own fill by `thresholds.fieldEdgeContrast`.
    *  The chat composer's textarea, the Start and New project composer card, the Asha dialogue's "make" box, the empty team's ask box, the Attention answer box and its
-   *  Start-from box. A new box a person writes a message in is listed here, and takes `border: 1px solid var(--field-edge)`. */
-  fieldBoxes: ['.lc-area', '.composer', '.npd-make textarea', '.team-ask-box', '.atc-box', '.atc-startfrom textarea'],
+   *  Start-from box, and the one-line answer field of a decision card in the chat. A new box a person writes a message in is listed here, and takes `border: 1px solid var(--field-edge)`. */
+  fieldBoxes: ['.lc-area', '.composer', '.npd-make textarea', '.team-ask-box', '.atc-box', '.atc-startfrom textarea', '.dc-input'],
 
   /** R16: elements that are MEANT to scroll sideways. Any other visible element with `overflow-x: auto|scroll` whose content is wider than
    *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names

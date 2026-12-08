@@ -2,7 +2,7 @@
  *
  *  The chat composer's border was --line-2 on a --surface fill: 1.57:1 in the light theme and 1.48:1 in the dark one (the numbers of the issue, reproduced below), under
  *  the 3:1 WCAG 1.4.11 asks of a control's boundary. The rule now is: every box listed in the layout audit's `fieldBoxes` (config.mjs: the chat composer, the Start and
- *  New project composer, the Asha dialogue's make box, the empty team's ask box, the Attention answer box and its Start-from box) has the resting border
+ *  New project composer, the Asha dialogue's make box, the empty team's ask box, the Attention answer box and its Start-from box, the answer field of a decision card) has the resting border
  *  `1px solid var(--field-edge)`, and --field-edge is 3:1 or more on --bg, --surface and --surface-2 in the light theme and in BOTH dark blocks of tokens.css.
  *
  *  Two proofs of one rule. This file judges the TOKENS and the sheets as written (it fails the moment a sheet gives a box another border, or a theme gives the token a
@@ -90,7 +90,7 @@ describe('--field-edge is 3:1 or more on every surface, in every theme block', (
 
 describe('every box a message is written in takes that border at rest', () => {
   it('names the boxes the layout audit measures, and the sheets exist (a gate that scans nothing proves nothing)', () => {
-    expect(config.fieldBoxes.length).toBeGreaterThanOrEqual(6)
+    expect(config.fieldBoxes.length).toBeGreaterThanOrEqual(7)
     expect(Object.keys(sheets).length).toBeGreaterThan(40)
   })
 
