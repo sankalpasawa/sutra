@@ -2717,6 +2717,11 @@
   "anchor": null
  },
  {
+  "id": "D587",
+  "label": "a tool-enabled claude worker can run in the OS sandbox, off by default, never on Windows (D587)",
+  "anchor": "Connector router"
+ },
+ {
   "id": "D588",
   "label": "the engine's vendoring is checked on every push: a drift is named by file, line and patch (D588)",
   "anchor": "band:DEPARTMENT RUNTIME"

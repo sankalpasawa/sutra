@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Literal, Mapping, Optional
 
 from sutra_app import oslayer
+from sutra_app.config import ENV_NAMES, _TRUE
 
 from .bins import BinStore, is_executable_file
 from .errors import DESKTOP_ONLY
@@ -133,15 +134,24 @@ def _home_of(environ: Mapping[str, str], home: Optional[str]) -> str:
     return home or environ.get("HOME") or os.path.expanduser("~")
 
 
+def _flag_on(raw: Optional[str]) -> bool:
+    """A boolean environment flag, read the way `config.Settings` reads one (`config._TRUE`, the same words)."""
+    return (raw or "").strip().lower() in _TRUE
+
+
 def connector_config(data_dir: Path, *, environ: Optional[Mapping[str, str]] = None, home: Optional[str] = None,
                      isdir: Callable[[str], bool] = os.path.isdir, **fields: Any) -> ConnectorConfig:
-    """The running app's ConnectorConfig. `fields` are other ConnectorConfig fields (work_root, python) passed through unchanged."""
+    """The running app's ConnectorConfig. `fields` are other ConnectorConfig fields (work_root, python) passed through unchanged.
+    `SUTRA_WORKER_SANDBOX` (D587) is read here and carried on `worker_sandbox`, so the chat router and the engine port harden a
+    tool-enabled claude worker the same way; a value given in `fields` wins over the environment. Only the claude connector reads
+    it, and never on Windows (`ClaudeConnector._worker_sandbox_on`): the field is carried there too, and changes nothing."""
+    env = os.environ if environ is None else environ
+    sandbox = {"worker_sandbox": _flag_on(env.get(ENV_NAMES["worker_sandbox"]))}
     if oslayer.IS_WINDOWS:
         # No folder discovery on Windows (the installer's PATH is used), but the file the owner chose in Settings is still theirs to keep: it is read
         # here exactly as on a Mac, or the choice the page confirmed ("Using that file.") would be forgotten at the next start.
         chosen = {f"{name}_exe": path for name, path in BinStore(Path(data_dir)).load().items()}
-        return ConnectorConfig(data_dir=data_dir, **{**chosen, **fields})
-    env = os.environ if environ is None else environ
+        return ConnectorConfig(data_dir=data_dir, **{**sandbox, **chosen, **fields})
     home_dir = _home_of(env, home)
     stored = BinStore(Path(data_dir)).load()
     path = env.get("PATH", "")
@@ -149,7 +159,7 @@ def connector_config(data_dir: Path, *, environ: Optional[Mapping[str, str]] = N
     folders = [f.folder for f in found.values()]
     extra = {"PATH": augment_path(path, folders)} if any(folders) else {}
     return ConnectorConfig(data_dir=data_dir, claude_exe=found["claude"].exe, codex_exe=found["codex"].exe, extra_env=extra,
-                           claude_desktop=claude_desktop_installed(home_dir, isdir), **fields)
+                           claude_desktop=claude_desktop_installed(home_dir, isdir), **{**sandbox, **fields})
 
 
 def use_cli(router: Any, provider: str, stored: Optional[str], *, environ: Optional[Mapping[str, str]] = None,

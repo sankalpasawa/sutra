@@ -39,6 +39,7 @@ ENV_NAMES = {
     "live_checkpoint_s": "SUTRA_LIVE_CHECKPOINT_S", "ask_v1": "SUTRA_ASK_V1",
     "nodes_v1": "SUTRA_NODES_V1", "nodes_lanes": "SUTRA_NODES_LANES", "nodes_reviewer": "SUTRA_NODES_REVIEWER", "nodes_slots": "SUTRA_NODES_SLOTS",
     "work_v1": "SUTRA_WORK_V1", "recipes_v1": "SUTRA_RECIPES_V1", "webui": "SUTRA_WEBUI", "vault_v1": "SUTRA_VAULT_V1",
+    "worker_sandbox": "SUTRA_WORKER_SANDBOX",
 }
 # The default caps of a project and its nodes (multi-agent nodes, D273): data, not code paths. A project row copies them into `caps_json` at plan time, so a later
 # change here never moves a project that is already running. Nothing reads them while SUTRA_NODES_V1 is off.
@@ -228,6 +229,11 @@ class Settings(BaseModel):
     # Ask (DV-1, D350 to D358): `ask_v1` lets the direct chat answer in `mode` "ask", a read-only answer whose every source Sutra checks by code. Off (the default) nothing
     # of it exists: no field in any answer of the API, no changed route, no switch on the page
     ask_v1: bool = False
+    # The OS-sandbox hardening of a tool-enabled claude worker (D587): off (the default) a tool-enabled worker keeps today's `--restricted`-only posture and the
+    # spawn is byte-identical; on, the connector writes a locked `--settings` file so the worker's commands and file tools cannot read the data dir, the `.env`
+    # or known credential stores and cannot reach the network (macOS/Linux; native Windows has no OS sandbox and keeps the `--restricted`-only posture). Carried
+    # to the connector on `ConnectorConfig.worker_sandbox` by `discover.connector_config`, which reads the variable itself (the engine process has no `Settings`); never in `public()`.
+    worker_sandbox: bool = False
     override_key: SecretStr | None = Field(None, exclude=True, repr=False)
     env_file: Path
 

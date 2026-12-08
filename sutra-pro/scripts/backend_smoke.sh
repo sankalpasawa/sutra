@@ -17,6 +17,8 @@
 #   tests/connectors/test_claude_argv_persist.py   the D549 pin: only a builder tools call keeps its Claude session (the argv it builds)
 #   tests/connectors/test_claude_windows_cmd.py    the D585 pin: on Windows no system prompt reaches the command line (cmd.exe takes about 8,191 characters),
 #                                                  macOS and Linux keep J2's 20,000 threshold, and the longest line the app builds stays under 7,500
+#   tests/connectors/test_worker_sandbox.py        the D587 pin: with SUTRA_WORKER_SANDBOX off the whole command of every kind of Claude call is what it was before the
+#                                                  flag, and on Windows the flag changes nothing even when set
 # WHAT IT LEAVES OUT, on purpose, and why:
 #   tests/engine           not in this run, but in CI: the `engine` job runs it with --engine in four shards (D582). It is green (D581 deleted
 #                          or re-pointed the tests the document chain had left stale) and takes about 20 minutes on one machine, so it is
@@ -63,7 +65,7 @@ if [ ! -f "${TOP_LEVEL[0]}" ]; then
 fi
 
 ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py tests/webhost
-      tests/connectors/test_claude_argv_persist.py tests/connectors/test_claude_windows_cmd.py)
+      tests/connectors/test_claude_argv_persist.py tests/connectors/test_claude_windows_cmd.py tests/connectors/test_worker_sandbox.py)
 for f in "${RED_FILES[@]}"; do ARGS+=(--ignore="$f"); done
 
 echo "backend smoke: scripts/py -m pytest ${ARGS[*]} $*"

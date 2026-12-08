@@ -15,6 +15,7 @@ SCRIPT = ROOT / "scripts" / "backend_smoke.sh"
 NAMED = {
     "tests/connectors/test_claude_argv_persist.py": "D549",
     "tests/connectors/test_claude_windows_cmd.py": "test_the_longest_realistic_line_on_windows_leaves_room",
+    "tests/connectors/test_worker_sandbox.py": "test_flag_off_is_the_command_the_builder_made_before_this_change",
     "tests/webhost/test_webui.py": "test_the_pre_paint_theme_script_of_the_real_index_is_allowed_by_the_csp",
     "tests/ui/test_legacy_ui_frozen.py": "test_no_new_file_of_any_kind_is_added_under_sutra_app_ui",
     "tests/webhost/test_legacy_redirect.py": "",
