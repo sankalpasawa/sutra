@@ -18,11 +18,6 @@ export const AVATAR_LABEL: Record<AvatarStyle, string> = { classic: 'Classic', i
 export interface Appearance {
   avatars: AvatarStyle
 }
-/** The raw `{version, avatars}` the server returns. */
-export interface LiveAppearance {
-  version?: number
-  avatars?: string
-}
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 /** One of the two known styles, else the default (avatars.js valid()). */

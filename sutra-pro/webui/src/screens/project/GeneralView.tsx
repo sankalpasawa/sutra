@@ -4,7 +4,6 @@ import type { ReactElement } from 'react'
 import type { FileGroup, ProjectDetail, ProjectDoc, ProjectFile } from '../../api/types'
 import type { ProjectSnapshot } from '../../api/project'
 import { Icon } from '../../components/ui/Icon'
-import { Pill } from '../../components/ui/Pill'
 import { ApiError } from '../../api/client'
 import { useProjectContext, type ProjectContextState } from '../../hooks/useProjectContext'
 import { Disclosure } from '../../components/ui/Disclosure'
@@ -157,7 +156,6 @@ function DocViewer({
           <Icon name="file" size={14} />
           {fileName}
         </span>
-        {doc.check && <Pill tone="passed">{doc.check}</Pill>}
         <span className="spacer" />
         {(downloadable || hasContent) && (
           <button type="button" className="btn ghost" onClick={() => downloadDoc(doc, projectName)} disabled={!hasContent}>
