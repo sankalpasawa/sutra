@@ -263,6 +263,7 @@ def test_cmd_exes_message_is_the_plain_sentence_and_not_a_crash(windows, tmp_pat
     assert error.user_message() == PLAIN and str(error) == PLAIN and error.provider == "claude" and error.code == "command_too_long"
     assert (error.retryable, error.fallback_ok, error.kind) == (False, True, "unavailable")      # the same line fails the same way; the other provider may answer
     assert error.detail["system_chars"] == 9_000 and error.detail["system_in_file"] is True and error.detail["exit"] == 1
+    assert system[:60] not in json.dumps(error.as_dict())                                  # what leaves the process holds sizes, never the prompt
     assert len(runner.commands) == 1
     record, = hooks.records
     assert (record.code, record.ran) == ("command_too_long", False)                        # claude never started: the run's dollar budget counts no cost for it
