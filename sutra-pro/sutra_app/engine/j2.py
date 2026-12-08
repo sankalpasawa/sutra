@@ -1257,6 +1257,15 @@ def charter_folder_has_file(path):
     return os.path.isdir(path) and any(files for _, _, files in os.walk(path))
 
 
+def charter_test(goal, conditions):
+    """P105 (D583): the test file the charter names for the folder's own test condition (the condition whose check is "test-passed"),
+    read as _folder_condition reads it: the first entry of the charter field that condition names; "" when it names none."""
+    for c in conditions:
+        if c.get("check") == "test-passed":
+            return (charter_list(goal, c.get("charter_field")) or [""])[0]
+    return ""
+
+
 def folder_text(folder, limit=2_000_000):
     """Every text file in a folder, joined: what a facts check reads."""
     out, n = [], 0
@@ -13267,7 +13276,8 @@ class J2Run:
         """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
         happens. A longer one is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
         packed (pack_files), first the files that the items' file-exists and test-passed checks name (the target as
-        target_ok accepts it; nothing else of a check, an item or the brief is read). A document, or a folder that
+        target_ok accepts it; nothing else of a check, an item or the brief is read) and, P105 (D583), the test file the
+        charter names for the folder's own test condition (charter_test). A document, or a folder that
         changed since this version was published, gets its first SITE_LIMIT characters. Either way code says so: a note
         before the text, one row of input_cuts.json (mode "packed" or "fallback"; the rows already in the file stay),
         one input_cut event and one chat warning. No verdict is changed here."""
@@ -13277,6 +13287,8 @@ class J2Run:
         packed = bool(files) and "\n".join(b for _, b, _ in files) == doc
         if packed:
             first, checks = set(), (self.goal or {}).get("item_checks")
+            if test := charter_test(self.goal, load_conditions(self.out["conditions"], self.out.get("practice", ""))):      # P105 (D583)
+                first.add(os.path.normpath(test).replace(os.sep, "/"))
             for c in crit:
                 k = checks.get(c) if isinstance(checks, dict) else None      # item_checks of another shape names no file
                 if isinstance(k, dict) and k.get("type") in ("file-exists", "test-passed") and target_ok(k):
