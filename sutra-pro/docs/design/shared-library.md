@@ -1,5 +1,7 @@
 # The shared Sutra library: design, ownership and next engineering steps
 
+> **D591 (2026-12-08):** the content door (`j2_artifact_lib.py`, `reuse.json` as a thing a run writes, `J2_ARTIFACT_LIBRARY` and the setting `artifact_library`) was deleted with the document chain. The rows below that name it describe what it was; the template library, the run templates, the shelves and the seed stay. A run made before then still holds a `reuse.json`, which the library's models read.
+
 _Status: Proposed · Date: 2026-11-13 · Branch: `lane/s6-library-docs` · Version context: Sutra Pro 0.4.0, J2 pin `cut-off/2026-11-12`, moving to J2 main `1adb8ecd` in sync 6 · Decisions: D194 to D200 · Companions: `docs/design/j2-sync-6.md` (D176 to D193), `docs/design/library.md` (the Interface library), `docs/design/memory-evaluation.md`, `docs/design/external-software-plan.md`_
 
 The owner's task: lead the shared Sutra library design with the shared-library maintainer, who is already working on parts of the library; coordinate with them; define the next engineering steps and ownership. Team members appear below as roles only (the owner, the shared-library maintainer, the J2 library maintainers, the app team). One assumption could not be read from the repository and is made explicit: which parts the shared-library maintainer is already working on. Step 0 of section 9 asks them to list those parts; the split in section 6 is written so that a part they already hold moves to the "J2 library maintainers" column without changing anything else.

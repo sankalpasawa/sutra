@@ -4,7 +4,7 @@
   "decisions": 406,
   "packages": 78,
   "endpoints": 43,
-  "chips": 17,
+  "chips": 15,
   "steps": 7,
   "owner_rules": 7
  },
@@ -857,21 +857,6 @@
    ]
   },
   {
-   "id": "documents",
-   "chip": "Document chain",
-   "diagram_label": "Document chain",
-   "modules": [
-    "sutra_app/engine/conditions/hld.json",
-    "sutra_app/engine/conditions/lld.json",
-    "sutra_app/engine/conditions/prd.json",
-    "sutra_app/engine/j2.py"
-   ],
-   "flags": [],
-   "tests": [
-    "tests/engine/test_engine_features.py"
-   ]
-  },
-  {
    "id": "site",
    "chip": "Site build and checks",
    "diagram_label": "Site build + checks",
@@ -946,21 +931,6 @@
    "flags": [
     "auto_reuse",
     "run_templates"
-   ],
-   "tests": [
-    "tests/engine/test_engine_features.py"
-   ]
-  },
-  {
-   "id": "content_door",
-   "chip": "Content door",
-   "diagram_label": "Artifact schemas",
-   "modules": [
-    "sutra_app/engine/j2.py",
-    "sutra_app/engine/j2_artifact_lib.py"
-   ],
-   "flags": [
-    "artifact_library"
    ],
    "tests": [
     "tests/engine/test_engine_features.py"
@@ -7163,7 +7133,7 @@
     "sutra_app/engine/j2.py",
     "sutra_app/engine/rehydrate.py",
     "tests/engine/test_engine_rehydrate.py",
-    "tests/engine/test_engine_rehydrate_chain.py"
+    "tests/engine/test_pre_d472_followup.py"
    ],
    "notes": "docs/notes/GAP-E1B.md",
    "notes_lines": 45,

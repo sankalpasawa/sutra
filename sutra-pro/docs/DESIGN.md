@@ -73,7 +73,7 @@ text is its note.
 - ORCH-8: the Host guard is its own ASGI middleware (the envelope `bad_host`); `create_app` starts nothing, the lifespan does.
 - GAP-OPS-1: lock and logging are taken in `run`, not `create_app`; the lock is taken before the socket is bound; `config init` writes the effective env file.
 - GAP-TUNE: nine refused replies were three validator defects, loosened in the classes only; `reply-valid` and every J2 prompt are unchanged.
-- GAP-E1B: a follow-up after a finished document chain is rehydrated and the change goes to Adaptation for the last stage, as J2 does.
+- GAP-E1B: a follow-up after a finished document chain is rehydrated and the change goes to Adaptation for the last stage, as J2 does. (D591: the chain is deleted; such a follow-up now starts a new run and says why.)
 - UI-3, UI-5, UI-8: after an error the first `server.hello` acts as `server.resync`; pan and zoom are the pane's own (no d3.zoom); the stream opens with the first view.
 - GAP-DEMO: `--offline` answers the chat agent from the message with a small reply book (D97); `stub.py` is untouched.
 

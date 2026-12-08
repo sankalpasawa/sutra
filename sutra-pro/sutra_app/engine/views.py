@@ -695,7 +695,8 @@ def artifacts_tree(ctx: RunCtx, q: dict) -> Reply:
 def artifacts_groups(ctx: RunCtx, q: dict) -> Reply:
     """The Artifacts pane's five groups (artifacts-groups/1), made from the same data as the Map like `artifacts_tree`.
 
-    J2's Documents group knows its own PRD, HLD and LLD only. The report of an output a capability added (the project report) is
+    J2's Documents group knows the documents of a run made before D472 (a PRD, HLD and LLD) and the folder a documents product writes. The report
+    of an output a capability added (the project report) is
     asked of the registry (`capabilities.documents`, D146), and its row is added to the Documents group and to the top-level
     `documents` map: nothing of J2's constants is edited, and the next output with a report file needs no work here."""
     d = _dir(ctx)
