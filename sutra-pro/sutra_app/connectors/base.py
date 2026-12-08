@@ -605,6 +605,8 @@ class ModelConnector(ABC):
             if e.code == "not_signed_in":
                 with self._lock:
                     self._auth = None
+            if e.code == "command_too_long":
+                ran = False                                   # D585: cmd.exe refused the line, so the CLI itself never started: the run's dollar budget counts no cost for it (D467)
             raise
         finally:
             if error is None and turn is None:          # the consumer stopped reading, or a non-connector exception

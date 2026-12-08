@@ -2657,8 +2657,18 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D580",
+  "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
+  "anchor": "Desktop app · Electron window"
+ },
+ {
   "id": "D583",
   "label": "Audit gets the charter's test first; the page gate stays out of a folder (P104, P105)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D585",
+  "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
+  "anchor": "Connector router"
  }
 ]
