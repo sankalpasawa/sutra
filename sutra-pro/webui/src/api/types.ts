@@ -159,8 +159,6 @@ export interface VaultNode {
   noteId?: string
   /** A note the engine lists and the disk lacks: drawn struck, not openable. */
   missing?: boolean
-  /** A run the server holds more notes of than the tree listed: read the rest from `GET /api/vault/tree?run=<ref>&offset=<offset>`. */
-  more?: { ref: string; offset: number }
   children: VaultNode[]
 }
 export interface VaultTree {
