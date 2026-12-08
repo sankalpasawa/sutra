@@ -118,5 +118,14 @@ def test_the_launcher_drops_the_electron_flag_and_imports_the_cli():
     assert (BUNDLE / vendor_srt.CLI).is_file()
 
 
+def test_the_launcher_marks_electrons_node_as_a_default_app_before_srt_starts():
+    """D589: without the guard, commander on Electron's node reads srt.mjs itself as srt's first argument and `windows-install` never runs."""
+    text = (BUNDLE / "srt.mjs").read_text()
+    assert vendor_srt.GUARD == "if (process.versions.electron && !process.defaultApp) process.defaultApp = true;"
+    lines = text.splitlines()
+    assert vendor_srt.GUARD in lines, "srt.mjs lost the Electron argv guard"
+    assert lines.index(vendor_srt.GUARD) < next(i for i, x in enumerate(lines) if "import(" in x), "the guard must run before cli.js is imported"
+
+
 def test_vendored_md_states_the_home_path_exemption():
     assert "## Home paths in upstream bytes" in (BUNDLE / "VENDORED.md").read_text()

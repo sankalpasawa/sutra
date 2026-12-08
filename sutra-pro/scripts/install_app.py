@@ -55,6 +55,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
@@ -241,6 +242,13 @@ def health(port: int) -> Optional[dict]:
     return body if isinstance(body, dict) and body.get("ok") is True else None
 
 
+def console_host(command: str) -> bool:
+    """True when `command` is Windows' console host (`conhost.exe`, as `\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4` or quoted), whatever the case."""
+    first = command.strip()
+    first = first[1:].split('"', 1)[0] if first.startswith('"') else (first.split(None, 1) or [""])[0]
+    return re.split(r"[\\/]", first)[-1].lower() == "conhost.exe"
+
+
 def busy_work(data: Path) -> list[str]:
     """What the server of this data folder is doing right now, as command lines: its children (an engine run, the `claude` or `codex` process of a chat turn) and
     any engine process of a run folder below `data`, whoever started it. An idle server has none."""
@@ -248,6 +256,8 @@ def busy_work(data: Path) -> list[str]:
     server = server_of(data)
     found = []
     for pid, parent, command in table:
+        if windows() and console_host(command):
+            continue          # Windows gives every console program, the idle server included, a conhost.exe child: it is not work
         if (server and parent == server[0]) or any(contains(command, f"sutra_app.engine --run-dir {data}{sep}") for sep in ("/", "\\")):
             found.append(f"{pid} {command[:110]}")
     return found
@@ -422,6 +432,55 @@ def write_shortcut(app: Path, channel: str) -> Path:
     return link
 
 
+WINDOWS_MAX_PATH = 260           # Windows' path limit (MAX_PATH, with its ending NUL) unless long paths are turned on
+
+
+def long_paths_enabled() -> bool:
+    r"""True when Windows has long paths turned on (HKLM\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled = 1); False on any doubt."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as key:
+            return winreg.QueryValueEx(key, "LongPathsEnabled")[0] == 1
+    except (ImportError, OSError):
+        return False
+
+
+def deepest_in_app(wheel: Path, site_packages: Path) -> tuple[int, str]:
+    """(length, path) of the longest file path the wheel puts under `site_packages`. pip fails on one over the limit; the bytecode the build adds
+    next to a module only warns (precompile), so it is not counted."""
+    best = (0, "")
+    with zipfile.ZipFile(wheel) as archive:
+        for name in archive.namelist():
+            length = len(str(site_packages)) + 1 + len(name)
+            best = max(best, (length, name))
+    return best
+
+
+def too_long_message(length: int, where: Path) -> str:
+    deepest = f"the deepest file of the app would be {length} characters" if length else "Windows refused a file of the app"
+    return (f"the build folder's path is too long for Windows: {deepest}, and Windows stops at "
+            f"{WINDOWS_MAX_PATH - 1} unless long paths are turned on.\n  Move this checkout to a shorter folder (for example C:\\src\\sutra; it is now "
+            f"{where}), or turn long paths on (an administrator's PowerShell: Set-ItemProperty "
+            "'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem' -Name LongPathsEnabled -Value 1), then run this again")
+
+
+TOO_LONG_WORDS = ("winerror 206", "filename or extension is too long")      # pip's and Windows' own words, inside a failed build step's output
+
+
+def path_too_long(error: BaseException) -> bool:
+    """Windows refused a path over its limit: an OSError with winerror 206 (ERROR_FILENAME_EXCED_RANGE), or a build step whose output says so
+    (pip inside the build fails with "[WinError 206] The filename or extension is too long")."""
+    if isinstance(error, OSError) and getattr(error, "winerror", None) == 206:
+        return True
+    return any(words in str(error).lower() for words in TOO_LONG_WORDS)
+
+
+def build_site_packages(out: Path, app_name: str) -> Path:
+    """Where the build installs the wheel on Windows: its staging folder (`.sutra-pro-build-` and 8 random characters, made by tempfile), then
+    the packaged Electron folder (`<name>-win32-x64`), then the bundled Python's site-packages."""
+    return out / ".sutra-pro-build-xxxxxxxx" / f"{app_name}-win32-x64" / "resources" / "python" / "Lib" / "site-packages"
+
+
 def install_beta(install_dir: Path, *, launch: bool = True, proof: bool = True, skip_npm: Optional[bool] = None, force: bool = False,
                  dry_run: bool = False, pull: bool = False) -> int:
     target, _arch = host_target()
@@ -457,11 +516,21 @@ def install_beta(install_dir: Path, *, launch: bool = True, proof: bool = True, 
     wheels = sorted(dist.glob("sutra_pro-*.whl"))
     if built.returncode != 0 or len(wheels) != 1:
         raise InstallError(f"uv build failed: {(built.stderr or built.stdout).strip()[-300:]}")
+    if windows() and not long_paths_enabled():            # say it before the build, not as an odd copy error deep inside it
+        length, _name = deepest_in_app(wheels[0], build_site_packages(work / "app", app.name))
+        if length >= WINDOWS_MAX_PATH:
+            raise InstallError(too_long_message(length, ROOT))
     say("building the app (Electron, the Python inside it, the wheel) ...")
     try:
         made = builder.build_app(wheel=wheels[0], target=target, out=work / "app", skip_npm=skip_npm, channel="beta", build_label=label)
     except builder.BuildError as error:
+        if windows() and path_too_long(error):
+            raise InstallError(too_long_message(0, ROOT) + f"\n  what the build said: {str(error).strip().splitlines()[-1][:300]}") from error
         raise InstallError(str(error)) from error
+    except OSError as error:
+        if windows() and path_too_long(error):
+            raise InstallError(too_long_message(len(str(getattr(error, "filename", "") or "")), ROOT)) from error
+        raise
     if not windows():                                                         # the Windows beta is not signed (D432)
         say("signing it (ad hoc) ...")
         signed = run(["bash", str(HERE / "sign_desktop_app.sh"), str(made)], timeout=900, env={**os.environ, "SIGN_TIMESTAMP": "none"})

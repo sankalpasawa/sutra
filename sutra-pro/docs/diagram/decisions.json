@@ -2725,5 +2725,10 @@
   "id": "D588",
   "label": "the engine's vendoring is checked on every push: a drift is named by file, line and patch (D588)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D589",
+  "label": "the bundled srt reads its arguments right on Electron's node (D589)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
