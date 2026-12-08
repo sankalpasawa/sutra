@@ -1,34 +1,25 @@
-"""The UI package: the only server of HTML pages and static files (D72, S3-web-01).
+"""The old UI package: the server-rendered pages and their static files (frozen legacy, D530; D532 deletes it, D584 made that one step).
 
-`mount(app, services)` is the plug-in call of the orchestrator's `create_app` (it runs last, after the engine and
-the connectors). The department lookup is `Services.department`, the one lookup for every plug-in (S3-web-02); there is
-no `sutra_app.web` alias and no second boot injector.
+`mount(app, services)` is the plug-in call of the orchestrator's `create_app` for the old pages. The department lookup is `Services.department`, the one lookup for every plug-in (S3-web-02); there
+is no `sutra_app.web` alias and no second boot injector. The React app is NOT served from here: `sutra_app.webhost` serves it and draws the HTML error pages, and this package
+imports its boot injector and policy from there (`sutra_app.webhost.boot`), never the reverse.
 """
 from __future__ import annotations
 
 from fastapi import FastAPI
 
-from .boot import BootContext, BootMarkerError, DeptLike, csp_header, inline_script_hashes, render_page
 from .routes import PAGES_DIR, STATIC_DIR, build_project_router, build_router, build_simple_page_router, mount_static
-from .webui import mount_webui
 
 __all__ = [
     "PAGES_DIR",
     "STATIC_DIR",
-    "BootContext",
-    "BootMarkerError",
-    "DeptLike",
     "build_project_router",
     "build_router",
-    "csp_header",
-    "inline_script_hashes",
     "mount",
     "mount_project_page",
     "mount_work_page",
     "mount_recipes_page",
-    "mount_webui",
     "mount_static",
-    "render_page",
 ]
 
 _MOUNTED = "sutra_ui_mounted"

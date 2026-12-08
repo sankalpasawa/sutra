@@ -84,7 +84,7 @@ export function scopedRead(reads, url) {
   return best === null ? undefined : reads.get(best)
 }
 
-/** index.html with the boot block in place of the marker (every `<` escaped, as sutra_app/ui/boot.py does). */
+/** index.html with the boot block in place of the marker (every `<` escaped, as sutra_app/webhost/boot.py does). */
 export function injectBoot(html, boot = DEFAULT_BOOT) {
   const found = html.split(BOOT_MARKER).length - 1
   if (found !== 1) throw new Error(`index.html must hold ${BOOT_MARKER} exactly once, found ${found}`)

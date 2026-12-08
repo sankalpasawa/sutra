@@ -6,7 +6,8 @@
 
 `create_app` builds the services (`wiring.build_services`), puts the app-wide Host guard in front (400 `bad_host`) and, behind it, the body
 size limit (413 `payload_too_large` before a byte of an oversized body is read), installs the error envelope and the redacting responses, includes the orchestrator's routers and then, in this fixed order, the plug-ins: the engine's
-routes (`sutra_app.engine.api.mount`), the connector routes, the library's `/api/schemas` and the UI pages (`sutra_app.ui.mount`).
+routes (`sutra_app.engine.api.mount`), the connector routes, the library's `/api/schemas`, the old UI pages (`sutra_app.ui.mount`, frozen legacy) and the web host (`sutra_app.webhost.mount`:
+the HTML error pages and the React app, D584).
 A plug-in that cannot be imported is logged and skipped. `docs_url` and `redoc_url` are off (their scripts come from a CDN, so
 they are broken offline); `/openapi.json` stays. The lifespan runs `wiring.start_services` and `wiring.stop_services`.
 
@@ -68,8 +69,9 @@ STOP_POLL_S = 0.5                # how often the server looks for a stop request
 GRACEFUL_SHUTDOWN_S = 5                 # open connections are cancelled after this; the stop ladders then run in the lifespan
 # the orchestrator's own routers, in include order: the agent router first (it owns POST /api/chats/{sid}/messages and the decision route)
 ROUTERS = (events_api, chat_v2, agent_chats, agent, chat, atoms, usage, graph, chart, insight, departments, tasks, recurring, limits, projects, attention_api, system, rules_notes, sections, teams, project_context, appearance, session_feed)
-# plug-ins: (module, how to mount it), in the order orchestrator 6.4 fixes; the library's schema router sits before the UI
-PLUGINS = ("sutra_app.engine.api", "sutra_app.connectors.api", "sutra_app.library.api", "sutra_app.ui")
+# plug-ins: (module, how to mount it), in the order orchestrator 6.4 fixes; the library's schema router sits before the UI. `sutra_app.ui` is the old pages (frozen legacy, D532 deletes it);
+# `sutra_app.webhost` is the React host (the HTML error pages, the app at /webui) and does not depend on it (D584): deleting the old UI is dropping its name here and its three page blocks below.
+PLUGINS = ("sutra_app.engine.api", "sutra_app.connectors.api", "sutra_app.library.api", "sutra_app.ui", "sutra_app.webhost")
 OPS_API = "sutra_app.ops.api"           # GAP-CONSOLE's router (`router`); mounted after the orchestrator's routers when the module exists
 OPS_MORE = ("sutra_app.ops.welcome", "sutra_app.ops.update_api")       # the first-run welcome and the owner-click update check (`build_router()`)
 
@@ -210,9 +212,9 @@ def _mount_plugin(app: FastAPI, services: AppServices, name: str) -> bool:
 
 
 def _webui_built() -> bool:
-    """Whether the built React app exists: the test `mount_webui` makes. A missing `sutra_app.ui` is no build (the plug-in is optional)."""
+    """Whether the built React app exists: the test `mount_webui` makes. A missing `sutra_app.webhost` is no build (the plug-in is optional)."""
     try:
-        return (importlib.import_module("sutra_app.ui.webui").webui_dist() / "index.html").is_file()
+        return importlib.import_module("sutra_app.webhost.webui").webui_built()
     except ImportError:
         return False
 
@@ -271,8 +273,6 @@ def create_app(settings: Settings | None = None, *, connector: Any = None, launc
         importlib.import_module("sutra_app.ui").mount_work_page(app, services)                  # the Work page exists only with its switch on (DV-2)
     if services.settings.recipes_v1 and app.state.plugins.get("sutra_app.ui"):
         importlib.import_module("sutra_app.ui").mount_recipes_page(app, services)               # the Recipes page exists only with its switch on (DV-3)
-    if services.settings.webui and app.state.plugins.get("sutra_app.ui"):
-        importlib.import_module("sutra_app.ui").mount_webui(app, services)                      # SUTRA_WEBUI: serve the React app at /webui (on wherever a built app is installed, D566)
     inner = app.build_middleware_stack
     app.build_middleware_stack = lambda: logsetup.RequestIdMiddleware(inner())       # outermost: the Host guard's 400 and a 500 carry the id too
     return app

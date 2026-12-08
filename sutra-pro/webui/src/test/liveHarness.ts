@@ -156,7 +156,7 @@ export interface ServedBoot {
   note?: string
 }
 
-/** Write the boot block the way the served page does (`<script type="application/json" id="sutra-boot">`, sutra_app/ui/boot.py),
+/** Write the boot block the way the served page does (`<script type="application/json" id="sutra-boot">`, sutra_app/webhost/boot.py),
  *  so the real config and client read it with no `vi.mock`. api/config.ts and api/client.ts read it once when they load: call this BEFORE they are
  *  imported (`vi.resetModules()` then a dynamic `import()` gives a fresh graph). Returns a function that removes the block. */
 export function bootServed(overrides: Partial<ServedBoot> = {}): () => void {

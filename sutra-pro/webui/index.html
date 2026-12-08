@@ -9,7 +9,7 @@
     <!-- Applies an explicit light/dark pick before first paint, so it never flashes the OS theme while the
          app loads. Same key as src/lib/theme.ts THEME_KEY (a test pins them together). `system` sets nothing:
          tokens.css follows prefers-color-scheme by itself. The server hashes this script into the CSP
-         (sutra_app/ui/boot.py inline_script_hashes), so it must stay attribute-less. Keep exactly one. -->
+         (sutra_app/webhost/boot.py inline_script_hashes), so it must stay attribute-less. Keep exactly one. -->
     <script>
       try {
         var t = localStorage.getItem('sutra:theme')
@@ -18,7 +18,7 @@
     </script>
 
     <!-- FastAPI injects the per-launch boot block (token, version) in place of this marker
-         via sutra_app/ui/boot.py render_page(). In Vite dev there is no server, so
+         via sutra_app/webhost/boot.py render_page(). In Vite dev there is no server, so
          src/boot.ts falls back to a dev token. Keep this marker exactly once. -->
     <!--SUTRA-BOOT-->
 

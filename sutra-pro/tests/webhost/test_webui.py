@@ -1,4 +1,4 @@
-"""The React UI serving (SUTRA_WEBUI): sutra_app/ui/webui.py.
+"""The React UI serving (SUTRA_WEBUI): sutra_app/webhost/webui.py (moved out of sutra_app/ui by D584; these tests moved with it from tests/ui).
 
 Without a built app, or with SUTRA_WEBUI=0, the app is byte-for-byte the old UI: no /webui route exists.
 With a built app installed (D566) the React app is the default: nothing needs to be switched on. On,

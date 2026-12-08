@@ -15,7 +15,7 @@ let ApiError: typeof import('../api/client').ApiError
 let api: typeof import('../api/client').api
 let saveWorkdir: typeof import('../api/settings').saveWorkdir
 
-/** The new server's refusal of a token the old server minted (sutra_app/ui/boot.py: 401 bad_token). */
+/** The new server's refusal of a token the old server minted (401 bad_token; the launch token is the one sutra_app/webhost/boot.py injects). */
 const BAD_TOKEN = { error: { code: 'bad_token', message: 'that key is not this launch’s key' } }
 
 /** A page as FastAPI serves it, boot block and all (boot.py injects <script id="sutra-boot">). */

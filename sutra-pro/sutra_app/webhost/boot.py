@@ -1,13 +1,15 @@
 """Page boot: what a page is told when it loads, and the Content-Security-Policy that goes with it.
 
-Three small pure pieces live here, all used by `routes.py`:
+The React host's three small pure pieces live here (moved out of `sutra_app/ui` by D584, so the old UI can be deleted without touching them):
 
 * `render_page` is the ONE boot injector. It replaces the marker `<!--SUTRA-BOOT-->` of a page file with a JSON block
   (the per-launch token, the department, the version, the team avatar style). The token reaches a page only this way and is sent back only in
   the `X-Sutra-Token` header; no cookie exists anywhere (D81).
 * `inline_script_hashes` and `csp_header` build the `script-src` allow-list from the page's own inline scripts, so the
   policy needs no `'unsafe-inline'` for scripts (D82, S3-web-09).
-* `DeptLike` is the row shape the UI reads from `Services.department`; the UI never imports the orchestrator (D72).
+* `PAGE_HEADERS` are the headers every page carries (the token sits in the page, so nothing may be cached, D81).
+
+`webui.py` serves the React app with them and `errors.py` draws the HTML error pages with them; the old pages of `sutra_app/ui` use them too, never the other way round.
 """
 from __future__ import annotations
 
@@ -15,7 +17,7 @@ import base64
 import hashlib
 import json
 import re
-from typing import Literal, Protocol, Sequence
+from typing import Literal, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -23,7 +25,12 @@ BOOT_MARKER = "<!--SUTRA-BOOT-->"
 BOOT_BLOCK_ID = "sutra-boot"
 TOKEN_MIN_LENGTH = 16  # Settings.token has the same minimum, also when it comes from SUTRA_TOKEN
 
-AVATAR_STYLES = ("classic", "illustrated")  # the team avatar styles a page can be told to draw; "classic" is the default everywhere
+# Every page response. The token sits in the page, so nothing may be cached (D81).
+PAGE_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
 
 URL_ID_PATTERN = r"[A-Za-z0-9_.:-]{1,120}"
 URL_ID_RE = re.compile(URL_ID_PATTERN)
@@ -34,14 +41,6 @@ def is_url_id(value: object) -> bool:
     stays with the engine and the orchestrator. `fullmatch`, never `$`: `$` also accepts a trailing newline.
     `.` and `..` pass the character set but are path segments, never a team, so they are refused here."""
     return isinstance(value, str) and value not in (".", "..") and URL_ID_RE.fullmatch(value) is not None
-
-
-class DeptLike(Protocol):
-    """The row of `Services.department(dept_id)`. Only `id` and `name` are required; a row that also carries
-    `archived` and `merged_into_name` (none does in v1: a department is never archived) gets the banner (UI-D10)."""
-
-    id: str
-    name: str
 
 
 class BootMarkerError(ValueError):
@@ -73,30 +72,6 @@ class BootContext(BaseModel):
             if not self.dept_label:
                 raise ValueError("a department page needs a dept_label")
         return self
-
-
-def archived_note(merged_into_name: str) -> str:
-    """The banner of a merged (archived) team's page. No v1 row is archived; the text is the contract of S3-web-02."""
-    target = merged_into_name.strip()
-    if not target:                                  # a project the owner deleted (D426): hidden, its runs and files kept
-        return "This project was deleted. Its runs and files stay on disk."
-    return f"This team was merged into {target}. Its history stays available."
-
-
-def dept_boot(row: DeptLike, *, token: str, version: str, avatars: str = "classic") -> BootContext:
-    """The boot context of a department page, from the row `Services.department` returned."""
-    archived = bool(getattr(row, "archived", False))
-    merged_into = str(getattr(row, "merged_into_name", "") or "")
-    return BootContext(
-        page="dept",
-        token=token,
-        dept=row.id,
-        dept_label=row.name,
-        archived=archived,
-        note=archived_note(merged_into) if archived else "",
-        version=version,
-        avatars=avatars,  # type: ignore[arg-type]  (the caller passes a checked style; the model refuses anything else)
-    )
 
 
 def render_page(html: str, boot: BootContext) -> str:
