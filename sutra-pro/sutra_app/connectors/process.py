@@ -26,6 +26,7 @@ Facts that bite (probed 2026-11-04, connectors design row 9):
 """
 from __future__ import annotations
 
+import logging
 import os
 import queue
 import shutil
@@ -39,9 +40,14 @@ from typing import Callable, Iterator, Literal, Mapping, Optional, Sequence
 
 from sutra_app import oslayer
 
-from .errors import CliMissingError, InvalidRequestError, ProviderError
+from .errors import CliMissingError, CommandTooLongError, InvalidRequestError, ProviderError
 
-__all__ = ["Command", "ExitInfo", "ProcessRunner", "RunningProcess", "LADDER", "STDERR_TAIL_BYTES", "MAX_LINE_BYTES"]
+__all__ = ["Command", "ExitInfo", "ProcessRunner", "RunningProcess", "LADDER", "STDERR_TAIL_BYTES", "MAX_LINE_BYTES", "WINERROR_LINE_TOO_LONG"]
+
+log = logging.getLogger("sutra_app.connectors.process")
+# D585: what Windows answers when CreateProcess is given a command line it cannot take: ERROR_FILENAME_EXCED_RANGE (206), or ERROR_INVALID_PARAMETER (87). Python raises 206 as a `FileNotFoundError`
+# (its errno table maps it to ENOENT), so the check comes BEFORE the "not found" branch: the CLI is there, the line is too long.
+WINERROR_LINE_TOO_LONG = (206, 87)
 
 if oslayer.IS_WINDOWS:
     # a child with no console cannot be interrupted (Ctrl+Break needs one), so a SIGINT step would only cost five seconds
@@ -354,11 +360,15 @@ class ProcessRunner:
                 argv, cwd=cmd.cwd, env=dict(cmd.env), bufsize=0, close_fds=True, **oslayer.popen_group_kwargs(),
                 stdin=subprocess.PIPE if cmd.stdin_text is not None else subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        except FileNotFoundError as e:
-            _cleanup(cmd)
-            raise CliMissingError(f"{cmd.argv[0]} was not found", provider=cmd.provider, detail={"cli": cmd.argv[0]}) from e
         except OSError as e:
             _cleanup(cmd)
+            if getattr(e, "winerror", None) in WINERROR_LINE_TOO_LONG:             # D585: Windows could not even create the process: the line is too long
+                parts = {(argv[i - 1] if i else "the program"): len(a) for i, a in enumerate(argv) if len(a) > 500}
+                log.warning("Windows refused to start %s: the command line is too long (WinError %s). Arguments over 500 characters, by the flag before them: %s",
+                            cmd.provider or cmd.argv[0], e.winerror, parts or "none")
+                raise CommandTooLongError(provider=cmd.provider, detail={"cli": cmd.argv[0], "winerror": e.winerror, "long_parts": parts}) from e
+            if isinstance(e, FileNotFoundError):
+                raise CliMissingError(f"{cmd.argv[0]} was not found", provider=cmd.provider, detail={"cli": cmd.argv[0]}) from e
             raise ProviderError(f"{cmd.argv[0]} could not be started: {e.strerror or e}", provider=cmd.provider,
                                 detail={"cli": cmd.argv[0]}) from e
         proc = RunningProcess(self, cmd, popen, timeout_s, idle_timeout_s)

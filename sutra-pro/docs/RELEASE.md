@@ -113,7 +113,7 @@ needs a beta tag first; `release.py` checks all of them.
 **sutra-pro-ci / backend-smoke.** The reduced backend gate (owner decision, 2026-12-05), one unsharded job on ubuntu-latest: Python 3.11 in `.venv` (`uv venv`, then
 `uv pip install -e ".[dev]"`, uv's cache kept between runs), Node 22, then `scripts/backend_smoke.sh` (about 5,800 tests, 8 to 11 minutes). It runs `tests/test_*.py`,
 `tests/contracts`, `tests/library` (minus three red files), `tests/orchestrator`, `tests/ui/test_legacy_ui_frozen.py`, `tests/webhost`
-(the React host: its served index and CSP, the HTML error pages, the boot injector, the redirects of the old addresses; D584) and `tests/connectors/test_claude_argv_persist.py` (the D549 pin); a new test file in those folders joins the
+(the React host: its served index and CSP, the HTML error pages, the boot injector, the redirects of the old addresses; D584), `tests/connectors/test_claude_argv_persist.py` (the D549 pin) and `tests/connectors/test_claude_windows_cmd.py` (the D585 pin: the Windows command line); a new test file in those folders joins the
 gate by itself, and a failing test fails the job. `tests/engine` is not in it: that suite is slow (about 18 minutes and one hang) rather than red, and is tracked
 separately; `scripts/gate.sh` still runs everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
 A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04.
@@ -251,6 +251,10 @@ What a person who downloaded the desktop app gets (how it is built and what it w
   current user (no prompt). The data folder is never touched.
 - **A copy that cannot tell who signed an update only tells.** That is any app signed ad hoc or not signed (a build made without the release secrets, a checkout), and
   today every Windows build: the installer is unsigned until a certificate exists (D102), so on Windows the app tells and the owner runs the new installer. Settings, About says which.
+- **A Mac copy that runs from its disk image does not try.** An app opened from the mounted DMG (a volume under `/Volumes` whose folder cannot be written) or run by macOS from
+  its temporary read-only copy (`AppTranslocation`) cannot swap itself, so it downloads nothing. It says so once at start (one dialog, and Settings, About) and, when a newer
+  version is out, in the update dialog: "Drag Sutra Pro to the Applications folder, then open it from there." An app on an external drive the owner can write to is an
+  install and updates in place as before. The dialog for an install folder the owner cannot write to never tells them to drag the app into a disk image (D580).
 - **The channel rule.** A stable install is offered newer stable releases only; a beta install is offered newer betas and stables. The feed is the `sutra-pro-v*` releases of
   this repository (D100), never the older product's `v*-desktop` releases and never "Latest". One thing a release manager must know: `pyproject.toml` stays at `X.Y.Z` for
   every beta of that version and the packager takes `X.Y.Z` only, so a beta build carries no beta marker and reports itself as the stable `X.Y.Z`; until a build can say it is a beta,

@@ -30,7 +30,10 @@ verified download and the install to the **Electron desktop app** (macOS arm64 a
    another host or with credentials, a size that is a string, a boolean, a float, zero, negative, above 1 GiB or `1e300` all end in "did not look right" and nothing is downloaded).
 3. **Can this copy verify?** macOS: `codesign -dv` of the running bundle must show a Team Identifier (an ad hoc seal says "not set") and a bundle id; Windows: the running exe's
    Authenticode status must be Valid with a publisher. A checkout, an ad hoc or an unsigned copy **only tells** (a dialog with "Open the Release Page", and About says so); it never
-   downloads and never installs.
+   downloads and never installs. On macOS the copy's place is looked at first (D580): a copy that runs from its disk image (a volume under `/Volumes` whose folder beside the app
+   cannot be written) or from macOS's temporary read-only copy of a quarantined app (`/AppTranslocation/<id>/d/`) is not an install (`placeOf`, which follows a link first, in `canVerify`).
+   It reaches none of steps 4 to 7: it downloads nothing, says once at start and in the update dialog "Drag Sutra Pro to the Applications folder, then open it from there", and
+   reports `tell_only`. An app on an external drive the owner can write to is an install.
 4. **Download** into `<data>/updates/<version>/` (`0700`): HTTPS only, the first address and every redirect must be `github.com` or `*.githubusercontent.com` with no credentials and no
    odd port (at most 5 hops); the byte count is capped at the size the feed promised (and 1 GiB), and must equal it; a `.part` file is renamed only when complete; any failure
    deletes it. The checksum file is read first (at most 4 KB, one line `<64 hex>  <exact asset name>`).
@@ -43,7 +46,7 @@ verified download and the install to the **Electron desktop app** (macOS arm64 a
    Anything that fails is deleted. The last two staged versions are kept (`pruneStaged`); a version already staged is hashed and verified again at the next launch, not downloaded again.
 6. **Ask** (the dialog above). Restart Now and Install on Quit first PREPARE while the app still runs, so a failure is told now and the installed app is untouched:
    - macOS: if the install folder is not writable by the owner, nothing is elevated: the verified app is copied (`ditto`) next to the download, revealed in Finder, and the dialog says
-     where to drag it. Otherwise the verified app is copied with `ditto` to `Sutra Pro.app.new` beside the installed one and that exact copy is verified again (seal, team,
+     where to drag it (into that folder; into Applications when the folder is a volume or the temporary place: `unwritableSentence`). Otherwise the verified app is copied with `ditto` to `Sutra Pro.app.new` beside the installed one and that exact copy is verified again (seal, team,
      bundle id, version, Gatekeeper): the bytes that get installed are the bytes that were checked.
    - Windows: nothing to prepare.
 7. **Apply, after the app's own quit path has stopped its server** (`main.js` `before-quit`: the timer is cleared first, then `supervisor.stop()`, then `updates.applyOnQuit()`):
@@ -144,7 +147,7 @@ involved was touched here; run in two halves both are green.
 
 
 - Desktop (`cd desktop && npm test`, runs on the CI `desktop` job's three systems): `test/updater.test.js` (versions and channels, hostile answers, hosts and redirects, size caps, checksum
-  mismatch with nothing installed, Team ID and bundle id mismatch, an unwritable install folder, the script text, the helper's arguments with spaces, the Windows argv, the timer cleared on quit,
+  mismatch with nothing installed, Team ID and bundle id mismatch, an unwritable install folder, a copy that runs from its disk image or macOS's temporary place (D580), the script text, the helper's arguments with spaces, the Windows argv, the timer cleared on quit,
   no check when offline, stub, self-test or switch off, the install-on-quit flag), `test/update_main.test.js` (the server glue against a throwaway local server, the menu item, the server's
   environment). The macOS swap proof is opt-in.
 - Python: `tests/ops/test_update_plan.py` (asset facts, hostile assets, `plan()`, the five routes, the setting, the last check, request counting with an injected fetcher),

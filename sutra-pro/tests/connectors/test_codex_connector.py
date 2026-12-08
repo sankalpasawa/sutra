@@ -107,6 +107,22 @@ def test_one_shot_text_command_line_stdin_cwd_and_env(fake, make, tmp_path, monk
     assert (turn.text, turn.provider, turn.model) == ("ok", "codex", SLUG)
 
 
+def test_a_long_prompt_and_a_big_schema_never_reach_the_command_line(fake, make):
+    """D585 (Windows runs npm's `codex.cmd` through cmd.exe, about 8,191 characters for the whole line): Codex has not got Claude's defect. The system text and the prompt
+    go on stdin, the schema in a file, so the line is the same few hundred characters whatever their size. Measured the way Windows is given it (`list2cmdline`)."""
+    import subprocess
+    schema = {"type": "object", "required": ["answer"], "properties": {"answer": {"type": "string", "description": "d" * 30_000}}}
+    conn = make("ok_plain", "ok_plain", "ok_structured")
+    conn.call_text("short", system="s")
+    conn.call_text("p" * 50_000, system="L" * 25_000)
+    conn.call_json("Say ok.", schema=schema, system="L" * 25_000)
+    short, long_text, with_schema = (subprocess.list2cmdline(call["argv"]) for call in fake.model_calls("codex"))
+    assert len(short) == len(long_text)                                    # 25,000 characters of system text and 50,000 of prompt add nothing to the line
+    assert "--output-schema" in with_schema and len(with_schema) < 1_000     # a 30,000 character schema adds its flag and the file's path
+    assert "L" * 100 not in with_schema and "d" * 100 not in with_schema and "p" * 100 not in long_text
+    assert fake.model_calls("codex")[1]["stdin"].startswith("<system>\n" + "L" * 25_000)
+
+
 def test_no_system_text_means_the_bare_prompt(fake, make):
     make("ok_plain").call_text("Just this.")
     assert fake.model_calls("codex")[0]["stdin"] == "Just this."
