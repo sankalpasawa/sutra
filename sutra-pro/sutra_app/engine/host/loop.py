@@ -67,7 +67,9 @@ DEFAULT_HOOKS = "sutra_app.engine.fnodes.layer:factory"
 STOP_OUTCOME = "Stopped: stopped on request"
 TERM_OUTCOME = "Stopped: the process was asked to stop (SIGTERM)"
 UPSTREAM_MAX_BYTES = 20_000_000
-SEED_FILES = ("goal.json", "summary.json", "workflows.json", "documents.json", "workflow_artifacts.jsonl")      # P56 (D472)
+SEED_FILES = ("goal.json", "summary.json", "workflows.json", "documents.json", "workflow_artifacts.jsonl")      # P56 (D472); documents.json: an old chain's record, read as upstream (D591)
+# D591: the document types that went with the chain. A team's settings may still pin one (the start page offered them until D472); the host drops the pin.
+RETIRED_TYPES = ("prd", "hld", "lld", "business_report", "agent_prd", "agent_hld", "agent_lld")
 SEED_TREES = ("site", "artifacts")
 SEED_SUFFIXES = (".md", ".docx")
 _HOOK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*")
@@ -520,14 +522,17 @@ class Host:
     def _check_output_known(self, j2) -> None:
         """The chosen type must exist in the data (J2's `types.json`, the local types, a registered capability type): an unknown one the owner pinned
         is a refused start that says what is known, never a silent default (D166). A follow-up of a type that is gone (a deleted local type) is left to
-        J2's planner instead, with one trace line."""
+        J2's planner instead, with one trace line. So is a document type of the old chain (RETIRED_TYPES, D591), which a team's settings may still pin:
+        a document is a file the plan writes, so the pin is dropped and the planner chooses, as it did since D472."""
         chosen = self.selection.output if self.selection is not None else None
         known = j2.j2_types.names()
         if chosen is None or chosen in known:
             return
-        if self.selection.rule == "followup":
+        if self.selection.rule == "followup" or chosen in RETIRED_TYPES:
             self.trace("output.unknown", {"output": chosen, "known": known, "action": "the team's planner chooses"})
-            self.selection = type(self.selection)(None, "planner", "the type of the earlier run no longer exists: the team's planner chooses")
+            self.selection = type(self.selection)(None, "planner", "the type of the earlier run no longer exists: the team's planner chooses"
+                                                  if self.selection.rule == "followup" else
+                                                  f"{chosen} is a document, and a document is a file the plan writes: the team's planner chooses")
             self.settings = self.settings.model_copy(update={"output": "auto"})
             os.environ.pop("J2_OUTPUT", None)
             try:

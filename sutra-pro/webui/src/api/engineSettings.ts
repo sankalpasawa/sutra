@@ -61,10 +61,6 @@ const FIELD_TEXT: Record<string, [string, string]> = {
     'Reuse earlier work',
     'After the first charter the team picks a similar run template by itself and adapts the nearest section template before it makes a new one. Off by default. Turns on the template library and run templates with it.',
   ],
-  artifact_library: [
-    'Reuse finished sections',
-    'A section that an earlier run of this team already finished is served from that run, with no AI call. Off by default. Turns on Reuse earlier work with it.',
-  ],
   reviewer: [
     'Reviewer notes',
     'When a run ends, a reviewer reads the run and writes notes on its report. This costs one more AI call per run; switch it off to save it.',
@@ -113,7 +109,7 @@ export const SUBGROUPS: Array<{ id: string; title: string; note: string; fields:
     id: 'reuse',
     title: 'Reuse (experimental)',
     note: 'Each of these is off by default. They let a run start from, adapt or copy what earlier runs made.',
-    fields: ['run_templates', 'auto_reuse', 'artifact_library'],
+    fields: ['run_templates', 'auto_reuse'],
   },
   { id: 'report', title: 'Run report', note: 'What happens at the end of a run.', fields: ['reviewer', 'reviewer_wait'] },
   { id: 'records', title: 'Agent records', note: 'What is kept of each agent’s work, beyond the run’s own files.', fields: ['keep_sessions'] },

@@ -12,7 +12,7 @@ What it does, in this order, and nothing else:
 
   1. reads the J2 files from `--source`, an extraction of `prototypes/j2` at ONE commit (a plain folder, so an edited working
      tree, a `.pyc` or a stray file is never vendored), with `--commit` naming the commit it was taken from;
-  2. copies the 19 code modules and applies the numbered patches (P1 to P5, P7 to P12, P14 to P19 and later; no P6, no P13,
+  2. copies the 18 code modules (19 until D591 deleted `j2_artifact_lib.py`) and applies the numbered patches (P1 to P5, P7 to P12, P14 to P19 and later; no P6, no P13,
      no P32 or P44, retired by D452) as exact
      text edits: every edit names its old text and how often it must occur, so a J2 change under an anchor stops the run
      instead of producing a silently different file (P1 is a counted rule over every import line, see `apply_p1`; P15 is a
@@ -55,14 +55,19 @@ PREVIOUS_BASELINES = ("9200cf6", "33aeeda", "025e265c", "1d537295", "1adb8ecd", 
 DESIGNED_AGAINST = "ce2631f"                                  # the design documents' line numbers (`j2.py:n`) are those of this commit: history only
 J2_ENV = "SUTRA_J2_CHECKOUT"
 
-CODE = ("j2.py", "j2_agent.py", "j2_agent_models.py", "j2_agent_views.py", "j2_artifact_lib.py", "j2_artifact_models.py", "j2_artifacts.py",
+CODE = ("j2.py", "j2_agent.py", "j2_agent_models.py", "j2_agent_views.py", "j2_artifact_models.py", "j2_artifacts.py",
         "j2_board.py", "j2_change.py", "j2_check.py", "j2_map.py", "j2_realization.py", "j2_rules.py", "j2_schema.py",
         "j2_send.py", "j2_story.py", "j2_studio.py", "j2_template_lib.py", "j2_types.py")
 ROLE_FILES = ("team.md", "identity.md", "adaptation.md", "priority.md", "coordination.md", "audit.md", "builder.md",
               "confidence-judge.md", "rates.json", "stages.json")          # agents/j2/ without the never-read _placeholders/
+# P138 (D591): the J2 files of the document types that went with the chain (prd, hld, lld, business_report: their conditions and templates). J2 has
+# them and this tree does not: they are not taken (the first three are conditions/, the rest templates/).
+REMOVED_TYPE_FILES = ("conditions/hld.json", "conditions/lld.json", "conditions/prd.json",
+                      "templates/business_report/generic.json",
+                      *(f"templates/{t}/{f}" for t in ("hld", "lld", "prd") for f in ("atom_rules.md", "builder.md", "charter.txt", "generic.json", "intake.md")))
 TREES = (("artifacts", "sutra_app/engine/artifacts", ("artifacts/types.local.json",)),      # sync 7: types.json and real_run.md (a run's own types stay out)
-         ("conditions", "sutra_app/engine/conditions", ()),       # (J2 folder, vendored folder, excluded paths below the J2 folder)
-         ("templates", "sutra_app/engine/templates", ("templates/README.md",)))      # D161: whole trees, no type is named here
+         ("conditions", "sutra_app/engine/conditions", REMOVED_TYPE_FILES[:3]),       # (J2 folder, vendored folder, excluded paths below the J2 folder)
+         ("templates", "sutra_app/engine/templates", ("templates/README.md",) + REMOVED_TYPE_FILES[3:]))      # D161: whole trees, no type is named here
 REF_TOP = ("README.md", "SETUP.md")
 REF_DOCS = ("atom-schema.json", "atom-schema.md", "map-schema.md", "realization-schema.json", "realization-axis.md",
             "j2-handoff.md", "j2-prompts.md", "j2-test-plan.md", "agent-views-j2-proposal.md",
@@ -103,7 +108,7 @@ P1_NOTE = ("sibling imports become package-relative by one counted rule over eve
 
 # P1 (D162): the rule's expected number of changed lines per code module (a module not named here must have none). A J2 change
 # that adds or removes a sibling import changes a count and stops the run, like a missing anchor.
-P1_COUNTS = {"j2.py": 15, "j2_agent_views.py": 4, "j2_artifact_lib.py": 1, "j2_artifact_models.py": 2, "j2_artifacts.py": 7, "j2_change.py": 2,
+P1_COUNTS = {"j2.py": 15, "j2_agent_views.py": 4, "j2_artifact_models.py": 2, "j2_artifacts.py": 7, "j2_change.py": 2,
              "j2_map.py": 2, "j2_realization.py": 2, "j2_rules.py": 1, "j2_story.py": 2, "j2_template_lib.py": 4, "j2_types.py": 2}
 _P1_IMPORT = re.compile(r"^([ \t]*)import (j2_[a-z0-9_]+|llm)((?:[ \t]+as[ \t]+\w+)?)(?=[ \t]*(?:#.*)?$)", re.M)
 _P1_FROM = re.compile(r"^([ \t]*)from (j2_[a-z0-9_]+) import ", re.M)
@@ -7600,76 +7605,6 @@ def charter_folder_has_file(path):
     return os.path.isdir(path) and any(files for _, _, files in os.walk(path))
 
 '''),
-    Over("P87", "j2.py", r'''            "Out of scope": "\n".join(f"- Anything outside this constraint: {c}" for c in g.get("constraints") or [])
-                            or f"- Features beyond the listed requirements of {name}"}[sec]
-    return f"## {sec}\n\n{body}\n"
-''', r'''            "Out of scope": "\n".join(f"- Anything outside this constraint: {c}" for c in g.get("constraints") or [])
-                            or f"- Features beyond the listed requirements of {name}",
-            # D457: the PRD's other sections, from the charter's own words only (mock)
-            "Approach": f"{name} gives {g.get('users') or 'its users'} what the brief asks for: "
-                        + ("; ".join(str(f) for f in feats) or "the listed requirements") + ".",
-            "Key flows": f"- **Main use**: {'; '.join(str(f) for f in feats[:4]) or 'the listed requirements'}.",
-            "Quality and constraints": "| Area | What must hold | How it is checked |\n|---|---|---|\n"
-                                       + ("\n".join(f"| Constraint | {c} | not set in the brief |" for c in g.get("constraints") or [])
-                                          or "| Scope | only what the brief asks for | not set in the brief |"),
-            "Dependencies": "| Needed | From | State |\n|---|---|---|\n| the facts in the brief | the Requester | available |",
-            "Risks": "| Risk | Effect | What is done about it |\n|---|---|---|\n"
-                     "| a requirement is read differently than meant | the product misses a goal | the Requester reviews this document |"}[sec]
-    return f"## {sec}\n\n{body}\n"
-'''),
-    Over("P87", "j2.py", r'''        return {"kind": "hld", "components": parse_hld(doc)}
-    return {"kind": "lld", **parse_lld(doc)}
-''', r'''        return {"kind": "hld", "components": parse_hld(doc)}
-    if kind != "lld" and j2_types.id_prefixes(kind):      # any other document whose template numbers its items
-        return template_agent_output(kind, doc)
-    return {"kind": "lld", **parse_lld(doc)}
-'''),
-    Over("P87", "j2.py", r'''    return {"kind": "lld", **parse_lld(doc)}
-
-''', r'''    return {"kind": "lld", **parse_lld(doc)}
-
-
-def template_agent_output(kind, doc):
-    """A document's agent_output read from its own template, no type named: for every list the template numbers (an
-    ids_sequential rule: its list field and id prefix), the items its section defines, as {id, text}. An id counts
-    where it starts a line, a list item or a table row, as in md_ids."""
-    out = {"kind": kind}
-    for t in j2_types.template(kind):
-        body = md_section(doc, t["section"]) or ""
-        for r in t.get("rules") or []:
-            if r.get("rule") != "ids_sequential":
-                continue
-            p = re.escape(r["prefix"])
-            out[r["path"]] = [{"id": f"{r['prefix']}{m[1]}", "text": strip_md(m[2]).strip(" |")} for m in re.finditer(
-                rf"(?m)^\s*(?:[-*+]\s+|\d+[.)]\s+|\|\s*)?(?:\*\*|__)?{p}-?(\d+)\b(?:\*\*|__)?\s*[:.|-]?\s*(.*)$", body)]
-    return out
-
-
-def doc_files(kind, doc):
-    """The files a document says the build holds, no type named: the entries of every section whose template lists
-    objects with a `path` field, read from the rendered lines ("- `path`: purpose"). [{path, text, test}]; test is true on
-    the entry that says it runs the tests."""
-    out = []
-    for t in j2_types.template(kind):
-        objs = {o.get("name") for o in t.get("objects") or [] if any(f.get("name") == "path" for f in o.get("fields") or [])}
-        if not any(f.get("type") in {f"list[{o}]" for o in objs} for f in t.get("fields") or []):
-            continue
-        for m in re.finditer(r"(?m)^\s*[-*+]\s+`([^`\n]+)`\s*:?\s*(.*)$", md_section(doc, t["section"]) or ""):
-            out.append({"path": m[1].strip().replace("\\", "/"), "text": m[2].strip(),
-                        "test": bool(re.search(r"\bRuns the tests: yes\b", m[2], re.I))})
-    return out
-
-'''),
-    Over("P87", "j2.py", r'''            "to_be_confirmed": [],
-            "dropped_from_brief": [], "visitor_needs": [], "chain": {**chain, "prd_ids": reqs, "hld_ids": comps}}
-
-''', r'''            "to_be_confirmed": [],
-            "dropped_from_brief": [], "visitor_needs": [],
-            # every earlier document's ids under "<type>_ids" (a chain-ids condition's key), not only the PRD's and the HLD's
-            "chain": {**chain, **{f"{k}_ids": [x["id"] for x in v.get("requirements") or v.get("components") or []]
-                                  for k, v in chain.items() if isinstance(v, dict)}, "prd_ids": reqs, "hld_ids": comps}}
-
-'''),
     Over("P87", "j2.py", r'''            'the section list), ')
         self.WF_FMT = doc_fmt(J2Run.WF_FMT) if self.doc else J2Run.WF_FMT
         self.GRANT_FMT = doc_fmt(J2Run.GRANT_FMT) if self.doc else J2Run.GRANT_FMT
@@ -7710,78 +7645,6 @@ def doc_files(kind, doc):
             + (() if self.folder else ("site_sections", "style_guide")) \
             + (() if self.doc else ("charter",))      # a folder build has no page sections and no style guide
         fixes, found = {str(f) for f in w.get("fixes") or []}, {}
-'''),
-    Over("P87", "j2.py", r'''            return self._handoff("identity", kind="intake")
-        self.goal = stage_goal(kind, self.stage_archive[0]["goal"], dict(self.chain))
-        if self.intake:      # what the Requester told Identity before the first document (details, form fields) is in every stage's charter
-''', r'''            return self._handoff("identity", kind="intake")
-        if self.folder:      # a folder built after documents: its charter is what the documents say, never a document's charter
-            self.goal = self._folder_stage_goal(kind)
-            if self.goal is None:      # no document lists the files and their test: Identity asks, as for a folder asked for alone
-                self.post("system", f"The documents are done. Now the {self.out['label'].lower()}, built from them.")
-                return self._handoff("identity", kind="intake")
-        else:
-            self.goal = stage_goal(kind, self.stage_archive[0]["goal"], dict(self.chain))
-        if self.intake:      # what the Requester told Identity before the first document (details, form fields) is in every stage's charter
-'''),
-    Over("P87", "j2.py", r'''        self.stamped = True
-        self.post("system", f"Next: the {kind.upper()}, written from the {'PRD' if kind == 'hld' else 'HLD'}'s agent_output.")
-        self._handoff("adaptation", kind="propose", new_cycle=True,
-''', r'''        self.stamped = True
-        # the website documents keep their words; any other stage names the documents it is really written from
-        earlier = and_list(f"the {output_def(k)['noun']}" for k in self.docs if k != kind)
-        self.post("system", f"Next: the {kind.upper()}, written from the {'PRD' if kind == 'hld' else 'HLD'}'s agent_output."
-                  if kind in ("hld", "lld") else
-                  f"Next: the {output_def(kind)['noun']}, {'built' if self.folder else 'written'} from {earlier or 'the charter'}.")
-        self._handoff("adaptation", kind="propose", new_cycle=True,
-'''),
-    Over("P87", "j2.py", r'''                      why=f"The {self.stages[self.stage_i - 1].upper()} is done. Propose the first workflows for the {kind.upper()}.")
-
-''', r'''                      why=f"The {self.stages[self.stage_i - 1].upper()} is done. Propose the first workflows for the {kind.upper()}.")
-
-    def _folder_stage_goal(self, kind):
-        """Code's charter for a folder (code, scripts, configs) built after documents, or None when no finished document
-        lists the build's files with one that runs the tests. The files and the test come from the latest document that
-        lists them (doc_files); what it may touch and what it must never do from the earlier documents' agent_output
-        (their `actions` and `never` lists); `design` holds that document's sections that carry no ids (its limits, its
-        settings), which the chain does not hand on. One done-when item per file and one for the test, each with its check."""
-        own = str(self.out.get("folder") or "").strip("/")
-        for d in reversed(list(self.docs)):
-            try:
-                with open(os.path.join(self.dir, self.docs[d]["file"]), encoding="utf-8") as f:
-                    text = f.read()
-            except (OSError, KeyError, TypeError):
-                continue
-            paths = {}
-            for e in doc_files(d, text):
-                p = re.sub(r"^(?:\./)+", "", e["path"])
-                p = p[len(own) + 1:] if own and p.startswith(own + "/") else p      # a path written with the folder's own name
-                if p and not p.startswith("/") and not re.match(r"[A-Za-z]:", p) and ".." not in p.split("/"):
-                    paths.setdefault(p, e)
-            test = next((p for p, e in paths.items() if e["test"]), None) or next(
-                (p for p in paths if os.path.basename(p).startswith("test")), None)
-            if paths and test:
-                break
-        else:
-            return None
-        goal = stage_goal(kind, self.stage_archive[0]["goal"], dict(self.chain))
-        lists = lambda key: [x for v in self.chain.values() if isinstance(v, dict) for x in v.get(key) or []]
-        items = [f"{p} is in the folder" for p in paths] + [f"The test {test} passes when code runs it"]
-        checks = {f"{p} is in the folder": {"type": "file-exists", "target": p, "expect": True} for p in paths}
-        checks[items[-1]] = {"type": "test-passed", "target": test, "expect": True}
-        made_from = and_list("the " + output_def(k)["noun"] for k in self.docs)
-        goal.update({
-            "statement": f"{self.out['label']} for {goal['product_name']}, built from {made_from}",
-            "audience": goal.get("audience") or goal.get("users") or "",
-            "standards": ["Every file traceable to the documents"],
-            "files": list(paths), "test": test,
-            "may_touch": [f"{x['id']}: {x['text']}" for x in lists("actions")],
-            "never_do": [re.split(r"\.?\s+Shown by:", x["text"])[0].strip() for x in lists("never")],
-            "design": {t["section"]: (md_section(text, t["section"]) or "")[:INPUT_LIMIT] for t in j2_types.template(d)
-                       if not any(r.get("rule") == "ids_sequential" for r in t.get("rules") or [])},
-            "done_when": items, "core": [True] * len(items), "item_kinds": {}, "item_checks": checks})
-        return goal
-
 '''),
     Over("P87", "j2.py", r'''              "purpose": f"The Requester asked for a {d['words']}", "cost": cost, "estimate": cost,
               "envelope": {"money_limit": cost, "model_call_limit": 0, "retry_limit": 0}, "charged": True,
@@ -7839,24 +7702,6 @@ def doc_files(kind, doc):
                 new = kept_sentences(text, 2) if "longer" in p else fallback_human(a, self.out["noun"])
                 self._autofix(w["id"], "atom_human_output", f"atom human_output: {p}: {text!r} is now {new!r}")
 '''),
-    Over("P87", "j2.py", r'''                                            or [f"Features beyond the listed requirements of {name}"]},
-                   }[section]()
-''', r'''                                            or [f"Features beyond the listed requirements of {name}"]},
-                   # D457: the PRD's other sections, from the charter and the chain only (mock)
-                   "Approach": lambda: {"approach": f"{name} gives {g.get('users') or 'its users'} what the brief asks for: "
-                                                    + ("; ".join(feat(r) for r in reqs) or "the listed requirements") + "."},
-                   "Key flows": lambda: {"key_flows": [{"name": "Main use", "steps": [feat(r) for r in reqs][:4]
-                                                        or ["the listed requirements"]}]},
-                   "Quality and constraints": lambda: {"quality": [{"area": "Constraint", "requirement": str(c)}
-                                                                   for c in g.get("constraints") or []]
-                                                       or [{"area": "Scope", "requirement": "only what the brief asks for"}]},
-                   "Dependencies": lambda: {"dependencies": [{"needed": "the facts in the brief", "source": "the Requester",
-                                                             "state": "available"}]},
-                   "Risks": lambda: {"risks": [{"risk": "a requirement is read differently than meant",
-                                                "effect": "the product misses a goal",
-                                                "mitigation": "the Requester reviews this document"}]},
-                   }[section]()
-'''),
     Over("P87", "j2.py", r'''                c["from_charter"] = True
             miss = [f for f in want if not (llm.inside(os.path.join(folder, f), folder)
 ''', r'''                c["from_charter"] = True
@@ -7907,797 +7752,6 @@ def doc_files(kind, doc):
             for r in base if r["type"] in by]
     return {"deliverables": [r for r in full if r["deliverable"]], "records": [r for r in full if not r["deliverable"]]}
 '''),
-    Over("P87", "artifacts/types.json", r'''      "kind": "type",
-      "label": "Product requirements",
-      "tag": "PRD",
-''', r'''      "kind": "type",
-      "label": "Website product requirements",
-      "tag": "PRD",
-'''),
-    Over("P87", "artifacts/types.json", r'''      "kind": "type",
-      "label": "High-level design",
-      "tag": "HLD",
-''', r'''      "kind": "type",
-      "label": "Website high-level design",
-      "tag": "HLD",
-'''),
-    Over("P87", "artifacts/types.json", r'''      "kind": "type",
-      "label": "Low-level design",
-      "tag": "LLD",
-''', r'''      "kind": "type",
-      "label": "Website low-level design",
-      "tag": "LLD",
-'''),
-    Over("P87", "artifacts/types.json", r'''    {"name": "documents", "kind": "type", "label": "Documents", "tag": "Documents", "color": "--other", "form": "notes", "noun": "documents", "deliverable": true, "triggers": [], "groups": [], "depends_on": [], "_note": "P56 (D472): the product of a brief that asks only for writing; its files are the documents the plan names"},
-    {
-''', r'''    {"name": "documents", "kind": "type", "label": "Documents", "tag": "Documents", "color": "--other", "form": "notes", "noun": "documents", "deliverable": true, "triggers": [], "groups": [], "depends_on": [], "_note": "P56 (D472): the product of a brief that asks only for writing; its files are the documents the plan names"},
-    {"name": "agent_prd", "kind": "type", "label": "Agent product requirements", "tag": "Agent PRD", "color": "--other", "form": "document", "template": "templates/agent_prd/generic.json", "file": "agent_prd.md", "export": "docx", "output_label": "Agent PRD document", "noun": "agent PRD", "rubric": [{"id": "D-1", "text": "Every requirement is one checkable behaviour with its acceptance and how it is checked"}, {"id": "D-2", "text": "Every action the agent may take on an outside system is in the authority table, with read or write and who approves it"}, {"id": "D-3", "text": "Every must-never-do item of the charter is a rule with a pass/fail check"}, {"id": "D-4", "text": "The trigger says when a unit of work starts and what one unit reads"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent PRD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_prd/builder.md", "intake": "templates/agent_prd/intake.md", "charter_format": "templates/agent_prd/charter.txt", "atom_rules": "templates/agent_prd/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:PRDs?|product\\s+requirements?)\\b"], "groups": [], "depends_on": [], "conditions": "agent_prd.json", "workflow": {"template": "doc-sections", "refs": "^agent_prd\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Requirements": "requirements_section", "Actions and authority": "requirements_section"}, "parts": {"doc_section": 14, "requirements_section": 2}}},
-    {"name": "agent_hld", "kind": "type", "label": "Agent high-level design", "tag": "Agent HLD", "color": "--other", "form": "document", "template": "templates/agent_hld/generic.json", "file": "agent_hld.md", "export": "docx", "output_label": "Agent HLD document", "noun": "agent HLD", "rubric": [{"id": "D-1", "text": "The run shape is the lowest level that works, and the design says why nothing simpler does"}, {"id": "D-2", "text": "Every component has one clear responsibility, and every tool component performs an action of the agent PRD"}, {"id": "D-3", "text": "Consistent with the agent PRD: every requirement has a component"}, {"id": "D-4", "text": "Safety names a structural control when the agent reads untrusted input, reads private data and acts outside its folder"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the agent PRD, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent HLD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_hld/builder.md", "intake": "templates/agent_hld/intake.md", "charter_format": "templates/agent_hld/charter.txt", "atom_rules": "templates/agent_hld/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:HLDs?|high[- ]level\\s+design|architecture)\\b"], "groups": [], "depends_on": ["agent_prd"], "conditions": "agent_hld.json", "workflow": {"template": "doc-sections", "refs": "^agent_hld\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Components": "requirements_section"}, "parts": {"doc_section": 8, "requirements_section": 1}}},
-    {"name": "agent_lld", "kind": "type", "label": "Agent low-level design", "tag": "Agent LLD", "color": "--other", "form": "document", "template": "templates/agent_lld/generic.json", "file": "agent_lld.md", "export": "docx", "output_label": "Agent LLD document", "noun": "agent LLD", "rubric": [{"id": "D-1", "text": "Every tool has a contract: what it takes, what it returns and what it does on error"}, {"id": "D-2", "text": "The limits are numbers, and say what happens when one is reached"}, {"id": "D-3", "text": "Every agent PRD requirement is covered by a test, and every must-never-do rule is stated by a file and proved by a test"}, {"id": "D-4", "text": "The builder can write the agent from this document alone: every file, prompt and setting is named"}, {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the earlier documents, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}], "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"], "done": "Done: the agent LLD is workable. Every done-when item, rubric item and necessary condition passes.", "builder": "templates/agent_lld/builder.md", "intake": "templates/agent_lld/intake.md", "charter_format": "templates/agent_lld/charter.txt", "atom_rules": "templates/agent_lld/atom_rules.md", "deliverable": true, "triggers": ["\\bagent\\s+(?:LLDs?|low[- ]level\\s+design|detailed\\s+design)\\b"], "groups": [], "depends_on": ["agent_prd", "agent_hld"], "conditions": "agent_lld.json", "workflow": {"template": "doc-sections", "refs": "^agent_lld\\.md(#|$)"}, "cost": {"card": "rates_prd", "section_part": "doc_section", "section_parts": {"Tests": "requirements_section"}, "parts": {"doc_section": 6, "requirements_section": 1}}},
-    {
-'''),
-    Over("P87", "conditions/prd.json", r'''  "conditions": [
-    {"id": "P1", "text": "All six sections are present and not empty", "check": "sections-present", "min_words": 1},
-    {"id": "P2", "text": "Requirement ids are unique and sequential (R1, R2, ...)", "check": "ids-sequential", "section": "Requirements", "prefix": "R"},
-''', r'''  "conditions": [
-    {"id": "P1", "text": "All eleven sections are present and not empty", "check": "sections-present", "min_words": 1},
-    {"id": "P2", "text": "Requirement ids are unique and sequential (R1, R2, ...)", "check": "ids-sequential", "section": "Requirements", "prefix": "R"},
-'''),
-    Over("P87", "templates/prd/builder.md", r'''  with its "## <Section>" heading. Never HTML. Code assembles the PRD from every section, in section order.
-- Use only facts from the charter and the Requester's answers; copy names and numbers exactly. Never write
-''', r'''  with its "## <Section>" heading. Never HTML. Code assembles the PRD from every section, in section order.
-- The product may be anything that is built: a website, an app, an agent, a server, a tool, a service. Write for the
-  product the charter describes. Never assume a page, a screen or a visitor the charter doesn't name.
-- Use only facts from the charter and the Requester's answers; copy names and numbers exactly. Never write
-'''),
-    Over("P87", "templates/prd/builder.md", r'''  "to be confirmed": a missing fact is Identity's question to the Requester.
-- Requirements are a numbered list, one per line: "1. **R1**: ...". Goals are "- **G1**: ...". Every success
-  metric names the goal it measures (a table row "| G1 | metric |" or a line "- **G1**: ..."). Mention an id
-  inside a sentence anywhere else, never at the start of a line.
-- Each requirement is specific and testable; goals and metrics are measurable; out of scope is explicit.
-''', r'''  "to be confirmed": a missing fact is Identity's question to the Requester.
-- What each section holds:
-  - Problem: the problem in the charter's own words, who has it, and why it matters now when the charter says.
-  - Users: one short paragraph per group the charter names, starting with the group's name in bold ("**Shoppers**
-    ..."): who they are and what they do with the product. Under it, on its own line and in quotation marks, their
-    need in their own voice: "When <situation>, I want <what>, so that <outcome>." A group may be someone who sets
-    the product up or runs it, not only someone it serves.
-  - Goals: "- **G1**: ...", each an outcome the users or the business get, not a feature.
-  - Success metrics: a table "| Goal | Metric | Target | Window |", one row per goal, the goal id first.
-  - Approach: three to six sentences on the shape of the solution: what the product does and how it reaches its
-    users. No design, no technology, no part names.
-  - Key flows: the two to five main ways the product is used or runs, the most important first. Each flow is its
-    name in bold on its own line ("**Daily digest**"), then a numbered list of three to six steps (what starts it,
-    what the product and the people do, the result), then one line "If <what goes wrong>: <what happens then>." A
-    product with no screen has flows too: what triggers it, what it does, what comes back.
-  - Requirements: a numbered list, one per line: "1. **R1**: <what the product must do> (must). Serves G1. Accepted
-    when: <one check that passes or fails>." The priority is must, should or could.
-  - Quality and constraints: a table "| Area | What must hold | How it is checked |": privacy, security, speed,
-    reliability, accessibility, platform and the limits the charter sets. Only the areas that matter to this product.
-  - Dependencies: a table "| Needed | From | State |": what the product needs from outside itself (systems, access,
-    data, people). State is what the charter says, e.g. "available" or "not yet verified".
-  - Risks: a table "| Risk | Effect | What is done about it |": what could stop the product meeting its goals.
-  - Out of scope: "- <what the product will not do>: <why>", one per line.
-- A table cell never holds an assumption. When the charter doesn't give a value, write "not set in the brief" in the
-  cell and put the value you propose in an "Assumption:" line under the table.
-- Approach, Key flows, Dependencies and Risks connect and order what the charter says. They add no new number, name
-  or promise: anything new is an "Assumption:" line.
-- Every success metric names the goal it measures. Mention an id inside a sentence anywhere else, never at the start
-  of a line or a table row.
-- Each requirement is specific and testable; goals and metrics are measurable; out of scope is explicit.
-'''),
-    Over("P87", "templates/prd/intake.md", r'''J2.a for a PRD: is there enough information to write it? You need these product facts: the product name, who the users are, the problem, the must-have features, constraints, and how success is measured. Ask the Requester only for the ones the brief lacks (set enough=false, specific questions); ask about nothing else, and never invent a fact. Enough: set enough=true and record the charter from the brief and the answers only. Name every user group in user_groups. For each group whose actions the brief doesn't give, ask the Requester what that group does in the product; if they don't say, record its actions as []. When a success measure is a number, ask for its measurement window ("over what time?") in the same question as the number, unless the brief gives one. done_when is the checklist for the PRD: checkable items for its sections (Problem, Users, Goals, Requirements, Success metrics, Out of scope), each checkable by reading the document and each checking one thing (a section that needs two checks gets two items); mark core=true for the problem, the requirements and the success metrics. facts: the exact strings from the brief or the answers that the PRD must contain (product name, numbers, feature names). Keep everything the brief asks for; if the charter leaves any of it out, list it in dropped_from_brief with the reason. Don't plan costs.
-''', r'''J2.a for a PRD: is there enough information to write it? The product may be anything that is built (a website, an app, an agent, a server, a tool): never assume a page or a screen the brief doesn't name. You need these product facts: the product name, who the users are, the problem, the must-have features, constraints, and how success is measured. Ask the Requester only for the ones the brief lacks (set enough=false, specific questions); ask about nothing else, and never invent a fact. Enough: set enough=true and record the charter from the brief and the answers only. Name every user group in user_groups. For each group whose actions the brief doesn't give, ask the Requester what that group does in the product; if they don't say, record its actions as []. When a success measure is a number, ask for its measurement window ("over what time?") in the same question as the number, unless the brief gives one. done_when is the checklist for the PRD: checkable items for its sections (Problem, Users, Goals, Success metrics, Approach, Key flows, Requirements, Quality and constraints, Dependencies, Risks, Out of scope), each checkable by reading the document and each checking one thing (a section that needs two checks gets two items); mark core=true for the problem, the requirements and the success metrics. facts: the exact strings from the brief or the answers that the PRD must contain (product name, numbers, feature names). Keep everything the brief asks for; if the charter leaves any of it out, list it in dropped_from_brief with the reason. Don't plan costs.
-'''),
-    Over("P87", "templates/prd/generic.json", r'''  "from": "hand-edited: this file is the source of this type's sections, their fields, rules and rendering. J2 builds each section's model and checks from it at load time (j2_artifact_models, j2_rules); python3 j2_template_lib.py checks every generic.json",
- "assumptions_section": true,
-  "templates": [
-''', r'''  "from": "hand-edited: this file is the source of this type's sections, their fields, rules and rendering. J2 builds each section's model and checks from it at load time (j2_artifact_models, j2_rules); python3 j2_template_lib.py checks every generic.json",
-  "assumptions_section": true,
-  "templates": [
-'''),
-    Over("P87", "templates/prd/generic.json", r'''              "required": false,
-              "description": "what this group needs from the product",
-              "nullable": false
-''', r'''              "required": false,
-              "description": "what this group needs, as one sentence in its own voice: \"When <situation>, I want <what>, so that <outcome>\"",
-              "nullable": false
-'''),
-    Over("P87", "templates/prd/generic.json", r'''              "required": false,
-              "description": "what this group does on the page; empty when this group has no actions in this version",
-              "nullable": false
-''', r'''              "required": false,
-              "description": "what this group does with the product; empty when this group has no actions in this version",
-              "nullable": false
-'''),
-    Over("P87", "templates/prd/generic.json", r'''          "each": "users",
-          "line": "- {group}: {needs|uses the page}[; they {actions}]."
-        },
-''', r'''          "each": "users",
-          "line": "- {group}: {needs|uses the product}[; they {actions}]."
-        },
-'''),
-    Over("P87", "templates/prd/generic.json", r'''          "line": "- **{id}**: {statement}"
-        },
-        {
-          "each": "assumptions",
-          "line": "Assumption: {_}",
-          "after_body": true
-        }
-      ]
-    },
-    {
-      "name": "PRD/1 · Requirements",
-      "artifact": "prd",
-      "section": "Requirements",
-      "version": 1,
-      "kind": "generic",
-      "description": "The generic PRD/1 · Requirements template: the fixed layout of every PRD Requirements section, whatever the business",
-      "model": "PRDRequirements",
-      "conditions": [
-        "P1",
-        "P2"
-      ],
-      "fact_fields": true,
-      "fields": [
-        {
-          "name": "requirements",
-          "type": "list[Requirement]",
-          "required": true,
-          "description": "the requirements, R1, R2, ... in order",
-          "nullable": false
-        },
-        {
-          "name": "assumptions",
-          "type": "list[string]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        }
-      ],
-      "objects": [
-        {
-          "name": "Requirement",
-          "fields": [
-            {
-              "name": "id",
-              "type": "string",
-              "required": true,
-              "description": "R1, R2, ... in order",
-              "nullable": false
-            },
-            {
-              "name": "statement",
-              "type": "string",
-              "required": true,
-              "description": "what the product must do, naming the user group that does it",
-              "nullable": false
-            },
-            {
-              "name": "priority",
-              "type": "string",
-              "required": true,
-              "description": "must, should or could",
-              "enum": [
-                "must",
-                "should",
-                "could"
-              ],
-              "nullable": false
-            },
-            {
-              "name": "goals",
-              "type": "list[string]",
-              "required": false,
-              "description": "the goal ids this requirement serves, e.g. [\"G1\"]",
-              "nullable": false
-            }
-          ]
-        }
-      ],
-      "rules": [
-        {
-          "rule": "ids_sequential",
-          "path": "requirements",
-          "prefix": "R",
-          "name": "ids R1, R2, ... unique and in order",
-          "from": "P2"
-        },
-        {
-          "rule": "enum",
-          "path": "requirements[].priority",
-          "values": [
-            "must",
-            "should",
-            "could"
-          ],
-          "name": "priority is must, should or could",
-          "from": "P2"
-        },
-        {
-          "rule": "ref_exists",
-          "path": "requirements[].goals",
-          "target": "this.goals[].id",
-          "name": "goals point at a goal id of this document",
-          "from": "P6"
-        }
-      ],
-      "render": [
-        {
-          "each": "requirements",
-          "line": "{#}. **{id}**: {statement:nodot} ({priority|must}).[ Serves {goals}.]"
-        },
-''', r'''          "line": "- **{id}**: {statement}"
-        },
-'''),
-    Over("P87", "templates/prd/generic.json", r'''    {
-      "name": "PRD/1 · Out of scope",
-''', r'''    {
-      "name": "PRD/1 · Approach",
-      "artifact": "prd",
-      "section": "Approach",
-      "version": 1,
-      "kind": "generic",
-      "description": "The generic PRD/1 · Approach template: the fixed layout of every PRD Approach section, whatever the business",
-      "model": "PRDApproach",
-      "conditions": [
-        "P1"
-      ],
-      "fields": [
-        {
-          "name": "approach",
-          "type": "string",
-          "required": true,
-          "description": "the shape of the solution in a few sentences: what the product does and how it reaches its users, with no design or technical detail",
-          "nullable": false
-        },
-        {
-          "name": "assumptions",
-          "type": "list[string]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        }
-      ],
-      "objects": [],
-      "rules": [
-        {
-          "rule": "not_empty",
-          "path": "approach",
-          "name": "the approach is given",
-          "from": "P1"
-        }
-      ],
-      "render": [
-        {
-          "text": "{approach}"
-        },
-        {
-          "each": "assumptions",
-          "line": "Assumption: {_}",
-          "after_body": true
-        }
-      ]
-    },
-    {
-      "name": "PRD/1 · Key flows",
-      "artifact": "prd",
-      "section": "Key flows",
-      "version": 1,
-      "kind": "generic",
-      "description": "The generic PRD/1 · Key flows template: the fixed layout of every PRD Key flows section, whatever the business",
-      "model": "PRDKeyFlows",
-      "conditions": [
-        "P1"
-      ],
-      "fields": [
-        {
-          "name": "key_flows",
-          "type": "list[KeyFlow]",
-          "required": true,
-          "description": "the main ways the product is used or runs, the most important first",
-          "nullable": false
-        },
-        {
-          "name": "assumptions",
-          "type": "list[string]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        }
-      ],
-      "objects": [
-        {
-          "name": "KeyFlow",
-          "fields": [
-            {
-              "name": "name",
-              "type": "string",
-              "required": true,
-              "description": "a short name for the flow",
-              "nullable": false
-            },
-            {
-              "name": "steps",
-              "type": "list[string]",
-              "required": true,
-              "description": "the steps in order: what starts it, what the product and the people do, and the result",
-              "nullable": false
-            },
-            {
-              "name": "failure",
-              "type": "string",
-              "required": false,
-              "description": "one thing that can go wrong, and what happens then",
-              "nullable": false
-            }
-          ]
-        }
-      ],
-      "rules": [
-        {
-          "rule": "not_empty",
-          "path": [
-            "key_flows[].name",
-            "key_flows[].steps"
-          ],
-          "name": "every flow has a name and its steps",
-          "from": "P1"
-        }
-      ],
-      "render": [
-        {
-          "each": "key_flows",
-          "line": "- **{name}**: {steps}.[ If it fails: {failure:nodot}.]"
-        },
-        {
-          "each": "assumptions",
-          "line": "Assumption: {_}",
-          "after_body": true
-        }
-      ]
-    },
-    {
-      "name": "PRD/1 · Requirements",
-      "artifact": "prd",
-      "section": "Requirements",
-      "version": 1,
-      "kind": "generic",
-      "description": "The generic PRD/1 · Requirements template: the fixed layout of every PRD Requirements section, whatever the business",
-      "model": "PRDRequirements",
-      "conditions": [
-        "P1",
-        "P2"
-      ],
-      "fact_fields": true,
-      "fields": [
-        {
-          "name": "requirements",
-          "type": "list[Requirement]",
-          "required": true,
-          "description": "the requirements, R1, R2, ... in order",
-          "nullable": false
-        },
-        {
-          "name": "assumptions",
-          "type": "list[string]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        }
-      ],
-      "objects": [
-        {
-          "name": "Requirement",
-          "fields": [
-            {
-              "name": "id",
-              "type": "string",
-              "required": true,
-              "description": "R1, R2, ... in order",
-              "nullable": false
-            },
-            {
-              "name": "statement",
-              "type": "string",
-              "required": true,
-              "description": "what the product must do, naming the user group that does it",
-              "nullable": false
-            },
-            {
-              "name": "priority",
-              "type": "string",
-              "required": true,
-              "description": "must, should or could",
-              "enum": [
-                "must",
-                "should",
-                "could"
-              ],
-              "nullable": false
-            },
-            {
-              "name": "goals",
-              "type": "list[string]",
-              "required": false,
-              "description": "the goal ids this requirement serves, e.g. [\"G1\"]",
-              "nullable": false
-            },
-            {
-              "name": "acceptance",
-              "type": "string",
-              "required": false,
-              "description": "how anyone can tell the requirement is met: one check that passes or fails",
-              "nullable": false
-            }
-          ]
-        }
-      ],
-      "rules": [
-        {
-          "rule": "ids_sequential",
-          "path": "requirements",
-          "prefix": "R",
-          "name": "ids R1, R2, ... unique and in order",
-          "from": "P2"
-        },
-        {
-          "rule": "enum",
-          "path": "requirements[].priority",
-          "values": [
-            "must",
-            "should",
-            "could"
-          ],
-          "name": "priority is must, should or could",
-          "from": "P2"
-        },
-        {
-          "rule": "ref_exists",
-          "path": "requirements[].goals",
-          "target": "this.goals[].id",
-          "name": "goals point at a goal id of this document",
-          "from": "P6"
-        }
-      ],
-      "render": [
-        {
-          "each": "requirements",
-          "line": "{#}. **{id}**: {statement:nodot} ({priority|must}).[ Serves {goals}.][ Accepted when: {acceptance:nodot}.]"
-        },
-        {
-          "each": "assumptions",
-          "line": "Assumption: {_}",
-          "after_body": true
-        }
-      ]
-    },
-    {
-      "name": "PRD/1 · Quality and constraints",
-      "artifact": "prd",
-      "section": "Quality and constraints",
-      "version": 1,
-      "kind": "generic",
-      "description": "The generic PRD/1 · Quality and constraints template: the fixed layout of every PRD Quality and constraints section, whatever the business",
-      "model": "PRDQuality",
-      "conditions": [
-        "P1"
-      ],
-      "fields": [
-        {
-          "name": "quality",
-          "type": "list[QualityNeed]",
-          "required": true,
-          "description": "what must hold however the product is built: privacy, security, speed, reliability, accessibility, platform, and the limits the charter sets",
-          "nullable": false
-        },
-        {
-          "name": "assumptions",
-          "type": "list[string]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        }
-      ],
-      "objects": [
-        {
-          "name": "QualityNeed",
-          "fields": [
-            {
-              "name": "area",
-              "type": "string",
-              "required": true,
-              "description": "the kind of need, e.g. \"Privacy\"",
-              "nullable": false
-            },
-            {
-              "name": "requirement",
-              "type": "string",
-              "required": true,
-              "description": "what must hold",
-              "nullable": false
-            },
-            {
-              "name": "check",
-              "type": "string",
-              "required": false,
-              "description": "how it is checked, or the threshold it must meet",
-              "nullable": false
-            }
-          ]
-        }
-      ],
-      "rules": [
-        {
-          "rule": "not_empty",
-          "path": [
-            "quality[].area",
-            "quality[].requirement"
-          ],
-          "name": "every need says what must hold",
-          "from": "P1"
-        }
-      ],
-      "render": [
-        {
-          "each": "quality",
-          "line": "| {area} | {requirement} | {check|not set in the brief} |",
-          "head": "| Area | What must hold | How it is checked |\n|---|---|---|"
-        },
-        {
-          "each": "assumptions",
-          "line": "Assumption: {_}",
-          "after_body": true
-        }
-      ]
-    },
-    {
-      "name": "PRD/1 · Dependencies",
-      "artifact": "prd",
-      "section": "Dependencies",
-      "version": 1,
-      "kind": "generic",
-      "description": "The generic PRD/1 · Dependencies template: the fixed layout of every PRD Dependencies section, whatever the business",
-      "model": "PRDDependencies",
-      "conditions": [
-        "P1"
-      ],
-      "fields": [
-        {
-          "name": "dependencies",
-          "type": "list[Dependency]",
-          "required": true,
-          "description": "what the product needs from outside itself: systems, access, data, people",
-          "nullable": false
-        },
-        {
-          "name": "assumptions",
-          "type": "list[string]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        }
-      ],
-      "objects": [
-        {
-          "name": "Dependency",
-          "fields": [
-            {
-              "name": "needed",
-              "type": "string",
-              "required": true,
-              "description": "what is needed",
-              "nullable": false
-            },
-            {
-              "name": "source",
-              "type": "string",
-              "required": true,
-              "description": "who or what provides it",
-              "nullable": false
-            },
-            {
-              "name": "state",
-              "type": "string",
-              "required": false,
-              "description": "whether it is available now, as the charter says",
-              "nullable": false
-            }
-          ]
-        }
-      ],
-      "rules": [
-        {
-          "rule": "not_empty",
-          "path": [
-            "dependencies[].needed",
-            "dependencies[].source"
-          ],
-          "name": "every dependency says what is needed and from whom",
-          "from": "P1"
-        }
-      ],
-      "render": [
-        {
-          "each": "dependencies",
-          "line": "| {needed} | {source} | {state|not stated} |",
-          "head": "| Needed | From | State |\n|---|---|---|"
-        },
-        {
-          "each": "assumptions",
-          "line": "Assumption: {_}",
-          "after_body": true
-        }
-      ]
-    },
-    {
-      "name": "PRD/1 · Risks",
-      "artifact": "prd",
-      "section": "Risks",
-      "version": 1,
-      "kind": "generic",
-      "description": "The generic PRD/1 · Risks template: the fixed layout of every PRD Risks section, whatever the business",
-      "model": "PRDRisks",
-      "conditions": [
-        "P1"
-      ],
-      "fields": [
-        {
-          "name": "risks",
-          "type": "list[ProductRisk]",
-          "required": true,
-          "description": "what could stop the product meeting its goals, each with what is done about it",
-          "nullable": false
-        },
-        {
-          "name": "assumptions",
-          "type": "list[string]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        }
-      ],
-      "objects": [
-        {
-          "name": "ProductRisk",
-          "fields": [
-            {
-              "name": "risk",
-              "type": "string",
-              "required": true,
-              "description": "the risk, one line",
-              "nullable": false
-            },
-            {
-              "name": "effect",
-              "type": "string",
-              "required": false,
-              "description": "what it would cost the users or the goals",
-              "nullable": false
-            },
-            {
-              "name": "mitigation",
-              "type": "string",
-              "required": true,
-              "description": "what is done about it",
-              "nullable": false
-            }
-          ]
-        }
-      ],
-      "rules": [
-        {
-          "rule": "not_empty",
-          "path": [
-            "risks[].risk",
-            "risks[].mitigation"
-          ],
-          "name": "every risk has a mitigation",
-          "from": "P1"
-        }
-      ],
-      "render": [
-        {
-          "each": "risks",
-          "line": "| {risk} | {effect|not stated} | {mitigation} |",
-          "head": "| Risk | Effect | What is done about it |\n|---|---|---|"
-        },
-        {
-          "each": "assumptions",
-          "line": "Assumption: {_}",
-          "after_body": true
-        }
-      ]
-    },
-    {
-      "name": "PRD/1 · Out of scope",
-'''),
-    Over("P87", "templates/prd/generic.json", r'''        },
-        {
-          "name": "requirements",
-          "type": "list[Requirement]",
-''', r'''        },
-        {
-          "name": "success_metrics",
-          "type": "list[SuccessMetric]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "approach",
-          "type": "string",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "key_flows",
-          "type": "list[KeyFlow]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "requirements",
-          "type": "list[Requirement]",
-'''),
-    Over("P87", "templates/prd/generic.json", r'''          "type": "list[Requirement]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "success_metrics",
-          "type": "list[SuccessMetric]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "out_of_scope",
-''', r'''          "type": "list[Requirement]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "quality",
-          "type": "list[QualityNeed]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "dependencies",
-          "type": "list[Dependency]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "risks",
-          "type": "list[ProductRisk]",
-          "required": false,
-          "description": "",
-          "nullable": false
-        },
-        {
-          "name": "out_of_scope",
-'''),
-    Over("P87", "templates/prd/generic.json", r'''        "target",
-        "window"
-      ]
-''', r'''        "target",
-        "window",
-        "acceptance",
-        "failure",
-        "check",
-        "state",
-        "effect"
-      ]
-'''),
-    # ---- P89 (D558): a workflow states how it runs; a builder call takes its model and effort from it (j2.py, agents/j2/adaptation.md): 15 overlay edit(s)
     Over("P89", "j2.py", r'''from . import llm
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
 ''', r'''from . import llm
@@ -8881,7 +7935,7 @@ REJECT_RULES = {
     "counter_limit": {"money_or_scope"}, "no_price": {"money_or_scope"}, "parts": {"money_or_scope"}, "floor": {"money_or_scope"},
     "sections_cost": {"money_or_scope"}, "cost_zero": {"money_or_scope"}, "over_budget": {"money_or_scope"}, "underpriced": {"money_or_scope"},
     "real_run_covers": {"batch"}, "real_run_checks": {"batch"}, "dependencies": {"batch"}, "atom_problems": {"batch"}, "dependency_refused": {"batch"},
-    "missing": set(), "lld": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
+    "missing": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
     "real_run": set(), "real_run_expect": set(), "real_run_env": set(), "real_run_hosts": set(), "real_run_sends": set(),
     "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(),
 }
@@ -9150,7 +8204,2324 @@ AUDIT_LIMIT_EDITS = (
 """),
 )
 
-EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS
+# D591 (9 Dec 2026): the document chain is deleted. P137 is the code (j2.py and four more modules: the stages of a chain of documents, their
+# charter, their agent outputs, the LLD as a blueprint, the board's changes to a document, the content door, the checks only a PRD, HLD or LLD
+# used), P138 the data and the module that went with it (the seven document types of `artifacts/types.json`, `conditions/`, `templates/`,
+# `j2_artifact_lib.py`: not taken from J2 any more, REMOVED_TYPE_FILES and CODE). Both are overlays, laid over the finished text of everything
+# above: what they delete is text J2 or an earlier patch wrote, and what an overlay deletes whole takes its patch's lines with it (apply_edits).
+# Each block is written by comparing the text this script derives without it with the file in the tree (the reviewer's check is `--check`), one
+# hunk per change with the lines around it that make it unique.
+CHAIN_EDITS = (
+# BEGIN GENERATED P137 j2.py
+    Over("P137", "j2.py", r'''
+from . import j2_artifact_lib
+from . import j2_artifacts''', r'''
+from . import j2_artifacts'''),
+    Over("P137", "j2.py", r'''WORK_KEYS = ("kind", "goal_gap", "purpose", "outputs", "completion_check", "dependencies", "covers", "fixes", "sections", "lld_sections",''', r'''WORK_KEYS = ("kind", "goal_gap", "purpose", "outputs", "completion_check", "dependencies", "covers", "fixes", "sections",'''),
+    Over("P137", "j2.py", r'''        t, target, label = c.get("type"), c.get("target"), str(c.get("text") or "")
+        if t == "lld-slice":          # written by code at registration (the LLD slice is in "spec"), never by Adaptation
+            continue
+        if t in HEADING_CHECKS:''', r'''        t, target, label = c.get("type"), c.get("target"), str(c.get("text") or "")
+        if t in HEADING_CHECKS:'''),
+    Over("P137", "j2.py", r'''                                f"CSS/JS), expected {expect}"}
+        if t == "lld-slice":
+            ok, ev = lld_check(page, c.get("spec") or {})
+            return {"actual": ok, "pass": ok, "evidence": ev}
+        if t == "behavior-steps":''', r'''                                f"CSS/JS), expected {expect}"}
+        if t == "behavior-steps":'''),
+    Over("P137", "j2.py", r'''    return next((b for _, h, b in md_sections(doc) if want and squash(h).startswith(want)), None)
+
+
+def md_replace_section(doc, heading, text):
+    """The document with the body under `heading` replaced by `text` (the heading line is kept, the rest of the
+    document is untouched). The document unchanged when it has no such heading."""
+    lines, want = str(doc).splitlines(), squash(strip_md(heading))
+    heads = [(i, len(m[1]), squash(strip_md(m[2]))) for i, ln in enumerate(lines) if (m := MD_HEADING.match(ln))]
+    for k, (i, lv, h) in enumerate(heads):
+        if want and h.startswith(want):
+            end = next((j for j, l2, _ in heads[k + 1:] if l2 <= lv), len(lines))
+            body = str(text).strip("\n")
+            return "\n".join(lines[:i + 1] + ["", body, ""] + lines[end:])
+    return str(doc)
+''', r'''    return next((b for _, h, b in md_sections(doc) if want and squash(h).startswith(want)), None)
+'''),
+    Over("P137", "j2.py", r'''ASSUMPTIONS_HEADING = "Assumptions to confirm"
+PRACTICE = re.compile(r"\bRecommended practice:\s*(.+)", re.I)      # a type with "recommended_practice" allows these
+NO_ACTIONS = "have no actions in this version"
+WINDOW = re.compile(r"\b(?:per|a|an|each|every|over|within|during|in|by|after|for)\s+(?:the\s+)?(?:first\s+|next\s+)?"
+                    r"(?:\d+\s+)?(?:days?|weeks?|months?|terms?|semesters?|quarters?|years?|hours?|sessions?|launch)\b|"
+                    r"\b(?:daily|weekly|monthly|quarterly|yearly|annually)\b|measurement window not set", re.I)
+''', r'''ASSUMPTIONS_HEADING = "Assumptions to confirm"
+'''),
+    Over("P137", "j2.py", r'''    return [m.group(1).strip() for ln in strip_md(body).splitlines() if (m := ASSUMPTION.search(ln))]
+
+
+VERSION_NOTE = re.compile(r"(?m)^\s*(?:[-*+]\s*)?Version \d+: (?:Q-\d+, )?.*$")      # written by code, not by an agent
+
+
+def without_assumptions(doc):
+    """The document without its Assumption: lines, the closing assumptions section and the version notes code writes
+    when a board answer changes a section: what must come from the brief."""
+    body = re.split(rf"(?m)^##\s+{ASSUMPTIONS_HEADING}\s*$", str(doc))[0]
+    body = VERSION_NOTE.sub("", body)
+    return "\n".join(ln for ln in body.splitlines() if not ASSUMPTION.search(strip_md(ln)))
+
+
+def doc_names(text):
+    """Proper names a document states: capitalised words that don't start a sentence, line, list item or table cell.
+    Ids (R1, G2), section headings and possessives are left out. ponytail: a capitalised common word mid-sentence
+    ("the Requirements section") counts unless it is a section word; a real NER pass is the upgrade."""
+    every = sum((doc_sections(k) for k in j2_types.names() if output_def(k)["sections"]), ())
+    skip = {w.lower() for s in every + (ASSUMPTIONS_HEADING,) for w in s.split()} | {"i", "assumption"}
+    out = set()
+    for ln in strip_md(text).splitlines():
+        if MD_HEADING.match(ln) or re.fullmatch(r"\s*\|?[\s|:-]*", ln):
+            continue
+        for seg in re.split(r"(?<=[.!?:;])\s+|\|", ln):
+            words = re.findall(r"[A-Za-z][\w'-]*", re.sub(r"^\s*(?:[-*+]|\d+[.)])\s*", "", seg))
+            cap = [w[0].isupper() and w.lower() not in skip and not re.fullmatch(r"[A-Z]{1,3}-?\d+", w) for w in words]
+            # a sentence's first word is a name only when the next is capitalised too ("Northfield College")
+            out |= {re.sub(r"'s$", "", w) for i, w in enumerate(words) if cap[i] and (i or len(cap) > 1 and cap[1])}
+    return out
+
+
+def user_groups(goal):
+    """The user groups the charter names (user_groups: [str] or [{"name"}]). Never split from the "users" text."""
+    raw = [x.get("name") if isinstance(x, dict) else x for x in (goal or {}).get("user_groups") or []]
+    return [re.sub(r"^(?:the|its|our)\s+", "", str(x).strip().rstrip("."), flags=re.I) for x in raw if str(x or "").strip(" .")]
+''', r'''    return [m.group(1).strip() for ln in strip_md(body).splitlines() if (m := ASSUMPTION.search(ln))]
+'''),
+    Over("P137", "j2.py", r'''        return not bad, f"missing or empty: {', '.join(bad)}" if bad else f"all {len(sections)} sections present, none empty"
+    if k == "ids-sequential":
+        body, p = md_section(doc, cond["section"]), cond["prefix"]
+        ids = md_ids(body or "", p)
+        ok = bool(ids) and ids == list(range(1, len(ids) + 1))
+        return ok, (f"no {cond['section']} section" if body is None else f"no {p}1, {p}2, ... ids" if not ids else
+                    f"{p}1 to {p}{len(ids)}, unique and in order" if ok else
+                    f"ids {', '.join(f'{p}{i}' for i in ids)}: not unique and sequential from {p}1")
+    if k == "facts-present-all":''', r'''        return not bad, f"missing or empty: {', '.join(bad)}" if bad else f"all {len(sections)} sections present, none empty"
+    if k == "facts-present-all":'''),
+    Over("P137", "j2.py", r'''    if k == "groups-covered":
+        groups, req = user_groups(g), squash(strip_md(md_section(doc, cond.get("section", sec_name("prd", "requirements"))) or ""))
+        said = squash(strip_md(doc))
+        stem = lambda x: squash(x)[:-1] if squash(x).endswith("s") else squash(x)     # "students" -> "student"
+        miss = [x for x in groups if stem(x) not in req and not re.search(
+            rf"{re.escape(squash(x))} ha(?:ve|s) no actions in this version", said)]
+        return not miss, (f"no requirement and no \"{NO_ACTIONS}\" statement for: {', '.join(miss)}" if miss else
+                          f"each of the {len(groups)} user group(s) has a requirement or a \"no actions\" statement"
+                          if groups else "the charter names no user groups")
+    if k == "metric-window":
+        body = md_section(doc, cond.get("section", sec_name("prd", "success_metrics"))) or ""
+        rows = [ln for ln in strip_md(body).splitlines() if re.match(r"\s*(?:[-*+]|\d+[.)]|\|)", ln)
+                and not re.fullmatch(r"\s*\|?[\s|:-]*", ln)]
+        num = [r for r in rows if re.search(r"\d", re.sub(r"\b[A-Z]{1,3}-?\d+\b", "", r))]
+        bad = [" ".join(r.strip(" |-").split())[:60] for r in num if not WINDOW.search(r)]
+        return not bad, (f"no measurement window: {'; '.join(bad)}" if bad else
+                         f"each of the {len(num)} numeric metric(s) states a window" if num else "no numeric metrics")
+    if k == "no-invented-facts":
+        src, skipped = source_numbers(source)
+        skip = f"; range(s) over {RANGE_CAP} numbers not expanded: {', '.join(skipped[:4])}" if skipped else ""
+        if cond.get("names"):           # a document: Assumption: lines may go beyond the brief; proper names count too
+            doc = without_assumptions(doc)
+            names = sorted(x for x in doc_names(doc) if not re.search(rf"\b{re.escape(x.lower())}\b", source))
+            extra = sorted(x for x in doc_numbers(doc) if x.lower() not in src)
+            # "Recommended practice:" lines: general good practice, allowed only by a type whose data says so (the
+            # condition carries "practice"); their numbers and names are checked above like any line's
+            stray = [] if cond.get("practice") else [f"Recommended practice: {m.group(1).strip()[:60]} (this type allows none)"
+                                                      for ln in strip_md(doc).splitlines() if (m := PRACTICE.search(ln))]
+            bad = extra + names + stray
+            return not bad, (f"not in the charter or the Requester's answers, and not marked Assumption: "
+                             f"{', '.join(bad[:8])}" if bad else "every number, email and proper name comes from the "
+                             "charter or the Requester's answers, or sits in an Assumption: line") + skip''', r'''    if k == "no-invented-facts":
+        src, skipped = source_numbers(source)
+        skip = f"; range(s) over {RANGE_CAP} numbers not expanded: {', '.join(skipped[:4])}" if skipped else ""'''),
+    Over("P137", "j2.py", r'''                                     f"{len(open_)} fact(s) still to be confirmed" if open_ else "nothing to be confirmed")
+    if k == "ids-covered":
+        p, src_body, in_body = cond["prefix"], md_section(doc, cond["from"]), md_section(doc, cond["in"]) or ""
+        ids = md_ids(src_body or "", p)
+        miss = [f"{p}{i}" for i in ids if not re.search(rf"\b{p}-?{i}\b", in_body)]
+        return bool(ids) and not miss, (f"no {p}1, {p}2, ... ids in {cond['from']}" if not ids else
+                                        f"no {cond['in']} entry for {', '.join(miss)}" if miss else
+                                        f"each of {', '.join(f'{p}{i}' for i in ids)} has a {cond['in']} entry")
+    if k == "headings-unique":
+        heads = [squash(h) for lv, h, _ in md_sections(doc) if lv == 2]
+        dup = sorted(set(h for h in heads if heads.count(h) > 1))
+        return not dup, f"repeated heading(s): {', '.join(dup)}" if dup else f"{len(heads)} section headings, all unique"
+    if k == "chain-ids":      # every id the earlier document defines appears in a section of this one
+        ids = [str(x) for x in (g.get("chain") or {}).get(cond["key"]) or []]
+        body = md_section(doc, cond["in"]) or ""
+        miss = [i for i in ids if not re.search(rf"\b{re.escape(i)}\b", strip_md(body))]
+        return not miss, (f"no {cond['in']} entry for {', '.join(miss)}" if miss else
+                          f"each of {', '.join(ids)} appears in {cond['in']}" if ids else
+                          f"no {cond['label']} to trace (that document wasn't requested)")
+    if k == "components-have-responsibility":
+        comps = parse_hld(doc)
+        bad = [c["id"] for c in comps if md_words(c["responsibility"]) < 3]
+        return bool(comps) and not bad, ("no C1, C2, ... components" if not comps else
+                                         f"no responsibility for {', '.join(bad)}" if bad else
+                                         f"each of the {len(comps)} component(s) states its responsibility")
+    if k in ("lld-ids-unique", "lld-elements", "lld-fields"):
+        return lld_condition(k, doc)
+    return False, f"no code check named {k!r}"''', r'''                                     f"{len(open_)} fact(s) still to be confirmed" if open_ else "nothing to be confirmed")
+    return False, f"no code check named {k!r}"'''),
+    Over("P137", "j2.py", r'''             **({"severity": "warn"} if c.get("severity") == "warn" else {}),
+             **({"assumptions": doc_assumptions(doc)} if c.get("names") else {})} for c in conds]''', r'''             **({"severity": "warn"} if c.get("severity") == "warn" else {})} for c in conds]'''),
+    Over("P137", "j2.py", r'''                     + "".join(opt(q, j, o) for j, o in enumerate(q["options"], 1)) for i, q in enumerate(qs, 1))
+
+
+''', r'''                     + "".join(opt(q, j, o) for j, o in enumerate(q["options"], 1)) for i, q in enumerate(qs, 1))
+'''),
+    Over("P137", "j2.py", r'''# ---- documents as the blueprint: the LLD's sections, elements and form fields are the website builders' spec
+def lld_slice(spec, ids):
+    """The part of the LLD (parse_lld data) for the given section ids: those sections and their elements and fields."""
+    ids = [str(i) for i in ids or []]
+    return {"sections": [s for s in spec.get("sections") or [] if s["id"] in ids],
+            "elements": [e for e in spec.get("elements") or [] if e["section"] in ids],
+            "fields": [f for f in spec.get("fields") or [] if f["section"] in ids]}
+
+
+def _has_selector(page, sel):
+    sel = str(sel or "")
+    if sel.startswith("#"):
+        return element_by_id(page, sel[1:]) is not None
+    if sel.startswith("."):
+        return bool(re.search(rf"""\bclass=["'][^"']*\b{re.escape(sel[1:])}\b""", page or ""))
+    return False
+
+
+def lld_check(page, sl):
+    """(ok, evidence) for a page against an LLD slice: every section id, element selector (and the selectors its
+    behaviour names) exists, and every form field exists with its type and required flag. Code only, no browser.
+    ponytail: structure, not what a click does; the behaviour steps (behavior-steps) are the upgrade."""
+    bad = []
+    for s in sl.get("sections") or []:
+        if not s.get("anchor") or element_by_id(page, s["anchor"]) is None:
+            bad.append(f"{s['id']} #{s.get('anchor')} isn't on the page")
+    for e in sl.get("elements") or []:
+        for sel in [e.get("selector")] + re.findall(r"`([#.][\w-]+)`", e.get("behaviour") or ""):
+            if sel and not _has_selector(page, sel):
+                bad.append(f"{e['id']} {sel} isn't on the page")
+    for f in sl.get("fields") or []:
+        scope = element_by_id(page, f["form"]) if f.get("form") else page
+        tag = re.search(rf"""<(?:input|select|textarea)\b[^>]*\bname=["']{re.escape(str(f.get('name')))}["'][^>]*>""",
+                        scope or "", re.I)
+        if not tag:
+            bad.append(f"{f['id']} field {f.get('name')} isn't in {'#' + f['form'] if f.get('form') else 'the page'}")
+            continue
+        ty = re.search(r"""\btype=["']([\w-]+)["']""", tag[0], re.I)
+        req = bool(re.search(r"\brequired\b", tag[0], re.I))
+        if (ty[1].lower() if ty else "text") != f.get("type"):
+            bad.append(f"{f['id']} field {f['name']} is type {ty[1] if ty else 'text'}, the spec says {f.get('type')}")
+        if req != bool(f.get("required")):
+            bad.append(f"{f['id']} field {f['name']} is {'required' if req else 'optional'}, the spec says "
+                       f"{'required' if f.get('required') else 'optional'}")
+    n = len(sl.get("sections") or []) + len(sl.get("elements") or []) + len(sl.get("fields") or [])
+    return not bad, "; ".join(bad) if bad else f"all {n} spec item(s) are on the page as written"
+
+
+def lld_markup(sl, title=""):
+    """Mock only: the HTML a scripted builder writes for an LLD slice (sections, elements that show their result,
+    forms with their fields)."""
+    out = ""
+    for s in sl.get("sections") or []:
+        inner = f"<h2>{html.escape(re.sub(r'[0-9]', '', title))}</h2>"
+        for e in [x for x in sl.get("elements") or [] if x["section"] == s["id"]]:
+            sel = e.get("selector") or ""
+            attr = f'id="{sel[1:]}"' if sel.startswith("#") else f'class="{sel[1:]}"'
+            inner += (f'<button {attr} type="button" style="min-height:44px;min-width:44px">Try it</button>')
+            for r in re.findall(r"`#([\w-]+)`", e.get("behaviour") or ""):
+                inner += f'<p id="{r}" hidden>Result shown here.</p>'
+        forms = {}
+        for f in [x for x in sl.get("fields") or [] if x["section"] == s["id"]]:
+            forms.setdefault(f.get("form"), []).append(f)
+        for form, fs in forms.items():
+            rows = "".join(f'<label>{html.escape(f["type"])} field <input name="{f["name"]}" type="{f["type"]}"'
+                           f'{" required" if f.get("required") else ""} style="display:block;min-height:44px"></label>'
+                           for f in fs)
+            fid = f'id="{form}" ' if form else ""
+            inner += (f'<form {fid}action="/send">{rows}<button type="submit" '
+                      'style="min-height:44px;min-width:44px">Send</button></form>')
+        out += f'<section id="{s["anchor"]}">{inner}</section>'
+    return out
+
+
+def mock_section(w, goal, sections, lld=None, anchors=()):
+    """mock_page's (head, body) plus the elements the workflow's behaviour steps use (a button for a click, a
+    paragraph for anything read)."""
+    head, body = mock_page(w, goal, sections, anchors)
+    body += lld_markup(lld, w["name"]) if lld else ""''', r'''def mock_section(w, goal, sections, anchors=()):
+    """mock_page's (head, body) plus the elements the workflow's behaviour steps use (a button for a click, a
+    paragraph for anything read)."""
+    head, body = mock_page(w, goal, sections, anchors)'''),
+    Over("P137", "j2.py", r'''
+
+
+def mock_prd_charter(text):
+    """Mock only: a PRD charter from a brief that labels its facts ("Users: ...", "Problem: ...")."""
+    m = re.search(r"\b(?:for|called)\s+([A-Z][\w']*(?:\s+[A-Z][\w']*)*)", text)
+    name = m.group(1) if m else "The product"
+
+    def field(label, default=""):
+        x = re.search(rf"(?:{label})\s*:\s*(.+?)(?:\.\s|\.$|$)", text, re.I | re.S)
+        return " ".join(x.group(1).split()) if x else default
+    features = [f.strip() for f in re.split(r",|;|\band\b", field(r"must-have features|features")) if f.strip()]
+    success = [f.strip() for f in field(r"success").split(";") if f.strip()]
+    users = field("users")
+    if not features:
+        # A brief that labels nothing: the mock reads the brief's own sentences about what the page and the form do,
+        # and its "must" sentences as the measures. Every word is the brief's; nothing is invented.
+        sents = [" ".join(s.split()).split(":")[0].strip(" .") for s in re.split(r"(?<=\.)\s+|\n+", text)]
+        features = [s for s in sents if re.match(r"The (?:page|form|weekly|class)\b", s)]
+        success = success or [s[:1].lower() + s[1:] for s in sents if " must " in f" {s} "][:2]
+        users = users or ("visitors" if features else "")
+    groups = [re.sub(r"^(?:the|its|our)\s+", "", x.strip().rstrip("."), flags=re.I)       # the mock Identity's groups
+              for x in re.split(r",|;|\band\b", re.sub(r"\([^)]*\)", "", users)) if x.strip(" .")]  # (mock only)
+    items = [f"The Problem section states the problem {name} solves", "The Users section says who the users are",
+             "The Goals section lists the goals as G1, G2, ...",
+             "The Requirements section lists every must-have feature as R1, R2, ...",
+             "The Success metrics section gives a measurable metric for each goal",
+             "The Out of scope section says what the product won't do"]
+    return {"statement": f"A PRD for {name}", "product_name": name, "site_name": name,
+            "users": users or "Its users", "audience": users or "Its users",
+            "user_groups": [{"name": x, "actions": features if i == 0 else []} for i, x in enumerate(groups)],
+            "problem": field("problem", "The problem the brief describes"), "features": features,
+            "constraints": [c.strip() for c in field("constraints").split(";") if c.strip()], "success_measures": success,
+            "facts": [name] + features, "standards": ["Every requirement testable"], "rules": ["No invented facts"],
+            "done_when": items, "core": [True, False, False, True, True, False], "to_be_confirmed": [],
+            "dropped_from_brief": [], "business_type": "prd", "visitor_needs": []}
+
+
+def mock_form_charter(kind, text):
+    """Mock only: the charter of a type made from the document form: one done-when item per section, naming it."""
+    m = re.search(r"\b(?:for|called)\s+([A-Z][\w']*(?:\s+[A-Z][\w']*)*)", text)
+    name, label = (m.group(1) if m else "the Requester"), j2_types.info(kind)["label"]
+    items = [f"The {x} section is written for {name}" for x in doc_sections(kind)]
+    return {"statement": f"A {label.lower()} for {name}", "product_name": name, "site_name": name, "audience": "its readers",
+            "facts": [], "standards": ["Plain and specific"], "rules": ["No invented facts"], "done_when": items,
+            "core": [True] * len(items), "to_be_confirmed": [], "dropped_from_brief": [], "business_type": kind,
+            "visitor_needs": []}
+
+
+def mock_form_section(kind, w, goal):
+    """Mock only: the markdown a scripted builder writes for each section a document-form workflow names."""
+    secs, name = doc_sections(kind), (goal or {}).get("product_name") or "the Requester"
+    label = j2_types.info(kind)["label"].lower()
+    return "\n".join(f"## {x}\n\nThis section sets out the {x.lower()} of the {label} for {name}, in plain words a reader "
+                     "can act on.\n" for x in (wf_sections(w, secs) or secs[:1]))
+
+
+def mock_form_folder_charter(kind, text):''', r'''
+def mock_form_folder_charter(kind, text):'''),
+    Over("P137", "j2.py", r'''    out["README.md"] = f"# {g.get('product_name') or 'Agent'}\n\n" + "".join(f"- {x}\n" for x in g.get("never_do") or [])
+    return out
+
+
+def mock_doc_section(w, goal):
+    """Mock only: the markdown a scripted builder writes for the PRD section its workflow names."""
+    many = wf_sections(w, doc_sections("prd"))
+    if len(many) > 1:      # a workflow that writes several sections writes each, in order
+        return "\n".join(mock_doc_section({**w, "sections": [x]}, goal) for x in many)
+    g = goal or {}
+    sec = (wf_sections(w, doc_sections("prd")) or doc_sections("prd"))[0]
+    name, feats, succ = g.get("product_name") or "The product", g.get("features") or [], g.get("success_measures") or []
+    groups = [x for x in g.get("user_groups") or [] if isinstance(x, dict)]
+    who = groups[0]["name"] if groups and groups[0].get("actions") else "Users"
+    idle = " ".join(f"{x['name'][:1].upper() + x['name'][1:]} {NO_ACTIONS}." for x in groups if not x.get("actions"))
+    body = {"Problem": f"{g.get('problem') or ''}. {name} exists to solve this.",
+            "Users": f"The users of {name} are {g.get('users') or 'its users'}." + (f"\n\n{idle}" if idle else ""),
+            "Goals": "\n".join(f"- **G{i}**: {s}" for i, s in enumerate(succ, 1)) or f"- **G1**: {name} solves the problem",
+            # A labelled brief's features are verb phrases ("see the menu"); a brief the mock read whole gives whole
+            # sentences, which are written as they stand with the group named after them.
+            "Requirements": "\n".join(f"{i}. **R{i}**: " + (f"{f} ({who})" if f[:1].isupper() else
+                                                            f"{who[:1].upper() + who[1:]} can {f}")
+                                      for i, f in enumerate(feats, 1)),
+            "Success metrics": "| Goal | Metric |\n|---|---|\n" + "\n".join(f"| G{i} | {s} |" for i, s in enumerate(succ, 1)),
+            "Out of scope": "\n".join(f"- Anything outside this constraint: {c}" for c in g.get("constraints") or [])
+                            or f"- Features beyond the listed requirements of {name}"}[sec]
+    return f"## {sec}\n\n{body}\n"
+
+
+def mock_doc_atom(w):
+    """The work atom the mock Adaptation writes for a PRD section workflow: the heading is there, the section isn't
+    empty, and the Requirements ids are unique."""
+    sec = (wf_sections(w, doc_sections("prd")) or doc_sections("prd"))[0]
+    checks = [{"text": f"The document has the heading {sec}.", "type": "heading-present", "target": sec, "expect": True},
+              {"text": f"The {sec} section isn't empty (at least 5 words).", "type": "section-not-empty", "target": sec,
+               "expect": 5}]
+    if sec == "Requirements":
+        checks.append({"text": "Requirement ids R1, R2, ... are unique.", "type": "ids-unique", "target": "R", "expect": True})
+    return {"goal": f"The PRD's {sec} section is written from the charter", "constraints": ["Markdown only, never HTML",
+            "Other sections stay unchanged", "No invented facts"],
+            "context": [f"charter item {i}" for i in w.get("covers") or []] + [f"finding {f}" for f in w.get("fixes") or []]
+            or ["charter goal"],
+            "how": {"kind": "AI", "agent": "Builder", "steps": f"Write the \"## {sec}\" section of the PRD in markdown"},
+            "expected_output": [{"text": f"The {sec} heading", "kind": "heading", "target": sec}]
+            + ([{"text": "Requirement ids R1, R2, ... with no repeats", "kind": "ids", "target": "R"}]
+               if sec == "Requirements" else []),
+            "verification": checks}
+
+
+# ---- design documents (opt-in): PRD, then HLD, then LLD, built as a chain; the HLD and LLD reuse the PRD path
+# (a document output type: markdown sections, checks by code, no browser, exported to .docx).
+
+
+
+
+
+
+
+
+
+
+def _md_list(doc, section):
+    return [ln for ln in strip_md(md_section(doc, section) or "").splitlines() if ln.strip()]
+
+
+def parse_hld(doc):
+    """The HLD's components: [{"id", "name", "responsibility", "covers": [R ids]}], read from the Components section."""
+    out = []
+    for ln in _md_list(doc, sec_name("hld", "components")):
+        m = re.match(r"\s*(?:[-*+]\s+)?(C\d+)\b\s*[:.-]?\s*(.*)$", ln)
+        if m:
+            name, _, rest = m[2].partition(":")
+            out.append({"id": m[1], "name": name.strip() if rest else "",
+                        "responsibility": re.split(r"\bCovers\b", rest or name)[0].strip(" ."),
+                        "covers": re.findall(r"\bR\d+\b", ln)})
+    return out
+
+
+def parse_lld(doc):
+    """The LLD as data: {"sections": [{id, anchor, page, implements}], "elements": [{id, section, selector, trigger,
+    behaviour}], "fields": [{id, section, form, name, type, required, validation}]}. A missing part stays None so the
+    L-checks can name it."""
+    raw = lambda s: [ln for ln in (md_section(doc, s) or "").splitlines() if ln.strip()]
+    tick = lambda ln: re.findall(r"`([^`]+)`", ln)
+    secs, els, flds = [], [], []
+    for ln in raw(sec_name("lld", "sections")):
+        if m := re.match(r"\s*(?:[-*+]\s+)?(?:\*\*)?(S\d+)(?:\*\*)?\b(.*)$", ln):
+            t = tick(m[2])
+            page = re.search(r"page\s+`?([\w./-]+)`?", m[2])
+            secs.append({"id": m[1], "anchor": next((x[1:] for x in t if x.startswith("#")), None),
+                         "page": page[1] if page else None, "implements": list(dict.fromkeys(re.findall(r"\bC\d+\b", m[2])))})
+    for ln in raw(sec_name("lld", "elements")):
+        if m := re.match(r"\s*(?:[-*+]\s+)?(?:\*\*)?(E\d+)(?:\*\*)?\s+in\s+(S\d+)\s*:?\s*(.*)$", ln):
+            t = tick(m[3])
+            tr, bh = re.search(r"trigger\b\s*:?\s*([^;]+)", m[3]), re.search(r"behaviou?r\b\s*:?\s*(.+)", m[3])
+            els.append({"id": m[1], "section": m[2], "selector": t[0] if t else None,
+                        "trigger": tr[1].strip() if tr else None, "behaviour": bh[1].strip(" .") if bh else None})
+    for ln in raw(sec_name("lld", "form_fields")):
+        if m := re.match(r"\s*(?:[-*+]\s+)?(?:\*\*)?(F\d+)(?:\*\*)?\s+in\s+(S\d+)\s*,?\s*(.*)$", ln):
+            t = tick(m[3])
+            fld = re.search(r"field\s+`([^`]+)`", m[3])
+            ty, rq, va = (re.search(r"type\b\s*:?\s*(\w+)", m[3]), re.search(r"required\b\s*:?\s*(yes|no|true|false)\b", m[3], re.I),
+                          re.search(r"validation\b\s*:?\s*(.+)", m[3]))
+            flds.append({"id": m[1], "section": m[2], "form": next((x[1:] for x in t if x.startswith("#")), None),
+                         "name": fld[1] if fld else None, "type": ty[1].lower() if ty else None,
+                         "required": (rq[1].lower() in ("yes", "true")) if rq else None,
+                         "validation": va[1].strip(" .") if va else None})
+    return {"sections": secs, "elements": els, "fields": flds}
+
+
+def doc_agent_output(kind, doc):
+    """The document-level agent_output the next document reads instead of the whole text (built by code)."""
+    if kind == "prd":
+        body = md_section(doc, sec_name("prd", "requirements")) or ""
+        return {"kind": "prd", "requirements": [{"id": f"R{m[1]}", "text": m[2].strip()} for m in
+                                               re.finditer(r"(?m)^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*)?R(\d+)(?:\*\*)?\s*[:.-]?\s*(.+)$",
+                                                           strip_md(body))]}
+    if kind == "hld":
+        return {"kind": "hld", "components": parse_hld(doc)}
+    return {"kind": "lld", **parse_lld(doc)}
+
+
+def _no_dups(items):
+    return [x for i, x in enumerate(items) if x in items[:i]]
+
+
+def lld_condition(k, doc):
+    """(met, evidence) for the LLD's own checks (L2 ids, L3 elements, L4 fields)."""
+    p = parse_lld(doc)
+    if k == "lld-ids-unique":
+        ids = [x["id"] for x in p["sections"] + p["elements"] + p["fields"]]
+        sel = [x["anchor"] for x in p["sections"] if x["anchor"]] + [x["selector"] for x in p["elements"] if x["selector"]]
+        dup = _no_dups(ids) + _no_dups(sel)
+        bad = [x["id"] for x in p["sections"] if not x["anchor"]]
+        return bool(p["sections"]) and not dup and not bad, (
+            "no S1, S2, ... section entries" if not p["sections"] else
+            f"repeated: {', '.join(dict.fromkeys(dup))}" if dup else f"section(s) without an id: {', '.join(bad)}" if bad else
+            f"{len(ids)} entry ids and {len(sel)} selectors, all unique")
+    if k == "lld-elements":
+        bad = [f"{x['id']} (no {', '.join(f for f in ('selector', 'trigger', 'behaviour') if not x[f])})"
+               for x in p["elements"] if not (x["selector"] and x["trigger"] and x["behaviour"])]
+        return not bad, (f"incomplete: {'; '.join(bad)}" if bad else
+                         f"each of the {len(p['elements'])} interactive element(s) has a selector, a trigger and a behaviour")
+    bad = [f"{x['id']} (no {', '.join(f for f, v in (('name', x['name']), ('type', x['type']), ('required flag', x['required'])) if v is None)})"
+           for x in p["fields"] if x["name"] is None or x["type"] is None or x["required"] is None]
+    return not bad, (f"incomplete: {'; '.join(bad)}" if bad else
+                     f"each of the {len(p['fields'])} form field(s) has a name, a type and a required flag")
+
+
+def mock_hld_section(w, goal):
+    """Mock only: the markdown a scripted builder writes for the HLD section its workflow names, from the charter."""
+    many = wf_sections(w, doc_sections("hld"))
+    if len(many) > 1:      # a workflow that writes several sections writes each, in order
+        return "\n".join(mock_hld_section({**w, "sections": [x]}, goal) for x in many)
+    g = goal or {}
+    sec = (wf_sections(w, doc_sections("hld")) or doc_sections("hld"))[0]
+    name, reqs = g.get("product_name") or "The product", ((g.get("chain") or {}).get("prd") or {}).get("requirements") or []
+    reqs = reqs or [{"text": f} for f in g.get("features") or []]      # no PRD asked for: the charter's features
+    feat = lambda r: (r["text"].split(" can ")[-1] if " can " in r["text"] else r["text"]).strip(" .").lower()
+    body = {"Purpose and scope": f"{name} solves this: {g.get('problem') or 'the problem in the brief'}. This design covers "
+                                 "every requirement in the PRD and nothing else.",
+            "Pages": "- The product is one page, index.html, with one section for each component below.",
+            "Components": "\n".join(f"- **C{i}** {feat(r)}: builds and shows {feat(r)}." + (f" Covers {r['id']}." if r.get("id") else "")
+                                    for i, r in enumerate(reqs, 1)) or "- **C1** the page: shows the product.",
+            "Data flow": "- Forms send what visitors type to the site owner by email; nothing is stored in the page.\n"
+                         "- No outside service is called when the page loads.",
+            "Hosting and deployment": "The page is a single static file. It is uploaded to any static host and replaced "
+                                      "on every release.",
+            "Risks": "- A form may send nothing if the email address is wrong; the owner checks the first message.\n"
+                     "- A section may not fit a small phone screen; each section is checked at phone width."}[sec]
+    return f"## {sec}\n\n{body}\n"
+
+
+def mock_lld_section(w, goal):
+    """Mock only: the markdown for the LLD section a workflow names, one page section per HLD component."""
+    many = wf_sections(w, doc_sections("lld"))
+    if len(many) > 1:      # a workflow that writes several sections writes each, in order
+        return "\n".join(mock_lld_section({**w, "sections": [x]}, goal) for x in many)
+    g = goal or {}
+    sec = (wf_sections(w, doc_sections("lld")) or doc_sections("lld"))[0]
+    comps = ((g.get("chain") or {}).get("hld") or {}).get("components") or [{"id": "C1"}]
+    name = g.get("product_name") or "The product"
+    n = len(comps)
+    body = {"Pages and sections": "\n".join(f"- **S{i}** `#sec-{i}` (page index.html): shows {c['id']}. Implements {c['id']}."
+                                            for i, c in enumerate(comps, 1)),
+            "Interactive elements": "\n".join(f"- **E{i}** in S{i}: `#act-{i}` trigger click; behaviour shows the result in "
+                                              f"`#res-{i}`." for i in range(1, n + 1)),
+            "Form fields": "\n".join(f"- **F{i}** in S{i}, form `#form-{i}`: field `name-{i}`, type text, required yes, "
+                                     "validation not empty." for i in range(1, n + 1, 2)),
+            "File structure": f"- `index.html`: the single page of {name}, with every section in the order above.",
+            "Responsive and accessibility rules": "- Every button and field is big enough to tap on a phone.\n"
+                                                 "- Every field has a visible label."}[sec]
+    return f"## {sec}\n\n{body}\n"
+
+''', r'''    out["README.md"] = f"# {g.get('product_name') or 'Agent'}\n\n" + "".join(f"- {x}\n" for x in g.get("never_do") or [])
+    return out
+
+'''),
+    Over("P137", "j2.py", r'''
+
+def stage_goal(kind, base, chain):
+    """Code's charter for the HLD or LLD: the earlier charter's facts, one checkable item per section of the new
+    document, and the earlier documents' agent_output under "chain" (never their text)."""
+    name = base.get("product_name") or base.get("site_name") or "The product"
+    reqs = [r["id"] for r in (chain.get("prd") or {}).get("requirements") or []]
+    comps = [c["id"] for c in (chain.get("hld") or {}).get("components") or []]
+    items, kinds = [], {}
+    cite, part = doc_cites(kind), j2_types.section_parts(kind)
+    for s in output_def(kind)["sections"]:
+        c = cite.get(s)
+        got = [x["id"] for x in (chain.get(c[0]) or {}).get(c[1]) or []] if c else []
+        extra = f", and names every {c[1][:-1]} ({', '.join(got)}) it {c[2]}" if got else ""
+        items.append(f"The {s} section is written for {name}{extra}")
+        if part.get(s):
+            kinds[items[-1]] = part[s]      # code's item for a section: its kind is that section's rate-card part
+    keep = {k: base[k] for k in ("product_name", "users", "audience", "problem", "features", "user_groups", "constraints",
+                                 "success_measures") if k in base}
+    return {**keep, "statement": f"An {kind.upper()} for {name}", "site_name": name, "product_name": name,
+            "business_type": kind, "facts": [name], "standards": ["Every item traceable to the PRD"],
+            "rules": ["No invented facts"], "done_when": items, "core": [True] * len(items), "item_kinds": kinds,
+            "item_checks": {t: {"type": "section-not-empty", "target": s, "expect": 1}      # P30 (D433): one item per section
+                            for t, s in zip(items, output_def(kind)["sections"])},
+            "to_be_confirmed": [],
+            "dropped_from_brief": [], "visitor_needs": [], "chain": {**chain, "prd_ids": reqs, "hld_ids": comps}}
+
+
+# ---- what the department builds: one registry entry per output type. The flow, agents, budget, rulings, receipts
+# and the 3-attempt rule are shared; an entry says what is built and how it is checked. A document type (sections
+# set) is markdown assembled in section order, checked by code with no browser, and exported at the end.
+# A documents run that ends with a page: its details are asked once, before the first document (the answers go into the
+# charter every stage uses), and the page stage asks again only for what is genuinely missing. {page}: the page type's
+# label, lower case ("website").
+SITE_FIRST = ("\nA {page} will be built from these documents. In this same round, also ask the Requester (one question) "
+              "for the content details only they know that the {page} and its forms need and the brief lacks: for example "
+              "menu items and prices, opening hours, the address, the phone number and email, and the fields a form should "
+              "ask for. Ask for them once, now: they go into the charter every document and the {page} use. Never invent "
+              "them. If the brief already gives them, ask nothing about them.")
+SITE_LATER = ("\nThe documents are written and the Requester was already asked for the {page}'s details before them (see "
+              "EARLIER QUESTIONS AND ANSWERS). Ask again only for what is genuinely missing; never repeat a question.")''', r'''# ---- what the department builds: one registry entry per output type. The flow, agents, budget, rulings, receipts
+# and the 3-attempt rule are shared; an entry says what is built and how it is checked. A document type (sections
+# set) is markdown assembled in section order, checked by code with no browser, and exported at the end.'''),
+    Over("P137", "j2.py", r'''WF_KINDS = "|".join(f'"{k}"' for k in expect_kinds(CHECK_TYPES))
+
+
+''', r'''WF_KINDS = "|".join(f'"{k}"' for k in expect_kinds(CHECK_TYPES))
+'''),
+    Over("P137", "j2.py", r'''    return t if t in j2_types.names() else j2_types.default()
+
+
+''', r'''    return t if t in j2_types.names() else j2_types.default()
+'''),
+    Over("P137", "j2.py", r'''    for k, v in (t.pop("mock", None) or {}).items():      # a function name, or the ids doc_atom_for checks for unique
+        if not isinstance(v, dict) and not (str(v).startswith("mock_") and callable(globals().get(v))):
+            raise ValueError(f"{kind}: mock {k} names no mock function: {v!r}")
+        t[f"mock_{k}"] = (doc_atom_for(t["sections"], v) if isinstance(v, dict) else
+                          partial(globals()[v], kind) if v.startswith("mock_form_") else globals()[v])
+    return t
+
+
+def doc_sections(kind):
+    """A document type's section names, from its template (templates/<kind>/generic.json)."""
+    return tuple(output_def(kind)["sections"])
+
+
+def sec_name(kind, field):
+    """The heading of the section that holds `field`, read from the type's template."""
+    return j2_types.section_of(kind, field)''', r'''    for k, v in (t.pop("mock", None) or {}).items():      # a function name
+        if not (str(v).startswith("mock_") and callable(globals().get(v))):
+            raise ValueError(f"{kind}: mock {k} names no mock function: {v!r}")
+        t[f"mock_{k}"] = partial(globals()[v], kind) if v.startswith("mock_form_") else globals()[v]
+    return t'''),
+    Over("P137", "j2.py", r'''def doc_cites(kind):
+    """{section: (cited type, its list, the citing field)}: the template's cross-document ref_exists rules."""
+    return j2_types.cites(kind)
+
+
+def doc_plan_data(kind):
+    """What Adaptation's document task carries (there is no fixed plan): the
+    type's sections from its template, in document order, with their fields, as data; then the planning guidance
+    plan.md gave, made from the same data (section parts, citations, id formats, in-document references)."""''', r'''def doc_plan_data(kind):
+    """What Adaptation's document task carries (there is no fixed plan): the
+    type's sections from its template, in document order, with their fields, as data; then the planning guidance
+    plan.md gave, made from the same data (section parts, id formats, in-document references)."""'''),
+    Over("P137", "j2.py", r'''    words = lambda f: f.replace("_", " ")
+    cite = [f"the workflow that writes {x} names every {d.upper()} {words(lst)[:-1]} id it {f} "
+            f"({j2_types.id_prefixes(d).get(lst, '')}1, ...)" for x, (d, lst, f) in j2_types.cites(kind).items()]
+    refs = [f"every {words(r['path'].split('[].')[0])[:-1]} names its {words(r['path'].split('[].')[1])} "''', r'''    words = lambda f: f.replace("_", " ")
+    refs = [f"every {words(r['path'].split('[].')[0])[:-1]} names its {words(r['path'].split('[].')[1])} "'''),
+    Over("P137", "j2.py", r'''            + "".join(f"{x[0].upper() + x[1:]}. " for x in cite + refs)''', r'''            + "".join(f"{x[0].upper() + x[1:]}. " for x in refs)'''),
+    Over("P137", "j2.py", r'''    real run (workable() counts both). So a run that ended with open items is never saved as a run template, reused as a
+    folder, or served by the content door."""''', r'''    real run (workable() counts both). So a run that ended with open items is never saved as a run template or reused as a
+    folder."""'''),
+    Over("P137", "j2.py", r'''                       or (None if "output" in head else LEGACY_OUTPUT))
+
+
+
+
+def run_page(kinds):''', r'''                       or (None if "output" in head else LEGACY_OUTPUT))
+
+
+def atom_section_body(d, wfs, atom_id):
+    """The markdown (or HTML) section an atom's workflow wrote, from the run folder: sections.json for the current
+    stage, stage-<document>.json for the earlier ones."""
+    w = next((x for x in wfs if any(a["id"] == atom_id for a in x.get("atoms") or [])), None)
+    if not w or not d:
+        return None
+    sources = [_read(d, "sections.json", {})] + [(_read(d, f, {}) or {}).get("sections") or {}
+                                                  for f in sorted(os.listdir(d)) if re.fullmatch(r"stage-\w+\.json", f)]
+    return next((x["body"] for src in sources for k, x in src.items() if k == w.get("section") and x.get("body")), None)
+
+
+def run_page(kinds):'''),
+    Over("P137", "j2.py", r'''
+def atom_section_body(d, wfs, atom_id):
+    """The markdown (or HTML) section an atom's workflow wrote, from the run folder: sections.json for the current
+    stage, stage-<document>.json for the earlier ones."""
+    w = next((x for x in wfs if any(a["id"] == atom_id for a in x.get("atoms") or [])), None)
+    if not w or not d:
+        return None
+    sources = [_read(d, "sections.json", {})] + [(_read(d, f, {}) or {}).get("sections") or {}
+                                                  for f in sorted(os.listdir(d)) if re.fullmatch(r"stage-\w+\.json", f)]
+    return next((x["body"] for src in sources for k, x in src.items() if k == w.get("section") and x.get("body")), None)
+
+
+def saved_timing(d):''', r'''
+def saved_timing(d):'''),
+    Over("P137", "j2.py", r'''        # design documents (opt-in, code-detected): the stages of a run (PRD, HLD, LLD, then the site), each document's
+        # agent_output, and what earlier stages left behind. Empty for every other run.
+        self.docset, self.stages, self.stage_i, self.chain, self.docs = [], [], 0, {}, {}''', r'''        # the stages of a run: its product, then the sends that follow it (D472). Empty for a run that sends nothing.
+        self.stages, self.stage_i = [], 0'''),
+    Over("P137", "j2.py", r'''        self.open_docs = []          # documents the Requester accepted as they were, with what was still not right
+        self.given = {}              # workflow id -> {"edges": [{atom, why}], "whole": bool}: what its builder's prompt held (atom/1)
+        self.board = j2_board.new_board()   # board/1 (j2_board.py): questions and answers, behind J2_BOARD=1
+        self.board_read = {}         # function -> board ids it has just read: post() tags its next message "[read Q-n]"
+        self.rechecks, self.doc_changes = [], []    # board/1 part C: recheck entries (audits.json) and doc changes made
+        self.board_failed = []       # atoms a board change left failing: Adaptation takes them after this turn
+        self.board_asks = []         # a PRD change a board answer asked for: Identity takes it after this turn
+        self.past_workflows, self.stage_archive, self.site_tag, self.stage_checked = [], [], "", True
+        self.blueprint, self.proposed_lld, self.lld_revisions, self.lld_conflicts = None, {}, [], {}   # the LLD as the spec
+        self.stage_calls0 = 0         # AI calls before the current stage (a document's call range, for the cost estimate)''', r'''        self.given = {}              # workflow id -> {"edges": [{atom, why}], "whole": bool}: what its builder's prompt held (atom/1)
+        self.board = j2_board.new_board()   # board/1 (j2_board.py): questions and answers, behind J2_BOARD=1
+        self.board_read = {}         # function -> board ids it has just read: post() tags its next message "[read Q-n]"
+        self.board_asks = []         # a question for the Requester a board entry routed: Identity takes it after this turn
+        self.past_workflows, self.stage_archive, self.stage_checked = [], [], True'''),
+    Over("P137", "j2.py", r'''        self.reused_from = None      # step 6: the run template whose folder files this run started from
+        # J2_ARTIFACT_LIBRARY=1 (artifact-reuse/1): the content door, a document section served from its source run (_route_content)
+        self.art_lib = j2_artifact_lib.enabled()
+        self.content_decisions, self.content_routes, self.content_sources, self.content_draft = [], {}, {}, {}
+        self.style = None                              # the style guide, written by the first workflow that runs''', r'''        self.reused_from = None      # step 6: the run template whose folder files this run started from
+        self.style = None                              # the style guide, written by the first workflow that runs'''),
+    Over("P137", "j2.py", r'''        if gone := [k for k in t["stages"] if k in j2_types.names() and self._doc_type(k)]:''', r'''        if gone := [k for k in t["stages"] if k not in j2_types.names() or self._doc_type(k)]:      # D591: a document type of an old template is gone, or hidden'''),
+    Over("P137", "j2.py", r'''            self._event("system", "run_template", f"used_by not written: {type(e).__name__}: {e}")
+        docs = [k for k in stages + extra if j2_types.info(k)["form"] == "document"]
+        if docs and stages + extra != asked:      # the template has stages the brief did not name: they are built too
+            deeds = [k for k in self.stages if k in j2_send.DEEDS]
+            self.docset = docs
+            self.stages = docs + deeds + [k for k in stages + extra if k not in docs]
+            self.stage_i = 0
+            self.site_tag = self.stages[0] + "-" if len(self.stages) > 1 else ""
+            self.stage_checked = False
+        self.post("system", "The run template sets what is built: " + ", then ".join(self._sw(k) for k in stages)''', r'''            self._event("system", "run_template", f"used_by not written: {type(e).__name__}: {e}")
+        self.post("system", "The run template sets what is built: " + ", then ".join(self._sw(k) for k in stages)'''),
+    Over("P137", "j2.py", r'''        stages = [k for k in t["stages"] if k in j2_types.names() and any(r["stage"] == k and r["key"] in sel for r in t["rows"])]
+        if gone := [k for k in stages if self._doc_type(k)]:      # P56 (D472)''', r'''        stages = [k for k in t["stages"] if any(r["stage"] == k and r["key"] in sel for r in t["rows"])]
+        if gone := [k for k in stages if k not in j2_types.names() or self._doc_type(k)]:      # P56 (D472); D591: a document type of an old template is gone, or hidden'''),
+    Over("P137", "j2.py", r'''        fails = self.open_docs + fails + self._real_run_open() + self._stage_blocked() + self._open_items() + self._parked_lines()      # P30 (D433; D452); P52 (D468)''', r'''        fails = fails + self._real_run_open() + self._stage_blocked() + self._open_items() + self._parked_lines()      # P30 (D433; D452); P52 (D468)'''),
+    Over("P137", "j2.py", r'''                **output_info(self.output, self.dir, self.audits, [k for k in self.docset if k in self.docs],
+                              run_page([self.output, *self.stages]))}''', r'''                **output_info(self.output, self.dir, self.audits, None, run_page([self.output, *self.stages]))}'''),
+    Over("P137", "j2.py", r'''                                "paused": p, "audits": self.audits, "output": self.output, "doc": self.doc, "saved": None}, self.docs)''', r'''                                "paused": p, "audits": self.audits, "output": self.output, "doc": self.doc, "saved": None}, {})'''),
+    Over("P137", "j2.py", r'''            if self.board_failed and self.turn != "adaptation":
+                # A board change left a built atom failing its checks (board/1 part C): the existing atom_failed
+                # path takes it, and its own ending hands the turn on.
+                h = self.board_failed.pop(0)
+                self.post("system", f"{', '.join(h['atoms'])} {h['owner_note']}. Adaptation reads the receipts and "
+                                    "prices the fix.", warning=True)
+                self._handoff("adaptation", kind="atom_failed", **h)
+            if self.board_asks and self.turn != "identity":
+                # A board answer asked for a PRD change (board/1 part C): Identity decides it as a change request,
+                # on the same path as any question the charter can't answer, and the flow resumes after it.''', r'''            if self.board_asks and self.turn != "identity":
+                # A board question for the Requester: Identity decides it, on the same path as any question the charter
+                # can't answer, and the flow resumes after it.'''),
+    Over("P137", "j2.py", r'''            self.outcome = ("Done with open items: " if self.outcome.startswith("Done:") else self.outcome.rstrip(".") + ". ") + "; ".join(x) + "."
+        self._board_tally()      # board/1 part C: what each document change reached, now that nothing is left to build
+        if not self.paused:''', r'''            self.outcome = ("Done with open items: " if self.outcome.startswith("Done:") else self.outcome.rstrip(".") + ". ") + "; ".join(x) + "."
+        if not self.paused:'''),
+    Over("P137", "j2.py", r'''    # ---- design documents: stages. PRD, HLD and LLD run one after another through the same flow (each its own output
+    # type, charter, plan, build and audit); the site follows when it was asked for. Plain runs never get here.
+    mock_sends = None             # offline: the planner's sends, set per test (default: the mock's reading of the brief, P54)
+    mock_deliverables = None      # offline: the planner's choice, set per test (default: the types the brief names, j2_types.named)''', r'''    # ---- stages: the product of a run, then the sends the plan lists (D472, D591). A written document is a file of the product, never a stage.
+    mock_sends = None             # offline: the planner's sends, set per test (default: the mock's reading of the brief, P54)
+    mock_deliverables = None      # offline: the planner's choice, set per test (default: the types the brief names, j2_types.named)
+    mock_documents = None         # offline: the documents the planner names, [{file, why}], set per test (default: none; D591: no word of a brief names one)'''),
+    Over("P137", "j2.py", r'''            self.stages, self.stage_i, self.site_tag, self.stage_checked = [main] + deeds, 0, "", False''', r'''            self.stages, self.stage_i, self.stage_checked = [main] + deeds, 0, False'''),
+    Over("P137", "j2.py", r'''        def offline_docs():      # P56 (D472): offline, a document type the brief names is a file the plan writes
+            if self.mock_deliverables is not None:
+                return []
+            return [{"file": f"{k}.md", "why": "the brief names it"}
+                    for k in j2_types.named(" ".join(str(t or "") for t in said)) if self._doc_type(k)]''', r'''        def offline_docs():      # P56 (D472): offline, the documents a test says the plan names (D591: the mock planner reads none from the brief)
+            return [dict(d) for d in self.mock_documents or []]'''),
+    Over("P137", "j2.py", r'''    def _stage_artifacts(self):
+        """The finished document stage: exported, its agent_output (what the next document reads), its record."""
+        kind = self.stage_kind
+        self._export()
+        ao = doc_agent_output(kind, self.sites[-1])
+        self.chain[kind] = ao
+        self.docs[kind] = {"file": self.out["file"], "docx": self.out["file"][:-3] + ".docx", "agent_output": ao,
+                           "calls": {"from": self.stage_calls0 + 1, "to": self.calls},
+                           "workflows": [w["id"] for w in self.workflows], "atoms": [a["id"] for w in self.workflows
+                                                                                      for a in w.get("atoms") or []]}
+        self.save("documents.json", self.docs)
+
+    def _next_stage(self):
+        """A stage passed its audit. True when another starts (the caller returns), False after the last."""
+        if not self.stages:
+            return False
+        if self.doc:
+            self._stage_artifacts()''', r'''    def _next_stage(self):
+        """A stage passed its audit. True when another starts (the caller returns), False after the last."""
+        if not self.stages:
+            return False'''),
+    Over("P137", "j2.py", r'''    # ---- funding the chain. Documents the Requester asked for are not optional, and the LLD is the site's blueprint:
+    # nothing is skipped by code. When the work credits left can't cover the stages still to do, the Requester gets the
+    # decision question (add credits, leave out, finish as it is), with each document and the site as an item.''', r'''    # ---- funding the stages. What the Requester asked for is not optional: nothing is skipped by code. When the work credits
+    # left can't cover the stages still to do, the Requester gets the decision question (add credits, or leave out), with each
+    # stage as an item.'''),
+    Over("P137", "j2.py", r'''        """Start stage i, unless the credits left can't cover it and the rest (then the Requester is asked). False when
+        no stage is left."""''', r'''        """Start stage i (a send deed: the one stage with no agents, code does it all in _deed_stage), unless the credits left
+        can't cover it and the rest (then the Requester is asked). False when no stage is left."""'''),
+    Over("P137", "j2.py", r'''        self._begin_stage(self.stages[i], self.stage_archive[0]["goal"])''', r'''        self._deed_stage(self.stages[i])'''),
+    Over("P137", "j2.py", r'''        if self.docs:
+            opts.append("Finish as it is: you get what is already written, and the rest is not made")
+            budget.append(0)
+            choices.append("ship")
+        ask = {"continue": "add more and keep going", "drop": "leave out what doesn't fit", "ship": "finish as it is"}''', r'''        ask = {"continue": "add more and keep going", "drop": "leave out what doesn't fit"}'''),
+    Over("P137", "j2.py", r'''    def _reask(self, q, h, keys, clear=False):
+        """An answer that names no option: asked again, every time, never defaulted. It can't loop: each re-ask is a
+        pause only a new Requester message resumes, and Decide for me answers with a bare option number. clear (P54, D470): the
+        answer was clear and can't be done (the reason is said): asked again without calling it unclear."""
+        if self.decisions and not clear:
+            self.decisions[-1]["unclear"] = True
+        if not clear:
+            self._event("identity", "unclear_answer", f"answer to '{q.get('question')}' names no option")''', r'''    def _reask(self, q, h, keys):
+        """An answer that names no option: asked again, every time, never defaulted. It can't loop: each re-ask is a
+        pause only a new Requester message resumes, and Decide for me answers with a bare option number."""
+        if self.decisions:
+            self.decisions[-1]["unclear"] = True
+        self._event("identity", "unclear_answer", f"answer to '{q.get('question')}' names no option")'''),
+    Over("P137", "j2.py", r'''        self._ask_user(("None of that can be left out, for the reason above. " if clear else "I couldn't tell which option you chose. ") + (", ".join(ways[:-1]) + ", or " + ways[-1] if len(ways) > 1 else ways[0]) + ".", [q],
+                       "limit", auto=True, options_only=True,
+                       handoff={**{k: h[k] for k in keys if k in h}, "reasked": True})
+
+    def _stage_decision(self, h):
+        """The Requester's answer to the stage question: add credits (then the chain goes on), leave out the named
+        stages, or finish as it is. Code applies it, typed or clicked, and says so."""''', r'''        self._ask_user("I couldn't tell which option you chose. " + (", ".join(ways[:-1]) + ", or " + ways[-1] if len(ways) > 1 else ways[0]) + ".", [q],
+                       "limit", auto=True, options_only=True,
+                       handoff={**{k: h[k] for k in keys if k in h}, "reasked": True})
+
+    def _stage_decision(self, h):
+        """The Requester's answer to the stage question: add credits (then the stages go on) or leave out the named
+        stages. Code applies it, typed or clicked, and says so."""'''),
+    Over("P137", "j2.py", r'''        if decision == "drop" and not gone:      # every one of them is still needed: the reason is said, the question asked again
+            return self._reask(q, h, [k for k in h if k not in ("answer", "asked", "why")], clear=True)
+        self.decisions[-1].update(decision=decision, **({"budget_added": add} if add else {}))
+        if decision == "ship":
+            left = and_list(self._sw(k) for k in self.stages[i:])
+            self.post("identity", f"Got it. We'll finish with what is already written. Not made: {left}.", to_user=True,
+                      next="user", done=True)
+            lines = self._chain_blocked()      # review R6-1
+            self.outcome = (f"Done with open items: finished as it is on the Requester's decision. Not made: {left}."
+                            + (f" Still not workable: {'; '.join(lines).rstrip('.')}." if lines else ""))
+            self.turn = None
+            return''', r'''        if decision == "drop" and not gone:      # none of what it named is a stage still to be made: asked again
+            return self._reask(q, h, [k for k in h if k not in ("answer", "asked", "why")])
+        self.decisions[-1].update(decision=decision, **({"budget_added": add} if add else {}))'''),
+    Over("P137", "j2.py", r'''    def _stage_needs(self, k):
+        """The documents stage k is made from: what its type declares (depends_on), and what the run's own plan says (a
+        workflow that serves k takes input from one that serves the document). A send needs no particular one. When it
+        can't be worked out, every document."""
+        if k in j2_send.DEEDS:
+            return set()
+        try:
+            needs = set(next((t.get("depends_on") or [] for t in j2_types.entries() if t.get("name") == k), []))
+            if os.path.exists(os.path.join(self.dir, "deliverables.json")):
+                with open(os.path.join(self.dir, "deliverables.json"), encoding="utf-8") as f:
+                    wfs = (json.load(f).get("plan") or {}).get("workflows") or []
+                by = {w["name"]: w.get("serves") for w in wfs}
+                needs |= {by.get(x) for w in wfs if w.get("serves") == k for x in w.get("inputs_from") or []}
+            return (needs - {k}) & set(self.docset)
+        except Exception:  # noqa: BLE001  fail closed: no document is left out
+            return set(self.docset)
+
+    def _drop_stages(self, keys):
+        """Takes these later stages out of the plan and says so; a document a later stage that stays is made from is not left
+        out, and the line says which stage needs it. Settled as one set. Returns the keys left out."""
+        later = self.stages[self.stage_i + 1:]
+        if bad := [k for k in keys if k not in later]:
+            self._event("system", "drop_stages", f"not a stage still to be made: {bad}")
+        gone, kept, needs = [k for k in dict.fromkeys(keys) if k in later], {}, {k: self._stage_needs(k) for k in later}
+        while hit := next(((k, b) for k in gone for b in later if b not in gone and k in needs[b]), None):
+            gone.remove(hit[0])
+            kept[hit[0]] = hit[1]
+        if gone:
+            self.stages = [k for k in self.stages if k not in gone]
+            self.docset = [k for k in self.docset if k not in gone]
+            self._event("system", "drop_stages", f"left out: {gone}")
+            self.post("system", f"Left out on the Requester's decision: {and_list(self._sw(k) for k in gone)}.")
+        for k, b in kept.items():
+            self._event("system", "drop_stages", f"{k} not left out: {b} needs it")
+            self.post("system", f"{self._sw(k)[0].upper() + self._sw(k)[1:]} is not left out: {self._sw(b)} is still to be made and is written from it.",
+                      warning=True)''', r'''    def _drop_stages(self, keys):
+        """Takes these later stages out of the plan and says so. Settled as one set. Returns the keys left out."""
+        later = self.stages[self.stage_i + 1:]
+        if bad := [k for k in keys if k not in later]:
+            self._event("system", "drop_stages", f"not a stage still to be made: {bad}")
+        gone = [k for k in dict.fromkeys(keys) if k in later]
+        if gone:
+            self.stages = [k for k in self.stages if k not in gone]
+            self._event("system", "drop_stages", f"left out: {gone}")
+            self.post("system", f"Left out on the Requester's decision: {and_list(self._sw(k) for k in gone)}.")'''),
+    Over("P137", "j2.py", r'''        """The last stage left in the chain is done (the rest were left out): the same closing as a normal Done."""
+        self.post("identity", ("Your design documents are ready." if len(self.docset) > 1 else
+                  "Your document is ready." if self.docset else self._page_ready()) + "".join(f" {x}." for x in self._parked_lines()),
+                  done=True, to_user=True, next="user")      # P52 (D468)
+        self.outcome = self._chain_done("Done: the design documents are workable. Every done-when item, rubric item and "
+                                        "necessary condition passes in each." if len(self.docset) > 1 else self.out["done"])
+        self.turn = None      # review R5-1: a stage's blocked item is named
+
+    def _begin_stage(self, kind, base):
+        """Fresh working state for the next stage; the earlier stage's workflows and documents are kept for the record.
+        A send deed (j2_send.DEEDS) is the one stage with no agents: code does it all in _deed_stage."""
+        if kind in j2_send.DEEDS:
+            return self._deed_stage(kind)
+        self.past_workflows += self.workflows
+        self.workflows, self.sites, self.sections, self.audits, self.style = [], [], {}, [], None
+        self.goal, self.stamped, self.proposed_atoms, self.p_refused = None, False, {}, {}
+        self.proposed_fields, self.v_refused, self.v_refused_secs, self.item_secs = {}, {}, {}, {}
+        self.fail_floor, self.feedback, self.drop_answer, self.adapt_idle, self.last_limit = 0, None, None, None, None
+        self.write_lock = self.atom = None
+        self.last_failure, self.repeat_steps = None, []      # P28 (D431): a new stage's builds start fresh
+        self.hold_log, self.rejects_asked, self.repeat_rows, self.plain = {}, set(), {}, {}      # P52 (D468): and so does what repeated
+        self.prop_sig, self.wf_sig, self.refused_sig, self.unnamed, self.last_rejected = {}, {}, {}, {}, []
+        self.lacks_inputs, self.gate_count = {}, {}      # P63 (D481), P64 (D482): and so do the judge's rejections
+        self.site_tag = kind + "-"
+        self.stage_calls0 = self.calls
+        self._apply_output(kind)
+        if is_page(kind):
+            self.post("system", f"The documents are done. Now the {self._page_word()}, built from them.")
+            self.proposed_lld = {}
+            if (self.chain.get("lld") or {}).get("sections"):       # only an LLD is a blueprint; an HLD alone is a summary
+                self.blueprint = copy.deepcopy(self.chain["lld"])
+                self.WF_FMT = self.WF_FMT.replace('"covers": [int]', '"lld_sections": [str] (the LLD section ids this '
+                                                  'workflow implements, e.g. "S1"), "covers": [int]')
+                self.GRANT_FMT = self.GRANT_FMT.replace('"covers": [int]', '"lld_sections": [str], "covers": [int]')
+            return self._handoff("identity", kind="intake")
+        self.goal = stage_goal(kind, self.stage_archive[0]["goal"], dict(self.chain))
+        if self.intake:      # what the Requester told Identity before the first document (details, form fields) is in every stage's charter
+            self.goal["requester_answers"] = [x["answer"] for x in self.intake]
+        self.goal["charter_items"] = list(self.goal["done_when"])
+        self.goal["core_items"] = list(self.goal["done_when"])
+        self.goal.pop("core", None)
+        self.save("goal.json", self.goal)
+        self.stamped = True
+        self.post("system", f"Next: the {kind.upper()}, written from the {'PRD' if kind == 'hld' else 'HLD'}'s agent_output.")
+        self._handoff("adaptation", kind="propose", new_cycle=True,
+                      why=f"The {self.stages[self.stage_i - 1].upper()} is done. Propose the first workflows for the {kind.upper()}.")
+
+    def _deed_stage(self, kind):
+        """A send deed after the documents: one workflow, one atom, no charter, plan, builder or audit. Code builds the
+        message from the last finished document, sends it (dry-run or mock; recipient only from the environment),
+        writes the receipt, and runs the atom's one check, which only reads that receipt. Then the chain goes on."""''', r'''        """The last stage left is done (the sends after it were left out): the same closing as a normal Done."""
+        self.post("identity", self._page_ready() + "".join(f" {x}." for x in self._parked_lines()),
+                  done=True, to_user=True, next="user")      # P52 (D468)
+        self.outcome = self._chain_done(self.out["done"])
+        self.turn = None      # review R5-1: a stage's blocked item is named
+
+    def _deed_stage(self, kind):
+        """A send deed after the product: one workflow, one atom, no charter, plan, builder or audit. Code builds the
+        message from the newest document the brief named (_send_source), sends it (dry-run or mock; recipient only from the
+        environment), writes the receipt, and runs the atom's one check, which only reads that receipt. Then the next stage goes on."""'''),
+    Over("P137", "j2.py", r'''        """P56 (D472): what a send sends, {"file" (from the run folder), "atoms"}: an old chain's last document; else the
+        newest document the brief named that the run wrote (in the product's folder, the run folder or artifacts/); else
+        the newest .md file of the run's artifacts/; None when there is none."""
+        if self.docs:
+            return self.docs[next(reversed(self.docs))]''', r'''        """P56 (D472): what a send sends, {"file" (from the run folder), "atoms"}: the newest document the brief named that
+        the run wrote (in the product's folder, the run folder or artifacts/); else the newest .md file of the run's
+        artifacts/; None when there is none."""'''),
+    Over("P137", "j2.py", r'''        return {"file": f, "atoms": atoms}
+
+    GOAL_TAGS = {"prd": "PRD", "hld": "HLD", "lld": "LLD"}      # and a page type by its label (_milestone)
+''', r'''        return {"file": f, "atoms": atoms}
+'''),
+    Over("P137", "j2.py", r'''        """A goal reached (a document filed and checked, or the site workable): one email about it, built and sent by code,''', r'''        """A goal reached (the site workable): one email about it, built and sent by code,'''),
+    Over("P137", "j2.py", r'''        tag = self.GOAL_TAGS.get(kind) or (j2_types.info(kind)["label"] if is_page(kind) else None)''', r'''        tag = j2_types.info(kind)["label"] if is_page(kind) else None'''),
+    Over("P137", "j2.py", r'''        art = self.out["file"] if self.doc else "site/index.html"
+        path = os.path.join(self.dir, art)
+        text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+        if self.doc:      # the document's first section: its first line of text
+            sec = re.split(r"^##\s+.*$", text, flags=re.M)
+            summary = next((ln.strip(" -*#") for ln in (sec[1] if len(sec) > 1 else text).splitlines() if ln.strip(" -*#")), "")
+        else:
+            summary = re.split(r"(?<=[.!?])\s", str(base.get("statement") or ""))[0]''', r'''        art = "site/index.html"
+        path = os.path.join(self.dir, art)
+        text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+        summary = re.split(r"(?<=[.!?])\s", str(base.get("statement") or ""))[0]'''),
+    Over("P137", "j2.py", r'''        self.post("identity", f"{'Your design documents are ready.' if len(self.docset) > 1 else 'Your document is ready.'} {words}",
+                  done=True, to_user=True, next="user")
+        base = ("Done: the design documents are workable. Every done-when item, rubric item and necessary condition "
+                "passes in each." if len(self.docset) > 1 else self.out["done"])''', r'''        self.post("identity", f"Your document is ready. {words}", done=True, to_user=True, next="user")
+        base = self.out["done"]'''),
+    Over("P137", "j2.py", r'''                      f"{feedback}\n" + self._run_tpl_intake() + self._intake_documents() + (self.out["intake"] + (SITE_FIRST.format(page=self._page_word()) if self._page_word() and not change else "") if self.doc else''', r'''                      f"{feedback}\n" + self._run_tpl_intake() + self._intake_documents() + (self.out["intake"] if self.doc else'''),
+    Over("P137", "j2.py", r'''                      "Don't plan costs or resources.") + BEHAVIOUR_RULE + (SITE_LATER.format(page=self._page_word()) if self.docset and not self.doc and not change else "")''', r'''                      "Don't plan costs or resources.") + BEHAVIOUR_RULE'''),
+    Over("P137", "j2.py", r'''            goal["business_type"] = self.output
+            if self.output in ("hld", "lld"):      # a design document asked for without a PRD: its own sections and checks
+                goal = stage_goal(self.output, goal, self.chain)
+                tags = []          # code's items replace Identity's: their kinds are the sections' parts
+                checks = [goal["item_checks"][c] for c in goal["done_when"]]      # P30 (D433): and their checks are code's
+                marks = {k: [] for k in marks}     # and Identity's item numbers no longer point at them
+        # The no-errors gate has fixed wording: Identity can't extend it with features (runs/j2-20261009-133203''', r'''            goal["business_type"] = self.output
+        # The no-errors gate has fixed wording: Identity can't extend it with features (runs/j2-20261009-133203'''),
+    Over("P137", "j2.py", r'''                self._raise_budget(add, f"the Requester's answer: {answer}")
+        if decision == "ship" and limit and self.doc and self.stages and self.stage_i + 1 < len(self.stages):
+            # A document in a chain: accept it as it is (open items recorded) and go on with the next stage.
+            fails = workable(self.audits[-1]) if self.audits else []
+            self.open_docs.append(f"{self._sw(self.stage_kind)}: {'; '.join(fails)}" if fails else
+                                  self._sw(self.stage_kind))
+            self.post("identity", f"Got it. We'll keep {self._sw(self.stage_kind)} as it is and go on with "
+                      f"{and_list(self._sw(k) for k in self.stages[self.stage_i + 1:])}.", to_user=True, next="user")
+            self.post("system", f"Accepted as it is on the Requester's decision: {self._sw(self.stage_kind)}.")
+            if self._next_stage():
+                return
+        if decision in ("ship", "stop"):''', r'''                self._raise_budget(add, f"the Requester's answer: {answer}")
+        if decision in ("ship", "stop"):'''),
+    Over("P137", "j2.py", r'''        self.post("identity", ("We're finished. Kept as they were: " + "; ".join(self.open_docs) + "." if self.open_docs else
+                               "Your design documents are ready." if self.docset and not is_page(self.stage_kind) and
+                               len(self.docset) > 1 else
+                               r.get("to_requester") or r.get("say") or ("Your document is ready." if self.doc else
+                                                                         self._page_ready()))
+                  + "".join(f" {x}." for x in self._parked_lines() if x not in str(r.get("to_requester"))), done=True,      # P52 (D468)
+                  to_user=True, next="user")
+        self.outcome = (self._ship_outcome("after the Requester accepted a document as it is") if self.open_docs else
+                        "Done: the design documents are workable. Every done-when item, rubric item and necessary "
+                        "condition passes in each." if self.docset and self.doc and len(self.docset) > 1
+                        else self.out["done"])
+        if self.accepted and not self.open_docs:''', r'''        self.post("identity", (r.get("to_requester") or r.get("say") or ("Your document is ready." if self.doc else
+                                                                         self._page_ready()))
+                  + "".join(f" {x}." for x in self._parked_lines() if x not in str(r.get("to_requester"))), done=True,      # P52 (D468)
+                  to_user=True, next="user")
+        self.outcome = self.out["done"]
+        if self.accepted:'''),
+    Over("P137", "j2.py", r'''        if self.memory and not self.docset and not self._unchecked():      # P59 (D477): no playbook from work nobody could check''', r'''        if self.memory and not self._unchecked():      # P59 (D477): no playbook from work nobody could check'''),
+    Over("P137", "j2.py", r'''                return json.dumps(self._mock_doc_plan(fails))
+            if self.blueprint and not self.workflows and not self.feedback:
+                return json.dumps(self._mock_blueprint_plan(crit))
+            if self.feedback:''', r'''                return json.dumps(self._mock_doc_plan(fails))
+            if self.feedback:'''),
+    Over("P137", "j2.py", r'''                      + self._blueprint_plan() + self.ATOM_RULES''', r'''                      + self.ATOM_RULES'''),
+    Over("P137", "j2.py", r'''        return (self.realization and self.goal and not self.doc and not self.blueprint''', r'''        return (self.realization and self.goal and not self.doc'''),
+    Over("P137", "j2.py", r'''        return (os.getenv("J2_CHANGE", "0") == "1" and bool(self.realization) and not self.doc and not self.blueprint''', r'''        return (os.getenv("J2_CHANGE", "0") == "1" and bool(self.realization) and not self.doc'''),
+    Over("P137", "j2.py", r'''            link = {x: f"{c[0]}_ids" for k in j2_types.names() for x, c in doc_cites(k).items()}      # the ids the plan must name (a chain link)
+            ids = lambda x: ((self.goal or {}).get("chain") or {}).get(link.get(x)) or []
+            wfs = [{"name": f"Write {x}", "kind": "build", "sections": [x],
+                    "goal_gap": f"The {self.out['noun']} has no {x} section yet", "parts": [mock_item_kind(x)],
+                    "covers": [self._no(c) for c in crit if sec_of(c) == x], "outputs": [self.out["file"]],
+                    "completion_check": f"## {x} is present and not empty" + (f", and covers {', '.join(ids(x))}"
+                                                                                if ids(x) else "")} for x in secs]''', r'''            wfs = [{"name": f"Write {x}", "kind": "build", "sections": [x],
+                    "goal_gap": f"The {self.out['noun']} has no {x} section yet", "parts": [mock_item_kind(x)],
+                    "covers": [self._no(c) for c in crit if sec_of(c) == x], "outputs": [self.out["file"]],
+                    "completion_check": f"## {x} is present and not empty"} for x in secs]'''),
+    Over("P137", "j2.py", r'''            self._item_texts(w)
+            if self.blueprint:
+                self.proposed_lld[w.get("name")] = w.get("lld_sections")
+        return r''', r'''            self._item_texts(w)
+        return r'''),
+    Over("P137", "j2.py", r'''                and not re.search(c["plan"], text, re.I)
+                and (not c.get("key") or (self.goal or {}).get("chain", {}).get(c["key"]))]   # a link needs the earlier document
+        return gaps + self._lld_gaps(wfs) + self._file_gaps(wfs)''', r'''                and not re.search(c["plan"], text, re.I)]
+        return gaps + self._file_gaps(wfs)'''),
+    Over("P137", "j2.py", r'''                for c in conds for f in charter_list(self.goal, c.get("charter_field")) if f not in have]
+
+    def _mock_blueprint_plan(self, crit):
+        """Mock Adaptation for a site with an LLD: the scaffold, then one workflow per LLD section; the charter's items
+        are spread over them so each pays its rate-card minimum, the last one takes what is left."""
+        secs, items = self.blueprint["sections"], [c for c in crit if "phone" not in str(c).lower()]
+        wfs = [{"name": "Scaffold and styling", "goal_gap": "No site exists", "parts": ["styling"], "covers": [],
+                "lld_sections": [], "outputs": [PAGE_FILE], "completion_check": "index.html loads with a nav to every "
+                                                                                 "section and a main action in the hero"}]
+        for n, sec in enumerate(secs):
+            mine = items[n:n + 1] if n < len(secs) - 1 else items[n:]
+            wfs.append({"name": f"Build section {sec['id']}", "goal_gap": f"LLD section {sec['id']} is not on the page",
+                        "parts": [mock_item_kind(c) for c in mine] or ["interactive_feature"],
+                        "covers": [self._no(c) for c in mine], "lld_sections": [sec["id"]], "outputs": [PAGE_FILE],
+                        "completion_check": f"The page matches LLD section {sec['id']}"})
+        return {"say": "@Priority One workflow per LLD section, after the scaffold.", "act": "PROPOSE", "next": "Priority",
+                "workflows": wfs}
+
+    def _blueprint_plan(self):
+        if not self.blueprint:
+            return ""
+        return ("\nTHE LLD IS THE BLUEPRINT: plan one workflow per LLD section and list the LLD section ids it implements "
+                "in lld_sections (a styling or fix workflow may list none). Every LLD section needs a workflow. LLD "
+                f"SECTIONS: {json.dumps([{'id': x['id'], 'anchor': x['anchor'], 'implements': x['implements']} for x in self.blueprint['sections']])}")
+
+    def _lld_gaps(self, wfs):
+        """Before building the site from the LLD: every LLD section has a workflow, and every workflow that builds
+        something cites the LLD sections it implements. Pseudo-conditions, worded for the plan flag."""
+        if not self.blueprint:
+            return []
+        ids = [x["id"] for x in self.blueprint["sections"]]
+        live = [w for w in self.workflows if w["status"] in ("registered", "held", "running", "done")]
+        cited = {str(i) for w in list(wfs) + live for i in w.get("lld_sections") or []}
+        out = [{"id": i, "text": "an LLD section", "why": f"no workflow implements LLD section {i}"} for i in ids if i not in cited]
+        out += [{"id": w.get("name"), "text": "no LLD citation", "why": f"workflow {w.get('name')!r} cites no LLD section "
+                 "(lld_sections)"} for w in wfs if not w.get("lld_sections") and not w.get("revises")
+                and not set(w.get("parts") or ["x"]) <= {"styling", "fix"}]
+        out += [{"id": w.get("name"), "text": "unknown LLD section", "why": f"workflow {w.get('name')!r} cites "
+                 f"{[i for i in w.get('lld_sections') or [] if str(i) not in ids]}, which are not LLD sections"}
+                for w in wfs if any(str(i) not in ids for i in w.get("lld_sections") or [])]
+        return out
+''', r'''                for c in conds for f in charter_list(self.goal, c.get("charter_field")) if f not in have]
+'''),
+    Over("P137", "j2.py", r'''        return [squash(t) for t in texts] if pieces else squash(" ".join(texts))
+
+    def _approved_docs_text(self):
+        """The approved documents of this run (documents.json: a stage that passed its audit), squashed, for N6's
+        source. The document being checked is left out, so it never sources itself."""
+        out = []
+        for d in self.docs.values():
+            path = os.path.join(self.dir, d["file"])
+            if (self.doc and d["file"] == self.out.get("file")) or not os.path.isfile(path):
+                continue
+            with open(path, encoding="utf-8") as f:
+                out.append(without_ids(f.read()))      # before squash: lowercase "r1" would read as a number
+        return squash(" ".join(out))
+''', r'''        return [squash(t) for t in texts] if pieces else squash(" ".join(texts))
+'''),
+    Over("P137", "j2.py", r'''                                           "dependencies": w.get("dependencies"), "sections": w.get("sections")}, batch)
+            lld = [str(i) for i in (w.get("lld_sections") or self.proposed_lld.get(name) or [])] if self.blueprint else []
+            unknown_lld = [i for i in lld if i not in {x["id"] for x in self.blueprint["sections"]}] if self.blueprint else []
+            rc, unknown = price(w)''', r'''                                           "dependencies": w.get("dependencies"), "sections": w.get("sections")}, batch)
+            rc, unknown = price(w)'''),
+    Over("P137", "j2.py", r'''                      if (odd := self._unknown_deps(w, batch)) and (names := self._dep_names(batch))
+                      else f"it cites LLD section(s) that don't exist: {unknown_lld}" if unknown_lld
+                      else (f"it names section(s) the {self.out['noun']} template doesn't have: {', '.join(bad_secs)} "''', r'''                      if (odd := self._unknown_deps(w, batch)) and (names := self._dep_names(batch))
+                      else (f"it names section(s) the {self.out['noun']} template doesn't have: {', '.join(bad_secs)} "'''),
+    Over("P137", "j2.py", r'''                    (("dependencies",), (odd := self._unknown_deps(w, batch)) and (names := self._dep_names(batch))),
+                    (("lld",), unknown_lld),
+                    (("sections",), bad_secs),''', r'''                    (("dependencies",), (odd := self._unknown_deps(w, batch)) and (names := self._dep_names(batch))),
+                    (("sections",), bad_secs),'''),
+    Over("P137", "j2.py", r'''                wf["sections"] = list(src_secs)      # a fix that names none rewrites the sections of what it revises
+            if lld:       # the LLD slice is this workflow's spec: code adds the check that the page matches it
+                wf["lld_sections"] = lld
+                wf["atoms"][0]["verification"] = list(wf["atoms"][0].get("verification") or []) + [self._lld_check_for(lld)]
+            # J2.e: the workflow gets its own agent, which owns one marked section of the site file. "revises" hands''', r'''                wf["sections"] = list(src_secs)      # a fix that names none rewrites the sections of what it revises
+            # J2.e: the workflow gets its own agent, which owns one marked section of the site file. "revises" hands'''),
+    Over("P137", "j2.py", r'''
+    def _lld_check_for(self, ids):
+        return {"text": f"The page matches LLD section(s) {', '.join(ids)}: ids, selectors and form fields as specified",
+                "type": "lld-slice", "target": ", ".join(ids), "expect": True, "spec": lld_slice(self.blueprint, ids)}
+
+    def _wf_items(self, w):''', r'''
+    def _wf_items(self, w):'''),
+    Over("P137", "j2.py", r'''        served, served_state = None, {}      # J2_ARTIFACT_LIBRARY=1: the source run's section, decided before any model call
+        if self.art_lib and self.doc and art_model is not None and art_tpl is not None and self.run_tpl:
+            served = self._route_content(w, art_kind, art_sec)
+        attempt, failed, evidence, prev_sig, early, spec_stop = 0, [], "", set(), None, None''', r'''        attempt, failed, evidence, prev_sig, early = 0, [], "", set(), None'''),
+    Over("P137", "j2.py", r'''                head, body = mock_section(w, self.goal, self.sections, self._lld_slice_for(w),
+                                          [x["anchor"] for x in self.blueprint["sections"]
+                                           if x["id"] in {i for o in self.workflows for i in o.get("lld_sections") or []}]
+                                          if self.blueprint else ())''', r'''                head, body = mock_section(w, self.goal, self.sections)'''),
+    Over("P137", "j2.py", '                                    \'"human_output": str (1 to 3 plain sentences telling a person what you built; \\"done.\\" alone is rejected), "atom_human_output": str (1 or 2 plain sentences telling the Requester what this part created, in everyday words: no ids, no selectors, no \\"units\\"), "blocked_by": [str] (only when a check fails because of another workflow\\\'s work: the ids of those workflows, e.g. [\\"W-2\\"]; [] otherwise)\' + ITEM_STATUS_FMT + \', "next": "Coordination", \' + (self.SPEC_FMT if self.blueprint else \'\') + (self.BOARD_FMT if j2_board.enabled() else \'\') + self.REASON + \'}. \'', '                                    \'"human_output": str (1 to 3 plain sentences telling a person what you built; \\"done.\\" alone is rejected), "atom_human_output": str (1 or 2 plain sentences telling the Requester what this part created, in everyday words: no ids, no selectors, no \\"units\\"), "blocked_by": [str] (only when a check fails because of another workflow\\\'s work: the ids of those workflows, e.g. [\\"W-2\\"]; [] otherwise)\' + ITEM_STATUS_FMT + \', "next": "Coordination", \' + (self.BOARD_FMT if j2_board.enabled() else \'\') + self.REASON + \'}. \''),
+    Over("P137", "j2.py", r'''            if served and served.get("door") == "reuse" and not served_state.get("tried"):      # J2_ARTIFACT_LIBRARY=1: served, no model call
+                served_state["tried"] = True
+                got, raw, guide, meta, stop = self._serve_content(w, served, served_state, art_kind, art_sec, art_model, sid,
+                                                                  first, attempt)
+                if got is None:      # the data does not follow this run's template: the builder starts from it as a draft
+                    got, raw, guide, meta, stop = one_call()
+            else:
+                got, raw, guide, meta, stop = one_call()''', r'''            got, raw, guide, meta, stop = one_call()'''),
+    Over("P137", "j2.py", r'''            for name in ((f"site/{self.site_tag}v{len(self.sites)}.md", self.out.get("file")) if self.doc else''', r'''            for name in ((f"site/v{len(self.sites)}.md", self.out.get("file")) if self.doc else'''),
+    Over("P137", "j2.py", r'''            if self.blueprint and (verdict := self._spec_conflict(w, meta)):
+                if verdict == "revised":
+                    for a in w["atoms"]:      # the check now holds the revised slice
+                        a["verification"] = [self._lld_check_for(w["lld_sections"]) if c.get("type") == "lld-slice" else c
+                                             for c in a.get("verification") or []]
+                else:
+                    spec_stop = meta["spec_conflict"]
+            failed = self._run_checks(w, attempt, html_out)
+            if art_model is not None:      # J2_ARTIFACT_SCHEMA=1: shape, rules and render, each with its receipt
+                failed = self._artifact_receipts(w, attempt, art_kind, art_sec, art_model) + failed
+            if served_state.get("live") and failed:      # the served section failed a check: rolled back, a draft for the builder
+                self._serve_rollback(w, served, served_state, sid, art_kind, art_sec, failed)
+            if spec_stop:
+                early = f"the builder reports a second conflict with LLD section {spec_stop.get('section')}"
+                break''', r'''            failed = self._run_checks(w, attempt, html_out)
+            if art_model is not None:      # J2_ARTIFACT_SCHEMA=1: shape, rules and render, each with its receipt
+                failed = self._artifact_receipts(w, attempt, art_kind, art_sec, art_model) + failed'''),
+    Over("P137", "j2.py", r'''        self.write_lock = self.atom = None
+        if spec_stop:
+            for a in w["atoms"]:
+                a["status"] = "failed"
+        nxt, note = "coordination", None      # a builder only reports to Coordination: code sets it, whatever "next" says''', r'''        self.write_lock = self.atom = None
+        nxt, note = "coordination", None      # a builder only reports to Coordination: code sets it, whatever "next" says'''),
+    Over("P137", "j2.py", r'''        self.save("workflows.json", self.workflows)
+        self._board_forward(w)      # built after a board change to a document it depends on: marked re-checked
+        self._say(fn, f"@Coordination {human}" + (f" [read {', '.join(board_read)}]" if board_read else ""), nxt, note,''', r'''        self.save("workflows.json", self.workflows)
+        self._say(fn, f"@Coordination {human}" + (f" [read {', '.join(board_read)}]" if board_read else ""), nxt, note,'''),
+    Over("P137", "j2.py", r'''        if failed or spec_stop:
+            bad = sorted({r["atom"] for r in failed}) or [a["id"] for a in w["atoms"]]
+            for a in w["atoms"]:
+                if a["id"] in bad:
+                    a["status"] = "failed"
+            blocked = self._blocked_by(meta, fn) if early and not spec_stop else []
+            owner = ((self._lld_owner_note(spec_stop) if spec_stop else
+                      f"The builder names {', '.join(blocked)} as the cause (blocked_by). " + self._owner_note(failed, sid)''', r'''        if failed:
+            bad = sorted({r["atom"] for r in failed}) or [a["id"] for a in w["atoms"]]
+            for a in w["atoms"]:
+                if a["id"] in bad:
+                    a["status"] = "failed"
+            blocked = self._blocked_by(meta, fn) if early else []
+            owner = ((f"The builder names {', '.join(blocked)} as the cause (blocked_by). " + self._owner_note(failed, sid)'''),
+    Over("P137", "j2.py", r'''            return self._handoff("adaptation", kind="atom_failed", wid=fn, atoms=bad, attempt=attempt, owner_note=owner)
+        if served_state.get("live"):      # J2_ARTIFACT_LIBRARY=1: the served section passed every check: it counts, and is refunded
+            self._serve_done(w, served)
+        self._output_passed(w)      # P56 (D472): its outputs are artifacts of the run and of the library''', r'''            return self._handoff("adaptation", kind="atom_failed", wid=fn, atoms=bad, attempt=attempt, owner_note=owner)
+        self._output_passed(w)      # P56 (D472): its outputs are artifacts of the run and of the library'''),
+    Over("P137", "j2.py", r'''            names = (self.out["file"], f"site/{self.site_tag}v{n}.md")''', r'''            names = (self.out["file"], f"site/v{n}.md")'''),
+    Over("P137", "j2.py", r'''
+    def _served_status(self, w, src):
+        """P30 (D433): a section the content door served unchanged carries the status the earlier run's builders set for the
+        items this workflow owns (its stored workflows.json, the latest done workflow wins, by item text); an item it holds
+        none for is not_built. Code copies a status an agent set, never decides one (review R1-6)."""
+        try:
+            with open(os.path.join((src or {}).get("dir") or "", "workflows.json"), encoding="utf-8") as f:
+                old = json.load(f)
+        except (OSError, ValueError):
+            old = []
+        st = {}
+        for x in old if isinstance(old, list) else []:
+            if isinstance(x, dict) and x.get("status") == "done" and isinstance(x.get("item_status"), dict):
+                st.update(x["item_status"])
+        return [{"item": self._no(t), "status": (st.get(t) or {}).get("status", "not_built"),
+                 "reason": (st.get(t) or {}).get("reason") or ("" if t in st else "the earlier run stored no status for it")}
+                for t in self._owned_items(w)]
+
+    def _store_item_status(self, w, meta):''', r'''
+    def _store_item_status(self, w, meta):'''),
+    Over("P137", "j2.py", r'''        """P30 (D433, review R4-1): the blocked lines of each earlier stage of a design-document chain, kept when it was left''', r'''        """P30 (D433, review R4-1): the blocked lines of each earlier stage of a run in stages (the product before a send), kept when it was left'''),
+    Over("P137", "j2.py", '\n    SPEC_FMT = (\'"spec_conflict": null|{"section": str (the LLD section id), "reason": str, "use": {"#spec-selector": \'\n                \'"#selector-you-built"}, "fields": {"F4": null|"text"} (optional: null removes that spec field because the charter has no \'\n                \'such field, a string gives its new type)} (only when your spec can\\\'t be built as written; never deviate \'\n                \'silently), \')\n\n    BOARD_FMT = (\'"question": null|{"to": str (an atom id from OTHER SECTIONS or BOARD), "about": str, "text": str, \'', '\n    BOARD_FMT = (\'"question": null|{"to": str (an atom id from OTHER SECTIONS or BOARD), "about": str, "text": str, \''),
+    Over("P137", "j2.py", r'''                    '(optional: the board ids, e.g. ["Q-1"], whose answer you used)')
+
+    def _hld_summary(self):
+        comps = (self.chain.get("hld") or {}).get("components")
+        return ("\nHLD SUMMARY (components): " + json.dumps([{k: c[k] for k in ("id", "name", "responsibility")} for c in comps],
+                                                            ensure_ascii=False)) if comps else ""
+''', r'''                    '(optional: the board ids, e.g. ["Q-1"], whose answer you used)')
+'''),
+    Over("P137", "j2.py", r'''        and the manifest). With an LLD: its own slice of it (its spec), the sections it depends on and a short HLD
+        summary instead of the page; J2_SLIM=1 adds the manifest."""
+        manifest = ("\nOTHER SECTIONS (their atoms' agent_output; the rest of the page isn't shown): "
+                    f"{json.dumps(self._manifest(w), ensure_ascii=False)}")
+        lld = bool(self.blueprint and w.get("lld_sections"))
+        deps, dep_edges = self._dep_sections(w) if lld or slim() else ("", [])
+        self._record_given(w, (self._slice_edges(w) if lld else []) + self._hld_edges() + dep_edges
+                           + (self._manifest_edges(w) if slim() else []) + self._board_edges(),
+                           whole=not lld and not slim())
+        board = self._board_context()
+        if self.blueprint and w.get("lld_sections"):
+            return ("\nYOUR SPEC (the LLD sections you implement: build exactly these ids, selectors and form fields with "
+                    "their behaviour; if one can't be built as written, report it in spec_conflict, never deviate "
+                    f"silently): {json.dumps(self._lld_slice_for(w), ensure_ascii=False)}" + self._hld_summary()
+                    + deps + (manifest if slim() else "") + board)
+        if slim():
+            return deps + manifest + self._hld_summary() + board
+        return f"\nTHE WHOLE SITE FILE NOW (v{len(self.sites)}, read only):\n{prev[:SITE_LIMIT]}" + self._hld_summary() + board''', r'''        and the manifest)."""
+        manifest = ("\nOTHER SECTIONS (their atoms' agent_output; the rest of the page isn't shown): "
+                    f"{json.dumps(self._manifest(w), ensure_ascii=False)}")
+        deps, dep_edges = self._dep_sections(w) if slim() else ("", [])
+        self._record_given(w, dep_edges + (self._manifest_edges(w) if slim() else []) + self._board_edges(), whole=not slim())
+        board = self._board_context()
+        if slim():
+            return deps + manifest + board
+        return f"\nTHE WHOLE SITE FILE NOW (v{len(self.sites)}, read only):\n{prev[:SITE_LIMIT]}" + board'''),
+    Over("P137", "j2.py", r'''        return [{"atom": x["id"], "why": self.MANIFEST_WHY}
+                for o in self.workflows if o["id"] != w["id"] for x in o.get("atoms") or [] if x.get("agent_output")]
+
+    def _doc_atoms(self, kind, heading):
+        ids = (self.docs.get(kind) or {}).get("workflows") or []
+        return [a["id"] for o in self._all_wfs() if o["id"] in ids and heading in wf_sections(o, doc_sections(kind))
+                for a in o.get("atoms") or []]
+
+    def _slice_edges(self, w):
+        sl = self._lld_slice_for(w) or {}
+        ids = ", ".join(w.get("lld_sections") or [])
+        return [{"atom": a, "why": f"LLD slice {ids}: its {h.lower()} were in this builder's prompt"}
+                for key, h in (("sections", sec_name("lld", "sections")),
+                               ("elements", sec_name("lld", "elements")),
+                               ("fields", sec_name("lld", "form_fields")))
+                if sl.get(key) for a in self._doc_atoms("lld", h)]
+
+    def _hld_edges(self):
+        return [{"atom": a, "why": "the HLD component summary was in this builder's prompt"}
+                for a in (self._doc_atoms("hld", sec_name("hld", "components")) if (self.chain.get("hld") or {}).get("components") else [])]
+
+    def _chain_edges(self):
+        """A document builder is given the charter, which carries the earlier documents' agent_output."""
+        ch = (self.goal or {}).get("chain") or {}
+        return [{"atom": a, "why": why} for kind, h, why in (("prd", sec_name("prd", "requirements"),
+                                                              "the PRD's requirements were in this builder's prompt (charter)"),
+                                                             ("hld", sec_name("hld", "components"),
+                                                              "the HLD's components were in this builder's "
+                                                              "prompt (charter)")) if ch.get(kind) for a in self._doc_atoms(kind, h)]
+
+    def _lld_slice_for(self, w):
+        return lld_slice(self.blueprint, w.get("lld_sections") or []) if self.blueprint else None
+
+    def _manifest(self, w):''', r'''        return [{"atom": x["id"], "why": self.MANIFEST_WHY}
+                for o in self.workflows if o["id"] != w["id"] for x in o.get("atoms") or [] if x.get("agent_output")]
+
+    def _manifest(self, w):'''),
+    Over("P137", "j2.py", r'''                # An answer that changes a document (item 1): only the owner of that section may, and a PRD change
+                # is a change request for Identity, never applied here.
+                why = self._board_doc_update(entry, target, update)
+                if why:
+                    entry["status"] = "refused"
+                    j2_board.write(self.dir, self.board)
+                    j2_board.log_event(self.dir, {"event": "refused", "id": entry["id"], "reason": why})
+                    self.post("system", f"Board {entry['id']}: {answerer}'s change to the "
+                                        f"{str(update.get('doc')).upper()} refused — {why}.")
+                    return entry
+            if updated:
+                entry["artifact_update"] = update
+                self._apply_board_update(target["id"], update, entry["id"])
+            self.post(answerer, f"@{label} {entry['id']}: {answer}"
+                      + (" (updated my section)" if updated else
+                         f" (changed the {str(update.get('doc')).upper()})" if doc_up and entry["artifact_update"] else
+                         " (sent to Identity)" if doc_up else ""))''', r'''                # An answer that changes a document: this run has none (a document is a file of the product, D472, never a stage)
+                why = f"{str(update.get('doc') or '').lower() or 'that document'} is not a document of this run"
+                entry["status"] = "refused"
+                j2_board.write(self.dir, self.board)
+                j2_board.log_event(self.dir, {"event": "refused", "id": entry["id"], "reason": why})
+                self.post("system", f"Board {entry['id']}: {answerer}'s change to the "
+                                    f"{str(update.get('doc')).upper()} refused — {why}.")
+                return entry
+            if updated:
+                entry["artifact_update"] = update
+                self._apply_board_update(target["id"], update, entry["id"])
+            self.post(answerer, f"@{label} {entry['id']}: {answer}" + (" (updated my section)" if updated else ""))'''),
+    Over("P137", "j2.py", r'''        # A document's section: its own text, read back from the run's record (the current stage's sections.json, or
+        # the stage file of a document that is already filed).
+        kind = self._doc_of_workflow(target["id"])
+        body = atom_section_body(self.dir, self._all_wfs(), (target.get("atoms") or [{}])[0].get("id")) if kind else None
+        return self.call(target["id"],
+                         '{"answer": str (plain words; say "not mine" if this isn\'t your area), "artifact_update": '
+                         + (f'null|{{"doc": "{kind}", "section": str (the heading you own), "text": str (the whole new '
+                            'section in markdown, from the record only), "reason": str} (only if your own section of '
+                            'the document needs correcting)}' if kind else
+                            'null|{"body": str, "head": str} (only if your own section needs correcting)}'),
+                         ask + f"YOUR RECORDED WORK: {json.dumps(recorded, ensure_ascii=False)}\n"
+                         + (f"YOUR SECTION OF {kind.upper()} AS RECORDED:\n```markdown\n{body}\n```\n" if kind and body
+                            else f"YOUR SECTION AS RECORDED ({target.get('section')}):\n```head\n{sec.get('head') or ''}"
+                            f"\n```\n```section\n{sec.get('body') or ''}\n```\n" if sec and not kind else''', r'''        return self.call(target["id"],
+                         '{"answer": str (plain words; say "not mine" if this isn\'t your area), "artifact_update": '
+                         'null|{"body": str, "head": str} (only if your own section needs correcting)}',
+                         ask + f"YOUR RECORDED WORK: {json.dumps(recorded, ensure_ascii=False)}\n"
+                         + (f"YOUR SECTION AS RECORDED ({target.get('section')}):\n```head\n{sec.get('head') or ''}"
+                            f"\n```\n```section\n{sec.get('body') or ''}\n```\n" if sec else'''),
+    Over("P137", "j2.py", r'''    # ---- a board answer that changes a document (board/1 part C): only the owner of that section may change it, a
+    # PRD change is a change request for Identity, and the change is re-checked and propagated by recorded edges.
+    def _doc_of_workflow(self, wid):
+        """The document a workflow wrote (documents.json), or None for a website workflow."""
+        return next((k for k, d in self.docs.items() if wid in (d.get("workflows") or [])), None)
+
+    def _doc_of_atom(self, aid):
+        """The document an atom wrote (documents.json), or None for a website atom."""
+        return next((k for k, d in self.docs.items() if aid in (d.get("atoms") or [])), None)
+
+    def _doc_version(self, kind):
+        """A document's latest version number, from the version files the run wrote (site/hld-v3.md, or v3.md in a
+        one-document run). 0 when the run recorded none."""
+        site = os.path.join(self.dir, "site")
+        ns = [int(m[1]) for f in (os.listdir(site) if os.path.isdir(site) else [])
+              for p in (rf"{kind}-v(\d+)\.md", r"v(\d+)\.md") if (m := re.fullmatch(p, f))]
+        return max(ns, default=0)
+
+    def _board_doc_owner(self, aid, kind, section):
+        """Whether the answering atom owns that section: the atom is one of that document's atoms and its workflow
+        writes that heading (documents.json and workflows.json, never a guess)."""
+        d, want = self.docs.get(kind) or {}, squash(strip_md(section))
+        if not want or aid not in (d.get("atoms") or []):
+            return False
+        w = next((x for x in self._all_wfs() if any(a["id"] == aid for a in x.get("atoms") or [])), None)
+        return bool(w) and w["id"] in (d.get("workflows") or []) and want in {squash(x) for x in w.get("sections") or []}
+
+    def _board_doc_update(self, entry, target, update):
+        """Item 1: the reason the change can't be applied, or None once it has been applied. A PRD change is never
+        applied here: it becomes a change request for Identity (the existing relay path) and is recorded as such."""
+        kind, section = str(update.get("doc") or "").lower(), str(update.get("section") or "")
+        text, why = str(update.get("text") or ""), str(update.get("reason") or "").strip()
+        aid = (target.get("atoms") or [{}])[0].get("id")
+        if kind not in self.docs:
+            return f"{kind or 'that document'} is not a document of this run"
+        if section not in output_def(kind)["sections"]:
+            return f"{section!r} is not a section of the {kind.upper()}"
+        if not self._board_doc_owner(aid, kind, section):
+            return f"{aid} doesn't own the {kind.upper()}'s {section} section"
+        if not text.strip():
+            return "the change has no new text"
+        if kind == "prd":
+            # The PRD is the Requester's own charter of requirements: Identity decides, the board never rewrites it.
+            entry["artifact_update"] = None
+            entry["sent_to_identity"] = {"doc": "prd", "section": section, "reason": why or "not recorded"}
+            self.board_asks.append({"frm": target["id"],
+                                    "question": f"{entry['id']}: the PRD's {section} section needs changing "
+                                                f"({why or 'no reason recorded'}). The board doesn't change the PRD, so "
+                                                "this is a change request for you."})
+            self.post("system", f"Board {entry['id']}: a PRD change is never applied from the board. It goes to "
+                                f"Identity as a change request ({section}).", warning=True)
+            return None
+        v0, v1 = self._revise_doc(kind, section, text, why or f"answered {entry['id']}", entry["id"])
+        if v1 is None:
+            return f"{kind}.md is not in the run folder"
+        entry["artifact_update"] = {"doc": kind, "section": section, "from_version": v0, "to_version": v1}
+        self._board_note(aid, entry["id"])
+        now = sum(self._board_propagate(entry, aid, kind, v1))
+        self.post("system", f"{kind.upper()} v{v0} -> v{v1} ({entry['id']}): the {section} section is replaced and "
+                            f"the {kind.upper()}'s own checks ran again. {now} atom(s) that read it are re-checked "
+                            "now, the rest as they are built.", checks=target["id"])
+        return None
+
+    def _revise_doc(self, kind, section, text, reason, qid):
+        """Item 2: replace one section of a filed document, append its version note, export it again and refresh
+        everything that reads it. Returns (from_version, to_version), or (None, None) when the file isn't there."""
+        path = os.path.join(self.dir, f"{kind}.md")
+        if not os.path.isfile(path):
+            return None, None
+        with open(path, encoding="utf-8") as f:
+            old = f.read()
+        v0 = self._doc_version(kind)
+        v1 = v0 + 1
+        body = re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", str(text).strip("\n"), count=1)      # the heading line stays
+        new = md_replace_section(old, section, body.strip("\n") + f"\n\nVersion {v1}: {qid}, {reason}.")
+        if new == old:
+            return None, None
+        self._write_doc(kind, new, version=v1)
+        self.doc_changes.append({"id": qid, "doc": kind, "section": section, "from": v0, "to": v1, "reason": reason})
+        return v0, v1
+
+    def _write_doc(self, kind, text, version=None):
+        """Write a document the run has already filed: <kind>.md, its new version file, the export, and the records
+        that read it (documents.json's agent_output, the chain, the charter's chain, the LLD blueprint)."""
+        with open(os.path.join(self.dir, f"{kind}.md"), "w", encoding="utf-8") as f:
+            f.write(text)
+        if version:
+            os.makedirs(os.path.join(self.dir, "site"), exist_ok=True)
+            tag = f"{kind}-" if self.site_tag else ""      # P54 (D470): one prefix for the run, whatever number of stages is left
+            with open(os.path.join(self.dir, "site", f"{tag}v{version}.md"), "w", encoding="utf-8") as f:
+                f.write(text)
+        if output_def(kind).get("export"):
+            output_def(kind)["export"](text, self.dir)
+        ao = doc_agent_output(kind, text)
+        if kind in self.docs:
+            self.docs[kind] = {**self.docs[kind], "agent_output": ao}
+            self.save("documents.json", self.docs)
+        if kind in self.chain:
+            self.chain[kind] = ao
+        ch = (self.goal or {}).get("chain")
+        if isinstance(ch, dict) and kind in ch:      # the charter every later builder reads
+            ch[kind] = ao
+            ch[f"{kind}_ids"] = [x["id"] for x in (ao.get("requirements") or ao.get("components") or [])]
+            self.save("goal.json", self.goal)
+        if kind == "lld" and self.blueprint:
+            self.blueprint = copy.deepcopy(ao)
+        return ao
+
+    def _board_note(self, aid, qid):
+        """"Updated by Q-k" on the atom's own note (atoms.json reads it), once."""
+        for w in self._all_wfs():
+            for a in w.get("atoms") or []:
+                if a["id"] == aid:
+                    ho = a.get("human_output") or {}
+                    if f"Updated by {qid}" not in str(ho.get("text") or ""):
+                        a["human_output"] = {**ho, "text": f"{ho.get('text') or ''} Updated by {qid}.".strip()}
+                    self.save("workflows.json", self.workflows)
+
+    def _board_tally(self):
+        """One line per document a board answer changed, posted when the run stops: the version bump and what the
+        re-checks found. Its numbers are impact itself (passed + sent to Adaptation = len(impact)); a resumed run
+        that built more posts the new numbers, and nothing is posted twice."""
+        if not j2_board.enabled():
+            return
+        for e in self.board["entries"]:
+            up = e.get("artifact_update") or {}
+            if not up.get("doc"):
+                continue
+            impact = e.get("impact") or []
+            ok = sum(1 for x in impact if x["result"] == "passed")
+            line = (f"{str(up['doc']).upper()} v{up['from_version']} -> v{up['to_version']} ({e['id']}). "
+                    f"Re-checked: {ok} passed, {len(impact) - ok} sent to Adaptation.")
+            if not any(m["who"] == "system" and m["text"] == line for m in self.chat):
+                self.post("system", line)
+
+    def _board_changed_atom(self, e):
+        """The atom whose own section a board answer changed: the atom the question named, or that workflow's."""
+        to = str(e.get("to") or "")
+        if "." in to:
+            return to
+        w = next((x for x in self._all_wfs() if x["id"] == to), None)
+        return next((a["id"] for a in (w or {}).get("atoms") or [] if a.get("agent_output")), None)
+
+    def _board_views(self):
+        """The atom/1 views of this run with content edges only (j2_schema.CONTENT_EDGES): the PRD's requirements,
+        the HLD's components or summary, an LLD slice and a declared dependency say what a section was built from.
+        A manifest listing and a board answer say what a prompt held, so a change never travels along them."""
+        views = {v["id"]: v for v in j2_schema.run_views(self._all_wfs(), self.given)[0]}
+        for v in views.values():
+            for key in ("depends_on", "used_by"):
+                v[key] = [e for e in v[key] if j2_schema.content_edge(e.get("why"))]
+        return views
+
+    def _board_propagate(self, entry, aid, kind, version):
+        """Items 3 and 4: re-run the changed document's conditions and the owner atom's checks, then follow the
+        recorded used_by edges from the changed atom (nothing else, and never a manifest edge: a sibling section of
+        the same document is not impacted without an edge of its own) and re-check every atom that is already
+        closed. A failing atom goes to Adaptation on the existing atom_failed path. Returns
+        (passed, sent to Adaptation), which is what impact holds."""
+        qid = entry["id"]
+        self._doc_conditions(kind, qid, version)
+        views = self._board_views()
+        seen, queue, impact = set(), [aid], []
+        while queue:                       # transitively, by recorded edges only
+            cur = queue.pop(0)
+            if cur in seen:
+                continue
+            seen.add(cur)
+            queue += [e["atom"] for e in (views.get(cur) or {}).get("used_by") or []]
+        results, sent = [], []
+        for x in [aid] + [i for i in seen if i != aid]:
+            a, w = self._atom_of(x)
+            if not a or a.get("status") != "passed":      # not built yet: its own build checks it (_board_forward)
+                continue
+            a["board_stale"] = qid
+            page, doc = self._recheck_page(x)
+            failed = self._run_checks(w, (a.get("attempts") or 1), page, atoms=[a], doc=doc, trigger=qid)
+            ok = not failed
+            if ok:
+                a.pop("board_stale", None)
+                a["board_rechecked"] = qid
+            else:
+                sent.append((w, a))
+            if x != aid:      # impact is what the change reached; the owner's own re-check is item 3
+                impact.append({"atom": x, "result": "passed" if ok else "failed"})
+            results += (a.get("results") or [])
+        entry["impact"] = impact
+        self.audits_recheck(qid, kind, version, results)
+        self.save("workflows.json", self.workflows)
+        j2_board.write(self.dir, self.board)
+        for w, a in sent:
+            # The existing path, after this turn (_run): Adaptation reads the receipts and prices a revise as a fix.
+            self._event(w["id"], "board_recheck_failed", f"{a['id']} failed its checks after {qid}")
+            self.board_failed.append({"wid": w["id"], "atoms": [a["id"]], "attempt": a.get("attempts") or 1,
+                                      "owner_note": f"its checks failed after the board change {qid}"})
+        # The counts are impact itself: passed + sent to Adaptation = len(impact). The owner's own re-check is
+        # reported by its checks and the conditions line above, not counted here.
+        return sum(1 for x in impact if x["result"] == "passed"), sum(1 for x in impact if x["result"] != "passed")
+
+    def _atom_of(self, aid):
+        """(atom, workflow) for an atom id of this run, else (None, None)."""
+        for w in self._all_wfs():
+            for a in w.get("atoms") or []:
+                if a["id"] == aid:
+                    return a, w
+        return None, None
+
+    def _recheck_page(self, aid):
+        """(page, doc) an atom's own checks run against: the document its stage wrote, or what is built now."""
+        kind = self._doc_of_atom(aid)
+        if kind:
+            path = os.path.join(self.dir, f"{kind}.md")
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as f:
+                    return f.read(), True
+        return (self.sites[-1] if self.sites else ""), self.doc
+
+    def _doc_conditions(self, kind, qid, version):
+        """Item 3: the changed document's own necessary conditions (P1-P8 / H1-H6 / L1-L6), re-run by code on the new
+        text with that stage's charter. Saved as conditions-<kind>.json; the live run's conditions.json is the
+        current stage's and is left alone."""
+        path = os.path.join(self.dir, f"{kind}.md")
+        if not os.path.isfile(path):
+            return []
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        goal = next((s["goal"] for s in reversed(self.stage_archive) if s.get("stage") == kind), self.goal)
+        conds = check_conditions(load_conditions(output_def(kind)["conditions"], output_def(kind).get("practice", "")), text, goal,
+                                 self._fact_source(goal), output_def(kind)["sections"])
+        self.save(f"conditions-{kind}.json", conds)
+        self.post("system", f"{kind.upper()} v{version} conditions after {qid} (checked by code): " + "; ".join(
+            f"{c['id']} " + ("met" if c["met"] else f"{'WARNING' if c.get('severity') == 'warn' else 'NOT MET'} "
+                                                f"({c['evidence']})") for c in conds), mechanical=True)
+        return conds
+
+    def _save_audits(self):
+        """audits.json: the audits, then the board's re-check entries (board/1 part C). Readers of the file skip
+        "kind": "recheck"; with the board off the file is the audits alone, as before."""
+        self.save("audits.json", self.audits + self.rechecks)
+
+    def audits_recheck(self, qid, kind, version, results):
+        """Item 3: the recheck's own entry in audits.json. Kept apart from the audits themselves (self.audits), so
+        nothing that reads the latest audit sees it; readers of the file skip "kind": "recheck"."""
+        self.rechecks.append({"kind": "recheck", "trigger": qid, "doc": kind, "version": version,
+                              "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                              "results": [{k: r.get(k) for k in ("atom", "check", "pass", "evidence")} for r in results]})
+        self._save_audits()
+
+    def _board_forward(self, w):
+        """Item 4 for an atom built after the change: when its recorded edges reach an atom a board answer changed,
+        its own checks have just run against the changed document, so it is marked re-checked and listed in the
+        entry's impact, the same list as the atoms that were re-checked at once. Content edges only."""
+        if not (j2_board.enabled() and self.doc_changes):
+            return
+        views = self._board_views()
+
+        def reaches(aid, want, seen=None):
+            seen = seen if seen is not None else set()
+            if aid in seen:
+                return False
+            seen.add(aid)
+            deps = [e["atom"] for e in (views.get(aid) or {}).get("depends_on") or []]
+            return want in deps or any(reaches(d, want, seen) for d in deps)
+        for a in w.get("atoms") or []:
+            if a.get("status") != "passed":
+                continue
+            for e in self.board["entries"]:
+                qid, up, changed = e["id"], e.get("artifact_update") or {}, self._board_changed_atom(e)
+                if not up.get("doc") or not changed or a.get("board_rechecked") == qid \
+                        or any(x["atom"] == a["id"] for x in e.get("impact") or []):
+                    continue
+                if reaches(a["id"], changed):
+                    a["board_rechecked"] = qid
+                    e["impact"] = (e.get("impact") or []) + [{"atom": a["id"], "result": "passed"}]
+                    self._receipt(a, {"text": f"built after {qid} and its checks passed", "type": "recheck",
+                                      "target": changed}, a.get("attempts") or 1,
+                                  {"actual": True, "pass": True,
+                                   "evidence": f"{a['id']} depends on {changed}, which {qid} changed"}, trigger=qid)
+                    j2_board.write(self.dir, self.board)
+                    self.save("workflows.json", self.workflows)''', r'''    def _save_audits(self):
+        """audits.json: the audits."""
+        self.save("audits.json", self.audits)'''),
+    Over("P137", "j2.py", r'''    # The document question each role word scripts (mock mode): the builder of this section asks the atom of the
+    # earlier document its own prompt was built from (_chain_edges), about the subject that section must settle.
+    DOC_ASKS = {"lld": (("elements",), "hld", ("components",), "how the booking is sent",
+                        "How is the booking sent: mailto or a server endpoint?"),
+                "hld": (("components",), "prd", ("requirements",), "which requirement the booking form covers",
+                        "Which requirement covers the booking form?")}
+
+    def _mock_board_extra(self, w, attempt):
+        """Mock mode only, for a builder. Ask (item 2, via J2_FORCE_QUESTION): a question only on the matched
+        workflow's first attempt, at most once per run. Reuse (item 4): the answered entries that share a topic with
+        this workflow, so later builders reuse them without a real model."""
+        ask = self.DOC_ASKS.get(self.output) if self.doc else None
+        if ask and attempt == 1 and not self.question_forced and self.output in self.force_qs \
+                and sec_name(self.output, *ask[0]) in wf_sections(w, self.out["sections"]):
+            to = next(reversed(self._doc_atoms(ask[1], sec_name(ask[1], *ask[2]))), None)
+            if to:
+                self.question_forced = True
+                self.post("system", f"TEST SWITCH J2_FORCE_QUESTION={self.force_question} (humans only, agents don't "
+                                    f"see this): {w['id']} asks {to} about {ask[3]}.", warning=True, test=True)
+                return {"question": {"to": to, "about": ask[3], "text": ask[4]}}''', r'''    def _mock_board_extra(self, w, attempt):
+        """Mock mode only, for a builder. Ask (item 2, via J2_FORCE_QUESTION): a question only on the matched
+        workflow's first attempt, at most once per run. Reuse (item 4): the answered entries that share a topic with
+        this workflow, so later builders reuse them without a real model."""'''),
+    Over("P137", "j2.py", r'''        w = next((x for x in self._all_wfs() if x["id"] == wid), None)
+        if self._doc_of_workflow(wid):
+            return self._mock_board_answer_doc(wid, w, entry)
+        sid = (w or {}).get("section")''', r'''        w = next((x for x in self._all_wfs() if x["id"] == wid), None)
+        sid = (w or {}).get("section")'''),
+    Over("P137", "j2.py", r'''
+    def _mock_board_answer_doc(self, wid, w, entry):
+        """Mock mode's Answer from a document section (board/1 part C): read out of the section the run recorded. A
+        question about how something is sent is answered from the address the brief gives, with the correction to its
+        own section; a question about which requirement covers something names the requirement. The words are the
+        brief's and the document's; nothing is invented, and "not recorded" when the run holds neither."""
+        kind = self._doc_of_workflow(wid)
+        section = next((s for s in output_def(kind)["sections"] if squash(w.get("name") or "").endswith(squash(s))), None)
+        aid = ((w or {}).get("atoms") or [{}])[0].get("id")
+        body = (atom_section_body(self.dir, self._all_wfs(), aid) or "") if aid else ""
+        body = re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", body.strip("\n"), count=1).strip("\n")
+        asked = " ".join([str((entry or {}).get("about") or ""), str((entry or {}).get("question") or "")]).lower()
+        said = " ".join([self.request] + [m["text"] for m in self.chat if m["who"] == "user"])
+        if not section or not body.strip():
+            return {"answer": "not recorded", "artifact_update": None}
+        if re.search(r"\bsent\b|\bsend\b|mailto|endpoint|server", asked):
+            mail = next(iter(sorted(x.rstrip(".") for x in set(EMAIL.findall(said)))), None)
+            if not mail:
+                return {"answer": "not recorded", "artifact_update": None}
+            add = f"The booking is sent by mailto to {mail}; there is no server endpoint."
+            lines = body.splitlines()
+            # into the responsibility of the component that holds the form (before its "Covers R..", so the ids and
+            # the chain checks still read as they did)
+            i = next((k for k, ln in enumerate(lines) if re.search(r"\bform\b|\bbook", ln, re.I)), len(lines) - 1)
+            m = re.search(r"\s*\bCovers\b", lines[i])
+            lines[i] = lines[i][:m.start()] + " " + add + lines[i][m.start():] if m else lines[i].rstrip() + " " + add
+            return {"answer": f"mailto to {mail}, no server.",
+                    "artifact_update": {"doc": kind, "section": section, "text": "\n".join(lines),
+                                        "reason": f"the form sends the booking by mailto to {mail}, with no server"}
+                    if add not in body else None}
+        if re.search(r"requirement|covers", asked):
+            m = next((ln for ln in body.splitlines() if re.search(r"\bform\b|\bbook", ln, re.I)), None)
+            rid = re.search(r"\bR(\d+)\b", m) if m else None
+            if not rid:
+                return {"answer": "not recorded", "artifact_update": None}
+            mail = next(iter(sorted(x.rstrip(".") for x in set(EMAIL.findall(said)))), None)
+            lines = body.splitlines()                 # the same requirement, saying where the booking goes
+            lines[lines.index(m)] = m.rstrip() + (f" The booking goes to {mail}." if mail else "")
+            return {"answer": f"R{rid[1]} covers it: {squash(strip_md(m))[:110]}",
+                    "artifact_update": {"doc": kind, "section": section, "text": "\n".join(lines),
+                                        "reason": f"R{rid[1]} should say where the booking goes"} if mail else None}
+        return {"answer": f"That is in the {kind.upper()}'s {section} section, as recorded.", "artifact_update": None}
+
+    def _mock_board_answer_fn(self, fn, entry):''', r'''
+    def _mock_board_answer_fn(self, fn, entry):'''),
+    Over("P137", "j2.py", r'''        return {"answer": "not recorded"}
+
+    def _spec_conflict(self, w, meta):
+        """A builder says its LLD slice can't be built as written (spec_conflict). The first time for a section, that
+        LLD section is revised once, with a version note and the reason (_revise_lld); the second time it is
+        escalated. None when there is no usable conflict."""
+        c = meta.get("spec_conflict")
+        sec = str(c.get("section")) if isinstance(c, dict) else ""
+        if sec not in {x["id"] for x in (self.blueprint or {}).get("sections") or []}:
+            return None
+        self.lld_conflicts[sec] = self.lld_conflicts.get(sec, 0) + 1
+        self._event(w["id"], "spec_conflict", f"{sec}: {c.get('reason')}")
+        if self.lld_conflicts[sec] > 1:
+            return "escalate"
+        self._revise_lld(w, sec, c)
+        return "revised"
+
+    def _revise_lld(self, w, sec, c):
+        """Revise one LLD section once: apply the builder's selector changes to the spec and to lld.md, add a version
+        note, and record the reason in the LLD's agent_output (document and owner atom)."""
+        use = {str(k): str(v) for k, v in (c.get("use") or {}).items() if str(k).startswith(("#", ".")) and str(v)[:1] in "#."}
+        spec, v = self.blueprint, 2
+        fld = {str(k): x for k, x in (c.get("fields") or {}).items()} if isinstance(c.get("fields"), dict) else {}
+        fix = lambda t: reduce(lambda a, kv: str(a).replace(kv[0], kv[1]), use.items(), t) if t else t
+        for x in spec["sections"]:
+            if x["id"] == sec:
+                x["version"] = v
+                x["anchor"] = (fix("#" + str(x["anchor"])) or "#")[1:]
+        for x in spec["elements"]:
+            if x["section"] == sec:
+                x["selector"], x["behaviour"] = fix(x["selector"]), fix(x["behaviour"])
+        for x in spec["fields"]:
+            if x["section"] == sec and x.get("form"):
+                x["form"] = (fix("#" + x["form"]))[1:]
+        spec["fields"] = [f for f in spec["fields"] if not (f["section"] == sec and f["id"] in fld and fld[f["id"]] is None)]
+        for f in spec["fields"]:      # a field the builder retyped (a string) is retyped in the spec
+            if f["section"] == sec and isinstance(fld.get(f["id"]), str) and fld[f["id"]]:
+                f["type"] = fld[f["id"]]
+        note = {"section": sec, "version": v, "reason": str(c.get("reason") or "").strip(), "changes": use, "by": w["id"],
+                **({"fields": fld} if fld else {})}
+        self.lld_revisions.append(note)
+        lld = self.docs.get("lld") or {}
+        path = os.path.join(self.dir, "lld.md")
+        if os.path.exists(path):
+            text = fix(open(path, encoding="utf-8").read())
+            for fid, new in fld.items():      # a removed field's line goes; a retyped field's line says its new type
+                text = re.sub(rf"(?m)^\s*[-*+]\s*\*\*{re.escape(fid)}\*\*.*\n?", "" if new is None else
+                              lambda m: re.sub(r"type [\w-]+", f"type {new}", m.group(0)), text)
+            text = re.sub(rf"(?m)^(\s*[-*+]\s*\*\*{sec}\*\*.*?)$", lambda m: m.group(1) + f" Version {v}: {note['reason']}.", text, count=1)
+            open(path, "w", encoding="utf-8").write(text)
+            output_def("lld")["export"](text, self.dir)
+        if lld:
+            lld["agent_output"] = {**lld["agent_output"], **{k: spec[k] for k in ("sections", "elements", "fields")},
+                                   "revisions": self.lld_revisions}
+        for o in self.past_workflows:        # the LLD atom that wrote the sections carries the reason in its agent_output
+            if sec_name("lld", "sections") in wf_sections(o, doc_sections("lld")):
+                for a in o.get("atoms") or []:
+                    if a.get("agent_output"):
+                        a["agent_output"] = {**a["agent_output"], "revisions": self.lld_revisions}
+        self.save("documents.json", self.docs)
+        self.post("system", f"{w['id']} says LLD section {sec} can't be built as written ({note['reason']}). The section is "
+                            f"revised once, to version {v}; the checks now use the revised section.", warning=True)
+
+    def _lld_owner_note(self, c):
+        o = next((x for x in reversed(self.past_workflows) if sec_name("lld", "sections")
+                  in wf_sections(x, doc_sections("lld"))), None)
+        a = ((o or {}).get("atoms") or [{}])[0].get("id")
+        return (f"Owner atom: {a or 'the LLD'} (the LLD section {c.get('section')} was already revised once; "
+                f"reason: {c.get('reason')}).")
+''', r'''        return {"answer": "not recorded"}
+'''),
+    Over("P137", "j2.py", r'''        deps, dep_edges = self._dep_sections(w) if slim() else ("", [])
+        self._record_given(w, self._chain_edges() + dep_edges + (self._manifest_edges(w) if slim() else [])
+                           + self._board_edges(), whole=not slim())''', r'''        deps, dep_edges = self._dep_sections(w) if slim() else ("", [])
+        self._record_given(w, dep_edges + (self._manifest_edges(w) if slim() else [])
+                           + self._board_edges(), whole=not slim())'''),
+    Over("P137", "j2.py", r'''                + self._content_draft_text(w)
+                + self._board_context())
+
+    # ---- J2_ARTIFACT_LIBRARY=1 (artifact-reuse/1): the content door, j2_artifact_lib
+    def _route_content(self, w, kind, section):
+        """Once per document workflow, after the router and before any model call: the section the source run of this
+        run's run template wrote for the same template workflow, and the door (reuse, adapt, build, unknown). Recorded
+        in reuse.json and as one system line. A source that cannot be read is "unknown", never "nothing"."""
+        wid = w["id"]
+        if wid in self.content_routes:
+            return self.content_routes[wid]
+        _, rec, need = self.tpl_routes.get(wid) or (None, {}, {})
+        rec, need = rec or {}, need or {}
+        key, tid = rec.get("template_workflow"), (self.run_tpl or {}).get("id")
+        src, err = None, None
+        if key and tid:
+            try:
+                src = j2_artifact_lib.source_section(tid, key, kind, section)
+            except j2_artifact_lib.SourceUnreadable as e:
+                err = str(e)
+            except Exception as e:      # the door never blocks a run
+                err = f"{type(e).__name__}: {e}"
+        # a workflow that revises a section or fixes findings is never served an old section (rule rework); a section
+        # is served only when the documents written before it are what the source run had (rule inputs-changed)
+        rework = " and ".join(x for x in (f"it revises {w['revises']}" if w.get("revises") else "",
+                                          "it fixes " + ", ".join(str(f) for f in w["fixes"]) if w.get("fixes") else "") if x)
+        # a source run that did not end workable is never served or drafted from (rule source-not-workable)
+        d = j2_artifact_lib.door(need, rec, src, err, has_key=bool(key and tid), goal=self.goal or {}, rework=rework or None,
+                                 inputs=self._content_inputs(kind),
+                                 workable=ended_workable(saved_dir(src["run"])) if src else None)
+        d = {"run": os.path.basename(self.dir), "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "workflow": wid,
+             "atom": (w.get("atoms") or [{}])[0].get("id") or "", "artifact": kind, "section": section,
+             "run_template": tid, "key": key, "held": False, **d}
+        self.content_routes[wid], self.content_sources[wid] = d, src
+        self.content_decisions.append(d)
+        now = (self.art_data.get(kind) or {}).get(section)
+        if d.get("rule") == "rework":      # the section the findings were raised on: this run's own, or no draft at all
+            if now is not None:            # (never the source run's section: a fix is not written from another run's text)
+                self.content_draft[wid] = json.dumps(now, ensure_ascii=False, indent=1)
+        elif d["door"] == "adapt" and src:
+            try:
+                self.content_draft[wid] = j2_artifact_lib.draft_text(src)
+            except Exception as e:      # no draft is better than a draft with the source business's values in it
+                self._event("system", "content_draft", f"{wid}: no draft: {type(e).__name__}: {e}")
+        self._save_reuse()
+        self.post("system", j2_artifact_lib.chat_line(d), content_door={k: d.get(k) for k in ("workflow", "door", "rule", "section")})
+        return d
+
+    def _save_reuse(self):
+        self.save("reuse.json", j2_artifact_lib.record(self.content_decisions))
+
+    def _content_inputs(self, kind):
+        """{kind: {ids, sha}} of the documents this run wrote before this one (the PRD for the HLD; the PRD and the HLD
+        for the LLD), as the run holds their data now: what a served section of this document must agree with."""
+        order = [k for k in (self.docset or self.stages or []) if not is_page(k)]
+        before = order[:order.index(kind)] if kind in order else []
+        return {k: j2_artifact_lib.doc_state(self.art_data.get(k)) for k in before if self.art_data.get(k)}
+
+    def _content_findings(self, w):
+        """The Audit findings a workflow fixes, each as Audit last wrote it (what builder_state gives a real run)."""
+        fixes, found = {str(f) for f in w.get("fixes") or []}, {}
+        for a in reversed(self.audits):
+            for r in a["results"]:
+                if r.get("id") in fixes and r["id"] not in found:
+                    found[r["id"]] = {k: r.get(k) for k in ("id", "criterion", "verdict", "severity", "note")}
+        return list(found.values())
+
+    def _serve_content(self, w, served, state, kind, section, model, sid, first, attempt):
+        """Attempt 1 served from the source section instead of a model call, through the same validate, data and render
+        path a reply takes (_read_artifact), so the schema, rules and render receipts follow as for a built section.
+        (got, raw, guide, meta, stop); got is None when the data does not follow this run's template, and then the door
+        is adapt and the builder is called with the slotted data as a draft."""
+        fn = w["id"]
+        src = self.content_sources.get(fn) or {}
+        meta = {"say": f"@Coordination {fn} served: {w['name']}. Section {sid} restored from run {src.get('run')} "
+                       f"{src.get('workflow')}; code runs the checks.",
+                "human_output": f"I reused the {w['name']} section of an earlier finished run, unchanged; code checked it "
+                                "against this charter.",
+                "atom_human_output": "This part was taken from an earlier finished run and checked again here.",
+                "item_status": self._served_status(w, src),      # P30 (D433): the earlier run's builder set it (review R1-6)
+                "next": "Coordination"}
+        raw = json.dumps({**meta, "section": src.get("data")}, ensure_ascii=False)
+        state.update(prev_section=self.sections.get(sid), prev_data=(self.art_data.get(kind) or {}).get(section),
+                     sites_before=len(self.sites))
+        try:
+            parts, guide = self._read_artifact(w, raw, kind, section, model, sid, first, attempt)
+        except ValueError as e:
+            self._serve_fallback(w, served, state, f"does not follow this run's template ({str(e)[:160]})")
+            return None, "", None, {}, None
+        st = self.art_state.get((w.get("atoms") or [{}])[0].get("id")) or {}
+        st["subtype"] = "served"
+        state["live"] = True
+        w["last_check"] = "served section"
+        return parts, raw, guide, meta, None
+
+    def _serve_fallback(self, w, served, state, why):
+        """A served section that failed: the door becomes adapt, and the builder starts from the slotted data as a draft."""
+        wid = w["id"]
+        state["live"] = False
+        served["door"], served["reason"] = "adapt", f"served, then {why}; the builder starts from it as a draft"
+        src = self.content_sources.get(wid)
+        if src:
+            try:
+                self.content_draft[wid] = j2_artifact_lib.draft_text(src)
+            except Exception:
+                self.content_draft.pop(wid, None)
+        self._save_reuse()
+        self.post("system", f"{wid}: the served section {why}. The builder starts from it as a draft.")
+
+    def _serve_rollback(self, w, served, state, sid, kind, section, failed):
+        """The served section failed a check: the document goes back to what it was before it, so no value of the source
+        business reaches the next prompt; the builder gets the slotted data as a draft, and the evidence as today."""
+        if state.get("prev_section") is None:
+            self.sections.pop(sid, None)
+        else:
+            self.sections[sid] = state["prev_section"]
+        del self.sites[state.get("sites_before", len(self.sites)):]
+        data = self.art_data.get(kind) or {}
+        if state.get("prev_data") is None:
+            data.pop(section, None)
+        else:
+            data[section] = state["prev_data"]
+        self.save("sections.json", self.sections)
+        names = sorted({str(r.get("check") or r.get("type")) for r in failed})
+        self._serve_fallback(w, served, state, "failed " + ", ".join(names)[:200])
+
+    def _serve_done(self, w, served):
+        """The served section passed every check: it counts, and the workflow's charge goes back to the budget (founder,
+        13 Nov: refund), the way held work is released."""
+        served["held"] = True
+        if w.get("charged"):
+            w["charged"] = False
+            self._recalc_spent()
+            served["refunded"] = w["cost"]
+        w["served_from"] = served.get("source")
+        self.save("workflows.json", self.workflows)
+        self._save_reuse()
+        self.post("system", f"{w['id']}: the served section passed every check: 0 model calls, {w['cost']} credits refunded "
+                            f"(budget used {self.spent}).")
+
+    def _content_draft_text(self, w):
+        """The draft a builder starts from (door adapt): the source section with the source business's values slotted."""
+        text = self.content_draft.get(w["id"])
+        if (self.content_routes.get(w["id"]) or {}).get("rule") == "rework":      # a fix was asked for: never the old text again
+            return ("\nA FIX WAS ASKED FOR. Write this section again so that every finding below is fixed; a section "
+                    "returned unchanged is not a fix. WHY: " + str(w.get("purpose") or w.get("name") or "")
+                    + "\nFINDINGS TO FIX: " + json.dumps(self._content_findings(w), ensure_ascii=False)
+                    + ("\nTHE SECTION AS IT IS NOW (keep what the findings do not touch, change what they name, and use "
+                       "no fact that is not in FACTS YOU MAY USE):\n```json\n" + text + "\n```" if text else ""))
+        if not text:
+            return ""
+        return ("\nDRAFT (the same section from an earlier finished run, its business's values replaced by <slots>; keep "
+                "what fits these facts, replace the rest, and use no fact that is not in FACTS YOU MAY USE):\n```json\n"
+                + text + "\n```")''', r'''                + self._board_context())'''),
+    Over("P137", "j2.py", r'''        extra = []
+        if is_page(kind):      # the LLD slice this section builds (input document data): its elements and fields
+            spec = next((c.get("spec") for c in atom.get("verification") or []
+                         if isinstance(c, dict) and c.get("type") == "lld-slice" and isinstance(c.get("spec"), dict)),
+                        None) or {}
+            sels = [str(e.get("selector")) for e in spec.get("elements") or [] if e.get("selector")]
+            names = [str(f.get("name")) for f in spec.get("fields") or [] if f.get("name")]
+            if sels:
+                extra.append((j2_template_lib.FieldSpec(
+                    name="elements", type="list[string]", required=False, enum=list(dict.fromkeys(sels)),
+                    description="the interactive elements of the LLD this section builds, by selector"), []))
+            if names:
+                extra.append((j2_template_lib.FieldSpec(
+                    name="form_fields", type="list[string]", required=False, enum=list(dict.fromkeys(names)),
+                    description="the form fields of the LLD this section builds, by name"), []))
+        need = j2_template_lib.make_need(kind, section, g.get("business_type"), facts, site, extra, workflow=w["id"],''', r'''        need = j2_template_lib.make_need(kind, section, g.get("business_type"), facts, site, [], workflow=w["id"],'''),
+    Over("P137", "j2.py", r'''        need["inputs"] = {d: sorted(self._artifact_docs(kind).get(d, {}).keys()) for d in ("prd", "hld", "lld")
+                          if d != kind and self._artifact_docs(kind).get(d)}''', r'''        need["inputs"] = {}      # no earlier document: a document is a file of the product (D472, D591)'''),
+    Over("P137", "j2.py", r'''        the earlier documents (the chain). Recorded data only: a document the run has nothing for is left out, and''', r'''        any other document's data it recorded. Recorded data only: a document the run has nothing for is left out, and'''),
+    Over("P137", "j2.py", r'''                mine = out["this"]
+            if not mine:      # no structured data for it: the chain record the stages always kept
+                mine = (self.chain or {}).get(other) or {}
+            if other == "lld" and not mine and self.blueprint:
+                mine = self.blueprint
+            if mine:''', r'''                mine = out["this"]
+            if mine:'''),
+    Over("P137", "j2.py", r'''        """Mock only: the structured reply a scripted builder sends, built from the charter and the chain only - the
+        same facts the scripted markdown carries, as data. No fact is invented here."""
+        g = self.goal or {}
+        name = g.get("product_name") or g.get("site_name") or "The product"
+        chain = self.chain or {}
+        reqs = ((chain.get("prd") or {}).get("requirements") or [])
+        reqs = reqs or [{"id": f"R{i}", "text": f} for i, f in enumerate(g.get("features") or [], 1)]
+        comps = ((chain.get("hld") or {}).get("components") or [])
+        groups = [x for x in g.get("user_groups") or [] if isinstance(x, dict)]
+        succ = g.get("success_measures") or []
+        feat = lambda r: (str(r.get("text") or "").split(" can ")[-1] if " can " in str(r.get("text") or "")
+                          else str(r.get("text") or "")).strip(" .").lower()
+        who = (groups[0]["name"] if groups and groups[0].get("actions") else "Users")
+        sec = {}
+        if kind == "prd":
+            sec = {"Problem": lambda: {"statement": f"{g.get('problem') or 'The problem in the brief'}. {name} exists "
+                                       "to solve this."},
+                   "Users": lambda: {"users": [{"group": x.get("name") or "Users", "needs": f"what {name} gives them",
+                                                "actions": list(x.get("actions") or [])} for x in groups]
+                                     or [{"group": g.get("users") or "Users", "needs": f"what {name} gives them",
+                                          "actions": [feat(r) for r in reqs][:2]}]},
+                   "Goals": lambda: {"goals": [{"id": f"G{i}", "statement": str(x)} for i, x in enumerate(succ, 1)]
+                                     or [{"id": "G1", "statement": f"{name} solves the problem"}]},
+                   "Requirements": lambda: {"requirements": [
+                       {"id": f"R{i}", "statement": (f"{feat(r)} ({who})" if str(r.get('text') or '')[:1].isupper()
+                                                     else f"{who[:1].upper() + who[1:]} can {feat(r)}"),
+                        "priority": "must", "goals": ["G1"] if succ else []}
+                       for i, r in enumerate(reqs, 1)]},
+                   "Success metrics": lambda: {"success_metrics": [
+                       {"goal": f"G{i}", "metric": str(x), "target": "as the brief states",
+                        "window": "measurement window not set"} for i, x in enumerate(succ, 1)]},
+                   "Out of scope": lambda: {"out_of_scope": [f"Anything outside this constraint: {c}"
+                                                             for c in g.get("constraints") or []]
+                                            or [f"Features beyond the listed requirements of {name}"]},
+                   }[section]()
+        elif kind == "hld":
+            prob = g.get("problem") or "the problem in the brief"
+            sec = {"Purpose and scope": lambda: {"purpose": f"{name} solves this: {prob}. This design covers every "
+                                                            "requirement in the PRD and nothing else."},
+                   "Pages": lambda: {"pages": [{"id": "P1", "name": "index.html", "purpose": f"the one page of {name}",
+                                                "implements": [r.get("id") for r in reqs if r.get("id")]}]},
+                   "Components": lambda: {"components": [
+                       {"id": f"C{i}", "name": feat(r) or f"part {i}", "responsibility": f"builds and shows {feat(r)}",
+                        "covers": [r["id"]] if r.get("id") else [], "page": "P1"} for i, r in enumerate(reqs, 1)]},
+                   "Data flow": lambda: {"data_flows": [{"from": "the visitor's form", "to": "the site owner by email",
+                                                         "data": "what visitors type", "trigger": "submitting the form"}]},
+                   "Hosting and deployment": lambda: {"hosting": {"kind": "a single static file on any static host",
+                                                                  "notes": "replaced on every release"}},
+                   "Risks": lambda: {"risks": [{"risk": "a form may send nothing if the address is wrong",
+                                                "mitigation": "the owner checks the first message"},
+                                               {"risk": "a section may not fit a small phone screen",
+                                                "mitigation": "every section is checked at phone width"}]},
+                   }[section]()
+        elif kind == "lld":
+            cs = comps or [{"id": "C1"}]
+            sec = {"Pages and sections": lambda: {"sections": [
+                       {"id": f"S{i}", "anchor": f"#sec-{i}", "page": "P1", "implements": [c["id"]]}
+                       for i, c in enumerate(cs, 1)]},
+                   "Interactive elements": lambda: {"elements": [
+                       {"id": f"E{i}", "section": f"S{i}", "selector": f"#act-{i}", "trigger": "click",
+                        "behaviour": "shows the result in the same section"} for i in range(1, len(cs) + 1)]},
+                   "Form fields": lambda: {"form_fields": [
+                       {"id": f"F{(i + 1) // 2}", "section": f"S{i}", "form": f"#form-{i}", "name": f"name-{i}",
+                        "type": "text", "required": True, "validation": "not empty"}
+                       for i in range(1, len(cs) + 1, 2)]},
+                   "File structure": lambda: {"files": [{"path": "index.html",
+                                                         "purpose": f"the single page of {name}"}]},
+                   "Responsive and accessibility rules": lambda: {
+                       "responsive_rules": ["Every button and field is big enough to tap on a phone."],
+                       "accessibility_rules": ["Every field has a visible label."]},
+                   }[section]()
+        elif self.doc:      # a document type made of data only: the scripted text of its section, as the template's fields''', r'''        """Mock only: the structured reply a scripted builder sends, built from the charter only - the
+        same facts the scripted markdown carries, as data. No fact is invented here."""
+        sec = {}
+        if self.doc:      # a document type made of data only: the scripted text of its section, as the template's fields'''),
+    Over("P137", "j2.py", r'''            head, body = mock_section(w, self.goal, self.sections, self._lld_slice_for(w),
+                                      [x["anchor"] for x in self.blueprint["sections"]
+                                       if x["id"] in {i for o in self.workflows for i in o.get("lld_sections") or []}]
+                                      if self.blueprint else ())
+            m_id = re.search(r'id="([\w-]+)"', body or "")
+            sec = {"id": str(sid), "anchor": f"#{m_id[1]}" if m_id else "",
+                   "implements": list(w.get("lld_sections") or []), "html": body or "", "head": head or "",''', r'''            head, body = mock_section(w, self.goal, self.sections)
+            m_id = re.search(r'id="([\w-]+)"', body or "")
+            sec = {"id": str(sid), "anchor": f"#{m_id[1]}" if m_id else "",
+                   "implements": [], "html": body or "", "head": head or "",'''),
+    Over("P137", "j2.py", r'''            page = self._recheck_page(a["id"])[0]      # its own document: a filed one when the atom wrote that''', r'''            page = self.sites[-1]'''),
+    Over("P137", "j2.py", r'''                if not self._run_checks(w, MAX_CHECK_ATTEMPTS, *self._recheck_page(a["id"])[:1], atoms=[a],
+                                        doc=self._recheck_page(a["id"])[1],''', r'''                if not self._run_checks(w, MAX_CHECK_ATTEMPTS, self.sites[-1] if self.sites else "", atoms=[a],
+                                        doc=self.doc,'''),
+    Over("P137", "j2.py", r'''                 and not any(blocks(c) for c in extra.get("conditions") or []), **extra}
+        if self.blueprint and not self.doc:
+            audit["lld"] = self._lld_compare(site)
+        if self.accepted:''', r'''                 and not any(blocks(c) for c in extra.get("conditions") or []), **extra}
+        if self.accepted:'''),
+    Over("P137", "j2.py", r'''        self._handoff("identity", kind="audit", why=f"Failed workflows this cycle: {failed}" if failed else "")
+
+    def _lld_compare(self, page):
+        """The finished page against the whole LLD, by code: which sections match, which are on the page but differ
+        (a mismatch), and which no workflow built (dropped by Priority: a warning, not a failure)."""
+        built = {i for w in self.workflows if w["status"] in ("registered", "held", "running", "done")
+                 for i in w.get("lld_sections") or []}
+        out = {"matches": [], "mismatches": [], "dropped": []}
+        for x in self.blueprint["sections"]:
+            ok, ev = lld_check(page, lld_slice(self.blueprint, [x["id"]]))
+            (out["matches"] if ok else out["mismatches"] if x["id"] in built else out["dropped"]).append(
+                x["id"] if ok else {"section": x["id"], "evidence": ev})
+        return out
+
+    def _lld_audit_text(self, page):
+        if not self.blueprint:
+            return ""
+        c = self._lld_compare(page)
+        return ("LLD COMPARISON (checked by code: the page against the LLD; report what matches and what does not; "
+                "sections no workflow built were dropped by Priority and are a warning only): "
+                f"{json.dumps(c, ensure_ascii=False)}\n")
+
+    def _chain_record(self):
+        """requirement -> HLD component -> LLD section -> built atom, from the documents' agent_output and the site's
+        workflows (each cites the LLD sections it implements). Code only."""
+        reqs = (self.chain.get("prd") or {}).get("requirements") or []
+        comps = (self.chain.get("hld") or {}).get("components") or []
+        secs = (self.chain.get("lld") or {}).get("sections") or []
+        atoms_of = lambda sid: [a["id"] for w in self._all_wfs() if sid in (w.get("lld_sections") or [])
+                                for a in w.get("atoms") or []]
+        rows = []
+        for r in reqs or [{"id": None}]:
+            cs = [c for c in comps if r["id"] in c.get("covers", [])] or [{"id": None}]
+            for c in cs:
+                ss = [x for x in secs if c["id"] in x.get("implements", [])] or [{"id": None}]
+                for x in ss:
+                    rows.append({"requirement": r["id"], "component": c["id"], "lld_section": x["id"],
+                                 "atoms": atoms_of(x["id"]) if x["id"] else []})
+        return rows
+''', r'''        self._handoff("identity", kind="audit", why=f"Failed workflows this cycle: {failed}" if failed else "")
+'''),
+    Over("P137", "j2.py", r'''                      + self._lld_audit_text(site) + f"SITE v{len(self.sites)}:\n{site[:SITE_LIMIT]}", mock,''', r'''                      + f"SITE v{len(self.sites)}:\n{site[:SITE_LIMIT]}", mock,'''),
+    Over("P137", "j2.py", r'''                                 self._fact_source() + " " + self._approved_docs_text(), self.out["sections"], page, mech)''', r'''                                 self._fact_source(), self.out["sections"], page, mech)'''),
+    Over("P137", "j2.py", r'''        conds = (last or {}).get("conditions")
+        if self.docset:
+            self.save("chain.json", self._chain_record())
+        try:      # atom/1 views: a new file; a failure here never changes the run''', r'''        conds = (last or {}).get("conditions")
+        try:      # atom/1 views: a new file; a failure here never changes the run'''),
+    Over("P137", "j2.py", r'''            **({"realization": {"applied": self.real is not None, **(self.real_summary or {})}} if self.realization else {}),
+            **({"design_documents": {"requested": self.docset, "stages": self.stages, "files": {k: v["file"] for k, v in self.docs.items()},
+                                     "chain": self._chain_record(), "lld_revisions": self.lld_revisions,
+                                     "lld_compare": (self.audits[-1].get("lld") if self.audits else None)}}
+               if self.docset else {}),
+            "provider": None if llm.MOCK else llm.PROVIDER,''', r'''            **({"realization": {"applied": self.real is not None, **(self.real_summary or {})}} if self.realization else {}),
+            "provider": None if llm.MOCK else llm.PROVIDER,'''),
+# END GENERATED P137 j2.py
+# BEGIN GENERATED P137 j2_schema.py
+    Over("P137", "j2_schema.py", r'''               "section-not-empty": "exists", "facts-present": "meets the defined output",
+               "lld-slice": "meets the defined output"}      # anything else: "valid"
+DO_CHECKS = ("behavior-steps", "deed-send")      # a do item has one check, "receipt": a receipt exists and shows success
+
+
+# Which recorded edge means "this atom's own content was built from that one". A change to an atom travels along
+# these and no others: a manifest edge only listed another section's summary in the prompt, and a board edge records
+# that an answer was on the prompt, not that the section was built from it. One name per reason, so a run can be
+# read (and tested) by name.
+import re as _re
+
+CONTENT_EDGES = (("prd_requirements", _re.compile(r"^the PRD's requirements were in this builder's prompt")),
+                 ("hld_components", _re.compile(r"^the HLD's components were in this builder's prompt")),
+                 ("hld_summary", _re.compile(r"^the HLD component summary was in this builder's prompt")),
+                 ("lld_slice", _re.compile(r"^LLD slice\b")),
+                 ("declared_dependency", _re.compile(r"^its workflow depends on\b")))
+
+
+def content_edge(why):
+    """The name of the content edge this reason records, or None when it isn't one (a manifest listing, a board
+    answer, or anything else a run records about a prompt)."""
+    for name, pat in CONTENT_EDGES:
+        if pat.match(str(why or "")):
+            return name
+    return None''', r'''               "section-not-empty": "exists", "facts-present": "meets the defined output"}      # anything else: "valid"
+DO_CHECKS = ("behavior-steps", "deed-send")      # a do item has one check, "receipt": a receipt exists and shows success'''),
+# END GENERATED P137 j2_schema.py
+# BEGIN GENERATED P137 j2_template_lib.py
+    Over("P137", "j2_template_lib.py", r'''    (match_run_templates), and the router adapts the nearest existing section template before it creates one (nearest).
+    J2_ARTIFACT_LIBRARY=1 (the content door, j2_artifact_lib) implies it: a served section needs a run template."""
+    return os.environ.get("J2_AUTO_REUSE") == "1" or os.environ.get("J2_ARTIFACT_LIBRARY") == "1"''', r'''    (match_run_templates), and the router adapts the nearest existing section template before it creates one (nearest)."""
+    return os.environ.get("J2_AUTO_REUSE") == "1"'''),
+    Over("P137", "j2_template_lib.py", r'''    is reused as it is, and the content door may serve its section. Any changed price, time or address is not."""''', r'''    is reused as it is. Any changed price, time or address is not."""'''),
+    Over("P137", "j2_template_lib.py", r'''    similarity floor above it is reached only with closest (J2_AUTO_REUSE=1, which J2_ARTIFACT_LIBRARY=1 implies):''', r'''    similarity floor above it is reached only with closest (J2_AUTO_REUSE=1):'''),
+    Over("P137", "j2_template_lib.py", r'''        # the same job is an auto-reuse rule (J2_AUTO_REUSE=1, which J2_ARTIFACT_LIBRARY=1 implies): with run''', r'''        # the same job is an auto-reuse rule (J2_AUTO_REUSE=1): with run'''),
+    Over("P137", "j2_template_lib.py", r'''        deps = [key_of.get(prop.get(x, x)) for x in r.pop("_deps")]
+        cite = j2_types.cites(r["stage"]).get(r["section"]) if r["stage"] in j2_types.names() else None
+        if cite:      # a section that cites an earlier document's ids needs the workflow that wrote that list
+            sec = next((t["section"] for t in j2_types.template(cite[0]) if any(f["name"] == cite[1] for f in t["fields"])), None)
+            deps += [x["key"] for x in rows if x["stage"] == cite[0] and x["section"] == sec]
+        r["depends_on"] = [k for k in dict.fromkeys(deps) if k in earlier]''', r'''        deps = [key_of.get(prop.get(x, x)) for x in r.pop("_deps")]
+        r["depends_on"] = [k for k in dict.fromkeys(deps) if k in earlier]'''),
+# END GENERATED P137 j2_template_lib.py
+# BEGIN GENERATED P137 j2_artifacts.py
+    Over("P137", "j2_artifacts.py", r'''        r["depends_on"] = [x for x in r["depends_on"] if x in built]
+    # J2_ARTIFACT_LIBRARY=1 (reuse.json): the sections this run served from an earlier run, by the workflow that owns them
+    served = {x.get("workflow"): x for x in (_read(d, "reuse.json", {}) or {}).get("decisions") or []
+              if isinstance(x, dict) and x.get("door") == "reuse" and x.get("held")}
+    for r in out:
+        hits = [{"workflow": wid, "section": served[wid].get("section"), "run": (served[wid].get("source") or {}).get("run"),
+                 "source_workflow": (served[wid].get("source") or {}).get("workflow"), "key": served[wid].get("key")}
+                for wid in r.get("workflows") or [] if wid in served]
+        if hits:
+            r["reused_from"] = hits
+    return out''', r'''        r["depends_on"] = [x for x in r["depends_on"] if x in built]
+    return out'''),
+# END GENERATED P137 j2_artifacts.py
+# BEGIN GENERATED P137 j2_types.py
+    Over("P137", "j2_types.py", r'''    return tuple(t["section"] for t in template(name))
+
+
+def section_of(name, field):
+    """The section whose data is `field` (its template's first field: "components" -> "Components")."""
+    return next(t["section"] for t in template(name) if t["fields"] and t["fields"][0]["name"] == field)
+
+
+def cites(name):
+    """Cross-document citations, from the template's ref_exists rules whose target is another document:
+    {section: (that document's type, its list, the citing field)}, e.g. {"Components": ("prd", "requirements", "covers")}."""
+    out = {}
+    for t in template(name):
+        for r in t.get("rules") or []:
+            tgt = str(r.get("target") or "")
+            if r.get("rule") == "ref_exists" and tgt and not tgt.startswith("this."):
+                doc, rest = tgt.split(".", 1)
+                out[t["section"]] = (doc, rest.split("[]")[0], str(r["path"]).split("[].")[-1])
+    return out
+''', r'''    return tuple(t["section"] for t in template(name))
+'''),
+# END GENERATED P137 j2_types.py
+# BEGIN GENERATED P138 artifacts/types.json
+    Over("P138", "artifacts/types.json", r'''  "_note": "Artifact types, step 1. j2.py's flow does not read this file; tests/test files compare it with the Python it mirrors (prd/hld/lld/website) and the Artifacts tab reads it. kind type = a deliverable the department builds; kind record = evidence the run keeps. A file with * lists every match. Regexes are case-insensitive.",''', r'''  "_note": "Artifact types, step 1. j2.py's flow does not read this file; tests/test files compare it with the Python it mirrors (website) and the Artifacts tab reads it. kind type = a deliverable the department builds; kind record = evidence the run keeps. A file with * lists every match. Regexes are case-insensitive.",'''),
+    Over("P138", "artifacts/types.json", r'''  "site_words": "\\b(?:web\\s?)?sites?\\b|\\bweb\\s?pages?\\b|\\blanding\\s+page\\b",
+  "groups": {
+    "design-docs": {
+      "pattern": "\\bdesign\\s+(?:docs?|documents?|documentation)\\b|\\bfull\\s+documentation\\b",
+      "members": [
+        "prd",
+        "hld",
+        "lld"
+      ]
+    }
+  },
+  "expect_kinds": {"section": "element-count", "element": "element-count", "facts": "facts-present", "file": "file-exists", "test": "named-test", "tap": "tap-targets", "heading": "heading-present", "ids": "ids-unique", "behavior": "behavior-steps"},''', r'''  "site_words": "\\b(?:web\\s?)?sites?\\b|\\bweb\\s?pages?\\b|\\blanding\\s+page\\b",
+  "expect_kinds": {"section": "element-count", "element": "element-count", "facts": "facts-present", "file": "file-exists", "test": "named-test", "tap": "tap-targets", "heading": "heading-present", "ids": "ids-unique", "behavior": "behavior-steps"},'''),
+    Over("P138", "artifacts/types.json", r'''      "workflow": {"template": "doc-sections", "refs": "^{name}\\.md(#|$)"},
+      "mock": {"charter": "mock_form_charter", "section": "mock_form_section", "atom": {}}''', r'''      "workflow": {"template": "doc-sections", "refs": "^{name}\\.md(#|$)"}'''),
+    Over("P138", "artifacts/types.json", r'''    {
+      "name": "prd",
+      "kind": "type",
+      "label": "Product requirements",
+      "tag": "PRD",
+      "color": "--prd",
+      "form": "document",
+      "template": "templates/prd/generic.json",
+      "file": "prd.md",
+      "export": "docx",
+      "output_label": "PRD document",
+      "noun": "PRD",
+      "rubric": [
+        {"id": "D-1", "text": "Every requirement is specific and testable"},
+        {"id": "D-2", "text": "Goals and success metrics are measurable"},
+        {"id": "D-3", "text": "Users and problem are consistent with the requirements"},
+        {"id": "D-4", "text": "Out of scope is explicit"},
+        {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in the brief{practice}"}
+      ],
+      "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"],
+      "done": "Done: the PRD is workable. Every done-when item, rubric item and necessary condition passes.",
+      "builder": "templates/prd/builder.md",
+      "intake": "templates/prd/intake.md",
+      "charter_format": "templates/prd/charter.txt",
+      "atom_rules": "templates/prd/atom_rules.md",
+      "mock": {"charter": "mock_prd_charter", "section": "mock_doc_section", "atom": "mock_doc_atom"},
+      "deliverable": true,
+      "triggers": [
+        "\\bPRDs?\\b|\\bproduct\\s+requirements?\\b"
+      ],
+      "groups": [
+        "design-docs"
+      ],
+      "depends_on": [],
+      "conditions": "prd.json",
+      "workflow": {
+        "template": "doc-sections",
+        "refs": "^prd\\.md(#|$)"
+      },
+      "cost": {
+        "card": "rates_prd",
+        "section_part": "doc_section",
+        "section_parts": {
+          "Requirements": "requirements_section"
+        },
+        "parts": {
+          "doc_section": 5,
+          "requirements_section": 1
+        }
+      }
+    },
+    {
+      "name": "hld",
+      "kind": "type",
+      "label": "High-level design",
+      "tag": "HLD",
+      "color": "--hld",
+      "form": "document",
+      "template": "templates/hld/generic.json",
+      "file": "hld.md",
+      "export": "docx",
+      "output_label": "HLD document",
+      "noun": "HLD",
+      "rubric": [
+        {"id": "D-1", "text": "Every component has one clear responsibility"},
+        {"id": "D-2", "text": "The data flow names every form and integration the pages need"},
+        {"id": "D-3", "text": "Hosting, deployment and risks are explicit"},
+        {"id": "D-4", "text": "Consistent with the PRD: every requirement has a component"},
+        {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the PRD, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim not in them"}
+      ],
+      "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"],
+      "done": "Done: the HLD is workable. Every done-when item, rubric item and necessary condition passes.",
+      "builder": "templates/hld/builder.md",
+      "intake": "templates/hld/intake.md",
+      "charter_format": "templates/hld/charter.txt",
+      "atom_rules": "templates/hld/atom_rules.md",
+      "mock": {"charter": "mock_prd_charter", "section": "mock_hld_section", "atom": {"Components": "C"}},
+      "deliverable": true,
+      "triggers": [
+        "\\bHLDs?\\b|\\bhigh[- ]level\\s+design\\b|\\barchitecture\\s+overview\\b"
+      ],
+      "groups": [
+        "design-docs"
+      ],
+      "depends_on": [
+        "prd"
+      ],
+      "conditions": "hld.json",
+      "workflow": {
+        "template": "doc-sections",
+        "refs": "^hld\\.md(#|$)"
+      },
+      "cost": {
+        "card": "rates_prd",
+        "section_part": "doc_section",
+        "section_parts": {
+          "Components": "requirements_section"
+        },
+        "parts": {
+          "doc_section": 5,
+          "requirements_section": 1
+        }
+      }
+    },
+    {
+      "name": "lld",
+      "kind": "type",
+      "label": "Low-level design",
+      "tag": "LLD",
+      "color": "--lld",
+      "form": "document",
+      "template": "templates/lld/generic.json",
+      "file": "lld.md",
+      "export": "docx",
+      "output_label": "LLD document",
+      "noun": "LLD",
+      "rubric": [
+        {"id": "D-1", "text": "Every page section has an id and implements at least one component"},
+        {"id": "D-2", "text": "Every interactive element has a selector, a trigger and a behaviour"},
+        {"id": "D-3", "text": "Every form field has a type, a required flag and a validation rule"},
+        {"id": "D-4", "text": "Consistent with the HLD: every component is built by a section"},
+        {"id": "D-5", "text": "No invented facts: every fact comes from the brief or the Requester's answers or the earlier documents, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim"}
+      ],
+      "check_types": ["facts-present", "heading-present", "section-not-empty", "ids-unique"],
+      "done": "Done: the LLD is workable. Every done-when item, rubric item and necessary condition passes.",
+      "builder": "templates/lld/builder.md",
+      "intake": "templates/lld/intake.md",
+      "charter_format": "templates/lld/charter.txt",
+      "atom_rules": "templates/lld/atom_rules.md",
+      "mock": {"charter": "mock_prd_charter", "section": "mock_lld_section", "atom": {"Pages and sections": "S", "Interactive elements": "E", "Form fields": "F"}},
+      "deliverable": true,
+      "triggers": [
+        "\\bLLDs?\\b|\\blow[- ]level\\s+design\\b|\\bdetailed\\s+design\\b"
+      ],
+      "groups": [
+        "design-docs"
+      ],
+      "depends_on": [
+        "prd",
+        "hld"
+      ],
+      "conditions": "lld.json",
+      "workflow": {
+        "template": "doc-sections",
+        "refs": "^lld\\.md(#|$)"
+      },
+      "cost": {
+        "card": "rates_prd",
+        "section_part": "doc_section",
+        "section_parts": {
+          "Pages and sections": "requirements_section"
+        },
+        "parts": {
+          "doc_section": 4,
+          "requirements_section": 1
+        }
+      }
+    },
+    {
+      "name": "website",''', r'''    {
+      "name": "website",'''),
+    Over("P138", "artifacts/types.json", r'''      "depends_on": [
+        "hld",
+        "lld"
+      ],''', r'''      "depends_on": [],'''),
+    Over("P138", "artifacts/types.json", r'''    },
+    {"name": "business_report", "kind": "type", "label": "Report", "tag": "Report", "color": "--other", "form": "document", "template": "templates/business_report/generic.json", "file": "business_report.md", "noun": "report", "deliverable": true, "triggers": ["\\b(?:sales|monthly|weekly|quarterly|annual|business|status|progress)\\s+report\\b|\\breport\\s+on\\b"], "groups": [], "depends_on": []},
+    {"name": "documents", "kind": "type", "label": "Documents", "tag": "Documents", "color": "--other", "form": "notes", "noun": "documents", "deliverable": true, "triggers": [], "groups": [], "depends_on": [], "_note": "P56 (D472): the product of a brief that asks only for writing; its files are the documents the plan names"},''', r'''    },
+    {"name": "documents", "kind": "type", "label": "Documents", "tag": "Documents", "color": "--other", "form": "notes", "noun": "documents", "deliverable": true, "triggers": [], "groups": [], "depends_on": [], "_note": "P56 (D472): the product of a brief that asks only for writing; its files are the documents the plan names"},'''),
+# END GENERATED P138 artifacts/types.json
+# BEGIN GENERATED P138 templates/website/generic.json
+    Over("P138", "templates/website/generic.json", r'''          "from": "N4"
+        },
+        {
+          "rule": "ref_exists",
+          "path": "implements",
+          "target": "lld.sections[].id",
+          "fail_text": "{id} implements {bad}, which is not a section of the LLD",
+          "name": "implements points at a section id of the LLD",
+          "from": "N8"
+        }''', r'''          "from": "N4"
+        }'''),
+# END GENERATED P138 templates/website/generic.json
+)
+EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + CHAIN_EDITS
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -9235,6 +10606,8 @@ PATCH_NOTES = {
     "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position, notes the rejection each row got by that position (`_note_refusal`, so a row is never found by its display name) and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, whole); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`). Which rules are about money or scope (`NOT_EDITABLE`) and which read the rest of the proposal (`BATCH_RULES`) are flags of one table, `REJECT_RULES`, and a test checks that every rule of the validator is a row of it. Whether a row was refused for its own audit role, or for money, is read from the rejection's key (`rule_root`), never from the words of its reason",
     "P124": "(D601, bug SUT-60; prompt-changing per D249 only when a waiting workflow names work this run will not build, which no golden scenario has) a workflow whose dependency this run will not build is held by code and goes to the Requester's one question or the park, at its first hold. `_dead_deps(w)` names the dependencies that are a proposal the validator refused (known by the id or name it stated itself, recorded when the validator refused it (`refused_idents`), and in no workflow of the run: `refused`), a workflow Priority left `unfunded` (the budget cannot pay for it) or a send that was `skipped`, when no workflow of that name is registered, held, running, done or left unbuilt on purpose (`_park`); a failed one stays P94's (D563). `_schedule_rows` takes them out of `waits_for` and `unknown_dependencies` and reports them as `dead_dependencies` (name to why; the key is there only when a row has one), Coordination's prompt says what the key means only then, and `_turn_coordination` holds such a workflow itself (`_dead_plain`: `it needs u, which was skipped`) when Coordination did not, so it is never scheduled to build without its input and never waits on a name that cannot finish; a hold lifted in a settled conflict stays lifted. `_settle_holds` counts a hold on one as held again (no first Adaptation bounce), skips Identity's edit (because `_dead_deps` is not empty, whatever `HOLD_FIELDS` lists) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_WHY`, and `_hold_problems` does not ask Coordination for fields about it",
     "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit(rest)` (`llm.audit_limit`: `max(min(SITE_LIMIT, room), min(ceiling, room - rest))`, room the smallest window of the models the router's plan for the Audit call lists, less the reply's reserve, at the declared characters per token, the window from the provider's catalog first; `rest` is measured and `ceiling` derived, see D602; a window with no room for the reply gives `SITE_LIMIT`; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. `_audit_doc` sends its call through the new `_audit_call`, which counts the prompt's own prefix and `rest_chars` (set in `call` per function, for every call that is not a builder's: what it sent besides its task; Audit's own last measure, else the last call's) as `rest`. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
+    "P137": '(D591; prompt-changing per D249 in one place only, the website template\'s rule N8, which is P138\'s: the goldens of a page run are otherwise unchanged) the document chain is deleted. Documents were stages (the PRD, then the HLD, then the LLD, each written from the one before) until P56 (D472) made a document a file the plan writes inside the product; D591 removes what the chain still held. j2.py loses the stage code of a document (`stage_goal`, `_begin_stage`, `_stage_needs`, `_stage_artifacts`, `_chain_record`, `_chain_edges`, `_hld_edges`, `_slice_edges`), the parsers of the three documents and their agent outputs (`parse_hld`, `parse_lld`, `doc_agent_output`, `template_agent_output`, `doc_cites`, `doc_files`, `doc_names`, `doc_sections`), the LLD as the page\'s blueprint and its `lld-slice` check (`lld_slice`, `lld_check`, `lld_condition`, `_lld_*`, `_blueprint_plan`, `_revise_lld`), a folder stage built from documents (`_folder_stage_goal`), the board\'s changes to a document and their re-checks (`_board_doc_update`, `_board_propagate`, `_board_tally`, `_recheck_page`, `audits_recheck`), the content door (`J2_ARTIFACT_LIBRARY`: `_route_content`, `_serve_content`, `_save_reuse`) and the mocks of the three documents (`mock_prd_charter`, `mock_hld_section`, `mock_lld_section`, `mock_doc_section`, `mock_form_charter`, `mock_form_section`). What a send needs stays: a send is a stage after the product (`stages = [product] + sends`: `_plan_stages`, `_advance`, `_deed_stage`, `_stage_gate`, `_stage_decision`, `_drop_stages`), and `_advance` starts only a send. The funding question has no "finish as it is" option (only a document chain was offered it), `_reask` has no `clear` and an answer that names no stage still to be made is asked again as unclear. The offline planner names a document only through `J2Run.mock_documents`, which a test sets; no word of a brief picks one (`j2_types.named` still reads the page types). The board\'s answer that asks to change a document says it is not a document of this run. `J2Run.docset`, `docs`, `chain`, `site_tag`, `blueprint` and `lld_revisions` are gone, and so are the `documents`/`content_door` features of `features.py` and `artifact_library` of the settings. `j2_schema.py` loses `CONTENT_EDGES` and `content_edge`, `j2_template_lib.py` the content door\'s implication of auto-reuse and the citation dependency of a run template, `j2_artifacts.py` the `reused_from` of a served section, `j2_types.py` `section_of` and `cites`. A run made before D472 is still read: its records, documents and views open as before (P87\'s and P56\'s readers stay); `rehydrate.py` (Sutra\'s own file) says in plain words that it can no longer be continued.',
+    "P138": '(D591; prompt-changing per D249 only for the page runs that use the website template library, which no run without it reaches) the data and the module that went with the chain are not taken from J2 any more: the seven document types (`prd`, `hld`, `lld`, `business_report` and Sutra\'s `agent_prd`, `agent_hld`, `agent_lld`) leave `artifacts/types.json`, their `conditions/` and `templates/` files are excluded from the trees (REMOVED_TYPE_FILES) and `j2_artifact_lib.py` leaves CODE. `types.json` keeps `website`, `documents` and the records and forms; `website` and `documents` name no document in `groups` or `depends_on`. The one rule of the website template that named a deleted type, N8 (`implements` is a section id of the LLD), is removed: with no LLD in a run it could only ever report "not recorded" (`pass: null`), and a rule that names a type that does not exist is refused by the template check. Its result was one of the five rules Audit\'s prompt lists in a template-library run, so that run\'s later prompts changed (`golden/prompts_template_library.json` is recorded again); a page run without the template library, the realization run and the agent answer are byte for byte as before.',
 }
 
 
@@ -9247,25 +10620,7 @@ OWN_PATCH = "P87"
 OWN_NOTE = ("Files of the engine's data folders that J2 does not have (P87): Sutra added them by hand, so no J2 path and no J2 sha256. "
             "`tests/engine/test_engine_vendor.py` holds each to its hash and to this list, as it does the table above.")
 OWN_FILES = {
-    "sutra_app/engine/conditions/agent_hld.json": "cc61f40729110306a486bd6f3cb1e5f6e904e6395526f4e21c869b49637b3a73",
-    "sutra_app/engine/conditions/agent_lld.json": "fd0df82e0367749b139684e841ad359a170b9fb0886086eec3821b2e12a24ed2",
-    "sutra_app/engine/conditions/agent_prd.json": "22374fae037898731fd4361789d58738c04fdef78ab83475ade48d1563c6430f",
     "sutra_app/engine/conditions/notes.json": "cf03aac6be5ba3e1ba99aa3b62a3f10d5927bdd8da3ef7beeaab678768f1d9ee",
-    "sutra_app/engine/templates/agent_hld/atom_rules.md": "447283faba22113006b09e5a1dccdb557eea372609a05de5abd6995cf317e842",
-    "sutra_app/engine/templates/agent_hld/builder.md": "c6c6f963acbeaf7afb75e5fd6d3cd239b77df7d07d85c6efa227e9c1374ad412",
-    "sutra_app/engine/templates/agent_hld/charter.txt": "98ac8de04e225df1e681270f3e6ef834756105d854ec257821305f09401c5f4d",
-    "sutra_app/engine/templates/agent_hld/generic.json": "4ff24e308a1896017b215af19eadb9f81691e2d96e1ec95ff5efa2aefdb7fdf3",
-    "sutra_app/engine/templates/agent_hld/intake.md": "da189eef5e24b98a89425970dcccf5e57be0860367611507ca71c1d4d6186bad",
-    "sutra_app/engine/templates/agent_lld/atom_rules.md": "b7b360b6b9f5faa97e750376014bea39f3f7af276f012750e0a198aaef84b560",
-    "sutra_app/engine/templates/agent_lld/builder.md": "870e70ec142a13522305216437dc129a6884ddb510f8f748c6b37eb8435f3d8b",
-    "sutra_app/engine/templates/agent_lld/charter.txt": "98ac8de04e225df1e681270f3e6ef834756105d854ec257821305f09401c5f4d",
-    "sutra_app/engine/templates/agent_lld/generic.json": "abe3d087137d93a668d217a52d57676dc0708151c5ee1bde68c5161f22b9b335",
-    "sutra_app/engine/templates/agent_lld/intake.md": "9a67dff331b20c1a8e6d82834838d4c636ec814a301090db1917a3ce0ad7920a",
-    "sutra_app/engine/templates/agent_prd/atom_rules.md": "632206706e6268069ea452f18461f5d70cdf01a2b1c52e5b09703bcf8975f2cc",
-    "sutra_app/engine/templates/agent_prd/builder.md": "bab968708e40ebf725e96c9a96bf8058145b0c7976ae3101c2ac301dc7036d4e",
-    "sutra_app/engine/templates/agent_prd/charter.txt": "98ac8de04e225df1e681270f3e6ef834756105d854ec257821305f09401c5f4d",
-    "sutra_app/engine/templates/agent_prd/generic.json": "f4aa06a38d294b4dbeac6098fde95ea9f3400690156c65e596c94d3c5b2abe4a",
-    "sutra_app/engine/templates/agent_prd/intake.md": "8362fd1bbde5c6cc7fbaeb581ac351c68431993cd895c3544164f534367329ce",
     "sutra_app/engine/templates/notes/atom_rules.md": "fde9c60594fa9a7618813d44221ea96bdec6055f831ee96db2d1b7aabe3a4d40",
     "sutra_app/engine/templates/notes/builder.md": "800759c15cf4822227ef5268ba0a4f56cb69a7890c6ec70fe679a4ce1f928bf6",
     "sutra_app/engine/templates/notes/charter.txt": "cb72ae39620b7ed7b9468a73b30328a447d6041ab1b2df1f91a6a0a6c1b6c3b9",
@@ -9322,6 +10677,8 @@ def apply_edits(text: str, edits, *, name: str = "?"):
         k = text.count("\n", 0, at) + 1 + head                  # the first changed line, in the text before and after (the lines above it are the same)
         gone, came = len(old_lines) - head - tail, len(new_lines) - head - tail
         delta = came - gone
+        if came == 0 and gone > 0:                              # D591: a deletion takes with it the lines of every patch that lay wholly inside it
+            spans[:] = [s for s in spans if not (s[1] >= k and s[2] <= k + gone - 1)]
         for s in spans:
             if gone == 0:                                        # `came` lines inserted before line k
                 if s[1] >= k:                                    # the span starts at or below the insertion: it moves down
@@ -9580,7 +10937,8 @@ def render_vendored_md(commit: str, rows, ranges) -> str:
                 "`agents/j2/_placeholders/`, the saved runs, the IDE and environment files, the page and its scripts "
                 "(`j2_ui.html`, `j2_ui_render.js`, `j2_graph_layout.js`, `vendor/`: the UI package ports them), "
                 "`docs/mocks/*.html` and `docs/build-on-run-design.md` of the copy (mocks; a design with no code), "
-                "`j2_server.py` (WP E2) and the legacy test scripts (WP E5).", ""]
+                "`j2_server.py` (WP E2) and the legacy test scripts (WP E5), and, since D591, the J2 files of the document chain (`j2_artifact_lib.py`, the "
+                "four document types' `conditions/` and `templates/` files and their entries of `artifacts/types.json`).", ""]
     out += ["## Sutra's own data files", OWN_NOTE, "", "| Sutra's file | Patch | sha256 |", "|---|---|---|"]
     out += [f"| `{path}` | {OWN_PATCH} | `{digest}` |" for path, digest in sorted(OWN_FILES.items())]
     out.append("")

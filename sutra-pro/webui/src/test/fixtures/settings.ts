@@ -224,7 +224,6 @@ const ENGINE_DEFAULTS: Record<string, EngineValue> = {
   template_library: false,
   run_templates: false,
   auto_reuse: false,
-  artifact_library: false,
   send_mode: 'dry-run',
   send_cap: 10,
   milestone_emails: false,
