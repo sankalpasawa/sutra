@@ -1,48 +1,52 @@
-# Vendoring gate for the J2 engine (sutra-pro/sutra_app/engine/**).
+# The vendoring check (D588): the J2 engine in sutra-pro/sutra_app/engine is exactly what scripts/vendor_j2.py makes of the pinned
+# `prototypes/j2` and its numbered patches, and a file that is not is named with its lines and the patch they belong to.
 #
-# WHY THIS IS A SEPARATE, ALWAYS-ON WORKFLOW (not a job in sutra-pro-ci.yml):
-#   1. sutra-pro-ci.yml has its push/pull_request triggers PAUSED (founder, 2026-11-25). A job folded into it would
-#      be paused with it. The vendoring invariant must never be pauseable, so it lives here with its own triggers.
-#   2. It is deliberately NOT path-filtered. Drift can be introduced by editing the vendored tree, OR by editing
-#      scripts/vendor_j2.py, OR by moving the pin. Only an unconditional run catches all three.
+# WHAT IT RUNS: `scripts/vendor_j2.py --from-git --check`. The script takes the pinned sutra commit (BASELINE in the script, so the workflow and the
+# script can never disagree), unpacks `git archive <commit> prototypes/j2` into a temporary folder, rebuilds the whole tree in memory (the J2 files,
+# every numbered patch of the script, VENDORED.md) and compares it with the checkout: a file that differs, is missing or is not in the snapshot is
+# printed, one `differs:` line with one line per differing region ("line 5240 (inside P89): expected ..., found ..." or "outside every patch": an edit
+# nobody wrote down), and the exit status is 1. Sutra's own data files (the ones J2 does not have) are held to the sha256 the script pins.
+# It recomputes from the pin on every run and never compares one branch with another, so there is no "same as main" way for a drift to pass.
 #
-# WHAT IT PROVES:
-#   The shipped engine `sutra-pro/sutra_app/engine/**` is exactly what scripts/vendor_j2.py rebuilds from the pinned
-#   `prototypes/j2` extraction plus its numbered patches. A hand-edit to the vendored tree makes `--check` print
-#   `differs:` / `not in the J2 snapshot:` and exit 1. Because the check recomputes from the pin every run (never
-#   compares one branch against another), there is no "same as main" shortcut that could smuggle drift through.
+# A HARD GATE, not a report (D588): on 8 Dec 2026 the check found 32 problems on main (nine files that differ, 23 files not in the snapshot) because
+# P80, P87 and P89, a line each of P21 and P97, and 23 data files of Sutra's own had been made by hand to the vendored tree and never written into the
+# script. D588 wrote them down (overlay edits, and a hash for each own file), so the clean tree reports clean and the job fails on any drift. A change
+# to the engine is an Edit in scripts/vendor_j2.py and the same change to the vendored file, in one commit (docs/ai/analysis.md).
 #
-# REPORT-ONLY FOR NOW:
-#   While the 30 pre-existing problems are still being reconciled into patches (P71+), this gate REPORTS drift but
-#   does not fail the build, so it does not red-wall every merge. To make it blocking (plan step T7), delete the
-#   `REPORT_ONLY: "1"` line below — nothing else changes, and the next run fails on any drift.
-name: vendor-check
+# WHY ITS OWN WORKFLOW, and why not one more job of sutra-pro-ci: it reads the history (fetch-depth 0, a full clone) and nothing else of the product,
+# so it neither waits for the backend gate nor slows it, and a failed vendoring check says what it is on the pull request's checks list. The
+# path filter is the product's own folder: a drift can only come from a change there (the vendored tree, the script that holds the pin), and the pin is
+# a commit, which no later change to `prototypes/j2` moves. `release.py` does not wait for this workflow: it gates on sutra-pro-ci (a follow-up of D588).
+name: sutra-pro-vendor-check
 
 on:
   push:
     branches: ["**"]
+    paths: ["sutra-pro/**", ".github/workflows/sutra-pro-vendor-check.yml"]
   pull_request:
+    paths: ["sutra-pro/**", ".github/workflows/sutra-pro-vendor-check.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+    working-directory: sutra-pro
+
 concurrency:
-  group: vendor-check-${{ github.ref }}
+  group: sutra-pro-vendor-check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: vendored engine matches its pinned source
+  vendor-check:
+    name: vendored engine matches its pin
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
-    env:
-      # DELETE this line to make the gate blocking (plan step T7). Present => drift is reported, build stays green.
-      REPORT_ONLY: "1"
     steps:
-      - name: Checkout (full history — git archive needs the pinned commit)
+      # the whole history: `git archive` reads the pinned commit, which is far behind the tip
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -50,44 +54,27 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
 
-      - name: Extract prototypes/j2 at the pin
-        run: |
-          set -euo pipefail
-          # Read the pin straight from the script, so the two can never disagree.
-          PIN=$(sed -n 's/^BASELINE = "\([0-9a-f]\{40\}\)".*/\1/p' sutra-pro/scripts/vendor_j2.py)
-          if [ -z "$PIN" ]; then echo "::error::could not read BASELINE from sutra-pro/scripts/vendor_j2.py"; exit 1; fi
-          echo "pinned sutra commit: $PIN"
-          mkdir -p "$RUNNER_TEMP/j2"
-          git archive "$PIN" prototypes/j2 | tar -x --strip-components=2 -C "$RUNNER_TEMP/j2"
-          echo "extracted $(find "$RUNNER_TEMP/j2" -type f | wc -l | tr -d ' ') files from prototypes/j2 at the pin"
-          echo "PIN=$PIN" >> "$GITHUB_ENV"
+      # scripts/py needs the .venv; the script uses the standard library only, so nothing is installed
+      - name: Create the virtual environment
+        run: uv venv .venv --python 3.11
 
-      - name: vendor_j2.py --check
-        working-directory: sutra-pro
+      # `tee` keeps the report for the summary, `pipefail` keeps the script's exit status: a drift fails this step and so the job
+      - name: Check the vendored engine against its pin
         run: |
-          set +e                                 # GitHub runs steps with `bash -e`; turn errexit OFF so a non-zero --check reaches the report-only logic below
-          set -uo pipefail                       # (set -uo does not re-enable errexit)
-          uv venv .venv --python 3.11            # scripts/py needs a .venv; vendor_j2.py is stdlib-only, so no install
-          scripts/py scripts/vendor_j2.py --source "$RUNNER_TEMP/j2" --commit "$PIN" --check | tee "$RUNNER_TEMP/check.out"
-          rc=${PIPESTATUS[0]}
+          set -o pipefail
+          scripts/py scripts/vendor_j2.py --from-git --check 2>&1 | tee "$RUNNER_TEMP/vendor-check.txt"
+
+      - name: Write the job summary
+        if: always()
+        run: |
           {
             echo "### Vendoring check"
-            echo ""
-            echo '```'
-            tail -n 1 "$RUNNER_TEMP/check.out"
-            echo '```'
-            if [ "$rc" -eq 0 ]; then
-              echo "✅ The vendored engine matches its pinned source."
+            echo
+            if [ -f "$RUNNER_TEMP/vendor-check.txt" ]; then
+              echo '```'
+              head -c 60000 "$RUNNER_TEMP/vendor-check.txt"
+              echo '```'
             else
-              echo "⚠️ Drift present — the vendored engine does not match \`vendor_j2.py\` applied to the pin."
-              echo "See the step log above for every \`differs:\` / \`not in the J2 snapshot:\` line."
-              if [ "${REPORT_ONLY:-0}" = "1" ]; then
-                echo ""
-                echo "_Report-only: not failing the build yet. Reconcile the drift into numbered patches, then remove \`REPORT_ONLY\` to make this gate blocking._"
-              fi
+              echo "The job ended before the check ran."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$rc" -ne 0 ] && [ "${REPORT_ONLY:-0}" != "1" ]; then
-            echo "::error::vendor_j2 --check found drift between the shipped engine and its pinned source"
-            exit "$rc"
-          fi
