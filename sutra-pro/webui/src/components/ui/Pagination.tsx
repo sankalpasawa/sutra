@@ -32,12 +32,15 @@ export function Pagination({
   label,
   busy = false,
   headingRef,
+  unit,
 }: {
   list: PagedList
   /** What is listed, plural: "Templates". The nav is "Templates pages". */
   label: string
   busy?: boolean
   headingRef?: RefObject<HTMLElement | null>
+  /** What the numbers count when it is not rows: a byte-range pager says "1–250,000 of 600,000 bytes". Omitted, the count is bare. */
+  unit?: string
 }): ReactElement | null {
   const root = useRef<HTMLDivElement>(null)
   const turned = useRef(false)
@@ -67,6 +70,7 @@ export function Pagination({
     <div ref={root} className="ui-pager" aria-busy={busy || undefined}>
       <span className="ui-pager-count" aria-live="polite">
         {n(list.first)}–{n(list.last)} of {n(total)}
+        {unit ? ` ${unit}` : ''}
       </span>
       {pages > 1 && (
         <nav className="ui-pager-nav" aria-label={`${label} pages`}>

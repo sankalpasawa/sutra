@@ -66,7 +66,7 @@ describe('buildVaultTree: the agent level', () => {
     ])
     expect(r.children[0].children.map((c) => c.key)).toEqual([`${run('r1')}/prd.md`, `${run('r1')}/hld.md`])
     expect(r.count).toBe(5)
-    expect(runNode(buildVaultTree(MIXED)).more).toBeUndefined()
+    expect('more' in runNode(buildVaultTree(MIXED))).toBe(false)
   })
 
   it('an agent node carries its initials and a colour: a function agent has the colour it has in the session views, a workflow a stable one of its own', () => {
@@ -93,11 +93,11 @@ describe('buildVaultTree: the agent level', () => {
     expect(none.children.map((c) => c.kind)).toEqual(['note', 'note'])
   })
 
-  it('a run the server holds more notes of than it listed stays flat, so the notes read later join the one list', () => {
+  it('a run counts the notes it lists, whatever `count` its block carries: the tree lists every note it has, so there is nothing left to read later (D575)', () => {
     const r = runNode(buildVaultTree(withDocs([doc('r1', 'a', 'W-1'), doc('r1', 'b', 'W-2')], { count: 40 })))
-    expect(r.children.map((c) => c.kind)).toEqual(['note', 'note'])
-    expect(r.more).toEqual({ ref: 'run:web/r1', offset: 2 })
-    expect(r.count).toBe(40)
+    expect(r.children.map((c) => c.kind)).toEqual(['agent', 'agent'])
+    expect(r.count).toBe(2)
+    expect('more' in r).toBe(false)
   })
 
   it('a struck note is listed under its agent and never counted; an agent whose notes are all struck counts 0', () => {

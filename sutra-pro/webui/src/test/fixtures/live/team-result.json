@@ -1,0 +1,215 @@
+{
+  "/api/departments/quarterly-report": {
+    "id": "quarterly-report",
+    "name": "Quarterly report",
+    "purpose": "Add up the quarter from the ledger export and write the run log.",
+    "node_status": "idle"
+  },
+  "/api/state?dept=quarterly-report&since=0": {
+    "status": "waiting",
+    "thinking": null,
+    "step": 1,
+    "goal": {},
+    "chat": [
+      {
+        "id": 1,
+        "who": "system",
+        "t": "09:00:01",
+        "text": "A new run started."
+      },
+      {
+        "id": 2,
+        "who": "user",
+        "t": "09:00:02",
+        "text": "Add up the quarter and keep the log."
+      },
+      {
+        "id": 3,
+        "who": "identity",
+        "t": "09:00:05",
+        "to_user": true,
+        "text": "Got it. I will read the ledger export and start planning."
+      }
+    ],
+    "total": 3,
+    "workflows": [],
+    "sections": [],
+    "audits": [],
+    "versions": 0,
+    "outcome": "Done: the quarter is added up and the run log is written.",
+    "error": null,
+    "paused": null,
+    "output": "report",
+    "output_label": "report",
+    "doc": false,
+    "docset": [],
+    "docset_files": [],
+    "files": [],
+    "decide_for_me": false,
+    "studio": {
+      "schema": "studio/1",
+      "parts": [],
+      "stream": [
+        {
+          "id": 4,
+          "t": "09:00",
+          "role": "Planner",
+          "text": "proposed the parts to make."
+        }
+      ],
+      "qsec": null,
+      "done": 0,
+      "total": 0
+    },
+    "saved": null,
+    "run_id": "j2-20261203-090000-0003",
+    "dept_id": "quarterly-report",
+    "host": {
+      "pid": 1,
+      "alive": true
+    },
+    "live": {}
+  },
+  "/api/state?dept=quarterly-report&since=3": {
+    "status": "waiting",
+    "thinking": null,
+    "step": 1,
+    "goal": {},
+    "chat": [],
+    "total": 3,
+    "workflows": [],
+    "sections": [],
+    "audits": [],
+    "versions": 0,
+    "outcome": "Done: the quarter is added up and the run log is written.",
+    "error": null,
+    "paused": null,
+    "output": "report",
+    "output_label": "report",
+    "doc": false,
+    "docset": [],
+    "docset_files": [],
+    "files": [],
+    "decide_for_me": false,
+    "studio": {
+      "schema": "studio/1",
+      "parts": [],
+      "stream": [
+        {
+          "id": 4,
+          "t": "09:00",
+          "role": "Planner",
+          "text": "proposed the parts to make."
+        }
+      ],
+      "qsec": null,
+      "done": 0,
+      "total": 0
+    },
+    "saved": null,
+    "run_id": "j2-20261203-090000-0003",
+    "dept_id": "quarterly-report",
+    "host": {
+      "pid": 1,
+      "alive": true
+    },
+    "live": {}
+  },
+  "/api/artifacts?dept=quarterly-report": {
+    "deliverables": [],
+    "records": []
+  },
+  "/api/artifact?name=summary.json&dept=quarterly-report": "{\"run\":\"j2-20261203-090000-0003\",\"outcome\":\"Done: the quarter is added up and the run log is written.\",\"status\":\"done\",\"brief\":\"Add up the quarter from the ledger export and write the run log.\",\"verification\":{\"checks_run\":4,\"passed\":4,\"failed\":0,\"could_not_run\":0},\"necessary_conditions\":{\"met\":2,\"total\":2,\"warnings\":0},\"audits\":[{\"cycle\":1,\"version\":1,\"all_pass\":true,\"verdicts\":[{}]}],\"site_versions\":0}",
+  "/api/artifacts/groups?dept=quarterly-report": {
+    "schema": "artifacts-groups/1",
+    "main": "report",
+    "groups": [
+      {
+        "id": "records",
+        "label": "Run records",
+        "rows": [
+          {
+            "id": "quarter-receipt",
+            "real_runs": [
+              {
+                "id": "rr-quarter-1",
+                "run_output": "run_output/rr-quarter-1.json",
+                "workflow": "quarter",
+                "t": "2026-12-03T09:10:00Z",
+                "exit": 0,
+                "result": "~/Sutra/out/run.log"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "/api/run-output?dept=quarterly-report&id=rr-quarter-1": {
+    "schema": "run-output/1",
+    "receipt": "rr-quarter-1",
+    "workflow": "quarter",
+    "command": [
+      "python3",
+      "quarter.py"
+    ],
+    "folder": "/work/Sutra/out",
+    "folder_shown": "~/Sutra/out",
+    "started_at": "2026-12-03T09:10:00Z",
+    "ended_at": "2026-12-03T09:11:42Z",
+    "exit": 0,
+    "timed_out": false,
+    "main_result": {
+      "path": "run.log",
+      "exists": true,
+      "size": 600000,
+      "text": true,
+      "copied": true,
+      "lines": 9000
+    },
+    "results": [
+      "run.log"
+    ],
+    "files": {
+      "created": [
+        {
+          "path": "run.log"
+        }
+      ],
+      "changed": [],
+      "deleted": []
+    },
+    "files_truncated": false,
+    "stdout": {
+      "tail": "wrote run.log",
+      "lines_total": 1,
+      "truncated": false
+    },
+    "stderr": {
+      "tail": "",
+      "lines_total": 0,
+      "truncated": false
+    },
+    "status": "passed",
+    "summary": {
+      "text": "The quarter is added up. The run log is in ~/Sutra/out/run.log.",
+      "by": "audit"
+    }
+  },
+  "/api/run-output/result?dept=quarterly-report&id=rr-quarter-1&limit=250003&offset=350000": {
+    "text": "2026-12-03 09:10:01 INFO  step 6001 of 9000: added the figures of ledger-export-6001.csv to the running total\n2026-12-03 09:10:02 INFO  step 6002 of 9000: added the figures of ledger-export-6002.csv to the running total\n2026-12-03 09:10:03 INFO  step 6003 of 9000: added the figures of ledger-export-6003.csv to the running total\n2026-12-03 09:10:04 INFO  step 6004 of 9000: added the figures of ledger-export-6004.csv to the running total\n2026-12-03 09:10:05 INFO  step 6005 of 9000: added the figures of ledger-export-6005.csv to the running total\n2026-12-03 09:10:06 INFO  step 6006 of 9000: added the figures of ledger-export-6006.csv to the running total\n2026-12-03 09:10:07 INFO  step 6007 of 9000: added the figures of ledger-export-6007.csv to the running total\n2026-12-03 09:10:07 WARN  could not reach https://example.invalid/ledger/quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-export?format=csv&columns=date,account,amount,currency,memo\n2026-12-03 09:10:08 INFO  step 6008 of 9000: added the figures of ledger-export-6008.csv to the running total\n2026-12-03 09:10:09 INFO  step 6009 of 9000: added the figures of ledger-export-6009.csv to the running total\n2026-12-03 09:10:10 INFO  step 6010 of 9000: added the figures of ledger-export-6010.csv to the running total\n2026-12-03 09:10:11 INFO  step 6011 of 9000: added the figures of ledger-export-6011.csv to the running total\n2026-12-03 09:10:12 INFO  step 6012 of 9000: added the figures of ledger-export-6012.csv to the running total\n2026-12-03 09:10:13 INFO  step 6013 of 9000: added the figures of ledger-export-6013.csv to the running total\n2026-12-03 09:10:14 INFO  step 6014 of 9000: added the figures of ledger-export-6014.csv to the running total\n2026-12-03 09:10:15 INFO  step 6015 of 9000: added the figures of ledger-export-6015.csv to the running total\n2026-12-03 09:10:16 INFO  step 6016 of 9000: added the figures of ledger-export-6016.csv to the running total\n2026-12-03 09:10:17 INFO  step 6017 of 9000: added the figures of ledger-export-6017.csv to the running total\n2026-12-03 09:10:18 INFO  step 6018 of 9000: added the figures of ledger-export-6018.csv to the running total\n2026-12-03 09:10:19 INFO  step 6019 of 9000: added the figures of ledger-export-6019.csv to the running total\n2026-12-03 09:10:20 INFO  step 6020 of 9000: added the figures of ledger-export-6020.csv to the running total\n2026-12-03 09:10:21 INFO  step 6021 of 9000: added the figures of ledger-export-6021.csv to the running total\n2026-12-03 09:10:22 INFO  step 6022 of 9000: added the figures of ledger-export-6022.csv to the running total\n2026-12-03 09:10:23 INFO  step 6023 of 9000: added the figures of ledger-export-6023.csv to the running total\n2026-12-03 09:10:24 INFO  step 6024 of 9000: added the figures of ledger-export-6024.csv to the running total\n2026-12-03 09:10:25 INFO  step 6025 of 9000: added the figures of ledger-export-6025.csv to the running total\n2026-12-03 09:10:26 INFO  step 6026 of 9000: added the figures of ledger-export-6026.csv to the running total\n2026-12-03 09:10:27 INFO  step 6027 of 9000: added the figures of ledger-export-6027.csv to the running total\n2026-12-03 09:10:28 INFO  step 6028 of 9000: added the figures of ledger-export-6028.csv to the running total\n2026-12-03 09:10:29 INFO  step 6029 of 9000: added the figures of ledger-export-6029.csv to the running total\n2026-12-03 09:10:30 INFO  step 6030 of 9000: added the figures of ledger-export-6030.csv to the running total\n2026-12-03 09:10:31 INFO  step 6031 of 9000: added the figures of ledger-export-6031.csv to the running total\n2026-12-03 09:10:32 INFO  step 6032 of 9000: added the figures of ledger-export-6032.csv to the running total\n2026-12-03 09:10:33 INFO  step 6033 of 9000: added the figures of ledger-export-6033.csv to the running total\n2026-12-03 09:10:34 INFO  step 6034 of 9000: added the figures of ledger-export-6034.csv to the running total\n2026-12-03 09:10:35 INFO  step 6035 of 9000: added the figures of ledger-export-6035.csv to the running total\n2026-12-03 09:10:36 INFO  step 6036 of 9000: added the figures of ledger-export-6036.csv to the running total\n2026-12-03 09:10:37 INFO  step 6037 of 9000: added the figures of ledger-export-6037.csv to the running total\n2026-12-03 09:10:38 INFO  step 6038 of 9000: added the figures of ledger-export-6038.csv to the running total\n2026-12-03 09:10:39 INFO  step 6039 of 9000: added the figures of ledger-export-6039.csv to the running total\n2026-12-03 09:10:40 INFO  step 6040 of 9000: added the figures of ledger-export-6040.csv to the running total\n2026-12-03 09:10:41 INFO  step 6041 of 9000: added the figures of ledger-export-6041.csv to the running total\n2026-12-03 09:10:42 INFO  step 6042 of 9000: added the figures of ledger-export-6042.csv to the running total\n2026-12-03 09:10:43 INFO  step 6043 of 9000: added the figures of ledger-export-6043.csv to the running total\n2026-12-03 09:10:44 INFO  step 6044 of 9000: added the figures of ledger-export-6044.csv to the running total\n",
+    "offset": 350000,
+    "next": 355189,
+    "size": 600000,
+    "eof": false,
+    "name": "run.log"
+  },
+  "/api/run-output/result?dept=quarterly-report&id=rr-quarter-1&limit=250003&offset=100000": {
+    "text": "2026-12-03 09:11:21 INFO  step 2001 of 9000: added the figures of ledger-export-2001.csv to the running total\n2026-12-03 09:11:22 INFO  step 2002 of 9000: added the figures of ledger-export-2002.csv to the running total\n2026-12-03 09:11:23 INFO  step 2003 of 9000: added the figures of ledger-export-2003.csv to the running total\n2026-12-03 09:11:24 INFO  step 2004 of 9000: added the figures of ledger-export-2004.csv to the running total\n2026-12-03 09:11:25 INFO  step 2005 of 9000: added the figures of ledger-export-2005.csv to the running total\n2026-12-03 09:11:26 INFO  step 2006 of 9000: added the figures of ledger-export-2006.csv to the running total\n2026-12-03 09:11:27 INFO  step 2007 of 9000: added the figures of ledger-export-2007.csv to the running total\n2026-12-03 09:10:07 WARN  could not reach https://example.invalid/ledger/quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-quarterly-figures-export?format=csv&columns=date,account,amount,currency,memo\n2026-12-03 09:11:28 INFO  step 2008 of 9000: added the figures of ledger-export-2008.csv to the running total\n2026-12-03 09:11:29 INFO  step 2009 of 9000: added the figures of ledger-export-2009.csv to the running total\n2026-12-03 09:11:30 INFO  step 2010 of 9000: added the figures of ledger-export-2010.csv to the running total\n2026-12-03 09:11:31 INFO  step 2011 of 9000: added the figures of ledger-export-2011.csv to the running total\n2026-12-03 09:11:32 INFO  step 2012 of 9000: added the figures of ledger-export-2012.csv to the running total\n2026-12-03 09:11:33 INFO  step 2013 of 9000: added the figures of ledger-export-2013.csv to the running total\n2026-12-03 09:11:34 INFO  step 2014 of 9000: added the figures of ledger-export-2014.csv to the running total\n2026-12-03 09:11:35 INFO  step 2015 of 9000: added the figures of ledger-export-2015.csv to the running total\n2026-12-03 09:11:36 INFO  step 2016 of 9000: added the figures of ledger-export-2016.csv to the running total\n2026-12-03 09:11:37 INFO  step 2017 of 9000: added the figures of ledger-export-2017.csv to the running total\n2026-12-03 09:11:38 INFO  step 2018 of 9000: added the figures of ledger-export-2018.csv to the running total\n2026-12-03 09:11:39 INFO  step 2019 of 9000: added the figures of ledger-export-2019.csv to the running total\n2026-12-03 09:11:40 INFO  step 2020 of 9000: added the figures of ledger-export-2020.csv to the running total\n2026-12-03 09:11:41 INFO  step 2021 of 9000: added the figures of ledger-export-2021.csv to the running total\n2026-12-03 09:11:42 INFO  step 2022 of 9000: added the figures of ledger-export-2022.csv to the running total\n2026-12-03 09:11:43 INFO  step 2023 of 9000: added the figures of ledger-export-2023.csv to the running total\n2026-12-03 09:11:44 INFO  step 2024 of 9000: added the figures of ledger-export-2024.csv to the running total\n2026-12-03 09:11:45 INFO  step 2025 of 9000: added the figures of ledger-export-2025.csv to the running total\n2026-12-03 09:11:46 INFO  step 2026 of 9000: added the figures of ledger-export-2026.csv to the running total\n2026-12-03 09:11:47 INFO  step 2027 of 9000: added the figures of ledger-export-2027.csv to the running total\n2026-12-03 09:11:48 INFO  step 2028 of 9000: added the figures of ledger-export-2028.csv to the running total\n2026-12-03 09:11:49 INFO  step 2029 of 9000: added the figures of ledger-export-2029.csv to the running total\n2026-12-03 09:11:50 INFO  step 2030 of 9000: added the figures of ledger-export-2030.csv to the running total\n2026-12-03 09:11:51 INFO  step 2031 of 9000: added the figures of ledger-export-2031.csv to the running total\n2026-12-03 09:11:52 INFO  step 2032 of 9000: added the figures of ledger-export-2032.csv to the running total\n2026-12-03 09:11:53 INFO  step 2033 of 9000: added the figures of ledger-export-2033.csv to the running total\n2026-12-03 09:11:54 INFO  step 2034 of 9000: added the figures of ledger-export-2034.csv to the running total\n2026-12-03 09:11:55 INFO  step 2035 of 9000: added the figures of ledger-export-2035.csv to the running total\n2026-12-03 09:11:56 INFO  step 2036 of 9000: added the figures of ledger-export-2036.csv to the running total\n2026-12-03 09:11:57 INFO  step 2037 of 9000: added the figures of ledger-export-2037.csv to the running total\n2026-12-03 09:11:58 INFO  step 2038 of 9000: added the figures of ledger-export-2038.csv to the running total\n2026-12-03 09:11:59 INFO  step 2039 of 9000: added the figures of ledger-export-2039.csv to the running total\n2026-12-03 09:10:00 INFO  step 2040 of 9000: added the figures of ledger-export-2040.csv to the running total\n2026-12-03 09:10:01 INFO  step 2041 of 9000: added the figures of ledger-export-2041.csv to the running total\n2026-12-03 09:10:02 INFO  step 2042 of 9000: added the figures of ledger-export-2042.csv to the running total\n2026-12-03 09:10:03 INFO  step 2043 of 9000: added the figures of ledger-export-2043.csv to the running total\n2026-12-03 09:10:04 INFO  step 2044 of 9000: added the figures of ledger-export-2044.csv to the running total\n",
+    "offset": 100000,
+    "next": 105189,
+    "size": 600000,
+    "eof": false,
+    "name": "run.log"
+  }
+}

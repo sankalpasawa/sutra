@@ -25,6 +25,11 @@ const withRun = (run?: string): string => (run ? `&run=${enc(run)}` : '')
 
 /** The most of a copied result one request asks for (run_output.json `chunk_bytes`: the server never sends more, so a larger ask is cut to this). */
 export const RESULT_CHUNK = 262144
+/** The bytes of one PAGE of a text result (the numbered pager of the Result tab). A request asks for a page plus `PAGE_SLACK` bytes, so a character that
+ *  starts in the page and ends after it still arrives whole: the page and its slack must fit in one `RESULT_CHUNK`. */
+export const RESULT_PAGE = 250000
+/** The most bytes of one UTF-8 character that can stand past a page's last byte (a 4-byte character that starts on the page's last byte). */
+export const PAGE_SLACK = 3
 /** A document or a page larger than this is read as text, in parts, not shown in a frame (run_output.json `render_cap_bytes`). */
 export const RENDER_CAP = 1048576
 
