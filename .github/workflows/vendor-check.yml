@@ -1,0 +1,93 @@
+# Vendoring gate for the J2 engine (sutra-pro/sutra_app/engine/**).
+#
+# WHY THIS IS A SEPARATE, ALWAYS-ON WORKFLOW (not a job in sutra-pro-ci.yml):
+#   1. sutra-pro-ci.yml has its push/pull_request triggers PAUSED (founder, 2026-11-25). A job folded into it would
+#      be paused with it. The vendoring invariant must never be pauseable, so it lives here with its own triggers.
+#   2. It is deliberately NOT path-filtered. Drift can be introduced by editing the vendored tree, OR by editing
+#      scripts/vendor_j2.py, OR by moving the pin. Only an unconditional run catches all three.
+#
+# WHAT IT PROVES:
+#   The shipped engine `sutra-pro/sutra_app/engine/**` is exactly what scripts/vendor_j2.py rebuilds from the pinned
+#   `prototypes/j2` extraction plus its numbered patches. A hand-edit to the vendored tree makes `--check` print
+#   `differs:` / `not in the J2 snapshot:` and exit 1. Because the check recomputes from the pin every run (never
+#   compares one branch against another), there is no "same as main" shortcut that could smuggle drift through.
+#
+# REPORT-ONLY FOR NOW:
+#   While the 30 pre-existing problems are still being reconciled into patches (P71+), this gate REPORTS drift but
+#   does not fail the build, so it does not red-wall every merge. To make it blocking (plan step T7), delete the
+#   `REPORT_ONLY: "1"` line below — nothing else changes, and the next run fails on any drift.
+name: vendor-check
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vendor-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: vendored engine matches its pinned source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      # DELETE this line to make the gate blocking (plan step T7). Present => drift is reported, build stays green.
+      REPORT_ONLY: "1"
+    steps:
+      - name: Checkout (full history — git archive needs the pinned commit)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Extract prototypes/j2 at the pin
+        run: |
+          set -euo pipefail
+          # Read the pin straight from the script, so the two can never disagree.
+          PIN=$(sed -n 's/^BASELINE = "\([0-9a-f]\{40\}\)".*/\1/p' sutra-pro/scripts/vendor_j2.py)
+          if [ -z "$PIN" ]; then echo "::error::could not read BASELINE from sutra-pro/scripts/vendor_j2.py"; exit 1; fi
+          echo "pinned sutra commit: $PIN"
+          mkdir -p "$RUNNER_TEMP/j2"
+          git archive "$PIN" prototypes/j2 | tar -x --strip-components=2 -C "$RUNNER_TEMP/j2"
+          echo "extracted $(find "$RUNNER_TEMP/j2" -type f | wc -l | tr -d ' ') files from prototypes/j2 at the pin"
+          echo "PIN=$PIN" >> "$GITHUB_ENV"
+
+      - name: vendor_j2.py --check
+        working-directory: sutra-pro
+        run: |
+          set +e                                 # GitHub runs steps with `bash -e`; turn errexit OFF so a non-zero --check reaches the report-only logic below
+          set -uo pipefail                       # (set -uo does not re-enable errexit)
+          uv venv .venv --python 3.11            # scripts/py needs a .venv; vendor_j2.py is stdlib-only, so no install
+          scripts/py scripts/vendor_j2.py --source "$RUNNER_TEMP/j2" --commit "$PIN" --check | tee "$RUNNER_TEMP/check.out"
+          rc=${PIPESTATUS[0]}
+          {
+            echo "### Vendoring check"
+            echo ""
+            echo '```'
+            tail -n 1 "$RUNNER_TEMP/check.out"
+            echo '```'
+            if [ "$rc" -eq 0 ]; then
+              echo "✅ The vendored engine matches its pinned source."
+            else
+              echo "⚠️ Drift present — the vendored engine does not match \`vendor_j2.py\` applied to the pin."
+              echo "See the step log above for every \`differs:\` / \`not in the J2 snapshot:\` line."
+              if [ "${REPORT_ONLY:-0}" = "1" ]; then
+                echo ""
+                echo "_Report-only: not failing the build yet. Reconcile the drift into numbered patches, then remove \`REPORT_ONLY\` to make this gate blocking._"
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ] && [ "${REPORT_ONLY:-0}" != "1" ]; then
+            echo "::error::vendor_j2 --check found drift between the shipped engine and its pinned source"
+            exit "$rc"
+          fi
