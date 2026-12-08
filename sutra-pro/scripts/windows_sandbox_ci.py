@@ -12,6 +12,8 @@ raw answers (srt-win's own JSON, the server's answers, each check's report, the 
      words before the setup; the server's J2_SANDBOX does not reach the engine, engine.json's `"sandbox": false` does; the owner's switch "run without the
      sandbox" (D574): refused without `confirm`, on with it, the engine the launcher then builds, gone once ready (3b: no refusal once ready, the switch refused), not back after step 6
   2  `srt-win.exe user status` in both forms the app tries, the exact JSON shape, and what `winsandbox.probe` makes of it
+  2b the bundled srt as the packaged app starts it (D589): node with process.versions.electron set and no process.defaultApp, the way Electron's
+     own node runs with ELECTRON_RUN_AS_NODE=1; `windows-install --help` must print that command's own help, not srt's default action
   3  the one-time setup with no click: POST /api/engine/sandbox/setup, the same route the button uses, on the real srt-win; then ready, the local
      user, the local group and the registry key `windows-install` really makes
   4  scripts/windows_sandbox_check.py --assert (a real sandboxed launch, every field asserted) from a folder with a SPACE (4a) and with an accented letter (4b), and
@@ -75,6 +77,10 @@ SETUP_SENTENCES = {
     "did_not_finish": re.compile(r"Setup did not finish \(exit -?\d+\)(: .+)?\. The full output is in server\.log\.$"),
     "running": re.compile(re.escape(WORDS["running"]) + "$"),
 }
+
+
+# node that looks like the packaged app's Electron run as node (D589): process.versions.electron set, process.defaultApp not
+ELECTRON_STUB = 'data:text/javascript,Object.defineProperty(process.versions,"electron",{value:"33.0.0",enumerable:true});'
 
 
 def say(text: str) -> None:
@@ -573,6 +579,19 @@ class Job:
         detail["top_level_status_keys"] = sorted(json.loads(top.stdout)) if top.returncode == 0 and top.stdout.strip().startswith("{") else None
         expect(llm.SRT_DIR.is_dir(), "the bundled srt folder is missing")
 
+    # -- step 2b
+    def step_electron_argv(self, detail: dict) -> None:
+        from sutra_app.engine import llm
+        argv, problem, _ = llm.bundled_srt()
+        expect(problem is None, f"the bundled srt cannot be started: {problem}")
+        node, launcher = argv[-2], argv[-1]
+        done = subprocess.run([node, "--import", ELECTRON_STUB, launcher, *"windows-install --help".split()], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=60, env=llm.node_env(), stdin=subprocess.DEVNULL)
+        self.save("electron-argv.txt", f"exit {done.returncode}\n{done.stdout}\n{done.stderr}")
+        first = (done.stdout.strip().splitlines() or [""])[0]
+        detail["first_line"] = first
+        expect_eq("windows-install --help on Electron's node, first line", first, "Usage: srt windows-install [options]")
+
     # -- step 3
     def step_setup(self, detail: dict) -> None:
         assert self.http is not None
@@ -867,6 +886,7 @@ class Job:
             r.step("0", "the runner", self.runner_facts)
             r.step("1", "state before setup (GET /api/engine/sandbox)", self.step_state_before)
             r.step("2", "srt-win user status, both forms", self.step_user_status)
+            r.step("2b", "the bundled srt as the packaged app starts it (Electron's node)", self.step_electron_argv)
             r.step("1b", "the engine's refusal of a real run before the setup", self.step_refusal_before_setup, requires=("1",))
             r.step("3", "the one-time setup with no click (POST setup)", self.step_setup, requires=("1", "2"))
             r.step("3b", "the engine does not refuse a real run once the sandbox is ready", self.step_no_refusal_when_ready, requires=("3",))

@@ -3,7 +3,7 @@
 Written by `scripts/vendor_srt.py`; never edit a file here by hand. `scripts/py scripts/vendor_srt.py --check` proves offline that every file below
 is the upstream bytes plus the patches S1 and S2.
 
-Size: 17287272 bytes in 890 files.
+Size: 17287701 bytes in 890 files.
 
 ## Pins
 
@@ -26,7 +26,7 @@ Size: 17287272 bytes in 890 files.
 
 | file | sha256 |
 |---|---|
-| `srt.mjs` | e56dd964726fae23ea7f409389d5553185287ca68b5d773a23bbea1ca54f23e4 |
+| `srt.mjs` | 38fbc23adbe44322abc9be942bcf85644e0e34ded02f0d00776e95e39f8f5bee |
 | `NOTICE` | cc684ea9cf1d992cf5220911f5d8cb2c3a186d2cec84561da4241e5105297702 |
 
 ## Dropped (a path component starts with `.`: not a runtime file, and setuptools globs skip it)

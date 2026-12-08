@@ -2660,5 +2660,10 @@
   "id": "D585",
   "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
   "anchor": "Connector router"
+ },
+ {
+  "id": "D589",
+  "label": "the bundled srt reads its arguments right on Electron's node (D589)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
