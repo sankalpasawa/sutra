@@ -123,16 +123,17 @@ def package_window(target: Target, stage: Path, version: str, *, skip_npm: bool 
 
 def build_webui(*, skip_npm: bool = False) -> Path:
     """Build the React UI (webui/dist) the shell serves at /webui, and return the dist folder. Every channel now
-    bundles it: the new React app IS Sutra Pro (the migration from the old server-rendered UI). `--skip-npm` reuses
-    an already-built dist (a local build that ran `npm run build` itself); a release always builds it fresh.
-    webui's install scripts run on purpose: esbuild/vite fetch their own platform binary at install, unlike the
-    desktop packager which fetches Electron's binary itself."""
+    bundles it: the new React app IS Sutra Pro (the migration from the old server-rendered UI). `--skip-npm` skips
+    only `npm ci` (webui/node_modules is already installed); `npm run build` always runs, so the page is never older
+    than the tree it ships with. It once reused whatever webui/dist held, and a beta shipped a page from before the
+    sandbox card. webui's install scripts run on purpose: esbuild/vite fetch their own platform binary at install,
+    unlike the desktop packager which fetches Electron's binary itself."""
     dist = WEBUI / "dist"
     if skip_npm:
-        if not (dist / "index.html").is_file():
-            raise BuildError("--skip-npm was given but webui/dist is not built: run `npm run build` in webui/")
-        return dist
-    run_tool([tool("npm"), "ci", "--no-audit", "--no-fund"], "npm ci (webui)", WEBUI)
+        if not (WEBUI / "node_modules").is_dir():
+            raise BuildError("--skip-npm was given but webui/node_modules is not there: run `npm ci` in webui/")
+    else:
+        run_tool([tool("npm"), "ci", "--no-audit", "--no-fund"], "npm ci (webui)", WEBUI)
     run_tool([tool("npm"), "run", "build"], "the React UI build", WEBUI)
     if not (dist / "index.html").is_file():
         raise BuildError("the React UI build produced no webui/dist/index.html")
@@ -287,7 +288,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--python-archive", type=Path, default=None,
                         help="a local python-build-standalone archive to use instead of downloading one (trusted as given)")
     parser.add_argument("--cache-dir", type=Path, default=None, help="download cache (default: $SUTRA_BUNDLE_CACHE or ~/.cache/sutra-pro-bundle)")
-    parser.add_argument("--skip-npm", action="store_true", help="do not run `npm ci`: desktop/node_modules is already installed")
+    parser.add_argument("--skip-npm", action="store_true", help="do not run `npm ci`: desktop/node_modules and webui/node_modules are already installed (the React UI is still built)")
     parser.add_argument("--channel", choices=sorted(CHANNELS), default="stable",
                         help="stable (default): 'Sutra Pro.app', what a release ships; beta: 'Sutra Pro Beta.app', a build to try beside the stable app (a Mac only)")
     parser.add_argument("--build-label", default="", help="beta only: what the build says about the tree it came from (a short commit id)")
