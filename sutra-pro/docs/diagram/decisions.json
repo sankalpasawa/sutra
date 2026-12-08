@@ -2662,6 +2662,11 @@
   "anchor": "Desktop app · Electron window"
  },
  {
+  "id": "D583",
+  "label": "Audit gets the charter's test first; the page gate stays out of a folder (P104, P105)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D584",
   "label": "the React host lives in sutra_app/webhost; deleting the old UI is one listed step (D584)",
   "anchor": null
