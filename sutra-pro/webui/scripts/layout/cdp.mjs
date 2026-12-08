@@ -29,8 +29,34 @@ export function findChrome(env = process.env) {
   return candidates.find((c) => existsSync(c) && statSync(c).isFile()) ?? null
 }
 
-/** Start Chrome headless with remote debugging on a free port. The profile is a new temp dir, removed by close(). */
-export async function launchChrome(chromePath, { noSandbox = false } = {}) {
+/** How long Chrome gets to start, and how often a start is tried. A hosted runner starts Chrome slowly and unevenly: the old 15 s wait for the debugging port failed on CI runners three
+ *  times in two release attempts ("Chrome did not open its debugging port in 15s"), and the 5 s wait for the first page sat beside it. A start that has not come up in `portWaitMs`
+ *  is killed and tried once more (`launches` in all): a Chrome that hung once usually starts the second time, and a Chrome that cannot start at all costs two waits, not an endless one. */
+export const CHROME_START = Object.freeze({ portWaitMs: 60000, pageWaitMs: 30000, pollMs: 100, launches: 2 })
+
+const realDeps = {
+  spawn: (chromePath, args) => spawn(chromePath, args, { stdio: 'ignore' }),
+  sleep,
+  now: () => Date.now(),
+  fetchJson: async (url) => (await fetch(url)).json(),
+}
+
+/** Start Chrome headless with remote debugging on a free port, trying again once when a start does not come up (see CHROME_START). The profile is a new temp dir, removed by close().
+ *  `deps` (spawn, sleep, now, fetchJson) are for the test that proves the waits and the retry with a Chrome that is slow, a Chrome that never comes up and a Chrome that exits. */
+export async function launchChrome(chromePath, { noSandbox = false, start = CHROME_START } = {}, deps = {}) {
+  const d = { ...realDeps, ...deps }
+  const failures = []
+  for (let launch = 1; launch <= start.launches; launch++) {
+    try {
+      return await launchChromeOnce(chromePath, noSandbox, start, d)
+    } catch (err) {
+      failures.push(err instanceof Error ? err.message : String(err))
+    }
+  }
+  throw new Error(start.launches > 1 ? `Chrome could not be started in ${start.launches} launches: ${failures.map((f, i) => `launch ${i + 1}: ${f}`).join('; ')}` : failures[0])
+}
+
+async function launchChromeOnce(chromePath, noSandbox, start, d) {
   const profile = mkdtempSync(join(tmpdir(), 'sutra-layout-chrome-'))
   const args = [
     '--headless=new',
@@ -47,7 +73,7 @@ export async function launchChrome(chromePath, { noSandbox = false } = {}) {
     'about:blank',
   ]
   if (noSandbox) args.push('--no-sandbox')
-  const child = spawn(chromePath, args, { stdio: 'ignore' })
+  const child = d.spawn(chromePath, args)
   let exited = false
   child.on('exit', () => {
     exited = true
@@ -75,7 +101,7 @@ export async function launchChrome(chromePath, { noSandbox = false } = {}) {
     process.off('exit', killNow)
     if (!exited) {
       child.kill('SIGTERM')
-      for (let i = 0; i < 30 && !exited; i++) await sleep(100)
+      for (let i = 0; i < 30 && !exited; i++) await d.sleep(100)
       if (!exited) child.kill('SIGKILL')
     }
     removeProfile()
@@ -83,24 +109,26 @@ export async function launchChrome(chromePath, { noSandbox = false } = {}) {
 
   try {
     let port = 0
-    for (let i = 0; i < 150 && !port; i++) {
+    const portDeadline = d.now() + start.portWaitMs
+    while (!port && d.now() < portDeadline) {
       if (exited) throw new Error('Chrome exited before it opened its debugging port')
       const file = join(profile, 'DevToolsActivePort')
       if (existsSync(file)) port = Number(readFileSync(file, 'utf8').split('\n')[0])
-      if (!port) await sleep(100)
+      if (!port) await d.sleep(start.pollMs)
     }
-    if (!port) throw new Error('Chrome did not open its debugging port in 15s')
+    if (!port) throw new Error(`Chrome did not open its debugging port in ${start.portWaitMs / 1000}s`)
     let wsUrl = ''
-    for (let i = 0; i < 50 && !wsUrl; i++) {
+    const pageDeadline = d.now() + start.pageWaitMs
+    while (!wsUrl && d.now() < pageDeadline) {
       try {
-        const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
+        const targets = await d.fetchJson(`http://127.0.0.1:${port}/json`)
         wsUrl = targets.find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? ''
       } catch {
         /* not up yet */
       }
-      if (!wsUrl) await sleep(100)
+      if (!wsUrl) await d.sleep(start.pollMs)
     }
-    if (!wsUrl) throw new Error('Chrome has no page target')
+    if (!wsUrl) throw new Error(`Chrome has no page target after ${start.pageWaitMs / 1000}s`)
     return { port, wsUrl, close }
   } catch (err) {
     await close()

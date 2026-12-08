@@ -403,7 +403,7 @@ async function main() {
       tab.session,
       `setTimeout(() => { const b = document.createElement('button'); b.textContent = 'Slide in'; b.style.cssText = 'position:absolute;left:20px;top:10px;transition:top 150ms linear'; b.onclick = () => { document.title = 'clicked at rest' }; document.body.appendChild(b); requestAnimationFrame(() => requestAnimationFrame(() => { b.style.top = '600px' })) }, 60)`,
     )
-    const slid = await runSteps(tab, [{ click: { role: 'button', name: 'Slide in' } }], config.settle, fast)
+    const slid = await runSteps(tab, [{ click: { role: 'button', name: 'Slide in' } }], config.settle, { findWithinMs: 4000 }) // a loaded machine draws the button late: the wait is not what is proven here
     check('a target that is still sliding into place is clicked where it comes to rest, not where it was first seen', slid.length === 0 && (await state("document.title === 'clicked at rest'")), JSON.stringify(slid))
     await setDocument(tab.session, STEPS_HTML)
     const hovered = await runSteps(tab, [{ hover: { text: 'Hover me' } }], config.settle, fast)
