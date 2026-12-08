@@ -114,9 +114,19 @@ class Running:
         except BaseException as exc:  # noqa: BLE001
             self.error = exc
 
+    def stop(self, timeout: float = 15.0) -> bool:
+        """What SIGTERM does to the host (`request_termination`): the port is closed, the run is ended as stopped, the thread returns.
+        True when the thread is gone. A host left running would go on changing process-wide state (J2's globals, the environment, the
+        working directory) inside the pytest process and break the next test."""
+        self.host.request_termination()
+        self.thread.join(timeout)
+        return not self.thread.is_alive()
+
     def wait(self, timeout: float = 30.0) -> int:
         self.thread.join(timeout)
-        assert not self.thread.is_alive(), "the host did not finish"
+        if self.thread.is_alive():
+            gone = self.stop()
+            raise AssertionError("the host did not finish" + ("" if gone else " and could not be stopped"))
         assert self.error is None, repr(self.error)
         return self.code
 
@@ -361,6 +371,19 @@ def test_termination_runs_the_stop_and_exits_143(j2, make_run_dir):
     assert running.wait() == 143
     ended = events(run_dir)[-1]
     assert ended["t"] == "run.ended" and ended["status"] == "stopped" and "SIGTERM" in ended["outcome"]
+
+
+def test_a_wait_that_gives_up_stops_the_host_so_a_stale_test_cannot_poison_the_next(j2, make_run_dir):
+    """`Running.wait` used to leave a host that waits for the Requester running in the pytest process, where its thread kept changing global state:
+    one test that hung made a later, healthy one fail ("the run did not stop"). It now stops the host as SIGTERM does, then fails."""
+    run_dir = make_run_dir(user_text=VAGUE[0], settings=QUIET)
+    running = Running(run_dir, "--mock")
+    wait_until(lambda: any(e.get("act") == "ASK_REQUESTER" for e in of(events(run_dir), "say")), what="the question")
+    with pytest.raises(AssertionError) as raised:
+        running.wait(timeout=0.2)
+    assert str(raised.value) == "the host did not finish"
+    assert not running.thread.is_alive(), "the thread is gone: the host was stopped, not left waiting"
+    assert events(run_dir)[-1]["status"] == "stopped"
 
 
 def test_a_run_that_ends_drains_the_inbox_once_more_so_a_late_answer_is_not_lost(j2, make_run_dir):

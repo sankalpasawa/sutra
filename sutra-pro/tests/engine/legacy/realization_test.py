@@ -214,7 +214,7 @@ def j2_run(on, mocks=None):
     R.llm.ask = spy
     real_mocks = R.default_mocks
     if mocks:
-        R.default_mocks = lambda goal: mocks(goal)
+        R.default_mocks = lambda goal, documents=None: mocks(goal)      # P56 (D472): default_mocks takes the documents the brief names; none here
     try:
         run = j2.J2Run()
         F.say(run, F.BREW_LAB)
@@ -443,6 +443,8 @@ ok([r["workflow"] for r in rn.rejections if "Audit's job" in r["reason"]] == ["b
 
 # charter_text: to_be_confirmed holds {"criterion", "fact"} entries (a fact the Requester can't give yet); a live run crashed joining them
 tbc = R.charter_text({**GOAL, "to_be_confirmed": [{"criterion": "menu", "fact": "the menu prices"}, "older plain entry"]})
-ok("TO_BE_CONFIRMED: the menu prices; older plain entry" in tbc, "to be confirmed facts are read, dict or string")
+# P60 (D478): one fact per line under a heading that says the Requester has not confirmed them (J2 joined them on one line after "TO_BE_CONFIRMED:")
+ok("TO BE CONFIRMED (not confirmed by the Requester; do not treat as fact):\n  - the menu prices\n  - older plain entry" in tbc,
+   "to be confirmed facts are read, dict or string")
 
 print(f"realization_test: {passed} checks passed")

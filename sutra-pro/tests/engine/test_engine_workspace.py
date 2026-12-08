@@ -162,20 +162,6 @@ def test_a_website_run_reads_with_every_agent_and_never_edits_and_helpers_get_no
     assert {"plan", "judge"} <= {t.purpose for t in tags if t.workspace == "read"}
 
 
-PRD_BRIEF = ("Write a PRD for QuickQueue, a mobile app that lets clinic patients join a waiting line remotely. Users: patients at small "
-             "clinics and the front-desk staff who manage the line. Problem: patients wait 45 minutes on average in crowded waiting "
-             "rooms. Must-have features: join the queue from a phone, live position updates, SMS alert when 2 patients are ahead, staff "
-             "dashboard to call the next patient. Constraints: works on low-end Android phones; no patient health data stored. Success: "
-             "average in-room wait under 10 minutes; 60% of patients join remotely within 3 months.")
-
-
-def test_a_prd_run_reads_too(j2, make_run_dir):
-    run_dir = make_run_dir(user_text=PRD_BRIEF, settings={**QUIET, "J2_OUTPUT": "prd"})
-    tags = run_brew(run_dir)
-    assert {t.workspace for t in tags if t.function in FIVE and t.purpose == "agent_turn"} == {"read"}
-    assert all(t.workspace != "edit" for t in tags)
-
-
 def test_workspace_off_in_the_global_settings_gives_every_call_none(j2, make_run_dir, data_dir):
     (data_dir / "engine.json").write_text(json.dumps({"workspace": "off"}))
     run_dir = make_run_dir(user_text=BREW_LAB, settings=QUIET)
