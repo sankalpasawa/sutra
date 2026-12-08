@@ -9,8 +9,8 @@
 #   tests/library          the library, MINUS the three files named in RED_FILES below
 #   tests/orchestrator     the orchestrator
 #   tests/ui/test_legacy_ui_frozen.py   the gate that keeps the legacy HTML UI frozen (AGENTS.md: the UI is React + Three.js)
-#   tests/ui/test_legacy_redirect.py    the old page addresses redirect into the React app (nothing in the app may land on the old UI)
-#   tests/ui/test_webui.py              the React host: the served index, its token, and the CSP that lets the pre-paint theme script run
+#   tests/webhost                       the React host (D584): the served index, its token, the CSP that lets the pre-paint theme script run, the HTML error pages, the
+#                                       boot injector, and the redirects of the old page addresses into the React app (nothing in the app may land on the old UI)
 #   tests/connectors/test_claude_argv_persist.py   the D549 pin: only a builder tools call keeps its Claude session (the argv it builds)
 #   tests/connectors/test_claude_windows_cmd.py    the D585 pin: on Windows no system prompt reaches the command line (cmd.exe takes about 8,191 characters),
 #                                                  macOS and Linux keep J2's 20,000 threshold, and the longest line the app builds stays under 7,500
@@ -50,8 +50,8 @@ if [ ! -f "${TOP_LEVEL[0]}" ]; then
   exit 2
 fi
 
-ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py tests/ui/test_legacy_redirect.py
-      tests/ui/test_webui.py tests/connectors/test_claude_argv_persist.py tests/connectors/test_claude_windows_cmd.py)
+ARGS=("${TOP_LEVEL[@]}" tests/contracts tests/library tests/orchestrator tests/ui/test_legacy_ui_frozen.py tests/webhost
+      tests/connectors/test_claude_argv_persist.py tests/connectors/test_claude_windows_cmd.py)
 for f in "${RED_FILES[@]}"; do ARGS+=(--ignore="$f"); done
 
 echo "backend smoke: scripts/py -m pytest ${ARGS[*]} $*"

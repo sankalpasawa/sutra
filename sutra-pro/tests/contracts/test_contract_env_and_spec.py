@@ -14,7 +14,7 @@ from sutra_app.engine.spec import DEPT_ID_RE, TASK_SCHEMA, TASK_SETTING_KEYS, Ta
 from sutra_app.orchestrator import runs
 from sutra_app.orchestrator.models import RunSpec, UpstreamRef
 from sutra_app.orchestrator.runs import ENGINE_MODULE, EXTRA_PASS_NAMES, ProcessLauncher, child_environment
-from sutra_app.ui.boot import URL_ID_PATTERN
+from sutra_app.webhost.boot import URL_ID_PATTERN
 
 from .test_contract_world import clock, db, events, ids, settings, tenv  # noqa: F401  (fixtures used by name)
 from orchestrator.test_tasks import ask  # noqa: E402  (after the world: its conftest puts tests/library on sys.path)

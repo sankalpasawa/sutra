@@ -96,7 +96,7 @@ mock mode and no switch: `src/api/config.ts` only holds the boot block (`BOOT`) 
 
 ## Serving
 
-- **Boot token.** `index.html` keeps the `<!--SUTRA-BOOT-->` marker so the server (`sutra_app/ui/boot.py`) injects `{token, version}`; `boot.ts` reads `#sutra-boot`
+- **Boot token.** `index.html` keeps the `<!--SUTRA-BOOT-->` marker so the server (`sutra_app/webhost/boot.py`) injects `{token, version}`; `boot.ts` reads `#sutra-boot`
   and the client sends `X-Sutra-Token`. No cookies (D81).
 - **CSP.** The server sets `default-src 'self'; script-src 'self' <hashes>` (D82). The build disables Vite's modulepreload polyfill so the built `index.html`
   has no inline scripts. `connect-src 'self'` permits `/api/*` and the SSE stream.

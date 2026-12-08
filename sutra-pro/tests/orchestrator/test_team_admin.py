@@ -228,7 +228,7 @@ def test_migration_adds_hidden_at(built):
 
 
 def test_a_deleted_projects_page_says_so(client, auth, built):
-    from sutra_app.ui.boot import dept_boot
+    from sutra_app.ui.routes import dept_boot
     team_id = made(client, auth)["team"]["id"]
     client.delete(f"/api/teams/{team_id}", headers=auth)
     boot = dept_boot(built.chart.departments.row(team_id), token="t" * 24, version="test")

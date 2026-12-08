@@ -21,7 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from sutra_app.engine.api.ctx import RUN_PARAM_RE
 from sutra_app.ops.api import FN_TABS
-from sutra_app.ui.boot import URL_ID_RE, is_url_id
+from sutra_app.webhost.boot import URL_ID_RE, is_url_id
 
 __all__ = ["legacy_target", "build_router", "REDIRECT_STATUS", "REDIRECT_HEADERS"]
 

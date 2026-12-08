@@ -6,7 +6,7 @@ dropping one is a red test and not a silent hole, and that no listed path has go
 """
 
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "backend_smoke.sh"
@@ -15,9 +15,9 @@ SCRIPT = ROOT / "scripts" / "backend_smoke.sh"
 NAMED = {
     "tests/connectors/test_claude_argv_persist.py": "D549",
     "tests/connectors/test_claude_windows_cmd.py": "test_the_longest_realistic_line_on_windows_leaves_room",
-    "tests/ui/test_webui.py": "test_the_pre_paint_theme_script_of_the_real_index_is_allowed_by_the_csp",
+    "tests/webhost/test_webui.py": "test_the_pre_paint_theme_script_of_the_real_index_is_allowed_by_the_csp",
     "tests/ui/test_legacy_ui_frozen.py": "test_no_new_file_of_any_kind_is_added_under_sutra_app_ui",
-    "tests/ui/test_legacy_redirect.py": "",
+    "tests/webhost/test_legacy_redirect.py": "",
 }
 
 
@@ -29,10 +29,15 @@ def args_of(text: str) -> list[str]:
     return block.group(1).replace('"${TOP_LEVEL[@]}"', "").split()
 
 
+def runs(path: str, args: list[str]) -> bool:
+    """The script runs `path` when it names the file or the folder that holds it (a folder joins every test file in it to the gate)."""
+    return path in args or str(PurePosixPath(path).parent) in args
+
+
 def test_the_script_runs_the_named_gates():
     args = args_of(SCRIPT.read_text(encoding="utf-8"))
     for path in NAMED:
-        assert path in args, f"scripts/backend_smoke.sh does not run {path}: CI would never see it"
+        assert runs(path, args), f"scripts/backend_smoke.sh does not run {path}: CI would never see it"
 
 
 def test_every_listed_path_exists_and_holds_the_test_that_is_the_reason_for_it():

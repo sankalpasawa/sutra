@@ -53,8 +53,8 @@ FILES = {
     "sutra_app/policy.default.json": "{}\n",
     # the React app and the settings that default it on (D566): a clean wheel carries both
     "sutra_app/config.py": "REACT_SWITCHES = ('webui', 'vault_v1', 'nodes_v1', 'work_v1', 'recipes_v1')\n",
-    "sutra_app/ui/__init__.py": "",
-    "sutra_app/ui/webui.py": "# serves the React app, on wherever a built app is installed\n",
+    "sutra_app/webhost/__init__.py": "",
+    "sutra_app/webhost/webui.py": "# serves the React app, on wherever a built app is installed\n",
     "sutra_app/main.py": "# SUTRA_WEBUI: serve the React app at /webui\n",
     "sutra_app/webui_dist/index.html": "<!doctype html><html><head><!--SUTRA-BOOT--></head><body><div id=root></div><script type=module src=./assets/index-abc123.js></script></body></html>\n",
     "sutra_app/webui_dist/assets/index-abc123.js": "export const x = 1\n",
@@ -194,11 +194,11 @@ def test_every_failing_glob_is_reported_not_only_the_first(tree, tmp_path):
 
 def test_a_dotted_package_key_maps_to_its_directory(tmp_path):
     pyproject = PYPROJECT.replace('sutra_app = ["pages/*", "static/**/*", "webui_dist/**/*", "policy.default.json"]',
-                                  '"sutra_app.ui" = ["assets/*"]')
-    tree = write_tree(tmp_path / "tree", pyproject=pyproject, files={**FILES, "sutra_app/ui/assets/logo.svg": "<svg/>"})
+                                  '"sutra_app.webhost" = ["assets/*"]')
+    tree = write_tree(tmp_path / "tree", pyproject=pyproject, files={**FILES, "sutra_app/webhost/assets/logo.svg": "<svg/>"})
     assert problems_of(tree, tmp_path) == []
-    problems = problems_of(tree, tmp_path, drop=["sutra_app/ui/assets/logo.svg"])
-    assert len(problems) == 1 and "'assets/*'" in problems[0] and "of sutra_app.ui" in problems[0]
+    problems = problems_of(tree, tmp_path, drop=["sutra_app/webhost/assets/logo.svg"])
+    assert len(problems) == 1 and "'assets/*'" in problems[0] and "of sutra_app.webhost" in problems[0]
 
 
 def test_package_dir_maps_the_tree_to_the_wheel_for_a_src_layout(tmp_path):
@@ -431,7 +431,7 @@ def test_a_wheel_whose_settings_do_not_default_the_react_app_on_is_refused(tree,
 # mutation: remove one string from OLD_UI_DEFAULT_STRINGS in check_wheel.py -> that case goes red
 @pytest.mark.parametrize("member,old", [
     ("sutra_app/config.py", "off (default) the desktop app serves today's static HTML UI"),
-    ("sutra_app/ui/webui.py", "behind SUTRA_WEBUI, default OFF"),
+    ("sutra_app/webhost/webui.py", "behind SUTRA_WEBUI, default OFF"),
     ("sutra_app/main.py", "(default off; today's UI is unchanged)"),
 ])
 def test_a_wheel_that_still_says_the_react_ui_is_off_by_default_is_refused(tree, tmp_path, member, old):
@@ -442,7 +442,7 @@ def test_a_wheel_that_still_says_the_react_ui_is_off_by_default_is_refused(tree,
 
 def test_the_old_default_strings_are_the_ones_the_sources_carried_before_d566():
     """They are quoted from the sources as they were: a rename of the text there would need the same rename here (the three are checked in the wheel)."""
-    old = {"sutra_app/config.py": "off (default) the desktop app serves today's static HTML UI", "sutra_app/ui/webui.py": "behind SUTRA_WEBUI, default OFF",
+    old = {"sutra_app/config.py": "off (default) the desktop app serves today's static HTML UI", "sutra_app/webhost/webui.py": "behind SUTRA_WEBUI, default OFF",
            "sutra_app/main.py": "(default off; today's UI is unchanged)"}
     assert set(old.values()) == set(cw.OLD_UI_DEFAULT_STRINGS) and tuple(old) == cw.OLD_UI_DEFAULT_FILES
     for member in old:
@@ -451,7 +451,7 @@ def test_the_old_default_strings_are_the_ones_the_sources_carried_before_d566():
 
 
 def test_the_checkers_boot_marker_is_the_servers_and_the_stagers():
-    from sutra_app.ui.boot import BOOT_MARKER
+    from sutra_app.webhost.boot import BOOT_MARKER
 
     assert cw.BOOT_MARKER == BOOT_MARKER == MARKER
     stage_spec = importlib.util.spec_from_file_location("stage_webui", ROOT / "scripts" / "stage_webui.py")
