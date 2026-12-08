@@ -285,7 +285,73 @@ export default {
     { name: 'chat with Asha open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }] },
     { name: 'Asha session, conversation', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }, { click: { role: 'button', name: 'Session' } }] },
     { name: 'Asha session, raw', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }, { click: { role: 'button', name: 'Session' } }, { click: { role: 'button', name: 'Raw' } }] },
-    { name: 'Asha agent panel open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Asha · Client Lead', contains: true } }] },
+    {
+      name: 'Asha agent panel open',
+      route: '/team/web-design',
+      states: ['full'],
+      steps: [{ click: { role: 'button', name: 'Asha · Client Lead', contains: true } }],
+      // D578: the panel of a function says what it did in numbers, counted from the run's files (the fixture holds 12 charter items, 2 questions, 1 conflict decided)
+      assertions: [
+        {
+          name: 'Identity’s panel holds its three counts as key/value rows, the figure on the right',
+          expr: `(() => {
+            const rows = Array.from(document.querySelectorAll('.team-ap-facts .agf-row'))
+            const said = rows.map((r) => r.textContent.replace(/\\s+/g, ' ').trim())
+            if (said.join('|') !== 'Charter items12|Questions to you2|Conflicts decided1') return 'the counts are ' + JSON.stringify(said)
+            const bad = rows.find((r) => { const dt = r.querySelector('dt').getBoundingClientRect(); const dd = r.querySelector('dd').getBoundingClientRect(); return dd.left < dt.right - 1 || Math.abs((dd.top + dd.bottom) / 2 - (dt.top + dt.bottom) / 2) > 8 })
+            return bad ? 'a figure is not to the right of its label on one line: ' + bad.textContent : true
+          })()`,
+        },
+      ],
+    },
+    // D579: the Agent view is a PAGE the width of the team page: five function cards (the sentence and the counts of each), then the steps 12 to a page with the shared pager
+    {
+      name: 'agent view page',
+      route: '/team/studio-docs',
+      states: ['full'],
+      steps: [{ click: { role: 'button', name: 'Agent view' } }],
+      assertions: [
+        {
+          name: 'the page fills the width of the team page with no rail, no centre and no side column beside it',
+          expr: `(() => {
+            const body = document.querySelector('.team-body')
+            const page = document.querySelector('.team-ag')
+            if (!page) return 'the Agent view page is not on the page'
+            if (!body.classList.contains('is-page')) return 'the body is not the page layout: ' + body.className
+            if (document.querySelector('.team-side, .team-rail, .team-main')) return 'a rail, the centre or a side column is still drawn beside the Agent view'
+            const bw = body.getBoundingClientRect().width
+            const pw = page.getBoundingClientRect().width
+            return pw >= bw - 2 ? true : 'the page is ' + Math.round(pw) + 'px wide in a body ' + Math.round(bw) + 'px wide'
+          })()`,
+        },
+        {
+          name: 'the five functions come first, each with its sentence, and Identity, Adaptation and Audit carry their counts',
+          expr: `(() => {
+            const cards = Array.from(document.querySelectorAll('section[aria-labelledby="team-ag-fn"] .team-ag-card'))
+            if (cards.map((c) => c.getAttribute('data-agent')).join() !== 'identity,adaptation,priority,coordination,audit') return 'the functions are ' + cards.map((c) => c.getAttribute('data-agent')).join()
+            const noAbout = cards.find((c) => !c.querySelector('.team-ag-about')?.textContent.trim())
+            if (noAbout) return 'the card of ' + noAbout.getAttribute('data-agent') + ' says nothing of what it is for'
+            const rows = (k) => Array.from(cards.find((c) => c.getAttribute('data-agent') === k).querySelectorAll('.agf-row')).map((r) => r.textContent.replace(/\\s+/g, ' ').trim()).join('|')
+            if (rows('identity') !== 'Charter items9|Questions to you0|Conflicts decided0') return 'identity says ' + rows('identity')
+            if (rows('adaptation') !== 'Workflows planned13|Fixes proposed1|Assumptions0') return 'adaptation says ' + rows('adaptation')
+            if (rows('audit') !== 'Sent back1') return 'audit says ' + rows('audit')
+            return rows('priority') === '' && rows('coordination') === '' ? true : 'priority or coordination has counts'
+          })()`,
+        },
+        {
+          name: 'the steps are 12 to a page with the shared pager, which is on the page and inside it',
+          expr: `(() => {
+            const steps = document.querySelectorAll('section[aria-labelledby="team-ag-steps"] .team-ag-card').length
+            if (steps !== 12) return steps + ' step cards on the first page, not 12'
+            const nav = document.querySelector('nav[aria-label="Steps pages"]')
+            if (!nav) return 'no pager under the steps'
+            const r = nav.getBoundingClientRect()
+            const page = document.querySelector('.team-ag').getBoundingClientRect()
+            return r.left >= page.left - 1 && r.right <= page.right + 1 ? true : 'the pager is outside the page: ' + Math.round(r.left) + '..' + Math.round(r.right)
+          })()`,
+        },
+      ],
+    },
     // ---- Team page with documents (a finished run): a tab per document, the Digest, the viewer with its bar, the Markdown source, the tests view
     { name: 'document tab', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'PRD' } }] },
     { name: 'document tab, Markdown source and outline', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'PRD' } }, { click: { role: 'button', name: 'Markdown' } }] },
@@ -322,7 +388,46 @@ export default {
         },
       ],
     },
-    { name: 'agent record dialog open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }] },
+    {
+      name: 'agent record dialog open',
+      route: '/project/prj_0a1b2c3d4e5f',
+      steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }],
+      // D578: Identity's record holds what it is for, then its counts, then what it did newest first
+      assertions: [
+        {
+          name: 'the record of Identity says its three counts between what it is for and what it did',
+          expr: `(() => {
+            const aside = document.querySelector('.ar-aside')
+            if (!aside) return 'the record is not open'
+            const said = Array.from(aside.querySelectorAll('.ar-facts .agf-row')).map((r) => r.textContent.replace(/\\s+/g, ' ').trim()).join('|')
+            if (said !== 'Charter items12|Questions to you2|Conflicts decided1') return 'the counts are ' + JSON.stringify(said)
+            const order = Array.from(aside.children).map((c) => c.className.split(' ')[0])
+            return order.join() === 'ar-role,ar-about,agf,ar-log' || order.join() === 'ar-role,ar-about,ar-facts,ar-log' ? true : 'the record is ordered ' + order.join()
+          })()`,
+        },
+      ],
+    },
+    // D578: a card's About is closed until it is clicked, then says what the agent is for
+    {
+      name: 'a card’s About open',
+      route: '/project/prj_0a1b2c3d4e5f',
+      steps: [{ click: { role: 'button', name: 'About', nth: 0 } }],
+      assertions: [
+        {
+          name: 'the first card shows its counts and, once About is opened, its sentence; every other About stays closed',
+          expr: `(() => {
+            const cards = Array.from(document.querySelectorAll('.fs-card'))
+            if (cards.length !== 5) return cards.length + ' agent cards, not 5'
+            const open = cards.filter((c) => c.querySelector('.fs-about [aria-expanded="true"]'))
+            if (open.length !== 1 || open[0] !== cards[0]) return open.length + ' About open'
+            const text = cards[0].querySelector('.fs-about-text')?.textContent ?? ''
+            if (!text.startsWith('The only agent that talks to you')) return 'the sentence is ' + JSON.stringify(text.slice(0, 40))
+            const facts = Array.from(cards[0].querySelectorAll('.fs-facts .agf-row')).length
+            return facts === 3 ? true : facts + ' facts on the Identity card, not 3'
+          })()`,
+        },
+      ],
+    },
     { name: 'agent record, raw', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }, { click: { role: 'button', name: 'Raw' } }] },
     // the Page tab of a plan whose teams (bean-there, studio-site) both made a page: the choice of whose page, and the other team's page
     { name: 'page tab, the other team chosen', route: '/project/prj_0a1b2c3d4e5f?tab=page', states: ['full'], steps: [{ click: { role: 'radio', name: 'studio-site' } }] },

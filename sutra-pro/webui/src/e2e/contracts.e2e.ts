@@ -11,6 +11,7 @@ import { E2E_ON } from './setup'
 import { ApiError, api } from '../api/client'
 import { fetchFileContent, fetchFiles } from '../api/projectContext'
 import { fetchAppearance } from '../api/appearance'
+import { fetchAgentCounters } from '../api/agentCounters'
 import { fetchAuditScores } from '../api/auditScores'
 import { fetchNeedsYou, fetchHeadsUp } from '../api/attention'
 import { fetchChats, fetchChatHistory, fetchChatSession } from '../api/chat'
@@ -101,6 +102,14 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
     call: async () => {
       const first = (await fetchDepartments())[0]
       return first ? fetchAuditScores(first.id) : 'no team yet'
+    },
+  },
+  // D578: what the function agents did, counted from the run's own files (GET /api/agent-counters?dept=): every count null for a team with no run.
+  {
+    feature: 'Team · agent counters',
+    call: async () => {
+      const first = (await fetchDepartments())[0]
+      return first ? fetchAgentCounters(first.id) : 'no team yet'
     },
   },
   // Library · skills: only what an agent made (an empty page on a machine where none did).

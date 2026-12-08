@@ -87,7 +87,7 @@
 .team-menu-btn:focus-visible,
 .team-menu-item:focus-visible,
 .team-mate-btn:focus-visible,
-.team-ag-row:focus-visible {
+.team-ag-see:focus-visible {
   outline: var(--ring);
   outline-offset: 2px;
 }
@@ -289,6 +289,10 @@
   color: var(--ink-soft);
   font-weight: 600;
 }
+.team-ap-facts {
+  margin-top: var(--space-2);
+  max-width: 280px;
+}
 .team-ap-tools {
   display: flex;
   align-items: center;
@@ -419,54 +423,91 @@
   border-left: 0;
 }
 
-/* ---------------- the list of agents ("Agent view") ---------------- */
+/* ---------------- the page of agents ("Agent view", D579) ---------------- */
+/* The page takes the whole width of the team page: the header stays, the rail, the centre and the side column give way to one column of cards. */
+.team-body.is-page {
+  grid-template-columns: minmax(0, 1fr);
+}
 .team-ag {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  gap: var(--space-4);
+  box-sizing: border-box;
   min-width: 0;
-  min-height: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 .team-ag-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.team-ag-titles {
+  min-width: 0;
 }
 .team-ag-head h2 {
   margin: 0;
   min-width: 0;
-  font-size: 15px;
+  font-size: 17px;
 }
-.team-ag-list {
-  flex: 1 1 auto;
-  min-height: 0;
+.team-ag-lede {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.team-ag-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.team-ag-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.team-ag-kicker {
   margin: 0;
-  padding: var(--space-2);
-  list-style: none;
-  overflow-y: auto;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
-.team-ag-row {
-  box-sizing: border-box;
+.team-ag-cards {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.team-ag-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.team-ag-card[data-live='1'] {
+  border-color: var(--blue);
+}
+.team-ag-top {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   column-gap: var(--space-2);
   align-items: center;
-  width: 100%;
-  min-height: var(--control-h);
-  padding: var(--space-2);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.team-ag-row:hover {
-  background: var(--hover);
 }
 .team-ag-text {
   display: flex;
@@ -475,6 +516,7 @@
 }
 .team-ag-label {
   font-size: 14px;
+  font-weight: 600;
   line-height: 20px;
 }
 .team-ag-sub {
@@ -497,4 +539,36 @@
   height: 8px;
   border-radius: 50%;
   background: var(--dot-ok);
+}
+.team-ag-about {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.team-ag-facts {
+  padding: var(--space-2) 0;
+  border-block: 1px solid var(--line);
+}
+.team-ag-see {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--control-h-sm);
+  margin-top: auto;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.team-ag-see:hover {
+  background: var(--hover);
 }

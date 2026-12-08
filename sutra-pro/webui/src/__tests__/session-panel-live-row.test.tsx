@@ -180,7 +180,7 @@ describe('the team list opens the dialog with its own team and run', () => {
     vi.resetModules()
     const { TeamAgents } = await import('../components/session/TeamAgents')
     render(<TeamAgents deptId="pulse" />)
-    fireEvent.click(await screen.findByRole('button', { name: /Writer/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'See everything it did' }))
     await screen.findByRole('dialog', { name: 'Writer session' })
     await waitFor(() => expect(header().textContent).toBe('Failed'))
     expect(h.calls().map((c) => c.url).filter((u) => u.startsWith('/api/teams/'))).toEqual(['/api/teams/pulse/agents', AGENTS])

@@ -2,8 +2,12 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { isPersonKey } from '../../api/teamRun'
 import type { PersonKey, TeamState } from '../../api/teamRun'
+import { AgentFacts } from '../../components/session/AgentFacts'
 import { AgentSession } from '../../components/session/AgentSession'
 import { Icon } from '../../components/ui/Icon'
+import { useAgentCounters } from '../../hooks/useAgentCounters'
+import { isFunctionKey } from '../project/agentCopy'
+import { counterFacts } from '../project/agentFacts'
 import { TeamAvatar } from './TeamAvatar'
 import { FUNCTION_PERSON, PERSONAS } from './persona'
 import type { CrewLine } from './crew'
@@ -52,8 +56,9 @@ export function resolveAgent(param: string, state: TeamState): AgentTarget {
   return { person: null, name: param, does: '', refs: [param] }
 }
 
-/** The right-hand panel for one agent (shot 11): who it is, what it does, what it is doing now, then its Claude session (the
- *  conversation and the raw events) drawn by the one `AgentSession`. Asha also has a way to message her: it opens her chat. */
+/** The right-hand panel for one agent (shot 11): who it is, what it does, what it is doing now, the run's counts for it (a function's: charter items,
+ *  workflows planned, items sent back; only the ones the run's files hold, D578), then its Claude session (the conversation and the raw events) drawn by
+ *  the one `AgentSession`. Asha also has a way to message her: it opens her chat. */
 export function AgentPanel({
   deptId,
   runId,
@@ -78,6 +83,7 @@ export function AgentPanel({
   // another agent opened: start from its first session
   useEffect(() => setPick(0), [param])
   const ref = target.refs[Math.min(pick, target.refs.length - 1)]
+  const counters = useAgentCounters(deptId, runId, ref !== undefined && isFunctionKey(ref))
 
   return (
     <div className="team-ap" data-agent={param}>
@@ -94,6 +100,7 @@ export function AgentPanel({
               <b>Now:</b> {line.line}
             </p>
           )}
+          {ref !== undefined && <AgentFacts facts={counterFacts(ref, counters)} className="team-ap-facts" />}
         </div>
         <div className="team-ap-tools">
           {target.person === 'asha' && (

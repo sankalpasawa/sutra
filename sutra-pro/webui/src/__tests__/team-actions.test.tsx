@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
 import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
+import { COUNTS } from '../test/stripKit'
 import { TeamScreen } from '../screens/TeamScreen'
 
 // The two heavy neighbours are replaced IN THIS TEST ONLY: they record what the team page hands them.
@@ -29,6 +30,8 @@ const STATE = 'GET /api/state?dept=web-design&since=0'
 const ARTS = 'GET /api/artifacts?dept=web-design'
 const EMPTY_ARTS = { deliverables: [], records: [] }
 const READS = { ...TEAM_NEIGHBOURS, [DEPT_URL]: DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS }
+// the run's counts (D578): the panel of a function reads them, the panel of anyone else does not
+const COUNTERS = 'GET /api/agent-counters?dept=web-design'
 const SETTINGS = 'POST /api/settings?dept=web-design'
 const RESET = 'POST /api/reset?dept=web-design'
 const STOP = `POST /api/tasks/${TASK}/stop`
@@ -176,7 +179,7 @@ describe('the "..." menu', () => {
 
 describe('the right-hand panel', () => {
   it('a click on Asha opens her Claude session: AgentSession for web-design, agent identity, panel density', async () => {
-    h = routeFetch(READS)
+    h = routeFetch({ ...READS, [COUNTERS]: COUNTS })
     mount()
     await heading()
     expect(screen.queryByTestId('agent-session')).not.toBeInTheDocument()
@@ -188,6 +191,41 @@ describe('the right-hand panel', () => {
     expect(where()).toBe('/team/web-design?agent=asha')
     expect(screen.getByText('Talks to you, writes down what you want and keeps the team on track')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Message Asha' })).toBeInTheDocument()
+  })
+
+  it('Asha’s panel shows what Identity did in this run, counted from the run’s files: charter items, questions to you, conflicts decided', async () => {
+    h = routeFetch({ ...READS, [COUNTERS]: COUNTS })
+    mount()
+    await heading()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Asha/ }))
+    const facts = await waitFor(() => {
+      const el = document.querySelector('.team-ap-facts')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    expect(Array.from(facts.querySelectorAll('.agf-row')).map((r) => r.textContent)).toEqual(['Charter items12', 'Questions to you1', 'Conflicts decided0'])
+    expect(h.calls().filter((c) => c.url.startsWith('/api/agent-counters'))).toEqual([{ method: 'GET', url: '/api/agent-counters?dept=web-design' }])
+  })
+
+  it('draws no count the run’s files do not hold, and no facts at all when none is held', async () => {
+    h = routeFetch({
+      ...READS,
+      [COUNTERS]: { ...COUNTS, identity: { charter_items: 12, questions: null, conflicts_decided: null } },
+    })
+    mount()
+    await heading()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Asha/ }))
+    await waitFor(() => expect(document.querySelector('.team-ap-facts')).not.toBeNull())
+    expect(Array.from(document.querySelectorAll('.team-ap-facts .agf-row')).map((r) => r.textContent)).toEqual(['Charter items12'])
+    cleanup()
+    h.restore()
+    h = routeFetch({ ...READS, [COUNTERS]: { identity: {}, adaptation: {}, audit: {} } })
+    mount()
+    await heading()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Asha/ }))
+    await screen.findByTestId('agent-session')
+    await waitFor(() => expect(h!.calls().some((c) => c.url === '/api/agent-counters?dept=web-design')).toBe(true))
+    expect(document.querySelector('.team-ap-facts')).toBeNull()
   })
 
   it('a person who has no part yet says so and mounts no session', async () => {
@@ -208,15 +246,18 @@ describe('the right-hand panel', () => {
     const s = await screen.findByTestId('agent-session')
     expect(s).toHaveAttribute('data-agent', 'W-3')
     expect(s).toHaveAttribute('data-dept', 'web-design')
+    // a step has no counts: the page asks for none (an unmatched URL would fail this test)
+    expect(h.calls().some((c) => c.url.startsWith('/api/agent-counters'))).toBe(false)
   })
 
   it('?agent=adaptation opens that agent when the page loads, and the close button clears it', async () => {
-    h = routeFetch(READS)
+    h = routeFetch({ ...READS, [COUNTERS]: COUNTS })
     mount('/team/web-design?agent=adaptation')
     const s = await screen.findByTestId('agent-session')
     expect(s).toHaveAttribute('data-agent', 'adaptation')
     expect(s).toHaveAttribute('data-dept', 'web-design')
     expect(screen.getByRole('heading', { name: 'Planner' })).toBeInTheDocument()
+    await waitFor(() => expect(Array.from(document.querySelectorAll('.team-ap-facts .agf-row')).map((r) => r.textContent)).toEqual(['Workflows planned11', 'Fixes proposed2', 'Assumptions3']))
     fireEvent.click(screen.getByRole('button', { name: 'Close this panel' }))
     expect(screen.queryByTestId('agent-session')).not.toBeInTheDocument()
     expect(where()).toBe('/team/web-design')
@@ -233,7 +274,7 @@ describe('the right-hand panel', () => {
   })
 
   it('"Chat with Asha" and "Message Asha" open the chat and write ?chat=1', async () => {
-    h = routeFetch({ ...READS, 'GET /api/needs-you': [] })
+    h = routeFetch({ ...READS, 'GET /api/needs-you': [], [COUNTERS]: COUNTS })
     mount()
     await heading()
     fireEvent.click(screen.getByRole('button', { name: 'Chat with Asha' }))

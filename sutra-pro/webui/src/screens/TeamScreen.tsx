@@ -34,8 +34,8 @@ import '../styles/team-chat.css'
 
 /** The native team page, `/team/:deptId`: where a project's team is in its run, who is doing what, the plan, and how the output was
  *  made. It reads the engine's own routes (see api/teamRun.ts) and lives in the app's shell and theme; it never opens the old page.
- *  `?run=<j2-...>` shows a saved run, `?tab=` the centre tab, `?chat=1` opens Asha's chat and `?agent=<who>` an agent's Claude session
- *  (`?agent=all` is the list of agents) in the right-hand panel. */
+ *  `?run=<j2-...>` shows a saved run, `?tab=` the centre tab, `?chat=1` opens Asha's chat in the right-hand panel and `?agent=<who>` an agent's Claude
+ *  session there. `?agent=all` is the Agent view: a page of cards, the width of the team page, in place of the rail, the centre and the panel (D579). */
 export function TeamScreen(): ReactElement {
   const { deptId } = useParams()
   const { read, reload } = useTeamDept(deptId)
@@ -153,8 +153,8 @@ function TeamPage({ deptId, dept }: { deptId: string; dept: DepartmentWire }): R
   )
 }
 
-/** What the right-hand panel shows, as the URL holds it: Asha's chat (`?chat=1`), the list of agents (`?agent=all`), or one agent's
- *  session (`?agent=<person | function | step>`). The chat wins when both are present. */
+/** What the page opens, as the URL holds it: Asha's chat (`?chat=1`) or one agent's session (`?agent=<person | function | step>`) in the right-hand panel,
+ *  or the Agent view (`?agent=all`) as a page of its own. The chat wins when both are present. */
 export type Side = { chat: boolean; agent: string | null }
 export const AGENT_ALL = 'all'
 function sideOf(params: URLSearchParams): Side {
@@ -222,7 +222,7 @@ function TeamRunView({
   const openChat = side.chat
   const openAgents = !openChat && side.agent === AGENT_ALL
   const openAgent = !openChat && side.agent !== null && side.agent !== AGENT_ALL ? side.agent : null
-  const hasSide = openChat || side.agent !== null
+  const hasSide = openChat || openAgent !== null
   const closeSide = useCallback(() => onSide({ chat: false, agent: null }), [onSide])
   const openedPerson = openAgent && isPersonKey(openAgent) ? openAgent : null
 
@@ -248,82 +248,86 @@ function TeamRunView({
         onAgents={() => (openAgents ? closeSide() : onSide({ chat: false, agent: AGENT_ALL }))}
         onReset={onReload}
       />
-      <div className={`team-body${hasSide ? ' has-side' : ''}`}>
-        <aside className="team-rail" aria-label="Your team and the plan">
-          <CrewRail
-            lines={lines}
-            open={openedPerson}
-            onOpen={(who) => onSide({ chat: false, agent: openedPerson === who ? null : who })}
-            plan={{ done: state.partsDone, total: state.partsTotal, open: planOpen, onToggle: () => setPlanOpen((o) => !o) }}
-            chat={{ open: openChat, ask: lines.asha.ask, onToggle: () => (openChat ? closeSide() : onSide({ chat: true, agent: null })) }}
-          />
-          <PlanRail state={state} phoneOpen={planOpen} onOpenPart={openPart} />
-        </aside>
-        <section className="team-main" aria-label="The work">
-          <TeamBanner state={state} chat={chat} asks={asks.items} onAnswer={() => onSide({ chat: true, agent: null })} />
-          <CenterTabs
-            tab={tab}
-            onTab={onTab}
-            live={isRunning(state)}
-            address={addressText(state)}
-            page={
-              hasPage ? (
-                <PagePreview
-                  dept={deptId}
-                  run={run}
-                  parts={state.parts}
-                  list={artifacts.list}
-                  live={isRunning(state)}
-                  waiting={isRunning(state) || isAsking(state, chat, asks.items)}
-                  onAsk={askChange}
-                  onOpenPart={openPart}
-                />
-              ) : null
-            }
-          >
-            <MadeTab dept={deptId} run={run} state={state} chat={chat} asks={asks.items} artifacts={artifacts} onOpenPart={openPart} onOpenArt={openArt} />
-          </CenterTabs>
-        </section>
-        {hasSide && (
-          <aside
-            className="team-side"
-            aria-label={openChat ? 'Chat with Asha' : openAgents ? 'The team’s agents' : 'An agent’s session'}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') closeSide()
-            }}
-          >
-            {openChat ? (
-              <AshaChat
-                deptId={deptId}
-                asks={asks}
-                state={state}
-                chat={chat}
-                sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null}
-                archived={archived.archived}
-                progress={ashaProgress(state, chat, asks.items)}
-                placeholder={chatPlaceholder(state, chat, asks.items)}
-                seed={seed}
-                onClose={closeSide}
-              />
-            ) : openAgents ? (
-              <TeamAgents deptId={deptId} runId={run} onClose={closeSide} />
-            ) : (
-              openAgent && (
-                <AgentPanel
-                  key={openAgent}
+      {openAgents ? (
+        <div className="team-body is-page">
+          <TeamAgents deptId={deptId} runId={run} onClose={closeSide} />
+        </div>
+      ) : (
+        <div className={`team-body${hasSide ? ' has-side' : ''}`}>
+          <aside className="team-rail" aria-label="Your team and the plan">
+            <CrewRail
+              lines={lines}
+              open={openedPerson}
+              onOpen={(who) => onSide({ chat: false, agent: openedPerson === who ? null : who })}
+              plan={{ done: state.partsDone, total: state.partsTotal, open: planOpen, onToggle: () => setPlanOpen((o) => !o) }}
+              chat={{ open: openChat, ask: lines.asha.ask, onToggle: () => (openChat ? closeSide() : onSide({ chat: true, agent: null })) }}
+            />
+            <PlanRail state={state} phoneOpen={planOpen} onOpenPart={openPart} />
+          </aside>
+          <section className="team-main" aria-label="The work">
+            <TeamBanner state={state} chat={chat} asks={asks.items} onAnswer={() => onSide({ chat: true, agent: null })} />
+            <CenterTabs
+              tab={tab}
+              onTab={onTab}
+              live={isRunning(state)}
+              address={addressText(state)}
+              page={
+                hasPage ? (
+                  <PagePreview
+                    dept={deptId}
+                    run={run}
+                    parts={state.parts}
+                    list={artifacts.list}
+                    live={isRunning(state)}
+                    waiting={isRunning(state) || isAsking(state, chat, asks.items)}
+                    onAsk={askChange}
+                    onOpenPart={openPart}
+                  />
+                ) : null
+              }
+            >
+              <MadeTab dept={deptId} run={run} state={state} chat={chat} asks={asks.items} artifacts={artifacts} onOpenPart={openPart} onOpenArt={openArt} />
+            </CenterTabs>
+          </section>
+          {hasSide && (
+            <aside
+              className="team-side"
+              aria-label={openChat ? 'Chat with Asha' : 'An agent’s session'}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') closeSide()
+              }}
+            >
+              {openChat ? (
+                <AshaChat
                   deptId={deptId}
-                  runId={run}
-                  param={openAgent}
+                  asks={asks}
                   state={state}
-                  line={openedPerson ? lines[openedPerson] : null}
-                  onMessage={() => onSide({ chat: true, agent: null })}
+                  chat={chat}
+                  sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null}
+                  archived={archived.archived}
+                  progress={ashaProgress(state, chat, asks.items)}
+                  placeholder={chatPlaceholder(state, chat, asks.items)}
+                  seed={seed}
                   onClose={closeSide}
                 />
-              )
-            )}
-          </aside>
-        )}
-      </div>
+              ) : (
+                openAgent && (
+                  <AgentPanel
+                    key={openAgent}
+                    deptId={deptId}
+                    runId={run}
+                    param={openAgent}
+                    state={state}
+                    line={openedPerson ? lines[openedPerson] : null}
+                    onMessage={() => onSide({ chat: true, agent: null })}
+                    onClose={closeSide}
+                  />
+                )
+              )}
+            </aside>
+          )}
+        </div>
+      )}
       {drawer && <PartDrawer dept={deptId} run={run} subject={drawer} state={state} onClose={closeDrawer} onOpenPart={openPart} />}
     </div>
   )
