@@ -84,6 +84,7 @@ _PHRASES = {
     "quota": "out of quota", "rate_limited": "rate limited", "overloaded": "overloaded", "server_error": "had a server error",
     "timeout": "timed out", "not_signed_in": "not signed in", "account_blocked": "account blocked", "cli_missing": "not installed",
     "cli_flag_unsupported": "does not support a needed flag", "crashed": "crashed", "protocol_error": "gave unreadable output",
+    "command_too_long": "could not start: its command line was too long for Windows",
     "provider_error": "had an error", "model_not_found": "has no such model", "empty_reply": "returned nothing",
     "invalid_json": "gave invalid JSON",
 }

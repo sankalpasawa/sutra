@@ -29,7 +29,7 @@ from sutra_app.engine.port import (
 __all__ = [
     "ConnectorError", "NoProviderError", "CliMissingError", "FlagUnsupportedError", "NotSignedInError",
     "AccountBlockedError", "QuotaError", "RateLimitedError", "OverloadedError", "ServerError", "CallTimeoutError",
-    "CrashedError", "ProtocolError", "ProviderError", "ModelNotFoundError", "SessionLostError", "EmptyReplyError",
+    "CrashedError", "CommandTooLongError", "ProtocolError", "ProviderError", "ModelNotFoundError", "SessionLostError", "EmptyReplyError",
     "StructuredError", "InvalidJsonError", "ReplyTruncatedError", "InvalidRequestError", "EnvelopeExceededError",
     "CallCancelledError", "PolicyInvalidError", "ERROR_CLASSES", "error_for_code", "KINDS",
     "MAX_DETAIL_STRING", "MAX_DETAIL_ITEMS", "DESKTOP_ONLY",
@@ -240,6 +240,26 @@ class CrashedError(ConnectorError):
         return f"{self._cli()} stopped unexpectedly (exit {self.detail.get('exit', 'unknown')})"
 
 
+class CommandTooLongError(ConnectorError):
+    """D585: Windows refused to start the CLI because its command line is longer than the launcher takes. npm installs `claude` and `codex` as `.cmd` files, which Windows
+    runs through `cmd.exe`, and `cmd.exe` takes about 8,191 characters for the whole line (the arguments of the call, not its prompt, which goes on stdin). Two ways it
+    shows: `cmd.exe` says "The command line is too long." on stderr and exits with a failing code, or Windows cannot create the process at all (`OSError` with `winerror` 206
+    or 87). Not retried (the same line fails the same way), not a crash for the breaker (one long call says nothing about the CLI), and the router may try the other provider.
+    `detail` holds sizes and names only, never the text of an argument."""
+
+    code = "command_too_long"
+    kind = "unavailable"
+    retryable = False
+    fallback_ok = True
+
+    def user_message(self, *, tz: Optional[tzinfo] = None) -> str:
+        said = (f"Windows refused to start {_name(self.provider)}: the command line is too long. "
+                "There is nothing to change on your side: please report it. The log says how long each part of the command was, never what it said.")
+        if self.detail.get("flag"):          # the CLI cannot read the system prompt from a file, and a prompt this long cannot go on the command line: a newer CLI can
+            return said + f" This {_name(self.provider)} also does not accept the system prompt from a file, so update it."
+        return said
+
+
 class ProtocolError(ConnectorError):
     code = "protocol_error"
     kind = "unavailable"
@@ -370,7 +390,7 @@ class PolicyInvalidError(ConnectorError):
 ERROR_CLASSES: dict[str, type[ConnectorError]] = {
     cls.code: cls for cls in (
         NoProviderError, CliMissingError, FlagUnsupportedError, NotSignedInError, AccountBlockedError, QuotaError,
-        RateLimitedError, OverloadedError, ServerError, CallTimeoutError, CrashedError, ProtocolError, ProviderError,
+        RateLimitedError, OverloadedError, ServerError, CallTimeoutError, CrashedError, CommandTooLongError, ProtocolError, ProviderError,
         ModelNotFoundError, SessionLostError, EmptyReplyError, StructuredError, InvalidJsonError, ReplyTruncatedError,
         InvalidRequestError, EnvelopeExceededError, CallCancelledError, PolicyInvalidError)
 }
