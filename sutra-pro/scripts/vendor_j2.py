@@ -8213,6 +8213,7 @@ AUDIT_LIMIT_EDITS = (
 # hunk per change with the lines around it that make it unique.
 CHAIN_EDITS = (
 # BEGIN GENERATED P137 j2.py
+    Over("P137", "j2.py", r'''from functools import lru_cache, partial, reduce''', r'''from functools import lru_cache, partial'''),
     Over("P137", "j2.py", r'''
 from . import j2_artifact_lib
 from . import j2_artifacts''', r'''
