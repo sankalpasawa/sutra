@@ -21,7 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from sutra_app.ui import PAGES_DIR, STATIC_DIR, inline_script_hashes
+from sutra_app.ui import PAGES_DIR, STATIC_DIR
+from sutra_app.webhost import inline_script_hashes
 
 browser_only = pytest.mark.browser
 

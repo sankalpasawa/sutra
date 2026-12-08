@@ -12,7 +12,7 @@ For every wheel given it asserts that
   4. the wheel is the React app's (D566): sutra_app/webui_dist/ holds an index.html with the one `<!--SUTRA-BOOT-->` marker the server injects its
      launch token at and at least one assets/*.js (scripts/stage_webui.py puts webui/dist there before `uv build`; a wheel built without it would
      start and serve nothing), the wheel's sutra_app/config.py defaults the React app on (it names REACT_SWITCHES), and none of the wheel's
-     config.py, ui/webui.py or main.py still says the React UI is off by default.
+     config.py, webhost/webui.py or main.py still says the React UI is off by default.
 It reports every problem it finds, not only the first, as `::error::` lines (GitHub Actions annotations). Exit status: 0 when
 every wheel is clean, 1 when any is not, 2 for a bad command line.
 
@@ -37,15 +37,15 @@ DIST_NAME = "sutra-pro"
 SCRIPT_NAME = "sutra-pro"
 SCRIPT_TARGET = "sutra_app.__main__:main"
 WEBUI_DIR = "sutra_app/webui_dist"                           # the built React app inside the package (sutra_app/config.py WEBUI_BUNDLE)
-BOOT_MARKER = "<!--SUTRA-BOOT-->"                            # sutra_app/ui/boot.py: where the server injects the launch token into the page
+BOOT_MARKER = "<!--SUTRA-BOOT-->"                            # sutra_app/webhost/boot.py: where the server injects the launch token into the page
 REACT_DEFAULT = "REACT_SWITCHES"                             # sutra_app/config.py: the five switches that make the React app the default (D566)
 # what the sources said while the React UI was off by default: a wheel that still says it did not take the change
 OLD_UI_DEFAULT_STRINGS = (
     "off (default) the desktop app serves today's static HTML UI",    # config.py
-    "behind SUTRA_WEBUI, default OFF",                                # ui/webui.py
+    "behind SUTRA_WEBUI, default OFF",                                # webhost/webui.py (it was ui/webui.py until D584)
     "(default off; today's UI is unchanged)",                         # main.py
 )
-OLD_UI_DEFAULT_FILES = ("sutra_app/config.py", "sutra_app/ui/webui.py", "sutra_app/main.py")
+OLD_UI_DEFAULT_FILES = ("sutra_app/config.py", "sutra_app/webhost/webui.py", "sutra_app/main.py")
 
 
 def _dig(data: object, *keys: str) -> object:

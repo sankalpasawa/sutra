@@ -68,6 +68,8 @@ export const BROKEN_HTML = `${HEAD}<body>
 <p class="atc-q" style="width:150px">${LONG}</p>
 <!-- R17 clipped-top: a column centred with plain \`justify-content: center\` in a scroller shorter than it: its first child starts 50px above the top, where no scrolling reaches -->
 <div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:center"><div style="flex:none;height:200px;background:#ccc">tall child</div></div>
+<!-- R18 field-edge: the chat composer's textarea with the faint --line-2 border of issue 155: 1.57:1 on its own white fill, 1.45:1 on the pane behind it -->
+<div style="background:#f8f6f2;padding:8px"><textarea class="lc-area" rows="1" style="display:block;width:300px;border:1px solid #d3cec4;background:#fff"></textarea></div>
 </body>`
 
 /** The same shapes done right. */
@@ -107,6 +109,8 @@ export const GOOD_HTML = `${HEAD}<body>
 <!-- the same tall column done right: it starts at the top (auto margins centre it when it fits), and a fixed box over a scroller is never cut by it -->
 <div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:flex-start"><div style="flex:none;height:200px;background:#ccc;margin-block:auto">tall child</div></div>
 <div style="height:100px;overflow-y:auto"><div style="position:fixed;top:-30px;left:0;width:10px;height:10px"></div><p>text</p></div>
+<!-- the same box with the --field-edge border: 4:1 on the fill, 3.7:1 on the pane -->
+<div style="background:#f8f6f2;padding:8px"><textarea class="lc-area" rows="1" style="display:block;width:300px;border:1px solid #7d807a;background:#fff"></textarea></div>
 <svg width="200" height="20"><text x="0" y="12" font-size="7">scaled svg text is not body text</text></svg>
 <!-- a badge pinned over its icon is not the row's label (R6), and a caption beside controls is not a control (R8) -->
 <span class="badge-anchor" style="position:relative;display:inline-flex;margin:12px"><svg width="18" height="18"></svg><span class="badge-dot" role="img" style="position:absolute;top:0;right:0;transform:translate(60%,-60%);display:inline-flex;min-width:16px;height:16px;font-size:11px;line-height:1">2</span></span>
@@ -393,6 +397,14 @@ async function main() {
     check('a step whose target is not on the page is an interaction-failed finding', missing.length === 1 && missing[0].rule === 'interaction-failed' && missing[0].selector === 'click button "No such button"', JSON.stringify(missing))
     const covered = await runSteps(tab, [{ click: '#under' }], config.settle, fast)
     check('a target covered by something else cannot be clicked, as for a person', covered.length === 1 && /covered by/.test(covered[0].detail), JSON.stringify(covered))
+    // a row that slides in as its branch opens is read half way: the click must land where it comes to rest (the node drawer's "Open <team>" button missed in one run of three)
+    await setDocument(tab.session, STEPS_HTML)
+    await evaluate(
+      tab.session,
+      `setTimeout(() => { const b = document.createElement('button'); b.textContent = 'Slide in'; b.style.cssText = 'position:absolute;left:20px;top:10px;transition:top 150ms linear'; b.onclick = () => { document.title = 'clicked at rest' }; document.body.appendChild(b); requestAnimationFrame(() => requestAnimationFrame(() => { b.style.top = '600px' })) }, 60)`,
+    )
+    const slid = await runSteps(tab, [{ click: { role: 'button', name: 'Slide in' } }], config.settle, { findWithinMs: 4000 }) // a loaded machine draws the button late: the wait is not what is proven here
+    check('a target that is still sliding into place is clicked where it comes to rest, not where it was first seen', slid.length === 0 && (await state("document.title === 'clicked at rest'")), JSON.stringify(slid))
     await setDocument(tab.session, STEPS_HTML)
     const hovered = await runSteps(tab, [{ hover: { text: 'Hover me' } }], config.settle, fast)
     check('a hover moves the real mouse onto the element', hovered.length === 0 && (await state("document.getElementById('h').dataset.on === '1'")), JSON.stringify(hovered))

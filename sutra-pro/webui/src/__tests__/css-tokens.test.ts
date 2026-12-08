@@ -7,11 +7,38 @@
  *    - a sheet with FEWER fails too: lower its number (delete its line at 0), so the baseline can only shrink;
  *    - a sheet with literals and no line fails (a new sheet starts at 0).
  *  A literal inside a comment, a selector (`#root`) or tokens.css itself does not count. The scanner tests below seed offenders, so a
- *  loosened scanner goes red. */
+ *  loosened scanner goes red.
+ *
+ *  WHAT IS LEFT IN THE BASELINE IS DATA, NOT DEBT (D577). The six literals that were chrome (a scrim, a switch's thumb, the text on an avatar) moved into tokens.css; the
+ *  41 that remain are the team page's person and face paint (`styles/team.css`): one colour per PERSON (--s-asha ... --s-nora, a light and a dark one each) and per classic
+ *  FACE (--av-*: skin, hair, shirt). They identify somebody, the way a face does, so they follow the person and not the theme; every one is the value of a `--s-*` or `--av-*`
+ *  custom property, declared once. `DATA_DRIVEN` below is the only way a sheet stays in the baseline: a sheet cannot be hushed by a baseline line any more, and a literal in
+ *  team.css that is not a person or face property fails. */
 import { describe, expect, it } from 'vitest'
 import baseline from './css-token-baseline.json'
 
 const LITERAL = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(/g
+
+/** The sheets whose colour literals are data by design (D577), with the custom properties they may be the value of and the reason. */
+const DATA_DRIVEN: Record<string, { properties: RegExp; reason: string }> = {
+  'styles/team.css': {
+    properties: /^--(s|av)-[a-z0-9-]+$/,
+    reason: 'D577: a person is the colour of the person (--s-*, one per teammate, a light and a dark value) and a classic face is the paint of the face (--av-*); neither is a UI role',
+  },
+}
+
+/** Every `property: value` declaration of a stylesheet whose value holds a colour literal (comments left out), as [property, value]. */
+export function literalDeclarations(css: string): [string, string][] {
+  const flat = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const out: [string, string][] = []
+  for (const m of flat.matchAll(/\{([^{}]*)\}/g)) {
+    for (const part of m[1].split(';')) {
+      const i = part.indexOf(':')
+      if (i > 0 && (part.slice(i + 1).match(LITERAL) ?? []).length > 0) out.push([part.slice(0, i).trim(), part.slice(i + 1).trim()])
+    }
+  }
+  return out
+}
 
 /** The colour literals in the declarations of one stylesheet (comments and selectors left out). */
 export function colourLiterals(css: string): string[] {
@@ -63,6 +90,34 @@ describe('colours come from tokens.css: the literal count of a sheet can only sh
   })
 })
 
+describe('the literals that are left are data, by decision (D577)', () => {
+  it('keeps only data-driven sheets in the baseline: a sheet with a literal that is chrome has to use a token, not get a line', () => {
+    expect(Object.keys(baseline).sort()).toEqual(Object.keys(DATA_DRIVEN).sort())
+    for (const [file, { reason }] of Object.entries(DATA_DRIVEN)) expect(reason, file).toMatch(/^D577: /)
+  })
+
+  it.each(Object.keys(DATA_DRIVEN))('%s: every literal is the value of a person or face custom property, and nothing else in it is a literal', (file) => {
+    const { properties } = DATA_DRIVEN[file]
+    const decls = literalDeclarations(sheets[file])
+    expect(decls.reduce((n, [, value]) => n + (value.match(LITERAL) ?? []).length, 0)).toBe((baseline as Record<string, number>)[file])
+    const strangers = decls.filter(([prop]) => !properties.test(prop)).map(([prop, value]) => `${prop}: ${value}`)
+    expect(strangers).toEqual([])
+  })
+
+  it('moved the six chrome literals into tokens.css: a scrim, a switch thumb with its shadow, and the text on a filled avatar are tokens now', () => {
+    const tokens = sheets['styles/tokens.css']
+    expect(tokens).toMatch(/--scrim: rgba\(31, 36, 33, 0\.38\);/)
+    expect(tokens).toMatch(/--knob: #ffffff;/)
+    expect(tokens).toMatch(/--knob-shadow: 0 1px 2px rgba\(0, 0, 0, 0\.25\);/)
+    expect(sheets['styles/node-drawer.css']).toContain('background: var(--scrim);')
+    expect(sheets['styles/project-context.css']).toContain('background: var(--scrim);')
+    expect(sheets['styles/project-context.css']).toContain('background: var(--knob);')
+    expect(sheets['styles/settings-groups.css']).toContain('background: var(--knob);')
+    expect(sheets['styles/settings-groups.css']).toContain('box-shadow: var(--knob-shadow);')
+    expect(sheets['styles/components.css']).toContain('color: var(--on-color);')
+  })
+})
+
 describe('the scanner itself (so the gate cannot go quietly blind)', () => {
   it('counts hex, rgb, rgba, hsl and hsla in declarations', () => {
     expect(colourLiterals('.a { color: #fff; background: #1a1510cc; border-color: #abc }')).toEqual(['#fff', '#1a1510cc', '#abc'])
@@ -76,6 +131,19 @@ describe('the scanner itself (so the gate cannot go quietly blind)', () => {
     expect(colourLiterals('/* was #fff and rgba(0,0,0,.5) */ .a { color: var(--ink) }')).toEqual([])
     expect(colourLiterals('#root { height: 100% } #abc123 .x { top: 0 }')).toEqual([])
     expect(colourLiterals('.a { grid-template-columns: repeat(2, 1fr); transform: translate(1px) }')).toEqual([])
+  })
+
+  it('names the property of each literal (so a literal that is not a person or face property is told apart)', () => {
+    expect(literalDeclarations('.team { --s-asha: #3d5a80; --av-s1: #e8b48f; color: #fff; padding: 4px } /* --x: #000 */ .b { background: rgba(0, 0, 0, 0.2) }')).toEqual([
+      ['--s-asha', '#3d5a80'],
+      ['--av-s1', '#e8b48f'],
+      ['color', '#fff'],
+      ['background', 'rgba(0, 0, 0, 0.2)'],
+    ])
+    expect(DATA_DRIVEN['styles/team.css'].properties.test('--s-asha')).toBe(true)
+    expect(DATA_DRIVEN['styles/team.css'].properties.test('--av-line')).toBe(true)
+    expect(DATA_DRIVEN['styles/team.css'].properties.test('color')).toBe(false)
+    expect(DATA_DRIVEN['styles/team.css'].properties.test('--accent')).toBe(false)
   })
 
   it('counts per sheet and skips tokens.css', () => {

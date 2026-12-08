@@ -290,5 +290,128 @@
       "status": "active",
       "last_message_id": 3
     }
-  ]
+  ],
+  "/api/graph/nodes/web-design.identity": {
+    "node": {
+      "id": "web-design.identity",
+      "kind": "function",
+      "label": "Identity",
+      "status": "idle",
+      "detail": "Keeps the team on your brief.",
+      "chat_session_id": "cs_000000000001",
+      "dept_id": "web-design",
+      "fn": "identity",
+      "meta": {
+        "goal": "Keep every decision true to what the client asked for, and say so when a plan drifts from it.",
+        "task": "Read the brief and write the charter the other four work from.",
+        "context": [
+          "The charter",
+          "The chat with the owner",
+          "The brief: a site for a pilates studio"
+        ],
+        "constraints": [
+          "Never widen the scope without asking",
+          "Ask the owner before a decision that costs money"
+        ],
+        "wait_on": null,
+        "hands_to": [
+          "adaptation",
+          "audit"
+        ],
+        "stats": {
+          "calls": 12,
+          "seconds": 41,
+          "tokens_in": 7000,
+          "tokens_out": 2120,
+          "atoms_open": 1,
+          "atoms_closed": 5,
+          "atoms_failed": 1,
+          "atoms_total": 7
+        }
+      }
+    },
+    "session": {
+      "id": "cs_000000000001",
+      "node_id": "web-design.identity",
+      "kind": "function",
+      "title": "Identity",
+      "writable": false,
+      "status": "active"
+    },
+    "atoms": [
+      {
+        "id": "r1:W-1.a1",
+        "schema": "work-atom/0.3",
+        "node_id": "web-design.identity",
+        "state": "open",
+        "goal": "Write the charter",
+        "attempt": 2,
+        "ts_open": "2026-12-03T09:00:00Z",
+        "body": {
+          "constraints": [
+            "Stay inside the brief"
+          ]
+        },
+        "usage": {
+          "calls": 3,
+          "usd": 0.12
+        }
+      },
+      {
+        "id": "r1:W-0.a1",
+        "schema": "work-atom/0.3",
+        "node_id": "web-design.identity",
+        "state": "closed",
+        "goal": "Read the brief",
+        "attempt": 1,
+        "ts_open": "2026-12-03T08:40:00Z",
+        "ts_closed": "2026-12-03T08:52:00Z",
+        "body": {},
+        "usage": {}
+      }
+    ],
+    "usage_total": {
+      "calls": 12,
+      "usd": 0.42,
+      "tokens_in": 7000,
+      "tokens_out": 2120
+    },
+    "task": {
+      "id": "tsk_0123456789ab",
+      "dept_name": "sutra-pulse",
+      "title": "Build the landing page",
+      "status": "running",
+      "outcome": ""
+    },
+    "archived_chats": []
+  },
+  "/api/graph/nodes/web-design": {
+    "node": {
+      "id": "web-design",
+      "kind": "department",
+      "label": "sutra-pulse",
+      "status": "waiting_on_you",
+      "chat_session_id": "cs_dept_web-design",
+      "dept_id": "web-design",
+      "meta": {
+        "run_id": "r1"
+      }
+    },
+    "session": {
+      "id": "cs_dept_web-design",
+      "node_id": "web-design",
+      "kind": "department",
+      "title": "sutra-pulse",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 2
+    },
+    "atoms": [],
+    "usage_total": {
+      "calls": 5,
+      "usd": 1.5
+    },
+    "task": null,
+    "archived_chats": []
+  }
 }

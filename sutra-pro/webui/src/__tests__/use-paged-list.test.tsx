@@ -227,6 +227,38 @@ describe('usePagedList in state (mode state): no router needed', () => {
   })
 })
 
+describe('usePagedList startAt: a list that opens on its last page (a log is read from its end)', () => {
+  function StateProbe({ opts }: { opts: PagedListOptions }) {
+    seen = { list: usePagedList(opts), search: '', pathname: '', type: '', back: () => undefined }
+    return null
+  }
+
+  it('opens on the last page when the total is known at the first render, and Prev walks back', () => {
+    render(<StateProbe opts={{ total: 600000, defaultSize: 250000, startAt: 'last' }} />)
+    expect(seen.list).toMatchObject({ page: 3, pages: 3, offset: 500000 })
+    act(() => seen.list.setPage(2))
+    expect(seen.list.page).toBe(2)
+    act(() => seen.list.setPage(1))
+    expect(seen.list.page).toBe(1)
+  })
+
+  it('opens on page 1 when the total is not known yet, and ignores startAt after the first render', () => {
+    const view = render(<StateProbe opts={{ total: null, defaultSize: 10, startAt: 'last' }} />)
+    view.rerender(<StateProbe opts={{ total: 95, defaultSize: 10, startAt: 'last' }} />)
+    expect(seen.list).toMatchObject({ page: 1, pages: 10 })
+  })
+
+  it('without startAt a list opens on page 1', () => {
+    render(<StateProbe opts={{ total: 600000, defaultSize: 250000 }} />)
+    expect(seen.list.page).toBe(1)
+  })
+
+  it('a list of one page opens on page 1', () => {
+    render(<StateProbe opts={{ total: 40, defaultSize: 250000, startAt: 'last' }} />)
+    expect(seen.list).toMatchObject({ page: 1, pages: 1 })
+  })
+})
+
 describe('pageSlice', () => {
   const rows = Array.from({ length: 7 }, (_, i) => i + 1)
   it('cuts the first page, a short last page and an empty list', () => {

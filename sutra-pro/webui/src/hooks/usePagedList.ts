@@ -46,6 +46,9 @@ export interface PagedListOptions {
   prefix?: string
   /** Values that decide WHICH rows are listed (a search text, a filter): when one changes after the first render the list returns to page 1. */
   resetOn?: readonly unknown[]
+  /** `'last'`: the list OPENS on its last page (a log is read from its end). Read once, at the first render; state mode only; it needs `total` to be
+   *  known then (else the list opens on page 1). Turning to another page afterwards works as usual. */
+  startAt?: 'last'
 }
 
 export const DEFAULT_PAGE_SIZE = 24
@@ -106,9 +109,9 @@ function useUrlStore(prefix: string | undefined, defaultSize: number): Store {
   return { rawPage: params.get(key.page), rawSize: params.get(key.size), commit }
 }
 
-/** The page and size live in the component. */
-function useStateStore(): Store {
-  const [raw, setRaw] = useState<{ page: string | null; size: string | null }>({ page: null, size: null })
+/** The page and size live in the component; `first` is the page it opens on (1 unless the list says `startAt: 'last'`). */
+function useStateStore(first: number): Store {
+  const [raw, setRaw] = useState<{ page: string | null; size: string | null }>(() => ({ page: first > 1 ? String(first) : null, size: null }))
   const commit = useCallback((next: { page: number; size: number }): void => {
     setRaw({ page: next.page > 1 ? String(next.page) : null, size: String(next.size) })
   }, [])
@@ -125,8 +128,10 @@ export function usePagedList(opts: PagedListOptions): PagedList {
   const sizesKey = (opts.sizes ?? [defaultSize]).join(',')
   const sizes = useMemo<readonly number[]>(() => sizesKey.split(',').map(Number), [sizesKey])
 
+  const opensOn = useRef<number | null>(null)
+  if (opensOn.current === null) opensOn.current = opts.startAt === 'last' && total !== null ? Math.max(1, Math.ceil(total / defaultSize)) : 1
   // The mode never changes after the first render, so the same hook runs every time.
-  const store = url ? useUrlStore(prefix, defaultSize) : useStateStore()
+  const store = url ? useUrlStore(prefix, defaultSize) : useStateStore(opensOn.current)
   const { rawPage, rawSize, commit } = store
 
   const askedSize = positive(rawSize)

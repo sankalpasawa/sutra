@@ -5,15 +5,16 @@ belong to no run), `library` (the templates and skills an agent made: the built-
 `TREE_MAX_DOC_ROWS` file-backed notes, the newest kept, so a tree never exceeds it; `truncated` says it was folded. A struck row (`missing`) is listed and
 is never counted.
 
-A run folder can also be read a page at a time (`run_page`, `GET /api/vault/tree?run=<ref>&offset=&limit=`): the run's own block of the tree (`id`, `title`, `status`,
-`task_id`, `mtime`, `count`, `docs`) with `docs` cut to the page, so a client that reads one run block of the tree reads a page of it; the tree itself is unchanged.
+The tree is whole: every run block lists every note the run has (up to the corpus cap), and the client pages a long group with the shared pager. There is no per-run page
+read (D575): it could not reach past the same cap, and a block cut to a first page would leave the notes a link or the graph names out of the tree, so the groups above
+them could not be opened for a deep link.
 """
 from typing import Any
 
-from sutra_app.orchestrator.vault.library import PAGE_DEFAULT, in_vault
+from sutra_app.orchestrator.vault.library import in_vault
 from sutra_app.orchestrator.vault.model import Corpus, Note, Run
 
-__all__ = ["row_of", "filing_of", "build_tree", "run_page"]
+__all__ = ["row_of", "filing_of", "build_tree"]
 
 
 def row_of(n: Note) -> dict[str, Any]:
@@ -43,14 +44,6 @@ def run_block(r: Run, docs: list[Note]) -> dict[str, Any]:
     """A run's block of the tree: its facts, the number of its notes (`count`: a struck row is never counted) and the rows of `docs`."""
     live = sum(1 for n in r.docs if not n.missing)
     return {"id": r.id, "title": r.title, "status": r.status, "task_id": r.task_id, "mtime": r.mtime, "count": live, "docs": [row_of(n) for n in docs]}
-
-
-def run_page(corpus: Corpus, r: Run, offset: int = 0, limit: int = PAGE_DEFAULT) -> dict[str, Any]:
-    """One page of one run's notes, in the tree's own order (newest first, a struck row last), as the run's block of the tree plus `ref`, `dept`, `total` (every row of
-    the run, struck ones too), `offset`, `limit` and `truncated` (the corpus was folded by its cap, so the run may hold more than its folder says). Pages are slices of
-    one list: they never overlap and never skip."""
-    return {**run_block(r, r.docs[offset:offset + limit]), "ref": r.ref, "dept": r.dept, "total": len(r.docs), "offset": offset, "limit": limit, "truncated": corpus.truncated,
-            "generated_at": corpus.generated_at}
 
 
 def build_tree(corpus: Corpus) -> dict[str, Any]:

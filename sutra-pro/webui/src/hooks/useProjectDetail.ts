@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChatThread, ProjectDetail, ProjectFile, StatusTone } from '../api/types'
+import type { ChatThread, ProjectDetail, ProjectFile } from '../api/types'
 import { ApiError } from '../api/client'
 import { subscribeEvents } from '../api/events'
 import { fetchFiles } from '../api/projectContext'
@@ -56,15 +56,15 @@ const SLOW_MS = 20000
 export const READ_PAGE = 500
 const TERMINAL = new Set(['done', 'done_with_open_items', 'stopped', 'failed'])
 
-const PROJECT_STATUS: Record<string, [string, StatusTone]> = {
-  planning: ['Planning', 'building'],
-  awaiting_approval: ['Waiting for you', 'waiting'],
-  running: ['Building', 'building'],
-  reviewing: ['Checking the work', 'building'],
-  done: ['Done', 'done'],
-  done_with_open_items: ['Done, with open items', 'done'],
-  stopped: ['Stopped', 'waiting'],
-  failed: ['Failed', 'waiting'],
+const PROJECT_STATUS: Record<string, string> = {
+  planning: 'Planning',
+  awaiting_approval: 'Waiting for you',
+  running: 'Building',
+  reviewing: 'Checking the work',
+  done: 'Done',
+  done_with_open_items: 'Done, with open items',
+  stopped: 'Stopped',
+  failed: 'Failed',
 }
 
 function handoffLine(m: NodeMessage, names: Map<string, string>): string {
@@ -96,9 +96,7 @@ export function toProjectDetail(
   files: ProjectFile[] = [],
 ): ProjectDetail {
   const p = snapshot.project
-  const [status, statusTone]: [string, StatusTone] = p.paused
-    ? ['Paused', 'waiting']
-    : (PROJECT_STATUS[p.status] ?? [p.status.replace(/_/g, ' '), 'building'])
+  const status = p.paused ? 'Paused' : (PROJECT_STATUS[p.status] ?? p.status.replace(/_/g, ' '))
   const steps = (snapshot.nodes ?? []).filter((n) => n.role !== 'planner')
   const names = new Map(steps.map((n, i) => [n.id, nodeName(n) || `Step ${i + 1}`] as [string, string]))
   const request = (snapshot.request ?? '').trim()
@@ -109,7 +107,6 @@ export function toProjectDetail(
     name,
     type: 'agent',
     status,
-    statusTone,
     partsDone: steps.filter((n) => n.state === 'done').length,
     partsTotal: steps.length,
     spent: Number(snapshot.spend?.usd ?? 0),

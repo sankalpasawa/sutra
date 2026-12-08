@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "webui" / "dist"
 DEST = ROOT / "sutra_app" / "webui_dist"
-BOOT_MARKER = "<!--SUTRA-BOOT-->"           # sutra_app/ui/boot.py BOOT_MARKER: tests/release/test_stage_webui.py keeps the two the same
+BOOT_MARKER = "<!--SUTRA-BOOT-->"           # sutra_app/webhost/boot.py BOOT_MARKER: tests/release/test_stage_webui.py keeps the two the same
 
 
 def problems_of(dist: Path) -> list[str]:

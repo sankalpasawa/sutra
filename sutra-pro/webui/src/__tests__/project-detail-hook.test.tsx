@@ -135,7 +135,9 @@ describe('toProjectDetail — the lossy projection for the chat column / Files t
     expect(d.budget).toBe(20)
     expect(d.deptId).toBe('pulse')
     // the deck port's fields nothing reads (work, agents, asha, breadcrumb) are gone: the detail is exactly what the page reads
-    expect(Object.keys(d).sort()).toEqual(['budget', 'chat', 'deptId', 'doc', 'files', 'id', 'name', 'partsDone', 'partsTotal', 'spent', 'status', 'statusTone', 'type'])
+    expect(Object.keys(d).sort()).toEqual(['budget', 'chat', 'deptId', 'doc', 'files', 'id', 'name', 'partsDone', 'partsTotal', 'spent', 'status', 'type'])
+    // the request viewer reads exactly these: no `check` pill (nothing ever set one), and no `statusTone` on the detail
+    expect(Object.keys(d.doc).sort()).toEqual(['byline', 'id', 'sections', 'title', 'version'])
     expect(d.files).toEqual([])
     expect(d.doc.sections[0].body).toEqual(['Read my Gmail and send a Slack digest.', 'Only the lead gets it.'])
     expect(d.chat.log[0].text).toBe('Read Gmail handed its work to Build the digest')
@@ -144,6 +146,5 @@ describe('toProjectDetail — the lossy projection for the chat column / Files t
   it('shows Paused over the stored status', () => {
     const d = toProjectDetail({ ...snapshot, project: { ...snapshot.project, paused: true } }, [])
     expect(d.status).toBe('Paused')
-    expect(d.statusTone).toBe('waiting')
   })
 })

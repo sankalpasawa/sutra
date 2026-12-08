@@ -183,3 +183,20 @@ describe('Pagination after a page turn', () => {
     expect(screen.getByRole('heading', { name: 'Templates' })).not.toHaveFocus()
   })
 })
+
+describe('Pagination unit: a byte-range pager says what it counts', () => {
+  function Bytes({ unit }: { unit?: string }) {
+    const list = usePagedList({ total: 600000, defaultSize: 250000, mode: 'state' })
+    return <Pagination list={list} label="Result" unit={unit} />
+  }
+
+  it('writes the unit after the total, and keeps the count bare without one', () => {
+    const view = render(<Bytes unit="bytes" />)
+    expect(screen.getByText('1–250,000 of 600,000 bytes')).toHaveAttribute('aria-live', 'polite')
+    fireEvent.click(screen.getByRole('button', { name: 'Page 3' }))
+    expect(screen.getByText('500,001–600,000 of 600,000 bytes')).toBeInTheDocument()
+    view.unmount()
+    render(<Bytes />)
+    expect(screen.getByText('1–250,000 of 600,000')).toBeInTheDocument()
+  })
+})

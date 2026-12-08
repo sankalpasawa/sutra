@@ -691,7 +691,7 @@ button.team-art:hover {
   box-sizing: border-box;
   min-width: 0;
   padding: var(--space-3);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--ink);

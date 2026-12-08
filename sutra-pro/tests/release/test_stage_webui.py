@@ -78,7 +78,7 @@ def test_an_app_the_server_could_not_serve_is_refused_and_the_staged_copy_is_lef
 
 
 def test_the_marker_is_the_servers():
-    from sutra_app.ui.boot import BOOT_MARKER
+    from sutra_app.webhost.boot import BOOT_MARKER
 
     assert sw.BOOT_MARKER == BOOT_MARKER
 

@@ -84,7 +84,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from sutra_app.library.types import atom_sid, function_atom_id, overhead_atom_id
-from sutra_app.ui import BootContext, build_router, mount, mount_static, render_page
+from sutra_app.ui import build_router, mount, mount_static
+from sutra_app.webhost.boot import BootContext, render_page
 
 HERE = Path(__file__).resolve().parent
 FIXTURES_DIR = HERE / "fixtures"

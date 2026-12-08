@@ -219,7 +219,7 @@ class Settings(BaseModel):
     # check), no navigation item shows and nothing else changes. `work_v1`: the Work page and its tags (DV-2); `recipes_v1`: Recipes (DV-3).
     work_v1: bool = False
     recipes_v1: bool = False
-    # The React UI (D566): on, /webui serves the built React app, the old page addresses redirect into it and the Electron shell loads it (SUTRA_WEBUI; see sutra_app/ui/webui.py).
+    # The React UI (D566): on, /webui serves the built React app, the old page addresses redirect into it and the Electron shell loads it (SUTRA_WEBUI; see sutra_app/webhost/webui.py).
     # `Settings.load` decides the default for a real start: ON, with the four switches the screens read (REACT_SWITCHES), wherever a built app is installed (`webui_default_on`);
     # SUTRA_WEBUI=0 is the old pages exactly as before. A Settings built by hand has it off, so a test never depends on what the machine holds.
     webui: bool = False

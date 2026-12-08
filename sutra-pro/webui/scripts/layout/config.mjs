@@ -24,6 +24,25 @@ const MAKE_WITH_REQUEST = [
   { click: { role: 'button', name: 'Create and start' } },
 ]
 
+/** An assertion of the Agent Org node drawer (the right-hand sheet over a dim layer, NodeDrawer.tsx). `body` is the rest of a function body that reads `panel` (the drawer), `text(selector)`
+ *  and `tab` (the name of the open tab); it returns true, or the sentence that says what is wrong. */
+const drawer = (body) => `(() => {
+  const panel = document.querySelector('aside.nodedrawer[role="dialog"]')
+  if (!panel) return 'the node drawer is not on the page: the click in the list did not open it'
+  const text = (sel) => (panel.querySelector(sel)?.textContent ?? '').replace(/\\s+/g, ' ').trim()
+  const tab = (panel.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '').trim()
+  ${body}
+})()`
+
+/** The steps that open the Agent Org list down to the team and its agents: the list, the root (closed at first), the team. A branch row opens and closes on a click. */
+const OPEN_LIST_TO_TEAM = [
+  { click: { role: 'button', name: 'List' } },
+  { click: { role: 'treeitem', name: 'Sutra Pro', contains: true } },
+]
+/** ... and the drawer of the team (the "Open <team>" button beside its row), and of its Identity agent (a leaf row under the open team). */
+const OPEN_TEAM_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'button', name: 'Open sutra-pulse' } }]
+const OPEN_AGENT_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'treeitem', name: 'sutra-pulse', contains: true } }, { click: { role: 'treeitem', name: 'Identity', contains: true } }]
+
 export default {
   /** localStorage key the app reads its theme from (src/lib/theme.ts KEY). Set before boot so the theme is exact. */
   themeKey: 'sutra:theme',
@@ -56,6 +75,8 @@ export default {
     '/team/bean-there?tab=page',
     '/team/web-design',
     '/team/studio-docs',
+    // PAG-11: a real run's 600,000-byte log, read one numbered page of bytes at a time: it opens on its last page with the pager above the text
+    '/team/quarterly-report?tab=result',
   ],
   /** What each fixture state serves: folders under src/test/fixtures, laid over each other in this order (a later folder's URL replaces an earlier one's; see
    *  fixture-server.mjs loadFixtures). `empty` is `full` with the URLs a server answers differently when it has nothing to show. */
@@ -95,6 +116,62 @@ export default {
     { name: 'org chart list', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Org chart' } }, { click: { role: 'button', name: 'List' } }] },
     { name: 'map', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Map' } }] },
     { name: 'detail view', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Detail' } }] },
+    // R6-AUDIT-COVERAGE / SNODE-f: the node drawer, opened from the workflow list (the root, then the team, then its agent), on each of its three tabs. Full state only: the empty
+    // server has no graph. The reads the drawer makes are recorded in live/agent-org.json (GET /api/graph/nodes/<id>) and, for the team's chat and session, in live/plan.json and live/team.json.
+    {
+      name: 'node drawer, an agent: details',
+      route: '/agent-org',
+      states: ['full'],
+      steps: [...OPEN_AGENT_NODE],
+      assertions: [
+        {
+          name: 'the drawer of the Identity agent is open on its Details tab with its goal, its work and its usage, over a page dimmed by the scrim token',
+          expr: drawer(`
+            if (tab !== 'Details') return 'the open tab is ' + JSON.stringify(tab)
+            if (text('.nd-title') !== 'Identity · Client Lead') return 'the title says ' + JSON.stringify(text('.nd-title'))
+            if (!text('.nd-sub').includes('idle')) return 'the status beside the title says ' + JSON.stringify(text('.nd-sub'))
+            if (!text('.nd-details').includes('Keep every decision true to what the client asked for')) return 'the goal of the agent is not in the Details tab: ' + JSON.stringify(text('.nd-details').slice(0, 120))
+            if (!text('.nd-usage').includes('12 calls')) return 'the usage line says ' + JSON.stringify(text('.nd-usage'))
+            if (panel.querySelectorAll('.nd-atom').length !== 2) return panel.querySelectorAll('.nd-atom').length + ' work atom(s) listed, the fixture holds 2'
+            const dim = getComputedStyle(panel.parentElement).backgroundColor
+            if (dim !== 'rgba(31, 36, 33, 0.38)') return 'the layer behind the drawer paints ' + dim + ', not the --scrim token'
+            return true`),
+        },
+      ],
+    },
+    {
+      name: 'node drawer, a team: chat',
+      route: '/agent-org',
+      states: ['full'],
+      steps: [...OPEN_TEAM_NODE, { click: { role: 'tab', name: 'Chat' } }],
+      assertions: [
+        {
+          name: 'the drawer of the team is open on its Chat tab: the two messages of the team chat are drawn, with a composer to write in',
+          expr: drawer(`
+            if (tab !== 'Chat') return 'the open tab is ' + JSON.stringify(tab)
+            const said = Array.from(panel.querySelectorAll('.lc-msg-body')).map((b) => b.textContent.replace(/\\s+/g, ' ').trim())
+            if (said.length !== 2) return said.length + ' message bubble(s) in the drawer chat, the fixture holds 2'
+            if (!said[0].includes('Take the decisions for me.') || !said[1].includes('I will read what you asked for')) return 'the messages say ' + JSON.stringify(said)
+            if (!panel.querySelector('textarea.lc-area')) return 'the team chat has no composer in the drawer'
+            return true`),
+        },
+      ],
+    },
+    {
+      name: 'node drawer, a team: session',
+      route: '/agent-org',
+      states: ['full'],
+      steps: [...OPEN_TEAM_NODE, { click: { role: 'tab', name: 'Session' } }],
+      assertions: [
+        {
+          name: 'the drawer of the team is open on its Session tab: the Claude session of the team chat is drawn inside it',
+          expr: drawer(`
+            if (tab !== 'Session') return 'the open tab is ' + JSON.stringify(tab)
+            if (!panel.querySelector('.as-turn, .as-msg')) return 'no turn and no sentence of the Claude session is drawn in the drawer'
+            return true`),
+        },
+      ],
+    },
     // ---- Library: how it works, a card's rules
     { name: 'how the library works open', route: '/library', steps: [{ click: { role: 'button', name: 'How the library works' } }] },
     { name: 'a skill with many rules opened', route: '/library?tab=skills', states: ['full'], steps: [{ click: { role: 'button', name: '+10 more rules' } }] },
@@ -293,6 +370,38 @@ export default {
     { name: 'files tab, a document opened with its bar', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'Product requirements', contains: true } }] },
     { name: 'files tab, code opened with its tests strip', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'agent.py', contains: true } }] },
     { name: 'files tab, the tests view', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'Tests', contains: true } }] },
+    // ---- Team page with a long result (PAG-11): a log of 600,000 bytes opens on its last page; Prev reads the page before it. The pager sits ABOVE the text box and OUTSIDE every
+    // scrolling region, so a long page scrolls inside its box and the pager stays reachable; the page is replaced, never grown: no Show more, no Show all. At 1024px and below this
+    // tab is far down the page (the team's crew stacks above it), so "reachable" is measured by scrolling the pager into view and hit-testing it, not by where it is at first paint
+    {
+      name: 'a long log, the page before the last',
+      route: '/team/quarterly-report?tab=result',
+      states: ['full'],
+      steps: [{ click: { role: 'button', name: 'Prev' } }],
+      assertions: [
+        {
+          name: 'the pager of a result of more than one page can be scrolled into the window and clicked, counts the bytes of its page, and nothing on the page grows in place',
+          expr: `(() => {
+            const p = document.querySelector('.tr-body .ui-pager')
+            if (!p) return 'no pager is shown for a log of 600,000 bytes'
+            if (p.closest('.tr-text, .tr-codetext, .tr-table-wrap, .tr-doc')) return 'the pager is inside the region it pages: it would scroll away with the text'
+            p.scrollIntoView({ block: 'center' })
+            const r = p.getBoundingClientRect()
+            if (!(r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth)) return 'the pager scrolled into view is at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' to ' + Math.round(r.right) + ',' + Math.round(r.bottom) + ' in a window ' + window.innerWidth + 'x' + window.innerHeight
+            const next = Array.from(p.querySelectorAll('button')).find((b) => b.textContent === 'Next')
+            if (!next) return 'the pager has no Next'
+            const at = next.getBoundingClientRect()
+            const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
+            if (hit !== next && !next.contains(hit)) return 'Next is covered by ' + (hit ? hit.tagName.toLowerCase() + '.' + String(hit.className) : 'nothing')
+            const said = (p.querySelector('.ui-pager-count')?.textContent ?? '').trim()
+            if (said !== '100,001–350,000 of 600,000 bytes') return 'the pager counts ' + JSON.stringify(said)
+            if (!document.querySelector('.tr-body .tr-text')?.textContent) return 'the page of the log is empty'
+            const grows = Array.from(document.querySelectorAll('button')).find((b) => /show (more|all)|the part before/i.test(b.textContent ?? ''))
+            return grows ? 'a button that grows the text in place is on the page: ' + grows.textContent.trim() : true
+          })()`,
+        },
+      ],
+    },
     // ---- Team page with a built page: the Phone switch, the parts of the page and of the plan
     { name: 'page tab, phone switch on, parts of the page open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Phone' } }, { click: { role: 'button', name: 'Parts of the page5 parts' } }] },
     { name: 'page tab, parts of the plan open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Parts of the plan2 of 5 made' } }] },
@@ -344,6 +453,35 @@ export default {
           return t === ctx.theme ? true : 'data-theme is ' + t + ', the theme chosen before boot was ' + ctx.theme
         })()`,
       },
+      // V-HERO: the Start heading is one line wherever it fits. "Fits" is measured, not assumed: the heading is cloned with white-space: nowrap and its natural width is compared with
+      // the width of the page it sits in (the scroller less its padding). A heading that fits and still wraps is a finding; one that does not fit may wrap (a narrow window, a long project name).
+      {
+        name: 'the Start heading is one line where it fits',
+        expr: `(() => {
+          const h = document.querySelector('.start h1')
+          if (!h) return 'no Start heading is on the page'
+          const page = h.closest('.start')
+          if (!page) return 'the heading is not inside the .start page'
+          const cs = getComputedStyle(page)
+          const room = page.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+          const probe = h.cloneNode(true)
+          probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;flex-wrap:nowrap;width:max-content;max-width:none'
+          h.parentElement.appendChild(probe)
+          const natural = probe.getBoundingClientRect().width
+          probe.remove()
+          const tops = []
+          const walker = document.createTreeWalker(h, NodeFilter.SHOW_TEXT)
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.nodeValue.trim()) continue
+            const range = document.createRange()
+            range.selectNodeContents(n)
+            for (const r of range.getClientRects()) if (r.width > 0 && !tops.some((t) => Math.abs(t - r.top) < 4)) tops.push(r.top)
+          }
+          const text = h.textContent.replace(/\\s+/g, ' ').trim()
+          if (natural <= room && tops.length !== 1) return '"' + text + '" is ' + Math.round(natural) + 'px on one line and the page is ' + Math.round(room) + 'px wide, yet the heading is in ' + tops.length + ' lines'
+          return true
+        })()`,
+      },
     ],
     // ACC-1: first paint of the BUILT app. The Vault opens with every group closed and no note listed; the Library's disclosure starts closed
     '/vault': [
@@ -359,6 +497,36 @@ export default {
           const groups = tree.querySelectorAll('.vgroup').length
           if (ctx.state === 'full' && groups === 0) return 'the tree holds no group, so the check proves nothing'
           return open === 0 && notes === 0 ? true : open + ' open group(s) and ' + notes + ' note row(s) at first paint'
+        })()`,
+      },
+    ],
+    // ACC-1: a deep link of the BUILT app. `?note=` opens exactly the ancestors of its note (the department, the run, the agent's group: depth less one of them) and nothing else,
+    // and marks the note as the current row. Read from the rendered tree: the rows' aria-level says who is whose ancestor, aria-expanded says what is open.
+    '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md': [
+      {
+        name: 'a Vault deep link opens exactly the ancestors of its note, and marks the note',
+        expr: `(() => {
+          if (ctx.state !== 'full') return true // the empty server has no note to open
+          const tree = document.querySelector('[role="tree"]')
+          if (!tree) return 'the tree is not on the page'
+          const items = Array.from(tree.querySelectorAll('[role="treeitem"]')).filter((e) => e.getClientRects().length > 0)
+          const current = items.filter((e) => e.getAttribute('aria-current') === 'true')
+          if (current.length !== 1) return current.length + ' row(s) are marked as the current note, not 1'
+          const at = items.indexOf(current[0])
+          const level = Number(current[0].getAttribute('aria-level'))
+          if (!(level >= 3)) return 'the note is at level ' + level + ': a check of "its ancestors" needs a note under a group of a group'
+          const ancestors = []
+          for (let i = at - 1, want = level - 1; i >= 0 && want >= 1; i--) {
+            if (Number(items[i].getAttribute('aria-level')) === want) {
+              ancestors.push(items[i].getAttribute('data-node'))
+              want--
+            }
+          }
+          const open = items.filter((e) => e.getAttribute('aria-expanded') === 'true').map((e) => e.getAttribute('data-node'))
+          const extra = open.filter((n) => !ancestors.includes(n))
+          const missing = ancestors.filter((n) => !open.includes(n))
+          if (ancestors.length !== level - 1) return 'found ' + ancestors.length + ' ancestor row(s) for a note at level ' + level
+          return extra.length === 0 && missing.length === 0 ? true : 'open groups ' + JSON.stringify(open) + ', ancestors of the note ' + JSON.stringify(ancestors) + ' (too many open: ' + JSON.stringify(extra) + ', not open: ' + JSON.stringify(missing) + ')'
         })()`,
       },
     ],
@@ -406,6 +574,11 @@ export default {
     { selector: '.lc-msg-body', maxLines: 14 },
   ],
 
+  /** R18: the boxes a message is written in (D576). Each one's resting border is told apart from what is behind it and from its own fill by `thresholds.fieldEdgeContrast`.
+   *  The chat composer's textarea, the Start and New project composer card, the Asha dialogue's "make" box, the empty team's ask box, the Attention answer box and its
+   *  Start-from box, and the one-line answer field of a decision card in the chat. A new box a person writes a message in is listed here, and takes `border: 1px solid var(--field-edge)`. */
+  fieldBoxes: ['.lc-area', '.composer', '.npd-make textarea', '.team-ask-box', '.atc-box', '.atc-startfrom textarea', '.dc-input'],
+
   /** R16: elements that are MEANT to scroll sideways. Any other visible element with `overflow-x: auto|scroll` whose content is wider than
    *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names
    *  the component and why its sideways scroll is the design; add one only with that reason, never to silence a finding. */
@@ -440,6 +613,7 @@ export default {
     minFontPx: 11, //                   R15
     hscrollTolerance: 1, //             R16
     clipTopTolerance: 1, //            R17
+    fieldEdgeContrast: 3, //           R18 (WCAG 1.4.11, non-text contrast of a control's boundary)
   },
 
   /** Page settling before the DOM is measured. */

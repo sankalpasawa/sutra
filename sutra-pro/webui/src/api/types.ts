@@ -63,7 +63,6 @@ export interface ProjectDoc {
   title: string
   version: string
   byline: string
-  check?: string
   sections: DocSection[]
 }
 
@@ -90,7 +89,6 @@ export interface ChatThread {
 }
 
 export type ProjectType = 'agent' | 'website'
-export type StatusTone = 'building' | 'waiting' | 'done'
 export interface ProjectDetail {
   id: string
   /** The project's team/dept id (the key for /api/teams/{dept}/* context and the team chat).
@@ -99,7 +97,6 @@ export interface ProjectDetail {
   name: string
   type: ProjectType
   status: string
-  statusTone: StatusTone
   partsDone: number
   partsTotal: number
   spent: number
@@ -159,8 +156,6 @@ export interface VaultNode {
   noteId?: string
   /** A note the engine lists and the disk lacks: drawn struck, not openable. */
   missing?: boolean
-  /** A run the server holds more notes of than the tree listed: read the rest from `GET /api/vault/tree?run=<ref>&offset=<offset>`. */
-  more?: { ref: string; offset: number }
   children: VaultNode[]
 }
 export interface VaultTree {

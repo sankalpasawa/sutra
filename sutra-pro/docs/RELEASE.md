@@ -112,8 +112,8 @@ needs a beta tag first; `release.py` checks all of them.
 
 **sutra-pro-ci / backend-smoke.** The reduced backend gate (owner decision, 2026-12-05), one unsharded job on ubuntu-latest: Python 3.11 in `.venv` (`uv venv`, then
 `uv pip install -e ".[dev]"`, uv's cache kept between runs), Node 22, then `scripts/backend_smoke.sh` (about 5,800 tests, 8 to 11 minutes). It runs `tests/test_*.py`,
-`tests/contracts`, `tests/library` (minus three red files), `tests/orchestrator`, `tests/ui/test_legacy_ui_frozen.py`, `tests/ui/test_legacy_redirect.py`, `tests/ui/test_webui.py`
-(the React host and its CSP), `tests/connectors/test_claude_argv_persist.py` (the D549 pin), `tests/connectors/test_claude_windows_cmd.py` (the D585 pin: the Windows command line) and `tests/connectors/test_worker_sandbox.py` (the D587 pin: with the worker-sandbox flag off, and on Windows with it on, the command of every Claude call is what it was); a new test file in those folders joins the
+`tests/contracts`, `tests/library` (minus three red files), `tests/orchestrator`, `tests/ui/test_legacy_ui_frozen.py`, `tests/webhost`
+(the React host: its served index and CSP, the HTML error pages, the boot injector, the redirects of the old addresses; D584), `tests/connectors/test_claude_argv_persist.py` (the D549 pin), `tests/connectors/test_claude_windows_cmd.py` (the D585 pin: the Windows command line) and `tests/connectors/test_worker_sandbox.py` (the D587 pin: with the worker-sandbox flag off, and on Windows with it on, the command of every Claude call is what it was); a new test file in those folders joins the
 gate by itself, and a failing test fails the job. `tests/engine` is not in it: that suite is slow (about 18 minutes and one hang) rather than red, and is tracked
 separately; `scripts/gate.sh` still runs everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
 A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04.
@@ -213,7 +213,7 @@ replaces an asset, and `shasum -c` then reports a corrupt download that is only 
 | `check_wheel.py` | Every glob of `[tool.setuptools.package-data]` has at least one wheel member whose source file exists in the tree. A glob with no file in the tree fails too. | one `::error::` per problem |
 | `check_wheel.py` | `entry_points.txt` declares `sutra-pro = sutra_app.__main__:main` under `console_scripts`. | same |
 | `check_wheel.py` | `METADATA` has `Name: sutra-pro`. | same |
-| `check_wheel.py` | The wheel holds the React app (D566): `sutra_app/webui_dist/index.html` with the one `<!--SUTRA-BOOT-->` marker and at least one `assets/*.js`; its `config.py` names `REACT_SWITCHES` (the default is wired); neither `config.py`, `ui/webui.py` nor `main.py` still says the React UI is off by default. | same |
+| `check_wheel.py` | The wheel holds the React app (D566): `sutra_app/webui_dist/index.html` with the one `<!--SUTRA-BOOT-->` marker and at least one `assets/*.js`; its `config.py` names `REACT_SWITCHES` (the default is wired); neither `config.py`, `webhost/webui.py` nor `main.py` still says the React UI is off by default. | same |
 | `prove_wheel_serves_react.py` | The installed command serves the React app with no setting at all, and `SUTRA_WEBUI=0` brings the old pages back. | one `::error::` per problem and the end of the server's log |
 | build | `dist/` holds exactly one wheel, and its name is `sutra_pro-<tag's X.Y.Z>-py3-none-any.whl`. | `::error::` |
 | every upload | `make_latest: "false"`, the release name from the guard, `fail_on_unmatched_files`. | `tests/release/` |
