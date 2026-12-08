@@ -419,8 +419,8 @@ def test_the_stand_in_and_the_wrapper_status_is_the_could_not_start_signal():
     (17, "blocked", "This PC does not allow it: Windows would not finish the sandbox user's rights."),
     (18, "blocked", "This PC does not allow it: the Secondary Logon service is turned off, and the sandbox needs it. A work or school PC often blocks this."),
     (13, "failed", "A different sandbox setup already exists on this PC, so this one was not applied. Ask whoever set up this PC, or remove the old setup first."),
-    (1, "failed", "Setup did not finish (exit 1): Error: disk full."),
-    (9, "failed", "Setup did not finish (exit 9)."),
+    (1, "failed", "Setup did not finish (exit 1): Error: disk full. The full output is in server.log."),
+    (9, "failed", "Setup did not finish (exit 9). The full output is in server.log."),
 ])
 def test_every_exit_of_the_setup_is_a_sentence(code, phase, sentence):
     got = winsandbox.setup_outcome(code, "Error: disk full.\n" if code == 1 else "")
@@ -433,6 +433,41 @@ def test_the_node_cli_s_error_line_is_read_for_srt_win_s_code_names_and_the_odd_
     assert winsandbox.setup_outcome(1, "Error: install_config_conflict\n").sentence.startswith("A different sandbox setup already exists")
     assert winsandbox.setup_outcome(None, timed_out=True).sentence == "Setup was still running after 35 minutes and was stopped."
     assert winsandbox.setup_outcome(None, error="no such file").sentence == "Setup could not start: no such file."
+
+
+NODE_CRASH = """file:///C:/Program%20Files/Sutra%20Pro/resources/srt/srt.mjs:4021
+    throw new Error(msg);
+    ^
+
+Error: windows-install failed: Access is denied. (os error 5)
+    at runInstall (file:///C:/Program%20Files/Sutra%20Pro/resources/srt/srt.mjs:4021:11)
+    at async main (file:///C:/Program%20Files/Sutra%20Pro/resources/srt/srt.mjs:4100:3)
+
+Node.js v22.12.0
+"""
+
+
+def test_the_dialog_shows_the_line_that_says_why_not_node_s_version_banner():
+    """node prints the stack and its version after the error, so the last line was "Node.js v22.12.0": the reason is the Error line."""
+    got = winsandbox.setup_outcome(1, NODE_CRASH)
+    assert got.sentence == ("Setup did not finish (exit 1): Error: windows-install failed: Access is denied. (os error 5). "
+                            "The full output is in server.log.")
+    assert winsandbox.install_reason("TypeError [ERR_INVALID_ARG_TYPE]: bad path\n    at x (y:1:2)\nNode.js v22.12.0\n").startswith("TypeError [ERR_")
+    assert winsandbox.install_reason("installing...\nthe service did not answer\n    at z\nNode.js v22.1.0\n") == "the service did not answer"
+    assert winsandbox.install_reason("") == "" and winsandbox.install_reason("Node.js v22.12.0\n") == ""
+
+
+def test_the_whole_output_of_the_install_goes_to_server_log(tmp_path, caplog):
+    fake = tmp_path / "fake-node"
+    fake.write_text(f"#!{sys.executable}\nimport sys\nprint('step 1: user')\nprint('step 2: filters')\nsys.stderr.write({NODE_CRASH!r})\nsys.exit(1)\n")
+    fake.chmod(0o755)
+    with caplog.at_level("INFO", logger="sutra_app.engine.winsandbox"):
+        code, output, error, timed_out = winsandbox.spawn_install([str(fake), "srt.mjs", "windows-install"], dict(os.environ), 30)
+    assert (code, error, timed_out) == (1, "", False)
+    logged = "\n".join(r.getMessage() for r in caplog.records if r.name == "sutra_app.engine.winsandbox")
+    assert "exit 1" in logged and "step 1: user" in logged and "step 2: filters" in logged and "Access is denied" in logged and "Node.js v22.12.0" in logged
+    assert [r.levelname for r in caplog.records if r.name == "sutra_app.engine.winsandbox"] == ["WARNING"]
+    assert "Access is denied" in winsandbox.setup_outcome(code, output).sentence
 
 
 def test_the_setup_runs_once_at_a_time_in_the_background_and_says_how_it_ended():

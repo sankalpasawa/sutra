@@ -19,8 +19,10 @@ are `probe` (one short `srt-win.exe` process), `windows_launch` (a sidecar file)
 effects, never run elevated by a test: the tests give `Setup` a fake spawn and `probe` a fake runner.
 """
 import json
+import logging
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,7 +34,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 __all__ = ["COULD_NOT_START_EXIT", "READY", "NEEDS_SETUP", "BROKEN", "Probe", "probe", "reset_cache", "srt_win_exe", "parse_status", "cmd_refusal", "cmd_line",
-           "Launch", "windows_launch", "translate_policy", "deny_roots", "profile_entries", "launch_failure", "SetupOutcome", "setup_outcome", "Setup", "spawn_install", "is_windows",
+           "Launch", "windows_launch", "translate_policy", "deny_roots", "profile_entries", "launch_failure", "SetupOutcome", "setup_outcome", "install_reason", "log_install", "Setup", "spawn_install", "is_windows",
            "BUILDER_NOTE", "WORDS", "PORTABLE_NAMES", "CMD_UNSAFE", "WRAPPER", "SETUP", "SANDBOX_ENV", "UNFENCED_ENV", "UNFENCED_LINE"]
 
 COULD_NOT_START_EXIT = 197      # the exit status of "the sandbox could not start": no test runner uses it (ticket-sandbox-cannot-start); winwrap.py repeats it
@@ -43,6 +45,7 @@ STATUS_TIMEOUT = 15.0
 SETUP_TIMEOUT = 35 * 60.0       # the profile grant may take 30 minutes on a large profile (upstream's own limit), plus the prompt
 PROBE_FORMS: tuple[tuple[str, ...], ...] = ((), ("--srt-win",))      # srt-win.exe itself, then through the dispatch argument upstream's packaged binary uses
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)      # 0 off Windows
+log = logging.getLogger(__name__)
 BUILDER_NOTE = "Builder commands on this PC are not fenced."      # D571: the Claude CLI has no sandbox on native Windows and srt does not cover its tools
 # D574, the owner's switch "run without the sandbox" (Windows, only while the sandbox is not ready): the engine's own bypass is J2_SANDBOX=0 in the ENGINE'S environment,
 # which only the launcher of the server sets (`orchestrator/runs.ProcessLauncher`); UNFENCED_ENV is its companion, said once to the engine host so the run's own feed can
@@ -121,6 +124,20 @@ def parse_status(text: str, *, form: tuple[str, ...] = ()) -> Optional[Probe]:
 
 def _last_line(text: str) -> str:
     return next((x.strip() for x in reversed((text or "").splitlines()) if x.strip()), "")
+
+
+_ERROR_LINE = re.compile(r"^(?:Uncaught )?[A-Za-z]*(?:Error|Exception)\b[:\]]")                  # node's `Error: ...`, `TypeError [ERR_X]: ...`
+_NOISE_LINE = re.compile(r"^(?:at\s|Node\.js v\d|\^+$|throw\b|file:///|node:internal)")         # a stack frame, node's version banner, the caret
+
+
+def install_reason(text: str) -> str:
+    """The line of the install's output that says why it failed: the first `...Error: ...` line (node prints the stack and its own version
+    after it, so the last line is often `Node.js v22.x`), else the last line that is not a stack frame or that banner, else ""."""
+    lines = [x.strip() for x in (text or "").splitlines() if x.strip()]
+    found = next((x for x in lines if _ERROR_LINE.match(x)), None)
+    if found is None:
+        found = next((x for x in reversed(lines) if not _NOISE_LINE.match(x)), "")
+    return found
 
 
 def probe(exe: Optional[Path], *, runner: Callable[..., Any] = subprocess.run, force: bool = False, clock: Callable[[], float] = time.monotonic) -> Probe:
@@ -363,7 +380,7 @@ CONFLICT = "A different sandbox setup already exists on this PC, so this one was
 def setup_outcome(returncode: Optional[int], stderr: str = "", *, error: str = "", timed_out: bool = False) -> SetupOutcome:
     """Every way `windows-install` ends, in plain words. Exit 0 is done; 2 (the node CLI) and 10 (srt-win) are the prompt cancelled; 12, 14, 17 and
     18 are "this PC does not allow it" (a work or school PC often blocks them); 13 is another setup in the way; exit 1 is the CLI's `Error:`
-    line, read for srt-win's code names; anything else is said with its number and the last line it printed."""
+    line, read for srt-win's code names; anything else is said with its number and the line that says why (`install_reason`)."""
     if timed_out:
         return SetupOutcome("failed", "Setup was still running after 35 minutes and was stopped.")
     if error:
@@ -378,21 +395,37 @@ def setup_outcome(returncode: Optional[int], stderr: str = "", *, error: str = "
                             returncode)
     if returncode == 13 or "install_config_conflict" in (stderr or "").lower():
         return SetupOutcome("failed", CONFLICT, returncode)
-    last = _last_line(stderr)[:200].rstrip(".")
-    return SetupOutcome("failed", f"Setup did not finish (exit {returncode})" + (f": {last}" if last else "") + ".", returncode)
+    why = install_reason(stderr)[:400].rstrip(".")
+    return SetupOutcome("failed", f"Setup did not finish (exit {returncode})" + (f": {why}" if why else "") + ". The full output is in server.log.",
+                        returncode)
 
 
 def spawn_install(argv: list[str], env: Mapping[str, str], timeout: float) -> tuple[Optional[int], str, str, bool]:
-    """Run the install and wait: (exit status, the end of stderr, the OS error or "", timed out). Never raises. The only place the install
-    starts; tests replace it."""
+    """Run the install and wait: (exit status, its output, the OS error or "", timed out). Never raises. The only place the install
+    starts; tests replace it. Its whole output, stdout and stderr, goes to server.log; the output returned is stderr then stdout, so the
+    reason `setup_outcome` shows is read from all of it."""
     try:
         done = subprocess.run(argv, env=dict(env), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                               stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as exc:
+        log_install(None, _text(exc.stdout), _text(exc.stderr), note=f"stopped after {timeout:.0f} s")
         return None, "", "", True
     except OSError as exc:
+        log.warning("sandbox setup could not start %s: %s", argv, exc)
         return None, "", exc.strerror or str(exc), False
-    return done.returncode, (done.stderr or "")[-2000:], "", False
+    log_install(done.returncode, done.stdout or "", done.stderr or "")
+    return done.returncode, "\n".join(x for x in (done.stderr or "", done.stdout or "") if x), "", False
+
+
+def _text(value: Any) -> str:
+    return value.decode("utf-8", "replace") if isinstance(value, bytes) else (value or "")
+
+
+def log_install(code: Optional[int], stdout: str, stderr: str, *, note: str = "") -> None:
+    """Every line the install printed, in server.log: INFO when it was done, WARNING otherwise."""
+    level = logging.INFO if code == 0 else logging.WARNING
+    log.log(level, "sandbox setup (windows-install) ended: exit %s%s\n--- stdout ---\n%s\n--- stderr ---\n%s", code, f" ({note})" if note else "",
+            stdout.rstrip() or "(nothing)", stderr.rstrip() or "(nothing)")
 
 
 class Setup:
