@@ -20,7 +20,10 @@ def world(db, settings):
     seed_org(db, [("web", "Web"), ("sales", "Sales")])
     add_task(db, "t-1", "web", RUN, "Build it", created_at=NOW)
     add_task(db, "t-2", "sales", RUN2, "Quote it", created_at=NOW + 10)
-    rows = [{"file": "prd.md", "type": "prd", "kind": "type", "workflows": ["W-1"], "workflow": "W-1"}, {"file": "hld.md", "type": "hld", "kind": "type", "workflows": ["W-2"], "workflow": "W-2"},
+    # A run an engine wrote while it still had the PRD/HLD/LLD chain (D591 deleted it). The chain is no longer in the engine's types.json, so the `refs` edge of a document comes only
+    # from the `depends_on` its own run recorded in artifacts.json, as the old engine recorded it (test_vault_api's `vault` fixture does the same).
+    rows = [{"file": "prd.md", "type": "prd", "kind": "type", "workflows": ["W-1"], "workflow": "W-1", "depends_on": []},
+            {"file": "hld.md", "type": "hld", "kind": "type", "workflows": ["W-2"], "workflow": "W-2", "depends_on": ["prd"]},
             {"file": "gone.md", "type": "lld", "kind": "type"}]
     make_run(settings.data_dir, "web", RUN, {"prd.md": "# Product requirements\n\nSee [[hld]] and [[Quote]] and [[Missing thing]].\n", "hld.md": "# High level design\n\nBack to [[prd]].\n",
                                               "artifacts/plan.md": "# Plan\n\nIsolated.\n"}, artifacts=rows)

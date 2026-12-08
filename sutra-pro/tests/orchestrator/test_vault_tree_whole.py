@@ -50,8 +50,11 @@ def run_docs(tree, run=RUN):
 # ---- the default response is the one a client reads today ----------------------------------------------------------------------------------------
 def test_the_default_tree_is_byte_for_byte_the_tree_of_today(world):
     client, data = world
-    make_run(data, "web", RUN, {"prd.md": "# PRD\n", "artifacts/plan.md": "# Plan\n"})
-    stamped(data, RUN, ["prd.md", "artifacts/plan.md"])
+    # Three rows of a run, one of each kind: a document of a type the engine still lists (`website`: a type and its label), a document of the deleted PRD type that the run's own
+    # artifacts.json still records (D591: the type is kept, the label came from the deleted types.json entry, so the row has no `type_label` key), and a file of no type.
+    make_run(data, "web", RUN, {"pages.md": "# Pages\n", "prd.md": "# PRD\n", "artifacts/plan.md": "# Plan\n"},
+             artifacts=[{"file": "pages.md", "type": "website", "kind": "type"}, {"file": "prd.md", "type": "prd", "kind": "type"}])
+    stamped(data, RUN, ["prd.md", "pages.md", "artifacts/plan.md"])
     raw = client.get(TREE)
     assert raw.status_code == 200
     got = json.loads(raw.text, object_pairs_hook=lambda pairs: pairs)                   # (key, value) lists: the ORDER of keys is part of the pin
@@ -61,17 +64,20 @@ def test_the_default_tree_is_byte_for_byte_the_tree_of_today(world):
     web_run = tree["departments"][0]["runs"][0]
     assert list(web_run) == ["id", "title", "status", "task_id", "mtime", "count", "docs"] and list(tree["departments"][0]) == ["ref", "name", "count", "runs"]
     assert list(web_run["docs"][1]) == ["path", "title", "label", "name", "mtime", "missing", "kind", "type", "type_label", "dept", "run"]
+    assert list(web_run["docs"][2]) == ["path", "title", "label", "name", "mtime", "missing", "kind", "type", "dept", "run"], "no `type_label` key where there is no label"
     assert tree == {
         "departments": [
-            {"ref": "web", "name": "Web", "count": 2, "runs": [{
-                "id": RUN, "title": "Build it", "status": "done", "task_id": "t-1", "mtime": web_run["mtime"], "count": 2, "docs": [
-                    {"path": f"departments/web/runs/{RUN}/artifacts/plan.md", "title": "Plan", "label": "Plan", "name": "plan", "mtime": 1_793_000_001, "missing": False,
+            {"ref": "web", "name": "Web", "count": 3, "runs": [{
+                "id": RUN, "title": "Build it", "status": "done", "task_id": "t-1", "mtime": web_run["mtime"], "count": 3, "docs": [
+                    {"path": f"departments/web/runs/{RUN}/artifacts/plan.md", "title": "Plan", "label": "Plan", "name": "plan", "mtime": 1_793_000_002, "missing": False,
                      "kind": "artifact", "dept": "web", "run": RUN},
+                    {"path": f"departments/web/runs/{RUN}/pages.md", "title": "Pages", "label": "Pages", "name": "pages", "mtime": 1_793_000_001, "missing": False,
+                     "kind": "artifact", "type": "website", "type_label": "Website", "dept": "web", "run": RUN},
                     {"path": f"departments/web/runs/{RUN}/prd.md", "title": "PRD", "label": "PRD", "name": "prd", "mtime": 1_793_000_000, "missing": False,
-                     "kind": "artifact", "type": "prd", "type_label": "Website product requirements", "dept": "web", "run": RUN}]}]},
+                     "kind": "artifact", "type": "prd", "dept": "web", "run": RUN}]}]},
             {"ref": "sales", "name": "Sales", "count": 0, "runs": []}],
         "unfiled": [], "library": {"templates": [], "skills": []}, "notes": [], "transcripts": [],
-        "doc_rows": 2, "truncated": False}
+        "doc_rows": 3, "truncated": False}
 
 
 # ---- a run block is the whole run -------------------------------------------------------------------------------------------------------------------

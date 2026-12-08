@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from test_engine_patches import FT, j2, j2ft, make_run, mock_mode, passing_rows, site_run, sort_run  # noqa: F401  (fixtures)
 from test_run_blockers import (FILE, PAGE, REQS, T, TEST, add_row, audit_passes, checked_run, chk, doc_run, folder_run,  # noqa: F401
-                               receipts)
+                               receipts, spec_doc)  # noqa: F401  (spec_doc: the fixture doc_run stands on)
 
 from sutra_app.library.records import check_record
 

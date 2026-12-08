@@ -175,8 +175,8 @@ _DRY_RUN_REAL = ("the copy script of run j2-20261117-114654, its real folders as
 _SYNC8_AT = "docs/design/j2-sync-8.md D244 (the fixtures follow the flow test that reads them)"
 _CHAIN = ("the files of J2's document chain: the module of its content door (`j2_artifact_lib.py`) and the conditions and templates of the document "
           "types `prd`, `hld`, `lld` and `business_report`. A document is a file the plan writes since D472 and the chain was deleted in D591, so the engine "
-          "does not take them from J2 (`REMOVED_TYPE_FILES` and `CODE` in scripts/vendor_j2.py, patch P107).")
-_CHAIN_AT = "docs/DECISIONS.md D591; sutra_app/engine/VENDORED.md P107"
+          "does not take them from J2 (`REMOVED_TYPE_FILES` and `CODE` in scripts/vendor_j2.py, patch P138).")
+_CHAIN_AT = "docs/DECISIONS.md D591; sutra_app/engine/VENDORED.md P138"
 
 EXCLUDED: tuple[Exclusion, ...] = (
     Exclusion("studio.py", "older studio", _STUDIO, _STUDIO_AT),
