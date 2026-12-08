@@ -52,6 +52,14 @@
   gap: var(--space-2);
   min-width: 0;
 }
+/* Open file, Show in folder, Download (a link) and Try again: one control height, whatever element draws them (a link used to be 40px beside 35px buttons) */
+.tr-acts > .btn {
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding-block: 0;
+  line-height: 1;
+  text-decoration: none;
+}
 .tr-sum {
   display: flex;
   flex-direction: column;

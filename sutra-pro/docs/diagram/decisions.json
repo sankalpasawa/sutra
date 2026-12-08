@@ -2657,6 +2657,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D575",
+  "label": "a result file is paged by bytes; the Vault run page route is removed",
+  "anchor": null
+ },
+ {
   "id": "D580",
   "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
   "anchor": "Desktop app · Electron window"
