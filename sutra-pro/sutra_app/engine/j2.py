@@ -71,7 +71,7 @@ from . import j2_studio
 from . import j2_template_lib
 from . import j2_types
 from . import llm
-from . import model_choice      # P89 (D558): Sutra's own module, a table that picks a workflow's model and effort
+from . import model_choice      # P89 (D558): Sutra's own module, the table that picks a workflow's model and effort
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
 from .port import ModelError as _ModelError      # P8: the code of a failed model call, for run_error
 from .run_budget import USD_PER_MTOK_FALLBACK, RunBudget, call_usd      # P51 (D467): the run's dollar limit, held by llm.ask
