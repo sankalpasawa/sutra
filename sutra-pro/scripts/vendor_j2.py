@@ -25,7 +25,7 @@ What it does, in this order, and nothing else:
 `--check` changes nothing: it builds the same tree in memory and compares it with `--dest` (exit 1 on any difference,
 including a file that should not be there; a file that differs is reported with the lines that differ and the patches whose lines they
 are, or "outside every patch": an edit nobody wrote down). Every change to a vendored J2 file is an Edit here: a plain one, or an
-overlay (`Over`) when it changes what another patch wrote (D588; the tree was brought up to date that day, so `--check` is clean). The files
+overlay (`Over`) when it changes what another patch wrote (D588, 8 Dec 2026: the tree was brought up to date, so `--check` is clean). The files
 J2 does not have (Sutra's own data files, `OWN_FILES`) cannot be derived: each is held to its sha256 and is never written or removed.
 Re-running the script on an unchanged source writes the same bytes: a re-sync
 to a newer commit of `prototypes/j2` is a new extraction, `--source` plus `--commit`, a review of the diff, and a look at the
@@ -9231,7 +9231,7 @@ def describe_difference(rel: str, want: bytes, got: bytes, ranges=None) -> str:
     that differs, in the snapshot's numbering, with the patches whose lines it is in, or "outside every patch" (an edit nobody wrote
     down). The files are trimmed to their differing middle first, so a single hand edit in a 16,000-line module is found at once."""
     try:
-        a, b = want.decode("utf-8").splitlines(), got.decode("utf-8").splitlines()
+        a, b = want.decode("utf-8").split("\n"), got.decode("utf-8").split("\n")      # not splitlines(): the ranges count "\n" only
     except UnicodeDecodeError:
         return f"differs: {rel} (not UTF-8 text: {len(want)} bytes expected, {len(got)} found)"
     head = 0
@@ -9247,7 +9247,7 @@ def describe_difference(rel: str, want: bytes, got: bytes, ranges=None) -> str:
     else:
         ops = [op for op in matcher.get_opcodes() if op[0] != "equal"]
     if not ops:
-        return f"differs: {rel} (the same lines, but the line endings or the last newline differ)"
+        return f"differs: {rel} (the bytes differ but every line is the same)"
     short = rel[len("sutra_app/engine/"):] if rel.startswith("sutra_app/engine/") else rel
     out = [f"differs: {rel} ({len(ops)} region(s))"]
     for _, i1, i2, j1, j2 in ops[:REGIONS_SHOWN]:
