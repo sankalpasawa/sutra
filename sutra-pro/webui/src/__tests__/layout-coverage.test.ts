@@ -119,7 +119,7 @@ describe('the layout audit visits the screens the owner complained about', () =>
   })
 
   it('checks the first paint of the built app: the Vault opens closed, the Library disclosure starts closed, a team link is #/team/<id> under /webui/', () => {
-    expect(Object.keys(config.assertions).sort()).toEqual(['/', '/library', '/vault', '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md'])
+    expect(Object.keys(config.assertions).sort()).toEqual(['/', '/library', '/project/prj_0a1b2c3d4e5f', '/vault', '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md'])
     expect(config.assertions['/vault']![0]!.name).toBe('the Vault first paints with zero open groups and zero note rows')
     expect(config.assertions['/library']![0]!.name).toBe('the Library first paints with its disclosure closed')
     expect(config.assertions['/']![0]!.name).toBe('the sidebar link of a team is #/team/<id> under /webui/, in the chosen theme')
@@ -156,6 +156,16 @@ describe('the layout audit visits the screens the owner complained about', () =>
 
   it('checks that the Start heading is one line where it fits, on the Start page as the built app draws it (V-HERO)', () => {
     expect(config.assertions['/']!.map((a) => a.name)).toContain('the Start heading is one line where it fits')
+  })
+
+  it('checks that the project header draws its status, its parts and its spend at every width the audit visits, on the plan page the audit visits (first paint, full state only)', () => {
+    const route = '/project/prj_0a1b2c3d4e5f'
+    expect(config.routes).toContain(route)
+    expect(config.assertions[route]!.map((a) => a.name)).toEqual(['the project header draws its status, its parts and its spend at every width, inside the window'])
+    const page = pagesOf(config, { state: 'full' }).find((p) => p.label === route)!
+    expect(page.assertions.map((a) => a.name)).toEqual(['the project header draws its status, its parts and its spend at every width, inside the window'])
+    expect(config.widths).toEqual([1280, 1024, 768])
+    expect(pagesOf(config, { state: 'full', live: true }).find((p) => p.label === route)!.assertions).toEqual([])
   })
 
   it('checks the pager of a group of more than 50 rows after the group is opened, and the click on a team in the sidebar', () => {
