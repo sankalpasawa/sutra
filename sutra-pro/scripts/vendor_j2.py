@@ -7016,7 +7016,9 @@ def folder_text(folder, limit=2_000_000):
 # run audit fixes of 27 Nov 2026), written down. Each is an overlay (`Over`): laid over the finished text of the plain edits above, because it
 # changes what an earlier patch wrote or inserts between its lines. They are what `--check` found different in the tree on 8 Dec 2026, one edit per
 # differing region, each patch's own (P21, P80, P87, P89, P97); the plain edits above are unchanged. From here on a change is made here too (or in
-# the plain edits), never to the vendored file alone: that is what `--check` and the `sutra-pro-vendor-check` workflow keep true.
+# the plain edits), never to the vendored file alone: that is what `--check` and the `sutra-pro-vendor-check` workflow keep true. The plain edits
+# are applied first and cannot see the text an overlay wrote: a patch that changes that text is an `Over` appended AFTER these (in order), and one
+# that deletes a whole piece an overlay added is the removal of that overlay.
 RECONCILED_EDITS = (
     # ---- P21 (D549): the Claude session id of a builder's call joins the record `_tool_record` returns (the patch's own text, written by hand in the tree): 1 overlay edit(s)
     Over("P21", "j2.py", r'''        return {"allowed": list(tools["allow"]), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],
