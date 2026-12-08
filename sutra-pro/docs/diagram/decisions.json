@@ -2657,6 +2657,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D575",
+  "label": "a result file is paged by bytes; the Vault run page route is removed",
+  "anchor": null
+ },
+ {
   "id": "D578",
   "label": "the agents' counters are counted from the run's own files; a count no file holds is not drawn",
   "anchor": "band:EXPERIENCE"
@@ -2670,6 +2675,11 @@
   "id": "D580",
   "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
   "anchor": "Desktop app · Electron window"
+ },
+ {
+  "id": "D583",
+  "label": "Audit gets the charter's test first; the page gate stays out of a folder (P104, P105)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
   "id": "D585",

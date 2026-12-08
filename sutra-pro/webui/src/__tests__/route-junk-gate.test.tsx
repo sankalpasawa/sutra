@@ -103,6 +103,20 @@ const ROUTE_URLS: RouteCase[] = [
     urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design'],
   },
   {
+    // a team whose last real run left a 600,000-byte log: its Result tab opens on the log's LAST page, 250,000 bytes of it, in one read (PAG-11)
+    path: '/team/quarterly-report?tab=result',
+    shows: 'run.log',
+    urls: [
+      '/api/departments/quarterly-report',
+      '/api/state?dept=quarterly-report&since=0',
+      '/api/artifacts?dept=quarterly-report',
+      '/api/artifact?name=summary.json&dept=quarterly-report',
+      '/api/artifacts/groups?dept=quarterly-report',
+      '/api/run-output?dept=quarterly-report&id=rr-quarter-1',
+      '/api/run-output/result?dept=quarterly-report&id=rr-quarter-1&limit=250003&offset=350000',
+    ],
+  },
+  {
     // a team that builds a page: its Page tab reads the run, what it made, and the page's own source (for the parts a change can be asked of)
     path: '/team/bean-there?tab=page',
     shows: 'Ask for a change to the page',

@@ -10,6 +10,7 @@ const REQUIRED_ROUTES = [
   '/team/web-design',
   '/team/studio-docs',
   '/team/bean-there?tab=page',
+  '/team/quarterly-report?tab=result',
   '/project/prj_0a1b2c3d4e5f',
   '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
   '/library?tab=skills',
@@ -55,6 +56,7 @@ const REQUIRED_INTERACTIONS = [
   '/team/studio-docs [document tab, Markdown source and outline]',
   '/team/studio-docs [digest tab]',
   '/team/studio-docs [files tab, the tests view]',
+  '/team/quarterly-report?tab=result [a long log, the page before the last]',
   '/team/bean-there?tab=page [page tab, phone switch on, parts of the page open]',
   '/project/prj_0a1b2c3d4e5f [a step opened]',
   '/project/prj_0a1b2c3d4e5f [agent record dialog open]',
@@ -125,5 +127,12 @@ describe('the layout audit visits the screens the owner complained about', () =>
     const click = config.interactions.find((i) => i.name === 'sidebar click on a team')!
     expect(click.steps).toEqual([{ click: '.projrow[href="#/team/web-design"]' }])
     expect(click.assertions!.map((a) => a.name)).toEqual(['the click opens #/team/web-design under /webui/ in the chosen theme, with the team page drawn'])
+  })
+
+  it('checks the pager of a long result (PAG-11): reachable and clickable, counting its page, with nothing that grows in place', () => {
+    const it = config.interactions.find((i) => i.name === 'a long log, the page before the last')!
+    expect(it.route).toBe('/team/quarterly-report?tab=result')
+    expect(it.steps).toEqual([{ click: { role: 'button', name: 'Prev' } }])
+    expect(it.assertions!.map((a) => a.name)).toEqual(['the pager of a result of more than one page can be scrolled into the window and clicked, counts the bytes of its page, and nothing on the page grows in place'])
   })
 })
