@@ -1,0 +1,364 @@
+{
+  "goal": "A one-page website for Brew Lab, a small specialty coffee shop in Indiranagar, Bengaluru. Visitors should see the menu with prices, the opening hours, and where to find us, and be able to pre-order a coffee for pickup. It should feel warm and modern and work well on a phone. Include a section about our beans and the farms they come from, and a simple loyalty-card explainer (buy 9, get the 10th free). Write the PRD for it as well and email it to me.",
+  "web": false,
+  "provider": null,
+  "model": null,
+  "mock": true,
+  "checklist": [],
+  "plan": {
+    "certainty_assessment": {
+      "zone": "analyze",
+      "signals": {
+        "broken": {
+          "answer": "no",
+          "evidence": "mock"
+        },
+        "reaction": {
+          "answer": "no",
+          "evidence": "mock"
+        },
+        "facts_given": {
+          "answer": "yes",
+          "evidence": "mock"
+        },
+        "known_pattern": {
+          "answer": "yes",
+          "evidence": "mock"
+        },
+        "open_choices": {
+          "answer": "yes",
+          "evidence": "mock"
+        }
+      },
+      "rationale": "Mock reading."
+    },
+    "analysis": {
+      "options": [
+        "a",
+        "b"
+      ],
+      "chosen": "a",
+      "why": "mock",
+      "assumptions": []
+    },
+    "deferred": [],
+    "factors": [
+      {
+        "name": "the goal",
+        "source": "brief",
+        "quote": "A one-page website for Brew Lab, a small specialty coffee sh",
+        "citation": null,
+        "why": "mock",
+        "stages": [
+          "build"
+        ]
+      }
+    ],
+    "unplaced": [],
+    "stages": [
+      {
+        "id": "build",
+        "thinking": "making",
+        "tiers": [
+          "implementation"
+        ],
+        "goal": "Every item built",
+        "done_test": "Checks pass",
+        "method": "builder checks",
+        "owns_factors": [
+          "the goal"
+        ],
+        "inputs_from": []
+      }
+    ],
+    "workflows": [
+      {
+        "name": "Build website",
+        "stage": "build",
+        "certainty": "operate",
+        "certainty_signals": [
+          "mock"
+        ],
+        "approach": "Direct build from the plan.",
+        "goal": "The website is built",
+        "done_test": "The website passes its checks",
+        "delivers": [],
+        "informs": [],
+        "inputs_from": [],
+        "experiment": null,
+        "research": null,
+        "serves": "website",
+        "writes": []
+      },
+      {
+        "name": "Write prd.md",
+        "stage": "build",
+        "certainty": "operate",
+        "certainty_signals": [
+          "mock"
+        ],
+        "approach": "Direct build from the plan.",
+        "goal": "prd.md is written",
+        "done_test": "prd.md exists",
+        "delivers": [],
+        "informs": [],
+        "inputs_from": [],
+        "experiment": null,
+        "research": null,
+        "serves": "website",
+        "writes": [
+          "prd.md"
+        ]
+      }
+    ],
+    "open_facts": [],
+    "not_ready": [],
+    "deliverables": [
+      {
+        "type": "website",
+        "why": ""
+      }
+    ],
+    "documents": [
+      {
+        "file": "prd.md",
+        "why": "the brief names it"
+      }
+    ],
+    "sends": [
+      "send_email"
+    ]
+  },
+  "scores": {
+    "Build website": {
+      "score": 0.95,
+      "weakest": null,
+      "capped": false,
+      "checks": {
+        "inputs": "yes",
+        "method": "yes",
+        "done_test": "yes",
+        "factors": "yes",
+        "zone_fit": "yes",
+        "size": "yes",
+        "fits": "yes",
+        "deliverables": "yes"
+      },
+      "missing": [],
+      "failed": [],
+      "compare": null
+    },
+    "Write prd.md": {
+      "score": 0.95,
+      "weakest": null,
+      "capped": false,
+      "checks": {
+        "inputs": "yes",
+        "method": "yes",
+        "done_test": "yes",
+        "factors": "yes",
+        "zone_fit": "yes",
+        "size": "yes",
+        "fits": "yes",
+        "deliverables": "yes"
+      },
+      "missing": [],
+      "failed": [],
+      "compare": null
+    }
+  },
+  "history": {
+    "Build website": [
+      0.95
+    ],
+    "Write prd.md": [
+      0.95
+    ]
+  },
+  "rounds": [
+    {
+      "round": 0,
+      "plan": {
+        "certainty_assessment": {
+          "zone": "analyze",
+          "signals": {
+            "broken": {
+              "answer": "no",
+              "evidence": "mock"
+            },
+            "reaction": {
+              "answer": "no",
+              "evidence": "mock"
+            },
+            "facts_given": {
+              "answer": "yes",
+              "evidence": "mock"
+            },
+            "known_pattern": {
+              "answer": "yes",
+              "evidence": "mock"
+            },
+            "open_choices": {
+              "answer": "yes",
+              "evidence": "mock"
+            }
+          },
+          "rationale": "Mock reading."
+        },
+        "analysis": {
+          "options": [
+            "a",
+            "b"
+          ],
+          "chosen": "a",
+          "why": "mock",
+          "assumptions": []
+        },
+        "deferred": [],
+        "factors": [
+          {
+            "name": "the goal",
+            "source": "brief",
+            "quote": "A one-page website for Brew Lab, a small specialty coffee sh",
+            "citation": null,
+            "why": "mock",
+            "stages": [
+              "build"
+            ]
+          }
+        ],
+        "unplaced": [],
+        "stages": [
+          {
+            "id": "build",
+            "thinking": "making",
+            "tiers": [
+              "implementation"
+            ],
+            "goal": "Every item built",
+            "done_test": "Checks pass",
+            "method": "builder checks",
+            "owns_factors": [
+              "the goal"
+            ],
+            "inputs_from": []
+          }
+        ],
+        "workflows": [
+          {
+            "name": "Build website",
+            "stage": "build",
+            "certainty": "operate",
+            "certainty_signals": [
+              "mock"
+            ],
+            "approach": "Direct build from the plan.",
+            "goal": "The website is built",
+            "done_test": "The website passes its checks",
+            "delivers": [],
+            "informs": [],
+            "inputs_from": [],
+            "experiment": null,
+            "research": null,
+            "serves": "website",
+            "writes": []
+          },
+          {
+            "name": "Write prd.md",
+            "stage": "build",
+            "certainty": "operate",
+            "certainty_signals": [
+              "mock"
+            ],
+            "approach": "Direct build from the plan.",
+            "goal": "prd.md is written",
+            "done_test": "prd.md exists",
+            "delivers": [],
+            "informs": [],
+            "inputs_from": [],
+            "experiment": null,
+            "research": null,
+            "serves": "website",
+            "writes": [
+              "prd.md"
+            ]
+          }
+        ],
+        "open_facts": [],
+        "not_ready": [],
+        "deliverables": [
+          {
+            "type": "website",
+            "why": ""
+          }
+        ],
+        "documents": [
+          {
+            "file": "prd.md",
+            "why": "the brief names it"
+          }
+        ],
+        "sends": [
+          "send_email"
+        ]
+      },
+      "plan_faults": [],
+      "changes": [],
+      "scores": {
+        "Build website": {
+          "score": 0.95,
+          "weakest": null,
+          "capped": false,
+          "checks": {
+            "inputs": "yes",
+            "method": "yes",
+            "done_test": "yes",
+            "factors": "yes",
+            "zone_fit": "yes",
+            "size": "yes",
+            "fits": "yes",
+            "deliverables": "yes"
+          },
+          "missing": [],
+          "failed": [],
+          "compare": null
+        },
+        "Write prd.md": {
+          "score": 0.95,
+          "weakest": null,
+          "capped": false,
+          "checks": {
+            "inputs": "yes",
+            "method": "yes",
+            "done_test": "yes",
+            "factors": "yes",
+            "zone_fit": "yes",
+            "size": "yes",
+            "fits": "yes",
+            "deliverables": "yes"
+          },
+          "missing": [],
+          "failed": [],
+          "compare": null
+        }
+      },
+      "judge_faults": []
+    }
+  ],
+  "not_ready": [],
+  "held": {},
+  "waiting_on_identity": [],
+  "stages": {
+    "build": {
+      "confidence": 0.95,
+      "zone": "operate"
+    }
+  },
+  "plan_confidence": 0.95,
+  "plan_faults": [],
+  "calls": 2,
+  "seconds": 0.0,
+  "deliverables": [
+    "website"
+  ]
+}

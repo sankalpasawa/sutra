@@ -423,4 +423,4 @@ def test_the_longest_realistic_line_on_windows_leaves_room(conn, monkeypatch, tm
     assert len(set(prompt_only)) == 1 and prompt_only[0] < 1_000, prompt_only            # the prompt never reaches the line: its length does not change it
     longest = max(lines, key=lines.get)
     assert lines[longest] < ROOM_CEILING, f"{longest}: {lines[longest]} characters of cmd.exe's {CMD_EXE_LIMIT}; {len(lines)} call shapes measured: {sorted(lines.values())[-3:]}"
-    assert len(lines) > 60                                                             # the schemas were really enumerated, not an empty loop
+    assert len(lines) > 10                                                             # the schemas were really enumerated, not an empty loop (D591: 13 call shapes; the seven document types had made it more than 60)

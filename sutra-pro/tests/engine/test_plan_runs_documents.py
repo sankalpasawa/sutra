@@ -39,8 +39,11 @@ def test_p56_create_refuses_templated_form(j2):
     assert j2.j2_types.create_problems("my_app", "My app", None, None, form="agent") == []
 
 
-def test_p56_picker_pins_no_document(j2):
+def test_p56_picker_pins_no_document(j2, monkeypatch):
+    from sutra_app.engine import capabilities
     from sutra_app.engine.api import settings
+    capabilities.register(j2)      # D591: the one document-form output left is project work, a host's own type: it is there only once registered
+    monkeypatch.setattr(settings, "_types", lambda: j2.j2_types)      # the picker reads this module's types, not another test's registrations
     rows, host = settings.output_types(), {e["name"] for e in j2.j2_types.entries() if e.get("host")}
     assert [r for r in rows if r["form"] == "document"]
     assert not [r for r in rows if r["pin"] and r["form"] == "document" and r["name"] not in host]      # a host's own output stays
