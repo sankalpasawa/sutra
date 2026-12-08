@@ -174,7 +174,7 @@ def test_the_content_door_and_reuse_scripts_pass(tmp_path):
     because the flow test does not exercise `j2_artifact_lib` (D192), and since sync 8 `reuse_fixes_test.py` and `auto_save_test.py` (the
     reuse fixes and the run template a workable run saves, D244); they import the vendored engine and read J2's committed library
     as the engine's seed library."""
-    for name, minimum in (("artifact_lib_test.py", 33), ("content_door_test.py", 44), ("reuse_fixes_test.py", 97), ("auto_save_test.py", 24)):
+    for name, minimum in (("artifact_lib_test.py", 33), ("content_door_test.py", 49), ("reuse_fixes_test.py", 97), ("auto_save_test.py", 24)):      # content_door_test makes 49 checks now (the 44 recorded at sync 6 was its minimum)
         res = run_script([name], tmp_path, timeout=300)
         assert res.returncode == 0, res.stdout[-800:] + res.stderr[-1500:]
         n = int(re.search(r"(\d+) checks passed", res.stdout).group(1))
@@ -241,6 +241,34 @@ def test_the_four_scripts_are_there_and_use_the_engine_package():
     assert 'if shutil.which("claude") and os.environ.get("SUTRA_LIVE") == "1"' in (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
 
 
+# D581: the flow script's 41 blocks that pin J2's own document types (three-section PRD, workflow numbers, credits) are retired, each with its reason, until the
+# chain they test goes (or is rewritten with it): this is the whole list, so a block cannot be retired, or un-retired, without this test saying so.
+RETIRED_D581 = {"local_types", "recommended_practice", "doc_sections_replay", "kind_and_sections", "run_list_local_type", "new_type_models", "new_type_sections",
+                "deleted_local_type", "forms_and_new_types", "deliverables_generic", "doc_type_names", "kind_stored_and_charter_label",
+                "prd_run", "prd_checks", "prd_groups_metrics_assumptions", "prd_page", "artifact_schemas", "artifact_schema_failures", "rules_split",
+                "doc_prompts_unchanged", "doc_unchanged", "doc_planner_real", "docs_chain", "docs_funding", "send_deeds", "docs_repeat_failure",
+                "docs_blueprint", "board_story_view", "board_doc_change", "board_doc_prd", "board_doc_no_edge", "board_doc_recheck_fails",
+                "template_library", "artifacts_tab", "map_tab",
+                "artifact_types", "run_templates", "auto_reuse", "sutra_library", "docs_views", "section_checks"}
+
+
+def test_the_41_flow_blocks_d581_retired_are_blocks_of_the_main_flow_and_each_says_why(tmp_path):
+    text = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
+    main = text[text.index('if __name__ == "__main__":'):]
+    for name in RETIRED_D581:
+        assert re.search(rf"(?m)^def {name}\(", text) and re.search(rf"(?m)^\s+{name}\(\)", main), (name, "a block the main flow calls")
+    res = run_python("""
+        import j2_flow_test as F
+        print("RETIRED", ",".join(sorted(F.D581_RETIRED)))
+        for name in sorted(F.D581_RETIRED):
+            getattr(F, name)()
+        """, tmp_path)
+    assert res.returncode == 0, res.stderr[-1500:]
+    assert set(re.search(r"RETIRED (\S+)", res.stdout).group(1).split(",")) == RETIRED_D581
+    said = re.findall(r"  skipped the rest of (\w+): D581: (.+)", res.stdout)
+    assert {n for n, _ in said} == RETIRED_D581 and len(said) == 41 and all(len(why) > 40 for _, why in said), said[:2]
+
+
 # ---- the scripts as subprocesses ----------------------------------------------------------------------------------------------
 def test_change_script_passes(tmp_path):
     res = run_script(["change_test.py"], tmp_path)
@@ -305,12 +333,12 @@ def test_without_a_checkout_a_page_block_skips_with_a_reason_and_leaves_no_trace
         import os
         import j2_flow_test as F
         before = dict(os.environ)
-        F.artifact_types()                         # reads J2's page after its engine checks
+        F.chat_panel()                             # reads J2's page after its engine checks (artifact_types did, until D581 retired it)
         assert dict(os.environ) == before, "the environment is put back"
         print("HERE", F.HERE == F.LEGACY_DIR)
         """, tmp_path)
     assert res.returncode == 0, res.stderr[-1500:]
-    assert "skipped the rest of artifact_types: j2_ui.html not found (set SUTRA_J2_CHECKOUT to a J2 checkout)" in res.stdout
+    assert "skipped the rest of chat_panel: j2_ui.html not found (set SUTRA_J2_CHECKOUT to a J2 checkout)" in res.stdout
     assert "HERE True" in res.stdout
 
 

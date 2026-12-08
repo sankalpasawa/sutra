@@ -1,7 +1,7 @@
 {
  "change_checks": 192,
- "flow_fast_ok_lines": 115,
- "flow_fast_ok_lines_with_extraction": 179,
+ "flow_fast_ok_lines": 91,
+ "flow_fast_ok_lines_with_extraction": 134,
  "j2_commit": "ee659fb54aec75bf7f5139516791aee20a0474fa",
  "j2_flow_test_sha256": "ff52fddeee2b40f153869fa73091839fa9810e12866534bf572d6e167558362d",
  "known_upstream_failures": [
@@ -9,7 +9,7 @@
   "graph_map",
   "warm_ui"
  ],
- "legacy_flow_test_sha256": "84d2c1c09b236f0eecd29ee8f3ac606d821f5da2302ad8e785e41fbda5c1b368",
+ "legacy_flow_test_sha256": "a02a40e8469bef9ca2d405008e4922a06477921f63efd14bb15d185b6c43091b",
  "realization_checks": 98,
  "skip_lines_with_extraction": [
   "replay test skipped: runs/j2-20261015-114723 not found",
@@ -20,14 +20,11 @@
   "map: every workflow placed or listed in 0 saved runs",
   "agent views: skipped (no saved test run in runs/)",
   "artifacts groups: static checks ok (skipped the rest: runs/j2-20261103-132506 not found)",
-  "rules split: j2-20261030-003100 isn't in this clone",
   "icon rail: static checks ok (browser steps skipped",
   "chat panel: static checks ok (browser steps skipped",
   "function chat: static checks ok (browser steps skipped",
   "view kept: static checks ok (browser steps skipped",
   "run settings: no old controls, Appearance cards; run list = the records on 0 runs",
-  "saved runs render: skipped (not in runs/:",
-  "board story view: j2-20261027-012148 isn't in this clone",
-  "skipped sutra_library (a): the link at the top of J2's repository is not in an extraction"
+  "saved runs render: skipped (not in runs/:"
  ]
 }
