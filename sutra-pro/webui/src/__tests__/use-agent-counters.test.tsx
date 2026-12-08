@@ -109,19 +109,31 @@ describe('useAgentCounters', () => {
     hidden.mockRestore()
   })
 
-  it('another run is another read: the counts of the first are gone at once, and the first read’s late answer is never shown', async () => {
-    let release: (v: unknown) => void = () => {}
+  it('another run is another read: the counts of the first run are gone at once, not shown for the second', async () => {
     h = routeFetch({
-      [`GET ${URL}&run=r1`]: () => new Promise((r) => (release = r)),
+      [`GET ${URL}&run=r1`]: COUNTS,
+      [`GET ${URL}&run=r2`]: () => new Promise<never>(() => {}), // the second run's answer has not come
+    })
+    const { result, rerender } = renderHook(({ run }) => useAgentCounters('pulse', run), { initialProps: { run: 'r1' } })
+    await tick()
+    expect(result.current?.identity.charterItems).toBe(12)
+    rerender({ run: 'r2' })
+    await tick()
+    expect(result.current).toBeNull()
+    expect(h.calls().map((c) => c.url)).toEqual([`${URL}&run=r1`, `${URL}&run=r2`])
+  })
+
+  it('the late answer of the first run is never shown for the second', async () => {
+    let release: (v: Response) => void = () => {}
+    h = routeFetch({
+      [`GET ${URL}&run=r1`]: () => new Promise<Response>((r) => (release = r)),
       [`GET ${URL}&run=r2`]: { ...COUNTS, identity: { charter_items: 99, questions: 0, conflicts_decided: 0 } },
     })
     const { result, rerender } = renderHook(({ run }) => useAgentCounters('pulse', run), { initialProps: { run: 'r1' } })
     rerender({ run: 'r2' })
     await waitFor(() => expect(result.current?.identity.charterItems).toBe(99))
     release(new Response(JSON.stringify(COUNTS), { headers: { 'content-type': 'application/json' } }))
-    await act(async () => {
-      await Promise.resolve()
-    })
+    await tick()
     expect(result.current?.identity.charterItems).toBe(99)
   })
 
