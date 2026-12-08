@@ -34,6 +34,10 @@ const REQUIRED_INTERACTIONS = [
   '/agent-org [workflow list]',
   '/agent-org [org chart list]',
   '/agent-org [map]',
+  // R6-AUDIT-COVERAGE / SNODE-f: the Agent Org node drawer, on each of its tabs
+  '/agent-org [node drawer, an agent: details]',
+  '/agent-org [node drawer, a team: chat]',
+  '/agent-org [node drawer, a team: session]',
   '/library [how the library works open]',
   '/vault [a run with an agent group open]',
   '/vault [a long group open with its pager]',
@@ -113,10 +117,39 @@ describe('the layout audit visits the screens the owner complained about', () =>
   })
 
   it('checks the first paint of the built app: the Vault opens closed, the Library disclosure starts closed, a team link is #/team/<id> under /webui/', () => {
-    expect(Object.keys(config.assertions).sort()).toEqual(['/', '/library', '/vault'])
+    expect(Object.keys(config.assertions).sort()).toEqual(['/', '/library', '/vault', '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md'])
     expect(config.assertions['/vault']![0]!.name).toBe('the Vault first paints with zero open groups and zero note rows')
     expect(config.assertions['/library']![0]!.name).toBe('the Library first paints with its disclosure closed')
     expect(config.assertions['/']![0]!.name).toBe('the sidebar link of a team is #/team/<id> under /webui/, in the chosen theme')
+  })
+
+  it('checks that a Vault deep link opens exactly the ancestors of its note, on the route the audit visits for it (ACC-1)', () => {
+    const route = '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md'
+    expect(config.routes).toContain(route)
+    expect(config.assertions[route]!.map((a) => a.name)).toEqual(['a Vault deep link opens exactly the ancestors of its note, and marks the note'])
+    // a plain route's assertions are the ones of its own address: pagesOf gives the deep link its assertion at first paint, and a live server none
+    const page = pagesOf(config, { state: 'full' }).find((p) => p.label === route)!
+    expect(page.assertions.map((a) => a.name)).toEqual(['a Vault deep link opens exactly the ancestors of its note, and marks the note'])
+    expect(pagesOf(config, { state: 'full', live: true }).find((p) => p.label === route)!.assertions).toEqual([])
+  })
+
+  it('opens the Agent Org node drawer on its three tabs, each with an assertion that the drawer drew what the fixtures hold (R6-AUDIT-COVERAGE, SNODE-f)', () => {
+    const drawer = config.interactions.filter((i) => i.name.startsWith('node drawer'))
+    expect(drawer.map((i) => i.name)).toEqual(['node drawer, an agent: details', 'node drawer, a team: chat', 'node drawer, a team: session'])
+    for (const i of drawer) {
+      expect(i.route).toBe('/agent-org')
+      expect(i.states).toEqual(['full'])
+      expect(i.assertions!.length).toBeGreaterThan(0)
+    }
+    // the list is opened from the root down: the root, the team (an Open button, or the team row and then the agent), then the tab
+    expect(drawer[0]!.steps.map((s) => JSON.stringify(s))).toEqual([
+      JSON.stringify({ click: { role: 'button', name: 'List' } }),
+      JSON.stringify({ click: { role: 'treeitem', name: 'Sutra Pro', contains: true } }),
+      JSON.stringify({ click: { role: 'treeitem', name: 'sutra-pulse', contains: true } }),
+      JSON.stringify({ click: { role: 'treeitem', name: 'Identity', contains: true } }),
+    ])
+    expect(drawer[1]!.steps.at(-1)).toEqual({ click: { role: 'tab', name: 'Chat' } })
+    expect(drawer[2]!.steps.at(-1)).toEqual({ click: { role: 'tab', name: 'Session' } })
   })
 
   it('checks that the Start heading is one line where it fits, on the Start page as the built app draws it (V-HERO)', () => {

@@ -24,6 +24,25 @@ const MAKE_WITH_REQUEST = [
   { click: { role: 'button', name: 'Create and start' } },
 ]
 
+/** An assertion of the Agent Org node drawer (the right-hand sheet over a dim layer, NodeDrawer.tsx). `body` is the rest of a function body that reads `panel` (the drawer), `text(selector)`
+ *  and `tab` (the name of the open tab); it returns true, or the sentence that says what is wrong. */
+const drawer = (body) => `(() => {
+  const panel = document.querySelector('aside.nodedrawer[role="dialog"]')
+  if (!panel) return 'the node drawer is not on the page: the click in the list did not open it'
+  const text = (sel) => (panel.querySelector(sel)?.textContent ?? '').replace(/\\s+/g, ' ').trim()
+  const tab = (panel.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '').trim()
+  ${body}
+})()`
+
+/** The steps that open the Agent Org list down to the team and its agents: the list, the root (closed at first), the team. A branch row opens and closes on a click. */
+const OPEN_LIST_TO_TEAM = [
+  { click: { role: 'button', name: 'List' } },
+  { click: { role: 'treeitem', name: 'Sutra Pro', contains: true } },
+]
+/** ... and the drawer of the team (the "Open <team>" button beside its row), and of its Identity agent (a leaf row under the open team). */
+const OPEN_TEAM_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'button', name: 'Open sutra-pulse' } }]
+const OPEN_AGENT_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'treeitem', name: 'sutra-pulse', contains: true } }, { click: { role: 'treeitem', name: 'Identity', contains: true } }]
+
 export default {
   /** localStorage key the app reads its theme from (src/lib/theme.ts KEY). Set before boot so the theme is exact. */
   themeKey: 'sutra:theme',
@@ -95,6 +114,62 @@ export default {
     { name: 'org chart list', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Org chart' } }, { click: { role: 'button', name: 'List' } }] },
     { name: 'map', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Map' } }] },
     { name: 'detail view', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Detail' } }] },
+    // R6-AUDIT-COVERAGE / SNODE-f: the node drawer, opened from the workflow list (the root, then the team, then its agent), on each of its three tabs. Full state only: the empty
+    // server has no graph. The reads the drawer makes are recorded in live/agent-org.json (GET /api/graph/nodes/<id>) and, for the team's chat and session, in live/plan.json and live/team.json.
+    {
+      name: 'node drawer, an agent: details',
+      route: '/agent-org',
+      states: ['full'],
+      steps: [...OPEN_AGENT_NODE],
+      assertions: [
+        {
+          name: 'the drawer of the Identity agent is open on its Details tab with its goal, its work and its usage, over a page dimmed by the scrim token',
+          expr: drawer(`
+            if (tab !== 'Details') return 'the open tab is ' + JSON.stringify(tab)
+            if (text('.nd-title') !== 'Identity · Client Lead') return 'the title says ' + JSON.stringify(text('.nd-title'))
+            if (!text('.nd-sub').includes('idle')) return 'the status beside the title says ' + JSON.stringify(text('.nd-sub'))
+            if (!text('.nd-details').includes('Keep every decision true to what the client asked for')) return 'the goal of the agent is not in the Details tab: ' + JSON.stringify(text('.nd-details').slice(0, 120))
+            if (!text('.nd-usage').includes('12 calls')) return 'the usage line says ' + JSON.stringify(text('.nd-usage'))
+            if (panel.querySelectorAll('.nd-atom').length !== 2) return panel.querySelectorAll('.nd-atom').length + ' work atom(s) listed, the fixture holds 2'
+            const dim = getComputedStyle(panel.parentElement).backgroundColor
+            if (dim !== 'rgba(31, 36, 33, 0.38)') return 'the layer behind the drawer paints ' + dim + ', not the --scrim token'
+            return true`),
+        },
+      ],
+    },
+    {
+      name: 'node drawer, a team: chat',
+      route: '/agent-org',
+      states: ['full'],
+      steps: [...OPEN_TEAM_NODE, { click: { role: 'tab', name: 'Chat' } }],
+      assertions: [
+        {
+          name: 'the drawer of the team is open on its Chat tab: the two messages of the team chat are drawn, with a composer to write in',
+          expr: drawer(`
+            if (tab !== 'Chat') return 'the open tab is ' + JSON.stringify(tab)
+            const said = Array.from(panel.querySelectorAll('.lc-msg-body')).map((b) => b.textContent.replace(/\\s+/g, ' ').trim())
+            if (said.length !== 2) return said.length + ' message bubble(s) in the drawer chat, the fixture holds 2'
+            if (!said[0].includes('Take the decisions for me.') || !said[1].includes('I will read what you asked for')) return 'the messages say ' + JSON.stringify(said)
+            if (!panel.querySelector('textarea.lc-area')) return 'the team chat has no composer in the drawer'
+            return true`),
+        },
+      ],
+    },
+    {
+      name: 'node drawer, a team: session',
+      route: '/agent-org',
+      states: ['full'],
+      steps: [...OPEN_TEAM_NODE, { click: { role: 'tab', name: 'Session' } }],
+      assertions: [
+        {
+          name: 'the drawer of the team is open on its Session tab: the Claude session of the team chat is drawn inside it',
+          expr: drawer(`
+            if (tab !== 'Session') return 'the open tab is ' + JSON.stringify(tab)
+            if (!panel.querySelector('.as-turn, .as-msg')) return 'no turn and no sentence of the Claude session is drawn in the drawer'
+            return true`),
+        },
+      ],
+    },
     // ---- Library: how it works, a card's rules
     { name: 'how the library works open', route: '/library', steps: [{ click: { role: 'button', name: 'How the library works' } }] },
     { name: 'a skill with many rules opened', route: '/library?tab=skills', states: ['full'], steps: [{ click: { role: 'button', name: '+10 more rules' } }] },
@@ -388,6 +463,36 @@ export default {
           const groups = tree.querySelectorAll('.vgroup').length
           if (ctx.state === 'full' && groups === 0) return 'the tree holds no group, so the check proves nothing'
           return open === 0 && notes === 0 ? true : open + ' open group(s) and ' + notes + ' note row(s) at first paint'
+        })()`,
+      },
+    ],
+    // ACC-1: a deep link of the BUILT app. `?note=` opens exactly the ancestors of its note (the department, the run, the agent's group: depth less one of them) and nothing else,
+    // and marks the note as the current row. Read from the rendered tree: the rows' aria-level says who is whose ancestor, aria-expanded says what is open.
+    '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md': [
+      {
+        name: 'a Vault deep link opens exactly the ancestors of its note, and marks the note',
+        expr: `(() => {
+          if (ctx.state !== 'full') return true // the empty server has no note to open
+          const tree = document.querySelector('[role="tree"]')
+          if (!tree) return 'the tree is not on the page'
+          const items = Array.from(tree.querySelectorAll('[role="treeitem"]')).filter((e) => e.getClientRects().length > 0)
+          const current = items.filter((e) => e.getAttribute('aria-current') === 'true')
+          if (current.length !== 1) return current.length + ' row(s) are marked as the current note, not 1'
+          const at = items.indexOf(current[0])
+          const level = Number(current[0].getAttribute('aria-level'))
+          if (!(level >= 3)) return 'the note is at level ' + level + ': a check of "its ancestors" needs a note under a group of a group'
+          const ancestors = []
+          for (let i = at - 1, want = level - 1; i >= 0 && want >= 1; i--) {
+            if (Number(items[i].getAttribute('aria-level')) === want) {
+              ancestors.push(items[i].getAttribute('data-node'))
+              want--
+            }
+          }
+          const open = items.filter((e) => e.getAttribute('aria-expanded') === 'true').map((e) => e.getAttribute('data-node'))
+          const extra = open.filter((n) => !ancestors.includes(n))
+          const missing = ancestors.filter((n) => !open.includes(n))
+          if (ancestors.length !== level - 1) return 'found ' + ancestors.length + ' ancestor row(s) for a note at level ' + level
+          return extra.length === 0 && missing.length === 0 ? true : 'open groups ' + JSON.stringify(open) + ', ancestors of the note ' + JSON.stringify(ancestors) + ' (too many open: ' + JSON.stringify(extra) + ', not open: ' + JSON.stringify(missing) + ')'
         })()`,
       },
     ],
