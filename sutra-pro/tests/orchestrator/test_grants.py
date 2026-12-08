@@ -254,7 +254,7 @@ def test_a_grant_round_trips_through_json_and_a_stored_wider_one_is_refused():
 
 
 def test_the_default_caps_are_the_configured_ones():
-    assert intersect("worker", None, "edit", "edit").caps == NodeCaps(calls=60, usd=None, wall_s=1800)
+    assert intersect("worker", None, "edit", "edit").caps == NodeCaps(calls=400, usd=None, wall_s=18000)
     assert intersect("worker", None, "edit", "edit", caps=NodeCaps(calls=5)).caps.calls == 5
 
 
@@ -413,4 +413,13 @@ def test_no_grant_line_is_cut_in_the_middle_of_a_word_even_the_longest(monkeypat
             grant = intersect("worker", StepRequest(scope=scope, wants=wants, tool_profile=profile), "edit", "edit", approved={4})
             for output in ("", "auto"):
                 line = grant.describe(output=output)
-                assert len(line) <= 200 and line.endswith("wall 1800s" if not output else "(decided in the run)"), line
+                assert len(line) <= 200 and line.endswith("wall 5h" if not output else "(decided in the run)"), line
+
+
+@pytest.mark.parametrize("wall_s, words", [(18000, "wall 5h"), (5400, "wall 90m"), (1800, "wall 30m"), (45, "wall 45s")])
+def test_the_wall_time_reads_as_hours_minutes_or_seconds_and_the_longest_line_still_fits(wall_s, words):
+    grant = intersect("worker", StepRequest(scope=tuple(f"p{n}/" for n in range(9)), wants=frozenset({4}), tool_profile="sutra+github"), "edit", "edit", approved={4},
+                      caps=NodeCaps(calls=400, wall_s=wall_s))
+    assert grant.describe().endswith(f"calls 400; {words}")
+    line = grant.describe(output="auto")
+    assert len(line) <= 200 and f"calls 400; {words}; output auto (decided in the run)" in line, line

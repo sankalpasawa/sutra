@@ -35,7 +35,7 @@ def notes(rig, project_id, tag):
 
 def test_a_project_that_ran_past_its_wall_time_is_stopped_with_a_row_and_one_note(rig):
     reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
-    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?", BASE - 8100, BASE - 8000, BASE + 5)                    # the first node started 2 h 13 min ago; the cap is 7200 s
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?", BASE - 22_100, BASE - 22_000, BASE + 5)                # the first node started 6 h 7 min ago; the cap is 21600 s
     done = tick(rig, 10)
     assert done["stopped"] == [reservation.project_id] and rig.project(reservation.project_id)["status"] == "stopped"
     assert [r["action"] for r in rig.audit("trigger.project_wall")] == ["trigger.project_wall"] and len(notes(rig, reservation.project_id, "limit")) == 1
@@ -101,9 +101,9 @@ def test_a_project_that_waited_three_hours_for_an_answer_is_not_stopped_by_the_f
 
 def test_the_time_a_project_was_paused_is_not_counted(rig):
     reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
-    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?", BASE - 8100, BASE - 8000, BASE + 5)                       # 2 h 13 min since the start ...
-    rig.sql("INSERT INTO node_audit(at, project_id, actor, action, decision) VALUES (?, ?, 'owner', 'project.paused', 'n/a')", BASE - 7000, reservation.project_id)
-    rig.sql("INSERT INTO node_audit(at, project_id, actor, action, decision) VALUES (?, ?, 'owner', 'project.resumed', 'n/a')", BASE - 1000, reservation.project_id)      # ... of which 6000 s were paused
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?", BASE - 22_100, BASE - 22_000, BASE + 5)                   # 6 h 7 min since the start ...
+    rig.sql("INSERT INTO node_audit(at, project_id, actor, action, decision) VALUES (?, ?, 'owner', 'project.paused', 'n/a')", BASE - 21_000, reservation.project_id)
+    rig.sql("INSERT INTO node_audit(at, project_id, actor, action, decision) VALUES (?, ?, 'owner', 'project.resumed', 'n/a')", BASE - 1000, reservation.project_id)      # ... of which 20000 s were paused
     assert tick(rig, 10)["stopped"] == []
 
 
@@ -130,11 +130,11 @@ def test_the_time_the_computer_slept_is_not_counted_in_the_wall_time(rig):      
     reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
     rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?", BASE - 200, BASE - 100, BASE + 5)
     tick(rig, 10)
-    rig.sql("UPDATE tasks SET last_event_at = ?", BASE + 7490)
-    woke = tick(rig, 7500)                                                                                    # the tick came two hours late: the computer slept, and nothing was open to refuse
+    rig.sql("UPDATE tasks SET last_event_at = ?", BASE + 21_990)
+    woke = tick(rig, 22_000)                                                                                  # the tick came six hours late: the computer slept, and nothing was open to refuse
     assert woke["stopped"] == [] and rig.project(reservation.project_id)["status"] == "running"
     [row] = rig.audit("project.slept")
-    assert "asleep or closed" in row["reason"] and 7400 <= int(row["ref"]) <= 7490
+    assert "asleep or closed" in row["reason"] and 21_900 <= int(row["ref"]) <= 21_990
 
 
 def test_a_finished_project_leaves_one_note_with_the_way_back_into_it(rig):                                     # R6
@@ -181,13 +181,13 @@ def test_a_project_is_not_stopped_at_once_by_the_wall_limit_because_the_app_was_
     pid = reservation.project_id
     began = rig.sql("SELECT MIN(started_at) FROM tasks WHERE started_at IS NOT NULL").fetchone()[0]
     rig.sql("UPDATE tasks SET last_event_at = ?", began + 60)                                                   # the last sign of life, a minute in
-    rig.t.clock.advance(3 * 3600)                                                                               # Sutra stays closed for three hours (the limit is two)
+    rig.t.clock.advance(7 * 3600)                                                                               # Sutra stays closed for seven hours (the limit is six)
     rig.t.run(rig.projects.reconcile_projects())
     [row] = rig.audit("project.slept")
-    assert "closed or the computer was off" in row["reason"] and 10_000 < int(row["ref"]) < 11_000
+    assert "closed or the computer was off" in row["reason"] and 25_000 < int(row["ref"]) < 26_000
     now = rig.t.clock.peek
     done = rig.t.run(rig.projects.tick(now=now))
-    assert done["stopped"] == [] and rig.project(pid)["status"] == "running"                                    # without the row the first tick would say "ran longer than 120 minutes"
+    assert done["stopped"] == [] and rig.project(pid)["status"] == "running"                                    # without the row the first tick would say "ran longer than 360 minutes"
     assert rig.audit("trigger.project_wall") == []
 
 

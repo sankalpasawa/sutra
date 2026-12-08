@@ -131,7 +131,7 @@ def test_with_the_flag_on_a_node_task_gets_the_block_from_its_row_and_its_grant(
     text, _ = start_and_read(tenv, task.id)
     doc = json.loads(text)
     assert doc["node"] == {"id": NODE, "project_id": PROJECT, "role": "worker", "runtime": "engine", "attempt": 1, "grants_id": GRANT,
-                           "caps": {"calls": 60, "usd": None, "wall_s": 1800}, "scope": ["site/pricing/"], "tool_profile": "none", "slots": False, "tiers": [0, 1, 2, 3], "commands": "git_reads"}
+                           "caps": {"calls": 400, "usd": None, "wall_s": 18000}, "scope": ["site/pricing/"], "tool_profile": "none", "slots": False, "tiers": [0, 1, 2, 3], "commands": "git_reads"}
     assert TaskSpec.model_validate(doc).node.id == NODE
 
 

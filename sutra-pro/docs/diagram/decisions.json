@@ -2730,5 +2730,10 @@
   "id": "D589",
   "label": "the bundled srt reads its arguments right on Electron's node (D589)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D590",
+  "label": "longer default step limits: 5 h, 400 calls, plan 6 h (D590)",
+  "anchor": null
  }
 ]

@@ -318,8 +318,10 @@ class Grant:
         scope = "whole folder" if self.writer and not self.scope else f"{len(self.scope)} path(s)" if self.scope else "none"
         built = f" ({builder_rights.words(builder_rights.NodeRights(self.tiers, self.commands))})" if self.run_tools == "engine" else ""      # D380: true, because the host narrows the tools to exactly this
         apps = f"tools {self.tool_profile}; " if self.tool_profile != "none" else ""                 # "tools none" next to the run tools read as if the step had none (D394)
+        s = self.caps.wall_s
+        wall = f"{s // 3600}h" if s % 3600 == 0 else f"{s // 60}m" if s % 60 == 0 else f"{s}s"        # 5h, 90m, 45s: short, so the longest line still fits in 200
         line = (f"tiers {','.join(str(t) for t in self.tiers)}; folder {self.folder}; scope {scope}; {apps}commands {self.commands}; run_tools {self.run_tools}{built}; "
-                f"calls {self.caps.calls}; wall {self.caps.wall_s}s")
+                f"calls {self.caps.calls}; wall {wall}")
         if output == "auto":
             line += "; output auto (decided in the run)"
         return line[:200]
