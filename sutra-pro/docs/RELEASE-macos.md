@@ -119,7 +119,7 @@ every Mach-O file in the app, found by what it is and not by its name, must carr
   (`assets/icon/sutra-pro.icns` is that product's `Sutra.icns` byte for byte, D117; the bundle carries it as `Contents/Resources/electron.icns`). Minimum macOS 13.
   `Contents/Resources/build-info.json` says what went in: version, target, Electron's version, the interpreter archive and its sha256, the wheel and its sha256.
 - Build the app by hand (needs Node 22 or newer and the network): `scripts/py scripts/build_desktop_app.py --wheel dist/sutra_pro-X.Y.Z-py3-none-any.whl --target mac-arm64 --out build`
-  on an Apple Silicon Mac (`mac-x64` on an Intel Mac); `--skip-npm` when `desktop/node_modules` is already installed, `--python-archive FILE` uses a local interpreter
+  on an Apple Silicon Mac (`mac-x64` on an Intel Mac); `--skip-npm` when `desktop/node_modules` and `webui/node_modules` are already installed (it skips `npm ci` only; the React UI is always built), `--python-archive FILE` uses a local interpreter
   archive instead of downloading one. Sign it ad hoc with `scripts/sign_desktop_app.sh "build/Sutra Pro.app"`, or with a Developer ID in the keychain:
   `SIGN_IDENTITY="Developer ID Application: ..." SIGN_TIMESTAMP=none scripts/sign_desktop_app.sh "build/Sutra Pro.app"` (no timestamp: it needs the network).
   Prove it: `scripts/py scripts/prove_desktop_app.py --app "build/Sutra Pro.app" --version X.Y.Z` (`--keep DIR` keeps the picture and the logs).

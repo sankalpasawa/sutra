@@ -20,7 +20,7 @@ beta; `release` replaces only the stable app and the `sutra-pro` command. Neithe
 beta     uv build (the wheel of this tree) -> the Electron app with the Python inside (scripts/build_desktop_app.py --channel beta) -> ad hoc signature
          (scripts/sign_desktop_app.sh) -> the window proof (scripts/prove_desktop_app.py, throw-away data, no network) -> quit a running beta that is not
          working -> ditto into the install folder -> open it and wait for /api/health with this tree's version. The wheel and the app are built
-         into build/beta/ (ignored by git). --no-proof skips the proof, --no-launch the opening, --skip-npm reuses desktop/node_modules.
+         into build/beta/ (ignored by git). --no-proof skips the proof, --no-launch the opening, --skip-npm reuses desktop/ and webui/node_modules (the React UI is rebuilt either way).
 release  the DMG of this Mac's architecture and its .sha256 are downloaded from the GitHub release (public, no login), the checksum is checked, the stable app
          is quit when it is running and idle, replaced from the DMG's copy (never half: the new copy is made beside the old and swapped in), its seal and
          bundle id are checked, the wheel is checked and installed with `uv tool install --reinstall`, then the app is opened and must answer /api/health with the
@@ -431,8 +431,8 @@ def install_beta(install_dir: Path, *, launch: bool = True, proof: bool = True, 
     label = build_label()
     work = ROOT / "build" / "beta"
     app = bundle("beta", install_dir)
-    if skip_npm is None:
-        skip_npm = (ROOT / "desktop" / "node_modules").is_dir()
+    if skip_npm is None:  # skip `npm ci` only when both installs are there; the React UI is rebuilt either way
+        skip_npm = all((ROOT / folder / "node_modules").is_dir() for folder in ("desktop", "webui"))
     if dry_run:
         say(f"dry run: nothing is built or installed. The beta of this tree ({version}, {label}) would be:")
         if pull:
@@ -597,7 +597,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     beta = commands.add_parser("beta", parents=[common], help="build Sutra Pro Beta from this working tree and install it beside the stable app")
     beta.add_argument("--no-proof", action="store_true", help="skip the proof that the built app starts")
     beta.add_argument("--no-launch", action="store_true", help="do not open it afterwards")
-    beta.add_argument("--skip-npm", action="store_true", default=None, help="reuse desktop/node_modules (the default when it exists)")
+    beta.add_argument("--skip-npm", action="store_true", default=None, help="reuse desktop/ and webui/node_modules (the default when both exist); the React UI is rebuilt either way")
     beta.add_argument("--force", action="store_true", help="quit a running beta even when it is working")
     beta.add_argument("--dry-run", action="store_true", help="say what would happen and do nothing")
     beta.add_argument("--pull", action="store_true", help="first bring this checkout to its upstream (origin/main for the beta's checkout)")

@@ -326,6 +326,33 @@ def test_skipping_npm_needs_node_modules_and_a_packager_that_does_not_say_where_
         bda.package_window(bda.TARGETS["mac-arm64"], tmp_path, "0.2.0", skip_npm=True)
 
 
+def test_skipping_npm_skips_only_npm_ci_the_react_ui_is_always_built_fresh(tmp_path, monkeypatch):
+    """`--skip-npm` means "node_modules is already installed", never "reuse webui/dist": a beta installed with it once shipped a page
+    built eleven hours before the sandbox card landed, so the card, the setup question and the refused-run card were missing."""
+    webui, ran = tmp_path / "webui", []
+
+    def run_tool(args, what, cwd):
+        ran.append(args[1:])
+        if args[1:] == ["run", "build"]:
+            (webui / "dist" / "index.html").write_text("fresh", encoding="utf-8")
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(bda, "WEBUI", webui)
+    monkeypatch.setattr(bda, "tool", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(bda, "run_tool", run_tool)
+    (webui / "dist").mkdir(parents=True)
+    (webui / "dist" / "index.html").write_text("stale", encoding="utf-8")
+    with pytest.raises(BuildError, match="webui/node_modules is not there"):
+        bda.build_webui(skip_npm=True)
+    assert ran == []
+    (webui / "node_modules").mkdir()
+    assert bda.build_webui(skip_npm=True) == webui / "dist"
+    assert ran == [["run", "build"]] and (webui / "dist" / "index.html").read_text(encoding="utf-8") == "fresh"
+    ran.clear()
+    bda.build_webui()
+    assert ran == [["ci", "--no-audit", "--no-fund"], ["run", "build"]]
+
+
 def test_a_missing_node_or_npm_says_which_and_what_is_needed(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda name: None)
     with pytest.raises(BuildError, match="node is not on PATH.*Node 22"):
