@@ -36,7 +36,7 @@ J2_FIXES (default 0) picks the mode, so findings can compare the two:
 """
 import copy
 import hashlib
-from functools import lru_cache, partial, reduce
+from functools import lru_cache, partial
 from typing import List
 import html
 import html.parser

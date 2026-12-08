@@ -173,6 +173,10 @@ _DRY_RUN_REAL = ("the copy script of run j2-20261117-114654, its real folders as
                  "(`dry_run_real_folders`): test data of J2's own script. The legacy copy in tests/engine/legacy/ reads it from SUTRA_J2_CHECKOUT, "
                  "an extraction of this folder, and prints a skip reason without one.")
 _SYNC8_AT = "docs/design/j2-sync-8.md D244 (the fixtures follow the flow test that reads them)"
+_CHAIN = ("the files of J2's document chain: the module of its content door (`j2_artifact_lib.py`) and the conditions and templates of the document "
+          "types `prd`, `hld`, `lld` and `business_report`. A document is a file the plan writes since D472 and the chain was deleted in D591, so the engine "
+          "does not take them from J2 (`REMOVED_TYPE_FILES` and `CODE` in scripts/vendor_j2.py, patch P107).")
+_CHAIN_AT = "docs/DECISIONS.md D591; sutra_app/engine/VENDORED.md P107"
 
 EXCLUDED: tuple[Exclusion, ...] = (
     Exclusion("studio.py", "older studio", _STUDIO, _STUDIO_AT),
@@ -213,6 +217,13 @@ EXCLUDED: tuple[Exclusion, ...] = (
     Exclusion("fixtures/folder-run/*", "J2 test fixtures", _FOLDER_RUN, _SYNC6_AT),
     Exclusion("fixtures/run-blockers/*", "J2 test fixtures", _RUN_BLOCKERS, _SYNC7_AT),
     Exclusion("fixtures/dry-run-real/*", "J2 test fixtures", _DRY_RUN_REAL, _SYNC8_AT),
+    Exclusion("j2_artifact_lib.py", "J2's document chain", _CHAIN, _CHAIN_AT),
+    Exclusion("conditions/prd.json", "J2's document chain", _CHAIN, _CHAIN_AT),
+    Exclusion("conditions/hld.json", "J2's document chain", _CHAIN, _CHAIN_AT),
+    Exclusion("conditions/lld.json", "J2's document chain", _CHAIN, _CHAIN_AT),
+    Exclusion("templates/business_report/generic.json", "J2's document chain", _CHAIN, _CHAIN_AT),
+    *(Exclusion(f"templates/{t}/{f}", "J2's document chain", _CHAIN, _CHAIN_AT)      # the five files each of the three documents had, named one by one
+      for t in ("prd", "hld", "lld") for f in ("atom_rules.md", "builder.md", "charter.txt", "generic.json", "intake.md")),
 )
 
 

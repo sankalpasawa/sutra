@@ -7830,6 +7830,7 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
 # hunk per change with the lines around it that make it unique.
 CHAIN_EDITS = (
 # BEGIN GENERATED P106 j2.py
+    Over("P106", "j2.py", r'''from functools import lru_cache, partial, reduce''', r'''from functools import lru_cache, partial'''),
     Over("P106", "j2.py", r'''
 from . import j2_artifact_lib
 from . import j2_artifacts''', r'''
