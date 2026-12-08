@@ -2705,5 +2705,10 @@
   "id": "D586",
   "label": "terracotta stays the primary action colour; the deck's blue is not adopted (D586)",
   "anchor": null
+ },
+ {
+  "id": "D588",
+  "label": "the engine's vendoring is checked on every push: a drift is named by file, line and patch (D588)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

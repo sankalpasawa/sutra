@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -262,7 +263,7 @@ def synthetic(*steps, env=None, job_env=None, permissions=None, job_permissions=
 # mutation: add a file sutra-pro-x.yml to .github/workflows (or restore sutra-pro-release-gate.yml) -> this test goes red
 def test_the_expected_workflows_exist_and_no_other_sutra_pro_workflow_does():
     names = {p.name for p in workflow_paths()}
-    assert names == {"sutra-pro-ci.yml", "sutra-pro-release-wheel.yml", "sutra-pro-release-macos.yml", "sutra-pro-release-windows.yml"}, \
+    assert names == {"sutra-pro-ci.yml", "sutra-pro-vendor-check.yml", "sutra-pro-release-wheel.yml", "sutra-pro-release-macos.yml", "sutra-pro-release-windows.yml"}, \
         "a new sutra-pro workflow needs its own pinned shape tests and a row in docs/RELEASE.md"
 
 
@@ -824,8 +825,62 @@ def test_the_windows_proof_asks_the_sandbox_routes_and_health_only_and_never_a_m
     assert "--online" not in text, "the proof never asks an allowed host of the public internet"
 
 
+# ---------------------------------------------------------------- vendor-check.yml (D588)
+
+@pytest.fixture(scope="module")
+def vendor():
+    return named("vendor-check.yml")
+
+
+# mutation: delete the pull_request trigger, add a schedule, or change a path of the filter -> this test goes red
+def test_vendor_check_runs_on_every_push_and_pull_request_of_this_folder_and_by_hand(vendor):
+    assert vendor["name"] == "sutra-pro-vendor-check"
+    on = triggers(vendor)
+    assert set(on) == {"push", "pull_request", "workflow_dispatch"}
+    paths = ["sutra-pro/**", ".github/workflows/sutra-pro-vendor-check.yml"]
+    assert on["push"] == {"branches": ["**"], "paths": paths}, "a drift can only come from a change in this folder (the vendored tree, the script that holds the pin)"
+    assert on["pull_request"] == {"paths": paths}
+    assert on["workflow_dispatch"] is None
+    assert vendor["permissions"] == {"contents": "read"}
+    assert vendor["concurrency"] == {"group": "sutra-pro-vendor-check-${{ github.ref }}", "cancel-in-progress": True}
+    assert vendor["defaults"] == {"run": {"shell": "bash", "working-directory": "sutra-pro"}}
+
+
+# mutation: drop `fetch-depth: 0`, drop --from-git or --check from the command, add continue-on-error to the step or the job, or add `|| true` or REPORT_ONLY -> this test goes red
+def test_vendor_check_is_a_hard_gate_that_reads_the_whole_history_and_runs_the_script_from_git(vendor):
+    assert list(vendor["jobs"]) == ["vendor-check"]
+    job = vendor["jobs"]["vendor-check"]
+    assert job["runs-on"] == "ubuntu-latest" and job["timeout-minutes"] == 10
+    (checkout,) = action_steps(job, "actions/checkout@")
+    assert checkout["with"] == {"fetch-depth": 0}, "git archive reads the pinned commit, far behind the tip: a shallow checkout would not have it"
+    assert [s["uses"] for s in steps_of(job) if "uses" in s] == ["actions/checkout@v4", "astral-sh/setup-uv@v5"]
+    assert len(commands(job)) == 3 and commands(job)[:2] == [
+        "uv venv .venv --python 3.11",
+        'set -o pipefail\nscripts/py scripts/vendor_j2.py --from-git --check 2>&1 | tee "$RUNNER_TEMP/vendor-check.txt"']
+    check = steps_of(job)[3]
+    assert check["name"] == "Check the vendored engine against its pin"
+    assert not {"if", "continue-on-error", "env"} & set(check) and "continue-on-error" not in job, "a drift must fail the step and so the job"
+    text = "\n".join(strings(vendor))
+    for soft in ("REPORT_ONLY", "|| true", "set +e", "continue-on-error"):
+        assert soft not in text, f"{soft!r}: the check is a gate, not a report"
+
+
+# mutation: drop `if: always()` from the summary step, or let it run the script again -> this test goes red
+def test_vendor_check_writes_the_report_into_the_job_summary_whether_it_passed_or_not(vendor):
+    summary = steps_of(vendor["jobs"]["vendor-check"])[-1]
+    assert summary["name"] == "Write the job summary" and summary["if"] == "always()"
+    assert '>> "$GITHUB_STEP_SUMMARY"' in summary["run"] and "$RUNNER_TEMP/vendor-check.txt" in summary["run"]
+    assert "vendor_j2" not in summary["run"], "the summary prints the report the check wrote; it does not check again"
+
+
+# mutation: rename --from-git or --check in scripts/vendor_j2.py -> this test goes red
+def test_vendor_check_uses_flags_the_script_has():
+    done = subprocess.run([sys.executable, str(ROOT / "scripts" / "vendor_j2.py"), "--help"], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0 and "--from-git" in done.stdout and "--check" in done.stdout
+
+
 # the runners of every workflow are the hosted ones, never a machine of ours (D573)
-HOSTED_RUNNERS = {"ubuntu-latest", "macos-15", "macos-15-intel", "windows-latest", "windows-11-arm"}
+HOSTED_RUNNERS ={"ubuntu-latest", "macos-15", "macos-15-intel", "windows-latest", "windows-11-arm"}
 
 
 def runner_problems(wf):
@@ -1074,7 +1129,7 @@ def test_no_workflow_still_speaks_of_the_removed_release_evidence(path):
 # mutation: rename the "sutra-pro-ci / backend-smoke" paragraph in docs/RELEASE.md -> this test goes red
 def test_the_release_doc_names_the_workflows_jobs_assets_and_commands_that_exist():
     doc = (ROOT / "docs" / "RELEASE.md").read_text()
-    for workflow, wf in (("sutra-pro-ci", named("ci.yml")), ("sutra-pro-release-wheel", named("release-wheel.yml")),
+    for workflow, wf in (("sutra-pro-ci", named("ci.yml")), ("sutra-pro-vendor-check", named("vendor-check.yml")), ("sutra-pro-release-wheel", named("release-wheel.yml")),
                          ("sutra-pro-release-macos", named("release-macos.yml")), ("sutra-pro-release-windows", named("release-windows.yml"))):
         assert wf["name"] == workflow
         for job_id in wf["jobs"]:
