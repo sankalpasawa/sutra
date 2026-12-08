@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from sutra_app.engine.api import MOUNT_MARK, mount
 from sutra_app.engine.api import rawchat
-from sutra_app.engine.api import artifact_files, audit_scores as audit_scores_routes, run_output
+from sutra_app.engine.api import agent_counters as agent_counters_routes, artifact_files, audit_scores as audit_scores_routes, run_output
 from sutra_app.engine.api import shared_library as shared_library_routes
 from sutra_app.engine.api.ports import EngineServices
 from sutra_app.engine.spec import DEPT_ID_RE
@@ -100,6 +100,8 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     gets -= set(artifact_files.PATHS)
     assert set(audit_scores_routes.PATHS) <= gets and len(audit_scores_routes.PATHS) == 1          # Sutra's own (D569): what the judge and Audit scored, read from the run's files; not J2's
     gets -= set(audit_scores_routes.PATHS)
+    assert set(agent_counters_routes.PATHS) <= gets and len(agent_counters_routes.PATHS) == 1          # Sutra's own (D578): what the function agents did, counted from the run's files; not J2's
+    gets -= set(agent_counters_routes.PATHS)
     assert SANDBOX_GET in gets and SANDBOX_SETUP in posts          # Sutra's own (D571): the sandbox's state and its setup click; the prompt answer and the owner's switch are its two PUTs
     gets -= {SANDBOX_GET}
     posts -= {SANDBOX_SETUP}
@@ -116,6 +118,7 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     assert len(gets - {SETTINGS_PATH, CAPABILITIES_PATH}) == 33 and len(posts) == 7      # 33 GET paths (/site/{key} answers two rows), J2 sync 4's, /api/timing (sync 5) and /api/run-template (sync 6) included
     assert len(table) == (33 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2 + len(artifact_files.PATHS) + len(artifact_files.POSTS)      # D500: an artifact's own routes;
                           + len(audit_scores_routes.PATHS)      # D569: the audit scores route;
+                          + len(agent_counters_routes.PATHS)      # D578: the agent counters route;
                           + len(SANDBOX_PATHS)      # D571, D574: the sandbox's four routes;
                           + 4)      # D501: the central library's four routes; the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
     assert len(templated) == 5 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)

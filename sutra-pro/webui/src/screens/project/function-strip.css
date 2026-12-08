@@ -102,6 +102,21 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+.fs-facts {
+  padding: 6px 0;
+  border-block: 1px solid var(--line);
+}
+.fs-about {
+  min-width: 0;
+}
+.fs-about-text {
+  margin: 0;
+  padding: 2px 0 var(--space-1);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .fs-line {
   margin: 0;
   color: var(--ink);

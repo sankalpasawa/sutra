@@ -137,6 +137,7 @@ const ROUTE_URLS: RouteCase[] = [
       // the five-agent strip on The work tab
       '/api/teams/web-design/agents',
       '/api/state?dept=web-design&since=0',
+      '/api/agent-counters?dept=web-design',
       '/api/teams/web-design/files',
       '/api/chats?node_id=web-design',
       '/api/chats/cs_dept_web-design',

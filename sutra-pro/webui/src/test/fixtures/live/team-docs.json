@@ -319,5 +319,544 @@
       "alive": true
     },
     "live": {}
+  },
+  "/api/teams/studio-docs/agents": [
+    {
+      "agent": "identity",
+      "label": "Identity",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_identity_docs",
+      "node_id": "studio-docs.identity",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 6,
+        "usd": 0.42,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "adaptation",
+      "label": "Adaptation",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_adaptation_docs",
+      "node_id": "studio-docs.adaptation",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 9,
+        "usd": 0.88,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "priority",
+      "label": "Priority",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_priority_docs",
+      "node_id": "studio-docs.priority",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 4,
+        "usd": 0.19,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "coordination",
+      "label": "Coordination",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_coordination_docs",
+      "node_id": "studio-docs.coordination",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 12,
+        "usd": 0.35,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "audit",
+      "label": "Audit",
+      "kind": "function",
+      "title": "",
+      "session_id": "cs_audit_docs",
+      "node_id": "studio-docs.audit",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 8,
+        "usd": 0.61,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-1",
+      "label": "W-1 Builder",
+      "kind": "step",
+      "title": "Write the product requirements",
+      "session_id": "cs_w1_docs",
+      "node_id": "studio-docs.W-1",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 1,
+        "usd": 0.05,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-2",
+      "label": "W-2 Builder",
+      "kind": "step",
+      "title": "Write the high-level design",
+      "session_id": "cs_w2_docs",
+      "node_id": "studio-docs.W-2",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 2,
+        "usd": 0.1,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-3",
+      "label": "W-3 Builder",
+      "kind": "step",
+      "title": "Write the low-level design",
+      "session_id": "cs_w3_docs",
+      "node_id": "studio-docs.W-3",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 3,
+        "usd": 0.15,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-4",
+      "label": "W-4 Builder",
+      "kind": "step",
+      "title": "Read the front desk inbox export",
+      "session_id": "cs_w4_docs",
+      "node_id": "studio-docs.W-4",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 4,
+        "usd": 0.2,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-5",
+      "label": "W-5 Builder",
+      "kind": "step",
+      "title": "Sort the threads by who must act",
+      "session_id": "cs_w5_docs",
+      "node_id": "studio-docs.W-5",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 5,
+        "usd": 0.25,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-6",
+      "label": "W-6 Builder",
+      "kind": "step",
+      "title": "Build the sorting rules",
+      "session_id": "cs_w6_docs",
+      "node_id": "studio-docs.W-6",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 6,
+        "usd": 0.3,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-7",
+      "label": "W-7 Builder",
+      "kind": "step",
+      "title": "Build the digest",
+      "session_id": "cs_w7_docs",
+      "node_id": "studio-docs.W-7",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 7,
+        "usd": 0.35,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-8",
+      "label": "W-8 Builder",
+      "kind": "step",
+      "title": "Send the digest to the front desk",
+      "session_id": "cs_w8_docs",
+      "node_id": "studio-docs.W-8",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 8,
+        "usd": 0.4,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-9",
+      "label": "W-9 Builder",
+      "kind": "step",
+      "title": "Test the sorting rules with fake mail",
+      "session_id": "cs_w9_docs",
+      "node_id": "studio-docs.W-9",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 9,
+        "usd": 0.45,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-10",
+      "label": "W-10 Builder",
+      "kind": "step",
+      "title": "Check the requirements against the charter",
+      "session_id": "cs_w10_docs",
+      "node_id": "studio-docs.W-10",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 10,
+        "usd": 0.5,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-11",
+      "label": "W-11 Builder",
+      "kind": "step",
+      "title": "Fix the forwarded replies rule",
+      "session_id": "cs_w11_docs",
+      "node_id": "studio-docs.W-11",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 11,
+        "usd": 0.55,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-12",
+      "label": "W-12 Builder",
+      "kind": "step",
+      "title": "Write the run instructions",
+      "session_id": "cs_w12_docs",
+      "node_id": "studio-docs.W-12",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 12,
+        "usd": 0.6,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    },
+    {
+      "agent": "W-13",
+      "label": "W-13 Builder",
+      "kind": "step",
+      "title": "Save the agent in the studio folder",
+      "session_id": "cs_w13_docs",
+      "node_id": "studio-docs.W-13",
+      "run_id": "j2-20261201-120000-0002",
+      "task_id": "tsk_000000000002",
+      "state": "done",
+      "live": false,
+      "status": "active",
+      "own": null,
+      "run_pick": null,
+      "effective": {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "source": "default"
+      },
+      "usage": {
+        "calls": 13,
+        "usd": 0.65,
+        "tokens_in": 5200,
+        "tokens_out": 900,
+        "by_purpose": {}
+      },
+      "last_at": "2026-12-01T12:05:00Z"
+    }
+  ],
+  "/api/agent-counters?dept=studio-docs": {
+    "identity": {
+      "charter_items": 9,
+      "questions": 0,
+      "conflicts_decided": 0
+    },
+    "adaptation": {
+      "workflows_planned": 13,
+      "fixes_proposed": 1,
+      "assumptions": 0
+    },
+    "audit": {
+      "sent_back": 1
+    }
   }
 }

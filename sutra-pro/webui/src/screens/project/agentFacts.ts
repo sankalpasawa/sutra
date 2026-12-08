@@ -1,8 +1,9 @@
 /* What the five function cards say, worked out from rows the page already has: the team's agent rows (GET /api/teams/{dept}/agents), the run's
- * story (GET /api/state: the chat, who works now, whether it is paused on a question) and the project's audit rows (a step sent back). Pure:
- * rows in, words out. A word the rows do not support is not said: no row, no line. */
+ * story (GET /api/state: the chat, who works now, whether it is paused on a question), the project's audit rows (a step sent back) and the counts of the
+ * run (GET /api/agent-counters, D578). Pure: rows in, words out. A word the rows do not support is not said: no row, no line, no count. */
 import type { TeamAgent } from '../../api/chat'
 import type { Story } from '../../api/agentStory'
+import type { AgentCounters } from '../../api/agentCounters'
 import { nodeName, type AuditRow, type ProjectSnapshot } from '../../api/project'
 import { fmtCost, fmtCount, fmtStarted } from '../../components/session/format'
 import { FUNCTION_COPY, FUNCTION_ORDER, type FunctionKey } from './agentCopy'
@@ -58,6 +59,10 @@ export interface FunctionCard {
   key: FunctionKey
   name: string
   role: string
+  /** What the agent is for, in the product's own words (the same sentence for every team). */
+  about: string
+  /** The run's counts for this agent, label and value; only the ones the run's files hold, [] for an agent that has none (Priority, Coordination). */
+  facts: Array<[string, string]>
   state: FnState
   word: string
   /** What the agent said last, in its own words; or the tool it is using now; '' when the run holds nothing of it. */
@@ -71,7 +76,7 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
 /** The five cards, always in the same order. State, first match wins: Audit with a send-back that is still open is Sent back; the agent that holds
  *  a paused question (Identity) is Needs you; a live row or a name in the run's `live` is Working; a run that ended with Done is Done; anything
  *  else is Waiting. */
-export function functionCards(agents: readonly TeamAgent[], story: Story | null, rework: Rework | null): FunctionCard[] {
+export function functionCards(agents: readonly TeamAgent[], story: Story | null, rework: Rework | null, counters: AgentCounters | null = null): FunctionCard[] {
   return FUNCTION_ORDER.map((key) => {
     const agent = agents.find((a) => a.kind === 'function' && a.agent === key) ?? null
     const rows = (story?.rows ?? []).filter((r) => r.who === key)
@@ -90,8 +95,34 @@ export function functionCards(agents: readonly TeamAgent[], story: Story | null,
               ? 'done'
               : 'waiting'
     const line = last ? oneLine(last.text) : tool && tool.tool ? `Using ${tool.tool}` : ''
-    return { key, name: FUNCTION_COPY[key].name, role: FUNCTION_COPY[key].role, state, word: FN_STATE_WORD[state], line, agent }
+    return { key, name: FUNCTION_COPY[key].name, role: FUNCTION_COPY[key].role, about: FUNCTION_COPY[key].about, facts: counterFacts(key, counters), state, word: FN_STATE_WORD[state], line, agent }
   })
+}
+
+const n = (v: number | null): string => (v === null ? '' : fmtCount(v))
+
+/** The counts the run's files give about one function agent, label and value, in the order of the deck: Identity's charter items, questions to the owner
+ *  and conflicts decided; Adaptation's workflows planned, fixes proposed and assumptions; Audit's items sent back. A count the files do not hold is left
+ *  out (null is not 0), and an agent with none (Priority, Coordination, a builder) has none. Pure. */
+export function counterFacts(key: string, counters: AgentCounters | null): Array<[string, string]> {
+  if (!counters) return []
+  const rows: Array<[string, number | null]> =
+    key === 'identity'
+      ? [
+          ['Charter items', counters.identity.charterItems],
+          ['Questions to you', counters.identity.questions],
+          ['Conflicts decided', counters.identity.conflictsDecided],
+        ]
+      : key === 'adaptation'
+        ? [
+            ['Workflows planned', counters.adaptation.workflowsPlanned],
+            ['Fixes proposed', counters.adaptation.fixesProposed],
+            ['Assumptions', counters.adaptation.assumptions],
+          ]
+        : key === 'audit'
+          ? [['Sent back', counters.audit.sentBack]]
+          : []
+  return rows.flatMap(([label, value]): Array<[string, string]> => (value === null ? [] : [[label, n(value)]]))
 }
 
 /** The facts the rows give about one agent, label and value, none made up: calls and spend are the ledger's, the time is the row's. */

@@ -4,11 +4,11 @@ import type { AuditRow, ProjectSnapshot } from '../api/project'
 import { FunctionStrip } from '../screens/project/FunctionStrip'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
-import { FIVE, QUIET_STATE, fnRow, stripRoutes } from '../test/stripKit'
+import { COUNTS, FIVE, NO_COUNTS, QUIET_STATE, fnRow, stripRoutes } from '../test/stripKit'
 
-/* The five agents of the team on The work tab: five cards (letter badge, name, role, state pill, what it said last), a rework line only when the
- * audit rows record a send-back, and "See everything it did" opening the agent's record with its log. Every URL is matched exactly; nothing
- * reaches a server and nothing starts a run. */
+/* The five agents of the team on The work tab: five cards (letter badge, name, role, state pill, the run's counts for it, what it said last, About), a
+ * rework line only when the audit rows record a send-back, and "See everything it did" opening the agent's record with its counts and its log. Every URL is
+ * matched exactly; nothing reaches a server and nothing starts a run. */
 
 // the session itself is stood in for: this file is about the cards and the log beside it
 vi.mock('../components/session/AgentSession', () => ({ AgentSession: (p: { sessionId?: string }) => <div data-testid="agent-session" data-sid={p.sessionId ?? ''} /> }))
@@ -64,10 +64,10 @@ const card = async (key: string): Promise<HTMLElement> => {
 }
 
 describe('the five cards', () => {
-  it('reads the team’s agents and the run’s state by their exact URLs, and draws the five in order with their roles', async () => {
+  it('reads the team’s agents, the run’s state and the run’s counts by their exact URLs, and draws the five in order with their roles', async () => {
     mount(stripRoutes(DEPT, AGENTS, STATE))
     await screen.findByRole('heading', { name: 'The five agents' })
-    expect(h!.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/state?dept=pulse&since=0', 'GET /api/teams/pulse/agents'])
+    expect(h!.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/agent-counters?dept=pulse', 'GET /api/state?dept=pulse&since=0', 'GET /api/teams/pulse/agents'])
     const cards = screen.getAllByRole('listitem')
     expect(cards.map((c) => c.getAttribute('data-agent'))).toEqual(['identity', 'adaptation', 'priority', 'coordination', 'audit'])
     expect(within(cards[0]).getByText('Talks with you, keeps the brief')).toBeInTheDocument()
@@ -113,6 +113,59 @@ describe('the five cards', () => {
   })
 })
 
+describe('the run’s counts on a card (D578)', () => {
+  const rows = async (key: string): Promise<string[]> => Array.from((await card(key)).querySelectorAll('.fs-facts .agf-row')).map((r) => r.textContent ?? '')
+
+  it('Identity, Adaptation and Audit say what they did in numbers, in the order of the deck; Priority and Coordination have none', async () => {
+    mount(stripRoutes(DEPT, AGENTS, STATE, COUNTS))
+    expect(await rows('identity')).toEqual(['Charter items12', 'Questions to you1', 'Conflicts decided0'])
+    expect(await rows('adaptation')).toEqual(['Workflows planned11', 'Fixes proposed2', 'Assumptions3'])
+    expect(await rows('audit')).toEqual(['Sent back2'])
+    expect(await rows('priority')).toEqual([])
+    expect(await rows('coordination')).toEqual([])
+    expect((await card('priority')).querySelector('.fs-facts')).toBeNull()
+  })
+
+  it('a zero the files hold is drawn as 0, and a count they do not hold (null) is not drawn at all', async () => {
+    mount(stripRoutes(DEPT, AGENTS, STATE, { ...COUNTS, identity: { charter_items: 0, questions: null, conflicts_decided: 0 }, audit: { sent_back: null } }))
+    expect(await rows('identity')).toEqual(['Charter items0', 'Conflicts decided0'])
+    expect((await card('audit')).querySelector('.fs-facts')).toBeNull()
+  })
+
+  it('a run that holds nothing countable draws no facts on any card', async () => {
+    mount(stripRoutes(DEPT, AGENTS, STATE, NO_COUNTS))
+    await card('identity')
+    expect(document.querySelector('.fs-facts')).toBeNull()
+  })
+
+  it('a count that is not a whole number of 0 or more is not a count', async () => {
+    mount(stripRoutes(DEPT, AGENTS, STATE, { identity: { charter_items: -1, questions: 1.5, conflicts_decided: '3' }, adaptation: { workflows_planned: true, fixes_proposed: NaN, assumptions: 4 }, audit: {} }))
+    expect(await rows('identity')).toEqual([])
+    expect(await rows('adaptation')).toEqual(['Assumptions4'])
+  })
+
+  it('the cards are still drawn, without facts and without an alert, when the counts cannot be read', async () => {
+    mount({ ...stripRoutes(DEPT, AGENTS, STATE), 'GET /api/agent-counters?dept=pulse': () => errorEnvelope(500, 'internal', 'the counts are gone') })
+    expect(within(await card('identity')).getByText('Talks with you, keeps the brief')).toBeInTheDocument()
+    expect(document.querySelector('.fs-facts')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('every card has an About that is closed until clicked, and then says what the agent is for in the product’s own words', async () => {
+    mount(stripRoutes(DEPT, AGENTS, STATE))
+    const id = await card('identity')
+    const toggle = within(id).getByRole('button', { name: 'About' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(id).queryByText(/^The only agent that talks to you/)).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(await within(id).findByText('The only agent that talks to you. It turns your brief into a charter, asks when something is unclear, decides conflicts, and closes the run.')).toBeInTheDocument()
+    const abouts = screen.getAllByRole('button', { name: 'About' })
+    expect(abouts).toHaveLength(5)
+    expect(abouts.filter((b) => b.getAttribute('aria-expanded') === 'true')).toHaveLength(1)
+  })
+})
+
 describe('the strip stays current', () => {
   it('reads again every 10 s while it is on screen, and a failed refresh keeps the cards it has', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
@@ -143,6 +196,35 @@ describe('the strip stays current', () => {
       vi.useRealTimers()
     }
   })
+
+  it('the counts follow the run: read again every 10 s, and a failed refresh keeps the counts it has', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      let n = 0
+      mount({
+        ...stripRoutes(DEPT, AGENTS, STATE),
+        'GET /api/agent-counters?dept=pulse': () => {
+          n += 1
+          if (n === 1) return COUNTS
+          if (n === 2) return { ...COUNTS, audit: { sent_back: 3 } }
+          return errorEnvelope(500, 'internal', 'busy')
+        },
+      })
+      const sentBack = async (): Promise<string | undefined> => (await card('audit')).querySelector('.fs-facts .agf-row')?.textContent ?? undefined
+      await waitFor(async () => expect(await sentBack()).toBe('Sent back2'))
+      await act(async () => {
+        vi.advanceTimersByTime(10_000)
+      })
+      await waitFor(async () => expect(await sentBack()).toBe('Sent back3'))
+      await act(async () => {
+        vi.advanceTimersByTime(10_000)
+      })
+      await waitFor(() => expect(n).toBe(3))
+      expect(await sentBack()).toBe('Sent back3') // the failed third read blanked nothing
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('Audit sending a step back', () => {
@@ -167,7 +249,7 @@ describe('Audit sending a step back', () => {
 
 describe('See everything it did', () => {
   // an open dialog reads its own row again, in the run of the row
-  const OPEN_ROW = { 'GET /api/teams/pulse/agents?run=run_1': [fnRow('audit')] }
+  const OPEN_ROW = { 'GET /api/teams/pulse/agents?run=run_1': [fnRow('audit')], 'GET /api/agent-counters?dept=pulse&run=run_1': COUNTS }
   const ACTIVITY = (n: number) => ({
     schema: 'activity/1',
     who: 'audit',
@@ -188,6 +270,9 @@ describe('See everything it did', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Audit session' })
     expect(within(dialog).getByTestId('agent-session')).toHaveAttribute('data-sid', 'cs_audit')
+    // the record's head: the agent's letter badge beside its name
+    expect(dialog.querySelector('.as-facts-head .avatar')?.textContent).toBe('A')
+    expect(within(dialog).getByRole('heading', { name: 'Audit' })).toBeInTheDocument()
     expect(within(dialog).getByText('Reads each result in full, scores it against its done-test and the charter, runs the tests on a clean copy, and sends back what falls short.')).toBeInTheDocument()
     expect(await within(dialog).findByRole('heading', { name: 'What it did, newest first' })).toBeInTheDocument()
     const rows = await within(dialog).findAllByRole('listitem')
@@ -204,12 +289,21 @@ describe('See everything it did', () => {
     expect(h!.calls().filter((c) => c.url.startsWith('/api/activity'))).toEqual([{ method: 'GET', url: '/api/activity?dept=pulse&run=run_1&who=audit' }])
   })
 
+  it('the record shows the same counts the card does, read for the run of the row: GET /api/agent-counters?dept=pulse&run=run_1', async () => {
+    mount({ ...stripRoutes(DEPT, [fnRow('audit')], STATE), ...OPEN_ROW, 'GET /api/activity?dept=pulse&run=run_1&who=audit': { schema: 'activity/1', who: 'audit', found: false, events: [] } })
+    fireEvent.click(within(await card('audit')).getByRole('button', { name: 'See everything it did' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Audit session' })
+    await waitFor(() => expect(Array.from(dialog.querySelectorAll('.ar-facts .agf-row')).map((r) => r.textContent)).toEqual(['Sent back2']))
+    expect(h!.calls().filter((c) => c.url.startsWith('/api/agent-counters')).map((c) => c.url)).toContain('/api/agent-counters?dept=pulse&run=run_1')
+  })
+
   it('an agent that belongs to no run has no log to read: the record says so and asks for nothing', async () => {
     mount({ ...stripRoutes(DEPT, [fnRow('audit', { run_id: null })], { ...QUIET_STATE, run_id: '' }) })
     fireEvent.click(within(await card('audit')).getByRole('button', { name: 'See everything it did' }))
     const dialog = await screen.findByRole('dialog', { name: 'Audit session' })
     expect(within(dialog).getByText('This agent has no run yet, so nothing is logged.')).toBeInTheDocument()
     expect(h!.calls().some((c) => c.url.startsWith('/api/activity'))).toBe(false)
+    expect(h!.calls().filter((c) => c.url.includes('run=')).map((c) => c.url)).toEqual([]) // and no count of a run it does not have
   })
 
   it('says when the run recorded nothing for the agent, and when the log cannot be read', async () => {

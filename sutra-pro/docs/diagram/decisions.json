@@ -2672,6 +2672,16 @@
   "anchor": null
  },
  {
+  "id": "D578",
+  "label": "the agents' counters are counted from the run's own files; a count no file holds is not drawn",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D579",
+  "label": "the team page's Agent view is a full-width page; the project's stays a panel",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
   "id": "D580",
   "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
   "anchor": "Desktop app · Electron window"
