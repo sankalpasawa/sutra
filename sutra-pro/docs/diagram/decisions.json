@@ -2665,5 +2665,15 @@
   "id": "D579",
   "label": "the team page's Agent view is a full-width page; the project's stays a panel",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D580",
+  "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
+  "anchor": "Desktop app · Electron window"
+ },
+ {
+  "id": "D585",
+  "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
+  "anchor": "Connector router"
  }
 ]

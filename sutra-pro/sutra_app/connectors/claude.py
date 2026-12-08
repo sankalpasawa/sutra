@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -25,15 +26,16 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
+from sutra_app import oslayer
 from sutra_app.config import DB_FILENAME
 
 from . import model_catalog
 from .base import LineParser, ModelConnector, TurnPlan, write_private_file
 from .env import child_env
 from .errors import (
-    AccountBlockedError, CallCancelledError, CallTimeoutError, ConnectorError, CliMissingError, CrashedError, EmptyReplyError,
-    EnvelopeExceededError, FlagUnsupportedError, InvalidRequestError, ModelNotFoundError, NotSignedInError, OverloadedError,
-    ProtocolError, ProviderError, QuotaError, RateLimitedError, ReplyTruncatedError, ServerError, SessionLostError,
+    AccountBlockedError, CallCancelledError, CallTimeoutError, CommandTooLongError, ConnectorError, CliMissingError, CrashedError,
+    EmptyReplyError, EnvelopeExceededError, FlagUnsupportedError, InvalidRequestError, ModelNotFoundError, NotSignedInError,
+    OverloadedError, ProtocolError, ProviderError, QuotaError, RateLimitedError, ReplyTruncatedError, ServerError, SessionLostError,
     StructuredError,
 )
 from .models import AuthStatus, Capabilities, ConnectorEvent, ModelInfo, Quota, SessionState, TurnResult, Usage
@@ -41,9 +43,15 @@ from .process import Command, ExitInfo
 from .quota_windows import windows_from_claude
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
 
-__all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
+__all__ = ["ClaudeConnector", "ClaudeParser", "CLAUDE_ERROR_MAP", "SYSTEM_FILE_THRESHOLD", "WINDOWS_INLINE_SYSTEM_MAX", "PROBED_FLAGS", "MODEL_ENV_NAMES", "ISOLATION_ENV"]
 
-SYSTEM_FILE_THRESHOLD = 20000        # a system prompt longer than this goes in a 0600 file (J2 llm.py:117-123)
+log = logging.getLogger("sutra_app.connectors.claude")
+
+SYSTEM_FILE_THRESHOLD = 20000        # a system prompt longer than this goes in a 0600 file (J2 llm.py:117-123); on Windows every system prompt does (D585, `_system_in_file`)
+# D585: the most characters of system prompt the app puts on a Windows command line by itself (the retry for a CLI that does not know `--system-prompt-file`). npm's `claude.cmd` runs through cmd.exe,
+# which takes about 8,191 characters for the whole line; the other arguments (`--json-schema`, `--allowedTools`, `--settings`) share them, so a prompt past this is never sent inline.
+WINDOWS_INLINE_SYSTEM_MAX = 6000
+_CMD_LINE_TOO_LONG = "the command line is too long"      # cmd.exe's own words (stderr, lower case), D585
 MODEL_ENV_NAMES = ("SUTRA_CLAUDE_MODEL", "CLAUDE_CLI_MODEL")     # override the policy's model, first one wins
 PROBED_FLAGS = (
     "--output-format", "--verbose", "--model", "--effort", "--system-prompt", "--tools", "--strict-mcp-config",
@@ -125,6 +133,18 @@ def _quota_of(info: Mapping[str, Any]) -> Quota:
                  used=float(used) if isinstance(used, (int, float)) and not isinstance(used, bool) else None,
                  resets_at=float(resets) if isinstance(resets, (int, float)) and not isinstance(resets, bool) else None,
                  source="rate_limit_event", windows=windows_from_claude(info))
+
+
+def _system_in_file(plan: TurnPlan) -> bool:
+    """Does this call's system prompt travel in a private file (`--system-prompt-file`) and not on the command line? macOS and Linux: only a prompt longer than
+    `SYSTEM_FILE_THRESHOLD`, as J2 does. Windows (D585): every prompt there is, because the whole command line of a `.cmd` launcher is about 8,191 characters
+    and a prompt between roughly 8,000 and 20,000 used to go inline and be refused. `inline_system` (the retry for a CLI without the flag) puts it back on the line;
+    an empty prompt stays `--system-prompt ""`, as on every platform."""
+    if plan.inline_system:
+        return False
+    if oslayer.IS_WINDOWS:
+        return bool(plan.system)
+    return len(plan.system) > SYSTEM_FILE_THRESHOLD
 
 
 class ClaudeParser(LineParser):
@@ -398,6 +418,8 @@ class ClaudeParser(LineParser):
         stderr = exit.stderr_tail
         low = stderr.lower()
         if self.objects == 0 and exit.returncode not in (0, None):
+            if _CMD_LINE_TOO_LONG in low:                                         # C20, D585: cmd.exe refused the line; claude itself never started
+                return self._command_too_long(exit)
             unknown = re.search(r"unknown option '([^']+)'", stderr)
             if unknown or low.lstrip().startswith("error: unknown option"):       # C2
                 return self._error(FlagUnsupportedError, stderr.strip()[:200], flag=unknown.group(1) if unknown else None)
@@ -410,6 +432,15 @@ class ClaudeParser(LineParser):
         if exit.returncode != 0:                                                  # C20: killed by a signal, or a bad exit
             return self._error(CrashedError, exit=_exit_label(exit), stderr=stderr[-_RESULT_TEXT_CHARS:])
         return self._error(ProtocolError, "the stream ended without a result line")   # C21
+
+    def _command_too_long(self, exit: ExitInfo) -> ConnectorError:
+        """cmd.exe said "The command line is too long." (Windows runs npm's `claude.cmd` through it). The log gets the two sizes that vary from call to call, never the text."""
+        plan = self.plan
+        schema_chars = len(json.dumps(plan.schema, ensure_ascii=False, separators=(",", ":"))) if plan.schema is not None else 0
+        in_file = _system_in_file(plan)
+        log.warning("Windows refused to start claude: cmd.exe says the command line is too long (about 8,191 characters for all of it). The system prompt is %d characters (%s), "
+                    "the --json-schema is %d characters, exit %s", len(plan.system), "in a file" if in_file else "on the command line", schema_chars, _exit_label(exit))
+        return self._error(CommandTooLongError, exit=_exit_label(exit), system_chars=len(plan.system), system_in_file=in_file, schema_chars=schema_chars)
 
     def _turn_result(self, res: dict, text: str, structured: Any) -> TurnResult:
         raw = res.get("usage") if isinstance(res.get("usage"), dict) else {}
@@ -514,7 +545,7 @@ class ClaudeConnector(ModelConnector):
         cleanup: list[str] = []
         stdin = plan.prompt
         try:
-            if len(plan.system) > SYSTEM_FILE_THRESHOLD and not plan.inline_system:
+            if _system_in_file(plan):
                 files = str(self._private_dir("files"))
                 cleanup.append(files)
                 path = Path(files) / "system.md"
@@ -592,9 +623,14 @@ class ClaudeConnector(ModelConnector):
         return ClaudeParser(plan, version=self._version)
 
     def recover(self, plan: TurnPlan, error: ConnectorError) -> Optional[TurnPlan]:
-        """C3b: this CLI does not know `--system-prompt-file`; retry ONCE with the text inline."""
-        if (error.code == "cli_flag_unsupported" and error.detail.get("flag") == "--system-prompt-file"
-                and len(plan.system) > SYSTEM_FILE_THRESHOLD and not plan.inline_system):
+        """C3b: this CLI does not know `--system-prompt-file`; retry ONCE with the text inline. On Windows (D585) a prompt past `WINDOWS_INLINE_SYSTEM_MAX` is not put on
+        the command line: Windows would refuse the line, so the call ends here in the plain error for that (`CommandTooLongError`) instead of a second spawn that cannot work."""
+        if error.code == "cli_flag_unsupported" and error.detail.get("flag") == "--system-prompt-file" and _system_in_file(plan):
+            if oslayer.IS_WINDOWS and len(plan.system) > WINDOWS_INLINE_SYSTEM_MAX:
+                log.warning("Windows cannot take a %d character system prompt on the command line (the app allows %d), and this claude does not accept "
+                            "--system-prompt-file: the call stops here", len(plan.system), WINDOWS_INLINE_SYSTEM_MAX)
+                raise CommandTooLongError(provider="claude", detail={"cli": "claude", "flag": "--system-prompt-file", "system_chars": len(plan.system),
+                                                                     "inline_max": WINDOWS_INLINE_SYSTEM_MAX, **({"version": self._version} if self._version else {})}) from error
             return replace(plan, inline_system=True)
         return None
 
