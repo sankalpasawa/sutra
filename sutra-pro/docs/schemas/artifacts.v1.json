@@ -305,7 +305,7 @@
     },
     "ReusedFrom": {
       "additionalProperties": false,
-      "description": "A section this run served from an earlier run (the content door, J2_ARTIFACT_LIBRARY=1; j2_artifacts.rows, from reuse.json):\nthe workflow that owns it here, its section, the source run and the source's workflow and run template key.",
+      "description": "A section this run served from an earlier run (the content door, deleted in D591: only a run made before then has one; from reuse.json):\nthe workflow that owns it here, its section, the source run and the source's workflow and run template key.",
       "properties": {
         "key": {
           "anyOf": [

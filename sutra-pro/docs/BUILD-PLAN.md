@@ -157,7 +157,7 @@ Critical path: L1 -> E0 -> CN-1 -> CN-6 -> ORCH-3 -> ORCH-5 -> ORCH-6 -> ORCH-7 
 - **GAP-DATA**: `scripts/py -m pytest tests/ops/test_backup.py tests/ops/test_retention.py tests/ops/test_exporter.py -q`
 - **GAP-DEMO**: `scripts/py -m pytest tests/orchestrator/test_agent_demo.py tests/integration/test_offline_demo.py -q`
 - **GAP-DOCS**: `scripts/py scripts/check_docs.py`; `scripts/py -m pytest tests/test_docs.py -q`
-- **GAP-E1B**: `scripts/py -m pytest tests/engine/test_engine_rehydrate.py tests/engine/test_engine_rehydrate_chain.py tests/engine/test_engine_prompts.py -q`
+- **GAP-E1B**: `scripts/py -m pytest tests/engine/test_engine_rehydrate.py tests/engine/test_pre_d472_followup.py tests/engine/test_engine_prompts.py -q`
 - **GAP-E2E**: `scripts/py -m pytest tests/e2e -q`; `SUTRA_SLOW=1 scripts/py -m pytest tests/e2e -q`
 - **GAP-E2E-UI**: `SUTRA_BROWSER=1 scripts/py -m pytest tests/e2e/test_browser_real_app.py tests/e2e/test_browser_resync.py -q`
 - **GAP-INSTALL**: `SUTRA_SLOW=1 scripts/py -m pytest tests/release/test_installed_app.py -q`; `sh scripts/install_local.sh --dry-run`

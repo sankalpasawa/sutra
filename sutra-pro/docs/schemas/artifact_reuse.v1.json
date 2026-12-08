@@ -129,7 +129,7 @@
     },
     "ReuseSource": {
       "additionalProperties": false,
-      "description": "The section a content-door decision points at: the source run and its workflow, the sha of the served data, the template\nit was made with, and what the source stage's audit and receipts said (J2 `j2_artifact_lib.door`).",
+      "description": "The section a content-door decision points at: the source run and its workflow, the sha of the served data, the template\nit was made with, and what the source stage's audit and receipts said (the content door of J2, deleted in D591).",
       "properties": {
         "audit": {
           "maxLength": 40,
@@ -220,7 +220,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "reuse.json: the content door's decisions for a run (`artifact-reuse/1`), written only when J2_ARTIFACT_LIBRARY is on. `schema`\nis checked and not stored; `to_json()` puts it back.",
+  "description": "reuse.json: the content door's decisions for a run (`artifact-reuse/1`). No run writes it since D591 deleted the door; a run made before\nthen holds one, and this model reads it. `schema` is checked and not stored; `to_json()` puts it back.",
   "properties": {
     "decisions": {
       "default": [],
