@@ -2665,5 +2665,15 @@
   "id": "D577",
   "label": "chrome colours are tokens; the 41 person and face paints stay, as data (D577)",
   "anchor": null
+ },
+ {
+  "id": "D580",
+  "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
+  "anchor": "Desktop app · Electron window"
+ },
+ {
+  "id": "D585",
+  "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
+  "anchor": "Connector router"
  }
 ]
