@@ -113,7 +113,7 @@ needs a beta tag first; `release.py` checks all of them.
 **sutra-pro-ci / backend-smoke.** The reduced backend gate (owner decision, 2026-12-05), one unsharded job on ubuntu-latest: Python 3.11 in `.venv` (`uv venv`, then
 `uv pip install -e ".[dev]"`, uv's cache kept between runs), Node 22, then `scripts/backend_smoke.sh` (about 5,800 tests, 8 to 11 minutes). It runs `tests/test_*.py`,
 `tests/contracts`, `tests/library` (minus three red files), `tests/orchestrator`, `tests/ui/test_legacy_ui_frozen.py`, `tests/ui/test_legacy_redirect.py`, `tests/ui/test_webui.py`
-(the React host and its CSP) and `tests/connectors/test_claude_argv_persist.py` (the D549 pin); a new test file in those folders joins the
+(the React host and its CSP), `tests/connectors/test_claude_argv_persist.py` (the D549 pin) and `tests/connectors/test_claude_windows_cmd.py` (the D585 pin: the Windows command line); a new test file in those folders joins the
 gate by itself, and a failing test fails the job. `tests/engine` is not in it: that suite is slow (about 18 minutes and one hang) rather than red, and is tracked
 separately; `scripts/gate.sh` still runs everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
 A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04.
