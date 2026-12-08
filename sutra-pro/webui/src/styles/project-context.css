@@ -29,7 +29,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(31, 36, 33, 0.38);
+  background: var(--scrim);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -215,7 +215,7 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   transition: transform 0.15s ease;
 }
 .pcx-switch input:checked {

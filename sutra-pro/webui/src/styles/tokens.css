@@ -20,6 +20,8 @@
   --muted-2: #8a8d86;
   --line: #e2ded5;
   --line-2: #d3cec4;
+  /* the resting border of a box a message is written in (D576): 3:1 or more on --bg, --surface and --surface-2 (WCAG 1.4.11). --line and --line-2 are 1.5:1 and stay for dividers and cards. */
+  --field-edge: #7d807a;
   --hover: #efebe3;
 
   /* accent families */
@@ -72,6 +74,7 @@
     --muted-2: #827d73;
     --line: #312e27;
     --line-2: #3c3830;
+    --field-edge: #78736a;
     --hover: #262320;
 
     --blue: #8fb0d6;
@@ -110,6 +113,7 @@
   --muted-2: #827d73;
   --line: #312e27;
   --line-2: #3c3830;
+  --field-edge: #78736a;
   --hover: #262320;
 
   --blue: #8fb0d6;
@@ -167,6 +171,11 @@
   /* one focus ring */
   --ring: 2px solid var(--accent);
   --ring-offset: 2px;
+
+  /* what sits over the page or inside a switch, the same in both themes (D577): the dim layer behind a drawer or a dialog, and a switch's white thumb */
+  --scrim: rgba(31, 36, 33, 0.38);
+  --knob: #ffffff;
+  --knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 
   /* text */
   --measure: 68ch;

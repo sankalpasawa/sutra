@@ -22,10 +22,46 @@ export const RULE_IDS = [
   'min-font',
   'unexpected-hscroll',
   'clipped-top',
+  'field-edge',
 ]
 
 const finding = (rule, selector, detail, severity = 'error') => ({ rule, selector, detail, severity })
 const spread = (nums) => (nums.length ? Math.max(...nums) - Math.min(...nums) : 0)
+
+/** The colour a CSS colour string stands for, as { r, g, b, a } (0-255, a 0-1), or null when it is not one this audit reads. Reads what Chrome's computed
+ *  style gives back for a hex token (`rgb(125, 128, 122)`, `rgba(...)`) and a plain `#rrggbb` / `#rgb` (a token as written in tokens.css). */
+export function parseColour(text) {
+  const t = String(text).trim().toLowerCase()
+  let m = /^#([0-9a-f]{3})$/.exec(t)
+  if (m) return { r: parseInt(m[1][0] + m[1][0], 16), g: parseInt(m[1][1] + m[1][1], 16), b: parseInt(m[1][2] + m[1][2], 16), a: 1 }
+  m = /^#([0-9a-f]{6})$/.exec(t)
+  if (m) return { r: parseInt(m[1].slice(0, 2), 16), g: parseInt(m[1].slice(2, 4), 16), b: parseInt(m[1].slice(4, 6), 16), a: 1 }
+  m = /^rgba?\(\s*(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)(?:\s*[,/]\s*(\d+(?:\.\d+)?%?))?\s*\)$/.exec(t)
+  if (m) {
+    const a = m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4])
+    return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a }
+  }
+  return null
+}
+
+const luminance = ({ r, g, b }) => {
+  const lin = (v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/** The WCAG 2.x contrast ratio of two opaque colours (1 to 21), or null when either is not a colour parseColour reads. The ONE implementation: the layout audit's
+ *  R18 judges rendered colours with it and src/__tests__/field-edge.test.ts judges the tokens with it. */
+export function contrastRatio(a, b) {
+  const x = parseColour(a)
+  const y = parseColour(b)
+  if (!x || !y) return null
+  const hi = Math.max(luminance(x), luminance(y))
+  const lo = Math.min(luminance(x), luminance(y))
+  return (hi + 0.05) / (lo + 0.05)
+}
 
 // Text that must never reach the screen. `exact` is the whole text node; `contains` is anywhere in it.
 const JUNK_EXACT = ['undefined', 'null', 'NaN', 'Infinity']
@@ -188,6 +224,24 @@ const RULE_FUNCTIONS = {
     rec.clippedTop
       .filter((c) => c.containerTop - c.top > cfg.thresholds.clipTopTolerance)
       .map((c) => finding('clipped-top', c.sel, `top ${c.top} is ${(c.containerTop - c.top).toFixed(1)}px above the top of ${c.container} (${c.containerTop}) at scrollTop 0: it cannot be scrolled to`)),
+
+  // R18: the resting edge of a box a message is written in (config.mjs `fieldBoxes`) is told apart from what is behind it and from what fills it, 3:1 or more
+  // (WCAG 1.4.11, D576). The collector leaves out a box that has the focus (its edge turns to the accent then) and gives `behind` null when no ancestor paints.
+  'field-edge': (rec, cfg) =>
+    rec.fieldBoxes.flatMap((f) => {
+      if (!(f.edgeWidth > 0) || f.edgeStyle === 'none') return [finding('field-edge', f.sel, 'has no visible edge: nothing tells the writer where to type')]
+      const need = cfg.thresholds.fieldEdgeContrast
+      const out = []
+      for (const [what, colour] of [['what is behind it', f.behind], ['its own fill', f.fill]]) {
+        if (colour === null) continue
+        const seen = parseColour(colour)
+        if (seen && seen.a < 0.99) continue // a see-through fill paints nothing of its own: what is behind it is judged
+        const ratio = contrastRatio(f.edge, colour)
+        if (ratio === null) out.push(finding('field-edge', f.sel, `cannot read the colour ${JSON.stringify(f.edge)} or ${JSON.stringify(colour)}`))
+        else if (ratio < need) out.push(finding('field-edge', f.sel, `its edge ${f.edge} is ${ratio.toFixed(2)}:1 against ${what} ${colour}, under ${need}:1`))
+      }
+      return out
+    }),
 }
 
 /** Every finding of every rule over one page's records. */

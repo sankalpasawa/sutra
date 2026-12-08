@@ -12,7 +12,6 @@ import type {
   LiveWorkdir,
 } from '../../api/settings'
 import type { EngineSettings, EngineValue } from '../../api/engineSettings'
-import type { LiveAppearance } from '../../api/appearance'
 import type { LiveSetting } from '../../api/updates'
 
 /** connectors/policy.default.json, as GET /api/connectors/policy answers it. */
@@ -141,7 +140,7 @@ export const wireConnectors: LiveProvider[] = [
 ]
 
 /** GET /api/appearance. */
-export const wireAppearance: LiveAppearance = { version: 1, avatars: 'classic' }
+export const wireAppearance = { version: 1, avatars: 'classic' }
 
 /** GET /api/ops/update-setting (a desktop build that is up to date, auto-check on). */
 export const wireUpdateSetting: LiveSetting = {

@@ -38,7 +38,6 @@ const DETAIL: ProjectDetail = {
   name: 'Pulse Landing Page!',
   type: 'agent',
   status: 'Building',
-  statusTone: 'building',
   partsDone: 0,
   partsTotal: 0,
   spent: 0,

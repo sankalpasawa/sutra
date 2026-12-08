@@ -27,6 +27,15 @@ describe('the Start page CSS', () => {
     expect(ruleOf(screens, '.start > :first-child')).toBe('margin-top: auto;')
     expect(ruleOf(screens, '.start > :last-child')).toBe('margin-bottom: auto;')
   })
+
+  it('gives the heading no width cap, so it is one line wherever it fits and wraps balanced where it does not (V-HERO)', () => {
+    // `max-width: 18ch` was about 400px: "What should we make next?" (512px on one line) broke in two inside a 968px page. The audit's first-paint assertion measures the rendered heading.
+    const h1 = ruleOf(screens, '.start h1')
+    expect(h1).not.toBeNull()
+    expect(h1).not.toMatch(/max-width/)
+    expect(h1).toContain('text-wrap: balance')
+    expect(h1).toContain('text-align: center')
+  })
 })
 
 const at = (viewport: [number, number], over: Record<string, unknown> = {}) => ({

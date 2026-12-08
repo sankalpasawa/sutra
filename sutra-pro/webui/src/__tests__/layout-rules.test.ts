@@ -1,4 +1,4 @@
-import { applyBaseline, judge, junkOf, RULE_IDS, rawMarkdownOf } from '../../scripts/layout/rules.mjs'
+import { applyBaseline, contrastRatio, judge, junkOf, parseColour, RULE_IDS, rawMarkdownOf } from '../../scripts/layout/rules.mjs'
 import type { Finding, PageRecords } from '../../scripts/layout/rules.mjs'
 import config from '../../scripts/layout/config.mjs'
 
@@ -23,6 +23,7 @@ const empty = (over: Partial<PageRecords> = {}): PageRecords => ({
   textNodes: [],
   hscrollers: [],
   clippedTop: [],
+  fieldBoxes: [],
   ...over,
 })
 const rulesOf = (r: PageRecords): string[] => judge(r).map((f) => f.rule)
@@ -30,7 +31,7 @@ const box = (left: number, top: number, right: number, bottom: number) => ({ lef
 const label = (over: Partial<PageRecords['labels'][number]> = {}) => ({ sel: 'span.lbl', text: 'Add files', chars: 9, words: 2, lines: 1, width: 80, fontSize: 14, control: false, ...over })
 
 describe('the rules cover every id the brief names, and an empty page is clean', () => {
-  it('lists R1-R17 exactly', () => {
+  it('lists R1-R18 exactly', () => {
     expect(RULE_IDS).toEqual([
       'page-hscroll',
       'clipped-x',
@@ -49,6 +50,7 @@ describe('the rules cover every id the brief names, and an empty page is clean',
       'min-font',
       'unexpected-hscroll',
       'clipped-top',
+      'field-edge',
     ])
   })
   it('finds nothing on a page with nothing wrong', () => {
@@ -343,6 +345,56 @@ describe('R17 clipped-top', () => {
   })
   it('the tolerance is the one config.mjs names', () => {
     expect(config.thresholds.clipTopTolerance).toBe(1)
+  })
+})
+
+describe('R18 field-edge', () => {
+  // the faint edge issue 155 measured: --line-2 (#d3cec4) on the white box, light theme: 1.57:1
+  const faint = { sel: 'textarea.lc-area', edge: 'rgb(211, 206, 196)', edgeWidth: 1, edgeStyle: 'solid', fill: 'rgb(255, 255, 255)', behind: 'rgb(248, 246, 242)' }
+  const strong = { ...faint, edge: 'rgb(125, 128, 122)' }
+  it('flags an edge under 3:1 against what is behind the box, and against its own fill, with the numbers', () => {
+    expect(judge(empty({ fieldBoxes: [faint] }))).toEqual([
+      { rule: 'field-edge', selector: 'textarea.lc-area', detail: 'its edge rgb(211, 206, 196) is 1.45:1 against what is behind it rgb(248, 246, 242), under 3:1', severity: 'error' },
+      { rule: 'field-edge', selector: 'textarea.lc-area', detail: 'its edge rgb(211, 206, 196) is 1.57:1 against its own fill rgb(255, 255, 255), under 3:1', severity: 'error' },
+    ])
+  })
+  it('flags the dark theme the same way (issue 155: 1.48:1 on the fill)', () => {
+    const dark = { ...faint, edge: 'rgb(60, 56, 48)', fill: 'rgb(29, 27, 22)', behind: 'rgb(33, 31, 25)' }
+    expect(judge(empty({ fieldBoxes: [dark] })).map((f) => f.detail.replace(/ rgb.*/, ''))).toEqual(['its edge', 'its edge'])
+    expect(judge(empty({ fieldBoxes: [dark] }))[1]!.detail).toContain('1.48:1 against its own fill')
+  })
+  it('lets an edge of 3:1 or more through, and judges only what is there (no fill of its own, nothing behind)', () => {
+    expect(rulesOf(empty({ fieldBoxes: [strong] }))).toEqual([])
+    expect(rulesOf(empty({ fieldBoxes: [{ ...faint, fill: null, behind: 'rgb(255, 255, 255)' }] }))).toEqual(['field-edge'])
+    expect(rulesOf(empty({ fieldBoxes: [{ ...strong, fill: null, behind: null }] }))).toEqual([])
+  })
+  it('flags a box with no border at all, and a colour it cannot read (a check that guesses is not a check)', () => {
+    expect(judge(empty({ fieldBoxes: [{ ...strong, edgeWidth: 0 }] }))).toEqual([{ rule: 'field-edge', selector: 'textarea.lc-area', detail: 'has no visible edge: nothing tells the writer where to type', severity: 'error' }])
+    expect(rulesOf(empty({ fieldBoxes: [{ ...strong, edgeStyle: 'none' }] }))).toEqual(['field-edge'])
+    expect(judge(empty({ fieldBoxes: [{ ...strong, behind: 'color(srgb 0.1 0.1 0.1)' }] }))[0]!.detail).toContain('cannot read the colour')
+  })
+  it('the bar is the one config.mjs names, and the boxes are the ones D576 lists', () => {
+    expect(config.thresholds.fieldEdgeContrast).toBe(3)
+    expect(config.fieldBoxes).toEqual(['.lc-area', '.composer', '.npd-make textarea', '.team-ask-box', '.atc-box', '.atc-startfrom textarea', '.dc-input'])
+  })
+})
+
+describe('contrastRatio (the one WCAG helper: the audit and the token test both use it)', () => {
+  it('is 21 for black on white, 1 for a colour on itself, and the same whichever way round', () => {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5)
+    expect(contrastRatio('#7d807a', '#7d807a')).toBeCloseTo(1, 5)
+    expect(contrastRatio('#ffffff', '#767676')).toBeCloseTo(4.54, 2)
+    expect(contrastRatio('#767676', '#ffffff')).toBeCloseTo(4.54, 2)
+  })
+  it('reads hex, short hex, rgb() and rgba(), and says null for what it cannot read', () => {
+    expect(parseColour('#fff')).toEqual({ r: 255, g: 255, b: 255, a: 1 })
+    expect(parseColour('#1f2421')).toEqual({ r: 31, g: 36, b: 33, a: 1 })
+    expect(parseColour('rgb(1, 2, 3)')).toEqual({ r: 1, g: 2, b: 3, a: 1 })
+    expect(parseColour('rgba(1, 2, 3, 0.5)')).toEqual({ r: 1, g: 2, b: 3, a: 0.5 })
+    expect(parseColour('rgb(1 2 3 / 50%)')).toEqual({ r: 1, g: 2, b: 3, a: 0.5 })
+    expect(parseColour('color(srgb 1 1 1)')).toBeNull()
+    expect(parseColour('var(--x)')).toBeNull()
+    expect(contrastRatio('var(--x)', '#fff')).toBeNull()
   })
 })
 

@@ -119,6 +119,7 @@ export function collect(cfg) {
     textNodes: [],
     hscrollers: [],
     clippedTop: [],
+    fieldBoxes: [],
   }
 
   const all = Array.from(document.body.querySelectorAll('*')).filter((e) => !/^(script|style|noscript|meta|link)$/i.test(e.tagName) && visible(e) && !srOnly(e))
@@ -317,6 +318,32 @@ export function collect(cfg) {
     clone.querySelectorAll(cfg.messages.head).forEach((n) => n.remove())
     const head = msg.querySelector(cfg.messages.head)
     rec.messages.push({ sel: sel(msg), hasHead: head !== null, rest: (clone.textContent || '').trim(), hasMedia: msg.querySelector(cfg.messages.media) !== null })
+  }
+
+  // R18: the resting edge of every box a message is written in, with what is behind it and what fills it. A box that has the focus is left out: its edge is the accent then.
+  // "Behind" is the nearest ancestor that paints opaquely (a see-through ancestor shows what is under it); null when none does.
+  {
+    const clear = /^(rgba\(0, 0, 0, 0\)|transparent)$/
+    const seeThrough = (c) => clear.test(c) || (/^rgba\(/.test(c) && parseFloat(c.split(',')[3]) < 0.99)
+    const behindOf = (el) => {
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const bg = getComputedStyle(p).backgroundColor
+        if (!seeThrough(bg)) return bg
+      }
+      return null
+    }
+    for (const el of document.querySelectorAll((cfg.fieldBoxes || []).join(',') || 'x-none')) {
+      if (!visible(el) || srOnly(el) || el.matches(':focus, :focus-within')) continue
+      const cs = getComputedStyle(el)
+      rec.fieldBoxes.push({
+        sel: sel(el),
+        edge: cs.borderTopColor,
+        edgeWidth: parseFloat(cs.borderTopWidth) || 0,
+        edgeStyle: cs.borderTopStyle,
+        fill: seeThrough(cs.backgroundColor) ? null : cs.backgroundColor,
+        behind: behindOf(el),
+      })
+    }
   }
 
   // R14: long text and the lines it really occupies (content height over line height)
