@@ -17,7 +17,7 @@ from importlib import import_module
 from importlib.util import find_spec
 
 from .errors import (
-    ERROR_CLASSES, AccountBlockedError, CallCancelledError, CallTimeoutError, ConnectorError, CliMissingError,
+    ERROR_CLASSES, AccountBlockedError, CallCancelledError, CallTimeoutError, CommandTooLongError, ConnectorError, CliMissingError,
     CrashedError, EmptyReplyError, EnvelopeExceededError, FlagUnsupportedError, InvalidJsonError, InvalidRequestError,
     ModelNotFoundError, NoProviderError, NotSignedInError, OverloadedError, PolicyInvalidError, ProtocolError,
     ProviderError, QuotaError, RateLimitedError, ReplyTruncatedError, ServerError, SessionLostError, StructuredError,
@@ -27,7 +27,7 @@ from .errors import (
 _ERRORS = [
     "ConnectorError", "NoProviderError", "CliMissingError", "FlagUnsupportedError", "NotSignedInError",
     "AccountBlockedError", "QuotaError", "RateLimitedError", "OverloadedError", "ServerError", "CallTimeoutError",
-    "CrashedError", "ProtocolError", "ProviderError", "ModelNotFoundError", "SessionLostError", "EmptyReplyError",
+    "CrashedError", "CommandTooLongError", "ProtocolError", "ProviderError", "ModelNotFoundError", "SessionLostError", "EmptyReplyError",
     "StructuredError", "InvalidJsonError", "ReplyTruncatedError", "InvalidRequestError", "EnvelopeExceededError",
     "CallCancelledError", "PolicyInvalidError", "ERROR_CLASSES", "error_for_code",
 ]

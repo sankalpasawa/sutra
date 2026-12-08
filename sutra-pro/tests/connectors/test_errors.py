@@ -21,6 +21,7 @@ TABLE = {
     "server_error": (E.ServerError, "unavailable", True, True),
     "timeout": (E.CallTimeoutError, "timeout", True, True),
     "crashed": (E.CrashedError, "unavailable", True, True),
+    "command_too_long": (E.CommandTooLongError, "unavailable", False, True),
     "protocol_error": (E.ProtocolError, "unavailable", False, True),
     "provider_error": (E.ProviderError, "unavailable", True, True),
     "model_not_found": (E.ModelNotFoundError, "unavailable", False, True),
@@ -86,6 +87,9 @@ MESSAGES = [
     (E.ServerError("", provider="claude"), "Claude had a server error"),
     (E.CallTimeoutError("", provider="claude", detail={"seconds": 900}), "Claude did not answer within 900 s"),
     (E.CrashedError("", provider="codex", detail={"cli": "codex", "exit": 137}), "codex stopped unexpectedly (exit 137)"),
+    (E.CommandTooLongError("", provider="claude"),
+     "Windows refused to start Claude: the command line is too long. There is nothing to change on your side: please report it. "
+     "The log says how long each part of the command was, never what it said."),
     (E.ProtocolError("", provider="claude", detail={"cli": "claude"}), "claude gave output this app cannot read"),
     (E.ProviderError("rate card missing", provider="claude"), "rate card missing"),
     (E.ModelNotFoundError("", provider="codex", detail={"model": "gpt-9"}), "model gpt-9 is not available"),

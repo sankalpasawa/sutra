@@ -381,7 +381,8 @@ def realistic_schemas() -> dict[str, dict]:
     for kind in models.kinds():
         for section, model in models.section_models(kind).items():
             found[f"artifact {kind} / {section}"] = models.reply_schema(model, {"item_status": j2.ITEM_STATUS_SCHEMA})
-            found[f"artifact {kind} / {section} (first builder)"] = models.reply_schema(model, {"design": design, "item_status": j2.ITEM_STATUS_SCHEMA})
+            if kind == "website":                                                      # only the first PAGE builder also writes the style guide (J2 `first`: no document does)
+                found[f"artifact {kind} / {section} (first builder)"] = models.reply_schema(model, {"design": design, "item_status": j2.ITEM_STATUS_SCHEMA})
     found["reviewer verdict"] = reviewer.VERDICT_SCHEMA
     return found
 
