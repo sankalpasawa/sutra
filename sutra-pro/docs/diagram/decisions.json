@@ -2655,5 +2655,10 @@
   "id": "D574",
   "label": "an owner switch runs without the sandbox on Windows",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D585",
+  "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
+  "anchor": "Connector router"
  }
 ]

@@ -157,6 +157,7 @@ Model-call errors (the connector layer), as shown by `/console`, Settings, Conne
 | `server_error` | unavailable | the provider had an error; retried by itself |
 | `timeout` | timeout | a call took too long (`timeout_s` of the policy, 900 s by default; 120 s for the chat agent) or went silent for 120 s. Retry |
 | `crashed` | unavailable | the CLI process died. Retry; update the CLI if it repeats |
+| `command_too_long` | unavailable | Windows only (D585): "Windows refused to start Claude: the command line is too long." Windows runs npm's `claude.cmd` through cmd.exe, which takes about 8,191 characters for the whole line, and one call asked for more. Nothing to change in Settings and retrying gives the same answer: report it with the diagnostics zip (Console, Health, Download diagnostics). The log (`server.log`, and the team's `run.stderr.log`) says how long the system prompt and the JSON schema of that call were, never what they said. Falls back to the other provider. "This Claude also does not accept the system prompt from a file, so update it" means an old Claude: update it (`npm install -g @anthropic-ai/claude-code`) |
 | `protocol_error` | unavailable | the CLI printed something the app does not understand. Install the tested version |
 | `provider_error` | unavailable | any other error from the provider; the text is in the log |
 | `model_not_found` | unavailable | the model name is unknown to the CLI. Check `SUTRA_CLAUDE_MODEL` and your policy file |
