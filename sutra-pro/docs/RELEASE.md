@@ -118,8 +118,8 @@ gate by itself, and a failing test fails the job. `tests/engine` is not in it: i
 everything locally. The list of what is left out and why is at the top of `scripts/backend_smoke.sh` and of the workflow.
 A failed test is retried twice, visibly (`--reruns 2`), and a hung test fails after three minutes. The sharded `test` job and the `evidence` job were removed on 2026-12-04.
 
-**sutra-pro-ci / engine.** The engine suite (`tests/engine`, about 4,500 tests, 20 minutes on one machine) as four shards at once, each its own ubuntu-latest runner named `engine (shard N of 4)`
-with a 30-minute limit (D582). Each shard sets up Python 3.11 in `.venv`, Node 22 (the bundled srt is started by the sandbox tests) and `uv pip install -e ".[dev]"`, then runs
+**sutra-pro-ci / engine.** The engine suite (`tests/engine`, about 4,800 tests, 20 minutes on one machine) as four shards at once, each its own ubuntu-latest runner named `engine (shard N of 4)`
+with a 20-minute limit (D582; a shard takes 3 to 6 minutes of tests on the runners, a job under 8 with the install). Each shard sets up Python 3.11 in `.venv`, Node 22 (the bundled srt is started by the sandbox tests) and `uv pip install -e ".[dev]"`, then runs
 `scripts/backend_smoke.sh --engine` with `SUTRA_SHARD_TOTAL=4` and `SUTRA_SHARD_INDEX=1..4`: `tests/conftest.py` keeps one shard of the collection, a test FILE is the unit of the split (packed by test
 count, largest first), so a new file in `tests/engine` joins a shard by itself and `tests/release/` pins that the four shards cover every file exactly once. The pytest options are the smoke gate's
 (`--timeout=180`, `--reruns 2`, `--durations=15`: the slowest tests of each shard are printed, which is how a shard that grows towards its limit is seen before it fails), `fail-fast` is off, and a failing

@@ -2660,5 +2660,15 @@
   "id": "D580",
   "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
   "anchor": "Desktop app · Electron window"
+ },
+ {
+  "id": "D581",
+  "label": "the document chain stays for old runs and sends; the engine's red tests are fixed (D581)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D582",
+  "label": "tests/engine runs in CI as four shards (D582)",
+  "anchor": null
  }
 ]

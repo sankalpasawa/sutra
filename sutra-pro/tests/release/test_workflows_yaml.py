@@ -513,7 +513,7 @@ def test_ci_reads_the_repository_and_cancels_superseded_runs(ci):
 def test_ci_has_the_jobs_backend_smoke_engine_webui_layout_e2e_desktop_package_and_windows_sandbox_with_their_time_limits(ci):
     assert list(ci["jobs"]) == ["backend-smoke", "engine", "webui", "layout", "e2e", "desktop", "package", "windows-sandbox"]
     assert {job_id: job["timeout-minutes"] for job_id, job in ci["jobs"].items()} == \
-        {"backend-smoke": 30, "engine": 30, "webui": 15, "layout": 15, "e2e": 20, "desktop": 20, "package": 20, "windows-sandbox": 20}
+        {"backend-smoke": 30, "engine": 20, "webui": 15, "layout": 15, "e2e": 20, "desktop": 20, "package": 20, "windows-sandbox": 20}
 
 
 # mutation: put the "Layout audit" step back into the webui job (or drop a step from it) -> this test goes red

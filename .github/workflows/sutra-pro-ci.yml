@@ -4,7 +4,7 @@
 #   `backend-smoke` runs scripts/backend_smoke.sh: tests/test_*.py, tests/contracts, tests/library (minus three red files),
 #   tests/orchestrator and tests/ui/test_legacy_ui_frozen.py, unsharded, on ubuntu-latest (about 5,800 tests). A new test file in
 #   one of those folders joins the gate by itself; what is left out, and why, is written at the top of that script.
-#   `engine` runs scripts/backend_smoke.sh --engine: all of tests/engine (about 4,500 tests, 20 minutes on one machine) as four shards
+#   `engine` runs scripts/backend_smoke.sh --engine: all of tests/engine (about 4,800 tests, 20 minutes on one machine) as four shards
 #   at once on ubuntu-latest, the suite's own split by test file (SUTRA_SHARD_TOTAL and SUTRA_SHARD_INDEX, tests/conftest.py). It is green
 #   (D581: the tests the document chain left stale were re-pointed or deleted with it, the environment-sensitive ones were fixed, the one
 #   hang was found), a new test file in tests/engine joins a shard by itself, and a failing test fails the job.
@@ -95,7 +95,7 @@ jobs:
   engine:
     name: engine (shard ${{ matrix.shard }} of 4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
