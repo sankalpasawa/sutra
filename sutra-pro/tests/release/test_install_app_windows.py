@@ -7,6 +7,7 @@ The commands are answered by a fake over a temporary folder, as in test_install_
 import json
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -84,9 +85,13 @@ class FakeWindows:
             return 0, "", ""
         raise AssertionError(args)
 
+    wheel_files = ("sutra_app/__init__.py",)
+
     def cmd_uv(self, args):
         out = Path(args[args.index("--out-dir") + 1])
-        (out / "sutra_pro-0.8.1-py3-none-any.whl").write_bytes(b"wheel")
+        with zipfile.ZipFile(out / "sutra_pro-0.8.1-py3-none-any.whl", "w") as wheel:
+            for name in self.wheel_files:
+                wheel.writestr(name, "")
         return 0, "", ""
 
     def cmd_git(self, args):
@@ -183,6 +188,25 @@ def test_an_engine_run_of_the_betas_data_folder_is_busy_work_with_either_separat
     assert [line.split()[0] for line in ia.busy_work(data)] == ["700"]
 
 
+def test_the_idle_servers_console_host_is_not_busy_work(win):
+    """Windows starts a conhost.exe for every console program, the idle server's python.exe too: closing the beta must not wait on it."""
+    running_beta(win, children=[r"\??\C:\WINDOWS\system32\conhost.exe 0x4", r'"C:\Windows\System32\CONHOST.EXE" 0xffffffff -ForceV1'])
+    assert ia.busy_work(win.home / ".sutra-pro-beta") == []
+    assert ia.quit_app(win.apps / "Sutra Pro Beta", "beta") is True, "an idle beta with only a console host is closed"
+    assert [call for call in win.calls if call[0] == "taskkill"] == [["taskkill", "/PID", "500"]]
+
+
+def test_a_real_child_beside_the_console_host_is_still_busy_work(win):
+    running_beta(win, children=[r"\??\C:\WINDOWS\system32\conhost.exe 0x4", "claude -p hello"])
+    assert [line.split(None, 1)[1] for line in ia.busy_work(win.home / ".sutra-pro-beta")] == ["claude -p hello"]
+
+
+@pytest.mark.parametrize("command, host", [(r"\??\C:\WINDOWS\system32\conhost.exe 0x4", True), (r'"C:\Windows\System32\Conhost.exe" 0x4', True),
+                                           ("conhost.exe", True), (r"C:\tools\myconhost.exe", False), ("python.exe -c conhost.exe", False), ("", False)])
+def test_what_counts_as_the_console_host(command, host):
+    assert ia.console_host(command) is host
+
+
 # ================================================================ closing, copying, opening
 
 def test_a_working_beta_is_not_closed(win):
@@ -271,6 +295,70 @@ def test_a_windows_beta_is_built_proved_installed_beside_the_stable_app_and_give
     assert win.started == [win.apps / "Sutra Pro Beta" / "Sutra Pro Beta.exe"]
     shortcut = next(call[-1] for call in win.calls if call[0] == "powershell.exe" and "WScript.Shell" in call[-1])
     assert "Sutra Pro Beta.lnk" in shortcut and str(win.apps / "Sutra Pro Beta" / "Sutra Pro Beta.exe") in shortcut
+
+
+DEEP = "sutra_app/engine/seed/library/lld/responsive-and-accessibility-rules/flow-pilates-studio-responsive-and-accessibility-rules/v1/schema.json"
+
+
+def deep_tree(win, monkeypatch, tmp_path, folder):
+    """A checkout at `folder` (its length is what counts) and a wheel holding the seed library's deepest file (138 characters)."""
+    built = built_beta(win, monkeypatch, tmp_path)
+    monkeypatch.setattr(ia, "ROOT", Path(folder))
+    win.wheel_files = ("sutra_app/__init__.py", DEEP)
+    win.served_version = "0.8.1"
+    return built
+
+
+def test_a_checkout_whose_build_path_is_over_windows_limit_is_refused_before_the_build_in_plain_words(win, monkeypatch, tmp_path):
+    root = tmp_path / ("a-folder-under-the-users-home-" * 3) / "sutra-pro"
+    built = deep_tree(win, monkeypatch, tmp_path, root)
+    (root / "build" / "beta" / "dist").mkdir(parents=True)
+    (root / "pyproject.toml").write_text('[project]\nname = "sutra-pro"\nversion = "0.8.1"\n')
+    with pytest.raises(ia.InstallError) as refused:
+        ia.install_beta(win.apps, skip_npm=True)
+    text = str(refused.value)
+    assert text.startswith("the build folder's path is too long for Windows: the deepest file of the app would be ")
+    assert "LongPathsEnabled -Value 1" in text and "shorter folder" in text and str(root) in text
+    assert built == {}, "nothing was built"
+
+
+def test_the_same_checkout_builds_when_long_paths_are_on(win, monkeypatch, tmp_path):
+    root = tmp_path / ("a-folder-under-the-users-home-" * 3) / "sutra-pro"
+    built = deep_tree(win, monkeypatch, tmp_path, root)
+    (root / "build" / "beta" / "dist").mkdir(parents=True)
+    (root / "pyproject.toml").write_text('[project]\nname = "sutra-pro"\nversion = "0.8.1"\n')
+    monkeypatch.setattr(ia, "long_paths_enabled", lambda: True)
+    assert ia.install_beta(win.apps, skip_npm=True) == 0 and built["channel"] == "beta"
+
+
+def test_a_short_checkout_like_c_sb_fits_with_the_deepest_seed_file():
+    """The handoff's short checkout: C:\\sb\\sutra-pro, the deepest seed file comes to 255 characters, under the limit."""
+    site = ia.build_site_packages(Path("C:/sb/sutra-pro/build/beta/app"), "Sutra Pro Beta")
+    assert len(str(site)) + 1 + len(DEEP) == 255 < ia.WINDOWS_MAX_PATH
+
+
+def test_pips_winerror_206_inside_the_build_is_said_in_plain_words(win, monkeypatch, tmp_path):
+    built_beta(win, monkeypatch, tmp_path)
+
+    def build_app(**kwargs):
+        raise ia.builder.BuildError("installing the wheel failed (exit 1):\nERROR: Could not install packages due to an OSError: [WinError 206] "
+                                    "The filename or extension is too long: 'C:\\\\x\\\\schema.json'")
+    monkeypatch.setattr(ia.builder, "build_app", build_app)
+    with pytest.raises(ia.InstallError) as refused:
+        ia.install_beta(win.apps, skip_npm=True)
+    text = str(refused.value)
+    assert text.startswith("the build folder's path is too long for Windows: Windows refused a file of the app")
+    assert "LongPathsEnabled" in text and "[WinError 206]" in text
+
+
+@pytest.mark.parametrize("error, long", [
+    (ia.builder.BuildError("pip: [WinError 206] The filename or extension is too long"), True),
+    (ia.builder.BuildError("The filename or extension is too long."), True),
+    (ia.builder.BuildError("installing the wheel failed (exit 1): no matching distribution"), False),
+    (OSError("disk full"), False),
+])
+def test_what_counts_as_a_path_too_long(error, long):
+    assert ia.path_too_long(error) is long
 
 
 def test_pull_brings_the_checkout_to_its_upstream_before_anything_is_built(win, monkeypatch, tmp_path):

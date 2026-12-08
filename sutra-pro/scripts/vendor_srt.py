@@ -60,9 +60,14 @@ PATCH_NOTES = {
     "S2": "the same for the SOCKS relay's `conn.socket`",
 }
 
+GUARD = "if (process.versions.electron && !process.defaultApp) process.defaultApp = true;"      # D589: srt.mjs must keep this line (tests/test_vendor_srt.py)
 LAUNCHER = ("// Sutra's launcher for the bundled srt (D462). The desktop app runs it on Electron's own node with ELECTRON_RUN_AS_NODE=1;\n"
             "// that variable is removed here so it never reaches the sandboxed command. cli.js runs srt's main() on import.\n"
             "delete process.env.ELECTRON_RUN_AS_NODE;\n"
+            "// D589: in a packaged Electron (process.versions.electron set, process.defaultApp not) commander keeps argv[1] as a user\n"
+            "// argument, so this file's own path became srt's first argument: `windows-install` was never matched and srt ran its default\n"
+            "// action. Marking the process as a default app makes commander start at argv[2], as on plain node.\n"
+            f"{GUARD}\n"
             f"await import('./{CLI}');\n")
 NOTICE = (f"This folder is {SRT} {PINS[0][1]} (Apache-2.0, node_modules/{SRT}/LICENSE) as modified by Sutra:\n"
           f"{HTTP_PROXY} (S1), {SOCKS_PROXY} (S2); see VENDORED.md.\n"
