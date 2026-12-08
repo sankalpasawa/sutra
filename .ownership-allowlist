@@ -2,4 +2,4 @@
 # Only historical/archive mentions of the departed collaborator may live here.
 marketplace/plugin/CHANGELOG.md  # release history (archive-never-delete)
 CURRENT-VERSION.md               # migration-bridge history note
-marketplace/plugin/sutra-ui/updates.py  # docstring: one-time migration-bridge history
+archive/2026-12-04-sutra-desktop-retired/marketplace/plugin/sutra-ui/updates.py  # docstring: one-time migration-bridge history (moved with the archived desktop app)
