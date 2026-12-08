@@ -42,7 +42,8 @@ def test_the_markdown_of_a_run_folder_are_notes_and_the_runs_own_internals_are_n
     base = f"departments/web/runs/{RUN}"
     assert docs == [f"{base}/artifacts/deep/er/x.md", f"{base}/artifacts/plan.md", f"{base}/hld.md", f"{base}/prd.md"], "task.json, inbox.jsonl, events.jsonl, site/ versions and dot names are not notes"
     prd = c.note(f"{base}/prd.md")
-    assert prd.title == "Product requirements" and prd.type == "prd" and prd.dept == "web" and prd.run == RUN and prd.rel == "prd.md"
+    assert prd.title == "Product requirements" and prd.dept == "web" and prd.run == RUN and prd.rel == "prd.md"
+    assert prd.type is None and prd.type_label is None, "no row and no type names this file: the engine's types.json lists no markdown file now (D591), so a file name types nothing"
     assert c.note(f"{base}/artifacts/plan.md").type is None, "a file of no document type has no type"
     assert c.note(f"{base}/PRD.MD") is not None, "join keys are lower-cased (a case-insensitive disk)"
 
@@ -89,7 +90,8 @@ def test_a_document_the_engine_listed_and_the_disk_lacks_stays_as_a_struck_row_b
 
 
 def test_documents_that_open_with_the_same_heading_are_told_apart_by_their_file_name(world):
-    """The real engine's PRD, HLD and LLD all open with `# <the product's name>`: three rows that read alike are useless, so each is shown as `title · file name`."""
+    """The old engine's PRD, HLD and LLD all opened with `# <the product's name>`: three rows that read alike are useless, so each is shown as `title · file name`. (D591 deleted
+    that chain: these rows are what a run of an old install holds. They keep the type their row recorded and have no label, which came from the deleted types.json entries.)"""
     db, settings = world
     rows = [{"file": "prd.md", "type": "prd", "kind": "type", "form": "document"}, {"file": "hld.md", "type": "hld", "kind": "type", "form": "document"},
             {"file": "artifacts/plan.md", "type": "file", "kind": "type", "form": "file", "workflows": ["W-1"], "workflow": "W-1"}]
@@ -100,9 +102,25 @@ def test_documents_that_open_with_the_same_heading_are_told_apart_by_their_file_
     assert got["prd.md"] == ("Brew Lab", "Brew Lab · prd", "prd") and got["hld.md"] == ("Brew Lab", "Brew Lab · hld", "hld")
     assert got["artifacts/plan.md"][1] == "Brew Lab · plan", "a file a workflow wrote counts among the alike ones"
     assert got["lld.md"] == ("Low level", "Low level", "lld"), "a heading of its own is shown as it is"
-    assert c.note(f"{base}/prd.md").type_label == "Website product requirements" and c.note(f"{base}/lld.md").type_label == "Website low-level design"
+    assert [(c.note(f"{base}/{k}.md").type, c.note(f"{base}/{k}.md").type_label) for k in ("prd", "hld", "lld")] == [("prd", None), ("hld", None), (None, None)], \
+        "a row's recorded type is kept and has no label any more; lld.md has no row and a file name no longer types it"
     assert c.note(f"{base}/artifacts/plan.md").type is None, "a row of form `file` is no document type, whatever its type word says"
     assert c.note(f"{base}/artifacts/plan.md").agent == "W-1" and c.note(f"{base}/artifacts/plan.md").type_label is None
+
+
+def test_a_documents_type_and_label_come_from_its_row_and_the_engines_own_types_a_file_name_types_only_an_owners_type(world):
+    """What the PRD, HLD and LLD labels proved before D591, proved on the types the engine still lists (`website`, `documents`) and on an owner's local type, which names its file
+    (`<name>.md`, as the engine saves it); a row of the deleted PRD chain keeps its type with no label, and a file nothing names has no type at all."""
+    db, settings = world
+    (settings.data_dir / "types").mkdir()
+    (settings.data_dir / "types" / "types.local.json").write_text(json.dumps({"types": [{"name": "brief", "kind": "type", "label": "Project brief", "file": "brief.md", "depends_on": []}]}))
+    rows = [{"file": "pages.md", "type": "website", "kind": "type", "form": "page"}, {"file": "notes.md", "type": "documents", "kind": "type", "form": "notes"},
+            {"file": "prd.md", "type": "prd", "kind": "type", "form": "document"}, {"file": "artifacts/plan.md", "type": "file", "kind": "type", "form": "file"}]
+    make_run(settings.data_dir, "web", RUN, {"pages.md": "# Pages\n", "notes.md": "# Notes\n", "prd.md": "# PRD\n", "brief.md": "# Brief\n", "hld.md": "# HLD\n", "artifacts/plan.md": "# Plan\n"},
+             artifacts=rows)
+    got = {n.rel: (n.type, n.type_label) for n in corpus(db, settings).notes.values() if n.run == RUN}
+    assert got == {"pages.md": ("website", "Website"), "notes.md": ("documents", "Documents"), "prd.md": ("prd", None), "brief.md": ("brief", "Project brief"),
+                   "hld.md": (None, None), "artifacts/plan.md": (None, None)}
 
 
 # ---- what is never listed or read -----------------------------------------------------------------------------------------------------------
@@ -162,7 +180,7 @@ def test_a_link_is_never_read_for_a_title_or_a_record_either(world, tmp_path):
     assert "LEAKED" not in everything, "no title, type, writer, relation or template name came out of a file outside the folder"
     assert sorted(n.rel for n in c.notes.values() if n.run == RUN) == ["artifacts/ok.md", "prd.md"], "the link is not even listed"
     assert c.note(f"departments/web/runs/{RUN}/artifacts/leak.md") is None and c.note("departments/web/linked.md") is None
-    assert c.note(f"departments/web/runs/{RUN}/prd.md").type == "prd" and not c.note(f"departments/web/runs/{RUN}/prd.md").agents, "typed by types.json, not by the linked list"
+    assert c.note(f"departments/web/runs/{RUN}/prd.md").type is None and not c.note(f"departments/web/runs/{RUN}/prd.md").agents, "not typed LEAKED-TYPE with writer W-99 by the linked list"
     assert c.note("library/prd/problem/y/v1.md") is None
     text = sources.read_note(c.note("library/prd/problem/x/v1.md"))[0]
     assert "Used by" not in text and "LEAKED" not in text, "a linked meta.json is not read"
@@ -201,16 +219,20 @@ def test_a_note_is_listed_only_if_its_path_could_be_opened(world):
 
 def test_a_broken_record_is_skipped_and_never_fatal(world):
     db, settings = world
-    run = make_run(settings.data_dir, "web", RUN, {"prd.md": PRD})
+    run = make_run(settings.data_dir, "web", RUN, {"prd.md": PRD, "brief.md": "# Brief\n"})
     (run / "artifacts.json").write_text("{not json", encoding="utf-8")
     (run / "templates.json").write_bytes(b"\x00\x01\x02")
+    (settings.data_dir / "types").mkdir()                                                    # the owner's own type, in the form the engine saves it (`types.local.json`)
+    (settings.data_dir / "types" / "types.local.json").write_text(json.dumps({"types": [{"name": "brief", "kind": "type", "label": "Project brief", "file": "brief.md", "depends_on": []}]}))
     lib = settings.data_dir / "library" / "prd" / "problem" / "x" / "v1"
     lib.mkdir(parents=True)
     (lib / "spec.json").write_text("[1, 2]", encoding="utf-8")                              # valid JSON, not a template
     with db.tx() as tx:
         tx.conn.execute("INSERT INTO meta(key, value) VALUES ('owner_notes', 'garbage'), ('rules:web', '{')")
     c = corpus(db, settings)
-    assert c.note(f"departments/web/runs/{RUN}/prd.md").type == "prd", "types.json still types the file when the run's own list is unreadable"
+    assert c.note(f"departments/web/runs/{RUN}/prd.md").type is None, "the run's own list is unreadable, and the engine's types.json names no markdown file, so nothing types it (and nothing fails)"
+    brief = c.note(f"departments/web/runs/{RUN}/brief.md")
+    assert (brief.type, brief.type_label) == ("brief", "Project brief"), "the owner's own type still types its file by name when the run's own list is unreadable"
     assert not [n for n in c.templates if n.source == "template"] and not c.owner
 
 
@@ -221,53 +243,66 @@ def rel_of(c, source, relation):
 
 def test_the_typed_relations_the_data_already_holds_become_links(world):
     db, settings = world
-    make_library_version(settings.data_dir, "prd", "problem", "checkout-problem", 2, name="Checkout problem", section="Problem", extends="prd/Problem@generic/1")
+    make_library_version(settings.data_dir, "website", "pages", "checkout-pages", 2, name="Checkout pages", section="Pages", extends="website/Pages@generic/1")
     set_team_pack(db, "web", "product-build")
+    # prd.md and hld.md are an old run's chain (D591 deleted it from the engine): their rows still record the chain. pages.md is a document of a type the engine still lists.
     rows = [{"file": "prd.md", "type": "prd", "kind": "type", "workflows": ["W-1"], "workflow": "W-1", "depends_on": [], "version": 3},
-            {"file": "hld.md", "type": "hld", "kind": "type", "workflows": ["W-2", "W-3"], "workflow": "W-3", "depends_on": ["prd"]}]
-    decisions = [{"artifact": "prd", "section": "Problem", "action": "extended", "template": "Checkout problem", "version": 2, "kind": "specialised"},
-                 {"artifact": "prd", "section": "Users", "action": "generic", "template": "PRD/1 · Users", "version": 1, "kind": "generic"},
-                 {"artifact": "prd", "section": "Goals", "action": "generic", "template": "PRD/1 · Goals", "version": 1, "kind": "generic"}]
-    make_run(settings.data_dir, "web", RUN, {"prd.md": PRD, "hld.md": HLD}, artifacts=rows, templates=decisions)
+            {"file": "hld.md", "type": "hld", "kind": "type", "workflows": ["W-2", "W-3"], "workflow": "W-3", "depends_on": ["prd"]},
+            {"file": "pages.md", "type": "website", "kind": "type", "workflows": ["W-4"], "workflow": "W-4", "depends_on": []}]
+    decisions = [{"artifact": "website", "section": "Pages", "action": "extended", "template": "Checkout pages", "version": 2, "kind": "specialised"},
+                 {"artifact": "website", "section": "Contact", "action": "generic", "template": "WEBSITE/1 · Contact", "version": 1, "kind": "generic"},
+                 {"artifact": "website", "section": "Footer", "action": "generic", "template": "WEBSITE/1 · Footer", "version": 1, "kind": "generic"}]
+    make_run(settings.data_dir, "web", RUN, {"prd.md": PRD, "hld.md": HLD, "pages.md": "# Pages\n\nThe site map.\n"}, artifacts=rows, templates=decisions)
     c = corpus(db, settings)
     base = f"departments/web/runs/{RUN}"
-    prd, hld = f"{base}/prd.md", f"{base}/hld.md"
+    prd, hld, pages = f"{base}/prd.md", f"{base}/hld.md", f"{base}/pages.md"
     assert c.note(prd).agent == "W-1" and c.note(prd).version == 3 and c.note(hld).agent == "W-3" and c.note(hld).agents == ("W-2", "W-3")
     assert rel_of(c, prd, "produced_by") == [(run_ref("web", RUN), "run")]
     assert rel_of(c, hld, "made_by") == [(agent_ref("web", RUN, "W-2"), "agent"), (agent_ref("web", RUN, "W-3"), "agent")]
-    assert rel_of(c, hld, "refs") == [(prd, "note")] and not rel_of(c, prd, "refs"), "the PRD to HLD chain of types.json, one way"
-    tpl = "library/prd/problem/checkout-problem/v2.md"
-    assert rel_of(c, prd, "extends") == [("library/prd/generic.md", "note"), (tpl, "note")], "a specialised template and the generic one the other sections used"
-    detail = {r.target: r.detail for r in c.relations if r.source == prd and r.relation == "extends"}
-    assert detail[tpl]["sections"] == ["Problem"] and detail["library/prd/generic.md"]["sections"] == ["Users", "Goals"]
-    assert rel_of(c, hld, "extends") == [], "no decision names an HLD section"
-    assert rel_of(c, prd, "followed") == [("library/skills/product-build.md", "note")]
-    assert rel_of(c, tpl, "extends") == [("library/prd/generic.md", "note")], "a specialised template extends its generic"
-    assert c.note(f"{base}/prd.md").size > 0 and c.run("web", RUN).agents == ["W-1", "W-2", "W-3"]
+    assert rel_of(c, hld, "refs") == [(prd, "note")] and not rel_of(c, prd, "refs") and not rel_of(c, pages, "refs"), "the PRD to HLD chain the run recorded, one way"
+    tpl = "library/website/pages/checkout-pages/v2.md"
+    assert rel_of(c, pages, "extends") == [("library/website/generic.md", "note"), (tpl, "note")], "a specialised template and the generic one the other sections used"
+    detail = {r.target: r.detail for r in c.relations if r.source == pages and r.relation == "extends"}
+    assert detail[tpl]["sections"] == ["Pages"] and detail["library/website/generic.md"]["sections"] == ["Contact", "Footer"]
+    assert rel_of(c, hld, "extends") == [] and rel_of(c, prd, "extends") == [], "no decision names an HLD or a PRD section"
+    assert rel_of(c, prd, "followed") == [("library/skills/product-build.md", "note")] and rel_of(c, pages, "followed") == [("library/skills/product-build.md", "note")]
+    assert rel_of(c, tpl, "extends") == [("library/website/generic.md", "note")], "a specialised template extends its generic"
+    assert c.note(f"{base}/prd.md").size > 0 and c.run("web", RUN).agents == ["W-1", "W-2", "W-3", "W-4"]
 
 
-def test_the_dependency_chain_falls_back_to_types_json_when_the_run_recorded_no_list(world):
+def test_the_dependency_chain_is_the_list_the_run_recorded_and_no_list_means_no_edge_since_types_json_declares_no_chain(world):
+    """This was the fallback to types.json's `depends_on` (the PRD to HLD to LLD chain). D591 deleted that chain and no type of the engine's types.json declares a `depends_on`
+    now, so there is no fallback to prove with a type that still has one: what is proved is that a run's own recorded list is the only source, and that a run which records none has
+    no edge (the fallback is empty)."""
     db, settings = world
-    make_run(settings.data_dir, "web", RUN, {"prd.md": PRD, "hld.md": HLD, "lld.md": "# LLD\n"})
+    assert not [name for name, t in sources._types(str(settings.data_dir)).items() if t["depends_on"]], "types.json declares no chain today; if one is added, prove the fallback with it"
+    docs = {"prd.md": PRD, "hld.md": HLD, "lld.md": "# LLD\n"}
+    chain = [{"file": "prd.md", "type": "prd", "kind": "type", "depends_on": []}, {"file": "hld.md", "type": "hld", "kind": "type", "depends_on": ["prd"]},
+             {"file": "lld.md", "type": "lld", "kind": "type", "depends_on": ["prd", "hld"]}]
+    make_run(settings.data_dir, "web", RUN, docs, artifacts=chain)
+    unrecorded = [{k: v for k, v in row.items() if k != "depends_on"} for row in chain] + [{"file": "pages.md", "type": "website", "kind": "type"}]      # no list recorded; `website` is a live type
+    make_run(settings.data_dir, "web", RUN2, {**docs, "pages.md": "# Pages\n"}, artifacts=unrecorded)
     c = corpus(db, settings)
-    base = f"departments/web/runs/{RUN}"
+    base, other = f"departments/web/runs/{RUN}", f"departments/web/runs/{RUN2}"
     assert rel_of(c, f"{base}/lld.md", "refs") == [(f"{base}/hld.md", "note"), (f"{base}/prd.md", "note")]
-    assert rel_of(c, f"{base}/hld.md", "refs") == [(f"{base}/prd.md", "note")]
+    assert rel_of(c, f"{base}/hld.md", "refs") == [(f"{base}/prd.md", "note")] and not rel_of(c, f"{base}/prd.md", "refs")
+    assert [r for r in c.relations if r.relation == "refs" and r.source.startswith(other)] == [], "the same documents with no recorded list have no edge: the fallback is empty"
 
 
 # ---- the notes the Vault makes itself --------------------------------------------------------------------------------------------------------
 def test_templates_skills_and_the_owners_notes_are_notes_with_text_made_from_the_record(world):
     db, settings = world
-    make_library_version(settings.data_dir, "prd", "problem", "checkout-problem", 1, name="Checkout problem", section="Problem", used_by=2,
+    make_library_version(settings.data_dir, "website", "pages", "checkout-pages", 1, name="Checkout pages", section="Pages", used_by=2,
                          fields=[{"name": "statement", "type": "string", "required": True, "description": "pipe | and\nnewline"}])
     set_owner_notes(db, [{"id": 1, "group": "about-you", "text": "I run a small shop."}, {"id": 2, "group": "work", "text": "Orders ship Fridays.", "expires": "2020-01-01"}])
     c = corpus(db, settings, today="2026-12-03")
-    tpl = c.note("library/prd/problem/checkout-problem/v1.md")
+    tpl = c.note("library/website/pages/checkout-pages/v1.md")
     text = sources.read_note(tpl)[0]
-    assert tpl.kind == "template" and tpl.title == "Checkout problem" and tpl.version == 1 and text.startswith("# Checkout problem")
+    assert tpl.kind == "template" and tpl.title == "Checkout pages" and tpl.version == 1 and text.startswith("# Checkout pages")
     assert "| `statement` | string | yes | pipe \\| and newline |" in text and "Used by 2 workflows" in text and "Made by run `j2-made`" in text
-    generic = c.note("library/prd/generic.md")
-    assert generic.template_kind == "generic" and "## Problem" in sources.read_note(generic)[0]
+    generic = c.note("library/website/generic.md")
+    assert generic.template_kind == "generic" and generic.type_label == "Website" and "## Section" in sources.read_note(generic)[0], "the one section of the website generic"
+    assert c.note("library/prd/generic.md") is None, "the engine ships no PRD generic any more (D591)"
     pack = c.note("library/skills/product-build.md")
     assert pack.kind == "skill" and "## Identity" in sources.read_note(pack)[0] and "never enforces" in sources.read_note(pack)[0]
     assert [n.id for n in c.owner] == ["notes/about-you.md", "notes/work.md"], "a group with no line has no note"
@@ -382,13 +417,13 @@ def test_the_one_key_rule_holds_whatever_the_disk_when_a_listing_names_two_spell
 
 def test_a_specialised_template_the_library_does_not_hold_is_no_relation_and_never_the_generic(world):
     db, settings = world
-    make_run(settings.data_dir, "web", RUN, {"prd.md": PRD}, artifacts=[{"file": "prd.md", "type": "prd", "kind": "type"}],
-             templates=[{"artifact": "prd", "section": "Problem", "kind": "specialised", "template": "Pruned template", "version": 3},
-                        {"artifact": "prd", "section": "Users", "kind": "generic", "template": "PRD/1 · Users", "version": 1}])
+    make_run(settings.data_dir, "web", RUN, {"pages.md": "# Pages\n"}, artifacts=[{"file": "pages.md", "type": "website", "kind": "type"}],
+             templates=[{"artifact": "website", "section": "Pages", "kind": "specialised", "template": "Pruned template", "version": 3},
+                        {"artifact": "website", "section": "Contact", "kind": "generic", "template": "WEBSITE/1 · Contact", "version": 1}])
     c = corpus(db, settings)
-    assert rel_of(c, f"departments/web/runs/{RUN}/prd.md", "extends") == [("library/prd/generic.md", "note")]
-    detail = next(r.detail for r in c.relations if r.relation == "extends" and r.source.endswith("prd.md"))
-    assert detail["sections"] == ["Users"], "the pruned specialised template's section is not credited to the generic"
+    assert rel_of(c, f"departments/web/runs/{RUN}/pages.md", "extends") == [("library/website/generic.md", "note")]
+    detail = next(r.detail for r in c.relations if r.relation == "extends" and r.source.endswith("pages.md"))
+    assert detail["sections"] == ["Contact"], "the pruned specialised template's section is not credited to the generic"
 
 
 # ---- the cap ---------------------------------------------------------------------------------------------------------------------------------

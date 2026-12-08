@@ -2,13 +2,11 @@
 
 A chain of documents (PRD, HLD, LLD, then perhaps the website) cannot be continued any more: its follow-up ends in plain words, never a crash or a
 hang, and starts as a new run that has the old files as upstream (the way the host handles every refused follow-up). The folder
-`fixtures/pre_d472/chain_with_site` is a run the engine of 0.17.0 made, trimmed to the files that decide it (its calls, maps and word files
-left out; the run author scrubbed). Its documents stay readable: only continuing is gone. The other half of the same follow-up path is the
+`fixtures/pre_d472/chain_with_site` is a mock run of the engine of 0.17.0 through the planning D472 kept for old runs (a PRD, HLD and LLD,
+then the website), trimmed to the files that decide it (its calls, maps and word files left out; the run author scrubbed). Its documents stay readable: only continuing is gone. The other half of the same follow-up path is the
 run that sent something after its product (`stage-<product>.json`), which was never continued either and now says why."""
 import json
-import os
 import shutil
-import sys
 from pathlib import Path
 
 import pytest

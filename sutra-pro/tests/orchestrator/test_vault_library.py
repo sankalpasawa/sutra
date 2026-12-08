@@ -23,11 +23,14 @@ RUN = "j2-20261201-100000-1"
 SHA_A, SHA_B = "a" * 64, "b" * 64
 GENERICS = sorted(p.parent.name for p in sources.GENERIC_DIR.glob("*/generic.json"))
 REAL_SEED = sources.SEED_INDEX.parent
+# D591 deleted the document chain (PRD, HLD, LLD, business report, agent PRD, HLD and LLD) from the engine: it ships a generic template for two types now, `design` and `website`
+# (it shipped nine). The tests below that counted nine, or "at least five", count these two; `website` is the example family of the made-up template versions.
+TWO_GENERICS = ["design", "website"]
 
 
 def seed_index(path, rows):
-    """A seed `index.json` with one template family per `(slug, version, sha)` row, all `prd/problem`."""
-    entries = [{"artifact": "prd", "section": "Problem", "section_slug": "problem", "slug": slug, "name": slug, "versions": [{"version": v, "sha": sha}]} for slug, v, sha in rows]
+    """A seed `index.json` with one template family per `(slug, version, sha)` row, all `website/pages` (the engine has generic templates for `website` and `design` only since D591)."""
+    entries = [{"artifact": "website", "section": "Pages", "section_slug": "pages", "slug": slug, "name": slug, "versions": [{"version": v, "sha": sha}]} for slug, v, sha in rows]
     path.write_text(json.dumps({"schema": "template-library/1", "templates": entries}), encoding="utf-8")
     return path
 
@@ -77,13 +80,13 @@ def synthetic(data, tmp_path, monkeypatch):
     """One version for each rule of the classification, against a seed of four rows, in a library that holds nothing else."""
     shutil.rmtree(data / "library", ignore_errors=True)
     monkeypatch.setattr(sources, "SEED_INDEX", seed_index(tmp_path / "seed.json", [("same", 1, SHA_A), ("moved", 1, SHA_A), ("stampless", 1, SHA_A), ("edited", 1, SHA_A)]))
-    make_library_version(data, "prd", "problem", "same", 1, name="Same as the seed", section="Problem", sha=SHA_A)
-    make_library_version(data, "prd", "problem", "moved", 1, name="Same key, other content", section="Problem", sha=SHA_B)
-    make_library_version(data, "prd", "problem", "stampless", 1, name="Seed key, no stamp", section="Problem", made_by=None)
-    make_library_version(data, "prd", "problem", "edited", 1, name="Other content, no run", section="Problem", sha=SHA_B, made_by=None)
-    make_library_version(data, "prd", "problem", "fresh", 1, name="Made here", section="Problem")
-    make_library_version(data, "prd", "problem", "demo", 1, name="A demo", section="Problem", mock=True)
-    make_library_version(data, "prd", "problem", "nobody", 1, name="Nobody claims it", section="Problem", made_by=None)
+    make_library_version(data, "website", "pages", "same", 1, name="Same as the seed", section="Pages", sha=SHA_A)
+    make_library_version(data, "website", "pages", "moved", 1, name="Same key, other content", section="Pages", sha=SHA_B)
+    make_library_version(data, "website", "pages", "stampless", 1, name="Seed key, no stamp", section="Pages", made_by=None)
+    make_library_version(data, "website", "pages", "edited", 1, name="Other content, no run", section="Pages", sha=SHA_B, made_by=None)
+    make_library_version(data, "website", "pages", "fresh", 1, name="Made here", section="Pages")
+    make_library_version(data, "website", "pages", "demo", 1, name="A demo", section="Pages", mock=True)
+    make_library_version(data, "website", "pages", "nobody", 1, name="Nobody claims it", section="Pages", made_by=None)
 
 
 # ---- a: the packs are not skills ---------------------------------------------------------------------------------------------------------------
@@ -124,7 +127,7 @@ def test_each_version_is_classified_by_the_seed_by_its_stamp_by_mock_and_by_who_
     generics = {f"{a.upper()} generic template": "base" for a in GENERICS}
     assert got == {**generics, "Same as the seed": "starter", "Same key, other content": "agent", "Made here": "agent"}, "a seed key with no stamp and no maker is NOT a built-in example (D538)"
     assert answer["counts"] == {"base": len(GENERICS), "starter": 1, "agent": 2, "hidden_mock": 1, "unverified": 3}, "the demo, the unclaimed, the unstamped and the edited-without-a-run are counted, not listed"
-    assert answer["total"] == len(GENERICS) + 3 and len(GENERICS) >= 5
+    assert answer["total"] == len(GENERICS) + 3 and GENERICS == TWO_GENERICS, "not vacuous: the engine's generics are the two it ships now (this was `len(GENERICS) >= 5` when it shipped nine)"
 
 
 # ---- c2: the shipped seed library, copied as an install holds it ---------------------------------------------------------------------------------
@@ -179,20 +182,20 @@ def test_a_bad_limit_origin_or_kind_is_the_apps_422_never_ignored(lib):
 def test_the_tree_and_the_search_list_only_what_an_agent_made_and_everything_still_opens_by_path(lib, monkeypatch):
     client, data, tmp = lib
     synthetic(data, tmp, monkeypatch)
-    make_library_version(data, "prd", "problem", "zebra-a", 1, name="Zebra by an agent", section="Problem")
-    make_library_version(data, "prd", "problem", "zebra-m", 1, name="Zebra demo", section="Problem", mock=True)
-    make_run(data, "web", RUN, {"prd.md": "# PRD\n\nSee [[PRD generic template]] and [[money-movement]].\n"})
+    make_library_version(data, "website", "pages", "zebra-a", 1, name="Zebra by an agent", section="Pages")
+    make_library_version(data, "website", "pages", "zebra-m", 1, name="Zebra demo", section="Pages", mock=True)
+    make_run(data, "web", RUN, {"pages.md": "# Pages\n\nSee [[WEBSITE generic template]] and [[money-movement]].\n"})
     tree = body(get(client, "/api/vault/tree"))
-    assert sorted(r["path"] for r in tree["library"]["templates"]) == ["library/prd/problem/fresh/v1.md", "library/prd/problem/moved/v1.md", "library/prd/problem/zebra-a/v1.md"]
+    assert sorted(r["path"] for r in tree["library"]["templates"]) == ["library/website/pages/fresh/v1.md", "library/website/pages/moved/v1.md", "library/website/pages/zebra-a/v1.md"]
     assert {r["origin"] for r in tree["library"]["templates"]} == {"agent"} and tree["library"]["skills"] == []
     found = [d["path"] for d in body(get(client, "/api/vault/search?q=zebra"))["documents"]]
-    assert found == ["library/prd/problem/zebra-a/v1.md"], "the demo is not a hit"
+    assert found == ["library/website/pages/zebra-a/v1.md"], "the demo is not a hit"
     assert not [d for d in body(get(client, "/api/vault/search?q=money"))["documents"] if d["path"].startswith("library/skills/")]
     assert not [d for d in body(get(client, "/api/vault/search?q=generic"))["documents"] if d["path"].endswith("generic.md")]
-    for path in ("library/prd/generic.md", "library/skills/money-movement.md", "library/prd/problem/zebra-m/v1.md", "library/prd/problem/demo/v1.md"):
+    for path in ("library/website/generic.md", "library/skills/money-movement.md", "library/website/pages/zebra-m/v1.md", "library/website/pages/demo/v1.md"):
         assert body(get(client, f"/api/vault/doc?path={path}"))["path"] == path, path
-    links = body(get(client, f"/api/vault/links?path=departments/web/runs/{RUN}/prd.md"))["outgoing"]
-    assert {(o["target"], o["resolved"]) for o in links if o["kind"] == "wikilink"} == {("library/prd/generic.md", True), ("library/skills/money-movement.md", True)}, "a [[name]] still resolves to a hidden note"
+    links = body(get(client, f"/api/vault/links?path=departments/web/runs/{RUN}/pages.md"))["outgoing"]
+    assert {(o["target"], o["resolved"]) for o in links if o["kind"] == "wikilink"} == {("library/website/generic.md", True), ("library/skills/money-movement.md", True)}, "a [[name]] still resolves to a hidden note"
     assert body(get(client, "/api/vault/resolve?ref=money-movement"))["target"] == {"type": "doc", "path": "library/skills/money-movement.md"}
 
 
@@ -239,31 +242,32 @@ def test_the_records_of_a_search_are_paged_like_the_documents_and_truncated_says
 # ---- the shape of one item -----------------------------------------------------------------------------------------------------------------------
 def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     client, data, _ = lib
-    vdir = make_library_version(data, "prd", "problem", "checkout", 2, name="Checkout problem", section="Problem")
+    vdir = make_library_version(data, "website", "pages", "checkout", 2, name="Checkout pages", section="Pages")
     meta = json.loads((vdir / "meta.json").read_text())
     (vdir / "meta.json").write_text(json.dumps({**meta, "business": {"name": "Corner Shop", "type": "retail"}}))
     item = body(get(client, "/api/vault/library?kind=template&origin=agent"))["items"][0]
-    assert item == {"path": "library/prd/problem/checkout/v2.md", "title": "Checkout problem", "name": "v2", "kind": "template", "origin": "agent",
-                    "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "prd", "type_label": item["type_label"],
-                    "section": "Problem", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None}
-    assert isinstance(item["mtime"], int) and item["type_label"]
+    assert item == {"path": "library/website/pages/checkout/v2.md", "title": "Checkout pages", "name": "v2", "kind": "template", "origin": "agent",
+                    "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "website", "type_label": "Website",
+                    "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None}
+    assert isinstance(item["mtime"], int) and item["type_label"] == "Website", "the label is the engine's own for a type it still has"
 
 
 # ---- k: the graph and the links show what the lists show (review 4, 5) ----------------------------------------------------------------------------
 def hidden_world(client, data):
-    """The shipped seed library as an install holds it, one template an agent made (it extends the PRD generic), a team that follows a practice pack, and a run whose PRD links the generic by name."""
+    """The shipped seed library as an install holds it, one template an agent made (it extends the website generic), a team that follows a practice pack, and a run whose pages
+    document (a `website` row) links the generic by name and followed it for its Contact section."""
     install_seed(data)
-    made = make_library_version(data, "prd", "problem", "made", 1, name="Made by an agent", section="Problem", extends="PRD/generic")
+    made = make_library_version(data, "website", "pages", "made", 1, name="Made by an agent", section="Pages", extends="Website/generic")
     assert made.is_dir()
-    make_run(data, "web", RUN, {"prd.md": "# PRD\n\nSee [[PRD generic template]].\n"}, artifacts=[{"file": "prd.md", "type": "prd", "kind": "type"}],
-             templates=[{"artifact": "prd", "section": "Users", "kind": "generic", "template": "PRD/1 \u00b7 Users", "version": 1}])
+    make_run(data, "web", RUN, {"pages.md": "# Pages\n\nSee [[WEBSITE generic template]].\n"}, artifacts=[{"file": "pages.md", "type": "website", "kind": "type"}],
+             templates=[{"artifact": "website", "section": "Contact", "kind": "generic", "template": "WEBSITE/1 \u00b7 Contact", "version": 1}])
     set_team_pack(client.app.state.services.db, "web", "product-build")
-    return f"departments/web/runs/{RUN}/prd.md", "library/prd/problem/made/v1.md"
+    return f"departments/web/runs/{RUN}/pages.md", "library/website/pages/made/v1.md"
 
 
 def test_the_global_graph_draws_only_the_notes_the_tree_the_search_and_the_library_show(lib):
     client, data, _ = lib
-    prd, made = hidden_world(client, data)
+    page, made = hidden_world(client, data)
     corpus = client.app.state.vault.corpus()
     hidden = {n.id for n in corpus.notes.values() if n.origin in ("mock", "pack", "base", "starter")}
     assert len(hidden) > 100 and "library/skills/product-build.md" in hidden and any(n.mock for n in corpus.templates), "not vacuous: the seed holds 26 mock demos, built-ins and two packs"
@@ -271,18 +275,18 @@ def test_the_global_graph_draws_only_the_notes_the_tree_the_search_and_the_libra
     drawn = {n["id"] for n in graph["nodes"]}
     assert not drawn & hidden, "no mock demo, no built-in template, no practice pack"
     assert {i for i in drawn if i.startswith("library/")} == {made}, "the one template an agent made is drawn"
-    assert prd in drawn and all(e["source"] in drawn and e["target"] in drawn for e in graph["edges"]), "and no edge reaches a note that is not drawn"
-    assert not [e for e in graph["edges"] if e["relation"] in ("followed",)] and (prd, "library/prd/generic.md", "extends") not in {(e["source"], e["target"], e["relation"]) for e in graph["edges"]}
+    assert page in drawn and all(e["source"] in drawn and e["target"] in drawn for e in graph["edges"]), "and no edge reaches a note that is not drawn"
+    assert not [e for e in graph["edges"] if e["relation"] in ("followed",)] and (page, "library/website/generic.md", "extends") not in {(e["source"], e["target"], e["relation"]) for e in graph["edges"]}
 
 
 def test_the_local_graph_of_a_note_draws_no_hidden_neighbour_and_a_hidden_note_has_no_graph(lib):
     client, data, _ = lib
-    prd, made = hidden_world(client, data)
-    local = body(get(client, f"/api/vault/graph?scope=local&path={prd}&depth=3"))
-    assert {n["id"] for n in local["nodes"]} == {prd, f"run:web/{RUN}"} and {(e["source"], e["target"], e["relation"]) for e in local["edges"]} == {(prd, f"run:web/{RUN}", "produced_by")}
+    page, made = hidden_world(client, data)
+    local = body(get(client, f"/api/vault/graph?scope=local&path={page}&depth=3"))
+    assert {n["id"] for n in local["nodes"]} == {page, f"run:web/{RUN}"} and {(e["source"], e["target"], e["relation"]) for e in local["edges"]} == {(page, f"run:web/{RUN}", "produced_by")}
     own = body(get(client, f"/api/vault/graph?scope=local&path={made}&depth=3"))
     assert {n["id"] for n in own["nodes"]} == {made}, "the agent's template stays alone: its generic and the run that used it are hidden or not linked"
-    for path in ("library/skills/product-build.md", "library/prd/generic.md", next(n.id for n in client.app.state.vault.corpus().templates if n.mock)):
+    for path in ("library/skills/product-build.md", "library/website/generic.md", next(n.id for n in client.app.state.vault.corpus().templates if n.mock)):
         assert body(get(client, f"/api/vault/doc?path={path}"))["path"] == path, "still readable by path"
         empty = body(get(client, f"/api/vault/graph?scope=local&path={path}&depth=3"))
         assert (empty["center"], empty["nodes"], empty["edges"], empty["truncated"]) == (path, [], [], False), path
@@ -290,13 +294,13 @@ def test_the_local_graph_of_a_note_draws_no_hidden_neighbour_and_a_hidden_note_h
 
 def test_links_list_no_typed_relation_to_a_hidden_note_and_keep_the_wikilink_somebody_wrote(lib):
     client, data, _ = lib
-    prd, made = hidden_world(client, data)
-    outgoing = body(get(client, f"/api/vault/links?path={prd}"))["outgoing"]
-    assert sorted((o["relation"], o["target"]) for o in outgoing) == [("produced_by", f"run:web/{RUN}"), ("wikilink", "library/prd/generic.md")], "no `followed` pack and no `extends` generic"
+    page, made = hidden_world(client, data)
+    outgoing = body(get(client, f"/api/vault/links?path={page}"))["outgoing"]
+    assert sorted((o["relation"], o["target"]) for o in outgoing) == [("produced_by", f"run:web/{RUN}"), ("wikilink", "library/website/generic.md")], "no `followed` pack and no `extends` generic"
     assert body(get(client, f"/api/vault/links?path={made}"))["outgoing"] == [], "an agent's template does not list the built-in generic it extends"
-    into_generic = body(get(client, "/api/vault/links?path=library/prd/generic.md"))
-    assert sorted((b["source"], b["relation"]) for b in into_generic["backlinks"]) == sorted([(made, "extends"), (prd, "extends"), (prd, "wikilink")]), "of what extends the generic, only the visible: the demos and examples are left out"
-    assert sum(1 for r in client.app.state.vault.corpus().relations if r.relation == "extends" and r.target == "library/prd/generic.md") > 3, "not vacuous: many hidden templates extend it"
+    into_generic = body(get(client, "/api/vault/links?path=library/website/generic.md"))
+    assert sorted((b["source"], b["relation"]) for b in into_generic["backlinks"]) == sorted([(made, "extends"), (page, "extends"), (page, "wikilink")]), "of what extends the generic, only the visible: the demos and examples are left out"
+    assert sum(1 for r in client.app.state.vault.corpus().relations if r.relation == "extends" and r.target == "library/website/generic.md") > 3, "not vacuous: many hidden templates extend it"
     assert into_generic["counts"] == {"outgoing": 0, "backlinks": 3}
 
 
@@ -334,7 +338,7 @@ def test_a_built_in_example_has_no_maker_and_an_agents_template_names_its_run(li
     for item in answer["items"]:
         by_origin.setdefault(item["origin"], []).append(item["made_by"])
     assert len(by_origin["starter"]) == 81 and set(map(repr, by_origin["starter"])) == {"None"}, "81 built-in examples, none with a maker"
-    assert by_origin["base"] == [None] * 9 and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}]
+    assert by_origin["base"] == [None] * len(TWO_GENERICS) and by_origin["agent"] == [{"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}], "the built-ins are the engine's two generics (nine before D591), none with a maker"
     rule = LIB.classify_version(("prd", "problem", "x", 1), {"made_by": {"run": "r1"}, "sha": "a" * 64}, {("prd", "problem", "x", 1): ("a" * 64, False)})
     assert rule == ("starter", None, False)
 
@@ -351,7 +355,7 @@ def test_the_body_of_a_built_in_example_names_no_maker_and_an_agents_template_ke
         text = body(get(client, f"/api/vault/doc?path={item['path']}"))["content"]
         assert text.startswith("# ") and "## Fields" in text, "not vacuous: the note is the rendered template"
         assert "Made by run" not in text and meta["made_by"]["run"] not in text, item["path"]
-    agent = body(get(client, "/api/vault/doc?path=library/prd/problem/made/v1.md"))["content"]
+    agent = body(get(client, "/api/vault/doc?path=library/website/pages/made/v1.md"))["content"]
     assert "- Made by run `j2-made`, workflow W-3, on 2026-11-03 16:11:11" in agent
 
 
@@ -398,19 +402,19 @@ def item_of(client, title, **query):
 
 def test_a_template_item_carries_its_field_count_and_the_exact_id_it_extends(lib):
     client, data, _ = lib
-    make_library_version(data, "prd", "problem", "checkout", 1, name="Checkout problem", section="Problem", fields=FIELDS3, extends="prd/problem@generic/1")
-    make_library_version(data, "prd", "problem", "plain", 1, name="Plain problem", section="Problem")
-    bare = make_library_version(data, "prd", "problem", "bare", 1, name="Bare problem", section="Problem")
+    make_library_version(data, "website", "pages", "checkout", 1, name="Checkout pages", section="Pages", fields=FIELDS3, extends="website/pages@generic/1")
+    make_library_version(data, "website", "pages", "plain", 1, name="Plain pages", section="Pages")
+    bare = make_library_version(data, "website", "pages", "bare", 1, name="Bare pages", section="Pages")
     spec = json.loads((bare / "spec.json").read_text())
     del spec["fields"]
     (bare / "spec.json").write_text(json.dumps(spec))
-    got = item_of(client, "Checkout problem", origin="agent")
-    assert (got["fields"], got["extends"]) == (3, "prd/problem@generic/1")
-    plain = item_of(client, "Plain problem", origin="agent")
+    got = item_of(client, "Checkout pages", origin="agent")
+    assert (got["fields"], got["extends"]) == (3, "website/pages@generic/1")
+    plain = item_of(client, "Plain pages", origin="agent")
     assert (plain["fields"], plain["extends"]) == (1, None), "a record that extends nothing says null, not an empty id"
-    assert (item_of(client, "Bare problem", origin="agent")["fields"], ) == (None, ), "a record that lists no fields has an unknown count, not a zero"
-    generic = item_of(client, "PRD generic template", origin="base")
-    doc = json.loads((sources.GENERIC_DIR / "prd" / "generic.json").read_text())
+    assert (item_of(client, "Bare pages", origin="agent")["fields"], ) == (None, ), "a record that lists no fields has an unknown count, not a zero"
+    generic = item_of(client, "WEBSITE generic template", origin="base")
+    doc = json.loads((sources.GENERIC_DIR / "website" / "generic.json").read_text())
     assert generic["fields"] == sum(len(t["fields"]) for t in doc["templates"]) > 0 and generic["extends"] is None, "a generic holds the fields of all its sections"
 
 
@@ -422,18 +426,18 @@ def test_field_count_and_extends_read_a_record_that_is_not_what_it_should_be():
 
 
 def used_world(client, data):
-    """One template an agent made (run `j2-made`), used by two runs that follow it and a third run recorded only in its own meta.json; the PRD generic is used by all three disk runs."""
-    vdir = make_library_version(data, "prd", "problem", "made", 1, name="Made by an agent", section="Problem")
+    """One template an agent made (run `j2-made`), used by two runs that follow it and a third run recorded only in its own meta.json; the website generic is used by all three disk runs."""
+    vdir = make_library_version(data, "website", "pages", "made", 1, name="Made by an agent", section="Pages")
     meta = json.loads((vdir / "meta.json").read_text())
     meta["used_by"] = [{"run": "j2-made", "action": "created"}, {"run": "j2-older", "action": "extended"}, {"run": "j2-older", "action": "reused"}, {"run": "j2-used-1", "action": "reused"}]
     (vdir / "meta.json").write_text(json.dumps(meta))
-    follows = [{"artifact": "prd", "section": "Problem", "kind": "specialised", "template": "Made by an agent", "version": 1},
-               {"artifact": "prd", "section": "Users", "kind": "generic", "template": "PRD/1 \u00b7 Users", "version": 1}]
-    rows = [{"file": "prd.md", "type": "prd", "kind": "type"}, {"file": "hld.md", "type": "prd", "kind": "type"}]      # two documents of the run follow the same decisions
+    follows = [{"artifact": "website", "section": "Pages", "kind": "specialised", "template": "Made by an agent", "version": 1},
+               {"artifact": "website", "section": "Contact", "kind": "generic", "template": "WEBSITE/1 \u00b7 Contact", "version": 1}]
+    rows = [{"file": "pages.md", "type": "website", "kind": "type"}, {"file": "copy.md", "type": "website", "kind": "type"}]      # two documents of the run follow the same decisions
     for n in (1, 2):
-        make_run(data, "web", f"j2-used-{n}", {"prd.md": "# PRD\n", "hld.md": "# HLD\n"}, artifacts=rows, templates=follows)
-    make_run(data, "web", "j2-used-3", {"prd.md": "# PRD\n"}, artifacts=rows[:1], templates=follows[1:])
-    return "library/prd/problem/made/v1.md"
+        make_run(data, "web", f"j2-used-{n}", {"pages.md": "# Pages\n", "copy.md": "# Copy\n"}, artifacts=rows, templates=follows)
+    make_run(data, "web", "j2-used-3", {"pages.md": "# Pages\n"}, artifacts=rows[:1], templates=follows[1:])
+    return "library/website/pages/made/v1.md"
 
 
 def test_an_item_says_how_many_runs_used_it_counting_a_run_once_and_never_its_maker(lib):
@@ -441,14 +445,14 @@ def test_an_item_says_how_many_runs_used_it_counting_a_run_once_and_never_its_ma
     used_world(client, data)
     made = item_of(client, "Made by an agent", origin="agent")
     assert made["reused"] == 3, "runs j2-used-1 and j2-used-2 (relations), j2-older (its own record, twice), once each; j2-made made it and j2-used-1 is in both records"
-    assert item_of(client, "PRD generic template", origin="base")["reused"] == 3, "the generic base was the template of the Users section of three runs"
+    assert item_of(client, "WEBSITE generic template", origin="base")["reused"] == 3, "the generic base was the template of the Contact section of three runs"
 
 
 def test_a_built_in_example_counts_no_run_of_the_machine_that_shipped_it(lib, monkeypatch):
     client, data, tmp = lib
     shutil.rmtree(data / "library", ignore_errors=True)
     monkeypatch.setattr(sources, "SEED_INDEX", seed_index(tmp / "seed.json", [("same", 1, SHA_A)]))
-    vdir = make_library_version(data, "prd", "problem", "same", 1, name="Same as the seed", section="Problem", sha=SHA_A)
+    vdir = make_library_version(data, "website", "pages", "same", 1, name="Same as the seed", section="Pages", sha=SHA_A)
     meta = json.loads((vdir / "meta.json").read_text())
     meta["used_by"] = [{"run": "j2-elsewhere-1", "action": "reused"}, {"run": "j2-elsewhere-2", "action": "reused"}]
     (vdir / "meta.json").write_text(json.dumps(meta))
