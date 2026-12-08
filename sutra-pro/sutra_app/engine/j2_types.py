@@ -161,24 +161,6 @@ def sections(name):
     return tuple(t["section"] for t in template(name))
 
 
-def section_of(name, field):
-    """The section whose data is `field` (its template's first field: "components" -> "Components")."""
-    return next(t["section"] for t in template(name) if t["fields"] and t["fields"][0]["name"] == field)
-
-
-def cites(name):
-    """Cross-document citations, from the template's ref_exists rules whose target is another document:
-    {section: (that document's type, its list, the citing field)}, e.g. {"Components": ("prd", "requirements", "covers")}."""
-    out = {}
-    for t in template(name):
-        for r in t.get("rules") or []:
-            tgt = str(r.get("target") or "")
-            if r.get("rule") == "ref_exists" and tgt and not tgt.startswith("this."):
-                doc, rest = tgt.split(".", 1)
-                out[t["section"]] = (doc, rest.split("[]")[0], str(r["path"]).split("[].")[-1])
-    return out
-
-
 def section_parts(name, path=None):
     """{section: the rate-card part one section costs at least} (cost.section_parts, else cost.section_part)."""
     cost = _merged(name, path)["cost"]

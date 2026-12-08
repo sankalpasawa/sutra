@@ -8,7 +8,7 @@
 
     J2SRC="$(mktemp -d)"; git archive <sha> prototypes/j2 | tar -x --strip-components=2 -C "$J2SRC"
 
-Runs seven mock-mode scenarios against J2 itself (the extraction as it is: a plain folder, never the working tree, so an edited file or
+Runs five mock-mode scenarios against J2 itself (the extraction as it is: a plain folder, never the working tree, so an edited file or
 a `.pyc` cannot matter; `--commit`, by default `BASELINE`, only names the commit it was extracted from and is recorded as `j2_commit`)
 in a child process, with every J2 path under a temp folder and J2's Chrome checks faked as its own `--fast` flow does. Per scenario it
 keeps the outcome, the spend, the hash of the last page, the hashes of the sections and of the workflows and, for every model call in
@@ -19,8 +19,6 @@ same normalisation as J2's `plain_unchanged`). The engine is expected to ask the
     brewlab_fixes0    the Brew Lab brief, J2_FIXES=0, realization off (the classic path of J2's flow test)
     brewlab_fixes1    the same with J2_FIXES=1
     realization       the same with J2_REALIZATION=1 (J2's default: the planner of j2_realization.py runs)
-    prd               J2_OUTPUT=prd with the QuickQueue brief (a document run, no website)
-    design_docs       "write the design docs first": PRD, HLD and LLD in a chain, then the website, budget 900
     template_library  J2_TEMPLATE_LIBRARY=1 with the Thread & Loom boutique brief into an empty library
     agent_answer      the `realization` run, then one question to Adaptation through `j2_agent.answer` with a stub in place of the
                       model: the one prompt J2's agent view adds. Its last call is `["adaptation", sha(system), sha(user)]`; the
@@ -54,15 +52,6 @@ BREW_LAB = ("A one-page website for Brew Lab, a small specialty coffee shop in I
             "see the menu with prices, the opening hours, and where to find us, and be able to pre-order a coffee for "
             "pickup. It should feel warm and modern and work well on a phone. Include a section about our beans and the "
             "farms they come from, and a simple loyalty-card explainer (buy 9, get the 10th free).")
-BREW_FACTS = (" Users: coffee lovers and office staff. Problem: people can't see the menu or order ahead. Must-have "
-              "features: see the menu with prices, pre-order a coffee, find the shop, read the opening hours. "
-              "Constraints: one page only. Success: 30 pre-orders per week.")
-PRD_BRIEF = ("Write a PRD for QuickQueue, a mobile app that lets clinic patients join a waiting line remotely. Users: "
-             "patients at small clinics and the front-desk staff who manage the line. Problem: patients wait 45 minutes on "
-             "average in crowded waiting rooms. Must-have features: join the queue from a phone, live position updates, SMS "
-             "alert when 2 patients are ahead, staff dashboard to call the next patient. Constraints: works on low-end "
-             "Android phones; no patient health data stored. Success: average in-room wait under 10 minutes; 60% of "
-             "patients join remotely within 3 months.")
 BOUTIQUE_BRIEF = ("make a website for my cousin's clothing boutique called Thread & Loom in Pune. it sells handloom "
                   "kurtas (1499, 1699), sarees (3499), cotton shirts (1299) and dupattas (899). people should be able "
                   "to browse products by category, filter by size and price, see a size guide, check new arrivals, "
@@ -78,8 +67,6 @@ SCENARIOS = {
     "brewlab_fixes0": {"env": {"J2_FIXES": "0"}, "brief": BREW_LAB, "budget": None},
     "brewlab_fixes1": {"env": {"J2_FIXES": "1"}, "brief": BREW_LAB, "budget": None},
     "realization": {"env": {"J2_FIXES": "0", "J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None},
-    "prd": {"env": {"J2_FIXES": "0", "J2_OUTPUT": "prd"}, "brief": PRD_BRIEF, "budget": 200},      # D457: an eleven-section PRD costs 148; the default 100 funds none of it
-    "design_docs": {"env": {"J2_FIXES": "0"}, "brief": BREW_LAB + " Write the design docs first." + BREW_FACTS, "budget": 900},
     "template_library": {"env": {"J2_FIXES": "0", "J2_TEMPLATE_LIBRARY": "1"}, "brief": BOUTIQUE_BRIEF, "budget": 1400},
     "agent_answer": {"env": {"J2_FIXES": "0", "J2_REALIZATION": "1"}, "brief": BREW_LAB, "budget": None,
                      "ask": {"who": "adaptation", "q": "Why was W-3 scored below the gate?"}},
@@ -151,11 +138,6 @@ def child(kind: str, folder: str, name: str, work: str) -> int:
     else:
         sys.path.insert(0, str(REPO))
         from sutra_app.engine import j2, j2_check
-        if name in ("prd", "design_docs"):      # P56 (D472): a document chain is an old run's shape: it plans as before D472
-            sys.path.insert(0, str(REPO / "tests" / "engine"))
-            import legacy_chain
-            j2.J2Run._doc_type = staticmethod(lambda k: False)
-            j2.J2Run._plan_stages = legacy_chain.old_plan_stages
     if spec.get("ask"):
         freeze_time_of_day()
 
