@@ -2675,5 +2675,10 @@
   "id": "D585",
   "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
   "anchor": "Connector router"
+ },
+ {
+  "id": "D586",
+  "label": "terracotta stays the primary action colour; the deck's blue is not adopted (D586)",
+  "anchor": null
  }
 ]
