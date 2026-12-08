@@ -1,14 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { fetchVaultNote, fetchVaultRunPage } from '../api/live'
+import { fetchVaultNote } from '../api/live'
 import { agoLabel } from '../lib/ago'
 import { VaultScreen } from '../screens/VaultScreen'
 import vaultCss from '../styles/vault.css?raw'
-import { errorEnvelope, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
+import liveSource from '../api/live.ts?raw'
+import vaultHookSource from '../hooks/useVault.ts?raw'
+import vaultTreeSource from '../screens/vault/VaultTree.tsx?raw'
+import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { REPORT_DOC, REPORT_GRAPH, REPORT_LINKS, REPORT_PATH, TREE, bigTree, enc, row } from '../test/fixtures/vault'
 
 /** Wave 10 (FIX2-LIBVAULT) Vault fixes, against the exact URLs the server is asked: the pager row below the tree (TREE-7), the top-level
- *  Unfiled folder (VLT-7), the paged run route (FB-3), the agent / run / updated chips (VLT-12, VLT-13), link rows that name their target
+ *  Unfiled folder (VLT-7), a long run paged by the shared pager, never grown (FB-3, D575), the agent / run / updated chips (VLT-12, VLT-13), link rows that name their target
  *  (VLT-18), the caption strip (VLT-17) and the empty global graph (VLT-10). */
 
 vi.mock('../three/GraphView', () => ({
@@ -128,73 +131,48 @@ describe('Vault tree: a top-level Unfiled folder', () => {
   })
 })
 
-/* ---------------- FB-3: the paged run route ---------------- */
+/* ---------------- FB-3: a long run is paged by the shared pager, never grown ---------------- */
 
-describe('Vault tree: the rest of a run is read a page at a time', () => {
-  const rows = (from: number, to: number): Record<string, unknown>[] =>
-    Array.from({ length: to - from }, (_, i) => row(`departments/web/runs/r1/doc-${String(from + i + 1).padStart(3, '0')}.md`, `Doc ${from + i + 1}`))
-  /** A tree whose run block lists 24 of its 30 notes: the server says `count: 30`. */
-  const cut = (): object => {
-    const t = bigTree(24) as unknown as { departments: Array<{ runs: Array<{ count: number; docs: unknown[] }> }> }
-    t.departments[0].runs[0].count = 30
-    return t
-  }
-  const RUN_PAGE = 'GET /api/vault/tree?run=run%3Aweb%2Fr1&offset=24&limit=24'
-
-  it('"Show more notes" reads the next page by its exact URL, appends its notes and goes when the run has no more', async () => {
-    h = routeFetch({ [TREE_URL]: cut(), [RUN_PAGE]: { docs: rows(24, 30), total: 30, offset: 24, limit: 24 } })
+describe('Vault tree: a run of more than a page is paged with numbered pages (FB-3, D575)', () => {
+  it('lists 60 notes as 50 + 10 under one pager, reads the tree once and never asks for a run, and has no Show more notes', async () => {
+    h = routeFetch({ [TREE_URL]: bigTree(60) })
     mount('/vault')
     await screen.findByRole('tree')
     fireEvent.click(node('d:web'))
     fireEvent.click(node('r:web/r1'))
-    expect(document.querySelectorAll('.vnote')).toHaveLength(24)
-    expect(node('r:web/r1').textContent).toBe('Build it30') // the server's count, not what was listed
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show more notes' }))
-    await waitFor(() => expect(document.querySelectorAll('.vnote')).toHaveLength(30))
-    expect(screen.getByText('Doc 30')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Show more notes' })).toBeNull()
-    expect(calls()).toEqual([TREE_URL, RUN_PAGE])
+    expect(node('r:web/r1').textContent).toBe('Build it60')
+    expect(document.querySelectorAll('.vnote')).toHaveLength(50)
+    const pager = document.querySelector<HTMLElement>('.vpager')!
+    expect(within(pager).getByText('1–50 of 60')).toBeInTheDocument()
+    fireEvent.click(within(pager).getByRole('button', { name: 'Page 2' }))
+    expect(document.querySelectorAll('.vnote')).toHaveLength(10)
+    expect(within(pager).getByText('51–60 of 60')).toBeInTheDocument()
+    expect(screen.getByText('Doc 60')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull()
+    expect(screen.queryByText(/show more notes/i)).toBeNull()
+    expect(calls()).toEqual([TREE_URL]) // exactly one read: no `?run=` page, however long the run
     expect(h.unmatched()).toEqual([])
   })
 
-  it('a page that fails says why, keeps what is listed and can be asked again', async () => {
-    let tries = 0
-    h = routeFetch({
-      [TREE_URL]: cut(),
-      [RUN_PAGE]: () => (++tries === 1 ? errorEnvelope(500, 'internal', 'the page could not be read') : { docs: rows(24, 30), total: 30, offset: 24, limit: 24 }),
-    })
-    mount('/vault')
-    await screen.findByRole('tree')
-    fireEvent.click(node('d:web'))
-    fireEvent.click(node('r:web/r1'))
-    fireEvent.click(screen.getByRole('button', { name: 'Show more notes' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('the page could not be read')
-    expect(document.querySelectorAll('.vnote')).toHaveLength(24)
-    fireEvent.click(screen.getByRole('button', { name: 'Show more notes' }))
-    await waitFor(() => expect(document.querySelectorAll('.vnote')).toHaveLength(30))
-    expect(screen.queryByRole('alert')).toBeNull()
+  it('a deep link to a note on the second page of a long run opens exactly its ancestors and turns to that page (the whole run is in the tree)', async () => {
+    const last = 'departments/web/runs/r1/doc-055.md'
+    h = routeFetch({ [TREE_URL]: bigTree(60), [docKey(last)]: { ...REPORT_DOC, path: last }, [linksKey(last)]: REPORT_LINKS, [graphKey(last)]: REPORT_GRAPH })
+    mount(`/vault?note=${enc(last)}`)
+    await waitFor(() => expect(node('d:web').getAttribute('aria-expanded')).toBe('true'))
+    expect(node('r:web/r1').getAttribute('aria-expanded')).toBe('true')
+    expect(node(last).getAttribute('aria-current')).toBe('true')
+    expect(within(document.querySelector<HTMLElement>('.vpager')!).getByText('51–60 of 60')).toBeInTheDocument()
   })
 
-  it('a run the tree lists in full has no button', async () => {
-    h = routeFetch({ [TREE_URL]: bigTree(24) })
-    mount('/vault')
-    await screen.findByRole('tree')
-    fireEvent.click(node('d:web'))
-    fireEvent.click(node('r:web/r1'))
-    expect(screen.queryByRole('button', { name: 'Show more notes' })).toBeNull()
-    expect(calls()).toEqual([TREE_URL])
-  })
-
-  it('fetchVaultRunPage asks the run route with its three parameters and says where the next page starts', async () => {
-    h = routeFetch({ [RUN_PAGE]: { docs: rows(24, 48), total: 60, offset: 24, limit: 24 } })
-    const page = await fetchVaultRunPage('run:web/r1', 24, 24)
-    expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/tree?run=run%3Aweb%2Fr1&offset=24&limit=24' }])
-    expect(page.nodes).toHaveLength(24)
-    expect(page.next).toBe(48)
-    h.restore()
-    h = routeFetch({ [RUN_PAGE]: { docs: rows(24, 30), total: 30, offset: 24, limit: 24 } })
-    expect((await fetchVaultRunPage('run:web/r1', 24, 24)).next).toBeNull()
+  it('the run page route has no reader left: nothing in the client names it, and the "Show more notes" button, its hook state and its style are gone', () => {
+    for (const [name, text] of [
+      ['api/live.ts', liveSource],
+      ['hooks/useVault.ts', vaultHookSource],
+      ['screens/vault/VaultTree.tsx', vaultTreeSource],
+    ] as const) {
+      expect(text, name).not.toMatch(/Show more notes|fetchVaultRunPage|loadMore|moreBusy|moreError|vmore|tree\?run=/)
+    }
+    expect(vaultCss).not.toMatch(/\.vmore/)
   })
 })
 

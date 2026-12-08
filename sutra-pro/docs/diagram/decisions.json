@@ -2657,6 +2657,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D575",
+  "label": "a result file is paged by bytes; the Vault run page route is removed",
+  "anchor": null
+ },
+ {
   "id": "D580",
   "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
   "anchor": "Desktop app · Electron window"
@@ -2670,5 +2675,15 @@
   "id": "D582",
   "label": "tests/engine runs in CI as four shards (D582)",
   "anchor": null
+ },
+ {
+  "id": "D583",
+  "label": "Audit gets the charter's test first; the page gate stays out of a folder (P104, P105)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D585",
+  "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
+  "anchor": "Connector router"
  }
 ]

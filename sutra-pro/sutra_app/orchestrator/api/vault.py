@@ -3,11 +3,6 @@ these paths exists (404 from the framework, before anything else), and this modu
 token is needed or checked, as for every read of the app.
 
     GET /api/vault/tree                          -> the department > run > document tree, `unfiled`, `library` (what an agent made), `notes` and `transcripts`, bounded (`truncated`)
-    GET /api/vault/tree?run=run:<department>/<run id>[&offset=0&limit=24]
-                                                 -> one page of that run's notes: the run's block of the tree (`id`, `title`, `status`, `task_id`, `mtime`, `count`, `docs`) with
-                                                    `docs` cut to the page, plus `ref`, `dept`, `total` (every row of the run, a struck one too), `offset`, `limit`, `truncated`,
-                                                    `generated_at`. The same order as the tree, so pages never overlap or skip. `offset` or `limit` without `run` is a 422; a
-                                                    malformed ref is a 422, an unknown run the plain `not_found`. Without `run` the response is the tree above, unchanged.
     GET /api/vault/doc?path=                     -> one note: `content` (markdown), `filing`, `frontmatter`, `meta`, `linked_from`
     GET /api/vault/search?q=[&offset=0&limit=20] -> `documents` (one page: title hits before body hits, newest first, server-built plain-text snippets), `records`
                                                     (departments and runs: the same `offset` and `limit` page them), `counts` (the whole numbers of both), `truncated`
@@ -76,10 +71,9 @@ def _json(request: Request, data: object) -> RedactedJSONResponse:
 def build_router() -> APIRouter:
     router = APIRouter(prefix="/api/vault", tags=["vault"], dependencies=[Depends(vault_enabled)])
 
-    @router.get("/tree", summary="The vault tree: departments, runs, documents, the library, the owner's notes and the transcripts; or one page of one run's notes")
-    async def tree(request: Request, run: str | None = Query(None, max_length=1000), offset: int | None = Query(None, ge=0, le=100000),
-                   limit: int | None = Query(None, ge=1, le=100)) -> RedactedJSONResponse:
-        return _json(request, await run_blocking(lambda: _service(request).tree(run, offset, limit)))
+    @router.get("/tree", summary="The vault tree: departments, runs, documents, the library, the owner's notes and the transcripts")
+    async def tree(request: Request) -> RedactedJSONResponse:
+        return _json(request, await run_blocking(lambda: _service(request).tree()))
 
     @router.get("/doc", summary="One note, with its text, its filing and its first backlinks")
     async def doc(request: Request, path: str = Query("", max_length=1000)) -> RedactedJSONResponse:

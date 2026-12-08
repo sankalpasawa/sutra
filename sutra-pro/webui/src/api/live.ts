@@ -205,20 +205,9 @@ export function buildVaultTree(raw: LiveTree): VaultTree {
     if (!ref) continue
     const key = `d:${ref}`
     const runs = asList(d.runs).map((r) => {
-      const id = String(r.id ?? '')
-      const runKey = `r:${ref}/${id}`
-      // the server counts more notes than it listed: the rest is read a page at a time (`GET /api/vault/tree?run=`)
-      const listed = asList(r.docs).length
-      const loadedRows = asList(r.docs).filter((d) => d.missing !== true && typeof d.path === 'string' && d.path !== '').length
-      const hasMore = id !== '' && typeof r.count === 'number' && r.count > loadedRows
-      // a run that two or more agents wrote notes in is grouped by agent; a run with one agent, none, or notes still to read stays one flat list
-      const kids = hasMore ? notes(r.docs, runKey) : notesByAgent(r.docs, runKey)
-      const node = group(runKey, String(r.title ?? r.id ?? 'Run'), key, kids)
-      if (hasMore) {
-        node.count = r.count as number
-        node.more = { ref: `run:${ref}/${id}`, offset: listed }
-      }
-      return node
+      const runKey = `r:${ref}/${String(r.id ?? '')}`
+      // a run that two or more agents wrote notes in is grouped by agent; a run with one agent, or none, stays one flat list
+      return group(runKey, String(r.title ?? r.id ?? 'Run'), key, notesByAgent(r.docs, runKey))
     })
     roots.push(group(key, String(d.name ?? ref), null, runs))
   }
@@ -255,26 +244,6 @@ export function buildVaultTree(raw: LiveTree): VaultTree {
 /** GET /api/vault/tree (read → no token): the tree as a node model. */
 export async function fetchVaultTree(): Promise<VaultTree> {
   return buildVaultTree(await api.get<LiveTree>('/api/vault/tree'))
-}
-
-/** The page size a run's next notes are read at (the route's own default, vault/library.py `PAGE_DEFAULT`). */
-export const RUN_PAGE = 24
-
-interface LiveRunPage {
-  docs?: LiveRow[]
-  /** Every row of the run, struck ones too. */
-  total?: number
-  offset?: number
-}
-
-/** One page of the notes the tree did not list for a run: `GET /api/vault/tree?run=<ref>&offset=&limit=` (read → no token). `next` is the
- *  offset of the page after this one, or null when the run has no more rows. */
-export async function fetchVaultRunPage(ref: string, offset: number, limit: number = RUN_PAGE): Promise<{ nodes: VaultNode[]; next: number | null }> {
-  const r = await api.get<LiveRunPage>(`/api/vault/tree?run=${enc(ref)}&offset=${offset}&limit=${limit}`)
-  const rows = asList(r.docs)
-  const nodes = rows.map(noteNode).filter((n): n is VaultNode => n !== null)
-  const end = offset + rows.length
-  return { nodes, next: rows.length > 0 && typeof r.total === 'number' && end < r.total ? end : null }
 }
 
 interface LiveDoc {

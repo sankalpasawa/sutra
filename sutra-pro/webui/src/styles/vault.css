@@ -118,41 +118,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* "Show more notes": the rest of a run the tree did not list in full */
-.vmore {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 4px 8px 4px calc(8px + (var(--lvl, 1) - 1) * 14px);
-}
-.vmore-btn {
-  align-self: flex-start;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.vmore-btn:hover:not(:disabled) {
-  background: var(--hover);
-}
-.vmore-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.vmore-err {
-  margin: 0;
-  font-size: 12px;
-  color: var(--red);
-  overflow-wrap: anywhere;
-}
 /* a tree row: group or note, indented by its level */
 .vrow {
   display: flex;

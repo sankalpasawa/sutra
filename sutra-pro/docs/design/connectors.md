@@ -128,6 +128,7 @@ class ConnectorConfig(M):    # paths and executables; tests point these at the f
 | `overloaded`, `server_error` | `OverloadedError`, `ServerError` | unavailable | yes | yes | "{provider} is busy" / "{provider} had a server error" |
 | `timeout` | `CallTimeoutError`(`ModelTimeout`) | timeout | yes | yes | "{provider} did not answer within {n} s" |
 | `crashed`, `protocol_error` | `CrashedError`, `ProtocolError` | unavailable | yes, no | yes | "{cli} stopped unexpectedly (exit {n})" / "{cli} gave output this app cannot read" |
+| `command_too_long` | `CommandTooLongError` (D585) | unavailable | no | yes | "Windows refused to start {Provider}: the command line is too long. There is nothing to change on your side: please report it. The log says how long each part of the command was, never what it said." Windows runs npm's `.cmd` launcher through cmd.exe (about 8,191 characters for the whole line); not a crash (no retry, no breaker, not "not installed") |
 | `provider_error`, `model_not_found` | `ProviderError`, `ModelNotFoundError` | unavailable | yes, no | yes | message tail / "model {slug} is not available" |
 | `session_lost` | `SessionLostError` | unavailable | no (new session, 3.6) | n/a | internal |
 | `empty_reply` | `EmptyReplyError` | bad_output | yes | yes | "{provider} returned nothing" |
@@ -172,7 +173,7 @@ class ModelConnector(ABC):
 Command line; evidence: fixtures and J2 `llm.py:109-128`.
 ```
 claude -p --output-format stream-json --verbose --model <alias|full> --effort <low|medium|high|xhigh|max>
-  [--system-prompt "<text>" | --system-prompt-file <0600 temp file> when len(system) > 20000 (J2 llm.py:117-123)]
+  [--system-prompt "<text>" | --system-prompt-file <0600 temp file> when len(system) > 20000 (J2 llm.py:117-123); on Windows ALWAYS the file when there is a system text (D585)]
   --tools "" --strict-mcp-config --disable-slash-commands --setting-sources ""
   [--no-session-persistence]                       # one-shot calls
   [--session-id <uuid> (turn 1) | --resume <uuid> (turn n)]  [--include-partial-messages]     # chat turns
@@ -183,6 +184,7 @@ claude -p --output-format stream-json --verbose --model <alias|full> --effort <l
 stdin = the user prompt (never argv) · cwd = a fresh empty temp dir (one-shot) or the session work dir · env = allowlist (CD2)
 ```
 - `effort` is validated before spawning: the CLI only warns on a bad value (1.2 row 11). `--safe-mode` is never used with tools (it drops them).
+- Windows (D585): npm installs `claude` as `claude.cmd`, which Windows runs through cmd.exe, and cmd.exe takes about 8,191 characters for the whole command line. A system prompt between roughly 8,000 and 20,000 characters used to go on the line and was refused ("The command line is too long."), so on Windows (`oslayer.IS_WINDOWS`) every non-empty system prompt goes in the private file; macOS and Linux keep the 20,000 threshold. The retry for a CLI without `--system-prompt-file` puts the text inline only up to 6,000 characters on Windows; a longer one ends in `command_too_long`. The other arguments (`--json-schema`, `--allowedTools`, `--settings`) share the 8,191: the longest line the app builds is measured by `tests/connectors/test_claude_windows_cmd.py` (a ceiling of 7,500). Codex has no such argument (its prompt is on stdin, its schema in a file).
 - The model alias comes from the policy (default `sonnet`, J2 `llm.py:40`); `CLAUDE_CLI_MODEL` (J2 `SETUP.md:94`) and `SUTRA_CLAUDE_MODEL` override it.
 - Lines that are not a JSON object are skipped and counted; unknown `type` values are ignored.
 | line | becomes |
@@ -195,7 +197,7 @@ stdin = the user prompt (never argv) · cwd = a fresh empty temp dir (one-shot) 
 Error mapping (ids are test ids; first match wins). `is_error` and `subtype` are separate: a failed call can carry `subtype "success"` (row 2). Success needs exit 0 and `is_error == false` (J2 `llm.py:179`).
 | id | condition | code | fixture (in `tests/fixtures/connectors/`) |
 |---|---|---|---|
-| C1 | spawn raises `FileNotFoundError`/`PermissionError`, or `shutil.which` is None | cli_missing | PATH emptied |
+| C1 | spawn raises `FileNotFoundError`/`PermissionError`, or `shutil.which` is None (not a `FileNotFoundError` with `winerror` 206 or 87: that is the line being too long, C20) | cli_missing | PATH emptied |
 | C2 | exit 1, no stdout line, stderr starts "error: unknown option" | cli_flag_unsupported | `cli_errors.json` claude_unknown_option |
 | C3 | exit 1, no stdout line, stderr "--json-schema is not valid JSON" → invalid_request; "System prompt file not found" → cli_flag_unsupported (retry once with inline `--system-prompt`) | as listed | `cli_errors.json` claude_invalid_json_schema, claude_system_prompt_file_missing |
 | C4 | `assistant.error == authentication_failed` | not_signed_in | `claude/stream_not_logged_in.jsonl` |
@@ -214,7 +216,7 @@ Error mapping (ids are test ids; first match wins). `is_error` and `subtype` are
 | C17 | `result.subtype == error_during_execution` otherwise | provider_error | `derived/claude_error_during_execution.jsonl` |
 | C18 | `result.subtype == error_max_budget_usd` | envelope_exceeded | C17 with the subtype edited |
 | C19 | `result.is_error` without `assistant.error`: status 401/403 or text "Not logged in" / "Please run /login" → not_signed_in; 429 → rate_limited; 5xx → server_error | as listed | edits of the not-logged-in stream |
-| C20 | no `result`, killed by a signal or exit ≠ 0 | crashed | `derived/claude_truncated_no_result.jsonl` + exit 137 |
+| C20 | no `result`, killed by a signal or exit ≠ 0. On Windows (D585) a failing exit with no stream whose stderr says "The command line is too long." (cmd.exe's words), or a spawn that raises `OSError` with `winerror` 206 or 87, is `command_too_long` | crashed (`command_too_long` for the Windows case) | `derived/claude_truncated_no_result.jsonl` + exit 137 |
 | C21 | no `result`, exit 0 | protocol_error | same, exit 0 |
 | C22 | total deadline, or idle deadline (partials only) | timeout (`detail.which`) | fake `hang`, `slow` |
 | C23 | `stop()` called | cancelled | fake `slow` |
