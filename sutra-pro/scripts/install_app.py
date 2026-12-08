@@ -241,6 +241,13 @@ def health(port: int) -> Optional[dict]:
     return body if isinstance(body, dict) and body.get("ok") is True else None
 
 
+def console_host(command: str) -> bool:
+    """True when `command` is Windows' console host (`conhost.exe`, as `\\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4` or quoted), whatever the case."""
+    first = command.strip()
+    first = first[1:].split('"', 1)[0] if first.startswith('"') else (first.split(None, 1) or [""])[0]
+    return re.split(r"[\\/]", first)[-1].lower() == "conhost.exe"
+
+
 def busy_work(data: Path) -> list[str]:
     """What the server of this data folder is doing right now, as command lines: its children (an engine run, the `claude` or `codex` process of a chat turn) and
     any engine process of a run folder below `data`, whoever started it. An idle server has none."""
@@ -248,6 +255,8 @@ def busy_work(data: Path) -> list[str]:
     server = server_of(data)
     found = []
     for pid, parent, command in table:
+        if windows() and console_host(command):
+            continue          # Windows gives every console program, the idle server included, a conhost.exe child: it is not work
         if (server and parent == server[0]) or any(contains(command, f"sutra_app.engine --run-dir {data}{sep}") for sep in ("/", "\\")):
             found.append(f"{pid} {command[:110]}")
     return found

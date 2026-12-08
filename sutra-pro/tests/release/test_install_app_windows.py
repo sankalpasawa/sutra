@@ -183,6 +183,25 @@ def test_an_engine_run_of_the_betas_data_folder_is_busy_work_with_either_separat
     assert [line.split()[0] for line in ia.busy_work(data)] == ["700"]
 
 
+def test_the_idle_servers_console_host_is_not_busy_work(win):
+    """Windows starts a conhost.exe for every console program, the idle server's python.exe too: closing the beta must not wait on it."""
+    running_beta(win, children=[r"\??\C:\WINDOWS\system32\conhost.exe 0x4", r'"C:\Windows\System32\CONHOST.EXE" 0xffffffff -ForceV1'])
+    assert ia.busy_work(win.home / ".sutra-pro-beta") == []
+    assert ia.quit_app(win.apps / "Sutra Pro Beta", "beta") is True, "an idle beta with only a console host is closed"
+    assert [call for call in win.calls if call[0] == "taskkill"] == [["taskkill", "/PID", "500"]]
+
+
+def test_a_real_child_beside_the_console_host_is_still_busy_work(win):
+    running_beta(win, children=[r"\??\C:\WINDOWS\system32\conhost.exe 0x4", "claude -p hello"])
+    assert [line.split(None, 1)[1] for line in ia.busy_work(win.home / ".sutra-pro-beta")] == ["claude -p hello"]
+
+
+@pytest.mark.parametrize("command, host", [(r"\??\C:\WINDOWS\system32\conhost.exe 0x4", True), (r'"C:\Windows\System32\Conhost.exe" 0x4', True),
+                                           ("conhost.exe", True), (r"C:\tools\myconhost.exe", False), ("python.exe -c conhost.exe", False), ("", False)])
+def test_what_counts_as_the_console_host(command, host):
+    assert ia.console_host(command) is host
+
+
 # ================================================================ closing, copying, opening
 
 def test_a_working_beta_is_not_closed(win):
