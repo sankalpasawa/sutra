@@ -45,12 +45,12 @@ ENV_NAMES = {
 NODE_DEFAULT_CAPS: Mapping[str, int | None] = MappingProxyType({
     "max_parallel": 3,           # nodes of one project running together
     "max_nodes": 12,             # workers in one project (the plan limit); reviewers come on top
-    "node_calls": 60,            # model calls one node may make
+    "node_calls": 400,           # model calls one node may make: since D564 a one-step plan holds a whole team run, which makes hundreds of calls
     "node_usd": None,            # dollars one node may spend (none unless the owner sets it)
-    "node_wall_s": 1800,         # 30 minutes of wall time for one node
+    "node_wall_s": 18000,        # 5 hours of wall time for one node: since D564 a one-step plan holds a whole team run, and a long team run can take hours
     "retries": 1,                # extra attempts of a failed or silent node
     "review_loops": 2,           # times a reviewer may send work back
-    "project_wall_s": 7200,      # 2 hours for the whole project
+    "project_wall_s": 21600,     # 6 hours for the whole project: above one node's 5 hours, so a one-step plan still has room for its review
     "lease_s": 90,               # a node silent this long loses its lease
     "approval_expiry_s": 86400,  # an unanswered gate counts as refused after 24 hours
     "depth": 1,                  # a node can never start a node
