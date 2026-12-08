@@ -8063,7 +8063,7 @@ class J2Run:
                 marks = {k: [] for k in marks}     # and Identity's item numbers no longer point at them
         # The no-errors gate has fixed wording: Identity can't extend it with features (runs/j2-20261009-133203
         # item 16 added filters and category browsing, so it couldn't pass once those were dropped).
-        goal["done_when"] = [GATE_TEXT if NO_ERRORS_GATE.search(str(c)) else
+        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder) and NO_ERRORS_GATE.search(str(c)) else      # P104 (D583): a page's gate
                              (c.get("criterion") or c.get("text") or str(c)) if isinstance(c, dict) else c
                              for c in goal.get("done_when") or []]
         crit, core = goal["done_when"], goal.pop("core", None)

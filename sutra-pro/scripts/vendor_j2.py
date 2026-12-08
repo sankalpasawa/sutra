@@ -71,7 +71,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P98" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P104" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -6970,6 +6970,12 @@ def _check(name, entry):
             self.post("system", note["text"])
         goal = {"statement": " ".join(str(t or "") for t in said if t), "brief": True}
 '''),
+    # ---- P104 (D583, bug B-0008): the no-errors gate is a page's. It rewrote any item that names JavaScript errors into GATE_TEXT and
+    # gave it the render check, whatever the output; a folder or a document has no render check (_turn_audit gives it an empty one), so
+    # the item could never pass and Identity's own check for it (a test file, say) was thrown away.
+    Edit("P104", "j2.py", r'''        goal["done_when"] = [GATE_TEXT if NO_ERRORS_GATE.search(str(c)) else
+''', r'''        goal["done_when"] = [GATE_TEXT if not (self.doc or self.folder) and NO_ERRORS_GATE.search(str(c)) else      # P104 (D583): a page's gate
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS
@@ -7047,6 +7053,7 @@ PATCH_NOTES = {
     "P96": "(D571; no model prompt changes) a sandboxed program is launched by `llm.sandbox_launch`: the real run (`real_run`) and the test rerun (`sandbox_rerun`) no longer build the `-c` string and the environment themselves (amends P41, P42 and P47). macOS and Linux get exactly the string and environment they always had (`env NAME=value` inside the shlex-joined `-c`); on Windows srt gives the program no environment and cmd.exe reads the string, so argv and environment travel in a sidecar file that `winwrap.py` reads and the string holds only quoted paths (P41's old ponytail comment about Windows is gone). A launch refused for a path cmd.exe would read as a command, and a sandbox that could not start (`llm.launch_failure`: the stand-in's or the wrapper's own exit status with its own line, or srt-win's own refusal), are \"not run\": the real run says `not run: ...`, the test rerun is `not_run: could_not_start` (machine class, P59), and `_env_install` posts the evidence once and does not send the builder to fix requirements.txt (the ticket untested-not-failing/ticket-sandbox-cannot-start).",
     "P97": "(D571; no model prompt changes) on Windows a planned real run starts only in a ready sandbox: `_real_run_next` asks `llm.real_run_refusal()` before anything else and, when it answers (live, J2_SANDBOX not 0 on purpose, the sandbox not ready), files the run as not run through `_dry_run_refused` with the plain-words reason, which names the setup button and J2_SANDBOX=0. Reverses D452's assumption A-1 for Windows only; macOS and Linux are unchanged (`real_run_refusal` is \"\" there).",
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
+    "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
 }
 
 
