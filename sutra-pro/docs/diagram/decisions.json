@@ -2665,5 +2665,10 @@
   "id": "D585",
   "label": "Windows: every system prompt goes in a file; a command line Windows refuses is said plainly (D585)",
   "anchor": "Connector router"
+ },
+ {
+  "id": "D587",
+  "label": "a tool-enabled claude worker can run in the OS sandbox, off by default, never on Windows (D587)",
+  "anchor": "Connector router"
  }
 ]

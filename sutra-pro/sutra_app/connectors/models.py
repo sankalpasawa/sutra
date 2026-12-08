@@ -283,6 +283,7 @@ class ConnectorConfig(M):
     python: str = sys.executable
     extra_env: dict[str, str] = {}
     claude_desktop: bool = False
+    worker_sandbox: bool = False       # D587: SUTRA_WORKER_SANDBOX, a claude spawn that is offered the owner's folder's tools gets the OS-sandbox `--settings` (macOS/Linux only). Set by `discover.connector_config` from the environment
 
     @field_validator("extra_env")
     @classmethod
