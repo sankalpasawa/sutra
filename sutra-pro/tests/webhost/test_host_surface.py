@@ -79,6 +79,11 @@ def host_routes(app: FastAPI) -> list[tuple]:
     return [row for row in table(app) if row[0].startswith("/webui")]
 
 
+def warnings_of(caplog, logger: str = "sutra_app.webhost.webui") -> list[str]:
+    """What `logger` said at WARNING or above. Never `caplog.records` whole: an earlier test of a full run may have lowered the root logger, and every other logger's INFO then lands there too."""
+    return [r.getMessage() for r in caplog.records if r.name == logger and r.levelno >= logging.WARNING]
+
+
 def boot_text(html: str) -> str:
     found = re.search(r'<script type="application/json" id="sutra-boot">.*?</script>', html, re.S)
     assert found, "no boot block"
@@ -162,7 +167,7 @@ def test_an_index_without_the_marker_is_served_as_it_is_with_a_warning(tmp_path,
             page = client.get("/webui/")
     assert page.status_code == 200 and page.text == plain and TOKEN not in page.text
     assert page.headers["content-security-policy"] == POLICY
-    assert [r.getMessage() for r in caplog.records] == ["the built index.html has no boot marker; serving it without the launch token"]
+    assert warnings_of(caplog) == ["the built index.html has no boot marker; serving it without the launch token"]
 
 
 # ---- the assets ----------------------------------------------------------------------------------------------------------------
@@ -219,7 +224,7 @@ def test_the_html_error_pages_are_installed_with_the_react_app_and_without_it(tm
         assert client.get("/no/such/page").json() == {"detail": "Not Found"}
 
 
-def test_an_unexpected_error_is_a_500_page_for_a_browser_and_logs_once_under_the_hosts_name(tmp_path, caplog):
+def test_an_unexpected_error_is_a_500_page_for_a_browser_and_the_json_envelope_for_a_script(tmp_path):
     app = make_app(tmp_path)
 
     @app.get("/boom")
@@ -227,9 +232,8 @@ def test_an_unexpected_error_is_a_500_page_for_a_browser_and_logs_once_under_the
         raise RuntimeError("secret-detail-from-inside")
 
     with TestClient(app, base_url=BASE, raise_server_exceptions=False) as client:
-        with caplog.at_level(logging.ERROR):
-            page = client.get("/boom", headers=HTML)
-            script = client.get("/boom")
+        page = client.get("/boom", headers=HTML)
+        script = client.get("/boom")
     assert page.status_code == 500 and "<title>Something went wrong - Sutra Pro</title>" in page.text and "secret-detail-from-inside" not in page.text
     assert "<p>The app hit an unexpected error. The log file below holds the details.</p>" in page.text and "RuntimeError" not in page.text
     assert page.headers["content-security-policy"] == POLICY_NO_SCRIPTS and {k: page.headers[k] for k in PAGE_HEADERS} == PAGE_HEADERS
@@ -251,9 +255,9 @@ def test_a_second_mount_adds_nothing_and_an_unbuilt_app_mounts_nothing(tmp_path,
     said = f"SUTRA_WEBUI is on but the built app is missing ({tmp_path / 'not-built' / 'index.html'}); build it with `npm --prefix webui run build`"
     with caplog.at_level(logging.WARNING, logger="sutra_app.webhost.webui"):
         other = make_app(tmp_path / "other", webui=True)
-        assert [r.getMessage() for r in caplog.records] == [said]                                   # create_app says it once
+        assert warnings_of(caplog) == [said]                                                        # create_app says it once
         assert mount_webui(other, other.state.services) is False
-    assert [r.getMessage() for r in caplog.records] == [said, said] and host_routes(other) == []
+    assert warnings_of(caplog) == [said, said] and host_routes(other) == []
 
 
 def test_the_old_addresses_still_redirect_into_the_react_app(built):
