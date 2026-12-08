@@ -104,6 +104,7 @@ default branch; a tag push runs the workflow files of the tagged commit.
 | `sutra-pro-release-wheel` | push of a tag `sutra-pro-v*`, manual (input `tag`) | `guard`, `build`, `verify` (ubuntu-latest, macos-15 and windows-latest) |
 | `sutra-pro-release-macos` | the same tag, manual | `guard`, `dmg` (arm64 and x86_64), `verify` |
 | `sutra-pro-release-windows` | the same tag, manual | `guard`, `exe`, `verify` |
+| `sutra-pro-vendor-check` | a push to any branch or a pull request that changes `sutra-pro/**` (or the workflow), manual | `vendor-check` (ubuntu-latest) |
 
 **There is no separate release gate (D567).** A second, dispatch-only workflow once promoted a prebuilt wheel after verifying signed test evidence (D514). Nothing
 sealed that evidence after the sharded test jobs were removed, so it refused every commit; the workflow, its scripts and their tests are deleted. The gates are the
@@ -164,6 +165,16 @@ sdist. Then `uv build` (the sdist, then the wheel from that sdist), `scripts/che
 be a 307 into `/webui/`, the page must carry its launch token and name a script the server serves, the Vault, Work and Recipes routes must exist; and with `SUTRA_WEBUI=0` the
 old home must be back and `/webui/` a 404), and the built `dist/` kept as a workflow artifact. Locally: `scripts/py scripts/stage_webui.py --build`, `uv build`, then the same two
 scripts on the wheel.
+
+**sutra-pro-vendor-check / vendor-check.** The vendoring gate (D588), its own workflow with one job on ubuntu-latest (10 minutes at most, about a minute and a half in practice):
+a full checkout (`fetch-depth: 0`, because the pinned J2 is read from the history), `uv venv .venv --python 3.11` (`scripts/py` needs it; nothing is installed), then
+`scripts/py scripts/vendor_j2.py --from-git --check`. The script unpacks `git archive <BASELINE> prototypes/j2` into a temporary folder, rebuilds the whole engine tree in memory
+(J2 plus every numbered patch, `VENDORED.md`) and compares it with the checkout. It prints one `differs:` entry per file with one line per differing region ("line 5240 (inside P89):
+expected ..., found ...", or "outside every patch": an edit nobody wrote down), then `missing:` and `not in the J2 snapshot:` lines, a hint and a last line `vendor_j2 --check: N files, ok`
+or `N problem(s)`; Sutra's own data files are held to the sha256 the script pins. Any problem fails the job: the job summary shows the whole report. It runs on the same pushes and pull requests as
+`sutra-pro-ci` (a change under `sutra-pro/**`) and by hand; it does not wait for the other jobs and `release.py` does not wait for it (a follow-up). Locally, from a clone with history:
+`scripts/py scripts/vendor_j2.py --from-git --check`, and `tests/engine/test_vendor_check.py` runs the same check. A change to the engine is an Edit in `scripts/vendor_j2.py` and the same
+change to the vendored file in one commit; a new workflow file needs a beta tag, and this one rides in the one beta of the closeout (0.17.0-beta.1), which must show it green on that commit.
 
 **sutra-pro-release-wheel / guard** (first, seconds, no costly runner). `scripts/check_release_tag.py` compares the tag with
 `[project].version` and writes the release name and the pre-release flag the other jobs use. For a manual run it also requires that the tag already exists.

@@ -914,6 +914,36 @@
       "last_at": "2026-12-01T09:05:00Z"
     }
   ],
+  "/api/agent-counters?dept=web-design": {
+    "identity": {
+      "charter_items": 12,
+      "questions": 2,
+      "conflicts_decided": 1
+    },
+    "adaptation": {
+      "workflows_planned": 11,
+      "fixes_proposed": 2,
+      "assumptions": 3
+    },
+    "audit": {
+      "sent_back": 2
+    }
+  },
+  "/api/agent-counters?dept=web-design&run=j2-20261201-090000-0001": {
+    "identity": {
+      "charter_items": 12,
+      "questions": 2,
+      "conflicts_decided": 1
+    },
+    "adaptation": {
+      "workflows_planned": 11,
+      "fixes_proposed": 2,
+      "assumptions": 3
+    },
+    "audit": {
+      "sent_back": 2
+    }
+  },
   "/api/activity?dept=web-design&run=j2-20261201-090000-0001&who=identity": {
     "events": [
       {

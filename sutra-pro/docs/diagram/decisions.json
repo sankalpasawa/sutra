@@ -2672,6 +2672,16 @@
   "anchor": null
  },
  {
+  "id": "D578",
+  "label": "the agents' counters are counted from the run's own files; a count no file holds is not drawn",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D579",
+  "label": "the team page's Agent view is a full-width page; the project's stays a panel",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
   "id": "D580",
   "label": "a copy on its disk image says: drag Sutra Pro to Applications (D580)",
   "anchor": "Desktop app · Electron window"
@@ -2700,5 +2710,10 @@
   "id": "D587",
   "label": "a tool-enabled claude worker can run in the OS sandbox, off by default, never on Windows (D587)",
   "anchor": "Connector router"
+ },
+ {
+  "id": "D588",
+  "label": "the engine's vendoring is checked on every push: a drift is named by file, line and patch (D588)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

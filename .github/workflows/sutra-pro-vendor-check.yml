@@ -1,0 +1,80 @@
+# The vendoring check (D588): the J2 engine in sutra-pro/sutra_app/engine is exactly what scripts/vendor_j2.py makes of the pinned
+# `prototypes/j2` and its numbered patches, and a file that is not is named with its lines and the patch they belong to.
+#
+# WHAT IT RUNS: `scripts/vendor_j2.py --from-git --check`. The script takes the pinned sutra commit (BASELINE in the script, so the workflow and the
+# script can never disagree), unpacks `git archive <commit> prototypes/j2` into a temporary folder, rebuilds the whole tree in memory (the J2 files,
+# every numbered patch of the script, VENDORED.md) and compares it with the checkout: a file that differs, is missing or is not in the snapshot is
+# printed, one `differs:` line with one line per differing region ("line 5240 (inside P89): expected ..., found ..." or "outside every patch": an edit
+# nobody wrote down), and the exit status is 1. Sutra's own data files (the ones J2 does not have) are held to the sha256 the script pins.
+# It recomputes from the pin on every run and never compares one branch with another, so there is no "same as main" way for a drift to pass.
+#
+# A HARD GATE, not a report (D588): on 8 Dec 2026 the check found 32 problems on main (nine files that differ, 23 files not in the snapshot) because
+# P80, P87 and P89, a line each of P21 and P97, and 23 data files of Sutra's own had been made by hand to the vendored tree and never written into the
+# script. D588 wrote them down (overlay edits, and a hash for each own file), so the clean tree reports clean and the job fails on any drift. A change
+# to the engine is an Edit in scripts/vendor_j2.py and the same change to the vendored file, in one commit (docs/ai/analysis.md).
+#
+# WHY ITS OWN WORKFLOW, and why not one more job of sutra-pro-ci: it reads the history (fetch-depth 0, a full clone) and nothing else of the product,
+# so it neither waits for the backend gate nor slows it, and a failed vendoring check says what it is on the pull request's checks list. The
+# path filter is the product's own folder: a drift can only come from a change there (the vendored tree, the script that holds the pin), and the pin is
+# a commit, which no later change to `prototypes/j2` moves. `release.py` does not wait for this workflow: it gates on sutra-pro-ci (a follow-up of D588).
+name: sutra-pro-vendor-check
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["sutra-pro/**", ".github/workflows/sutra-pro-vendor-check.yml"]
+  pull_request:
+    paths: ["sutra-pro/**", ".github/workflows/sutra-pro-vendor-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: sutra-pro
+
+concurrency:
+  group: sutra-pro-vendor-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vendor-check:
+    name: vendored engine matches its pin
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # the whole history: `git archive` reads the pinned commit, which is far behind the tip
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      # scripts/py needs the .venv; the script uses the standard library only, so nothing is installed
+      - name: Create the virtual environment
+        run: uv venv .venv --python 3.11
+
+      # `tee` keeps the report for the summary, `pipefail` keeps the script's exit status: a drift fails this step and so the job
+      - name: Check the vendored engine against its pin
+        run: |
+          set -o pipefail
+          scripts/py scripts/vendor_j2.py --from-git --check 2>&1 | tee "$RUNNER_TEMP/vendor-check.txt"
+
+      - name: Write the job summary
+        if: always()
+        run: |
+          {
+            echo "### Vendoring check"
+            echo
+            if [ -f "$RUNNER_TEMP/vendor-check.txt" ]; then
+              echo '```'
+              head -c 60000 "$RUNNER_TEMP/vendor-check.txt"
+              echo '```'
+            else
+              echo "The job ended before the check ran."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import type { TeamAgent } from '../../api/chat'
+import { colorOfAgent } from '../../screens/project/agentCopy'
+import { Avatar } from '../ui/Avatar'
 import { AgentSession } from './AgentSession'
 import { fmtCost, fmtCount, fmtStarted } from './format'
 import { agentStateWords, useLiveAgentRow } from './liveAgentRow'
@@ -89,9 +91,12 @@ export function AgentSessionPanel({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="as-facts">
-          <h2 className="as-facts-title trunc" title={agent.label}>
-            {agent.label}
-          </h2>
+          <div className="as-facts-head">
+            <Avatar initials={(agent.label.charAt(0) || '?').toUpperCase()} color={colorOfAgent(agent.agent)} size={28} />
+            <h2 className="as-facts-title trunc" title={agent.label}>
+              {agent.label}
+            </h2>
+          </div>
           {unlisted && (
             <p className="as-note" role="status">
               This agent is no longer listed. Its facts are as they were when you opened it.
