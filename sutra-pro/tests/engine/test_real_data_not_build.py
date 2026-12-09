@@ -198,6 +198,72 @@ def test_registration_refuses_a_real_data_build_and_registers_the_real_run_that_
     assert run.rejections[-1]["key"] == ["real_data_build"]
 
 
+# ---- the rows that depend on a dropped real-data row: refused with it, by D601's dependency path -------------------------------------
+def pulse_plan(real):
+    """Pulse's shape: a profiling step on the real data (flag true, no real run), the program that depends on it and carries the real
+    run, and its test."""
+    script, test, _ = sort_proposals(real)
+    profile = {**test, "name": "Profile the real folder", "outputs": ["profile.md"], "covers": [], "dependencies": [], "needs_real_data": True}
+    program = {**script, "dependencies": ["Profile the real folder"], "needs_real_data": True}
+    tests = {**test, "dependencies": ["Build sort_files.py"], "needs_real_data": False}
+    return [profile, program, tests]
+
+
+def drop_and_register(run, rows, monkeypatch):
+    """The atom check on `rows` (Adaptation sends them again after the one retry), then the registration of what is left."""
+    monkeypatch.setattr(run, "call", lambda fn, fmt, task, mock, **kw: {"workflows": json.loads(json.dumps(rows))})
+    out = run._atoms_checked({"workflows": json.loads(json.dumps(rows))}, "{}", "TASK", lambda: "{}")
+    return [w["name"] for w in out["workflows"]], run._register(out["workflows"])
+
+
+def test_rows_that_depend_on_a_dropped_real_data_row_are_refused_with_it_and_nothing_is_half_registered(sort_run, monkeypatch):
+    make, real = sort_run
+    run = make()
+    left, (reg, refused, _) = drop_and_register(run, pulse_plan(real), monkeypatch)
+    assert left == ["Build sort_files.py", "Write test_sort_files.py"], "the profiling row is dropped by the atom check"
+    assert reg == [] and len(refused) == 2, "the program and its test depend on it: neither registers on a dead dependency"
+    keys = [x["key"] for x in run.rejections if x["workflow"] in left]
+    assert keys == [["dependency_refused", "atoms_checked"]] * 2, keys      # D601's key: the rule that refused the root is in it
+    why = next(x["reason"] for x in run.rejections if x["workflow"] == "Build sort_files.py")
+    assert "'Profile the real folder'" in why and "refused in this same proposal" in why and "real_run" in why, why
+    assert not any(x["key"] == ["dependencies"] for x in run.rejections), "not the model-format error 'names no workflow of this run'"
+
+
+def test_a_dependency_naming_no_row_at_all_is_still_the_unknown_dependency_error(sort_run, monkeypatch):
+    make, real = sort_run
+    run = make()
+    rows = pulse_plan(real)
+    rows[1]["dependencies"] = ["A row nobody sent"]
+    _, (reg, refused, _) = drop_and_register(run, rows, monkeypatch)
+    assert any(x["key"] == ["dependencies"] for x in run.rejections) and "Build sort_files.py" not in [w["name"] for w in reg]
+
+
+def test_the_retry_after_a_real_data_refusal_names_the_rows_that_depend_on_a_refused_one(sort_run, monkeypatch):
+    make, real = sort_run
+    run = make()
+    seen = []
+
+    def call(fn, fmt, task, mock, **kw):
+        seen.append(task)
+        return {"workflows": json.loads(json.dumps(pulse_plan(real)[1:]))}      # the reshaped plan: the profiling row is gone, the dependency stays
+    monkeypatch.setattr(run, "call", call)
+    run._atoms_checked({"workflows": json.loads(json.dumps(pulse_plan(real)))}, "{}", "TASK", lambda: "{}")
+    assert len(seen) == 1 and "depends on a refused one" in seen[0]
+
+
+def test_a_plan_reshaped_after_the_refusal_registers_whole_and_leaves_no_dropped_row_behind(sort_run, monkeypatch):
+    make, real = sort_run
+    run = make()
+    first = pulse_plan(real)
+    reshaped = [{**first[1], "dependencies": []}, first[2]]      # the profiling is part of the program's real run now
+    calls = []
+    monkeypatch.setattr(run, "call", lambda fn, fmt, task, mock, **kw: calls.append(task) or {"workflows": json.loads(json.dumps(reshaped))})
+    out = run._atoms_checked({"workflows": json.loads(json.dumps(first))}, "{}", "TASK", lambda: "{}")
+    assert len(calls) == 1 and run.__dict__["atom_refused"] == {}, "nothing is dropped, so nothing is remembered as dropped"
+    reg, refused, _ = run._register(out["workflows"])
+    assert [w["name"] for w in reg] == ["Build sort_files.py", "Write test_sort_files.py"] and not refused, refused
+
+
 # ---- the builder: made-up input ------------------------------------------------------------------------------------------------
 class Stop(BaseException):
     pass

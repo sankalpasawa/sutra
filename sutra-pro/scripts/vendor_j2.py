@@ -8774,6 +8774,7 @@ from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, 
 ''', r'''        held = []      # P126 (D603): the rows the first pass refused for needing real data, kept for the retry (_real_data_kept)
         for retry in (True, False):
             pool = norm(r.get("workflows"))
+            self.__dict__["atom_refused"] = {}      # P126 (D603): what this pass refuses, for the rows that depend on it (_refused_in)
             badrows = [(w, m) for w in pool
                        if (m := self._kind_problem(w) + self._check_problem(w) + self._real_data_problem(w)      # P126 (D603)
                            + self._real_data_kept(w, held, pool) + self._atom_problems(w, pool))]      # P89 (D558)
@@ -8970,7 +8971,7 @@ def rule_root(key):
 
     def _refused_in(self, w, rows, refused_at):
         """P123 (D601): ([dependencies of w that name one of the rows before it in this proposal (rows) and no workflow of this run: the row
-        did not register, so the validator refused it], the reason, the rule at the root of it). The reason says why each was refused: the
+        did not register, so the validator refused it; P126: or a row the atom check of this reply dropped], the reason, the rule at the root of it). The reason says why each was refused: the
         rejection that row got, found by the row's position in the batch (refused_at, `_note_refusal`); the root is the rule that refused the
         row (the rule behind it when that row was itself refused for a dependency), one an edit can settle if any dependency has one, so the key
         says whether a resend could fix it."""
@@ -8979,13 +8980,14 @@ def rule_root(key):
         deps = [str(d) for d in (w.get("dependencies") if isinstance(w.get("dependencies"), list) else [])]
         at = {d: next(i for i, r in enumerate(rows) if d in ids(r)) for d in dict.fromkeys(deps)
               if d not in known and any(d in ids(r) for r in rows)}
+        gone = self.__dict__.get("atom_refused", {})      # P126 (D603): the rows the atom check dropped before this batch was made, by what they stated
+        pairs = [(d, refused_at.get(at[d]) or {} if d in at else gone[d]) for d in dict.fromkeys(deps) if d in at or (d not in known and d in gone)]
         said, roots = [], []
-        for d, i in at.items():
-            x = refused_at.get(i) or {}
+        for d, x in pairs:
             roots.append(rule_root(x.get("key") or ("unkeyed",)))
-            said.append(str(x.get("reason", "")) if len(at) == 1 else f"{d!r}: {x.get('reason', '')}")
+            said.append(str(x.get("reason", "")) if len(pairs) == 1 else f"{d!r}: {x.get('reason', '')}")
         root = next((r for r in roots if r not in NOT_EDITABLE), roots[0] if roots else "")
-        dead = list(at)
+        dead = [d for d, _ in pairs]
         return dead, (f"it depends on {and_list(repr(d) for d in dead)}, which {'was' if len(dead) == 1 else 'were'} refused in this same proposal "
                       f"({'; '.join(said)}); a workflow cannot wait for work that will not exist: fix {'it' if len(dead) == 1 else 'them'} and send "
                       "both again, or take the dependency out") if dead else "", root
@@ -9065,6 +9067,11 @@ DEAD_WHY = {"refused": "was refused by the validator", "unfunded": "could not be
 '''),
     # ---- P126 (D603): a workflow whose goal needs the Requester's real data is never a plain build. Overlays laid on plain text; the three
     # lines inside P80's and P89's overlay text (WF_FMT, _atoms_checked, the tools builder's rules) are amended in place there: 11 edit(s)
+    Over("P126", "j2.py", r'''        known = set(self._dep_names(batch))
+        return [str(d) for d in w.get("dependencies") or [] if str(d) not in known]
+''', r'''        known = set(self._dep_names(batch)) | set(self.__dict__.get("atom_refused", ()))      # P126 (D603): a row the atom check dropped is _refused_in's, not unknown
+        return [str(d) for d in w.get("dependencies") or [] if str(d) not in known]
+'''),
     Over("P126", "j2.py", r'''REAL_RUN_SEND_RULE = (''', r'''# P126 (D603): a workflow says whether its goal needs the Requester's own data, on every form. REAL_DATA_PLAN_RULE: Adaptation, every form;
 # REAL_DATA_RUN_LINE: added on a form with a runner, where a real run can read it; SCRIPT_SAMPLE_DATA_RULE: that form's builder. The two
 # refusals are code's (_real_data_problem, _real_data_kept); REAL_DATA_RETRY is what the retry adds after a refusal; REAL_DATA_OPEN is the
@@ -9093,6 +9100,8 @@ REAL_RUN_SEND_RULE = ('''),
     Over("P126", "j2.py", r'''                str(w[k]) for w, _ in badrows for k in ("id", "name") if w.get(k))
 ''', r'''                str(w[k]) for w, _ in badrows for k in ("id", "name") if w.get(k))
             held = [w for w, _ in badrows if self._real_data_problem(w)]      # P126 (D603): for the retry (_real_data_kept)
+            self.__dict__["atom_refused"] = {str(w[k]): {"reason": "; ".join(m), "key": ["atoms_checked"]}      # P126 (D603): what this pass refuses
+                                             for w, m in badrows for k in ("id", "name") if w.get(k)}
 '''),
     Over("P126", "j2.py", r'''                              "reply again with every field of every work atom filled in.", mock)
 ''', r'''                              "reply again with every field of every work atom filled in." + (REAL_DATA_RETRY if held else ""), mock)      # P126 (D603)
