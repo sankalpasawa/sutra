@@ -81,7 +81,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P105" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P124" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -8842,6 +8842,153 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
             return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
 '''),
+    # ---- P123 (D601, SUT-60): a proposal that depends on one the same call refuses is refused with it (it never registers with a dead dependency)
+    Over("P123", "j2.py", r'''def norm(wfs):
+''', r'''def deps_first(batch):
+    """P123 (D601): batch with each row after the rows of the same batch it depends on (by id or name), the batch's own order kept otherwise
+    (a row listed first that a later row needs is moved after it; a dependency cycle is cut where it closes). _register checks a row after
+    the rows it depends on, so it knows which of them were refused."""
+    at, out, seen = {}, [], set()
+    for i, x in enumerate(batch):
+        for k in ("id", "name"):
+            if x.get(k):
+                at.setdefault(str(x[k]), i)
+
+    def visit(i):
+        if i not in seen:
+            seen.add(i)
+            for d in batch[i].get("dependencies") if isinstance(batch[i].get("dependencies"), list) else []:
+                if str(d) in at:
+                    visit(at[str(d)])
+            out.append(batch[i])
+    for i in range(len(batch)):
+        visit(i)
+    return out
+
+
+def norm(wfs):
+'''),
+    Over("P123", "j2.py", r'''BATCH_RULES = {"real_run_covers", "real_run_checks", "dependencies", "atom_problems"}      # rules that also read the other rows of a proposal
+''', r'''BATCH_RULES = {"real_run_covers", "real_run_checks", "dependencies", "atom_problems", "dependency_refused"}      # rules that also read the other rows of a proposal (P123, D601)
+'''),
+    Over("P123", "j2.py", r'''        if plan_ix:
+            batch.sort(key=lambda x: plan_ix.get(x.get("name"), 10 ** 6))
+''', r'''        if plan_ix:
+            batch.sort(key=lambda x: plan_ix.get(x.get("name"), 10 ** 6))
+        batch = deps_first(batch)      # P123 (D601): a refusal is known before the rows that depend on it are checked
+'''),
+    Over("P123", "j2.py", r'''        for w in batch:
+            c, name = granted(w), w.get("name") or "?"
+''', r'''        for nth, w in enumerate(batch):      # P123 (D601): nth, for the rows before w
+            c, name = granted(w), w.get("name") or "?"
+'''),
+    Over("P123", "j2.py", r'''            rc, unknown = price(w)
+''', r'''            rc, unknown = price(w)
+            dead, dead_why, dead_root = self._refused_in(w, batch[:nth], n0)      # P123 (D601)
+'''),
+    Over("P123", "j2.py", r'''                      else "its cost is 0" if c <= 0
+''', r'''                      else "its cost is 0" if c <= 0
+                      else dead_why if dead      # P123 (D601): after every rule about the row itself, money and scope included
+'''),
+    Over("P123", "j2.py", r'''                    (("cost_zero",), c <= 0),
+''', r'''                    (("cost_zero",), c <= 0),
+                    (("dependency_refused", dead_root), dead),      # P123 (D601): the rule that refused what it depends on is in the key
+'''),
+    Over("P123", "j2.py", r'''    def _dep_names(self, batch=()):
+''', r'''    def _refused_in(self, w, rows, n0):
+        """P123 (D601): ([dependencies of w that name one of the rows before it in this proposal (rows) and no workflow of this run: the row
+        did not register, so the validator refused it], the reason, the rule at the root of it). The reason says why each was refused
+        (self.rejections from n0); the root is the rule that refused the row (the rule behind it when that row was itself refused for a
+        dependency), one an edit can settle if any dependency has one, so the key says whether a resend could fix it."""
+        known = set(self._dep_names())
+        deps = [str(d) for d in (w.get("dependencies") if isinstance(w.get("dependencies"), list) else [])]
+        dead = [d for d in dict.fromkeys(deps) if d not in known and any(d in {str(r[k]) for k in ("id", "name") if r.get(k)} for r in rows)]
+        said, roots = [], []
+        for d in dead:
+            row = next(r for r in rows if d in {str(r[k]) for k in ("id", "name") if r.get(k)})
+            x = next((x for x in reversed(self.rejections[n0:]) if x["workflow"] == (row.get("name") or "?")), {})
+            key = x.get("key") or ["unkeyed"]
+            roots.append(key[1] if key[0] == "dependency_refused" and len(key) > 1 else key[0])
+            said.append(str(x.get("reason", ""))[:240] if len(dead) == 1 else f"{d!r}: {str(x.get('reason', ''))[:240]}")
+        root = next((r for r in roots if r not in NOT_EDITABLE), roots[0] if roots else "")
+        return dead, (f"it depends on {and_list(repr(d) for d in dead)}, which {'was' if len(dead) == 1 else 'were'} refused in this same proposal "
+                      f"({'; '.join(said)}); a workflow cannot wait for work that will not exist: fix {'it' if len(dead) == 1 else 'them'} and send "
+                      "both again, or take the dependency out") if dead else "", root
+
+    def _dep_names(self, batch=()):
+'''),
+    # ---- P124 (D601, SUT-60): a workflow whose dependency is refused, unfunded or skipped is held by code, and its hold goes to the Requester's one question or the park
+    Over("P124", "j2.py", r'''    def _unknown_deps(self, w, batch=()):
+''', r'''    def _dead_deps(self, w):
+        """P124 (D601): {a dependency of w, as w writes it: why it is never built} for each one that names work this run will not build:
+        "refused" (a proposal the validator refused, found in self.rejections by name or by the proposal's id, and no workflow of the run),
+        "unfunded" (Priority left the workflow of that name unfunded: the budget cannot pay for it) or "skipped" (a send that was skipped).
+        A name that a workflow waiting, held, running or done also carries is not dead, nor one left unbuilt on purpose (_park parks what
+        waits for it) or a failed one (P94, D563 reads it)."""
+        keys = lambda x: {str(x[k]) for k in ("id", "name", "proposal_id") if x.get(k)}
+        every = list(self.past_workflows) + list(self.workflows)
+        of = lambda ok: set().union(set(), *(keys(x) for x in every if ok(x)))
+        going = of(lambda x: x["status"] in ("registered", "held", "running", "done") or self._is_parked(x))
+        unfunded, skipped = of(lambda x: x["status"] == "unfunded"), of(lambda x: x["status"] == "skipped")
+        names = {str(x["workflow"]) for x in self.rejections}
+        refused = names | {str(r["id"]) for n, r in self.repeat_rows.items() if n in names and r.get("id")}
+        known, out = set(self._dep_names()), {}
+        for d in dict.fromkeys(str(d) for d in (w.get("dependencies") if isinstance(w.get("dependencies"), list) else [])):
+            why = None if d in going else "unfunded" if d in unfunded else "skipped" if d in skipped else "refused" if d in refused and d not in known else None
+            if why:
+                out[d] = why
+        return out
+
+    def _dead_plain(self, w):
+        """P124 (D601): code's own words for what a workflow needs that is never built ("it needs u, which was skipped"), for the hold, the
+        question and the park. It names the workflow's own name, never an id."""
+        called = {str(x[k]): x["name"] for x in list(self.past_workflows) + list(self.workflows) for k in ("id", "name", "proposal_id") if x.get(k) and x.get("name")}
+        called.update({str(r["id"]): n for n, r in self.repeat_rows.items() if r.get("id")})
+        return "; ".join(f"it needs {self._called(called.get(d, d))}, which {DEAD_WHY[why]}" for d, why in self._dead_deps(w).items())
+
+    def _unknown_deps(self, w, batch=()):
+'''),
+    Over("P124", "j2.py", r'''        failed = lambda w: [d for d in deps(w) if d in known and d not in done and d not in live]
+''', r'''        failed = lambda w: [d for d in deps(w) if d in known and d not in done and d not in live]
+        dead = {w["id"]: self._dead_deps(w) for w in todo}      # P124 (D601): work this run will not build
+'''),
+    Over("P124", "j2.py", r'''                 "waits_for": [d for d in deps(w) if d in known and d not in done and d not in failed(w)],
+                 "unknown_dependencies": [d for d in deps(w) if d not in known],
+''', r'''                 "waits_for": [d for d in deps(w) if d in known and d not in done and d not in failed(w) and d not in dead[w["id"]]],
+                 "unknown_dependencies": [d for d in deps(w) if d not in known and d not in dead[w["id"]]],
+                 **({"dead_dependencies": dead[w["id"]]} if dead[w["id"]] else {}),      # P124 (D601): only on a row that has one
+'''),
+    Over("P124", "j2.py", r'''                          if any(r.get("failed_dependencies") for r in rows) else "") +      # P94 (D563)
+''', r'''                          if any(r.get("failed_dependencies") for r in rows) else "") +      # P94 (D563)
+                          ("dead_dependencies: name -> why it is never built (refused: the validator refused it; unfunded: the budget cannot pay for it; "
+                           "skipped: it was skipped), so a workflow that needs one cannot be built and code holds it; "
+                           if any(r.get("dead_dependencies") for r in rows) else "") +      # P124 (D601)
+'''),
+    Over("P124", "j2.py", r'''        held = {x.get("id"): x.get("missing") for x in sched.get("holds") or [] if x.get("id") in ids}
+''', r'''        held = {x.get("id"): x.get("missing") for x in sched.get("holds") or [] if x.get("id") in ids}
+        for r in rows:      # P124 (D601): a workflow that needs work this run will not build is held whatever Coordination says (a lifted hold, below, stays lifted)
+            if r.get("dead_dependencies"):
+                held.setdefault(r["id"], self._dead_plain(self._wf(r["id"])))
+'''),
+    Over("P124", "j2.py", r'''        ids = [i for i in held if not waits[i]]
+''', r'''        ids = [i for i in held if not waits[i] and not self._dead_deps(self._wf(i))]      # P124 (D601): work never built is no missing field
+'''),
+    Over("P124", "j2.py", r'''            w, mine = self._wf(i), [x for x in problems if x["id"] == i]
+''', r'''            w, mine = self._wf(i), [x for x in problems if x["id"] == i]
+            dead = self._dead_deps(w)      # P124 (D601): what it needs is never built: no first bounce, no edit (HOLD_FIELDS has no dependencies)
+            if dead:
+                self.plain[i] = self._dead_plain(w)
+'''),
+    Over("P124", "j2.py", r'''            again = bool(pairs & log["pairs"]) or log["now"] == now or log["n"] > HOLD_MAX
+''', r'''            again = bool(pairs & log["pairs"]) or log["now"] == now or log["n"] > HOLD_MAX or bool(dead)      # P124 (D601)
+'''),
+    Over("P124", "j2.py", r'''            if log["edits"] < HOLD_EDITS and not (pairs or {("", "")}) <= log["decided"]:
+''', r'''            if not dead and log["edits"] < HOLD_EDITS and not (pairs or {("", "")}) <= log["decided"]:      # P124 (D601)
+'''),
+    Over("P124", "j2.py", r'''REFUSED_PLAIN = "its plan did not pass the checks and the team could not settle it"
+''', r'''REFUSED_PLAIN = "its plan did not pass the checks and the team could not settle it"
+DEAD_WHY = {"refused": "was refused by the validator", "unfunded": "could not be paid for under the budget", "skipped": "was skipped"}      # P124 (D601): code's own words, by why a dependency is never built
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
@@ -8926,6 +9073,8 @@ PATCH_NOTES = {
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
+    "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, at most 240 characters); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`)",
+    "P124": "(D601, bug SUT-60; prompt-changing per D249 only when a waiting workflow names work this run will not build, which no golden scenario has) a workflow whose dependency this run will not build is held by code and goes to the Requester's one question or the park, at its first hold. `_dead_deps(w)` names the dependencies that are a proposal the validator refused (found in `self.rejections` by name or by the proposal's id, and in no workflow of the run: `refused`), a workflow Priority left `unfunded` (the budget cannot pay for it) or a send that was `skipped`, when no workflow of that name is registered, held, running, done or left unbuilt on purpose (`_park`); a failed one stays P94's (D563). `_schedule_rows` takes them out of `waits_for` and `unknown_dependencies` and reports them as `dead_dependencies` (name to why; the key is there only when a row has one), Coordination's prompt says what the key means only then, and `_turn_coordination` holds such a workflow itself (`_dead_plain`: `it needs u, which was skipped`) when Coordination did not, so it is never scheduled to build without its input and never waits on a name that cannot finish; a hold lifted in a settled conflict stays lifted. `_settle_holds` counts a hold on one as held again (no first Adaptation bounce), skips Identity's edit (`HOLD_FIELDS` has no `dependencies`) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_WHY`, and `_hold_problems` does not ask Coordination for fields about it",
 }
 
 

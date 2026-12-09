@@ -2740,5 +2740,10 @@
   "id": "D596",
   "label": "a real-run item is code's: no workflow delivers it and the judge does not count it toward size (D596)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D601",
+  "label": "a workflow whose dependency is refused, unfunded or skipped is refused or held and asked about at once (P123, P124; D601)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
