@@ -116,10 +116,23 @@ def test_the_switch_is_on_only_for_unset_or_an_explicit_on_word(raw, off):
 
 
 def test_a_switch_that_is_off_starts_nothing_and_says_so_in_the_log(caplog):
+    shell_gate._WARNED.clear()
     ran = []
     with caplog.at_level(logging.WARNING, logger="sutra_app.connectors.shell_gate"):
         facts = facts_from_host(exe="/nonexistent", keys=CLI_KEYS, environ={"SUTRA_BUILDER_SHELL": "disabled"}, platform="darwin", run=lambda argv: ran.append(argv) or 0)
     assert facts.killed is True and ran == [] and "SUTRA_BUILDER_SHELL" in caplog.text
+
+
+def test_a_switch_that_is_off_is_reported_once_per_value_not_on_every_call(caplog):
+    """The gate is asked for every call of a step: a warning per call fills the log, and the one line is enough to read why there is no shell (round 4, gate finding 7)."""
+    shell_gate._WARNED.clear()
+    with caplog.at_level(logging.DEBUG, logger="sutra_app.connectors.shell_gate"):
+        for _ in range(3):
+            facts_from_host(exe="/nonexistent", keys=CLI_KEYS, environ={"SUTRA_BUILDER_SHELL": "disabled"}, platform="darwin", run=lambda argv: 0)
+        warned = [r for r in caplog.records if r.levelno == logging.WARNING and "SUTRA_BUILDER_SHELL" in r.getMessage()]
+        assert len(warned) == 1
+        facts_from_host(exe="/nonexistent", keys=CLI_KEYS, environ={"SUTRA_BUILDER_SHELL": "0"}, platform="darwin", run=lambda argv: 0)
+        assert len([r for r in caplog.records if r.levelno == logging.WARNING and "SUTRA_BUILDER_SHELL" in r.getMessage()]) == 2      # another value is reported again
 
 
 def test_the_switch_does_not_touch_the_engines_own_sandbox_state():

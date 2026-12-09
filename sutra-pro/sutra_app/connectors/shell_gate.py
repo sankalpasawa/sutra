@@ -192,6 +192,7 @@ def _shape(value: Any) -> Any:
 
 
 _ACCEPTS: dict[tuple, bool] = {}
+_WARNED: set = set()          # the values of the kill switch that were already reported in the log
 
 
 def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping[str, str]] = None, run: Capture = _capture) -> bool:
@@ -249,7 +250,10 @@ def facts_from_host(*, exe: str = "", keys: tuple[str, ...] = (), environ: Optio
     raw = env.get(ENV_SWITCH)
     killed = switch_is_off(raw)
     if killed:
-        log.warning("%s=%r is not an on word (%s): no builder gets a shell", ENV_SWITCH, raw, "/".join(ON_WORDS))
+        with _KNOWS_LOCK:
+            first = raw not in _WARNED
+            _WARNED.add(raw)
+        (log.warning if first else log.debug)("%s=%r is not an on word (%s): no builder gets a shell", ENV_SWITCH, raw, "/".join(ON_WORDS))      # said once per value and process: the gate is asked on every call
     policy = True
     backend = program = False
     try:

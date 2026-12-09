@@ -34,6 +34,7 @@ server migrates it, after its own pre-upgrade backup.
 """
 import argparse
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -50,7 +51,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from sutra_app import __version__
+from sutra_app import __version__, linksafe
 from sutra_app.config import DB_FILENAME, Settings
 from sutra_app.ops import cli, lock
 from sutra_app.orchestrator import schema
@@ -183,10 +184,18 @@ def snapshot_database(src: Path, dest: Path) -> int:
         source.close()
 
 
-def _sha256_copy(src: Path, dest: Path) -> tuple[str, int]:
+_REFUSED = (errno.ELOOP, errno.EINVAL, errno.ENOTDIR, errno.ENXIO)      # what `linksafe` answers for a link, a pipe or a name that is no file: the file is left out, the backup goes on
+
+
+def _sha256_copy(src: Path, dest: Path, root: Path | None = None) -> tuple[str, int]:
+    """Copy `src` to `dest` and say its sha256 and size. `root`: the data folder `src` is in (D612, P135): the run folders below it hold what a builder's shell wrote, and a process it left
+    running can swap a name for a link after the walk (`collect_files` checks, this opens): the file is then opened with `linksafe`, so a link in any part of the path or a pipe is refused
+    (an OSError), never followed into the archive."""
     digest = hashlib.sha256()
     size = 0
-    with open(src, "rb") as reader, open(dest, "wb") as writer:
+    with contextlib.ExitStack() as stack:
+        reader = stack.enter_context(linksafe.open_regular(str(root), str(src)))[0] if root is not None else stack.enter_context(open(src, "rb"))
+        writer = stack.enter_context(open(dest, "wb"))
         while chunk := reader.read(1 << 20):
             digest.update(chunk)
             writer.write(chunk)
@@ -272,9 +281,9 @@ def create_backup(settings: Settings, *, to: Path | None = None, include_runs: b
             _refuse_a_damaged_copy(db_copy, settings.db_path)
             fd = os.open(part, os.O_WRONLY | oslayer.O_BINARY | os.O_CREAT | os.O_TRUNC, _FILE_MODE)
             with os.fdopen(fd, "wb") as raw, tarfile.open(fileobj=raw, mode="w:gz") as tar:
-                def add(arcname: str, source: Path, mtime: float) -> None:
+                def add(arcname: str, source: Path, mtime: float, root: Path | None = None) -> None:
                     copy = scratch / "file.tmp"
-                    sha, size = _sha256_copy(source, copy)
+                    sha, size = _sha256_copy(source, copy, root)
                     info = tarfile.TarInfo(arcname)
                     info.size, info.mtime, info.mode = size, int(mtime), _FILE_MODE
                     with open(copy, "rb") as handle:
@@ -285,9 +294,13 @@ def create_backup(settings: Settings, *, to: Path | None = None, include_runs: b
                 add(DB_FILENAME, db_copy, started)
                 for arcname, path in collect_files(data_dir, include_runs=include_runs, now=started):
                     try:
-                        add(arcname, path, path.stat().st_mtime)
+                        add(arcname, path, path.stat().st_mtime, data_dir)
                     except FileNotFoundError:
                         continue                                  # a live server removed it between the walk and the copy
+                    except OSError as exc:
+                        if exc.errno not in _REFUSED:
+                            raise
+                        continue                                  # swapped for a link or a pipe since the walk (a builder's shell can leave a process that does it): never followed, left out
                 manifest = {"format": FORMAT, "app": "sutra-pro", "app_version": __version__, "user_version": user_version,
                             "created": _iso(started), "runs_included": include_runs, "files": entries}
                 body = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")

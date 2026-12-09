@@ -469,13 +469,14 @@ def test_a_run_that_has_already_started_cannot_be_rehydrated(j2, finished, new_r
 def test_a_copy_that_fails_half_way_is_undone(j2, source, new_run, monkeypatch):
     follow = new_run()
     before = dict(vars(follow)), tree_sha(Path(follow.dir))
-    real, count = shutil.copyfile, itertools.count()
+    from sutra_app import linksafe
+    real, count = linksafe.copy_file, itertools.count()
 
-    def flaky(src, dst, *a, **k):
+    def flaky(root, src, dst, *a, **k):      # D612 (P135): the earlier run's files are copied through linksafe, not shutil
         if next(count) == 12:
             raise OSError(28, "No space left on device")
-        return real(src, dst, *a, **k)
-    monkeypatch.setattr(shutil, "copyfile", flaky)
+        return real(root, src, dst, *a, **k)
+    monkeypatch.setattr(linksafe, "copy_file", flaky)
     from sutra_app.engine.rehydrate import RehydrateRefused
     with pytest.raises(RehydrateRefused, match=r"could not be copied \(No space left on device\)"):
         follow.rehydrate(source)

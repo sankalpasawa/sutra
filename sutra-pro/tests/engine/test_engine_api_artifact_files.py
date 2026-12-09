@@ -65,8 +65,8 @@ def test_a_path_outside_the_run_folder_is_refused(api, tmp_path, action):
 
 @pytest.mark.parametrize("action", ["open", "folder"])
 def test_a_link_inside_the_run_folder_that_points_outside_it_is_refused(api, tmp_path, action):
-    """The check is `views.served_inside`: the file's REAL place (links followed) must be inside the run's real folder. J2's own list names
-    the link as a file of the run; that is not enough."""
+    """The check is `views.served_inside`: no part of the path below the run folder may be a link (D612, P135: a process a builder's shell left running can plant one at any moment, also one
+    that stays inside the run folder and points at a private file of the run), and what is opened is the file's real path. J2's own list used to name the link as a file of the run; now it does not."""
     svc, client, launched, ref, folder = api
     outside = tmp_path / "outside.md"
     outside.write_text("made-up text that is not the run's", encoding="utf-8")
@@ -75,14 +75,16 @@ def test_a_link_inside_the_run_folder_that_points_outside_it_is_refused(api, tmp
     out_dir.mkdir()
     (out_dir / "deep.md").write_text("made-up, in a folder outside the run", encoding="utf-8")
     (folder / "linked").symlink_to(out_dir, target_is_directory=True)             # a linked folder: its files are outside too
-    assert j2_artifacts.served(str(folder), "prog/link.md"), "J2's list does name the link: the real-path check is what refuses it"
+    assert j2_artifacts.served(str(folder), "prog/link.md") is None, "J2's list no longer serves a link, whatever it points to"
     assert views.served_inside(str(folder), "prog/link.md") is None and views.served_inside(str(folder), "linked/deep.md") is None
     for name in ("prog/link.md", "linked/deep.md"):
         got = post(client, svc, action, name=name, run=ref.run_id)
         assert (got.status_code, got.json()) == (409, {"ok": False, "error": artifact_files.NOT_A_FILE}), name
     inside = folder / "prog" / "inner.md"
-    inside.symlink_to(folder / "prog" / "notes.md")                               # a link that stays inside the run folder is the run's file
-    assert post(client, svc, action, name="prog/inner.md", run=ref.run_id).json() == {"ok": True}
+    inside.symlink_to(folder / "prog" / "notes.md")                               # a link that stays inside the run folder is refused too: it can be swapped for another at any moment, the plain file is what is opened
+    assert post(client, svc, action, name="prog/inner.md", run=ref.run_id).json() == {"ok": False, "error": artifact_files.NOT_A_FILE}
+    assert launched == []
+    assert post(client, svc, action, name="prog/notes.md", run=ref.run_id).json() == {"ok": True}
     real = os.path.join(os.path.realpath(folder), "prog", "notes.md")
     assert launched == [["open", real] if action == "open" else ["open", "-R", real]], "and it is the real file that is handed over"
 

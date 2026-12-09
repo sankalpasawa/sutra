@@ -3,11 +3,13 @@
 Most tests use a small data folder made here (a real migrated database plus a few files); the last test starts the REAL app (stub
 connector, Brew Lab scenario of GAP-E2E), backs it up while it is live, restores into a new folder, starts a second app on it and compares.
 """
+import contextlib
 import errno
 import hashlib
 import io
 import json
 import os
+import signal
 import sqlite3
 import sys
 import tarfile
@@ -665,3 +667,83 @@ def test_backup_of_a_live_app_restores_into_a_new_folder_and_a_second_app_shows_
     finally:
         second.stop()
         second.kill_engines()
+
+
+# ============================================================ a builder's folder in a backup (D612, P135) ==========================================
+
+class Blocked(Exception):
+    """Not an OSError: the code under test would catch that and carry on."""
+
+
+@contextlib.contextmanager
+def must_return_within(seconds=20):
+    def stop(signum, frame):
+        raise Blocked(f"blocked for more than {seconds} s (a read opened a named pipe)")
+    old = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
+def test_a_backup_does_not_follow_a_name_a_surviving_process_swapped_for_a_link_after_the_walk(data, tmp_path, monkeypatch):
+    """`collect_files` skips links when it walks and the copy then opened each name by name: a process a builder's shell left running swaps `out/<file>` for a link to a private file in between,
+    and the owner's backup (which they may share) held it. The copy opens through `linksafe`: a link, a pipe or a link in a folder above is refused, and that file is left out."""
+    secret = tmp_path / "private.txt"
+    secret.write_text("FAKE-SECRET-IN-A-BACKUP", encoding="utf-8")
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    write(run / "out" / "ok.txt", "honest")
+    write(run / "out" / "leak.txt", "honest too")
+    write(run / "out" / "pipe.txt", "honest as well")
+    real = backup.collect_files
+
+    def walked_then_swapped(data_dir, **kw):
+        found = real(data_dir, **kw)                                                   # the walk saw plain files
+        (run / "out" / "leak.txt").unlink()
+        (run / "out" / "leak.txt").symlink_to(secret)
+        (run / "out" / "pipe.txt").unlink()
+        os.mkfifo(run / "out" / "pipe.txt")
+        return found
+    monkeypatch.setattr(backup, "collect_files", walked_then_swapped)
+    with must_return_within():                                                         # a copy that opened the pipe would wait for ever
+        result = backup.create_backup(data)
+    names = names_of(result.path)
+    assert f"departments/web/runs/{RUN}/out/ok.txt" in names
+    assert f"departments/web/runs/{RUN}/out/leak.txt" not in names and f"departments/web/runs/{RUN}/out/pipe.txt" not in names
+    assert "FAKE-SECRET-IN-A-BACKUP" not in b"".join(contents(result.path).values()).decode("latin-1")
+
+
+def test_a_backup_does_not_follow_a_folder_swapped_for_a_link_after_the_walk(data, tmp_path, monkeypatch):
+    other = tmp_path / "other-folder"
+    other.mkdir()
+    (other / "a.txt").write_text("FAKE-SECRET-IN-A-FOLDER", encoding="utf-8")
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    write(run / "out" / "sub" / "a.txt", "honest")
+    real = backup.collect_files
+
+    def walked_then_swapped(data_dir, **kw):
+        found = real(data_dir, **kw)
+        import shutil
+        shutil.rmtree(run / "out" / "sub")
+        (run / "out" / "sub").symlink_to(other, target_is_directory=True)
+        return found
+    monkeypatch.setattr(backup, "collect_files", walked_then_swapped)
+    result = backup.create_backup(data)
+    assert f"departments/web/runs/{RUN}/out/sub/a.txt" not in names_of(result.path)
+    assert "FAKE-SECRET-IN-A-FOLDER" not in b"".join(contents(result.path).values()).decode("latin-1")
+
+
+def test_a_backup_still_reports_a_real_read_error_instead_of_leaving_the_file_out_in_silence(data, monkeypatch):
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    write(run / "out" / "ok.txt", "honest")
+    real = backup._sha256_copy
+
+    def broken(src, dest, root=None):
+        if Path(src).name == "ok.txt":
+            raise OSError(errno.EIO, "disk")
+        return real(src, dest, root)
+    monkeypatch.setattr(backup, "_sha256_copy", broken)
+    with pytest.raises(backup.BackupError, match="disk"):
+        backup.create_backup(data)
