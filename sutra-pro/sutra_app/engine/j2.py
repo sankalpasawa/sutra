@@ -74,6 +74,7 @@ from . import llm
 from . import model_choice      # P89 (D558): Sutra's own module, the table that picks a workflow's model and effort
 from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, CallInfo, TurnOutcome
 from .port import ModelError as _ModelError      # P8: the code of a failed model call, for run_error
+from sutra_app import linksafe      # (D612): reads of a builder folder never follow a link
 from .run_budget import USD_PER_MTOK_FALLBACK, RunBudget, call_usd      # P51 (D467): the run's dollar limit, held by llm.ask
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1272,8 +1273,7 @@ def folder_text(folder, limit=2_000_000):
     for d, _, files in os.walk(folder):
         for f in sorted(files):
             try:
-                with open(os.path.join(d, f), encoding="utf-8") as fh:
-                    t = fh.read(limit - n)
+                t = linksafe.read_text(folder, os.path.join(d, f))[:max(limit - n, 0)]      # (D612): never through a link
             except (OSError, UnicodeDecodeError):
                 continue
             out.append(t)
@@ -1299,8 +1299,10 @@ def file_states(root):
         for f in files:
             p = os.path.join(d, f)
             try:
-                st = os.stat(p)
+                st = os.lstat(p)      # (D612): a link or a pipe is not a file of the run (never followed, never hashed or read)
             except OSError:
+                continue
+            if (st.st_mode & 0o170000) != 0o100000:
                 continue
             out[os.path.relpath(p, root)] = (st.st_size, st.st_mtime_ns)
     return out
@@ -5838,8 +5840,11 @@ class J2Run:
         written = []
         for k in sorted(after):
             if mine(k) and before.get(k) != after[k]:
-                with open(os.path.join(self.dir, k), "rb") as f:
-                    written.append({"path": k[len(pre):], "bytes": after[k][0], "sha256": hashlib.sha256(f.read()).hexdigest()})
+                try:      # (D612): never through a link (one made after the file list was taken is not read)
+                    digest = hashlib.sha256(linksafe.read_bytes(self.dir, os.path.join(self.dir, k))).hexdigest()
+                except OSError:
+                    continue
+                written.append({"path": k[len(pre):], "bytes": after[k][0], "sha256": digest})
         # P21 (D245): the host writes its own run files during the call (rehydrate.HOST_FILES: the live view, the snapshot, the
         # event log); they are not the builder's, unless the CLI's own tool calls name one (then it is still a write outside)
         # (a host file's atomic-write temp file, oslayer.temp_path, is its target: caught mid-write it is the host's too)
@@ -13228,8 +13233,10 @@ class J2Run:
         """What the checks and Audit read: the main file, else every text file in the folder."""
         d, m = self._out_dir(), self._main_file()
         if m and os.path.isfile(os.path.join(d, m)):
-            with open(os.path.join(d, m), encoding="utf-8", errors="replace") as f:
-                return f.read()
+            try:      # (D612): never through a link; a main file that is one is read as no main file
+                return linksafe.read_text(d, os.path.join(d, m), errors="replace")
+            except OSError:
+                pass
         return "\n".join(b for _, b, _ in self._out_files())      # P58 (D476)
 
     def _out_files(self):
@@ -13242,8 +13249,7 @@ class J2Run:
             for name in sorted(files):
                 p = os.path.join(root, name)
                 try:
-                    with open(p, encoding="utf-8") as f:
-                        out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{f.read()}", True))
+                    out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{linksafe.read_text(d, p)}", True))      # (D612)
                 except (OSError, UnicodeDecodeError):
                     out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} --- (not text)", False))
         return out
@@ -13349,8 +13355,7 @@ class J2Run:
         if self.doc:
             names = (self.out["file"], f"site/{self.site_tag}v{n}.md")
         elif m and self.out.get("output") != "folder":
-            shutil.copytree(d, os.path.join(self.dir, "site"), dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns(".claude"))      # P34 (D437)
+            linksafe.copy_tree(d, os.path.join(self.dir, "site"), skip=(".claude",))      # P34 (D437); D612: no link, pipe or socket is followed or copied
             names = (f"site/v{n}{os.path.splitext(m)[1]}",)
         else:
             names = ()

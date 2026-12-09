@@ -81,7 +81,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P105" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P131" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -8765,6 +8765,54 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
             return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
 '''),
+    # ---- P131 (D612): the host's reads of a builder's folder never follow a link. A builder's shell can make a symbolic link, a named pipe or a socket, and a process it leaves running can make one after the
+    # router's sweep; the engine then read the folder with `open` and `shutil.copytree`, which follow links, into Audit's prompt and into the run's `site/` folder. Every read of a builder folder
+    # that moves content (the main file, the file list Audit is sent, the copy into `site/`, the facts check's text, the hash of a written file) goes through `sutra_app.linksafe`: a link in any
+    # part of the path, a pipe or a socket is refused, never read. `file_states` takes only regular files. 7 overlay edit(s)
+    Over("P131", "j2.py", r"""from .port import ModelError as _ModelError      # P8: the code of a failed model call, for run_error
+""", r"""from .port import ModelError as _ModelError      # P8: the code of a failed model call, for run_error
+from sutra_app import linksafe      # (D612): reads of a builder folder never follow a link
+"""),
+    Over("P131", "j2.py", r"""            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            out[os.path.relpath(p, root)] = (st.st_size, st.st_mtime_ns)
+""", r"""            try:
+                st = os.lstat(p)      # (D612): a link or a pipe is not a file of the run (never followed, never hashed or read)
+            except OSError:
+                continue
+            if (st.st_mode & 0o170000) != 0o100000:
+                continue
+            out[os.path.relpath(p, root)] = (st.st_size, st.st_mtime_ns)
+"""),
+    Over("P131", "j2.py", r"""                with open(os.path.join(d, f), encoding="utf-8") as fh:
+                    t = fh.read(limit - n)
+""", r"""                t = linksafe.read_text(folder, os.path.join(d, f))[:max(limit - n, 0)]      # (D612): never through a link
+"""),
+    Over("P131", "j2.py", r"""                with open(os.path.join(self.dir, k), "rb") as f:
+                    written.append({"path": k[len(pre):], "bytes": after[k][0], "sha256": hashlib.sha256(f.read()).hexdigest()})
+""", r"""                try:      # (D612): never through a link (one made after the file list was taken is not read)
+                    digest = hashlib.sha256(linksafe.read_bytes(self.dir, os.path.join(self.dir, k))).hexdigest()
+                except OSError:
+                    continue
+                written.append({"path": k[len(pre):], "bytes": after[k][0], "sha256": digest})
+"""),
+    Over("P131", "j2.py", r"""            with open(os.path.join(d, m), encoding="utf-8", errors="replace") as f:
+                return f.read()
+""", r"""            try:      # (D612): never through a link; a main file that is one is read as no main file
+                return linksafe.read_text(d, os.path.join(d, m), errors="replace")
+            except OSError:
+                pass
+"""),
+    Over("P131", "j2.py", r"""                    with open(p, encoding="utf-8") as f:
+                        out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{f.read()}", True))
+""", r"""                    out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{linksafe.read_text(d, p)}", True))      # (D612)
+"""),
+    Over("P131", "j2.py", r"""            shutil.copytree(d, os.path.join(self.dir, "site"), dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns(".claude"))      # P34 (D437)
+""", r"""            linksafe.copy_tree(d, os.path.join(self.dir, "site"), skip=(".claude",))      # P34 (D437); D612: no link, pipe or socket is followed or copied
+"""),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
@@ -8847,6 +8895,7 @@ PATCH_NOTES = {
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
+    "P131": "(D612, SUT-55; not prompt-changing: it changes what a folder read does only for a link, a pipe or a socket, which no scenario has) the host's reads of a builder's folder never follow a link. A builder that has a shell can make a symbolic link to a file it could not read, and a process it leaves running can make one after the router's sweep of the folder; `file_states` took only what `os.stat` showed, `_tool_record` hashed with `open`, `_out_text`, `_out_files` and `folder_text` read with `open` (into Audit's prompt and the facts check) and `_publish_out` copied the folder into `site/` with `shutil.copytree` (a copy the owner sees), all of which follow a link. Now each goes through `sutra_app/linksafe.py`: every part of the path below the folder is opened with `O_NOFOLLOW` from a directory handle, so a link in the file or in any folder above it is refused, and a named pipe or a socket is refused too (a pipe would block `open` for ever); `copy_tree` leaves such an entry out and the `.claude` folder with it; `file_states` records only regular files (`os.lstat`). A refused file reads as not text in `_out_files`, as no main file in `_out_text`, and is not listed in `files_written`. Reads that only hash a file the plan names (`real_run`, `sandbox_rerun`, `_tree`) and the sandboxed copies of a folder are unchanged, and say so in D612",
 }
 
 
