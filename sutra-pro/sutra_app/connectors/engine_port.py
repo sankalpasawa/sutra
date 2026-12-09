@@ -183,6 +183,26 @@ class RouterPort:
         first = plan.order[0]
         return PortInfo(provider=first, model=plan.models[first], mock=self.mock)
 
+    def models_for(self, tag: CallTag) -> list[tuple[str, str]]:
+        """Every `(provider, model)` a JSON call tagged `tag` may run on, in the router's order: the owner's pick for the agent, the policy's order,
+        and the providers a fallback would reach (D602). It sizes a prompt before the call (Audit's input limit). From cached status: no model call,
+        no process. Raises NoProviderError when nothing is usable."""
+        plan = self.router.plan(AskRequest(user="", ctx=RouteContext(tag=tag), kind="json"))
+        return [(provider, plan.models[provider]) for provider in plan.order]
+
+    def window_of(self, provider: str, model: str) -> Optional[int]:
+        """The context window, in tokens, that `provider`'s own catalog lists for `model` (`ModelInfo.context_window`), or None when the provider
+        has no connector here, lists no such model or gives it no window (D602). No model call: Codex's list is its CLI's catalog, cached an hour."""
+        connector = self.router.connectors.get(provider)
+        if connector is None:
+            return None
+        try:
+            listed = connector.models()
+        except Exception:  # noqa: BLE001      # a list that cannot be read is no list
+            return None
+        found = next((m.context_window for m in listed if m.slug == model), None)
+        return found if isinstance(found, int) and not isinstance(found, bool) and found > 0 else None
+
     def preflight(self) -> PreflightResult:
         """Is a model usable? From cached status (a status command runs only when its cache is older than 30 s): no model call."""
         providers = []

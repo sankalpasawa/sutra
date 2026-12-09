@@ -161,3 +161,16 @@ def test_the_capability_adds_nothing_to_a_calls_tag_or_text(rig):
     cap = AgentPicksCapability()
     assert cap.name == "agent-picks" and cap.outputs() == {} and cap.tag(CallTag(function="identity"), rig.ctx) == {}
     assert cap.addendum("identity", rig.ctx) == "" and cap.select("a brief", rig.ctx) is None
+
+
+def test_models_for_follows_the_owner_pick_for_audit(rig):
+    """D602: the pairs Audit's input is sized by start with the owner's pick for the audit agent, so a pinned small model is the small window."""
+    AgentPicksCapability().install(rig.ctx)
+    tag = CallTag(function="audit", purpose="agent_turn")
+    assert rig.port.models_for(tag) == [("claude", "sonnet"), ("codex", "gpt-5.6-luna")]      # no pick: the policy's models
+    rig.choose(audit=Pick(provider="claude", model="haiku", effort="low"))
+    assert rig.port.models_for(tag)[0] == ("claude", "haiku")
+    rig.choose(audit=Pick(provider="codex", model="gpt-5.6-terra", effort="low"))
+    assert rig.port.models_for(tag) == [("codex", "gpt-5.6-terra"), ("claude", "sonnet")]
+    assert rig.port.models_for(CallTag(function="identity", purpose="agent_turn"))[0] == ("claude", "sonnet")      # another agent keeps the policy
+    assert rig.claude.got == [] and rig.codex.got == []      # nothing was asked of a model
