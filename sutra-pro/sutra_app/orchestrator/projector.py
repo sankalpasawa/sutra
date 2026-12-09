@@ -37,7 +37,7 @@ from sutra_app.orchestrator.db import Database, Tx
 from sutra_app.orchestrator.deliverable import Deliverable, read_deliverable
 from sutra_app.orchestrator.errors import AppError, NotFound
 from sutra_app.orchestrator.project_memory import record_run_end
-from sutra_app.orchestrator.stopwords import plain_outcome
+from sutra_app.orchestrator.stopwords import plain_cap, plain_outcome
 from sutra_app.orchestrator.ids import ORG_SESSION_ID, Clock, SystemClock, iso_z, parse_iso_z
 from sutra_app.orchestrator.models import (
     DeliverableCard, DoneCard, DoneReceipt, DoneReport, EventParseError, RunAtom, RunEnded, RunNode, RunSay, RunStarted, RunStep, RunUsage, TeamChatCard,
@@ -517,7 +517,7 @@ class Projector:
         if left is not None and session is not None and row.run_id:
             self._post_deliverable(batch, session, left, ended_at)
         if status == "crashed" and session is not None:
-            self._post(batch, session, who="sutra", kind="error", text=CRASH_TEXT, role="system", src_ref=f"{batch.run}#crashed", at=ended_at)
+            self._post(batch, session, who="sutra", kind="error", text=plain_cap(text) or CRASH_TEXT, role="system", src_ref=f"{batch.run}#crashed", at=ended_at)
 
     def _deliverable(self, row: TaskRow) -> Deliverable | None:
         """What the run left for the owner (`deliverable.json` and the report it names), or None: no run folder, no record, nothing to show. Never raises."""

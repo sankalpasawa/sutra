@@ -2755,5 +2755,10 @@
   "id": "D602",
   "label": "Audit reads a folder up to its model's room, not 150,000 (P125)",
   "anchor": "band:DEPARTMENT RUNTIME"
+},
+ {
+  "id": "D610",
+  "label": "a step's clock stops while it waits for you, and a limit is named (D610)",
+  "anchor": null
  }
 ]
