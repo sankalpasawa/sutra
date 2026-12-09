@@ -295,6 +295,15 @@ def test_a_plan_reshaped_after_the_refusal_registers_whole_and_leaves_no_dropped
     assert [w["name"] for w in reg] == ["Build sort_files.py", "Write test_sort_files.py"] and not refused, refused
 
 
+def test_the_flag_is_no_part_of_what_the_validator_calls_the_same_work(j2, sort_run):
+    """work_sig (P52) ignores needs_real_data on purpose: a row refused as a real-data build and sent again with only the flag flipped is
+    the same work as what the validator refused, so it is not resubmitted as a plain build."""
+    _, real = sort_run
+    row = {**sort_proposals(real)[1], "needs_real_data": True}
+    assert j2.work_sig({**row, "needs_real_data": False}) == j2.work_sig(row) == j2.work_sig({k: v for k, v in row.items() if k != "needs_real_data"})
+    assert "needs_real_data" not in j2.WORK_KEYS and j2.rule_root(["real_data_build"]) not in j2.NOT_EDITABLE
+
+
 # ---- the builder: made-up input ------------------------------------------------------------------------------------------------
 class Stop(BaseException):
     pass
