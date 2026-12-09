@@ -9150,6 +9150,7 @@ class J2Run:
                 m = self._say("adaptation", r.get("say", ""), other, None, act="DISPUTE", conflict=c["id"], attempt=1,
                               agree=False)
                 self._attempt(c, "adaptation", r.get("say"), d.get("reason"), m, False, 1)
+                self.__dict__["atom_refused"] = {}      # P126 (D603): this reply ends here, no registration will read what its atom check dropped
                 return self._handoff(other, kind="dispute", conflict=c["id"])
             note = f"Dispute isn't valid: {sid}. Treated as a proposal."
             self._event("adaptation", "invalid_move", note)
@@ -9774,7 +9775,9 @@ class J2Run:
         lead = os.path.normcase(self._out_rel()).replace(os.sep, "/") + "/" if folder else ""
         files = set()
         for o in [outs] if isinstance(outs, str) else outs if isinstance(outs, list) else []:
-            p = os.path.normcase(os.path.normpath(str(o)))
+            if not isinstance(o, str):
+                continue      # a None or a number is no file name (it would read as the file "None" or "3")
+            p = os.path.normcase(os.path.normpath(o))
             if base and p.startswith(base + os.sep):      # an absolute path inside the output folder
                 p = p[len(base) + 1:]
             p = p.replace(os.sep, "/").lstrip("/")
@@ -10352,6 +10355,7 @@ class J2Run:
             self._attempt(c, "adaptation", r.get("say"), "parks the proposal", m, True, self.exchanges)
             self._settle(c, "priority", "Adaptation parked the proposal; nothing registered.")
             self.conflict, self.exchanges, self.a_pos, self.p_pos = None, 0, [], []
+            self.__dict__["atom_refused"] = {}      # P126 (D603): this reply ends here too
             return self._parked("Adaptation parked its proposal after Priority's " + dec.upper())
         self.a_pos = c["adaptation_final"] = wfs
         over = self._bargain_over()

@@ -671,3 +671,50 @@ def test_a_refused_row_is_remembered_by_its_name_its_files_and_its_id(sort_run, 
         {"id": None, "name": "Write the test", "files": ["test_sort_files.py"]}], "an id is one reply's own: the next reply sees the names and the files"
     assert run._real_data_remember([{"id": "p9", "name": "Read the mail", "outputs": ["notes/week.md"]}])[-1] == {
         "id": "p9", "name": "Read the mail", "files": ["notes/week.md"]}
+
+
+@pytest.mark.parametrize("outs", [[None], [3], ["a/b.md", None, 3, 4.5, True, {"x": 1}, ["y"]], None, 3, [None, None]])
+def test_an_output_that_is_no_text_is_no_file(sort_run, outs):
+    """Nit C: None and 3 were the files `None` and `3`; two refused rows with a None output then shared a file."""
+    make, _ = sort_run
+    run = make()
+    got = run._work_files({"outputs": outs})
+    assert got <= {"a/b.md"} and (got == {"a/b.md"}) == (isinstance(outs, list) and "a/b.md" in outs), got
+
+
+def reply_ending(run, monkeypatch, act):
+    """Adaptation's reply `act`, after an atom check that dropped a row (what it leaves in `atom_refused`)."""
+    dropped = {"Profile the real folder": {"reason": "needs real data", "key": ["atoms_checked"]}}
+
+    def atoms_checked(r, fmt, task, mock):
+        run.__dict__["atom_refused"] = dict(dropped)
+        return r
+    monkeypatch.setattr(run, "_atoms_checked", atoms_checked)
+    monkeypatch.setattr(run, "_handoff", lambda *a, **k: "handed")
+    monkeypatch.setattr(run, "_parked", lambda *a, **k: "parked")
+    monkeypatch.setattr(run, "_say", lambda *a, **k: {"id": 1, "text": "x"})
+    monkeypatch.setattr(run, "_attempt", lambda *a, **k: None)
+    monkeypatch.setattr(run, "_settle", lambda *a, **k: None)
+    monkeypatch.setattr(run, "_open_conflict", lambda *a, **k: {"id": "C-1"})
+    monkeypatch.setattr(run, "_can_dispute", lambda *a, **k: (True, "W-1"))
+    reply = {"act": act, "say": "x", "workflows": [], "dispute": {"with": "audit", "about": "W-1", "reason": "r"}, "next": "audit"}
+    monkeypatch.setattr(run, "call", lambda fn, fmt, task, mock, **kw: dict(reply))
+    return reply
+
+
+def test_what_the_atom_check_dropped_is_gone_after_a_dispute(sort_run, monkeypatch):
+    """Nit B: a reply that ends in a dispute never reaches `_agree`; its dropped names must not outlive it (D603)."""
+    make, _ = sort_run
+    run = make()
+    reply_ending(run, monkeypatch, "DISPUTE")
+    assert run._turn_adaptation({"kind": "propose", "why": "x"}) == "handed"
+    assert run.__dict__.get("atom_refused") == {}, "a later registration, from another path, reads the dropped name as unknown"
+
+
+def test_what_the_atom_check_dropped_is_gone_after_a_park(sort_run, monkeypatch):
+    make, _ = sort_run
+    run = make()
+    reply_ending(run, monkeypatch, "PARK")
+    run.conflict = {"id": "C-1"}
+    assert run._adaptation_responds({"offer": [], "decision": "refuse"}) == "parked"
+    assert run.__dict__.get("atom_refused") == {}
