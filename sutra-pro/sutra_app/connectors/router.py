@@ -900,6 +900,8 @@ class Router:
         if verdict.reason != "no_shell_asked":
             log.info("builder shell: %s", "offered" if verdict.offered else f"not offered ({verdict.reason})")
         narrowed = narrow_tools(grant, rights, shell_ok=verdict.offered)
+        if verdict.reason != "no_shell_asked":
+            narrowed = narrowed.model_copy(update={"shell_verdict": verdict.reason})          # the call's tool record says which it was (the grant line only says "if verified")
         left = getattr(allowance, "max_usd", None)
         live = None
         if self.live_cap is not None:
@@ -932,6 +934,8 @@ class Router:
         finally:
             swept = self._sweep_after_shell(run_tools)          # D612: before the engine reads the folder, whether the call ended well or not
             self._call_finished(req.tag)
+        if turn.tool_record is not None and getattr(run_tools, "shell_verdict", ""):
+            turn.tool_record["shell"] = run_tools.shell_verdict
         if swept and turn.tool_record is not None:
             turn.tool_record["swept"] = swept
         row = state.row

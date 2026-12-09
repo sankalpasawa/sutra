@@ -59,3 +59,17 @@ def test_a_call_that_fails_is_swept_too(tmp_path, router, folders, monkeypatch):
     with pytest.raises(RuntimeError, match="the call failed"):
         router.complete(CompletionRequest(system="s", user="u", tag=TAG, run_tools=grant_for(folders)))
     assert os.listdir(folders[0]) == []
+
+
+def test_the_tool_record_says_whether_the_call_had_a_shell_and_why_not(fake, tmp_path, router, folders):
+    """The grant line can only say 'shell if verified'; what happened to THIS call is in its record: `offered`, or the named reason."""
+    fake.sequence("ok_plain").reply(text="built").reply(text="built").reply(text="built").reply(text="built")
+    asked = lambda grant=None: router.complete(CompletionRequest(system="s", user="u", tag=TAG, run_tools=grant or grant_for(folders))).tool_record
+    assert asked()["shell"] == "offered"
+    router.shell_facts = lambda: ShellFacts()
+    assert asked()["shell"] == "kill_switch"
+    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox="0", backend=True, program=True, managed_policy=False)
+    assert asked()["shell"] == "sandbox_bypassed"
+    no_shell = grant_for(folders).model_copy(update={"tools": ("Read", "Write", "Edit"), "allow": ("Read", "Write", "Edit")})
+    router.shell_facts = lambda: YES
+    assert "shell" not in asked(no_shell)                                  # the gate was not asked: nothing to say
