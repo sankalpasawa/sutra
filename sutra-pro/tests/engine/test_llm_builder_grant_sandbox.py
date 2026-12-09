@@ -7,7 +7,9 @@ No model is called.
 """
 from __future__ import annotations
 
+import copy
 import itertools
+import pickle
 import threading
 
 import pytest
@@ -137,6 +139,61 @@ def test_last_meta_keeps_the_mapping_the_engine_and_its_tests_use():
     assert list(meta) == ["b"]
     meta.clear()
     assert meta == {} and not meta
+
+
+def test_a_union_of_the_record_with_a_dict_keeps_this_threads_keys_in_either_order():
+    meta = llm.LAST_META
+    meta.clear()
+    meta.update(a=1, b=2)
+    try:
+        assert meta | {"c": 3} == {"a": 1, "b": 2, "c": 3} and type(meta | {"c": 3}) is dict
+        assert {"c": 3} | meta == {"c": 3, "a": 1, "b": 2} and type({"c": 3} | meta) is dict
+        assert meta | {"a": 9} == {"a": 9, "b": 2}
+        other = llm.CallMeta()
+        other["z"] = 26
+        assert meta | other == {"a": 1, "b": 2, "z": 26} and other | meta == {"z": 26, "a": 1, "b": 2}      # two records, each read as this thread's own
+        with pytest.raises(TypeError):
+            meta | 5
+        meta |= {"d": 4}
+        meta |= [("e", 5)]
+        assert llm.LAST_META is meta and dict(meta) == {"a": 1, "b": 2, "d": 4, "e": 5}      # an in-place union writes this thread's record and keeps the same object
+    finally:
+        meta.clear()
+
+
+def test_a_copy_of_the_record_is_a_snapshot_dict_that_copy_deepcopy_and_pickle_can_make():
+    meta = llm.LAST_META
+    meta.clear()
+    meta.update(allowed=["Read"], n=1)
+    try:
+        for made in (copy.copy(meta), copy.deepcopy(meta), pickle.loads(pickle.dumps(meta)), meta.copy()):
+            assert type(made) is dict and made == {"allowed": ["Read"], "n": 1}
+        meta["n"] = 2
+        snapshot = copy.deepcopy(meta)
+        meta["n"] = 3
+        assert snapshot == {"allowed": ["Read"], "n": 2}, "a copy does not follow the record"
+        assert copy.deepcopy(meta)["allowed"] is not meta["allowed"]
+    finally:
+        meta.clear()
+
+
+def test_a_snapshot_of_the_record_is_the_calling_threads_own():
+    llm.LAST_META.clear()
+    llm.LAST_META["mine"] = 1
+    seen = {}
+
+    def other():
+        llm.LAST_META["theirs"] = 2
+        seen["copy"] = copy.copy(llm.LAST_META)
+        seen["union"] = llm.LAST_META | {}
+
+    t = threading.Thread(target=other)
+    t.start()
+    t.join()
+    try:
+        assert seen["copy"] == {"theirs": 2} and seen["union"] == {"theirs": 2} and copy.copy(llm.LAST_META) == {"mine": 1}
+    finally:
+        llm.LAST_META.clear()
 
 
 def test_each_thread_has_its_own_record():

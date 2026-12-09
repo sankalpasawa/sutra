@@ -101,7 +101,9 @@ class CallMeta(dict):
     another's: a row of `calls.jsonl` then named a grant that was not the call's own. J2 asks and then reads in the same thread, so the record is kept per thread.
 
     It stays a `dict` (the engine's tests pin that: J2 treats it as one) whose every operation works on the calling thread's own dict; the dict's own storage is never used.
-    Read it the way J2 does (`[]`, `get`, `dict(LAST_META)`, `{**LAST_META}`, `==`, `update`, `clear`); `json.dumps(LAST_META)` would read the unused storage, so dump `dict(LAST_META)`."""
+    Read it the way J2 does (`[]`, `get`, `dict(LAST_META)`, `{**LAST_META}`, `==`, `update`, `clear`, `|`, `|=`). A copy of it (`copy.copy`, `copy.deepcopy`, `pickle`, `.copy()`, `|`) is a plain
+    `dict`: a snapshot of the calling thread's record, never a second handle on the thread-local. `json.dumps(LAST_META)` is the one thing that cannot be made right (the encoder reads the
+    unused storage of a dict and writes `{}`), so dump `dict(LAST_META)`."""
 
     __slots__ = ("_local",)
 
@@ -173,6 +175,16 @@ class CallMeta(dict):
 
     def copy(self) -> dict:
         return dict(self._mine())
+
+    def __or__(self, other):
+        return self._mine().__or__(other)      # `dict.__or__` would copy the unused storage of the dict; `other | LAST_META` needs nothing, it reads this through `keys` and `[]`
+
+    def __ior__(self, other):
+        self._mine().update(other)
+        return self
+
+    def __reduce__(self):
+        return (dict, (dict(self._mine()),))      # copy, deepcopy and pickle give a snapshot of this thread's record (a thread-local can be neither copied nor pickled)
 
 
 LAST_META = CallMeta()                  # per thread (D604): see `CallMeta`
