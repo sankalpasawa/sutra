@@ -399,23 +399,6 @@ def test_a_broken_engine_json_fails_the_settings_check(tmp_path):
     assert check(run(settings), "settings").status == "fail"
 
 
-def test_a_name_no_setting_has_is_left_out_and_the_settings_check_warns_naming_it_and_its_file(tmp_path):
-    """D591: a stored file is read without a name this version has no setting for (the model's own fields decide), and the doctor says which
-    ones, in which file, instead of the old silent list of past names: a mistyped setting is seen."""
-    settings = make_settings(tmp_path)
-    settings.data_dir.mkdir(parents=True)
-    (settings.data_dir / "engine.json").write_text('{"budget": 50, "artifact_library": true}')
-    dept = settings.data_dir / "departments" / "web"
-    dept.mkdir(parents=True)
-    (dept / "engine.json").write_text('{"budgett": 3}')
-    warned = check(run(settings), "settings")
-    assert warned.status == "warn" and "engine.json: artifact_library" in warned.detail and "departments/web/engine.json: budgett" in warned.detail
-    assert "never rewritten" in warned.fix
-    (settings.data_dir / "engine.json").write_text('{"budget": 50}')
-    (dept / "engine.json").write_text('{"fixes": 1}')
-    assert check(run(settings), "settings").status == "ok"
-
-
 def test_send_mode_live_needs_the_whole_smtp_login(tmp_path):
     settings = make_settings(tmp_path)
     settings.data_dir.mkdir(parents=True)

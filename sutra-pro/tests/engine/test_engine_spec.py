@@ -20,7 +20,7 @@ from sutra_app.engine.features import FEATURES, STEP_IDS, by_id
 from sutra_app.engine.spec import (
     EffectiveFlags, is_run_template_id, run_template_keys,
     CONNECTORS, DEPT_ID_RE, EDITABLE_FIELDS, ENV_NAMES, LOCKED_FIELDS, RUN_ID_RE, SETTING_KEY_RE, SETTINGS_SCHEMA,
-    TASK_SCHEMA, TASK_SETTING_KEYS, EngineSettings, SettingsError, TaskSpec, ignored_settings, is_dept_id, is_run_id, read_settings_file,
+    TASK_SCHEMA, TASK_SETTING_KEYS, EngineSettings, SettingsError, TaskSpec, is_dept_id, is_run_id, read_settings_file,
 )
 
 EXAMPLE = json.loads(
@@ -766,30 +766,41 @@ def test_every_default_that_has_a_j2_module_constant_equals_it_in_a_clean_proces
     assert ours.delay == 0.0, "the one deliberate difference"
 
 
-# ---- D591: a setting that went with the document chain (the model's own fields decide, not a list of past names) ----------------------------------
-def test_a_name_in_an_engine_json_that_is_no_setting_is_left_out_and_never_an_error(tmp_path):
+# ---- D591: a setting that went with the document chain ---------------------------------------------------------------------------
+def test_a_retired_setting_in_an_engine_json_is_left_out_and_never_an_error(tmp_path):
     """`artifact_library` (the content door) is not a setting any more, but an `engine.json` an earlier version wrote may still hold it: the
-    owner's file is read without it (the file itself is not rewritten), and every other setting in it still counts. The test is whether the name is
-    one of the model's fields, so a name no version ever had is left out the same way, and `ignored_settings` says which ones."""
+    owner's file is read without it (the file itself is not rewritten), and every other setting in it still counts."""
     path = tmp_path / "engine.json"
-    path.write_text(json.dumps({"budget": 55, "artifact_library": True, "budgett": 3}))
-    assert "artifact_library" not in EngineSettings.model_fields and "budgett" not in EngineSettings.model_fields
+    path.write_text(json.dumps({"budget": 55, "artifact_library": True}))
+    assert "artifact_library" not in EngineSettings.model_fields
     assert read_settings_file(path) == {"budget": 55}
-    assert ignored_settings(path) == ["artifact_library", "budgett"]
     assert EngineSettings.layered({}, read_settings_file(path), None, {}).budget == 55
-    assert json.loads(path.read_text()) == {"budget": 55, "artifact_library": True, "budgett": 3}, "the file is read, never rewritten"
+    assert json.loads(path.read_text()) == {"budget": 55, "artifact_library": True}, "the file is read, never rewritten"
 
 
-def test_a_file_with_only_settings_the_model_has_ignores_nothing(tmp_path):
-    path = tmp_path / "engine.json"
-    path.write_text(json.dumps({"budget": 55, "fixes": 1}))
-    assert read_settings_file(path) == {"budget": 55, "fixes": 1} and ignored_settings(path) == []
-    assert ignored_settings(tmp_path / "missing.json") == [] and read_settings_file(tmp_path / "missing.json") is None
-
-
-def test_the_spec_keeps_no_list_of_retired_setting_names():
+def test_the_retired_settings_are_data_beside_the_spec_and_the_code_holds_no_list_of_them(tmp_path):
+    """D591 (review): the names that went away are in `retired_settings.json`, each with its reason, never in the code; a name that is in no version
+    (a mistyped one) is not there and stays an unknown name, an error, so a typo in a stored file is seen."""
     from sutra_app.engine import spec
-    assert not [n for n in dir(spec) if "RETIRED" in n.upper()]
+    assert not [n for n in dir(spec) if n.endswith(("RETIRED_FIELDS", "RETIRED_NAMES"))]
+    assert spec.retired_settings() == {"artifact_library": "the content door (J2_ARTIFACT_LIBRARY) went with the document chain (D591)"}
+    assert not set(spec.retired_settings()) & set(EngineSettings.model_fields), "a retired name is no setting"
+    path = tmp_path / "engine.json"
+    path.write_text(json.dumps({"budget": 55, "budgett": 3, "artifact_library": True}))
+    assert read_settings_file(path) == {"budget": 55, "budgett": 3}, "only the retired name is left out"
+    with pytest.raises(SettingsError, match="budgett"):
+        EngineSettings.layered({}, read_settings_file(path), None, {})
+
+
+def test_a_missing_or_broken_retired_file_means_no_retired_setting(tmp_path, monkeypatch):
+    from sutra_app.engine import spec
+    for text in (None, "{not json", "[]", '{"names": ["x"]}'):
+        file = tmp_path / "r.json"
+        file.unlink(missing_ok=True)
+        if text is not None:
+            file.write_text(text)
+        monkeypatch.setattr(spec, "RETIRED_SETTINGS_FILE", file)
+        assert spec.retired_settings() == {}
 
 
 def test_a_retired_setting_is_still_refused_where_it_is_newly_named():

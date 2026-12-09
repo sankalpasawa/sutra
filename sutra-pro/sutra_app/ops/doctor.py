@@ -852,19 +852,16 @@ def _check_browser(offline: bool, platform: str | None, plist_path: Any, chrome_
 
 def _check_settings(settings: Settings, env: Mapping[str, str]) -> tuple[Check, str]:
     """The engine's setting layers must be valid, and `send_mode=live` needs the SMTP login. Returns the check and the effective `chrome`."""
-    from sutra_app.engine.spec import EngineSettings, SettingsError, ignored_settings, read_settings_file
+    from sutra_app.engine.spec import EngineSettings, SettingsError, read_settings_file
     title = "Locked settings"
     effective = ""
-    ignored: list[str] = []         # names a file holds that this version has no setting for (D591): read without them, said here
     try:
         global_file = read_settings_file(settings.data_dir / "engine.json")
-        ignored += [f"engine.json: {n}" for n in ignored_settings(settings.data_dir / "engine.json")]
         layers = {"engine.json": EngineSettings.layered(env, global_file, None, {})}
         effective = layers["engine.json"].chrome
         departments = settings.departments_dir
         for path in sorted(departments.glob("*/engine.json")) if departments.is_dir() else []:
             layers[f"departments/{path.parent.name}/engine.json"] = EngineSettings.layered(env, global_file, read_settings_file(path), {})
-            ignored += [f"departments/{path.parent.name}/engine.json: {n}" for n in ignored_settings(path)]
     except (SettingsError, OSError) as exc:
         return Check("settings", title, "fail", str(exc)[:300], "correct the file, or set the field again with `sutra-pro config set <field> <value>`"), effective
     live = [name for name, eff in layers.items() if eff.send_mode == "live"]
@@ -874,11 +871,6 @@ def _check_settings(settings: Settings, env: Mapping[str, str]) -> tuple[Check, 
         if missing:
             return Check("settings", title, "fail", f"send_mode is live ({', '.join(live)}) but {', '.join(missing)} is not set",
                          f"put the J2_SMTP_* lines in {settings.env_file} (`sutra-pro config init` writes a template), or `sutra-pro config set send_mode dry-run`"), effective
-    if ignored:
-        shown = ", ".join(ignored[:6]) + (f" and {len(ignored) - 6} more" if len(ignored) > 6 else "")
-        return Check("settings", title, "warn", f"left out, because this version has no such setting: {shown}",
-                     "delete those names from the file, or correct their spelling (the file is never rewritten for you)"), effective
-    if live:
         return Check("settings", title, "ok", "send_mode is live and the SMTP login is present"), effective
     return Check("settings", title, "ok", "valid (send_mode is not live)"), effective
 
