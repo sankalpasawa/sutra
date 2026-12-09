@@ -2742,6 +2742,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D600",
+  "label": "a step's credits end without a raise card (D320b); behaviour pinned by SUT-61 tests (D600)",
+  "anchor": null
+ },
+ {
   "id": "D601",
   "label": "a workflow whose dependency is refused, unfunded or skipped is refused or held and asked about at once (P123, P124; D601)",
   "anchor": "band:DEPARTMENT RUNTIME"
