@@ -58,7 +58,8 @@ def atom_status(atom, wf=None, ended=False):
     s, ws = atom.get("status"), (wf or {}).get("status")
     if s == "passed":
         return "closed"
-    if s == "escalated" or (s == "failed" and (ws != "running" or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
+    queued = ws in ("registered", "held") and not ended      # P108 (D593): a failed try of a workflow that waits for its next one is still open
+    if s == "escalated" or (s == "failed" and ((ws != "running" and not queued) or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
         return "verify_failed"
     if ws == "unfunded" or (ended and not s and ws not in (None, "done")):
         return "abandoned"

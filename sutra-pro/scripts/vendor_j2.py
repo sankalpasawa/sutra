@@ -81,7 +81,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P105" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P108" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -7010,6 +7010,21 @@ def _check(name, entry):
 
 def folder_text(folder, limit=2_000_000):
 '''),
+    # ---- P108 (D593, SUT-64): a failed try of a workflow that waits for its next one is still open. `atom_status` called a failed atom `verify_failed` whenever its workflow was not
+    # running, so a workflow that failed an attempt and went back to `registered` (queued) or `held` had a `verify_failed` atom, and the map (`j2_map._status`) drew it as Fault.
+    # While the run is live such a workflow will try again, so its atom stays open; once the run ended nothing will, and three used attempts are still final.
+    Edit("P108", "j2_schema.py", r'''    s, ws = atom.get("status"), (wf or {}).get("status")
+    if s == "passed":
+        return "closed"
+    if s == "escalated" or (s == "failed" and (ws != "running" or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
+        return "verify_failed"
+''', r'''    s, ws = atom.get("status"), (wf or {}).get("status")
+    if s == "passed":
+        return "closed"
+    queued = ws in ("registered", "held") and not ended      # P108 (D593): a failed try of a workflow that waits for its next one is still open
+    if s == "escalated" or (s == "failed" and ((ws != "running" and not queued) or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
+        return "verify_failed"
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -8847,6 +8862,7 @@ PATCH_NOTES = {
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
+    "P108": "(D593, SUT-64; no model prompt changes) `atom_status`: a failed atom is `verify_failed` only when its workflow is not running and is not a queued (`registered`) or `held` workflow of a live run, or when its attempts are used up, or the run has ended; a failed try of a workflow that waits for its next one stays `open` (it read `verify_failed` for any workflow that was not running, so the map drew Fault for a queued or held workflow). Mirrored in `library/atom.py` `_view_status`",
 }
 
 

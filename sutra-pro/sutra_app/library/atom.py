@@ -892,7 +892,7 @@ def dedupe_edges(edges: Iterable[Any]) -> list[AtomEdge]:
 def _view_status(atom: Atom, workflow: Mapping[str, Any] | None, ended: bool) -> str:
     """j2_schema.atom_status in the library's terms. closed -> closed; abandoned -> abandoned, or verify_failed with that
     abandon_code; refused -> abandoned (the view enum is closed by D6); open -> J2's derivation: a failed last result is
-    final when the workflow is known and no longer running, or when three attempts are used; an unfunded workflow, or a
+    final when the workflow is known and no longer running and is not queued or held in a live run (D593, P108: it will try again), or when three attempts are used; an unfunded workflow, or a
     run that ended on an atom never checked in a workflow that is not done, makes it abandoned; else open."""
     if atom.state == "closed":
         return "closed"
@@ -901,7 +901,8 @@ def _view_status(atom: Atom, workflow: Mapping[str, Any] | None, ended: bool) ->
     if atom.state == "abandoned":
         return "verify_failed" if atom.abandon_code == "verify_failed" else "abandoned"
     ws = (workflow or {}).get("status")
-    if _last_failing(atom) and ((workflow is not None and ws != "running") or atom.attempt >= MAX_ATTEMPTS):
+    queued = ws in ("registered", "held") and not ended      # D593 (P108): a failed try of a workflow that waits for its next one is still open
+    if _last_failing(atom) and ((workflow is not None and ws != "running" and not queued) or atom.attempt >= MAX_ATTEMPTS):
         return "verify_failed"
     if ws == "unfunded" or (ended and atom.attempt == 0 and ws not in (None, "done")):
         return "abandoned"
