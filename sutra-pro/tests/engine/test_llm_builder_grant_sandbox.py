@@ -132,6 +132,7 @@ def test_last_meta_keeps_the_mapping_the_engine_and_its_tests_use():
     meta.update(a=1)
     meta["b"] = 2
     assert dict(meta) == {"a": 1, "b": 2} and meta == {"a": 1, "b": 2} and meta.get("a") == 1 and "b" in meta and len(meta) == 2
+    assert isinstance(meta, dict) and {**meta} == {"a": 1, "b": 2} and meta.copy() == {"a": 1, "b": 2} and list(meta.items()) == [("a", 1), ("b", 2)]      # still a dict, as J2 and the shim tests have it
     del meta["a"]
     assert list(meta) == ["b"]
     meta.clear()

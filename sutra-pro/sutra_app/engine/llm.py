@@ -53,7 +53,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from contextvars import ContextVar
@@ -95,15 +95,18 @@ def env_mock(environ: Optional[Mapping[str, str]] = None) -> bool:
 TAG_HOOKS: list = []
 PROGRESS_HOOKS: list = []
 
-class CallMeta(MutableMapping):
+class CallMeta(dict):
     """`LAST_META`: the record of the model call the CALLING THREAD made last (D604). It was one dict for the whole process ("one model call at a time per process"), but a
     host runs several J2 runs in one process, each on its own thread (a follow-up beside a scheduled run), and one call's `clear()` or `update()` could land in the middle of
-    another's: a row of `calls.jsonl` then named a grant that was not the call's own. J2 asks and then reads in the same thread, so the record is kept per thread, with the
-    mapping API J2 and the tests already use (`[]`, `get`, `update`, `clear`, `dict(...)`, `==`)."""
+    another's: a row of `calls.jsonl` then named a grant that was not the call's own. J2 asks and then reads in the same thread, so the record is kept per thread.
+
+    It stays a `dict` (the engine's tests pin that: J2 treats it as one) whose every operation works on the calling thread's own dict; the dict's own storage is never used.
+    Read it the way J2 does (`[]`, `get`, `dict(LAST_META)`, `{**LAST_META}`, `==`, `update`, `clear`); `json.dumps(LAST_META)` would read the unused storage, so dump `dict(LAST_META)`."""
 
     __slots__ = ("_local",)
 
     def __init__(self) -> None:
+        super().__init__()
         self._local = threading.local()
 
     def _mine(self) -> dict:
@@ -127,8 +130,49 @@ class CallMeta(MutableMapping):
     def __len__(self) -> int:
         return len(self._mine())
 
+    def __contains__(self, key) -> bool:
+        return key in self._mine()
+
+    def __eq__(self, other) -> bool:
+        return self._mine() == (other._mine() if isinstance(other, CallMeta) else other)
+
+    def __ne__(self, other) -> bool:
+        return not self == other
+
+    __hash__ = None  # type: ignore[assignment]
+
     def __repr__(self) -> str:
         return f"CallMeta({self._mine()!r})"
+
+    def get(self, key, default=None):
+        return self._mine().get(key, default)
+
+    def keys(self):
+        return list(self._mine().keys())
+
+    def values(self):
+        return list(self._mine().values())
+
+    def items(self):
+        return list(self._mine().items())
+
+    def update(self, *args, **kwargs) -> None:
+        self._mine().update(*args, **kwargs)
+
+    def clear(self) -> None:
+        self._mine().clear()
+
+    def pop(self, *args):
+        return self._mine().pop(*args)
+
+    def popitem(self):
+        return self._mine().popitem()
+
+    def setdefault(self, key, default=None):
+        return self._mine().setdefault(key, default)
+
+    def copy(self) -> dict:
+        return dict(self._mine())
 
 
 LAST_META = CallMeta()                  # per thread (D604): see `CallMeta`
