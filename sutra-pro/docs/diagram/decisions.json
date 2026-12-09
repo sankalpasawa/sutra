@@ -2740,5 +2740,10 @@
   "id": "D592",
   "label": "a step's builder gets a shell inside the OS sandbox (D592)",
   "anchor": null
+ },
+ {
+  "id": "D612",
+  "label": "a builder's shell runs only in a verified, confined OS sandbox (D612)",
+  "anchor": "Connector router"
  }
 ]

@@ -242,6 +242,22 @@ def test_the_connector_refuses_and_starts_no_process_when_the_settings_do_not_co
     assert fake.model_calls("claude") == []
 
 
+def test_the_connector_looks_at_the_program_itself_and_starts_nothing_when_it_does_not_know_the_keys(fake, tmp_path, grant):
+    """A second look, in the connector that starts the program, independent of the router's verdict: the fake program holds none of the settings keys, so a confined grant is refused before a spawn."""
+    cfg = ConnectorConfig(**fake.config_kwargs(tmp_path))
+    from sutra_app.connectors.router import Router
+    from tests.connectors.test_node_builder_tools import policy
+    router = Router({"claude": ClaudeConnector(cfg)}, policy(), sleep=lambda s: None)
+    router.node_rights = NodeRights((0, 1, 2, 3, 4), "git_reads")
+    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)      # the router was told yes
+    try:
+        with pytest.raises(InvalidRequestError, match="knows the sandbox settings"):
+            router.complete(CompletionRequest(system="s", user="u", tag=NODE_TAG, run_tools=grant))
+    finally:
+        router.close()
+    assert fake.model_calls("claude") == []
+
+
 def test_the_d587_worker_settings_are_byte_for_byte_what_they_were(places):
     out = worker_sandbox_settings(places["cwd"], places["data"], places["env"])
     assert list(out["sandbox"]) == ["enabled", "failIfUnavailable", "allowUnsandboxedCommands", "excludedCommands", "autoAllowBashIfSandboxed", "filesystem", "network"]
