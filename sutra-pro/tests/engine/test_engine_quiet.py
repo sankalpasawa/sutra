@@ -103,6 +103,20 @@ def test_a_bad_silent_setting_is_the_default(raw):
     assert config.silent_after_s({"SUTRA_SILENT_AFTER_S": raw}) == config.DEFAULT_SILENT_AFTER_S
 
 
+def test_the_silent_setting_is_never_below_the_heartbeat_interval():
+    """D611 (review): the same setting decides at app start whether a live engine that went quiet is stopped and its run marked crashed. A value below the
+    heartbeat would call a healthy engine dead between two of its beats, so it is floored by the interval the engine beats at (one read, `config.heartbeat_s`)."""
+    from sutra_app import config
+    from sutra_app.engine.host import heartbeat
+    assert config.silent_after_s({"SUTRA_SILENT_AFTER_S": "1"}) == config.DEFAULT_HEARTBEAT_S == heartbeat.DEFAULT_INTERVAL_S
+    assert config.silent_after_s({"SUTRA_SILENT_AFTER_S": "2", "SUTRA_HEARTBEAT_S": "60"}) == 60.0
+    assert config.silent_after_s({"SUTRA_SILENT_AFTER_S": "45", "SUTRA_HEARTBEAT_S": "60"}) == 60.0
+    assert config.silent_after_s({"SUTRA_SILENT_AFTER_S": "45", "SUTRA_HEARTBEAT_S": "2"}) == 45.0, "a larger setting is left as it is"
+    assert config.silent_after_s({"SUTRA_SILENT_AFTER_S": "45", "SUTRA_HEARTBEAT_S": "bad"}) == 45.0
+    assert heartbeat.heartbeat_interval({"SUTRA_HEARTBEAT_S": "60"}) == 60.0 == config.heartbeat_s({"SUTRA_HEARTBEAT_S": "60"})
+    assert heartbeat.heartbeat_interval({"SUTRA_HEARTBEAT_S": "-1"}) == heartbeat.DEFAULT_INTERVAL_S
+
+
 def test_the_wall_clock_is_the_real_one_unless_a_test_says_otherwise(monkeypatch):
     monkeypatch.undo()
     assert abs(views._wall() - time.time()) < 5
