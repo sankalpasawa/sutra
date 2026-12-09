@@ -13,7 +13,9 @@ the machine, and the settings keys the app itself sends.
     6 ready      the engine's sandbox is READY, not merely on (a broken or half-set-up one is "on" and fails J2's launches closed, which does not stop the program's shell)
     7 backend    the program's sandbox backend is there and starts: macOS `sandbox-exec` runs; Linux `bwrap` runs with the namespaces the program asks for, and `socat` is on the PATH
     8 program    the `claude` program's own bytes contain every settings key the shell's settings rely on (an older program drops a key it does not know without a word, and a missing
-                 `failIfUnavailable` would run the shell unconfined)
+                 `failIfUnavailable` would run the shell unconfined), AND the program ACCEPTS the exact settings of the call: `claude --settings <them> sandbox status` (no model call) reports the
+                 sandbox enabled, in strict mode and with the Bash auto-allow the settings ask for (a program drops the WHOLE settings object, silently, when one value has a type it does not expect:
+                 the keys are then in its bytes and the shell would run with no sandbox block at all)
     9 policy     no managed Claude policy file or profile (a policy outranks `--settings` and can switch the sandbox off or relax it)
    10 folder     the builder's folder is strictly inside the run folder and its path holds no wild-card or control character (a `*` in an allowed path would widen it to siblings)
 
@@ -22,6 +24,7 @@ What this does not establish, because it needs a real model call: that the progr
 from __future__ import annotations
 
 import glob
+import json
 import logging
 import os
 import shutil
@@ -34,13 +37,13 @@ from typing import Any, Optional
 
 log = logging.getLogger("sutra_app.connectors.shell_gate")
 
-__all__ = ["ShellFacts", "ShellVerdict", "REASONS", "OFFERED", "ENV_SWITCH", "decide", "folder_is_plain", "facts_from_host", "switch_is_off", "program_knows", "backend_starts",
+__all__ = ["ShellFacts", "ShellVerdict", "REASONS", "OFFERED", "ENV_SWITCH", "decide", "folder_is_plain", "facts_from_host", "switch_is_off", "program_knows", "program_accepts", "backend_starts",
            "MANAGED_DIRS", "MANAGED_PROFILES", "ON_WORDS"]
 
 ENV_SWITCH = "SUTRA_BUILDER_SHELL"
 ON_WORDS = ("1", "true", "yes", "on")
 OFFERED = "offered"
-REASONS = ("kill_switch", "not_a_builder", "windows", "platform", "sandbox_bypassed", "sandbox_off", "sandbox_not_ready", "backend_missing", "program_unverified", "managed_policy",
+REASONS = ("kill_switch", "not_a_builder", "windows", "platform", "sandbox_bypassed", "sandbox_off", "sandbox_not_ready", "backend_missing", "program_unverified", "program_rejects_settings", "managed_policy",
            "folder_not_plain", OFFERED)
 
 MANAGED_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "linux": "/etc/claude-code"}          # where the program reads a managed policy file (managed-settings.json, managed-settings.d)
@@ -155,6 +158,7 @@ def program_knows(exe: str, keys: tuple[str, ...]) -> bool:
 
 
 Runner = Callable[[list], int]
+Capture = Callable[[list, Optional[Mapping[str, str]]], str]
 
 
 _PROBE_SECONDS = 10
@@ -166,6 +170,61 @@ def _run(argv: list) -> int:
         return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_PROBE_SECONDS, check=False).returncode
     except (OSError, subprocess.SubprocessError, ValueError):
         return -1
+
+
+def _capture(argv: list, env: Optional[Mapping[str, str]] = None) -> str:
+    """The standard output of a small program ('' when it cannot be started, does not end within `_PROBE_SECONDS` seconds or fails)."""
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=_PROBE_SECONDS, check=False, env=None if env is None else dict(env))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+    return done.stdout if done.returncode == 0 else ""
+
+
+def _shape(value: Any) -> Any:
+    """The structure of a settings value with every leaf replaced by its type name: what the program's acceptance depends on (a wrong TYPE drops the whole object), not the folder names. Two calls of a run
+    have the same shape, so the program is asked once per shape, not once per call."""
+    if isinstance(value, dict):
+        return tuple(sorted((str(k), _shape(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return ("list", frozenset(_shape(v) for v in value))
+    return type(value).__name__
+
+
+_ACCEPTS: dict[tuple, bool] = {}
+
+
+def program_accepts(exe: str, settings: Mapping[str, Any], env: Optional[Mapping[str, str]] = None, run: Capture = _capture) -> bool:
+    """Does the program `exe` take the exact `settings` of a builder's shell? Asked of the program itself: `exe --setting-sources "" --settings <json> sandbox status` prints its effective sandbox posture
+    as one JSON line (no model is called). A program that does not accept a value drops the whole object without a word, and then its posture says the sandbox is OFF; so the answer must show what the
+    settings ask for: `enabled`, `strictMode` (no unsandboxed commands) and `autoAllowBashIfSandboxed` equal to the settings' own values, and no policy lock (a policy the machine cannot read may relax the
+    sandbox). Anything else, a program that cannot be run, an answer that is not one JSON line, is False. Remembered per program file (path, size, time) and per SHAPE of the settings (their structure and the
+    types of their values, not the folder names), so the probe runs once, not for every call."""
+    try:
+        path = os.path.realpath(shutil.which(exe) or exe)
+        info = os.stat(path)
+        box = settings.get("sandbox") if isinstance(settings, Mapping) else None
+        if not os.path.isfile(path) or not isinstance(box, Mapping) or box.get("enabled") is not True or not isinstance(box.get("autoAllowBashIfSandboxed"), bool):
+            return False
+        want = {"enabled": box.get("enabled"), "strictMode": box.get("allowUnsandboxedCommands") is False, "autoAllowBashIfSandboxed": box.get("autoAllowBashIfSandboxed")}
+        mark = (path, info.st_size, info.st_mtime_ns, _shape(settings), tuple(sorted(want.items(), key=lambda kv: kv[0])))
+        with _KNOWS_LOCK:
+            known = _ACCEPTS.get(mark)
+        if known is None:
+            out = run([path, "--setting-sources", "", "--settings", json.dumps(settings, ensure_ascii=False), "sandbox", "status"], env)
+            line = next((x for x in reversed(out.splitlines()) if x.strip()), "")
+            try:
+                status = json.loads(line)
+            except ValueError:
+                status = None
+            known = isinstance(status, dict) and all(status.get(k) is v for k, v in want.items()) and status.get("policyLocked") is not True
+            with _KNOWS_LOCK:
+                _ACCEPTS[mark] = known
+                while len(_ACCEPTS) > _KNOWS_KEPT:
+                    _ACCEPTS.pop(next(iter(_ACCEPTS)), None)
+        return bool(known)
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def backend_starts(platform: str, run: Runner = _run, which: Callable[[str], Optional[str]] = shutil.which) -> bool:

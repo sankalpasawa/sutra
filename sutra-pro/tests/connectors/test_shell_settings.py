@@ -243,7 +243,9 @@ def test_the_connector_refuses_and_starts_no_process_when_the_settings_do_not_co
     router = Router({"claude": ClaudeConnector(cfg)}, policy(), sleep=lambda s: None)
     router.node_rights = NodeRights((0, 1, 2, 3, 4), "git_reads")
     router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    router.shell_accepts = lambda grant: True
     monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
+    monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: True)
     try:
         with pytest.raises(InvalidRequestError, match="would not be confined"):
             router.complete(CompletionRequest(system="s", user="u", tag=NODE_TAG, run_tools=grant))
@@ -259,7 +261,8 @@ def test_the_connector_looks_at_the_program_itself_and_starts_nothing_when_it_do
     from tests.connectors.test_node_builder_tools import policy
     router = Router({"claude": ClaudeConnector(cfg)}, policy(), sleep=lambda s: None)
     router.node_rights = NodeRights((0, 1, 2, 3, 4), "git_reads")
-    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)      # the router was told yes
+    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    router.shell_accepts = lambda grant: True      # the router was told yes
     try:
         with pytest.raises(InvalidRequestError, match="knows the sandbox settings"):
             router.complete(CompletionRequest(system="s", user="u", tag=NODE_TAG, run_tools=grant))
@@ -390,7 +393,9 @@ def test_the_connector_refuses_settings_that_leave_the_data_folder_or_secrets_fi
     router = Router({"claude": ClaudeConnector(cfg)}, policy(), sleep=lambda s: None)
     router.node_rights = NodeRights((0, 1, 2, 3, 4), "git_reads")
     router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    router.shell_accepts = lambda grant: True
     monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
+    monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: True)
     try:
         with pytest.raises(InvalidRequestError, match=f"{word} is not denied"):
             router.complete(CompletionRequest(system="s", user="u", tag=NODE_TAG, run_tools=grant))

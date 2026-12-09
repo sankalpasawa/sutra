@@ -41,7 +41,7 @@ from .errors import (
 from .models import AuthStatus, Capabilities, ConnectorEvent, ModelInfo, Quota, SessionState, TurnResult, Usage
 from .process import Command, ExitInfo
 from .quota_windows import windows_from_claude
-from .shell_gate import program_knows
+from .shell_gate import program_accepts, program_knows
 from .shell_settings import CLI_KEYS, SECRET_DIRS as _SECRET_DIRS, SECRET_FILES as _SECRET_FILES, builder_shell_settings, confinement_problems
 from .workdir import DOT_GIT_DENY, EDIT_TOOLS, GIT_DENY, GIT_READ, READ_TOOLS
 
@@ -568,6 +568,16 @@ class ClaudeConnector(ModelConnector):
         """The child's environment: the allowlist (`env.child_env`) plus `ISOLATION_ENV`, which nothing the owner sets can switch off."""
         return child_env(self.name, {**self.cfg.extra_env, **ISOLATION_ENV})
 
+    def shell_settings_accepted(self, grant: Any) -> bool:
+        """Does the program take the settings a builder's shell of `grant` would be started with? (`shell_gate.program_accepts`, which asks the program for its sandbox status, no model call). False when the
+        settings would not confine the shell (the call would be refused) or the program shows the sandbox off; the router asks this before it offers the shell, so a program that drops the settings means no
+        shell and file tools, not a call started without a sandbox."""
+        try:
+            settings = run_tools_settings(grant, data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root())
+        except InvalidRequestError:
+            return False
+        return program_accepts(self.cfg.claude_exe, settings, self._env())
+
     # ---- model and tools -----------------------------------------------------------------------------------------------------
     def resolve_model(self, requested: Optional[str], *, environ: Optional[Mapping[str, str]] = None) -> str:
         """`SUTRA_CLAUDE_MODEL`, then `CLAUDE_CLI_MODEL` (J2 SETUP.md:94) override the policy's model; default `sonnet`."""
@@ -646,6 +656,8 @@ class ClaudeConnector(ModelConnector):
                 if grant.confined_shell and not program_knows(self.cfg.claude_exe, CLI_KEYS):      # D612: a second look at the program, in the connector that starts it
                     raise InvalidRequestError("a builder's shell needs a claude program that knows the sandbox settings it relies on, so the call was not started", provider="claude")
                 settings = run_tools_settings(grant, data_dir=self.cfg.data_dir, env_file=default_env_file(), work_root=self.cfg.resolved_work_root())
+                if grant.confined_shell and not program_accepts(self.cfg.claude_exe, settings, self._env()):      # D612: and a look at what the program makes of these very settings
+                    raise InvalidRequestError("a builder's shell needs a claude program that takes the sandbox settings as they are sent (its own status does not show the sandbox on), so the call was not started", provider="claude")
                 argv += ["--allowedTools", " ".join(grant.allow), "--restricted", "--safe-mode", "--permission-mode", "dontAsk",
                          "--permission-prompts", "none", "--settings", json.dumps(settings, ensure_ascii=False),
                          "--max-budget-usd", format(float(grant.usd), "g")]

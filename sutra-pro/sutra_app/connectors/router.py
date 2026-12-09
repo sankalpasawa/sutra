@@ -383,6 +383,7 @@ class Router:
         self.live_cap: Optional[Callable[[], Optional[float]]] = None      # D409: what the next builder call of this step may spend NOW (the project's and the month's remainder, shared by the steps that run); None = nothing limits it
         self.node_rights: Optional[NodeRights] = None          # D380: what a step's frozen grant lets its builder tools be; set by the factory for a node's host, None = the narrowest
         self.shell_facts: Callable[[], shell_gate.ShellFacts] = self._shell_facts_now      # D612: what the host looks like for the builder-shell gate (a test replaces it)
+        self.shell_accepts: Callable[[Any], bool] = self._shell_accepts_now      # D612: does the program take the exact settings this call's shell would get (a test replaces it)
         self.independence = Independence()                     # who built a run's work, so Audit can go to the other model (off unless the policy says so)
         self._today: dict[str, list] = {}                      # provider -> [date, calls, tokens, usd]
         self._background: list[threading.Thread] = []
@@ -897,10 +898,12 @@ class Router:
             return grant                                        # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
         rights = self.node_rights or NARROWEST
         verdict = shell_gate.decide(grant, tag, self.shell_facts()) if "Bash" in getattr(grant, "tools", ()) else shell_gate.ShellVerdict(False, "no_shell_asked")
-        if verdict.reason != "no_shell_asked":
-            log.info("builder shell: %s", "offered" if verdict.offered else f"not offered ({verdict.reason})")
         narrowed = narrow_tools(grant, rights, shell_ok=verdict.offered)
+        if narrowed.confined_shell and not self.shell_accepts(narrowed):          # the program answered for these very settings: no sandbox shown means no shell, never a shell without one
+            verdict = shell_gate.ShellVerdict(False, "program_rejects_settings")
+            narrowed = narrow_tools(grant, rights, shell_ok=False)
         if verdict.reason != "no_shell_asked":
+            log.info("builder shell: %s", "offered" if verdict.offered else f"not offered ({verdict.reason})")      # logged once, after every look at the program
             narrowed = narrowed.model_copy(update={"shell_verdict": verdict.reason})          # the call's tool record says which it was (the grant line only says "if verified")
         left = getattr(allowance, "max_usd", None)
         live = None
@@ -948,6 +951,12 @@ class Router:
             structured={"provider": turn.provider, "subtype": turn.subtype, "present": turn.structured is not None}
             if req.json_schema is not None else None,
             note=state.note, detail=row.detail, tool_record=turn.tool_record)
+
+    def _shell_accepts_now(self, grant: Any) -> bool:
+        """Does the claude program this router would run take the settings `grant`'s shell would get? False when there is no such connector (fail closed)."""
+        connector = self._connectors.get("claude")
+        accepts = getattr(connector, "shell_settings_accepted", None)
+        return bool(accepts(grant)) if callable(accepts) else False
 
     def _shell_facts_now(self) -> shell_gate.ShellFacts:
         """The host facts for the builder-shell gate, read now: the claude program this router would run (the one connector that can take a builder tools call) and the settings keys the shell relies on."""

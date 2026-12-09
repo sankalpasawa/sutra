@@ -191,9 +191,11 @@ def test_a_step_with_a_verified_shell_is_started_with_confined_settings(fake, tm
     """The real command line: the shell is offered and allowed, and the settings are the confined ones (`failIfUnavailable`, no network, the read fence), not today's."""
     from sutra_app.connectors import claude as claude_module, shell_gate
     monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
+    monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: True)
     fake.sequence("ok_plain").reply(text="built")
     router = rig(fake, tmp_path, NodeRights((0, 1), "none"))
     router.shell_facts = lambda: shell_gate.ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    router.shell_accepts = lambda grant: True
     try:
         run(router, sandboxed_grant(folders), NODE_TAG)
         argv = command_of(fake)

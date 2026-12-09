@@ -34,9 +34,11 @@ def grant_for(folders):
 @pytest.fixture
 def router(fake, tmp_path, monkeypatch):
     monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
+    monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: True)
     router = Router({"claude": ClaudeConnector(ConnectorConfig(**fake.config_kwargs(tmp_path)))}, policy(), sleep=lambda s: None)
     router.node_rights = NodeRights((0, 1), "none")
     router.shell_facts = lambda: YES
+    router.shell_accepts = lambda grant: True
     yield router
     router.close()
 

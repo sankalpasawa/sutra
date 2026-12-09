@@ -232,6 +232,7 @@ def router_with(facts, rights=NARROWEST):
     router = Router({}, __import__("tests.connectors.test_node_builder_tools", fromlist=["policy"]).policy(), sleep=lambda s: None)
     router.node_rights = rights
     router.shell_facts = lambda: facts
+    router.shell_accepts = lambda grant: True          # the program's own look at the settings has its own tests below
     return router
 
 
