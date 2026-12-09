@@ -2758,7 +2758,7 @@
  },
  {
   "id": "D604",
-  "label": "no shell or web for a builder call unless the sandbox is ready; the record names the real grant (D604, P127)",
+  "label": "a builder call that is not a step gets the file tools only unless the sandbox is ready (a ready call keeps the web); the record names the real grant (D604, P127)",
   "anchor": "Connector router"
  }
 ]
