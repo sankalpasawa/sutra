@@ -21,13 +21,14 @@ from typing import Any
 from sutra_app.orchestrator.budgets import chain_spend, project_spend
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import AppError, NotFound
-from sutra_app.orchestrator.ids import iso_z
+from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
 from sutra_app.orchestrator.owner_words import hidden_text_refusal, refusal
 
 __all__ = ["WorkService", "TAG_MAX", "TAGS_PER_ITEM", "STATUS_WORDS", "clean_tags"]
 
 NODE_STATE_WORDS = {"planned": "Waiting its turn", "awaiting_approval": "Waiting for your answer", "awaiting_system": "Waiting for your computer to allow it", "ready": "Ready to start", "queued": "Waiting to start",
                     "leased": "Starting", "running": "Working", "handing_off": "Handing in its work", "done": "Done", "failed": "Did not finish", "cancelled": "Cancelled", "expired": "Ran out of time"}
+FINAL_STATUSES = ("done", "done_with_open_items", "stopped", "failed")          # a project in one of these has ended, whether or not its end time was written
 TAG_MAX = 30
 TAGS_PER_ITEM = 8
 LIMIT_MAX = 1000
@@ -69,8 +70,9 @@ def clean_tags(raw: Any, redact: Callable[[str], str] | None = None) -> list[str
 
 
 class WorkService:
-    def __init__(self, db: Database, *, redact: Callable[[str], str] | None = None, projects: bool = False) -> None:
+    def __init__(self, db: Database, *, redact: Callable[[str], str] | None = None, projects: bool = False, clock: Clock | None = None) -> None:
         self.db = db
+        self.clock = clock or SystemClock()     # "now" for a project that has not ended (D611)
         self.redact = redact
         self.projects = projects                # the multi-agent nodes are on: projects are in the list and have a summary
 
@@ -194,8 +196,8 @@ class WorkService:
     def summary(self, project_id: str) -> dict[str, Any]:
         """What a project cost and where it got stuck, by code: `{status, status_word, calls, usd, minutes, steps: [...], questions, scope_notices, retries, stop_reason, lines}`. `lines` are
         plain sentences, in the order the owner wants them: how it ended, what it used, what was tried again, what it asked, what could not be checked, why it stopped. Credits are model calls
-        (D324: one call, one credit) and dollars are what the providers reported (none when they reported none). Minutes run from the FIRST start (the first attempt of any step) to the end and
-        include any time the computer was asleep or Sutra was closed. A step is named by its task's title; "tried again" counts real retries only (the audit's `node.retry`), a step started again
+        (D324: one call, one credit) and dollars are what the providers reported (none when they reported none). Minutes run from the FIRST start (the first attempt of any step) to the end, or to now while the project has not ended
+        (D611: the last audit row of a project that waits for hours is not "the end"), and include any time the computer was asleep or Sutra was closed. A step is named by its task's title; "tried again" counts real retries only (the audit's `node.retry`), a step started again
         because Sutra was closed or sent back by the reviewer is said apart."""
         if not self.projects:
             raise NotFound("that project")
@@ -209,8 +211,14 @@ class WorkService:
         started = conn.execute(chain + "SELECT MIN(started_at) FROM tasks WHERE id IN (SELECT id FROM chain) AND started_at IS NOT NULL", (project_id,)).fetchone()[0]
         end = project["ended_at"]
         minutes = None
+        going = end is None and project["status"] not in FINAL_STATUSES               # D611: it has not ended, so it is measured to now (an ended project with no end time keeps the last audit row)
         if started is not None:
-            last = end if end is not None else conn.execute("SELECT COALESCE(MAX(at), ?) FROM node_audit WHERE project_id = ?", (started, project_id)).fetchone()[0]
+            if end is not None:
+                last = end
+            else:
+                last = conn.execute("SELECT COALESCE(MAX(at), ?) FROM node_audit WHERE project_id = ?", (started, project_id)).fetchone()[0]
+                if going:
+                    last = max(int(last), self.clock.now())
             minutes = max(0, int(round((int(last) - int(started)) / 60)))
         by_action: dict[tuple[str, str], int] = {}
         for r in conn.execute("SELECT node_id, action, count(*) AS n FROM node_audit WHERE project_id = ? AND action IN ('node.retry','node.restarted','node.rework') AND node_id IS NOT NULL GROUP BY node_id, action", (project_id,)):
@@ -231,7 +239,8 @@ class WorkService:
         lines = [f"It {'finished' if status == 'done' else 'finished, but some steps did not' if status == 'done_with_open_items' else 'stopped' if status == 'stopped' else 'could not finish' if status == 'failed' else 'is still going'}."]
         used = f"It used {calls} credit{'s' if calls != 1 else ''}" + (f" and about ${usd:.2f}" if usd else "")
         if minutes is not None:
-            used += f", over about {minutes} minute{'s' if minutes != 1 else ''} from the first start to the end (any time the computer slept or Sutra was closed is in that)"
+            used += (f", over about {minutes} minute{'s' if minutes != 1 else ''} " + ("so far" if going else "from the first start to the end")
+                     + " (any time the computer slept or Sutra was closed is in that)")
         lines.append(used + ".")
         if retries:
             tried_steps = [s["name"] for s in steps if s["tries"] > 1]

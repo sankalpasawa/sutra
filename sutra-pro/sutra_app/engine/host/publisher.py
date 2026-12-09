@@ -78,13 +78,17 @@ def wait_on_key(display: Any, names: Mapping[str, str]) -> Optional[str]:
 
 def builder_status(lane: Optional[str], workflow: Optional[str], atoms: Optional[str]) -> str:
     """One of the nine map words for a builder: from its lane (working, waiting, blocked, idle), its workflow's status and
-    the status of its atoms (the rules of `j2_map._status` and the lanes)."""
+    the status of its atoms (the rules of `j2_map._status` and the lanes). A held workflow is waiting; only a failed one is a fault (D611)."""
     if lane == "working" or workflow == "running":
         return "running"
     if workflow == "unfunded":
         return "not_made"
-    if workflow in ("failed", "held") or lane == "blocked":
+    if workflow == "failed":
         return "fault"
+    if workflow == "held":
+        return "waiting"            # D611: held is Coordination's on-hold state: the builder waits, it did not fail
+    if lane == "blocked":
+        return "fault"              # a blocked lane with no workflow word to read: as before
     if lane == "waiting":
         return "waiting"
     if workflow == "done":
