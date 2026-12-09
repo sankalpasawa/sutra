@@ -6809,11 +6809,20 @@ class J2Run:
         parent's row counts), or None."""
         return next((x for x in reversed(self._real_rows()) if x.get("workflow") == wid), None)      # P54 (D470)
 
-    def _checks_open(self, w):
+    def _taken_over(self, w):
+        """P135 (D613, amended): the latest `done` workflow of this stage that revises w (its `revises`, or `fix_of`, which _register writes
+        also when the revision does not take over w's section: every folder run), or None. A revision is written to replace what it revises
+        (D603: it needs no real run of its own, w's run reads the data), so w's checks are no longer w's: they are the revision's."""
+        return j2_studio.taken_over(w, self.workflows)
+
+    def _checks_open(self, w, seen=()):
         """P135 (D613): the ids of w's atoms whose checks did not pass, by the engine's own rule for an atom (`j2_schema.atom_status`, the word
         `verify_failed`: failed after its workflow stopped trying, or escalated; for a done workflow, failed or escalated), not a copy of its
         statuses here. An atom with no status or whose check could not run is not here: P59's _unchecked stops every real run for those.
-        D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live."""
+        D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live. Once a `done` revision of w exists, w's own
+        atoms are history and the revision's (and its own revision's) are the ones that count: its escalated atom is what a fix replaced."""
+        if (x := self._taken_over(w)) and x["id"] not in (*seen, w["id"]):
+            return self._checks_open(x, (*seen, w["id"]))
         return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and j2_schema.atom_status(a, w) == "verify_failed"]
 
     def _ran_real_run(self, wid):
@@ -11262,6 +11271,8 @@ class J2Run:
             wf["section"] = src["section"] if src and src["section"] in self.sections and src["section"] not in taken \
                 else wf["id"]
             wf["revises"] = rv if wf["section"] != wf["id"] else None
+            if src:      # P135 (D613, amended): the planner's own statement that this replaces a registered workflow, kept also when it takes no section over
+                wf["fix_of"] = src["id"]
             if self.change and name in self.change["allowed"]:
                 wf["change"] = self.change["id"]
                 if name in (self.change.get("resend") or []):
@@ -15099,9 +15110,9 @@ class J2Run:
                                         "user_answer": c["user_answer"], "outcome": c["outcome"]} for c in cs]},
                 "requester_questions": {"total": len(pauses), "by_kind": {k: pauses.count(k) for k in set(pauses)}},
                 "workflows": {"registered": len(self._all_wfs()),
-                              "done": sum(w["status"] == "done" and not j2_studio.flagged(w) for w in self._all_wfs()),      # P115 (D597), P136 (D614): built, waiting for its real run, or with failed checks, is counted apart
+                              "done": sum(w["status"] == "done" and not j2_studio.flagged(w, self._all_wfs()) for w in self._all_wfs()),      # P115 (D597), P136 (D614): built, waiting for its real run, or with failed checks, is counted apart
                               "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
-                              "built_checks_failed": sum(bool(w.get("checks_failed")) for w in self._all_wfs()),      # P136 (D614)
+                              "built_checks_failed": sum(bool(w.get("checks_failed")) and not j2_studio.taken_over(w, self._all_wfs()) for w in self._all_wfs()),      # P136 (D614); P135: not one a done revision took over
                               "failed": sum(w["status"] == "failed" for w in self._all_wfs()),
                               "held_ever": len({e["detail"].split(":")[0] for e in ev("hold")}),
                               "estimate_vs_charged": est_vs_price},

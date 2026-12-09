@@ -7412,9 +7412,9 @@ CODE_FLAGS = ("awaiting_real_run",)      # P115 (D597): keys code stamps on a wo
 '''),
     # the activity stream's line for a builder says what the row says: a part built whose last checks failed is not "finished" (the same flag and the same rule as the part's, `checks_failed` on a done row)
     Edit("P117", "j2_studio.py", r'''                line = {"who": person.get(who, "mira"), "text": f"{'fixed' if w.get('revises') else 'finished'} {W(who)}."}
-''', r'''                bad = bool(w.get("checks_failed")) and w.get("status") == "done"      # P117 (D598): the part's own rule
-                line = {"who": person.get(who, "mira"), "text": f"{'rebuilt' if w.get('revises') else 'built'} {W(who)}, but its checks failed." if bad
-                        else f"{'fixed' if w.get('revises') else 'finished'} {W(who)}."}
+''', r'''                flag = next((k for k in UNSETTLED if w.get(k) and not (k in OF_ITS_ATOMS and taken_over(w, wfs))), None) if w.get("status") == "done" else None      # P117 (D598), P136 (D614): the part's own rule, each flag its own words
+                line = {"who": person.get(who, "mira"), "text": f"{'rebuilt' if w.get('revises') else 'built'} {W(who)}, {FLAG_WORDS.get(flag, 'but it is not settled')}." if flag
+                        else f"{'fixed' if w.get('revises') else 'finished'} {W(who)}.", **({"settled": False} if flag else {})}      # P136 (D614): the page puts no tick beside a build that is not a clean finish
 '''),
     # ---- P118 (D598, SUT-56): the map's existing "done · checks did not pass" (done_unchecked) also follows `checks_failed`: no new state, no new label
     Edit("P118", "j2_map.py", r'''def _unchecked(atoms, done):
@@ -8280,7 +8280,7 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
 ''', r'''CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P136 (D614): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
 '''),
     Over("P117", "j2_studio.py", r'''                    "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done"})      # P115 (D597): built, waits for its real run
-''', r'''                    **{k: bool(last.get(k)) and last.get("status") == "done" for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P136 (D614): one tuple
+''', r'''                    **{k: bool(last.get(k)) and last.get("status") == "done" and not (k in OF_ITS_ATOMS and taken_over(last, wfs)) for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P136 (D614): one tuple, P135: not the checks a done revision took over
 '''),
     # ---- P123 (D601, SUT-60): a proposal that depends on one the same call refuses is refused with it (it never registers with a dead dependency)
     Over("P123", "j2.py", r'''def norm(wfs):
@@ -8801,11 +8801,20 @@ AUDIT_LIMIT_EDITS = (
 # "has not run" line. The source of truth is the atoms' own status (failed or escalated), not D598's `checks_failed` list (a snapshot).
 REAL_RUN_HOLD_EDITS = (
     Over("P135", "j2.py", r'''    def _ran_real_run(self, wid):
-''', r'''    def _checks_open(self, w):
+''', r'''    def _taken_over(self, w):
+        """P135 (D613, amended): the latest `done` workflow of this stage that revises w (its `revises`, or `fix_of`, which _register writes
+        also when the revision does not take over w's section: every folder run), or None. A revision is written to replace what it revises
+        (D603: it needs no real run of its own, w's run reads the data), so w's checks are no longer w's: they are the revision's."""
+        return j2_studio.taken_over(w, self.workflows)
+
+    def _checks_open(self, w, seen=()):
         """P135 (D613): the ids of w's atoms whose checks did not pass, by the engine's own rule for an atom (`j2_schema.atom_status`, the word
         `verify_failed`: failed after its workflow stopped trying, or escalated; for a done workflow, failed or escalated), not a copy of its
         statuses here. An atom with no status or whose check could not run is not here: P59's _unchecked stops every real run for those.
-        D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live."""
+        D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live. Once a `done` revision of w exists, w's own
+        atoms are history and the revision's (and its own revision's) are the ones that count: its escalated atom is what a fix replaced."""
+        if (x := self._taken_over(w)) and x["id"] not in (*seen, w["id"]):
+            return self._checks_open(x, (*seen, w["id"]))
         return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and j2_schema.atom_status(a, w) == "verify_failed"]
 
     def _ran_real_run(self, wid):
@@ -8815,6 +8824,11 @@ REAL_RUN_HOLD_EDITS = (
 """, r"""        w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
                   and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)))), None)      # P135 (D613)
 """),
+    Edit("P135", "j2.py", r'''            wf["revises"] = rv if wf["section"] != wf["id"] else None
+''', r'''            wf["revises"] = rv if wf["section"] != wf["id"] else None
+            if src:      # P135 (D613, amended): the planner's own statement that this replaces a registered workflow, kept also when it takes no section over
+                wf["fix_of"] = src["id"]
+'''),
     Over("P135", "j2.py", r"""            if row is None:
                 out.append(f"{w['id']}'s real run has not run")
 """, r"""            if row is None:
@@ -8828,12 +8842,23 @@ SETTLED_EDITS = (
     Edit("P136", "j2_studio.py", r'''DONE_NOT = ("done", "failed", "refused", "unfunded")
 ''', r'''DONE_NOT = ("done", "failed", "refused", "unfunded")
 UNSETTLED = ("awaiting_real_run", "checks_failed")      # P136 (D614): the flags code stamps on a done workflow or part that is not a clean finish (D597, D598)
+FLAG_WORDS = {"checks_failed": "but its checks failed", "awaiting_real_run": "waiting for its real run"}      # P136 (D614): what the activity line says for a flag; one not listed says it is not settled
+OF_ITS_ATOMS = ("checks_failed",)      # P135 (D613, amended): the flags that are about the workflow's own atoms; a done revision's atoms replace them (`taken_over`)
 
 
-def flagged(x):
+def taken_over(w, wfs):
+    """P135 (D613, amended): the latest `done` workflow of wfs that revises w: its `revises`, or `fix_of`, which the engine writes for a revision
+    also when it takes no section over (every folder run). None when there is none. A revision replaces what it revises, so what w's atoms said
+    is history and the revision's atoms are w's checks now."""
+    return next((x for x in reversed(wfs) if x is not w and x.get("status") == "done" and w.get("id") and w["id"] in (x.get("fix_of"), x.get("revises"))), None)
+
+
+def flagged(x, wfs=None):
     """P136 (D614): a workflow row or a part that wears one of the UNSETTLED flags. "Settled" is done and not flagged: one rule for the run summary, the
-    part counters and the page's counters."""
-    return any(x.get(k) for k in UNSETTLED)
+    part counters and the page's counters. With wfs (the rows of the run) a flag about the workflow's own atoms does not count once a done revision
+    took it over (P135, D613)."""
+    over = wfs is not None and taken_over(x, wfs)
+    return any(x.get(k) and not (over and k in OF_ITS_ATOMS) for k in UNSETTLED)
 
 
 '''),
@@ -8842,11 +8867,36 @@ def flagged(x):
 '''),
     Edit("P136", "j2_studio.py", r'''"check": {"parts_done": sum(1 for p in mine if p["st"] == "done"), "parts": len(mine),''', r'''"check": {"parts_done": sum(1 for p in mine if p["st"] == "done" and not flagged(p)), "parts": len(mine),      # P136 (D614)
                      '''),
+    # the page reads one boolean per part and per history row, `settled`, instead of copying the flag names (review of 0.17.4, lens ui)
+    Edit("P136", "j2_studio.py", r'''    return out
+
+
+def stream(snap, ps=None):
+''', r'''    for p in out:
+        p["settled"] = p["st"] == "done" and not flagged(p)      # P136 (D614): the page counts and marks a part finished by this one boolean
+    return out
+
+
+def stream(snap, ps=None):
+'''),
+    Edit("P136", "j2_studio.py", r'''"status": x.get("status")} for x in wfs]}''', r'''"status": x.get("status"),
+                         "settled": x.get("status") == "done" and not flagged(x, wfs)} for x in wfs]}      # P136 (D614)'''),
+    Edit("P136", "j2_studio.py", r'''"person": p["person"], "st": p["st"]} for p in mine],''', r'''"person": p["person"], "st": p["st"], "settled": p["settled"]} for p in mine],      # P136 (D614)'''),
+    # the run template's record of a stage counts "done" the one way too (a stored row: the flags are on it, and so is `fix_of`)
+    Over("P136", "j2_template_lib.py", r'''from . import j2_rules
+from . import j2_types
+''', r'''from . import j2_rules
+from . import j2_studio
+from . import j2_types
+'''),
+    Over("P136", "j2_template_lib.py", r'''        checks = {"workflows": {"done": sum(1 for w in mine if w.get("status") == "done"), "of": len(mine)} if mine else NOT_RECORDED}
+''', r'''        checks = {"workflows": {"done": sum(1 for w in mine if w.get("status") == "done" and not j2_studio.flagged(w, mine)), "of": len(mine)} if mine else NOT_RECORDED}      # P136 (D614)
+'''),
     Over("P136", "j2.py", r'''                              "done": sum(w["status"] == "done" and not w.get("awaiting_real_run") for w in self._all_wfs()),      # P115 (D597): built, waiting for its real run, is counted apart
                               "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
-''', r'''                              "done": sum(w["status"] == "done" and not j2_studio.flagged(w) for w in self._all_wfs()),      # P115 (D597), P136 (D614): built, waiting for its real run, or with failed checks, is counted apart
+''', r'''                              "done": sum(w["status"] == "done" and not j2_studio.flagged(w, self._all_wfs()) for w in self._all_wfs()),      # P115 (D597), P136 (D614): built, waiting for its real run, or with failed checks, is counted apart
                               "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
-                              "built_checks_failed": sum(bool(w.get("checks_failed")) for w in self._all_wfs()),      # P136 (D614)
+                              "built_checks_failed": sum(bool(w.get("checks_failed")) and not j2_studio.taken_over(w, self._all_wfs()) for w in self._all_wfs()),      # P136 (D614); P135: not one a done revision took over
 '''),
 )
 
@@ -11653,8 +11703,8 @@ PATCH_NOTES = {
     "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit(rest)` (`llm.audit_limit`: `max(min(SITE_LIMIT, room), min(ceiling, room - rest))`, room the smallest window of the models the router's plan for the Audit call lists, less the reply's reserve, at the declared characters per token, the window from the provider's catalog first; `rest` is measured and `ceiling` derived, see D602; a window with no room for the reply gives `SITE_LIMIT`; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. `_audit_doc` sends its call through the new `_audit_call`, which counts the prompt's own prefix and `rest_chars` (set in `call` per function, for every call that is not a builder's: what it sent besides its task; Audit's own last measure, else the last call's) as `rest`. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
     "P127": "(D604; not prompt-changing) the `allowed` of a builder call's record in calls.jsonl (`_tool_record`) is the list of permission rules the program was really started with, as the connector reports it in `LAST_META[\"allowed\"]` after the host's router narrowed J2's request (a step of a project, and since D604 any call without a ready sandbox); `None` when the connector reported none (J2's own request is never written as the grant). The row also carries `offered` (the tools the program was started with) and `sandboxed` (whether its sandbox was asked for), as the connector reports them. It amends P21's text in place; nothing else of P21 changes",
     "P130": "(D611, SUT-64; no model prompt changes) `atom_status`: a failed atom is `verify_failed` only when its workflow is not running and is not a queued (`registered`) or `held` workflow of a live run, or when its attempts are used up, or the run has ended; a failed try of a workflow that waits for its next one stays `open` (it read `verify_failed` for any workflow that was not running, so the map drew Fault for a queued or held workflow). Mirrored in `library/atom.py` `_view_status`",
-    "P135": "(D613, SUT-57; no model prompt changes) a done workflow whose own checks did not pass is not given its real run: `_checks_open(w)` is the ids of its atoms whose status is `failed` or `escalated` (the engine's own states, read live from the atoms, not from D598's `checks_failed` snapshot). `_real_run_next` skips it unless its run already ran and only its Audit call is owed (`real_run_unjudged`, P51), `_ask_read` does not list it (the Requester is never asked to approve reading real data for a run that will not start), and `_real_run_open` says why: \"<id>'s real run has not run: its build's checks did not pass (<atom ids>)\". An atom with no status or whose check could not run is not held here (P59's `_unchecked` stops every real run for those). The check that decides it is released when the atom passes (a CHECK_WRONG that passes, a later build), and a superseded workflow is not `done`, so it never blocks its fix",
-    "P136": "(D614, SUT-57; prompt-changing per D249 only for the post-run reviewer, whose input is the run summary: one new key, `built_checks_failed`, in the golden event file) one rule for \"settled\": `j2_studio.UNSETTLED` (`awaiting_real_run`, `checks_failed`) and `flagged(x)`, which works on a workflow row and on a part. `CODE_FLAGS` is that tuple (so a new flag changes the strip from every agent's state, the summary and the counters together). `_metrics` counts `done` as done and not flagged, keeps `built_waiting_real_run` and adds `built_checks_failed`; `j2_studio.build` and `record` count a part as done only when it is not flagged. Before, the summary left out only the real-run flag and the part counters left out neither, so \"N of M parts built\" and the summary disagreed",
+    "P135": "(D613, SUT-57; no model prompt changes) a done workflow whose own checks did not pass is not given its real run: `_checks_open(w)` is the ids of its atoms whose status is `failed` or `escalated` (the engine's own states, read live from the atoms, not from D598's `checks_failed` snapshot). `_real_run_next` skips it unless its run already ran and only its Audit call is owed (`real_run_unjudged`, P51), `_ask_read` does not list it (the Requester is never asked to approve reading real data for a run that will not start), and `_real_run_open` says why: \"<id>'s real run has not run: its build's checks did not pass (<atom ids>)\". An atom with no status or whose check could not run is not held here (P59's `_unchecked` stops every real run for those). The check that decides it is released when the atom passes (a CHECK_WRONG that passes, a later build of it) or when a `done` revision of the workflow exists: a revision replaces what it revises (D603: it needs no real run of its own, the original's run reads the data), so once it is `done` the atoms that count are the revision's (`_taken_over`, `j2_studio.taken_over`: the latest `done` workflow whose `revises` or `fix_of` is the id; a revision of a revision counts in turn; one that is not `done` takes nothing over, and one whose atoms failed holds the run again, naming ITS atoms). A folder run's revision registers with `revises` None (it takes no section over), so `_register` writes `fix_of`, the planner's own statement of what it replaces, whenever `revises` names a registered workflow. A superseded workflow is not `done`, so it never blocks its fix",
+    "P136": "(D614, SUT-57; prompt-changing per D249 only for the post-run reviewer, whose input is the run summary: one new key, `built_checks_failed`, in the golden event file) one rule for \"settled\": `j2_studio.UNSETTLED` (`awaiting_real_run`, `checks_failed`) and `flagged(x)`, which works on a workflow row and on a part. `CODE_FLAGS` is that tuple (so a new flag changes the strip from every agent's state, the summary and the counters together). `_metrics` counts `done` as done and not flagged, keeps `built_waiting_real_run` and adds `built_checks_failed`; `j2_studio.build` and `record` count a part as done only when it is not flagged. Before, the summary left out only the real-run flag and the part counters left out neither, so \"N of M parts built\" and the summary disagreed. Amended (D614, review of 0.17.4): `OF_ITS_ATOMS` (`checks_failed`) is the flag about a workflow's own atoms, and `flagged(x, wfs)` / `taken_over(w, wfs)` do not count it on a workflow a `done` revision took over (P135), in the summary (`done`, `built_checks_failed`), the part's own flag and the activity line; the run template's record of a stage (`j2_template_lib.run_artifacts`) counts `done` by the same rule; the activity line says \"waiting for its real run\" for that flag (`FLAG_WORDS`) instead of \"finished\"",
     "P137": '(D591; prompt-changing per D249 in one place only, the website template\'s rule N8, which is P138\'s: the goldens of a page run are otherwise unchanged) the document chain is deleted. Documents were stages (the PRD, then the HLD, then the LLD, each written from the one before) until P56 (D472) made a document a file the plan writes inside the product; D591 removes what the chain still held. j2.py loses the stage code of a document (`stage_goal`, `_begin_stage`, `_stage_needs`, `_stage_artifacts`, `_chain_record`, `_chain_edges`, `_hld_edges`, `_slice_edges`), the parsers of the three documents and their agent outputs (`parse_hld`, `parse_lld`, `doc_agent_output`, `template_agent_output`, `doc_cites`, `doc_files`, `doc_names`, `doc_sections`), the LLD as the page\'s blueprint and its `lld-slice` check (`lld_slice`, `lld_check`, `lld_condition`, `_lld_*`, `_blueprint_plan`, `_revise_lld`), a folder stage built from documents (`_folder_stage_goal`), the board\'s changes to a document and their re-checks (`_board_doc_update`, `_board_propagate`, `_board_tally`, `_recheck_page`, `audits_recheck`), the content door (`J2_ARTIFACT_LIBRARY`: `_route_content`, `_serve_content`, `_save_reuse`) and the mocks of the three documents (`mock_prd_charter`, `mock_hld_section`, `mock_lld_section`, `mock_doc_section`, `mock_form_charter`, `mock_form_section`). What a send needs stays: a send is a stage after the product (`stages = [product] + sends`: `_plan_stages`, `_advance`, `_deed_stage`, `_stage_gate`, `_stage_decision`, `_drop_stages`), and `_advance` starts only a send. The funding question has no "finish as it is" option (only a document chain was offered it), `_reask` has no `clear` and an answer that names no stage still to be made is asked again as unclear. The offline planner names a document only through `J2Run.mock_documents`, which a test sets; no word of a brief picks one (`j2_types.named` still reads the page types). The board\'s answer that asks to change a document says it is not a document of this run. `J2Run.docset`, `docs`, `chain`, `site_tag`, `blueprint` and `lld_revisions` are gone, and so are the `documents`/`content_door` features of `features.py` and `artifact_library` of the settings. `j2_schema.py` loses `CONTENT_EDGES` and `content_edge`, `j2_template_lib.py` the content door\'s implication of auto-reuse and the citation dependency of a run template, `j2_artifacts.py` the `reused_from` of a served section, `j2_types.py` `section_of` and `cites`. A run made before D472 is still read: its records, documents and views open as before (P87\'s and P56\'s readers stay); `rehydrate.py` (Sutra\'s own file) says in plain words that it can no longer be continued.',
     "P138": '(D591; prompt-changing per D249 only for the page runs that use the website template library, which no run without it reaches) the data and the module that went with the chain are not taken from J2 any more: the seven document types (`prd`, `hld`, `lld`, `business_report` and Sutra\'s `agent_prd`, `agent_hld`, `agent_lld`) leave `artifacts/types.json`, their `conditions/` and `templates/` files are excluded from the trees (REMOVED_TYPE_FILES) and `j2_artifact_lib.py` leaves CODE. `types.json` keeps `website`, `documents` and the records and forms; `website` and `documents` name no document in `groups` or `depends_on`. The one rule of the website template that named a deleted type, N8 (`implements` is a section id of the LLD), is removed: with no LLD in a run it could only ever report "not recorded" (`pass: null`), and a rule that names a type that does not exist is refused by the template check. Its result was one of the five rules Audit\'s prompt lists in a template-library run, so that run\'s later prompts changed (`golden/prompts_template_library.json` is recorded again); a page run without the template library, the realization run and the agent answer are byte for byte as before.',
 }
