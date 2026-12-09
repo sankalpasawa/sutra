@@ -423,13 +423,36 @@ FIELD_FIXED = {"id", "status", "results", "agent_output", "met"}      # the run'
 HOLD_FIELDS = ("purpose", "completion_check", "envelope", "atoms")      # what a held workflow may have edited (its stop_loss only, of the envelope)
 REJECT_FIELDS = ("goal_gap", "purpose", "outputs", "completion_check", "dependencies", "covers", "fixes", "sections", "revises",
                  "replaces", "atoms", "real_run", "cause_change")      # never its price: that is Priority's
-NOT_EDITABLE = {"change_plan", "audit_job", "priority_refused", "counter_limit", "no_price", "parts", "floor", "sections_cost",
-                "cost_zero", "over_budget", "underpriced", "parked"}      # a rejection by these rules is about money or scope: no edit decides it
-BATCH_RULES = {"real_run_covers", "real_run_checks", "dependencies", "atom_problems"}      # rules that also read the other rows of a proposal
+# P123 (D601): one row per rejection rule (the first element of a rejection's key) with what is true of it. "money_or_scope": the rejection is about
+# money or scope, so no edit decides it (NOT_EDITABLE); "batch": it also reads the other rows of the proposal (BATCH_RULES). A rule with no flag is
+# editable and reads its own row only. A rule of _register or of the validator that is not a row here fails tests/engine/test_engine_patches.py, so
+# a new rule cannot be left out of either set.
+REJECT_RULES = {
+    "change_plan": {"money_or_scope"}, "parked": {"money_or_scope"}, "audit_job": {"money_or_scope"}, "priority_refused": {"money_or_scope"},
+    "counter_limit": {"money_or_scope"}, "no_price": {"money_or_scope"}, "parts": {"money_or_scope"}, "floor": {"money_or_scope"},
+    "sections_cost": {"money_or_scope"}, "cost_zero": {"money_or_scope"}, "over_budget": {"money_or_scope"}, "underpriced": {"money_or_scope"},
+    "real_run_covers": {"batch"}, "real_run_checks": {"batch"}, "dependencies": {"batch"}, "atom_problems": {"batch"}, "dependency_refused": {"batch"},
+    "missing": set(), "lld": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
+    "real_run": set(), "real_run_expect": set(), "real_run_env": set(), "real_run_hosts": set(), "real_run_sends": set(),
+    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(),
+}
+NOT_EDITABLE = {r for r, f in REJECT_RULES.items() if "money_or_scope" in f}
+BATCH_RULES = {r for r, f in REJECT_RULES.items() if "batch" in f}
+
+
+def rule_root(key):
+    """P123 (D601): the rule behind a rejection's key: its first element, or for a refusal that follows another (`dependency_refused`) the rule of
+    the row it depends on, which is the second. Read by what is true of the refusal's cause (a resend that cannot help); the P52 bookkeeping
+    (`refused_sig`, `_repeat_stop`, `_fix_rejected`, `_drop_identical`) reads the first element on purpose: a `dependency_refused` row is itself editable
+    (its `dependencies` can be changed) and reads the batch, whatever refused the row it names."""
+    if not key:
+        return ""
+    return key[1] if key[0] == "dependency_refused" and len(key) > 1 else key[0]
 WORK_KEYS = ("kind", "goal_gap", "purpose", "outputs", "completion_check", "dependencies", "covers", "fixes", "sections", "lld_sections",
              "atoms", "real_run", "revises", "replaces", "parts", "estimated_resources", "cause_change")
 HELD_PLAIN = "two parts of its instructions disagree and the team could not settle it"      # code's own words, when Identity gave none
 REFUSED_PLAIN = "its plan did not pass the checks and the team could not settle it"
+DEAD_WHY = {"refused": "was refused by the validator", "unfunded": "could not be paid for under the budget", "skipped": "was skipped"}      # P124 (D601): code's own words, by why a dependency is never built
 HOLD_MAX, HOLD_EDITS = 4, 2      # a line of work held more often is a repeat whatever its labels; edited more often, it is asked about
 
 
@@ -538,6 +561,28 @@ def edit_fields(row, edits, roots, add=False, types=None):
 
 def granted_total(wfs):
     return sum(granted(w) for w in wfs or [])
+
+
+def deps_first(batch):
+    """P123 (D601): batch with each row after the rows of the same batch it depends on (by id or name), the batch's own order kept otherwise
+    (a row listed first that a later row needs is moved after it; a dependency cycle is cut where it closes). _register checks a row after
+    the rows it depends on, so it knows which of them were refused."""
+    at, out, seen = {}, [], set()
+    for i, x in enumerate(batch):
+        for k in ("id", "name"):
+            if x.get(k):
+                at.setdefault(str(x[k]), i)
+
+    def visit(i):
+        if i not in seen:
+            seen.add(i)
+            for d in batch[i].get("dependencies") if isinstance(batch[i].get("dependencies"), list) else []:
+                if str(d) in at:
+                    visit(at[str(d)])
+            out.append(batch[i])
+    for i in range(len(batch)):
+        visit(i)
+    return out
 
 
 def norm(wfs):
@@ -5447,6 +5492,8 @@ class J2Run:
         if self._observed():      # P9: empty unless a node-context file names text for this function
             addendum = self._hook("system_addendum", fn)
             system += addendum if isinstance(addendum, str) else ""
+        if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task, per function (_note_rest)
+            self._note_rest(fn, len(system) + len(user) - len(task))
         if self.calls and call_delay():
             time.sleep(call_delay())
         self.calls += 1
@@ -7298,6 +7345,12 @@ class J2Run:
     def _real_run_nums(self):
         """Step 7: the run-long done-when item numbers a planned real run decides (its "checks")."""
         return {as_int(n) for w in self.workflows if w.get("real_run") for n in w["real_run"].get("checks") or []}
+
+    def _real_run_positions(self):
+        """P113 (D596): the current done-when positions of the items only a real run decides: those the charter marks "real-run" in
+        item_checks, and those a registered workflow's real_run checks. The plan judge counts none of them toward a workflow's job."""
+        at = self._item_at()
+        return {at[n] for n in [*j2_realization.real_run_items(self.goal or {}), *self._real_run_nums()] if n in at}
 
     def _real_run_answer(self, n):
         """Step 7: whether item n's real run happened, answered by code from receipts.jsonl, never by an agent."""
@@ -10332,11 +10385,14 @@ class J2Run:
         named and Adaptation gets one retry; what is still incomplete after it is dropped from the proposal."""
         for retry in (True, False):
             pool = norm(r.get("workflows"))
-            bad = {w.get("name") or "?": m for w in pool
-                   if (m := self._kind_problem(w) + self._check_problem(w) + self._atom_problems(w, pool))}      # P89 (D558)
+            badrows = [(w, m) for w in pool
+                       if (m := self._kind_problem(w) + self._check_problem(w) + self._atom_problems(w, pool))]      # P89 (D558)
+            bad = {w.get("name") or "?": m for w, m in badrows}      # P123 (D601): the rows too, for what they state of themselves
             if not bad:
                 break
             why = [self._reject(n, "; ".join(m), ("atoms_checked",)) for n, m in bad.items()]      # key: P22 (D431)
+            self.__dict__.setdefault("refused_idents", set()).update(      # P123 (D601): refused rows are known by the ids and names they state
+                str(w[k]) for w, _ in badrows for k in ("id", "name") if w.get(k))
             if retry:
                 r = self.call("adaptation", fmt, task + "\nTHE VALIDATOR REJECTED: " + "; ".join(why) + ". Send your "
                               "reply again with every field of every work atom filled in.", mock)
@@ -11351,7 +11407,7 @@ class J2Run:
         P22 amended (D431): key is set by code at the rejection, the rule and code-made ids only (item numbers, workflow
         ids), never a name, an agent's or the judge's words; the same rejection twice in a row is the same key."""
         self.rejections.append({"cycle": self.cycle, "workflow": name, "reason": reason, "key": json.loads(json.dumps(key))})      # as summary.json keeps it
-        self._event("validator", "role_refusal" if "Audit's job" in reason else "refused", f"{name}: {reason}")
+        self._event("validator", "role_refusal" if key and key[0] == "audit_job" else "refused", f"{name}: {reason}")      # P123 (D601): by the rule, never by the words of a reason
         self.post("system", f"Validator rejected '{name}': {reason}.", rejected=name)
         return f"{name} ({reason})"
 
@@ -11421,6 +11477,7 @@ class J2Run:
         names = {x.get("name"): x for x in j2_change._wfs(plan)}
         checklist = self.real.get("checklist") or []
         gate = j2_realization.THRESHOLD
+        drop = self._real_run_positions()      # P113 (D596): a real-run item is code's, so it is no part of what a row delivers
         mock = lambda sp: j2_realization.mock_judge(sp, compare="better")
         seen = self.__dict__.setdefault("_late_seen", {})      # the same row, resent through Priority's exchanges, is judged once
         for w in batch:
@@ -11446,7 +11503,7 @@ class J2Run:
                     "approach": base.get("approach") or (f"Revise {src['name']} ({src['id']}): " if src else "") + str(w.get("goal_gap") or w.get("purpose") or ""),
                     "goal": w.get("goal_gap") or w.get("purpose") or base.get("goal") or "",
                     "done_test": w.get("completion_check") or base.get("done_test") or "",
-                    "delivers": list(self._covers(w)) or j2_realization.lst(base.get("delivers")),
+                    "delivers": [i for i in (list(self._covers(w)) or j2_realization.lst(base.get("delivers"))) if i not in drop],      # P113 (D596)
                     "inputs_from": [d for d in deps if d in names] or j2_realization.lst(base.get("inputs_from"))}
             spec = {**spec, **seen_with}      # P52 (D468)
             spec["inputs_from"] = self._stage_inputs(spec, names)      # P62 (D480)
@@ -11609,6 +11666,7 @@ class J2Run:
         plan_ix = {x["name"]: i for i, x in enumerate((self.real_summary or {}).get("proposal_brief") or [])}
         if plan_ix:
             batch.sort(key=lambda x: plan_ix.get(x.get("name"), 10 ** 6))
+        batch = deps_first(batch)      # P123 (D601): a refusal is known before the rows that depend on it are checked
         # P22 (D246): an item a real run checks is decided by the run's receipt. A proposal without a real run that covers
         # it is refused, not the real-run workflow (runs/j2-20261118-110800-0c75: "Write run_on_sort_me.md" covered item 3,
         # which the real run of "Build sort_files.py" checks, and the script was refused four times instead)
@@ -11624,7 +11682,11 @@ class J2Run:
         clash = {id(x): sorted(set(self._covers(x)) & set(rr_by)) for x in batch
                  if x.get("real_run") is None and set(self._covers(x)) & set(rr_by)}
         planned = cover_now | {i for x in batch if id(x) not in clash for i in self._covers(x)}    # every item the plan's workflows cover
-        for w in batch:
+        refused_at, mark = {}, len(self.rejections)      # P123 (D601): the rejection each row of the batch got, by its position in it
+        for nth, w in enumerate(batch):      # P123 (D601): nth, for the rows before w
+            if nth:      # the row before this one is done: what it was refused with, if anything
+                self._note_refusal(batch[nth - 1], nth - 1, mark, refused_at)
+                mark = len(self.rejections)
             c, name = granted(w), w.get("name") or "?"
             if self.change and self.change["phase"] == "plan" and name not in self.change["allowed"]:
                 refused.append(self._reject(name, f"it is not in the change plan of {self.change['id']} (change.json); "
@@ -11644,12 +11706,15 @@ class J2Run:
             lld = [str(i) for i in (w.get("lld_sections") or self.proposed_lld.get(name) or [])] if self.blueprint else []
             unknown_lld = [i for i in lld if i not in {x["id"] for x in self.blueprint["sections"]}] if self.blueprint else []
             rc, unknown = price(w)
+            dead, dead_why, dead_root = self._refused_in(w, batch[:nth], refused_at)      # P123 (D601)
             own = w.get("sections") if self.doc and isinstance(w.get("sections"), list) else []
             bad_secs = [str(x) for x in own if x not in self.out["sections"]]
             writes = wf_sections(w, self.out["sections"]) if self.doc else []
             no_sec = self.doc and not writes and not w.get("revises")      # a fix that revises nothing names its own
             parts_of = j2_types.section_parts(self.output) if writes and RATES else {}
             sec_min = sum(RATES.get(parts_of[x], 0) for x in writes) if len(writes) > 1 and parts_of else 0      # no rate card: no minimum
+            budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the last rule of the reason chain
+            underpriced_why = None      # set by the chain's own last test, when it is reached
             reason = (f"a check or report on the {self.out['label']} is Audit's job, not a workflow"
                       if w.get("kind") == "audit"
                       else (f"it covers done-when item(s) {', '.join(str(self._no_at(i)) for i in clash[id(w)])}, which "
@@ -11681,8 +11746,9 @@ class J2Run:
                       else (f"it writes {len(writes)} sections ({', '.join(writes)}), so it costs at least {sec_min} "
                             f"({' + '.join(parts_of[x] for x in writes)}), not {c}") if c < sec_min
                       else "its cost is 0" if c <= 0
-                      else self._underpriced(w, rc, covered) if RATES
-                      else None) or (f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None)
+                      else dead_why if dead      # P123 (D601): after every rule about the row itself, money and scope included
+                      else (underpriced_why := self._underpriced(w, rc, covered)) if RATES      # P123 (D601): kept, for the key below
+                      else None) or budget_why
             if reason:
                 # P22 amended (D431): the rule that fired, in the order of the reason above, with code-made ids only (the
                 # done-when items of a real-run clash, the required fields); names, sections, dependencies, LLD ids, parts
@@ -11710,7 +11776,8 @@ class J2Run:
                     (("inputs_first",), self._inputs_first(w)),      # P63 (D481)
                     (("sections_cost",), c < sec_min),
                     (("cost_zero",), c <= 0),
-                    (("over_budget",), reason == f"it costs {c}, over the {remaining} left in the budget"),
+                    (("dependency_refused", dead_root), dead),      # P123 (D601): the rule that refused what it depends on is in the key
+                    (("over_budget",), budget_why and not underpriced_why),      # P123 (D601): the rules above are off, and the rate-card test gave no reason: the budget did
                     (("underpriced",), RATES))
                 key = next((k for k, on in key_rules if on), ("unkeyed",))
                 if key[0] in ("judge", "inputs_first"):      # P63 (D481), P64 (D482); P64 amended (D483): a resend with no new dependency counts too
@@ -11718,7 +11785,7 @@ class J2Run:
                 refused.append(self._reject(name, reason, key))
                 self._refused_for(w, reason)
                 if self.change and name in self.change["allowed"] and name not in self.p_refused \
-                        and "left in the budget" not in reason and name not in self.change.setdefault("resend", []):
+                        and rule_root(key) != "over_budget" and name not in self.change.setdefault("resend", []):      # P123 (D601): by the rule, also behind a dependency
                     self.change["resend"].append(name)     # the validator's refusal, not Priority's: resent, not cut
                 continue
             if (ids := self._redoes_repeat(w)) and not str(w.get("cause_change") or "").strip():      # P28 (D431)
@@ -11840,6 +11907,8 @@ class J2Run:
             self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
         self._recalc_spent()
         self.save("workflows.json", self.workflows)
+        if batch:      # P123 (D601): the last row's refusal too
+            self._note_refusal(batch[-1], len(batch) - 1, mark, refused_at)
         for x in self.rejections[n0:]:      # P52 (D468): the same work in the same state would be refused for the same reason
             if x["key"] and x["key"][0] not in NOT_EDITABLE and (sig := self.prop_sig.get(x["workflow"])):
                 self.refused_sig[sig] = {"reason": x["reason"], "state": self._work_state(), "key": x["key"], "batch": self.prop_batch,
@@ -12160,7 +12229,7 @@ class J2Run:
     def _hold_problems(self, held, waits):
         """Coordination names each hold that is not waiting for other work, as fields: what is wrong, what it disagrees with, and
         the exact edit that would settle it. Asked only when everything is held, so no scheduling prompt changes."""
-        ids = [i for i in held if not waits[i]]
+        ids = [i for i in held if not waits[i] and not self._dead_deps(self._wf(i))]      # P124 (D601): work never built is no missing field
         if not ids:
             return []
         r = self.call("coordination", '{"problems": [{"id": str (the held workflow), "field": str (the path of the field that is wrong, '
@@ -12181,13 +12250,16 @@ class J2Run:
         changed, parked, ask = [], False, None
         for i in [x for x in held if not waits[x]]:
             w, mine = self._wf(i), [x for x in problems if x["id"] == i]
+            dead = self._dead_deps(w)      # P124 (D601): what it needs is never built: no first bounce, and no edit (`dead` decides it below, not what HOLD_FIELDS lists)
+            if dead:
+                self.plain[i] = self._dead_plain(w)
             log = self.hold_log.setdefault(self._first_of(i), {"pairs": set(), "n": 0, "now": None, "decided": set(), "edits": 0, "q": None,
                                                                "asked": False, "why": None, "answer": None})
             pairs = {(field_key(x.get("field")), field_key(x.get("check"))) if field_key(x.get("check")) else (str(field_parts(x["field"])), "")
                      for x in mine}
             now = json.dumps([w.get(k) for k in HOLD_FIELDS], sort_keys=True, default=str)
             log["n"] += 1
-            again = bool(pairs & log["pairs"]) or log["now"] == now or log["n"] > HOLD_MAX
+            again = bool(pairs & log["pairs"]) or log["now"] == now or log["n"] > HOLD_MAX or bool(dead)      # P124 (D601)
             log.update(pairs=pairs, now=now, why=held[i])
             if not again:
                 continue
@@ -12196,7 +12268,7 @@ class J2Run:
                 self._park(w, self._plain(i, HELD_PLAIN))
                 parked = True
                 continue
-            if log["edits"] < HOLD_EDITS and not (pairs or {("", "")}) <= log["decided"]:
+            if not dead and log["edits"] < HOLD_EDITS and not (pairs or {("", "")}) <= log["decided"]:      # P124 (D601)
                 log["decided"] |= pairs or {("", "")}
                 edits, why, log["q"] = self._decide_edit(i, w, HOLD_FIELDS, held[i], [e for x in mine for e in (
                     x.get("edits") if isinstance(x.get("edits"), list) else [])])
@@ -12524,6 +12596,9 @@ class J2Run:
                           f"names no workflow of this run, never blocks; " + ("failed_dependencies: failed workflows it named, "
                           "which never finish, so they never block: what they built is in the product folder or not there; "
                           if any(r.get("failed_dependencies") for r in rows) else "") +      # P94 (D563)
+                          ("dead_dependencies: name -> why it is never built (refused: the validator refused it; unfunded: the budget cannot pay for it; "
+                           "skipped: it was skipped), so a workflow that needs one cannot be built and code holds it; "
+                           if any(r.get("dead_dependencies") for r in rows) else "") +      # P124 (D601)
                           f"writes: what it writes): {json.dumps(rows, ensure_ascii=False)}\nDONE OR FAILED: "
                           f"{json.dumps([[w['id'], w['status']] for w in self.workflows if w not in todo])}\n"
                           "Schedule them. Code runs one workflow at a time, in your order: that is the engine's limit, "
@@ -12541,6 +12616,9 @@ class J2Run:
             notes.append("Refused as ready: " + "; ".join(f"{i} waits for {', '.join(waits[i])}" for i in early) + ".")
         named = [i for i in named if not waits[i]]
         held = {x.get("id"): x.get("missing") for x in sched.get("holds") or [] if x.get("id") in ids}
+        for r in rows:      # P124 (D601): a workflow that needs work this run will not build is held whatever Coordination says (a lifted hold, below, stays lifted)
+            if r.get("dead_dependencies"):
+                held.setdefault(r["id"], self._dead_plain(self._wf(r["id"])))
         lifted = [i for i in held if (self._wf(i) or {}).get("hold_override")]
         for i in lifted:
             held.pop(i)
@@ -12597,6 +12675,36 @@ class J2Run:
                       + (f". The fields to change, as Coordination named them: {json.dumps(problems, ensure_ascii=False)}" if problems else "")
                       + ". Address the missing conditions, or DISPUTE a HOLD you think is wrong.")
 
+    def _note_refusal(self, row, nth, mark, refused_at):
+        """P123 (D601): `row`, the nth of the batch _register is checking, was refused when a rejection was made since `mark`: the last one is its
+        (refused_at, by position, so a row is never found by its name) and the ids and name the row states itself are what _dead_deps knows it by
+        (refused_idents). A row that states neither adds none: no sentinel name stands for it."""
+        if len(self.rejections) > mark:
+            refused_at[nth] = self.rejections[-1]
+            self.__dict__.setdefault("refused_idents", set()).update(str(row[k]) for k in ("id", "name") if row.get(k))
+
+    def _refused_in(self, w, rows, refused_at):
+        """P123 (D601): ([dependencies of w that name one of the rows before it in this proposal (rows) and no workflow of this run: the row
+        did not register, so the validator refused it], the reason, the rule at the root of it). The reason says why each was refused: the
+        rejection that row got, found by the row's position in the batch (refused_at, `_note_refusal`); the root is the rule that refused the
+        row (the rule behind it when that row was itself refused for a dependency), one an edit can settle if any dependency has one, so the key
+        says whether a resend could fix it."""
+        known = set(self._dep_names())
+        ids = lambda r: {str(r[k]) for k in ("id", "name") if r.get(k)}
+        deps = [str(d) for d in (w.get("dependencies") if isinstance(w.get("dependencies"), list) else [])]
+        at = {d: next(i for i, r in enumerate(rows) if d in ids(r)) for d in dict.fromkeys(deps)
+              if d not in known and any(d in ids(r) for r in rows)}
+        said, roots = [], []
+        for d, i in at.items():
+            x = refused_at.get(i) or {}
+            roots.append(rule_root(x.get("key") or ("unkeyed",)))
+            said.append(str(x.get("reason", "")) if len(at) == 1 else f"{d!r}: {x.get('reason', '')}")
+        root = next((r for r in roots if r not in NOT_EDITABLE), roots[0] if roots else "")
+        dead = list(at)
+        return dead, (f"it depends on {and_list(repr(d) for d in dead)}, which {'was' if len(dead) == 1 else 'were'} refused in this same proposal "
+                      f"({'; '.join(said)}); a workflow cannot wait for work that will not exist: fix {'it' if len(dead) == 1 else 'them'} and send "
+                      "both again, or take the dependency out") if dead else "", root
+
     def _dep_names(self, batch=()):
         """Every name a dependency may use, matched exactly: the id, name and proposal id of each workflow of this run
         (any status) and of each workflow in the batch being registered, and each finished earlier stage."""
@@ -12605,6 +12713,32 @@ class J2Run:
         names += [str(x[k]) for x in batch if isinstance(x, dict) for k in ("id", "name") if x.get(k)]
         names += [str(a["stage"]) for a in self.stage_archive if a.get("stage")]
         return list(dict.fromkeys(names))
+
+    def _dead_deps(self, w):
+        """P124 (D601): {a dependency of w, as w writes it: why it is never built} for each one that names work this run will not build:
+        "refused" (a proposal the validator refused, known by the id or name it stated itself, and no workflow of the run),
+        "unfunded" (Priority left the workflow of that name unfunded: the budget cannot pay for it) or "skipped" (a send that was skipped).
+        A name that a workflow waiting, held, running or done also carries is not dead, nor one left unbuilt on purpose (_park parks what
+        waits for it) or a failed one (P94, D563 reads it)."""
+        keys = lambda x: {str(x[k]) for k in ("id", "name", "proposal_id") if x.get(k)}
+        every = list(self.past_workflows) + list(self.workflows)
+        of = lambda ok: set().union(set(), *(keys(x) for x in every if ok(x)))
+        going = of(lambda x: x["status"] in ("registered", "held", "running", "done") or self._is_parked(x))
+        unfunded, skipped = of(lambda x: x["status"] == "unfunded"), of(lambda x: x["status"] == "skipped")
+        refused = set(self.__dict__.get("refused_idents", ()))      # the ids and names that refused proposals stated themselves (_note_refusal): never a display name or a sentinel
+        known, out = set(self._dep_names()), {}
+        for d in dict.fromkeys(str(d) for d in (w.get("dependencies") if isinstance(w.get("dependencies"), list) else [])):
+            why = None if d in going else "unfunded" if d in unfunded else "skipped" if d in skipped else "refused" if d in refused and d not in known else None
+            if why:
+                out[d] = why
+        return out
+
+    def _dead_plain(self, w):
+        """P124 (D601): code's own words for what a workflow needs that is never built ("it needs u, which was skipped"), for the hold, the
+        question and the park. It names the workflow's own name, never an id."""
+        called = {str(x[k]): x["name"] for x in list(self.past_workflows) + list(self.workflows) for k in ("id", "name", "proposal_id") if x.get(k) and x.get("name")}
+        called.update({str(r["id"]): n for n, r in self.repeat_rows.items() if r.get("id")})
+        return "; ".join(f"it needs {self._called(called.get(d, d))}, which {DEAD_WHY[why]}" for d, why in self._dead_deps(w).items())
 
     def _unknown_deps(self, w, batch=()):
         """The dependencies of w that match none of _dep_names exactly (no word of a name is read)."""
@@ -12625,9 +12759,11 @@ class J2Run:
         live = set().union(*(keys(x) for x in every if x["status"] not in ("failed", "superseded") or self._is_parked(x))) if every else set()
         deps = lambda w: [str(d) for d in w.get("dependencies") or []]
         failed = lambda w: [d for d in deps(w) if d in known and d not in done and d not in live]
+        dead = {w["id"]: self._dead_deps(w) for w in todo}      # P124 (D601): work this run will not build
         return [{"id": w["id"], "name": w.get("name"), "status": w["status"], "dependencies": deps(w),
-                 "waits_for": [d for d in deps(w) if d in known and d not in done and d not in failed(w)],
-                 "unknown_dependencies": [d for d in deps(w) if d not in known],
+                 "waits_for": [d for d in deps(w) if d in known and d not in done and d not in failed(w) and d not in dead[w["id"]]],
+                 "unknown_dependencies": [d for d in deps(w) if d not in known and d not in dead[w["id"]]],
+                 **({"dead_dependencies": dead[w["id"]]} if dead[w["id"]] else {}),      # P124 (D601): only on a row that has one
                  **({"failed_dependencies": failed(w)} if failed(w) else {}),      # P94 (D563): only on a row that has one
                  "writes": {k: w[k] for k in ("outputs", "section", "sections") if w.get(k)}} for w in todo]
 
@@ -13305,16 +13441,43 @@ class J2Run:
             cut = [{"file": c[0], "kept": len(sent[-1]), "chars": len(c[1])}]
         return "\n".join(sent), cut, [{"file": n, "chars": len(b)} for n, b, _ in left]
 
-    def _audit_text(self, doc, crit):
+    def _audit_limit(self, rest):
+        """P125 (D602): how much of a folder or a document Audit is sent: SITE_LIMIT at least, more when every model this Audit call may run on
+        has the room (llm.audit_limit, engine/audit_window.py), whatever `rest` characters of the prompt are not that text. The characters per token
+        are the declared ones (calls.jsonl holds only the provider's total input tokens, which are not a text's density). Read only by _audit_text:
+        a page's audit and the builders' views keep SITE_LIMIT."""
+        return llm.audit_limit(SITE_LIMIT, rest=rest, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
+
+    def _note_rest(self, fn, chars):
+        """P125 (D602): what a call of `fn` sent besides its task (the role's prompt, the state, the chat). `rest_chars` keeps the last measure of each
+        function, the last key being the latest call's: Audit's next prompt carries what its own last call did, else what the last call did."""
+        rests = self.__dict__.setdefault("rest_chars", {})
+        rests.pop(fn, None)
+        rests[fn] = chars
+
+    def _audit_call(self, doc, crit, fmt, prefix, mock):
+        """P125 (D602): Audit's call on a folder or a document. `prefix` is its task up to the text; the text follows, within the room the model
+        has once the rest of the prompt is counted: the prefix, and what `call` puts around a task (the role's prompt, the state, the chat), as
+        Audit's own last call measured it (`rest_chars["audit"]`, set in `call`), else as the last call of another function that was not a builder's
+        did. No call is made to measure it."""
+        rests = self.__dict__.get("rest_chars") or {}
+        rest = len(prefix) + (rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0))
+        return self.call("audit", fmt, prefix + self._audit_text(doc, crit, rest), mock, max_tokens=1600)      # P58 (D476)
+
+    def _audit_text(self, doc, crit, rest=0):
         """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
-        happens. A longer one is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
+        happens; so, P125 (D602), does one within _audit_limit(), which is SITE_LIMIT or more for a model that has the room. A longer one
+        is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
         packed (pack_files), first the files that the items' file-exists and test-passed checks name (the target as
         target_ok accepts it; nothing else of a check, an item or the brief is read) and, P105 (D583), the test file the
         charter names for the folder's own test condition (charter_test). A document, or a folder that
-        changed since this version was published, gets its first SITE_LIMIT characters. Either way code says so: a note
+        changed since this version was published, gets its first _audit_limit() characters. Either way code says so: a note
         before the text, one row of input_cuts.json (mode "packed" or "fallback"; the rows already in the file stay),
         one input_cut event and one chat warning. No verdict is changed here."""
-        if len(doc) <= SITE_LIMIT:
+        if len(doc) <= SITE_LIMIT:      # P125 (D602): the old limit is the floor of the new one, so no router is asked about a text that fitted before
+            return doc
+        limit = self._audit_limit(rest)      # P125 (D602)
+        if len(doc) <= limit:
             return doc
         n, files = len(self.sites), self._out_files() if self.folder else []
         packed = bool(files) and "\n".join(b for _, b, _ in files) == doc
@@ -13327,9 +13490,9 @@ class J2Run:
                 if isinstance(k, dict) and k.get("type") in ("file-exists", "test-passed") and target_ok(k):
                     t = k["target"][0] if isinstance(k["target"], list) else k["target"]
                     first.add(os.path.normpath(t).replace(os.sep, "/"))
-            text, cut, missing = self.pack_files(files, SITE_LIMIT, first)
+            text, cut, missing = self.pack_files(files, limit, first)
         else:
-            text, cut, missing = doc[:SITE_LIMIT], [], []
+            text, cut, missing = doc[:limit], [], []
         if "input_cuts" not in self.__dict__:      # _capped keeps its rows only in memory: the file's rows first
             rows = _read(self.dir, "input_cuts.json")
             self.input_cuts = rows if isinstance(rows, list) else []      # a file that is not a list holds no earlier rows
@@ -13341,7 +13504,7 @@ class J2Run:
                                 "cut": cut, "not_received": missing})
         self.save("input_cuts.json", self.input_cuts)
         self._event("code", "input_cut", f"audit of v{n}: {len(text):,} of {len(doc):,} characters sent (limit "
-                                         f"{SITE_LIMIT:,}); {len(cut)} file(s) cut, {len(missing)} not received")
+                                         f"{limit:,}); {len(cut)} file(s) cut, {len(missing)} not received")
 
         def listed(names, most, sep):      # at most `most` names and 8,000 characters of them, then how many are not named
             keep, size = [], 0
@@ -13355,15 +13518,15 @@ class J2Run:
         rule = ("Judge only what you received. For an item you cannot judge without {}, file BLOCKED_BY_EVIDENCE. File "
                 "no NEEDS_REVISION about text you did not receive. Say in read what you did not receive.\n\n")
         if not packed:
-            self.post("system", f"Warning: {self.out['label']} {size}. Audit gets only the first {SITE_LIMIT:,} and is "
+            self.post("system", f"Warning: {self.out['label']} {size}. Audit gets only the first {limit:,} and is "
                                 "told so; items that need the rest stay not judged.", warning=True)
-            return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get only the first {SITE_LIMIT:,}.\n"
+            return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get only the first {limit:,}.\n"
                     + rule.format("the rest") + text)
-        self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {SITE_LIMIT:,}. {len(cut)} file(s) "
+        self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {limit:,}. {len(cut)} file(s) "
                             f"cut, {len(missing)} not received: {listed([x['file'] for x in cut + missing], 10, ', ')}. "
                             "Audit is told so; items that need them stay not judged.", warning=True)
         gone = [f"{m['file']} ({m['chars']:,} characters)" for m in missing]
-        return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get at most {SITE_LIMIT:,}. "
+        return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get at most {limit:,}. "
                 f"{len(files) - len(cut) - len(missing)} file(s) are below whole.\n"
                 + "".join(f"Cut, only its first part is below: {c['file']} ({c['kept']:,} of {c['chars']:,} characters)\n"
                           for c in cut)
@@ -16038,7 +16201,7 @@ class J2Run:
                                "read": f"Read {self.out.get('file') or 'the folder'} v{len(self.sites)}: {read}", "findings": fs,
                                "rubric": [{"id": rid, "verdict": "PASS", "evidence": "Mock: read from the text"}
                                           for rid, _ in self.out["rubric"]], "next": "Identity"})
-        r = self.call("audit", '{"say": str, "read": str (what you read: each section and roughly how long it is), '
+        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read: each section and roughly how long it is), '
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
@@ -16074,8 +16237,7 @@ class J2Run:
                       f"(anything else stated as fact is invented): {json.dumps(self.request, ensure_ascii=False)} "
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"
                       f"Say in read what you read. {self.out['label'].upper()} v{len(self.sites)} "
-                      + ("(markdown):\n" if self.doc else "(every file in its folder, each after a --- path --- line):\n")
-                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D476)
+                      + ("(markdown):\n" if self.doc else "(every file in its folder, each after a --- path --- line):\n"), mock)      # P58 (D476), P125 (D602): _audit_call adds the text
         if not str(r.get("read") or "").strip():
             self._event("audit", "invalid_move", "didn't say what it read")
         return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None,

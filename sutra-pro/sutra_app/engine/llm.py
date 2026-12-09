@@ -71,7 +71,7 @@ from .port import (
 from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
-    "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "grant_sandbox_flags", "SandboxState", "sandbox_cmd", "bundled_srt",
+    "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "grant_sandbox_flags", "SandboxState", "sandbox_cmd", "bundled_srt",
     "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
@@ -617,6 +617,35 @@ def set_budget(budget: Optional[RunBudget]) -> None:
 def current_tag() -> CallTag:
     """The tag a call gets now: the innermost `tagged` block's, else the base tag from `configure`."""
     return _TAG.get() or _BASE_TAG
+
+
+def call_models(**tag_fields: Any) -> "Optional[list[tuple[str, str]]]":
+    """The `(provider, model)` pairs a call tagged with `tag_fields` (over the current tag) may run on, in the router's order (D602, P125). No
+    model is called and no process is started: the port's plan is pure. None in mock mode or with no port: there is no model, so no window.
+    A port without `models_for`, one that raises, or one that lists nothing gives the run's first plan (`PROVIDER`, `MODEL`), and `[]`
+    (a model that is not known) when even that is not set. It never raises: it sizes a prompt, it never stops a call."""
+    if MOCK or _PORT is None:
+        return None
+    maker = getattr(_PORT, "models_for", None)
+    if maker is not None:
+        try:
+            with tagged(**tag_fields) as tag:
+                pairs = [(str(p), str(m)) for p, m in maker(_hooked_tag(tag))]
+            if pairs:
+                return pairs
+        except Exception:  # noqa: BLE001
+            pass
+    return [(PROVIDER, MODEL or "")] if PROVIDER else []
+
+
+def audit_limit(floor: int, *, rest: int = 0, **tag_fields: Any) -> int:
+    """How many characters of a folder or a document Audit is sent (D602, P125): `floor` or more, by the room of the models the Audit call
+    (tagged with `tag_fields`) may run on. `rest`: the characters of the prompt that are not that text. The window of each model is the port's
+    own catalog first (`window_of`, when the port has one). The characters per token are the declared ones: a run's own rows hold only the
+    provider's total input tokens (cache and CLI overhead included), which say nothing of a text's density. `engine/audit_window.py` holds the
+    rule; this is the one name the vendored engine calls."""
+    from .audit_window import audit_input_limit
+    return audit_input_limit(call_models(**tag_fields), floor, rest=rest, window_of=getattr(_PORT, "window_of", None))
 
 
 @contextmanager

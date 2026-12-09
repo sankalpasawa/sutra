@@ -72,3 +72,12 @@ def test_a_small_budget_shrinks_a_whole_chat_to_the_digest_tier():
     small = render_carry_over(m, budget=20_000)
     assert "Shortened earlier messages" in small and "[10 earlier messages omitted]" in small
     assert len(small) < len(render_carry_over(m))
+
+
+def test_chars_for_window_is_the_one_place_a_window_becomes_characters():
+    """D602: `for_target` and the Audit limit share it; a measured ratio replaces the declared 3.0."""
+    assert budget.chars_for_window(200_000) == (151_200, 453_600)
+    assert budget.chars_for_window(200_000, 2.0) == (151_200, 302_400)
+    assert budget.chars_for_window(10_000) == (0, 0)      # under the reply's reserve: nothing
+    info = budget.for_target("claude", "haiku")
+    assert (info["usable_tokens"], info["budget_chars"]) == budget.chars_for_window(200_000)

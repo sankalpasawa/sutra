@@ -14,7 +14,7 @@ import pytest
 import sutra_app.connectors as connectors_package
 from sutra_app.connectors import engine_port
 from sutra_app.connectors.engine_port import RouterPort, build_connectors, make_port, port_from_config
-from sutra_app.connectors.errors import CallCancelledError, InvalidRequestError
+from sutra_app.connectors.errors import CallCancelledError, InvalidRequestError, NoProviderError
 from sutra_app.connectors.health import API_KEY_REFUSED
 from sutra_app.connectors.models import ConnectorConfig
 from sutra_app.connectors.policy import load_default_policy, parse_policy
@@ -286,6 +286,40 @@ def test_describe_and_preflight_with_both_clis_ready(fake, tmp_path):
     assert isinstance(result, PreflightResult) and result.ok and result.message == "claude is ready (sonnet)"
     assert [(p["name"], p["installed"], p["signed_in"]) for p in result.providers] == [("claude", True, True), ("codex", True, True)]
     assert fake.model_calls() == []                                         # no model call
+
+
+def test_models_for_lists_every_usable_provider(fake, tmp_path):
+    """D602: the pairs an Audit call may run on, in the router's order; a fallback resends the prompt, so every usable provider is listed."""
+    port = real_port(fake, tmp_path)
+    assert port.models_for(TAG) == [("claude", "sonnet"), ("codex", "gpt-5.6-luna")]
+    assert fake.model_calls() == []                                         # no model call
+    fake.auth(claude="signed_out")
+    assert real_port(fake, tmp_path).models_for(TAG) == [("codex", "gpt-5.6-luna")]
+    fake.auth(claude="signed_out", codex="signed_out")
+    with pytest.raises(NoProviderError):
+        real_port(fake, tmp_path).models_for(TAG)
+    assert fake.model_calls() == []
+
+
+def test_window_of_reads_the_providers_own_catalog(fake, tmp_path):
+    """D602: the window Audit's limit uses is what the provider's catalog lists for the model; None where it lists nothing."""
+    port = real_port(fake, tmp_path)
+    assert port.window_of("codex", "gpt-5.6-luna") == 272_000      # `codex debug models`; the budget table's default says 258,400
+    assert port.window_of("claude", "sonnet") == 1_000_000 and port.window_of("claude", "haiku") == 200_000      # Claude's table is its catalog
+    assert port.window_of("codex", "a-model-nobody-listed") is None
+    assert port.window_of("claude", "a-model-nobody-listed") is None
+    assert port.window_of("nobody", "x") is None
+    assert fake.model_calls() == []                                         # no model call
+
+
+def test_window_of_is_none_when_the_list_cannot_be_read(fake, tmp_path):
+    port = real_port(fake, tmp_path)
+
+    class Broken:
+        def models(self):
+            raise RuntimeError("cannot ask")
+    port.router._connectors["codex"] = Broken()
+    assert port.window_of("codex", "gpt-5.6-luna") is None
 
 
 def test_preflight_uses_the_other_provider_when_one_is_signed_out(fake, tmp_path):
