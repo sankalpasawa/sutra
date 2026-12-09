@@ -13,6 +13,7 @@ import { TeamAvatar } from './TeamAvatar'
 import { changeDraft, pageSections, parsePageParts, WHOLE_PAGE_DRAFT } from './pageParts'
 import type { PageLandmark } from './pageParts'
 import { PERSONAS } from './persona'
+import { isSettled } from './phase'
 import { usePageReload } from './usePageReload'
 import '../../styles/team-page.css'
 
@@ -142,7 +143,7 @@ export function PagePreview({
   const sections = useMemo(() => pageSections(parts), [parts])
   const again = usePageReload(live && !run)
   const source = usePageSource(dept, page?.file ?? null, run, again)
-  const done = sections.filter((p) => p.st === 'done').length
+  const done = sections.filter(isSettled).length
   const found = page && source.status === 'ready' ? source.parts : []
   return (
     <div className="pp">

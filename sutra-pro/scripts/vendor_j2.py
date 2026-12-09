@@ -9108,11 +9108,10 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
 '''),
     # ---- P117 (D598): `checks_failed` is code's own flag too (laid over P115's CODE_FLAGS), and a part carries it (laid over P115's part key)
     Over("P117", "j2.py", r'''CODE_FLAGS = ("awaiting_real_run",)      # P115 (D597): keys code stamps on a workflow row; no agent's state of the workflows shows them
-''', r'''CODE_FLAGS = ("awaiting_real_run", "checks_failed")      # P115 (D597), P117 (D598): keys code stamps on a workflow row; no agent's state of the workflows shows them
+''', r'''CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P127 (D604): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
 '''),
     Over("P117", "j2_studio.py", r'''                    "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done"})      # P115 (D597): built, waits for its real run
-''', r'''                    "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done",      # P115 (D597): built, waits for its real run
-                    "checks_failed": bool(last.get("checks_failed")) and last.get("status") == "done"})      # P117 (D598): built, but its last checks failed
+''', r'''                    **{k: bool(last.get(k)) and last.get("status") == "done" for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P127 (D604): one tuple
 '''),
     # ---- P123 (D601, SUT-60): a proposal that depends on one the same call refuses is refused with it (it never registers with a dead dependency)
     Over("P123", "j2.py", r'''def norm(wfs):
@@ -9445,7 +9444,35 @@ REAL_RUN_HOLD_EDITS = (
 """),
 )
 
-EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS
+# ---- P127 (D604, SUT-57): one rule for "settled": done and no flag code stamped on it (UNSETTLED, in j2_studio). The summary, the studio's part
+# counters and the web counters use it, so a part that waits for its real run or whose checks failed is counted the same way everywhere.
+SETTLED_EDITS = (
+    Edit("P127", "j2_studio.py", r'''DONE_NOT = ("done", "failed", "refused", "unfunded")
+''', r'''DONE_NOT = ("done", "failed", "refused", "unfunded")
+UNSETTLED = ("awaiting_real_run", "checks_failed")      # P127 (D604): the flags code stamps on a done workflow or part that is not a clean finish (D597, D598)
+
+
+def flagged(x):
+    """P127 (D604): a workflow row or a part that wears one of the UNSETTLED flags. "Settled" is done and not flagged: one rule for the run summary, the
+    part counters and the page's counters."""
+    return any(x.get(k) for k in UNSETTLED)
+
+
+'''),
+    Edit("P127", "j2_studio.py", r'''            "done": sum(1 for p in ps if p["st"] == "done"), "total": len(ps)}
+''', r'''            "done": sum(1 for p in ps if p["st"] == "done" and not flagged(p)), "total": len(ps)}      # P127 (D604)
+'''),
+    Edit("P127", "j2_studio.py", r'''"check": {"parts_done": sum(1 for p in mine if p["st"] == "done"), "parts": len(mine),''', r'''"check": {"parts_done": sum(1 for p in mine if p["st"] == "done" and not flagged(p)), "parts": len(mine),      # P127 (D604)
+                     '''),
+    Over("P127", "j2.py", r'''                              "done": sum(w["status"] == "done" and not w.get("awaiting_real_run") for w in self._all_wfs()),      # P115 (D597): built, waiting for its real run, is counted apart
+                              "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
+''', r'''                              "done": sum(w["status"] == "done" and not j2_studio.flagged(w) for w in self._all_wfs()),      # P115 (D597), P127 (D604): built, waiting for its real run, or with failed checks, is counted apart
+                              "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
+                              "built_checks_failed": sum(bool(w.get("checks_failed")) for w in self._all_wfs()),      # P127 (D604)
+'''),
+)
+
+EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -9537,6 +9564,7 @@ PATCH_NOTES = {
     "P124": "(D601, bug SUT-60; prompt-changing per D249 only when a waiting workflow names work this run will not build, which no golden scenario has) a workflow whose dependency this run will not build is held by code and goes to the Requester's one question or the park, at its first hold. `_dead_deps(w)` names the dependencies that are a proposal the validator refused (known by the id or name it stated itself, recorded when the validator refused it (`refused_idents`), and in no workflow of the run: `refused`), a workflow Priority left `unfunded` (the budget cannot pay for it) or a send that was `skipped`, when no workflow of that name is registered, held, running, done or left unbuilt on purpose (`_park`); a failed one stays P94's (D563). `_schedule_rows` takes them out of `waits_for` and `unknown_dependencies` and reports them as `dead_dependencies` (name to why; the key is there only when a row has one), Coordination's prompt says what the key means only then, and `_turn_coordination` holds such a workflow itself (`_dead_plain`: `it needs u, which was skipped`) when Coordination did not, so it is never scheduled to build without its input and never waits on a name that cannot finish; a hold lifted in a settled conflict stays lifted. `_settle_holds` counts a hold on one as held again (no first Adaptation bounce), skips Identity's edit (because `_dead_deps` is not empty, whatever `HOLD_FIELDS` lists) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_WHY`, and `_hold_problems` does not ask Coordination for fields about it",
     "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit(rest)` (`llm.audit_limit`: `max(min(SITE_LIMIT, room), min(ceiling, room - rest))`, room the smallest window of the models the router's plan for the Audit call lists, less the reply's reserve, at the declared characters per token, the window from the provider's catalog first; `rest` is measured and `ceiling` derived, see D602; a window with no room for the reply gives `SITE_LIMIT`; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. `_audit_doc` sends its call through the new `_audit_call`, which counts the prompt's own prefix and `rest_chars` (set in `call` per function, for every call that is not a builder's: what it sent besides its task; Audit's own last measure, else the last call's) as `rest`. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
     "P126": "(D603, SUT-57; no model prompt changes) a done workflow whose own checks did not pass is not given its real run: `_checks_open(w)` is the ids of its atoms whose status is `failed` or `escalated` (the engine's own states, read live from the atoms, not from D598's `checks_failed` snapshot). `_real_run_next` skips it unless its run already ran and only its Audit call is owed (`real_run_unjudged`, P51), `_ask_read` does not list it (the Requester is never asked to approve reading real data for a run that will not start), and `_real_run_open` says why: \"<id>'s real run has not run: its build's checks did not pass (<atom ids>)\". An atom with no status or whose check could not run is not held here (P59's `_unchecked` stops every real run for those). The check that decides it is released when the atom passes (a CHECK_WRONG that passes, a later build), and a superseded workflow is not `done`, so it never blocks its fix",
+    "P127": "(D604, SUT-57; prompt-changing per D249 only for the post-run reviewer, whose input is the run summary: one new key, `built_checks_failed`, in the golden event file) one rule for \"settled\": `j2_studio.UNSETTLED` (`awaiting_real_run`, `checks_failed`) and `flagged(x)`, which works on a workflow row and on a part. `CODE_FLAGS` is that tuple (so a new flag changes the strip from every agent's state, the summary and the counters together). `_metrics` counts `done` as done and not flagged, keeps `built_waiting_real_run` and adds `built_checks_failed`; `j2_studio.build` and `record` count a part as done only when it is not flagged. Before, the summary left out only the real-run flag and the part counters left out neither, so \"N of M parts built\" and the summary disagreed",
 }
 
 

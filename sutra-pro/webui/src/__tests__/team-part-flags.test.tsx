@@ -2,7 +2,9 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mapPart } from '../api/teamRun'
 import type { StudioPart } from '../api/teamRun'
+import { PagePreview } from '../screens/team/PagePreview'
 import { PartCard } from '../screens/team/PartCard'
+import { freshlyDone, isSettled } from '../screens/team/phase'
 import teamCss from '../styles/team.css?raw'
 
 /* A part the engine calls done is not always a clean finish: one with a planned real run is "built, waiting for its real run" until that run passes
@@ -77,5 +79,36 @@ describe('its style', () => {
     expect(flag).toBeGreaterThan(done)
     expect(failed).toBeGreaterThan(done)
     expect(teamCss.slice(failed, teamCss.indexOf('}', failed))).toContain('var(--amber)')      // amber, never the green of Done
+  })
+})
+
+/* D604: one rule for "settled". The server counts a flagged part out of `done` (`j2_studio.UNSETTLED`), so every count and every "just finished" in the
+ * page counts the same way and never disagrees with the header. */
+describe('one rule for settled', () => {
+  const part = (o: Record<string, unknown> = {}) => mapPart(wire(o)) as StudioPart
+
+  it('is done and not flagged', () => {
+    expect(isSettled(part())).toBe(true)
+    expect(isSettled(part({ awaiting_real_run: true }))).toBe(false)
+    expect(isSettled(part({ checks_failed: true }))).toBe(false)
+    expect(isSettled(part({ st: 'doing' }))).toBe(false)
+  })
+
+  it('agrees with the chip: a part wears a flag exactly when it is done and not settled', () => {
+    for (const o of [{}, { awaiting_real_run: true }, { checks_failed: true }, { st: 'doing', checks_failed: true }, { st: 'next' }]) {
+      const p = part(o)
+      expect(isSettled(p)).toBe(p.st === 'done' && chip(p).getAttribute('data-flag') === null)
+    }
+  })
+
+  it('a flagged part is not announced as just finished', () => {
+    const parts = [part({ sec: 'a' }), part({ sec: 'b', checks_failed: true }), part({ sec: 'c', awaiting_real_run: true }), part({ sec: 'd' })]
+    expect(freshlyDone(new Set<string>(), parts).map((p) => p.sec)).toEqual(['a', 'd'])
+  })
+
+  it('the page plan counts only settled parts as made', () => {
+    const parts = [part({ sec: 'a' }), part({ sec: 'b', checks_failed: true }), part({ sec: 'c', awaiting_real_run: true })]
+    const { container } = render(<PagePreview dept="web" run={undefined} parts={parts} list={null} live={false} waiting={false} />)
+    expect(container.textContent).toContain('1 of 3 made')
   })
 })

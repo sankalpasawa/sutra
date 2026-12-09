@@ -2785,5 +2785,10 @@
   "id": "D603",
   "label": "a build whose own checks failed is not given its real run (P126)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D604",
+  "label": "one rule for settled: done and not flagged (P127)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

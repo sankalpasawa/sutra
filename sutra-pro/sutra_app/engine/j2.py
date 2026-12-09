@@ -2546,7 +2546,7 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
 
 # conditions checked on an output folder's files (J2Run._folder_condition), not on its text
 FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present")
-CODE_FLAGS = ("awaiting_real_run", "checks_failed")      # P115 (D597), P117 (D598): keys code stamps on a workflow row; no agent's state of the workflows shows them
+CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P127 (D604): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
 
 
 def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
@@ -16540,8 +16540,9 @@ class J2Run:
                                         "user_answer": c["user_answer"], "outcome": c["outcome"]} for c in cs]},
                 "requester_questions": {"total": len(pauses), "by_kind": {k: pauses.count(k) for k in set(pauses)}},
                 "workflows": {"registered": len(self._all_wfs()),
-                              "done": sum(w["status"] == "done" and not w.get("awaiting_real_run") for w in self._all_wfs()),      # P115 (D597): built, waiting for its real run, is counted apart
+                              "done": sum(w["status"] == "done" and not j2_studio.flagged(w) for w in self._all_wfs()),      # P115 (D597), P127 (D604): built, waiting for its real run, or with failed checks, is counted apart
                               "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
+                              "built_checks_failed": sum(bool(w.get("checks_failed")) for w in self._all_wfs()),      # P127 (D604)
                               "failed": sum(w["status"] == "failed" for w in self._all_wfs()),
                               "held_ever": len({e["detail"].split(":")[0] for e in ev("hold")}),
                               "estimate_vs_charged": est_vs_price},
