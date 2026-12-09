@@ -116,7 +116,7 @@ def wf(wid, name, status, deps=()):
                        "verification": [{"text": "the file exists", "type": "file-exists", "target": f"notes/{wid}.md", "expect": True}]}]}
 
 
-def built(j2ft, tmp_path, monkeypatch, blocked):
+def built(j2ft, tmp_path, monkeypatch, blocked, write=True):
     """A tools builder (W-1) that writes a placeholder file, which its file check passes, and W-2, registered, waiting for it."""
     monkeypatch.setenv("J2_AGENT_TOOLS", "1")
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261209-120000-5a57")
@@ -132,20 +132,50 @@ def built(j2ft, tmp_path, monkeypatch, blocked):
     def call(fn, fmt, prompt, mock, **kw):
         calls.append(fmt)
         (Path(run._out_dir()) / "notes").mkdir(exist_ok=True)
-        (Path(run._out_dir()) / "notes" / "W-1.md").write_text("# Profile\n\nNOT PROFILED: no figures yet.\n")
-        return {"say": "@Coordination wrote the profile", "human_output": "I wrote the profile file.",
-                "atom_human_output": "The profile.", "blocked": blocked}
+        if write:
+            (Path(run._out_dir()) / "notes" / "W-1.md").write_text("# Profile\n\nNOT PROFILED: no figures yet.\n")
+        reply = {"say": "@Coordination wrote the profile", "human_output": "I wrote the profile file.", "atom_human_output": "The profile."}
+        return {**reply, **blocked}
     run.call = call
     run._run_tools(w, {"id": "W-1", "name": w["name"], "outputs": w["outputs"]}, 3)
     return run, w, dep, calls
 
 
 def test_p107_the_builder_is_asked_whether_it_is_blocked():
-    assert '"blocked": str|null' in j2.J2Run.TOOLS_FMT
+    assert '"blocked": bool' in j2.J2Run.TOOLS_FMT and '"blocked_reason": str|null' in j2.J2Run.TOOLS_FMT
+
+
+@pytest.mark.parametrize("reply", [
+    {"blocked": False, "blocked_reason": BLOCKED},      # a reason beside false is not a block
+    {"blocked": False, "blocked_reason": "n/a"},
+    {"blocked": None, "blocked_reason": "no"},
+    {"blocked": "false", "blocked_reason": "none"},      # a word is not a boolean, whatever it says
+    {"blocked": "true", "blocked_reason": BLOCKED},
+    {"blocked": 1, "blocked_reason": BLOCKED},
+    {"blocked_reason": BLOCKED},      # the old key shape alone does nothing
+    {"blocked": BLOCKED},
+])
+def test_p107_only_the_boolean_true_blocks(reply, j2ft, tmp_path, monkeypatch):
+    """The generality audit of PR #408: a free string must never decide that a workflow and everything waiting for it is parked."""
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, reply)
+    assert w["status"] == "done" and dep["status"] == "registered" and len(calls) == 1
+
+
+def test_p107_a_blocked_builder_whose_check_also_fails_gets_no_retry(j2ft, tmp_path, monkeypatch):
+    """The builder says a retry cannot help: code does not spend its retries on the failed file check."""
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": True, "blocked_reason": BLOCKED}, write=False)
+    assert len(calls) == 1 and w["status"] == "failed" and BLOCKED in w["failure"][1]
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": False, "blocked_reason": None}, write=False)
+    assert len(calls) > 1, "a builder that is not blocked is retried when its check fails, as before"
+
+
+def test_p107_blocked_true_without_a_reason_is_still_blocked_and_says_so(j2ft, tmp_path, monkeypatch):
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": True, "blocked_reason": None})
+    assert w["status"] == "failed" and w["failure"][0] == "parked" and "no reason" in w["failure"][1] and dep["status"] == "failed"
 
 
 def test_p107_a_builder_that_is_not_blocked_is_done_as_before(j2ft, tmp_path, monkeypatch):
-    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, None)
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": False, "blocked_reason": None})
     assert w["status"] == "done" and dep["status"] == "registered" and len(calls) == 1
 
 
@@ -153,7 +183,7 @@ def test_p107_a_blocked_builder_is_not_done_and_its_dependent_is_named_not_held(
     """SUT-57 (Pulse_slack_11, W-8 and W-18): the builder said its goal was not met and wrote a placeholder its checks passed; the
     workflow was marked done. Now it is left unbuilt with the builder's reason, the Requester is told, what waits for it is left
     unbuilt with a named reason (no hold, SUT-60), and every ending lists both. No retry: the builder said a retry cannot help."""
-    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, BLOCKED)
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": True, "blocked_reason": BLOCKED})
     assert len(calls) == 1
     assert w["status"] == "failed" and w["failure"][0] == "parked" and BLOCKED in w["failure"][1]
     assert w["charged"] is True, "its calls were spent"
