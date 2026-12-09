@@ -2745,5 +2745,10 @@
   "id": "D593",
   "label": "a real run may start with any python the computer has (P106)",
   "anchor": null
+ },
+ {
+  "id": "D595",
+  "label": "a rejected proposal's uncovered items go back to Adaptation at once (P108)",
+  "anchor": null
  }
 ]

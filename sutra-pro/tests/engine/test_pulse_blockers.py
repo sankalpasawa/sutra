@@ -40,3 +40,30 @@ def test_the_runners_own_word_needs_no_lookup(tmp_path, monkeypatch):
 def test_a_program_that_is_not_a_python_is_still_refused(program, tmp_path, monkeypatch):
     problems = runner_problems([program, "pulse.py"], tmp_path, monkeypatch)
     assert problems == [f"real_run command must start with python3 (the form's runner), not {program!r}"]
+
+
+from test_engine_patches import j2ft, sort_proposals, sort_run  # noqa: E402,F401  (the sort_files run and its proposals)
+
+# ---- P108 (D595, SUT-58): a rejected proposal whose items nothing else covers goes back to Adaptation at once ----------------
+
+def test_p108_a_rejected_core_proposal_goes_back_to_adaptation_at_registration(sort_run):
+    """SUT-58 (Pulse_slack_11): 'Build daily digest' was rejected beside 18 registered workflows; nothing else covered its items, and
+    code sent the plan to Coordination, so it was re-planned only after Audit. Now Adaptation gets it back at once, with the reason."""
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    run._agree([bad, {**test, "dependencies": []}])
+    assert [w["name"] for w in run.workflows if w["status"] == "registered"] == ["Write test_sort_files.py"]
+    assert run.turn == "adaptation" and run.handoff["kind"] == "propose", run.handoff
+    assert "charter items 1 and 3 " in run.handoff["why"] and "perl" in run.handoff["why"], run.handoff["why"]
+
+
+def test_p108_a_rejected_proposal_whose_item_another_workflow_covers_goes_to_coordination(sort_run):
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    run._agree([{**script, "name": "Build the sorter"}, bad, {**test, "dependencies": []}])
+    assert [w["name"] for w in run.workflows if w["status"] == "registered"] == ["Build the sorter", "Write test_sort_files.py"]
+    assert run.turn == "coordination", run.handoff

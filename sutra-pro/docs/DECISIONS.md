@@ -4366,3 +4366,11 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: a Mac brief names the python its libraries need; refusing it held back the one workflow that carries the real run, and nothing re-planned it until the end of the run.
 - Rejected: changing the form's runner to `python3.11` (true for one Mac, false for the next); dropping the check (a program that is not a python is still refused).
 - Diagram: key only; label "a real run may start with any python the computer has (P106)".
+
+## D595 — A rejected proposal whose items nothing else covers goes back to Adaptation at once (patch P108)
+- Sources: SUT-58 (Pulse_slack_11): "Build daily digest" (charter items 3 and 11) was rejected beside 18 registered workflows at 18:37; Coordination said about 15 times that nothing covered items 3 and 11, and Adaptation reworked it only after Audit, at 19:25, with 12 credits left. `_agree` sent a partial registration back to Adaptation only for a document's unwritten sections (`_unwritten_sections`); items went to Coordination.
+- Decided: P108. After a registration that registered something, the done-when items of the agreed proposals that were not registered (their covers and their real run's checks) that no live workflow covers go back to Adaptation as a plan gap naming the items and the rejection, once per item per cycle (`_uncovered_refused`). A rejection that is a decision (Priority's refusal, the budget, a COUNTER's limit) is not sent back. A registration that registered nothing goes to Adaptation as before and marks its items, so a second identical rejection is still P22's to stop.
+- Why: the rejection reason is a fix Adaptation can make now; waiting for Audit spends the run on work around the missing core.
+- Not verified: no live run. SUT-60 (a workflow waits for a rejected one) is fixed only when the re-proposal registers: a second rejection still leaves its dependents waiting.
+- Rejected: a detector for repeated Coordination warnings (the gap is known at registration; acting there removes the warnings).
+- Diagram: key only; label "a rejected proposal's uncovered items go back to Adaptation at once (P108)".
