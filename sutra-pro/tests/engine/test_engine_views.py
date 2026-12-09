@@ -425,7 +425,7 @@ def without_studio(w, run, **kw):
 
 
 def settled_parts(studio):
-    """D604: the parts the studio counts as done: done, and not flagged by code (waits for its real run, last checks failed)."""
+    """D614: the parts the studio counts as done: done, and not flagged by code (waits for its real run, last checks failed)."""
     flags = ("awaiting_real_run", "checks_failed")
     return sum(1 for p in studio["parts"] if p["st"] == "done" and not any(p.get(k) for k in flags))
 

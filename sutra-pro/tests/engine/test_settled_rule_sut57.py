@@ -1,4 +1,4 @@
-"""SUT-57 (D604, P127): "settled" is one rule, for the run summary, the part counters and the web counters.
+"""SUT-57 (D614, P136): "settled" is one rule, for the run summary, the part counters and the web counters.
 
 Disha's review of the first version: the summary counted a workflow that waits for its real run out of `done`, while the studio's part counters
 still counted it, so "N of M parts built" and the summary disagreed. D598's `checks_failed` had the same gap. Now `j2_studio.UNSETTLED` names the

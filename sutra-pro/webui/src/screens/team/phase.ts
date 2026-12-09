@@ -156,7 +156,7 @@ export function partStateWords(p: StudioPart): string {
   return p.st === 'done' ? 'done' : p.st === 'doing' ? 'being made now' : p.st === 'ask' ? 'waits on your answer' : 'coming up'
 }
 
-/** One rule for "settled" (D604): done, and not flagged by code as waiting for its real run (D597) or as having failed its checks (D598). The server counts
+/** One rule for "settled" (D614): done, and not flagged by code as waiting for its real run (D597) or as having failed its checks (D598). The server counts
  *  the same way (`j2_studio.UNSETTLED`), so a number counted here never disagrees with the header's `done`. */
 export const isSettled = (p: StudioPart): boolean => p.st === 'done' && !p.awaitingRealRun && !p.checksFailed
 

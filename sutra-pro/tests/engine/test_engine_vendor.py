@@ -234,10 +234,10 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     start" when the sandbox could not (D571); P97 refuses a real run on Windows without a ready sandbox (D571); P98 makes a type complete or not made at all, and mends a saved one that lacks parts (D572); P104 keeps the page's
     no-errors gate out of a folder or document charter (D583); P105 sends the test file the charter names first when Audit's input is
     over the limit (D583); P106 lets a real run start with any python the computer has (D593); P107 keeps a blocked builder's workflow from being done (D594); P108 sends a rejected proposal's uncovered items back to Adaptation at registration (D595); P113 and P114 make a real-run item code's, not a workflow's, for the plan judge (D596); P115 says a built workflow with a real run that has not passed is awaiting it, and the summary counts it apart (D597); P117 and P118 mark a build whose last checks failed, in the row, the chat line, the part and the map (D598); P119 cuts a done-when item to 600 characters where it enters the run (D599); P123 refuses a proposal that depends on one the same call refuses (D601); P124 holds a workflow whose dependency is refused,
-    unfunded or skipped and sends the hold to the Requester's one question (D601); P125 gives Audit of a folder or a document the room its model has, not a flat SITE_LIMIT (D602); P126 holds the real run of a workflow whose own checks did not pass (D603); P127 makes settled one rule for the run summary and the part counters (D604); P130 keeps a failed atom of a queued or held workflow of a live run open (D611)."""
+    unfunded or skipped and sends the hold to the Requester's one question (D601); P125 gives Audit of a folder or a document the room its model has, not a flat SITE_LIMIT (D602); P130 keeps a failed atom of a queued or held workflow of a live run open (D611); P135 holds the real run of a workflow whose own checks did not pass (D613); P136 makes settled one rule for the run summary and the part counters (D614)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P106", "P107", "P108", "P113", "P114", "P115", "P117", "P118", "P119", "P123", "P124", "P125", "P126", "P127", "P130"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583; P106: D593; P107: D594; P108: D595; P113, P114: D596; P115: D597; P117, P118: D598; P119: D599; P123, P124: D601; P125: D602; P126: D603; P127: D604; P130: D611
+    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P106", "P107", "P108", "P113", "P114", "P115", "P117", "P118", "P119", "P123", "P124", "P125", "P130", "P135", "P136"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583; P106: D593; P107: D594; P108: D595; P113, P114: D596; P115: D597; P117, P118: D598; P119: D599; P123, P124: D601; P125: D602; P130: D611; P135: D613; P136: D614
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)
@@ -257,9 +257,9 @@ def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
              "P119": ("j2.py", "def cap_item"),      # D599
              "P123": ("j2.py", "def deps_first"), "P124": ("j2.py", "def _dead_deps"),      # D601
              "P125": ("j2.py", "def _audit_limit"),      # D602
-             "P126": ("j2.py", "def _checks_open"),      # D603
-             "P127": ("j2_studio.py", "def flagged"), "P127 ": ("j2.py", "built_checks_failed"),      # D604
              "P130": ("j2_schema.py", "P130 (D611)"),      # D611
+             "P135": ("j2.py", "def _checks_open"),      # D613
+             "P136": ("j2_studio.py", "def flagged"), "P136 ": ("j2.py", "built_checks_failed"),      # D614
              "P2 ": ("j2_types.py", "J2_AGENTS_DIR"),
              "P16": ("j2.py", '{**(_read(self.dir, "settings.json", {}) or {}), "decide_for_me": True}'),
              "P2": ("j2_realization.py", "J2_AGENTS_DIR")}
@@ -274,7 +274,7 @@ def test_p13_left_nothing_behind_in_the_vendored_j2():
     """The run list and the change list are Sutra's own code now (engine/runlist.py); the vendored j2.py has neither."""
     j2_text = (ENGINE / "j2.py").read_text(encoding="utf-8")
     assert "def run_list" not in j2_text and "def run_changes" not in j2_text and "def run_row" not in j2_text
-    assert "P13" not in j2_text and (ENGINE / "runlist.py").is_file()
+    assert not re.search(r"\bP13\b", j2_text) and (ENGINE / "runlist.py").is_file()      # the id P13 as a word: P130, P135, P136 are other patches
 
 
 def test_p1_j2_imports_the_studio_module_relative_and_the_studio_module_imports_no_sibling():
@@ -286,8 +286,8 @@ def test_p1_j2_imports_the_studio_module_relative_and_the_studio_module_imports_
     assert sorted({a.name for n in ast.walk(studio) if isinstance(n, ast.Import) for a in n.names}) == ["re"]
     assert not [n for n in ast.walk(studio) if isinstance(n, ast.ImportFrom)]
     row = next(r for r in rows() if r[0] == "sutra_app/engine/j2_studio.py")
-    # a byte copy until D597/D598/D604: P115 and P117 each add one key to a part (awaiting_real_run, checks_failed), P127 one rule for them, and nothing else
-    assert set(row[2].split(",")) <= {"-", "P115", "P117", "P127"} and (row[2] == "-") == (row[3] == row[4]), row
+    # a byte copy until D597/D598/D614: P115 and P117 each add one key to a part (awaiting_real_run, checks_failed), P136 one rule for them, and nothing else
+    assert set(row[2].split(",")) <= {"-", "P115", "P117", "P136"} and (row[2] == "-") == (row[3] == row[4]), row
 
 
 def test_p1_j2_agent_views_has_no_sys_path_insert_and_imports_its_three_siblings_relative():

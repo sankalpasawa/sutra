@@ -1,9 +1,9 @@
-"""SUT-57 (D597, D604; owner rule of 9 Dec 2026, nothing hardcoded): no condition decides from words in a file.
+"""SUT-57 (D597, D614; owner rule of 9 Dec 2026, nothing hardcoded): no condition decides from words in a file.
 
 The first version of SUT-57 added a gate that read five English phrases in four file types of the files the charter lists (P116). It was withdrawn.
 What stays is the older "to be confirmed" warning, a word list that already existed; this test is the ratchet that stops the list of such
 conditions from growing: lists only shrink. A condition that decides a gate from words belongs in the engine's protocol (a typed field the builder
-fills, D594; the receipts, D603), not in a conditions file.
+fills, D594; the receipts, D613), not in a conditions file.
 """
 import json
 from pathlib import Path

@@ -2582,7 +2582,7 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
 
 # conditions checked on an output folder's files (J2Run._folder_condition), not on its text
 FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present")
-CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P127 (D604): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
+CODE_FLAGS = j2_studio.UNSETTLED      # P115 (D597), P117 (D598), P136 (D614): keys code stamps on a workflow row (one tuple, j2_studio's); no agent's state of the workflows shows them
 
 
 def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
@@ -7513,7 +7513,7 @@ class J2Run:
         return next((x for x in reversed(self._real_rows()) if x.get("workflow") == wid), None)      # P54 (D470)
 
     def _checks_open(self, w):
-        """P126 (D603): the ids of w's atoms whose checks did not pass, read from the atoms' own status as the engine sets it (_run_checks,
+        """P135 (D613): the ids of w's atoms whose checks did not pass, read from the atoms' own status as the engine sets it (_run_checks,
         _adaptation_atom_failed): failed or escalated. An atom with no status or whose check could not run is not here: P59's _unchecked stops
         every real run for those. D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live."""
         return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and a.get("status") in ("failed", "escalated")]
@@ -7538,7 +7538,7 @@ class J2Run:
                 continue
             row = rows[w["id"]]
             if row is None:
-                out.append(f"{w['id']}'s real run has not run" + (f": its build's checks did not pass ({', '.join(open_)})" if (open_ := self._checks_open(w)) else ""))      # P126 (D603)
+                out.append(f"{w['id']}'s real run has not run" + (f": its build's checks did not pass ({', '.join(open_)})" if (open_ := self._checks_open(w)) else ""))      # P135 (D613)
             elif any(x and x.get("workflow") == w["id"] for x in bad):
                 out.append(f"{w['id']}'s real run did not pass: "
                            + (self.real_run_why.get(w["id"]) or row.get("not_judged") or row.get("evidence") or "no receipt"))
@@ -7552,7 +7552,7 @@ class J2Run:
         if self._unchecked():
             return False
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
-                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)))), None)      # P126 (D603)
+                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)))), None)      # P135 (D613)
         if w is None:
             return False
         if w["id"] not in self.real_run_unjudged and (why := llm.real_run_refusal()):      # P97 (D571): Windows, no ready sandbox: not run, and the run says why
@@ -7770,7 +7770,7 @@ class J2Run:
         """P80 (D502): one question for the run: every planned real run still to come, with its command (names only), the hosts its
         dry run reaches and the names of the key files it reads. Never a value, never a path of the home folder."""
         todo = [x for x in self.workflows if x.get("real_run") and x["status"] == "done" and not self._ran_real_run(x["id"])
-                and not self._checks_open(x)]      # P126 (D603): the Requester is not asked to approve reading real data for a run that will not start
+                and not self._checks_open(x)]      # P135 (D613): the Requester is not asked to approve reading real data for a run that will not start
         needs = [(x["id"], self._read_need(x["real_run"]), x["real_run"]) for x in todo]
         hosts = sorted({h for _, n, _ in needs for h in n["hosts"]})
         keys = sorted({k for _, n, _ in needs for k in n["secret_files"]})
@@ -16579,9 +16579,9 @@ class J2Run:
                                         "user_answer": c["user_answer"], "outcome": c["outcome"]} for c in cs]},
                 "requester_questions": {"total": len(pauses), "by_kind": {k: pauses.count(k) for k in set(pauses)}},
                 "workflows": {"registered": len(self._all_wfs()),
-                              "done": sum(w["status"] == "done" and not j2_studio.flagged(w) for w in self._all_wfs()),      # P115 (D597), P127 (D604): built, waiting for its real run, or with failed checks, is counted apart
+                              "done": sum(w["status"] == "done" and not j2_studio.flagged(w) for w in self._all_wfs()),      # P115 (D597), P136 (D614): built, waiting for its real run, or with failed checks, is counted apart
                               "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
-                              "built_checks_failed": sum(bool(w.get("checks_failed")) for w in self._all_wfs()),      # P127 (D604)
+                              "built_checks_failed": sum(bool(w.get("checks_failed")) for w in self._all_wfs()),      # P136 (D614)
                               "failed": sum(w["status"] == "failed" for w in self._all_wfs()),
                               "held_ever": len({e["detail"].split(":")[0] for e in ev("hold")}),
                               "estimate_vs_charged": est_vs_price},

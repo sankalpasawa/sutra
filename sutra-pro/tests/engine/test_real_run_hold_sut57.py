@@ -1,4 +1,4 @@
-"""SUT-57 (D603, P126): a workflow whose own checks did not pass is not given its real run.
+"""SUT-57 (D613, P135): a workflow whose own checks did not pass is not given its real run.
 
 Disha's review of the first version asked: a done workflow with `checks_failed` can still get its live run, is that intended? No: it is an
 omission. `_real_run_next` picked any `done` workflow with a `real_run` and no receipt row, and nothing read the atoms, so a program that failed

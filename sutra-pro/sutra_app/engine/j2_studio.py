@@ -28,11 +28,11 @@ DEVELOPER = re.compile(r"form|calculat|filter|search|countdown|timer|toggle|stic
 DESIGNER = re.compile(r"style|styling|layout|\blook|design|hero|gallery|photo|image|visual|theme|colou?r|contrast|banner|logo|portfolio|"
                       r"lookbook|diagram", re.I)
 DONE_NOT = ("done", "failed", "refused", "unfunded")
-UNSETTLED = ("awaiting_real_run", "checks_failed")      # P127 (D604): the flags code stamps on a done workflow or part that is not a clean finish (D597, D598)
+UNSETTLED = ("awaiting_real_run", "checks_failed")      # P136 (D614): the flags code stamps on a done workflow or part that is not a clean finish (D597, D598)
 
 
 def flagged(x):
-    """P127 (D604): a workflow row or a part that wears one of the UNSETTLED flags. "Settled" is done and not flagged: one rule for the run summary, the
+    """P136 (D614): a workflow row or a part that wears one of the UNSETTLED flags. "Settled" is done and not flagged: one rule for the run summary, the
     part counters and the page's counters."""
     return any(x.get(k) for k in UNSETTLED)
 
@@ -122,7 +122,7 @@ def parts(snap, docs=None):
         out.append({"sec": sec, "id": base.get("id"), "name": part_name(base.get("name")), "doc": doc, "kind": kind,
                     "person": KIND_PERSON[kind], "st": "ask" if sec == qsec else st, "fixing": bool(run and run.get("revises")),
                     "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws],
-                    **{k: bool(last.get(k)) and last.get("status") == "done" for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P127 (D604): one tuple
+                    **{k: bool(last.get(k)) and last.get("status") == "done" for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P136 (D614): one tuple
     return out
 
 
@@ -175,7 +175,7 @@ def build(snap, docs=None):
     """The studio's model of a run (studio/1): parts, the stream, the part the open question is about."""
     ps = parts(snap, docs)
     return {"schema": SCHEMA, "parts": ps, "stream": stream(snap, ps), "qsec": next((p["sec"] for p in ps if p["st"] == "ask"), None),
-            "done": sum(1 for p in ps if p["st"] == "done" and not flagged(p)), "total": len(ps)}      # P127 (D604)
+            "done": sum(1 for p in ps if p["st"] == "done" and not flagged(p)), "total": len(ps)}      # P136 (D614)
 
 
 def _clip(t, n):
@@ -219,6 +219,6 @@ def deliverable_record(snap, docs, row):
             "goal": _clip((snap.get("goal") or {}).get("statement") or "", 300) or None,
             "method": [{"sec": p["sec"], "name": p["name"], "person": p["person"], "st": p["st"]} for p in mine],
             "output": {"file": row.get("file"), "version": row.get("version"), "open": row.get("open")},
-            "check": {"parts_done": sum(1 for p in mine if p["st"] == "done" and not flagged(p)), "parts": len(mine),      # P127 (D604)
+            "check": {"parts_done": sum(1 for p in mine if p["st"] == "done" and not flagged(p)), "parts": len(mine),      # P136 (D614)
                       "fixed": sum(1 for p in mine if p["fixes"]),
                       "items_met": sum(1 for r in res if str(r.get("verdict") or "").startswith("PASS")), "items": len(res)}}

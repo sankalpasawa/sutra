@@ -82,7 +82,7 @@ describe('its style', () => {
   })
 })
 
-/* D604: one rule for "settled". The server counts a flagged part out of `done` (`j2_studio.UNSETTLED`), so every count and every "just finished" in the
+/* D614: one rule for "settled". The server counts a flagged part out of `done` (`j2_studio.UNSETTLED`), so every count and every "just finished" in the
  * page counts the same way and never disagrees with the header. */
 describe('one rule for settled', () => {
   const part = (o: Record<string, unknown> = {}) => mapPart(wire(o)) as StudioPart
