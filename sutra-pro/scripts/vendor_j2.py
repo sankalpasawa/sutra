@@ -81,7 +81,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P105" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P125" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -8767,7 +8767,59 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
 '''),
 )
 
-EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
+# ---- P125 (D602, SUT-62): Audit reads a folder or a document up to the room its model has, not a flat SITE_LIMIT. Overlays on P58's `_audit_text` (and
+# the P105 text inside it): one method is added and the places that read SITE_LIMIT there change; SITE_LIMIT itself and every other reader of it (the
+# page audit, the builders' whole-file views and warning) are untouched.
+AUDIT_LIMIT_EDITS = (
+    Over("P125", "j2.py", r"""        happens. A longer one is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
+""", r"""        happens; so, P125 (D602), does one within _audit_limit(), which is SITE_LIMIT or more for a model that has the room. A longer one
+        is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
+"""),
+    Over("P125", "j2.py", r"""        changed since this version was published, gets its first SITE_LIMIT characters. Either way code says so: a note
+""", r"""        changed since this version was published, gets its first _audit_limit() characters. Either way code says so: a note
+"""),
+    Over("P125", "j2.py", r"""        if len(doc) <= SITE_LIMIT:
+            return doc
+        n, files = len(self.sites), self._out_files() if self.folder else []
+""", r"""        if len(doc) <= SITE_LIMIT:      # P125 (D602): the old limit is the floor of the new one, so no router is asked about a text that fitted before
+            return doc
+        limit = self._audit_limit()      # P125 (D602)
+        if len(doc) <= limit:
+            return doc
+        n, files = len(self.sites), self._out_files() if self.folder else []
+"""),
+    Over("P125", "j2.py", r"""            text, cut, missing = self.pack_files(files, SITE_LIMIT, first)
+""", r"""            text, cut, missing = self.pack_files(files, limit, first)
+"""),
+    Over("P125", "j2.py", r"""            text, cut, missing = doc[:SITE_LIMIT], [], []
+""", r"""            text, cut, missing = doc[:limit], [], []
+"""),
+    Over("P125", "j2.py", r"""                                         f"{SITE_LIMIT:,}); {len(cut)} file(s) cut, {len(missing)} not received")
+""", r"""                                         f"{limit:,}); {len(cut)} file(s) cut, {len(missing)} not received")
+"""),
+    Over("P125", "j2.py", r"""Audit gets only the first {SITE_LIMIT:,} and is "
+""", r"""Audit gets only the first {limit:,} and is "
+"""),
+    Over("P125", "j2.py", r"""and you get only the first {SITE_LIMIT:,}.\n"
+""", r"""and you get only the first {limit:,}.\n"
+"""),
+    Over("P125", "j2.py", r"""and Audit gets at most {SITE_LIMIT:,}. {len(cut)} file(s) "
+""", r"""and Audit gets at most {limit:,}. {len(cut)} file(s) "
+"""),
+    Over("P125", "j2.py", r"""and you get at most {SITE_LIMIT:,}. "
+""", r"""and you get at most {limit:,}. "
+"""),
+    Over("P125", "j2.py", r"""    def _audit_text(self, doc, crit):
+""", r'''    def _audit_limit(self):
+        """P125 (D602): how much of a folder or a document Audit is sent: SITE_LIMIT at least, more when every model this Audit call may run on
+        has the room (llm.audit_limit, engine/audit_window.py). Read only by _audit_text: a page's audit and the builders' views keep SITE_LIMIT."""
+        return llm.audit_limit(SITE_LIMIT, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
+
+    def _audit_text(self, doc, crit):
+'''),
+)
+
+EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -8847,6 +8899,7 @@ PATCH_NOTES = {
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
+    "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit()` (`llm.audit_limit`: `max(SITE_LIMIT, min(600,000, S - 150,000))`, S the smallest `budget_chars` of the models the router's plan for the Audit call lists; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
 }
 
 
