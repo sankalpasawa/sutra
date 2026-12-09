@@ -4359,3 +4359,10 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not verified: the network behaviour of the CLI's sandbox for a shell command is the one J2 measured on 2026-11-12 (`prototypes/j2/llm.py`, comment over `CLI_SANDBOX`); no live run of this change yet.
 - Rejected: a shell level in the grant (a string a grant could hold, D387 m8); the web for builders (D386 stands); a shell without the sandbox.
 - Diagram: key only; label "a step's builder gets a shell inside the OS sandbox (D592)".
+
+## D593 — A real run may start with any python the computer has (patch P106)
+- Sources: SUT-58 (Pulse_slack_11: the core digest workflow was rejected at the start for `python3.11`); `real_run_problems` compared the command's first word with the form's runner (`python3`) exactly, while `run_command` and `runenv.is_python` already run any python as the built folder's environment python.
+- Decided: P106. When the form's runner is a python, a planned real run may start with any python (`python`, `python3`, `python3.11`, a path to one). One that is not the runner's own word must be on this computer (`shutil.which`, or an existing absolute path), else the real run is refused naming it. Any other runner is compared word for word, as before.
+- Why: a Mac brief names the python its libraries need; refusing it held back the one workflow that carries the real run, and nothing re-planned it until the end of the run.
+- Rejected: changing the form's runner to `python3.11` (true for one Mac, false for the next); dropping the check (a program that is not a python is still refused).
+- Diagram: key only; label "a real run may start with any python the computer has (P106)".

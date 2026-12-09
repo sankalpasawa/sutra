@@ -903,8 +903,10 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
     if not (isinstance(cmd, list) and cmd and all(isinstance(x, str) and x.strip() for x in cmd)):
         out.append("real_run command must be a list of strings (the program, then its arguments)")
         cmd = []
-    elif cmd[0] != runner[0]:
+    elif cmd[0] != runner[0] and not (j2_runenv.is_python(runner[0]) and j2_runenv.is_python(cmd[0])):      # P106 (D593): any python
         out.append(f"real_run command must start with {runner[0]} (the form's runner), not {cmd[0]!r}")
+    elif cmd[0] != runner[0] and not shutil.which(cmd[0]) and not (os.path.isabs(cmd[0]) and os.path.isfile(cmd[0])):      # P106 (D593)
+        out.append(f"real_run command starts with {cmd[0]}, which is not on this computer: start it with {runner[0]}")
     if not isinstance(reads, list) or not all(isinstance(x, str) for x in reads):
         out.append("real_run reads must be a list of folders")
         reads = []
