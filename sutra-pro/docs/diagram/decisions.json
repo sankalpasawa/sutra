@@ -2742,6 +2742,11 @@
   "anchor": null
  },
  {
+  "id": "D594",
+  "label": "a builder that says it is blocked is not done (P107)",
+  "anchor": null
+ },
+ {
   "id": "D596",
   "label": "a real-run item is code's: no workflow delivers it and the judge does not count it toward size (D596)",
   "anchor": "band:DEPARTMENT RUNTIME"

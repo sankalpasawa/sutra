@@ -12324,9 +12324,10 @@ class J2Run:
     def _park(self, w, why):
         """Leave a waiting workflow unbuilt, and with it what waits for it (waits_for); everything else goes on. The Requester is
         told now, and every ending lists it (_parked_lines)."""
-        if w.get("status") not in ("registered", "held"):
+        if w.get("status") not in ("registered", "held", "running"):      # P107 (D594): running, a builder that says it is blocked
             return
-        w["status"], w["failure"], w["last_check"], w["charged"] = "failed", ["parked", why], why[:2000], False
+        spent = w["status"] == "running" and bool(w.get("charged"))      # P107 (D594): its calls were spent
+        w["status"], w["failure"], w["last_check"], w["charged"] = "failed", ["parked", why], why[:2000], spent
         self._recalc_spent()
         self._event("system", "parked", f"{w['id']}: {why}")
         self.post("identity", f"@Requester {self._called(w['name'])} is not built: {why}. The rest goes on without it.", to_user=True, next="user")
@@ -13308,7 +13309,10 @@ class J2Run:
     # tools; code publishes the result where the checks, Audit and the views read it, and runs the work atoms' checks
     TOOLS_FMT = ('{"say": str (one short line to @Coordination: what you wrote; code runs your checks, so don\'t claim '
                  'they pass), "human_output": str (1 to 3 plain sentences telling a person what you built), '
-                 '"atom_human_output": str (1 or 2 plain sentences in everyday words: no ids, no selectors)'
+                 '"atom_human_output": str (1 or 2 plain sentences in everyday words: no ids, no selectors), '
+                 '"blocked": str|null (null when your workflow\'s goal is met; else exactly what stops you, such as a tool or an '
+                 'access you lack: code then does not count your workflow done, so never write a placeholder in place of the real '
+                 'thing)'      # P107 (D594)
                  + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
 
     def _general(self):
@@ -13620,6 +13624,8 @@ class J2Run:
                 except RuntimeError as e:      # stopped at the time or cost limit, or the CLI failed
                     evidence = f"- your last call was stopped before it finished: {e}"
                     continue
+                if isinstance(r, dict) and str(r.get("blocked") or "").strip():      # P107 (D594): the builder says a retry can't help
+                    break
                 unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
                 if unmet:      # refused before its checks
                     evidence = unmet
@@ -13640,7 +13646,8 @@ class J2Run:
             stop = "its requirements.txt still can't be installed as written: " + unmet.removeprefix("- ")
         self.write_lock = self.atom = None
         meta = r if isinstance(r, dict) else {}
-        if stop or not self.sites:
+        blocked = str(meta.get("blocked") or "").strip()[:600]      # P107 (D594, SUT-57)
+        if stop or (not self.sites and not blocked):
             w["status"] = "failed"
             why = stop or f"no usable build after {attempt} attempt(s)"
             # P28 (D431): code's own failure: every outside file, else the last evidence (a failed check always published a
@@ -13649,6 +13656,11 @@ class J2Run:
             self.post("system", f"{fn} failed: {why}.", warning=True)
             self._say(fn, f"@Coordination {fn} failed: {why}.", "coordination", None, workflow=fn)
             self._event(fn, "limit_fail", f"{fn}: {why}")
+            self.save("workflows.json", self.workflows)
+            return self._handoff("coordination", kind="schedule")
+        if blocked:      # P107 (D594, SUT-57): never done; it and what waits for it are left unbuilt with the reason (no hold)
+            self._say(fn, f"@Coordination {fn} is blocked: {blocked}", "coordination", None, workflow=fn)
+            self._park(w, f"its builder could not do it: {blocked}")
             self.save("workflows.json", self.workflows)
             return self._handoff("coordination", kind="schedule")
         human = self._human_output(w, meta, w.get("section"))
