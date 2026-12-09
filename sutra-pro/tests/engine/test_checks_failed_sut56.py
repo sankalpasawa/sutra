@@ -67,7 +67,7 @@ def test_the_line_the_agents_read_is_data_and_the_sentence_is_for_the_requester(
     run._turn_workflow_agent({"wid": "W-4"})
     seen = run.chat_view()
     assert "[checks_failed: W-4.a1]" in seen and "Built, but" not in seen and "its checks failed" not in seen, seen
-    shown = [m for m in run.chat if m.get("checks_failed") == ["W-4.a1"] and m["who"] == "system"]
+    shown = [m for m in run.chat if m["who"] == "system" and m.get("humans_only")]
     assert len(shown) == 1 and shown[0]["text"] == "W-4 was built, but its checks failed: W-4.a1." and shown[0]["humans_only"] is True
     assert not sys.modules[type(run).__module__].for_agents(shown[0])
 

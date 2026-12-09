@@ -7285,7 +7285,7 @@ CODE_FLAGS = ("awaiting_real_run",)      # P115 (D597): keys code stamps on a wo
         bad = sorted({x["atom"] for x in failed})
         if bad:
             w["checks_failed"] = bad
-            self.post("system", f"{w['id']} was built, but its checks failed: {', '.join(bad)}.", humans_only=True, checks_failed=bad)
+            self.post("system", f"{w['id']} was built, but its checks failed: {', '.join(bad)}.", humans_only=True)
         elif "checks_failed" in w:
             w["checks_failed"] = []
         return f"{human} [checks_failed: {', '.join(bad)}]" if bad else human
