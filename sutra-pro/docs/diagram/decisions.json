@@ -2765,5 +2765,10 @@
   "id": "D611",
   "label": "a held step waits, a queued one is not a fault, a quiet run says Waiting (D611)",
   "anchor": null
+ },
+ {
+  "id": "D599",
+  "label": "records match the engine: a plan workflow names what it writes and serves, a done-when item is at most 600 characters at entry (D599)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

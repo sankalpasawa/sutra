@@ -7102,6 +7102,54 @@ def fallback_checklist(goal, items=None):
     if s == "escalated" or (s == "failed" and ((ws != "running" and not queued) or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
         return "verify_failed"
 '''),
+    # ---- P119 (D599, bug SUT-63): a done-when item is at most 600 characters, once, where it enters the run. The library holds every copy of an
+    # item to 600 (goal.MAX_ITEM_CHARS, RegisteredWorkflow.covers_text), the engine copies the text verbatim and nothing limited it, so an item
+    # over 600 made a record_warning at every save of workflows.json and goal.json. Cutting only the copies would break the exact-text matching.
+    Edit("P119", "j2.py", r'''def as_int(x, default=0):
+''', r'''ITEM_MAX = 600      # P119 (D599): the library's goal.MAX_ITEM_CHARS and RegisteredWorkflow.covers_text item limit
+
+
+def cap_item(text, limit=ITEM_MAX):
+    """P119 (D599): a done-when item of at most `limit` characters. A text that is not a str, or that is within the limit, comes back
+    unchanged; a longer one is cut at a word (when a space lies in the last 40%) and ends in an ellipsis. Idempotent."""
+    if not isinstance(text, str) or len(text) <= limit:
+        return text
+    t = text.strip()
+    if len(t) <= limit:
+        return t
+    cut = t[:limit - 1]
+    at = cut.rfind(" ")
+    if at >= 0.6 * limit:
+        cut = cut[:at]
+    return cut.rstrip(" ,;:-") + "…"
+
+
+def cap_items(items, limit=ITEM_MAX):
+    """P119 (D599): `cap_item` over a list. Returns (the new list, the positions that were cut). Two items that differ only after the
+    limit would be one text once cut, so the later one ends in " (2)", " (3)" ...; an item that was not cut is never renamed."""
+    new = list(items)
+    cut = [i for i, t in enumerate(new) if isinstance(t, str) and len(t) > limit and cap_item(t, limit) != t]
+    seen = {t for i, t in enumerate(new) if isinstance(t, str) and i not in cut}
+    for i in cut:
+        t = cap_item(new[i], limit)
+        k = 1
+        while t in seen:
+            k += 1
+            suffix = f" ({k})"
+            t = cap_item(new[i], limit - len(suffix)) + suffix
+        new[i] = t
+        seen.add(t)
+    return new, cut
+
+
+def as_int(x, default=0):
+'''),
+    Edit("P119", "j2.py", r'''        goal["done_when"] = [c for c in goal["done_when"] if c != ""]
+''', r'''        goal["done_when"] = [c for c in goal["done_when"] if c != ""]
+        goal["done_when"], cut = cap_items(goal["done_when"])      # P119 (D599): one text per item, whatever copies it later
+        if cut:
+            self._event("identity", "item_capped", f"done-when item(s) {', '.join(str(i + 1) for i in cut)} cut to {ITEM_MAX} characters")
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -8858,6 +8906,13 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
             return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
 '''),
+    # ---- P119 (D599, bug SUT-63): the audit finding's criterion is capped where it becomes a done-when item; both lines are P54's text, so these are overlays
+    Over("P119", "j2.py", r'''        g, t = self.goal, str(f["criterion"]).strip()
+''', r'''        g, t = self.goal, cap_item(str(f["criterion"]).strip())      # P119 (D599)
+'''),
+    Over("P119", "j2.py", r'''and str(x.get("criterion") or "").strip() and str(x["criterion"]).strip() not in have]
+''', r'''and str(x.get("criterion") or "").strip() and cap_item(str(x["criterion"]).strip()) not in have]      # P119 (D599)
+'''),
     # ---- P123 (D601, SUT-60): a proposal that depends on one the same call refuses is refused with it (it never registers with a dead dependency)
     Over("P123", "j2.py", r'''def norm(wfs):
 ''', r'''def deps_first(batch):
@@ -9247,6 +9302,7 @@ PATCH_NOTES = {
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
+    "P119": "(D599, bug SUT-63; no model prompt changes: it only changes an item over 600 characters, which no golden scenario has) a done-when item is at most 600 characters, once, where it enters the run. `cap_item`/`cap_items` (module level, beside `as_int`) cut an item longer than `ITEM_MAX` (= the library's `goal.MAX_ITEM_CHARS` and the `RegisteredWorkflow.covers_text` item limit) at a word, ending in an ellipsis, and keep a cut item distinct from every other item; the charter intake applies it to Identity's `done_when` right after the empty items are dropped (one `item_capped` event), `_item_from_finding` caps the finding's criterion before it becomes an item, and `_real_run_finding` compares the capped text with the charter's items so one finding is never added twice. Charter, goal.json, charter_items, item_checks, covers_text and purpose then hold the same text and the records gate stops warning \"covers_text.N: String should have at most 600 characters\". An item of 600 characters or less is untouched",
     "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position, notes the rejection each row got by that position (`_note_refusal`, so a row is never found by its display name) and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, whole); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`). Which rules are about money or scope (`NOT_EDITABLE`) and which read the rest of the proposal (`BATCH_RULES`) are flags of one table, `REJECT_RULES`, and a test checks that every rule of the validator is a row of it. Whether a row was refused for its own audit role, or for money, is read from the rejection's key (`rule_root`), never from the words of its reason",
     "P124": "(D601, bug SUT-60; prompt-changing per D249 only when a waiting workflow names work this run will not build, which no golden scenario has) a workflow whose dependency this run will not build is held by code and goes to the Requester's one question or the park, at its first hold. `_dead_deps(w)` names the dependencies that are a proposal the validator refused (known by the id or name it stated itself, recorded when the validator refused it (`refused_idents`), and in no workflow of the run: `refused`), a workflow Priority left `unfunded` (the budget cannot pay for it) or a send that was `skipped`, when no workflow of that name is registered, held, running, done or left unbuilt on purpose (`_park`); a failed one stays P94's (D563). `_schedule_rows` takes them out of `waits_for` and `unknown_dependencies` and reports them as `dead_dependencies` (name to why; the key is there only when a row has one), Coordination's prompt says what the key means only then, and `_turn_coordination` holds such a workflow itself (`_dead_plain`: `it needs u, which was skipped`) when Coordination did not, so it is never scheduled to build without its input and never waits on a name that cannot finish; a hold lifted in a settled conflict stays lifted. `_settle_holds` counts a hold on one as held again (no first Adaptation bounce), skips Identity's edit (because `_dead_deps` is not empty, whatever `HOLD_FIELDS` lists) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_WHY`, and `_hold_problems` does not ask Coordination for fields about it",
     "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit(rest)` (`llm.audit_limit`: `max(min(SITE_LIMIT, room), min(ceiling, room - rest))`, room the smallest window of the models the router's plan for the Audit call lists, less the reply's reserve, at the declared characters per token, the window from the provider's catalog first; `rest` is measured and `ceiling` derived, see D602; a window with no room for the reply gives `SITE_LIMIT`; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. `_audit_doc` sends its call through the new `_audit_call`, which counts the prompt's own prefix and `rest_chars` (set in `call` per function, for every call that is not a builder's: what it sent besides its task; Audit's own last measure, else the last call's) as `rest`. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
