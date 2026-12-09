@@ -127,7 +127,7 @@ describe('the project header menu', () => {
     // after a start over the page reads the project again: only the rows past the ones it has
     await mount({ [RESET]: { ok: true }, [`GET /api/projects/${PID}/audit?after=2&limit=500`]: [], [`GET /api/projects/${PID}/messages?after=1&limit=500`]: [] })
     let menu = await openMenu()
-    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Throws away the 1 finished part')
+    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Throws away the 1 built part')
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Start over' }))
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(posts()).toEqual([])

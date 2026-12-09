@@ -42,6 +42,8 @@ export interface StudioPart {
   fixing: boolean
   fixes: number
   workflows: string[]
+  /** Done and not flagged by code: the one boolean the server decides "finished" with (`settled`, D614), so a flag added there needs no edit here. Absent in an older run: `isSettled` then reads the two flags below. */
+  settled?: boolean
   /** Built (the engine's status stays done) but waiting for its real run on the Requester's own files: no passing real run yet (`awaiting_real_run`, D597). Absent in an older run. */
   awaitingRealRun?: boolean
   /** Built, but its last checks did not pass (`checks_failed`, D598): the engine's status stays done. Absent in an older run. */
@@ -55,6 +57,8 @@ export interface StreamLine {
   who: PersonKey | ''
   role: string
   text: string
+  /** False on the line of a build that is not a clean finish (its checks failed, or it waits for its real run): no tick beside it (`settled`, D614). */
+  settled: boolean
 }
 
 /** One row of the run's chat (the part the page reads: who spoke, the words, and the flags the phase rules use). */
@@ -133,6 +137,7 @@ export function mapPart(raw: unknown): StudioPart | null {
     fixing: raw.fixing === true,
     fixes: num(raw.fixes),
     workflows: list(raw.workflows).map(str).filter(Boolean),
+    ...(typeof raw.settled === 'boolean' ? { settled: raw.settled } : {}),
     ...(raw.awaiting_real_run === true ? { awaitingRealRun: true } : {}),
     ...(raw.checks_failed === true ? { checksFailed: true } : {}),
   }
@@ -146,6 +151,7 @@ export function mapStream(raw: unknown): StreamLine | null {
     who: isPersonKey(raw.who) ? raw.who : '',
     role: str(raw.role),
     text: str(raw.text),
+    settled: raw.settled !== false,
   }
 }
 
@@ -208,7 +214,7 @@ export function mapTeamState(raw: unknown): TeamState {
       .sort((a, b) => a.since - b.since),
     total: num(r.total),
     decideForMe: r.decide_for_me === true,
-    quietS: isObj(r.quiet) && num(r.quiet.seconds) > 0 ? num(r.quiet.seconds) : null,
+    quietS: isObj(r.quiet) && typeof r.quiet.seconds === 'number' && r.quiet.seconds >= 0 ? r.quiet.seconds : null, // the server sends `quiet` only while nothing is active: a number is the fact, and 0 is one (a sub-second silent time)
   }
 }
 
@@ -306,7 +312,7 @@ export function mapPartRecord(raw: unknown): PartRecord {
     check: recordLines(r.check),
     checked: r.checked === true,
     how: partHow(r.how),
-    history: list(r.history).flatMap((h) => (isObj(h) ? [{ name: str(h.name), fix: h.fix === true, done: h.status === 'done' }] : [])),
+    history: list(r.history).flatMap((h) => (isObj(h) ? [{ name: str(h.name), fix: h.fix === true, done: typeof h.settled === 'boolean' ? h.settled : h.status === 'done' }] : [])),
   }
 }
 
@@ -328,7 +334,7 @@ export function mapDeliverableRecord(raw: unknown): DeliverableRecord {
   return {
     goal: str(r.goal),
     method: list(r.method).flatMap((p) =>
-      isObj(p) && str(p.sec) ? [{ sec: str(p.sec), name: str(p.name), person: isPersonKey(p.person) ? p.person : 'mira', done: p.st === 'done' }] : [],
+      isObj(p) && str(p.sec) ? [{ sec: str(p.sec), name: str(p.name), person: isPersonKey(p.person) ? p.person : 'mira', done: typeof p.settled === 'boolean' ? p.settled : p.st === 'done' }] : [],
     ),
     file: str(out.file),
     partsDone: num(check.parts_done),

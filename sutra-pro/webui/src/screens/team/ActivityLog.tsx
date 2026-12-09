@@ -36,11 +36,11 @@ export function ActivityLog({ state }: { state: TeamState }): ReactElement | nul
       const at = lines.indexOf(t)
       const next = /^(finished|fixed) /.test(t.text) && t.who !== 'asha' ? lines.slice(at + 1).find((y) => y.who && y.who !== 'asha') : undefined
       const to = next && next.who !== t.who ? next.who : ''
-      const now = running && first && i === 0
+      const now = running && first && i === 0 && state.quietS === null // nothing is being done while the header says Waiting
       return (
         <li key={`${t.id}-${at}`} className={now ? 'now' : ''}>
-          <span className="team-log-ic" aria-hidden="true">
-            {now ? '' : '✓'}
+          <span className="team-log-ic" data-settled={t.settled ? undefined : 'no'} aria-hidden="true">
+            {now ? '' : t.settled ? '✓' : '!'}
           </span>
           {t.who && <TeamAvatar who={t.who} size={22} />}
           <span className="team-talk-text">

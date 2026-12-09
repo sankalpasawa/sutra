@@ -253,7 +253,8 @@ describe('D611: a live run with nothing active says Waiting, never Working', () 
   it('maps `quiet.seconds`; absent or malformed is null, and the shipped fixture has none', () => {
     expect(st(quiet).quietS).toBe(7380)
     expect(st().quietS).toBeNull()
-    for (const bad of [null, 'x', {}, { seconds: 0 }, { seconds: 'x' }, { seconds: -5 }]) expect(st({ quiet: bad }).quietS).toBeNull()
+    for (const bad of [null, 'x', {}, { seconds: 'x' }, { seconds: -5 }, { seconds: null }]) expect(st({ quiet: bad }).quietS).toBeNull()
+    expect(st({ quiet: { seconds: 0 } }).quietS).toBe(0) // quiet for under a second (a sub-second silent time): the server calls it quiet, so the page does
   })
 
   it('says how long, in plain words', () => {

@@ -5,9 +5,10 @@ import { archiveHref, copyText, fetchFolderPath } from '../../api/teamExports'
 
 const START_OVER_CONFIRM = 'Start over? The team forgets this run and begins again. What it already made stays in its saved runs.'
 
-/** The cost line under "Start over": what the owner loses, counted from the plan's own parts. */
-export function startOverCost(finished: number): string {
-  return finished > 0 ? `Throws away the ${finished} finished ${finished === 1 ? 'part' : 'parts'}` : 'Nothing finished yet'
+/** The cost line under "Start over": what the owner loses, counted from the plan's own parts. A part whose checks failed or that waits for its real run is
+ *  built, so it is counted here (it is thrown away all the same), though it is not counted finished anywhere else. */
+export function startOverCost(built: number): string {
+  return built > 0 ? `Throws away the ${built} built ${built === 1 ? 'part' : 'parts'}` : 'Nothing built yet'
 }
 
 /** "Download all files": ONE zip of every file the team made, a plain link that the browser saves (`download`), to the archive route. It is

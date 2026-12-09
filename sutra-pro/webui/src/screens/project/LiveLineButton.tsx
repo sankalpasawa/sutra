@@ -75,7 +75,7 @@ export function LiveLineButton({ line, feed, onOpen }: { line: LiveLine; feed: D
         }}
       >
         <i className="ll-dot" aria-hidden="true" />
-        <span className="ll-line trunc" role="status">
+        <span className="ll-line clamp-2" role="status">
           {line.text}
         </span>
         <Icon name="chevron" size={14} />

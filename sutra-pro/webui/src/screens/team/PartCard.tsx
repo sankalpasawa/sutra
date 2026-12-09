@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import type { StudioPart } from '../../api/teamRun'
 import { TeamAvatar } from './TeamAvatar'
 import { PERSONAS } from './persona'
+import { doneFlag, FLAG_WORDS } from './settled'
 
 /** The three pencil lines of a part that is not made yet. */
 const Lines = (): ReactElement => (
@@ -15,17 +16,8 @@ const Lines = (): ReactElement => (
 /** The state tag of a part, in words (the colour of the card says it too, but a colour alone is not a state). */
 export const STATE_TAG: Record<StudioPart['st'], string> = { doing: 'Working', fix: 'Fixing', ask: 'Needs you', done: 'Done', bad: 'Failed', next: 'Next' }
 
-/** A finished part that is not a clean finish, told apart from Done by code's own flags: its last checks did not pass (D598), or it waits for its real run on the
- *  Requester's own files (D597). The engine's status stays done in both; a part with both is told by the checks. */
-export type DoneFlag = 'checks_failed' | 'awaiting_real_run'
-
-export const doneFlag = (part: StudioPart): DoneFlag | null =>
-  part.st !== 'done' ? null : part.checksFailed ? 'checks_failed' : part.awaitingRealRun ? 'awaiting_real_run' : null
-
-export const FLAG_WORDS: Record<DoneFlag, { tag: string; title: string }> = {
-  checks_failed: { tag: 'Checks failed', title: 'Built, but its checks did not pass.' },
-  awaiting_real_run: { tag: 'Built, waiting for its real run', title: 'Built. It waits for its real run on your own files.' },
-}
+export { doneFlag, FLAG_WORDS } from './settled'
+export type { DoneFlag } from './settled'
 
 /** One block of the output: its number and its state tag on a head line, the person on it tagged, its name, three lines until it is made, and a
  *  note. `waiting` is whether the run is running or waits on an answer, which decides what "next" says. Opens the part's record. */

@@ -4,6 +4,9 @@ import { questionBody } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
 import type { ChatRow, StreamLine, StudioPart, TeamState } from '../../api/teamRun'
 import { PERSONAS, plain } from './persona'
+import { doneFlag, FLAG_WORDS, isSettled } from './settled'
+
+export { isSettled }
 
 /** Pause kinds that ask for an OK (real emails, more work credits) rather than an answer. */
 export const APPROVE: readonly string[] = ['send_confirm', 'approval', 'ruling_budget']
@@ -145,6 +148,8 @@ export function planGroups(s: TeamState): PlanGroup[] {
 
 /** The small note under a part's name in the plan rail. */
 export function partNote(p: StudioPart): string {
+  const flag = doneFlag(p)
+  if (flag) return FLAG_WORDS[flag].tag
   if (p.st === 'doing') return p.fixing ? 'being fixed' : 'in progress'
   if (p.st === 'fix') return 'a fix is coming'
   if (p.st === 'bad') return "couldn't be made"
@@ -153,12 +158,10 @@ export function partNote(p: StudioPart): string {
 
 /** The words a part's state has in a drawer header. */
 export function partStateWords(p: StudioPart): string {
+  const flag = doneFlag(p)
+  if (flag) return FLAG_WORDS[flag].tag.toLowerCase()
   return p.st === 'done' ? 'done' : p.st === 'doing' ? 'being made now' : p.st === 'ask' ? 'waits on your answer' : 'coming up'
 }
-
-/** One rule for "settled" (D614): done, and not flagged by code as waiting for its real run (D597) or as having failed its checks (D598). The server counts
- *  the same way (`j2_studio.UNSETTLED`), so a number counted here never disagrees with the header's `done`. */
-export const isSettled = (p: StudioPart): boolean => p.st === 'done' && !p.awaitingRealRun && !p.checksFailed
 
 /** Parts that turned done since `before` (null: first look, nothing is new). A flagged part is not finished, so it is not announced as finished. */
 export function freshlyDone(before: ReadonlySet<string> | null, parts: StudioPart[]): StudioPart[] {

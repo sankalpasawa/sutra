@@ -275,7 +275,6 @@ export function wireEngineSettings(scope: string): EngineSettings {
     output_types: [
       { name: 'website', label: 'Website', form: 'page', pin: true },
       { name: 'documents', label: 'Documents', form: 'notes', pin: true },
-      { name: 'business_report', label: 'Report', form: 'document', pin: false },
     ],
   }
 }

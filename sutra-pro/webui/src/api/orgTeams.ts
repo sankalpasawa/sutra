@@ -54,6 +54,8 @@ const AGENTS: Record<FunctionName, string> = {
   audit: 'Nora, checks the work',
 }
 const AGENT_ORDER: FunctionName[] = ['identity', 'adaptation', 'priority', 'coordination', 'audit']
+/** What a team or an agent whose boxes are done but whose checks did not pass says (the map's own words, `done · checks did not pass`, D598): never plain "Done". */
+const UNCHECKED_WORDS = 'Done, checks did not pass'
 /** A node state → [a dot tone, the words]. */
 const STATE: Record<string, [TeamTone, string]> = {
   running: ['making', 'Working'],
@@ -61,7 +63,7 @@ const STATE: Record<string, [TeamTone, string]> = {
   waiting_on_you: ['needs', 'Needs your answer'],
   fault: ['problem', 'Something broke'],
   filed: ['done', 'Done'],
-  done_unchecked: ['done', 'Done'],
+  done_unchecked: ['done', UNCHECKED_WORDS],
   left_open: ['done', 'Done, with open items'],
   idle: ['idle', 'Resting'],
   not_made: ['idle', 'Not started yet'],
@@ -150,7 +152,7 @@ export function mapTeamRows(departments: DepartmentWire[], needs: NeedsYouWire[]
       id,
       name: clean(d.name) || id,
       tone,
-      word: TEAM_WORDS[tone],
+      word: tone === 'done' && clean(d.node_status) === 'done_unchecked' ? UNCHECKED_WORDS : TEAM_WORDS[tone],
       sessionId: clean(d.session_id) || null,
       purpose: clean(d.purpose),
       functions: functionViews(d),
