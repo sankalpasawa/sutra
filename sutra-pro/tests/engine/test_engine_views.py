@@ -7,6 +7,7 @@ The golden file `golden/api_shapes.json` was recorded from J2 itself (`scripts/r
 the content type and the key paths of a JSON body, in three situations (live, saved, idle). The stdlib adapter is asked the same
 questions and must give the same shapes, except for the keys the engine adds on purpose (the allow-list in the recorder)."""
 import contextlib
+import copy
 import dataclasses
 import importlib
 import importlib.util
@@ -439,6 +440,33 @@ def test_an_older_runs_state_gets_the_studio_block_built_as_the_engine_and_the_s
         assert body["studio"]["parts"] == saved["parts"] and body["studio"]["qsec"] == saved["qsec"], "the run opened by its id shows the same parts"
         assert [p["doc"] for p in body["studio"]["parts"]] == [p["doc"] for p in saved["parts"]]
     assert {p["doc"] for p in body["studio"]["parts"]} == {"project"}, "a document form's parts are attributed to its output"
+
+
+def test_the_brew_lab_run_has_a_part_whose_checks_failed_and_the_studio_does_not_count_it_done(w):
+    """Review of 0.17.3: `settled_parts` recomputes the studio's own rule, so asserting `done == settled_parts` cannot fail when a flagged part is wrongly
+    counted. The Brew Lab run (the fixture) has one build whose checks failed (the golden run's W-2): its part reads done, wears the flag, and is left
+    out of `done`, so `done < total` (before D598 it was done == total)."""
+    studio = jbody(call(w, "state", without_studio(w, w.site, alive=False)))["studio"]
+    flagged = [p for p in studio["parts"] if p["st"] == "done" and p["checks_failed"]]
+    assert len(flagged) == 1, studio["parts"]
+    assert studio["done"] == studio["total"] - 1 < studio["total"]
+
+
+@pytest.mark.parametrize("flag", ["checks_failed", "awaiting_real_run"])
+def test_clearing_a_flag_counts_the_part_again_and_setting_one_leaves_it_out(w, flag):
+    """The same count with the flags taken off the snapshot (done == total), and with one flag set on one done workflow (one less)."""
+    old = without_studio(w, w.site, alive=False)
+    snap = copy.deepcopy(old.snap)
+    for x in snap["workflows"]:
+        x.pop("checks_failed", None), x.pop("awaiting_real_run", None)
+    clear = jbody(call(w, "state", dataclasses.replace(old, snap=snap)))["studio"]
+    assert clear["done"] == clear["total"] > 1, "control: no flag, every part of the finished run is done"
+    row = next(x for x in snap["workflows"] if x.get("status") == "done")
+    row[flag] = ["W-1.a1"] if flag == "checks_failed" else True
+    studio = jbody(call(w, "state", dataclasses.replace(old, snap=snap)))["studio"]
+    part = next(p for p in studio["parts"] if row["id"] in p["workflows"])
+    assert part["st"] == "done" and part[flag] is True, part      # the part still reads done in the engine's own words
+    assert studio["total"] == clear["total"] and studio["done"] == clear["total"] - 1, (studio["done"], studio["total"])
 
 
 def test_the_published_files_of_an_older_engine_answer_the_live_state_with_the_parts_the_saved_state_has(w, tmp_path):
