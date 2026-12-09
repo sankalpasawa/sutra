@@ -19,7 +19,16 @@ NAMED = {
     "tests/webhost/test_webui.py": "test_the_pre_paint_theme_script_of_the_real_index_is_allowed_by_the_csp",
     "tests/ui/test_legacy_ui_frozen.py": "test_no_new_file_of_any_kind_is_added_under_sutra_app_ui",
     "tests/webhost/test_legacy_redirect.py": "",
+    "tests/e2e/test_scenario_followup.py": "test_a_follow_up_after_a_stopped_run_starts_fresh_with_the_old_files_as_upstream",
+    "tests/live/test_live_app_smoke.py": "test_the_dry_run_goes_through_every_path_against_the_fake_clis_without_a_model_and_exits_zero",
 }
+
+# the files that were once RED_FILES (out of CI, so main hid them) and the two added with them: a known failure in one is an xfail that names
+# its ticket, never a file left out of the gate
+ONCE_RED = ("tests/library/test_lib_records.py", "tests/library/test_lib_wire.py", "tests/library/test_lib_reuse_runs.py",
+            "tests/e2e/test_scenario_followup.py", "tests/live/test_live_app_smoke.py")
+# a ticket key: SUT-<number>, or SUT-TBD-<n> until the key is filed
+TICKET = re.compile(r'reason\s*=\s*"SUT-(\d+|TBD-\d+):')
 
 
 def args_of(text: str) -> list[str]:
@@ -49,6 +58,47 @@ def test_every_listed_path_exists_and_holds_the_test_that_is_the_reason_for_it()
     for arg in args_of(SCRIPT.read_text(encoding="utf-8")):
         if arg.startswith("tests/") and "*" not in arg:
             assert (ROOT / arg).exists(), f"{arg} is in the ARGS of scripts/backend_smoke.sh and does not exist"
+
+
+def red_files_of(text: str) -> list[str]:
+    """The words of the `RED_FILES=( ... )` array, comments dropped."""
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    block = re.search(r"^RED_FILES=\((.*?)\)", code, re.S | re.M)
+    assert block, "no RED_FILES=( ... ) array in scripts/backend_smoke.sh"
+    return [w for w in block.group(1).split() if not w.startswith("#")]
+
+
+def bad_xfails(text: str) -> list[str]:
+    """Every pytest.mark.xfail(...) of a file that is not strict or does not name a ticket key, as its first line."""
+    found = []
+    for m in re.finditer(r"pytest\.mark\.xfail\b(\((?:[^()]|\([^()]*\))*\))?", text):
+        args = m.group(1) or ""
+        if "strict=True" not in args or not TICKET.search(args):
+            found.append(m.group(0).splitlines()[0])
+    return found
+
+
+# mutation: put a file back into RED_FILES -> this test goes red
+def test_red_files_is_empty_so_no_test_file_is_left_out_of_ci():
+    assert red_files_of(SCRIPT.read_text(encoding="utf-8")) == [], "mark a known failure xfail(strict=True) with its ticket instead"
+
+
+# mutation: drop strict=True or the ticket from an xfail in one of these files, or add a bare @pytest.mark.xfail -> this test goes red
+def test_every_xfail_in_the_once_red_files_is_strict_and_names_a_ticket():
+    args = args_of(SCRIPT.read_text(encoding="utf-8"))
+    for path in ONCE_RED:
+        assert runs(path, args), f"scripts/backend_smoke.sh does not run {path}"
+        assert bad_xfails((ROOT / path).read_text(encoding="utf-8")) == [], path
+
+
+def test_the_readers_see_an_empty_red_list_and_every_kind_of_bad_xfail():
+    assert red_files_of("# RED_FILES=(tests/x.py)\nRED_FILES=()\n") == []
+    assert red_files_of("RED_FILES=(\n  tests/a.py\n)\n") == ["tests/a.py"]
+    good = '@pytest.mark.xfail(strict=True, reason="SUT-61: x")\nM = pytest.mark.xfail(strict=True, reason="SUT-TBD-1: y (z)")\n'
+    assert bad_xfails(good) == []
+    for bad in ('@pytest.mark.xfail\n', '@pytest.mark.xfail(reason="SUT-61: x")\n', '@pytest.mark.xfail(strict=True, reason="flaky")\n',
+                '@pytest.mark.xfail(strict=True)\n', 'pytest.param(1, marks=pytest.mark.xfail(strict=True, reason="see SUT-61"))\n'):
+        assert len(bad_xfails(bad)) == 1, bad
 
 
 def test_the_array_reader_sees_every_path_of_a_multi_line_array():

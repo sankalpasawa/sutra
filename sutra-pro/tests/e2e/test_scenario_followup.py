@@ -147,6 +147,7 @@ def test_the_follow_up_ends_done_again_with_ledgers_for_every_run(chain_of_tasks
     assert live.one("SELECT state FROM graph_nodes WHERE id = 'web'") == "idle"
 
 
+@pytest.mark.xfail(strict=True, reason="SUT-TBD-2: step 6 checks the PRD/HLD/LLD chain D472 removed; rebuild on an old-shape run")
 def test_step6_a_document_chain_follow_up_rehydrates_the_chain(tmp_path):
     with LiveApp(tmp_path, connector=ScriptedConnector(), extra_env={"J2_REALIZATION": "0"}) as live:
         live.add_department("docs", "Docs", "Product documents")
