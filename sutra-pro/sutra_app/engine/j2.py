@@ -7265,6 +7265,12 @@ class J2Run:
         """Step 7: the run-long done-when item numbers a planned real run decides (its "checks")."""
         return {as_int(n) for w in self.workflows if w.get("real_run") for n in w["real_run"].get("checks") or []}
 
+    def _real_run_positions(self):
+        """P113 (D596): the current done-when positions of the items only a real run decides: those the charter marks "real-run" in
+        item_checks, and those a registered workflow's real_run checks. The plan judge counts none of them toward a workflow's job."""
+        at = self._item_at()
+        return {at[n] for n in [*j2_realization.real_run_items(self.goal or {}), *self._real_run_nums()] if n in at}
+
     def _real_run_answer(self, n):
         """Step 7: whether item n's real run happened, answered by code from receipts.jsonl, never by an agent."""
         rec = next((x for x in reversed(self._real_rows()) if n in {as_int(c) for c in x.get("checks") or []}), None)      # P54 (D470)
@@ -11389,6 +11395,7 @@ class J2Run:
         names = {x.get("name"): x for x in j2_change._wfs(plan)}
         checklist = self.real.get("checklist") or []
         gate = j2_realization.THRESHOLD
+        drop = self._real_run_positions()      # P113 (D596): a real-run item is code's, so it is no part of what a row delivers
         mock = lambda sp: j2_realization.mock_judge(sp, compare="better")
         seen = self.__dict__.setdefault("_late_seen", {})      # the same row, resent through Priority's exchanges, is judged once
         for w in batch:
@@ -11414,7 +11421,7 @@ class J2Run:
                     "approach": base.get("approach") or (f"Revise {src['name']} ({src['id']}): " if src else "") + str(w.get("goal_gap") or w.get("purpose") or ""),
                     "goal": w.get("goal_gap") or w.get("purpose") or base.get("goal") or "",
                     "done_test": w.get("completion_check") or base.get("done_test") or "",
-                    "delivers": list(self._covers(w)) or j2_realization.lst(base.get("delivers")),
+                    "delivers": [i for i in (list(self._covers(w)) or j2_realization.lst(base.get("delivers"))) if i not in drop],      # P113 (D596)
                     "inputs_from": [d for d in deps if d in names] or j2_realization.lst(base.get("inputs_from"))}
             spec = {**spec, **seen_with}      # P52 (D468)
             spec["inputs_from"] = self._stage_inputs(spec, names)      # P62 (D480)

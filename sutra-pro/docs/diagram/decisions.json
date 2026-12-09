@@ -2735,5 +2735,10 @@
   "id": "D590",
   "label": "longer default step limits: 5 h, 400 calls, plan 6 h (D590)",
   "anchor": null
+ },
+ {
+  "id": "D596",
+  "label": "a real-run item is code's: no workflow delivers it and the judge does not count it toward size (D596)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

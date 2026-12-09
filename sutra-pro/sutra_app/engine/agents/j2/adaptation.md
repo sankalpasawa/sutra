@@ -202,7 +202,7 @@ to the judge. Code records each round. There are at most **three rounds** per wo
 | `done_test`: vague | Rewrite it | `rewrite` |
 | `factors`: an owned factor isn't addressed | Add steps or a workflow for it in the same stage | `realization:deepen` |
 | `zone_fit`: wrong shape | Re-read the certainty signals and reshape | `certainty:reread` |
-| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds | `realization:split` |
+| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds. Never split a real-run item off from the builder: code runs it, no workflow does. | `realization:split` |
 
 When the weakest check could point two ways, try certainty first, then realization, then research.
 
