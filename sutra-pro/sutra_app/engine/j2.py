@@ -968,15 +968,28 @@ def expect_mismatch(expect, diff):
     return "; ".join(out)
 
 
-def program_here(word):
-    """P106 (D593; review fix): `word` is a python this computer has: a bare name found on PATH, or an absolute path to an executable file, and
-    what it resolves to (a link followed) is still named like a python (is_python, P80's one test). A relative path with a folder in it is
-    neither: it would mean the engine's folder now and the run's folder later."""
-    if os.path.isabs(word):
-        found = word if os.path.isfile(word) and os.access(word, os.X_OK) else None
-    else:
-        found = shutil.which(word) if os.path.basename(word) == word else None
-    return bool(found) and is_python([os.path.realpath(found)])
+def program_problem(word, run_dir):
+    """P106 (D593; review fixes, D591): why `word` is no python this computer has, as the end of a sentence about the word, or "" when it is
+    one. A bare name found on PATH, or an absolute path to an executable file; a link is followed and what it leads to is still a python
+    (is_python: the engine's one test); and it is not a file of the run's own folder, where a build writes (that is no python the computer
+    has). A relative path with a folder in it is none of these: it would mean the engine's folder now and the run's folder later."""
+    if not os.path.isabs(word) and os.path.basename(word) != word:
+        return "which is a relative path (it would mean one folder now and another when it runs): name the python by its bare name or its absolute path"
+    if os.path.isabs(word):      # PATH search finds executables only; a path is looked at itself
+        if not os.path.isfile(word):
+            return "which is not on this computer"
+        if not os.access(word, os.X_OK):
+            return "which is not an executable file"
+    found = word if os.path.isabs(word) else shutil.which(word)
+    if not found:
+        return "which is not on this computer"
+    real = os.path.realpath(found)
+    if not is_python([real]):
+        return f"which leads to {os.path.basename(real)}, and that is not a python"
+    rd = os.path.realpath(run_dir)
+    if real == rd or llm.inside(real, rd):
+        return "which is a file of the run's own folder, not a python the computer has"
+    return ""
 
 
 def real_run_problems(rr, source, runner, run_dir, at_fields=None):
@@ -996,8 +1009,8 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
         cmd = []
     elif cmd[0] != runner[0] and not (is_python([runner[0]]) and is_python(cmd)):      # P106 (D593): any python (P80's own test)
         out.append(f"real_run command must start with {runner[0]} (the form's runner), not {cmd[0]!r}")
-    elif cmd[0] != runner[0] and not program_here(cmd[0]):      # P106 (D593)
-        out.append(f"real_run command starts with {cmd[0]}, which is not on this computer: start it with {runner[0]}")
+    elif cmd[0] != runner[0] and (why := program_problem(cmd[0], run_dir)):      # P106 (D593)
+        out.append(f"real_run command starts with {cmd[0]}, {why}: start it with {runner[0]}")
     if not isinstance(reads, list) or not all(isinstance(x, str) for x in reads):
         out.append("real_run reads must be a list of folders")
         reads = []
@@ -3311,13 +3324,22 @@ def dry_run_hosts(rr, writes):
 
 
 def is_python(cmd):
-    """P80 (D502): the command runs Python (its first word is a python), the only kind of program the in-process guard covers."""
-    return bool(cmd) and re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", os.path.basename(str(cmd[0])), re.I) is not None
+    """P80 (D502): the command runs Python (its first word is a python), the only kind of program the in-process guard covers. One test for
+    the engine (D591 amended it): `runenv.is_python`, which the swap for the build's environment python uses too, so the plan check (P106), the
+    dry-run guard and the swap cannot disagree."""
+    return bool(cmd) and j2_runenv.is_python(str(cmd[0]))
 
 
 def shown_args(cmd):
-    """P80 (D502): a command as the Requester's question shows it: an absolute path by its last part, never a value of the home folder."""
-    return shlex.join(os.path.basename(str(x)) if os.path.isabs(str(x)) else str(x) for x in cmd or [])
+    """P80 (D502): a command as the Requester's question shows it: an argument that is an absolute path by its last part, never a value of the
+    home folder. The program itself (the first word) is shown whole, the home folder as ~ (D591 amended it): that is what runs, and a word like
+    python is no promise of which program it is."""
+    home = os.path.expanduser("~")
+    words = [str(x) for x in cmd or []]
+    if words and os.path.isabs(words[0]):
+        words[0] = "~" + words[0][len(home):] if words[0] == home or words[0].startswith(home + os.sep) else words[0]
+    return " ".join(w if i == 0 and w.startswith("~") else shlex.quote(w if i == 0 else os.path.basename(w) if os.path.isabs(w) else w)
+                    for i, w in enumerate(words))
 
 
 def build_digest(out):
@@ -11327,6 +11349,7 @@ class J2Run:
         self.repeat_apart = self.__dict__.pop("gate_apart", set())      # P64 amended (D483): not in a row, so not said so
         self.register_no = getattr(self, "register_no", 0) + 1
         self.repeat_rejected = [x for x in self.repeat_rejected if x[0] not in {n for n, *_ in twice}] + twice
+        self._real_data_remember([batch[i] for i in refused_at if batch[i].get("needs_real_data") is True])      # P126 (D603): a row that states the flag, refused for any rule, is remembered too (not only the atom check's)
         return registered, refused, defaults
 
     def _cover_conflict(self, n, pos, batch, w, skip=()):
@@ -12690,7 +12713,8 @@ class J2Run:
                  '"atom_human_output": str (1 or 2 plain sentences in everyday words: no ids, no selectors), '
                  '"blocked": bool (false when your workflow\'s goal is met; true only when something stops you from meeting it, such as a '
                  'tool or an access you lack: code then does not count your workflow done, so never write a placeholder in place of the '
-                 'real thing), "blocked_reason": str|null (exactly what stops you; required when blocked is true, else null)'      # P107 (D594)
+                 'real thing; a command line you were not given is no block: write the files, say in "say" what you could not run, and '
+                 'code runs your checks), "blocked_reason": str|null (exactly what stops you; required when blocked is true, else null)'      # P107 (D594)
                  + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
 
     def _general(self):

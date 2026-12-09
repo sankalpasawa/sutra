@@ -21,7 +21,7 @@ def runner_problems(cmd, tmp_path, monkeypatch, found=True):
 
 # ---- P106 (D593, SUT-58): any python when the runner is a python ------------------------------------------------------------
 
-@pytest.mark.parametrize("program", ["python3", "python3.11", "python", "python3.12"])
+@pytest.mark.parametrize("program", ["python3", "python3.11", "python", "python3.12", "python3.11.4", "python3.13t", "pythonw", "python3.12.exe"])
 def test_a_real_run_may_name_any_python_the_computer_has(program, tmp_path, monkeypatch):
     assert runner_problems([program, "pulse.py"], tmp_path, monkeypatch) == []
 
@@ -65,15 +65,17 @@ def test_an_absolute_path_that_is_not_there_is_refused_by_name(tmp_path, monkeyp
     assert problems == [f"real_run command starts with {gone}, which is not on this computer: start it with python3"]
 
 
-def test_an_absolute_path_to_a_file_that_cannot_run_is_refused(tmp_path, monkeypatch):
+def test_an_absolute_path_to_a_file_that_cannot_run_is_refused_and_says_so(tmp_path, monkeypatch):
     here = a_program(tmp_path / "bin" / "python3.11", mode=0o644)
-    assert len(runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False)) == 1
+    assert runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False) == [
+        f"real_run command starts with {here}, which is not an executable file: start it with python3"]
 
 
-def test_a_link_named_python_that_leads_to_another_program_is_refused(tmp_path, monkeypatch):
+def test_a_link_named_python_that_leads_to_another_program_is_refused_and_says_what_it_leads_to(tmp_path, monkeypatch):
     shell = a_program(tmp_path / "real" / "sh")
     here = a_program(tmp_path / "bin" / "python3", link_to=shell)
-    assert len(runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False)) == 1
+    assert runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False) == [
+        f"real_run command starts with {here}, which leads to sh, and that is not a python: start it with python3"], "the program is there: the text must not say it is not"
 
 
 def test_a_link_to_a_python_is_accepted(tmp_path, monkeypatch):
@@ -82,19 +84,63 @@ def test_a_link_to_a_python_is_accepted(tmp_path, monkeypatch):
     assert runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False) == []
 
 
-def test_a_relative_path_with_a_folder_is_refused_even_when_it_exists_here(tmp_path, monkeypatch):
+def test_a_relative_path_with_a_folder_is_refused_even_when_it_exists_here_and_says_why(tmp_path, monkeypatch):
     """It would mean the engine's folder now and the run's folder later."""
     a_program(tmp_path / "bin" / "python3.11")
     monkeypatch.chdir(tmp_path)
-    assert len(runner_problems(["bin/python3.11", "pulse.py"], tmp_path, monkeypatch, found=True)) == 1
-    assert len(runner_problems(["./bin/python3.11", "pulse.py"], tmp_path, monkeypatch, found=True)) == 1
+    for word in ("bin/python3.11", "./bin/python3.11"):
+        got = runner_problems([word, "pulse.py"], tmp_path, monkeypatch, found=True)
+        assert len(got) == 1 and f"starts with {word}, which is a relative path" in got[0] and "not on this computer" not in got[0]
 
 
-@pytest.mark.parametrize("program", ["python3.11.4", "python..", "python3.", "pythonx"])
-def test_a_word_the_real_run_guard_does_not_call_a_python_is_refused_here_too(program, tmp_path, monkeypatch):
-    """One rule for what a python is: P80's (is_python), so the plan check and the dry-run guard cannot disagree."""
+def test_a_relative_path_that_exists_here_is_not_reported_as_missing(tmp_path, monkeypatch):
+    """The reviewer's probe: `./python3` exists, so 'not on this computer' was false."""
+    a_program(tmp_path / "python3.11")
+    monkeypatch.chdir(tmp_path)
+    got = runner_problems(["./python3.11", "pulse.py"], tmp_path, monkeypatch, found=True)
+    assert len(got) == 1 and "not on this computer" not in got[0]
+
+
+def test_a_python_inside_the_runs_own_folder_is_no_python_the_computer_has(tmp_path, monkeypatch):
+    """A build writes into the run's folder; a program it wrote is not a python the computer has (it would be named at plan time and run later)."""
+    inside = a_program(tmp_path / "run" / "out" / "python3.11")
+    assert runner_problems([inside, "pulse.py"], tmp_path, monkeypatch, found=False) == [
+        f"real_run command starts with {inside}, which is a file of the run's own folder, not a python the computer has: start it with python3"]
+    linked = a_program(tmp_path / "bin" / "python3", link_to=a_program(tmp_path / "run" / "real" / "python3.11"))
+    assert len(runner_problems([linked, "pulse.py"], tmp_path, monkeypatch, found=False)) == 1, "a link that leads into the folder counts too"
+
+
+@pytest.mark.parametrize("program", ["python..", "python3.", "pythonx", "python3.11-config", "pypy3", "python3.11.sh"])
+def test_a_word_that_is_no_python_name_is_refused(program, tmp_path, monkeypatch):
+    """One rule for what a python is (runenv.is_python), so the plan check and the dry-run guard cannot disagree."""
     assert runner_problems([program, "pulse.py"], tmp_path, monkeypatch) == [
         f"real_run command must start with python3 (the form's runner), not {program!r}"]
+
+
+WORDS = ["python", "python3", "python3.11", "python3.11.4", "python3.13t", "python3.14td", "python.exe", "pythonw.exe", "Python3.12.EXE", "/opt/x/bin/python3.12",
+         "python..", "python3.", "pythonx", "python3.11-config", "pypy3", "bash", "", "node", "python3.11.sh", "./python3"]
+
+
+@pytest.mark.parametrize("word", WORDS)
+def test_one_test_says_what_a_python_is_for_the_plan_check_the_guard_and_the_swap(word):
+    """D591: `is_python` of the dry-run guard (P80), the plan check (P106) and the swap for the build's environment python are one function."""
+    assert j2.is_python([word]) == j2.j2_runenv.is_python(word)
+    assert j2.is_python([word, "x.py"]) == j2.is_python([word])
+
+
+def test_the_python_name_test_is_the_one_in_runenv_not_a_second_pattern(tmp_path):
+    import inspect
+    body = inspect.getsource(j2.is_python)
+    assert "j2_runenv.is_python" in body and "re." not in body, "no pattern of its own in the engine's main file"
+    assert j2.is_python([]) is False and j2.is_python(None) is False
+
+
+def test_the_dry_run_question_shows_the_program_whole_and_an_argument_by_its_last_part(monkeypatch, tmp_path):
+    """D591: the Requester approves what runs, so the program is not cut to its last part; a value of the home folder is still never shown."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert j2.shown_args(["/opt/homebrew/bin/python3.11", "/Users/x/data/pulse.py", "--flag"]) == "/opt/homebrew/bin/python3.11 pulse.py --flag"
+    assert j2.shown_args([str(tmp_path / "py" / "python3"), str(tmp_path / "s.py")]) == "~/py/python3 s.py"
+    assert j2.shown_args(["python3", "pulse.py"]) == "python3 pulse.py" and j2.shown_args(None) == ""
 
 
 # ---- P107 (D594, SUT-57): a builder that says it is blocked is not done ------------------------------------------------------
@@ -143,6 +189,16 @@ def built(j2ft, tmp_path, monkeypatch, blocked, write=True, text="# Profile\n\nN
 
 def test_p107_the_builder_is_asked_whether_it_is_blocked():
     assert '"blocked": bool' in j2.J2Run.TOOLS_FMT and '"blocked_reason": str|null' in j2.J2Run.TOOLS_FMT
+
+
+def test_p107_a_command_line_the_builder_was_not_given_is_no_block_it_says_what_it_could_not_run():
+    """D594 review (D604): a builder call that is not a step has the file tools only, while the builder's own brief still speaks of commands. The
+    reply format says in the same sentence as `blocked` that a missing command line is no block, so a builder cannot read the old brief's shell as
+    an access it lacks and park its workflow for it (no retry). Code adds no rule: the clause is the format's, and `blocked` is still only a JSON true."""
+    fmt = j2.J2Run.TOOLS_FMT
+    before, clause, after = fmt.partition("a command line you were not given is no block")
+    assert clause and before.index('"blocked": bool') < len(before) and after.index('"blocked_reason": str|null') >= 0, "the clause sits inside the blocked field's own text"
+    assert "say in \"say\" what you could not run" in after and "code runs your checks" in after
 
 
 @pytest.mark.parametrize("reply", [

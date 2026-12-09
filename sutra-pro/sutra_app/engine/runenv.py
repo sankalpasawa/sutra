@@ -61,10 +61,16 @@ def data_dir():
     return os.path.realpath(os.path.expanduser(os.getenv("J2_DATA_DIR") or os.path.join("~", ".j2")))
 
 
+# A program's file name is the one thing a plan check can read about it: telling whether a program is a python means running it, and nothing is run
+# before the Requester has approved it. So the engine has ONE test, here (D591; the plan check P106, the dry-run guard P80 and the swap below use it):
+# the file name CPython gives its interpreter: python, then a version of dotted numbers and the letters of its build (python3.13t), pythonw, and .exe.
+PYTHON_NAME = re.compile(r"python(?:[0-9]+(?:\.[0-9]+)*[a-z]*)?w?(?:\.exe)?")
+
+
 def is_python(program):
-    """True when a runner's program is a python (python, python3, python3.12, a path to one): only then is it swapped
-    for the environment's python."""
-    return bool(re.fullmatch(r"python[0-9.]*(\.exe)?", os.path.basename(str(program or "")).lower()))
+    """True when a runner's program is a python (python, python3, python3.12, python3.11.4, python3.13t, a path to one): only then is it swapped
+    for the environment's python, and only then does the dry-run guard cover it. The one test of the engine (see PYTHON_NAME)."""
+    return bool(PYTHON_NAME.fullmatch(os.path.basename(str(program or "")).lower()))
 
 
 _seen = {}

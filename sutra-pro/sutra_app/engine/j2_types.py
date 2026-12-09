@@ -540,6 +540,12 @@ def info(name, path=None):
             "folder": e["_fill"](e["folder"]) if e.get("folder") else None}
 
 
+def _recorded_deps(row):
+    """P137 (D591): the types a recorded type depended on, as the run's own artifacts.json row says (names only): the registry no longer holds the
+    document types, so their lists are not there to read."""
+    return [x for x in (row.get("depends_on") if isinstance(row, dict) and isinstance(row.get("depends_on"), list) else []) if isinstance(x, str) and NAME_RE.match(x)]
+
+
 def recorded(d, path=None):
     """The document types a run folder names that types.json and the local store no longer have (a local type deleted
     after the run): {name: entry}, with the label and file the run recorded, so the run still opens. The label is
@@ -569,7 +575,7 @@ def recorded(d, path=None):
         label = str(a.get("name") or n.get("label") or k.replace("_", " ").capitalize())
         file = next((f for f in (v.get("file"), a.get("file"), n.get("file")) if isinstance(f, str) and re.fullmatch(r"[\w.-]+\.md", f)), f"{k}.md")
         out[k] = {"name": k, "kind": "type", "label": label, "tag": label, "color": "--other", "form": "document", "file": file,
-                  "deliverable": True, "triggers": [], "groups": [], "depends_on": [], "recorded": True}
+                  "deliverable": True, "triggers": [], "groups": [], "depends_on": _recorded_deps(a), "recorded": True}
     fs = forms(path)
     for k, a in arts.items():      # a type of any other form the run built (artifacts.json): its form's own file
         if k in known or k in out or not NAME_RE.match(str(k)) or a.get("form") not in fs:
@@ -577,7 +583,7 @@ def recorded(d, path=None):
         label = str(a.get("name") or k.replace("_", " ").capitalize())
         out[k] = {"name": k, "kind": "type", "label": label, "tag": label, "color": "--other", "form": a["form"],
                   "file": str(fs[a["form"]].get("file") or "").replace("{name}", k), "deliverable": True, "triggers": [],
-                  "groups": [], "depends_on": [], "recorded": True,
+                  "groups": [], "depends_on": _recorded_deps(a), "recorded": True,
                   **({} if fs[a["form"]].get("workflow") else {"workflow": _recorded_workflow(a["form"], path)})}      # P98 (D572)
     return out
 
