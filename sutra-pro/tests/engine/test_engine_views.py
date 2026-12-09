@@ -424,6 +424,12 @@ def without_studio(w, run, **kw):
     return dataclasses.replace(ctx, snap={k: v for k, v in ctx.snap.items() if k != "studio"})
 
 
+def settled_parts(studio):
+    """D604: the parts the studio counts as done: done, and not flagged by code (waits for its real run, last checks failed)."""
+    flags = ("awaiting_real_run", "checks_failed")
+    return sum(1 for p in studio["parts"] if p["st"] == "done" and not any(p.get(k) for k in flags))
+
+
 def test_an_older_runs_state_gets_the_studio_block_built_as_the_engine_and_the_saved_path_build_it(w):
     for run, run_id in ((w.site, SITE_ID), (w.prd, PRD_ID)):
         made = jbody(call(w, "state", live_ctx(w, run, alive=False)))
@@ -431,7 +437,7 @@ def test_an_older_runs_state_gets_the_studio_block_built_as_the_engine_and_the_s
         assert "studio" not in old.snap
         body = jbody(call(w, "state", old))
         assert body["studio"] == made["studio"] and body["studio"]["schema"] == "studio/1", "what the engine publishes today, built from the older snapshot"
-        assert body["studio"]["total"] == len(body["studio"]["parts"]) > 0 and body["studio"]["done"] == body["studio"]["total"]
+        assert body["studio"]["total"] == len(body["studio"]["parts"]) > 0 and body["studio"]["done"] == settled_parts(body["studio"])
         assert {k: v for k, v in body.items() if k != "studio"} == {k: v for k, v in made.items() if k != "studio"}, "nothing else changes"
         saved = jbody(call(w, "state", saved_ctx(w, run_id)))["studio"]
         assert body["studio"]["parts"] == saved["parts"] and body["studio"]["qsec"] == saved["qsec"], "the run opened by its id shows the same parts"
@@ -451,7 +457,8 @@ def test_the_published_files_of_an_older_engine_answer_the_live_state_with_the_p
         ctx = w.views.RunCtx("live", run_id, run.dir, str(w.runs_dir), run_id, w.memory, snap=pub.snap, extras=pub.live, alive=False)
         live_body, saved_body = jbody(call(w, "state", ctx)), jbody(call(w, "state", saved_ctx(w, run_id)))
         assert live_body["studio"]["parts"] and live_body["studio"]["parts"] == saved_body["studio"]["parts"], run_id
-        assert live_body["studio"]["done"] == saved_body["studio"]["done"] == saved_body["studio"]["total"] == live_body["studio"]["total"]
+        assert live_body["studio"]["done"] == saved_body["studio"]["done"] == settled_parts(saved_body["studio"])
+        assert saved_body["studio"]["total"] == live_body["studio"]["total"]
 
 
 def test_the_studio_block_is_built_from_the_whole_chat_not_from_the_poll_slice(w):
