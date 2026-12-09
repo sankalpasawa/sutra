@@ -314,13 +314,15 @@ def test_a_runnable_forms_builder_is_told_to_test_on_made_up_input_it_writes(age
 
 
 # ---- after the real runs: a named open item, never a fix that writes from made-up data again ------------------------------------
-ITEMS = ["pulse.py reads the mail.", "TRIAGE_DESIGN.md is worked out from the real data.", "The first real digest is sent."]
+ITEMS = ["pulse.py reads the mail.", "TRIAGE_DESIGN.md is worked out from the real data.", "The first real digest is sent.",
+         "README.md says how to run it."]
 
 
-def after_real_runs(run, ran=True):
-    """W-1 built pulse.py with a real run that checks item 3; it ran (a receipt) or is still to come."""
-    run.goal = {"statement": "x", "done_when": list(ITEMS), "charter_items": list(ITEMS),
-                "item_checks": {t: {"type": "file-exists", "target": "x", "expect": None} for t in ITEMS}}
+def after_real_runs(run, ran=True, goal=None):
+    """W-1 built pulse.py with a real run that checks item 3 (run-long numbers); it ran (a receipt) or is still to come. Item 1 passes; items
+    2 and 3 fail and Audit says they need real data; item 4 fails and Audit does not say so."""
+    run.goal = goal or {"statement": "x", "done_when": list(ITEMS), "charter_items": list(ITEMS),
+                        "item_checks": {t: {"type": "file-exists", "target": "x", "expect": None} for t in ITEMS}}
     run.workflows = [{"id": "W-1", "name": "Build pulse.py", "status": "done", "covers_text": [ITEMS[0]], "covers": [1],
                       "real_run": {"command": ["python3", "pulse.py"], "checks": [3]}, "atoms": [],
                       "item_status": {ITEMS[0]: {"status": "built", "reason": ""}}},
@@ -330,18 +332,48 @@ def after_real_runs(run, ran=True):
         Path(run.dir).mkdir(parents=True, exist_ok=True)
         with open(Path(run.dir) / "receipts.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"type": "real_run", "workflow": "W-1", "checks": [3], "ran": True, "exit": 0}) + "\n")
-    rows = [{"item": i, "criterion": t, "pass": i != 2, "verdict": "PASS" if i != 2 else "NEEDS_REVISION"} for i, t in enumerate(ITEMS, 1)]
+    rows = [{"item": i, "criterion": t, "pass": i == 1, "verdict": "PASS" if i == 1 else "NEEDS_REVISION"} for i, t in enumerate(ITEMS, 1)]
     return rows, [{"item": 2, "needs_real_data": True}, {"item": 3, "needs_real_data": True}]
 
 
 def test_after_every_real_run_a_failing_real_data_item_no_run_decides_is_a_named_open_item(j2, tmp_path):
     run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
     rows, findings = after_real_runs(run)
-    assert run._real_data_open(rows, findings) == [ITEMS[1]], "item 3 is the real run's; item 1 passed"
+    assert run._real_data_open(rows, findings) == [ITEMS[1]], "item 3 fails too, but the real run decides it; item 4 is not flagged; item 1 passed"
     run.audits = [{"results": rows, "real_data_open": [ITEMS[1]]}]
     assert ITEMS[1] in run._blocked_items()
     line = next(x for x in run._open_items() if "item 2" in x)
     assert "blocked" in line and "real run" in line
+
+
+def test_an_item_the_gate_of_d502_failed_in_this_audit_keeps_its_remedy_and_is_not_named_open(j2, tmp_path):
+    """D502 asks the plan for a real run that checks the item; that stays open until a real run decides the item."""
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    rows, findings = after_real_runs(run)
+    rows[0]["pass"], rows[0]["verdict"] = True, "PASS"
+    rows[1].update({"pass": True, "verdict": "PASS"})      # item 2 passed, on made-up data
+    flipped = run._real_data_gate(rows, findings)
+    assert flipped == {2} and rows[1]["verdict"] == "NEEDS_REVISION" and "add a real run" in rows[1]["note"]
+    assert run._real_data_open(rows, findings, flipped) == [], "the gate's own failure is not parked: a new real run can still check it"
+    assert run._real_data_open(rows, findings) == [ITEMS[1]], "the same row, failing for another reason, is named open"
+
+
+def test_the_item_is_one_identity_when_the_requester_dropped_an_item(j2, tmp_path):
+    """charter_items [D0 (dropped), I1, I2, I3]: Audit and the real run's checks count the run-long numbers, the results the current ones."""
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    dropped = "The old first item the Requester dropped."
+    goal = {"statement": "x", "done_when": ITEMS[:3], "charter_items": [dropped, *ITEMS[:3]], "dropped_by_requester": [dropped],
+            "item_checks": {t: {"type": "file-exists", "target": "x", "expect": None} for t in ITEMS[:3]}}
+    rows, _ = after_real_runs(run, goal=goal)
+    run.workflows[0]["real_run"]["checks"] = [4]      # run-long 4: the third item now
+    Path(run.dir, "receipts.jsonl").write_text(json.dumps({"type": "real_run", "workflow": "W-1", "checks": [4], "ran": True, "exit": 0}) + "\n")
+
+    def filed(n, verdict):      # what Audit files: the run-long number it is given
+        return {"id": f"F-{n}", "item": n, "criterion": goal["charter_items"][n - 1], "verdict": verdict, "evidence": "e", "needs_real_data": True}
+    results, _ = run._audit_findings([filed(2, "PASS"), filed(3, "NEEDS_REVISION"), filed(4, "NEEDS_REVISION")], goal["done_when"])
+    assert [(x["item"], x["pass"]) for x in results] == [(1, True), (2, False), (3, False)], "current positions: Audit's 3 is position 2"
+    findings = [filed(2, "PASS"), filed(3, "NEEDS_REVISION"), filed(4, "NEEDS_REVISION")]
+    assert run._real_data_open(results, findings) == [ITEMS[1]], "run-long 3 is named open; run-long 4 is the real run's"
 
 
 def test_before_the_real_run_or_without_one_nothing_is_named_open(j2, tmp_path):

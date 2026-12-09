@@ -7498,7 +7498,7 @@ def blocked_calls(log):
     Over("P80", "j2.py", r'''        results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
         self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
 ''', r'''        results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
-        self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502)
+        flipped = self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502); P126 (D603): what it failed
         self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
 '''),
     Over("P80", "j2.py", r'''        assumed = self._plan_assumptions()      # P61 (D479)
@@ -7529,9 +7529,11 @@ def blocked_calls(log):
         """P80 (D502, #26): an item Audit passed only on a test with made-up data while it depends on a service's real data
         (its finding says needs_real_data) is not done unless a planned real run decides it (its checks): then its dry run on the real
         data and its real run decide it, as any item a real run checks. One no planned run decides is NEEDS_REVISION, a normal finding:
-        the plan adds a real run that checks it. Code reads only the field, never the words."""
+        the plan adds a real run that checks it. Code reads only the field, never the words. Returns the current positions of the items
+        it failed (P126, D603: _real_data_open never names one of them open, so this remedy stays with the plan)."""
         said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
         decided = self._real_run_nums()
+        flipped = set()      # P126 (D603)
         for row in results:
             if row.get("pass") and row.get("item") in said and row["item"] not in decided:
                 row.update(verdict="NEEDS_REVISION", **{"pass": False},
@@ -7539,6 +7541,8 @@ def blocked_calls(log):
                                 f"that checks item {row['item']}, so its dry run on the real data decides it. (Audit's own note: "
                                 f"{row.get('note') or 'none'})")
                 self._event("validator", "needs_real_data", f"item {row['item']} passed on made-up data only")
+                flipped.add(row["item"])      # P126 (D603)
+        return flipped      # P126 (D603)
 
 '''),
     Over("P80", "j2_artifacts.py", r'''                recs.append(r)
@@ -9163,21 +9167,25 @@ REAL_RUN_SEND_RULE = ('''),
 '''),
     Over("P126", "j2.py", r'''            audit["after_real_run"] = pend
 ''', r'''            audit["after_real_run"] = pend
-        if rdo := self._real_data_open(results, r.get("findings") or r.get("results") or []):      # P126 (D603)
+        if rdo := self._real_data_open(results, r.get("findings") or r.get("results") or [], flipped):      # P126 (D603)
             audit["real_data_open"] = rdo
 '''),
     Over("P126", "j2.py", r'''    def paid_items(self):
-''', r'''    def _real_data_open(self, results, findings):
+''', r'''    def _real_data_open(self, results, findings, flipped=()):
         """P126 (D603): once every planned real run has run, the done-when items (texts) that still fail while Audit's finding says
         needs_real_data and no real run decides them. They end as named open items (_blocked_items, _open_items): a builder never
         reads the Requester's data and no step after the real run can read its output, so a fix would write from made-up data again.
-        Nothing before the real runs (D560 waits for them) and nothing in a run with no planned real run (D502's gate asks for one).
-        Code reads only the fields."""
+        Not an item D502's gate failed in this audit (flipped: current positions): its remedy, a real run that checks it, is still the
+        plan's to add, and only a real run that decides the item ends that. Nothing before the real runs (D560 waits for them) and nothing
+        in a run with no planned real run (D502's gate asks for one). One identity: the run-long number, which Audit's findings and
+        the real runs' checks use; a result's item is its current position (`_no_at`), so a dropped item moves nothing. Code reads only
+        the fields."""
         decided = self._real_run_nums()
         if not decided or self._real_run_items(pending=True, own=True):
             return []
         said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
-        return [x["criterion"] for x in results if not x.get("pass") and x.get("item") in said and x.get("item") not in decided]
+        no = lambda x: self._no_at(x.get("item"))
+        return [x["criterion"] for x in results if not x.get("pass") and x.get("item") not in flipped and no(x) in said and no(x) not in decided]
 
     def _real_data_open_items(self):
         """P126 (D603): the items the latest audit named open for the real data (_real_data_open)."""
