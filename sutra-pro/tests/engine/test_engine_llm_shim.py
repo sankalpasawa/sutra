@@ -850,11 +850,17 @@ class Catalog(Planner):
         return {("codex", "gpt-5.6-luna"): 100_000}.get((provider, model))
 
 
-def test_audit_limit_takes_the_window_from_the_ports_catalog_the_rest_and_the_rows_from_the_caller():
+def test_audit_limit_takes_the_window_from_the_ports_catalog_and_the_rest_from_the_caller():
     llm.configure(Catalog([("codex", "gpt-5.6-luna")]))
     assert llm.audit_limit(150_000, function="audit") == 183_600      # the catalog's 100,000 tokens, not the table's 258,400
     assert llm.audit_limit(150_000, rest=20_000, function="audit") == 163_600
-    rows = [{"chars": {"prompt": 2_000}, "tokens": {"input": 1_000}}]      # 2.0 characters a token: (100,000 - 32,000) * 0.9 * 2.0
-    assert llm.audit_limit(150_000, rows=rows, function="audit") == 122_400      # the room at 2.0 is under the floor, and the floor is never more than the room
     llm.configure(Planner([("codex", "gpt-5.6-luna")]))      # no catalog on this port: the table's window
     assert llm.audit_limit(150_000, function="audit") == 600_000
+
+
+def test_audit_limit_for_a_catalog_window_with_no_room_is_the_floor():
+    class Tiny(Planner):
+        def window_of(self, provider, model):
+            return 30_000      # under the reply's reserve of 32,000
+    llm.configure(Tiny([("codex", "gpt-5.6-luna")]))
+    assert llm.audit_limit(150_000, function="audit") == 150_000

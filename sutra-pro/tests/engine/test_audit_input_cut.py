@@ -61,11 +61,17 @@ def seen(run, monkeypatch):
     return calls
 
 
+def rest_of(run):
+    """What the Audit call counts besides its prefix and the text: Audit's own last measure if one ran, else the last measured call's (`rest_chars`: function -> measure, the last key the latest call)."""
+    rests = run.__dict__.get("rest_chars") or {}
+    return rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0)
+
+
 def audit(run, monkeypatch, label=FOLDER_LABEL):
     """One _audit_doc on the newest version -> (reply format, what follows the label line in the prompt)."""
     calls = seen(run, monkeypatch) if not hasattr(run, "_seen") else run._seen
     run._seen = calls
-    run._rest_before = run.__dict__.get("rest_chars", 0)      # what the audit call is sized by: the last call's measure, taken before this call sets its own
+    run._rest_before = rest_of(run)      # what the audit call is sized by: the measure taken before this call sets its own
     run._audit_doc(run.sites[-1], run.goal["done_when"])
     fn, fmt, task = calls[-1]
     assert fn == "audit" and task.count(label) == 1
@@ -518,36 +524,91 @@ def test_audit_input_window_the_rest_of_the_prompt_is_measured_not_reserved(j2ft
     assert row["kept"] == limit and (row["cut"] or row["not_received"])
 
 
-def test_audit_input_window_a_call_records_what_it_sent_besides_its_task(j2ft, sort_run, monkeypatch):
+def logged(run):
+    return [json.loads(line) for line in (Path(run.dir) / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_audit_input_window_a_call_records_what_it_sent_besides_its_task_per_function(j2ft, sort_run, monkeypatch):
     run = sort_run[0]()
     folder(run, small(), monkeypatch)      # one workflow, W-1
     monkeypatch.setitem(j2ft.NAMES, "W-1", "W-1 Builder")
     assert "rest_chars" not in run.__dict__
     run.call("identity", '{"say": str}', "hello", lambda: '{"say": "x"}')
-    last = [json.loads(line) for line in (Path(run.dir) / "calls.jsonl").read_text(encoding="utf-8").splitlines()][-1]
-    assert run.rest_chars == len(last["system"]) + len(last["prompt"]) - len("hello") > 1_000      # the role's prompt, the state, the chat
-    kept = run.rest_chars
+    last = logged(run)[-1]
+    first = len(last["system"]) + len(last["prompt"]) - len("hello")
+    assert run.rest_chars == {"identity": first} and first > 1_000      # the role's prompt, the state, the chat
     run.call("W-1", '{"say": str}', "x" * 50_000, lambda: '{"say": "x"}')      # a builder's call: its state is not Audit's
-    assert run.rest_chars == kept
+    assert run.rest_chars == {"identity": first}
+    run.call("coordination", '{"say": str}', "a longer task " * 100, lambda: '{"say": "x"}')
+    last = logged(run)[-1]
+    other = len(last["system"]) + len(last["prompt"]) - len("a longer task " * 100)
+    assert list(run.rest_chars) == ["identity", "coordination"] and run.rest_chars["coordination"] == other != first      # one measure per function
+    run.call("identity", '{"say": str}', "hello again", lambda: '{"say": "x"}')
+    assert list(run.rest_chars) == ["coordination", "identity"]      # a function called again keeps one key, now the last
+    assert len(run.rest_chars) == 2
 
 
-def test_audit_input_window_the_last_calls_measure_is_in_the_rest(j2ft, sort_run, monkeypatch):
+def test_audit_input_window_with_no_audit_yet_the_last_calls_measure_is_in_the_rest(j2ft, sort_run, monkeypatch):
     windowed(monkeypatch, j2ft, [HAIKU])
     run = sort_run[0]()
     pulse(run, monkeypatch, pulse_files(total=500_000))
-    run.rest_chars = 40_000      # what the last call sent besides its task
+    run.rest_chars = {"identity": 70_000, "coordination": 40_000}      # what the calls sent besides their tasks; the last is coordination's
     _, tail = audit(run, monkeypatch)
     assert sent_limit(tail) == HAIKU_ROOM - 40_000 - len(run._seen[-1][2].split(FOLDER_LABEL)[0] + FOLDER_LABEL)
 
 
-def test_audit_input_window_the_runs_own_characters_per_token_size_the_limit(j2ft, sort_run, monkeypatch):
+def test_audit_input_window_audits_own_measure_wins_over_a_later_call_of_another_function(j2ft, sort_run, monkeypatch):
+    """Audit's prompt carries Audit's own role prompt and reply format, which no other function's call has: its own last measure is the one."""
     windowed(monkeypatch, j2ft, [HAIKU])
     run = sort_run[0]()
-    pulse(run, monkeypatch)
-    run.call_log = [{"id": 1, "fn": "identity", "chars": {"prompt": 20_000}, "tokens": {"input": 10_000, "output": 50}, "tools": None}]      # 2.0 a token
+    pulse(run, monkeypatch, pulse_files(total=500_000))
+    run.rest_chars = {"audit": 45_000, "identity": 10_000, "coordination": 20_000}      # an Audit ran, then two others
+    assert rest_of(run) == 45_000
     _, tail = audit(run, monkeypatch)
-    assert sent_limit(tail) == 302_400 - prefix_of(run)      # 151,200 usable tokens at 2.0
-    assert cut_rows(run)[0]["mode"] == "packed"
+    assert sent_limit(tail) == HAIKU_ROOM - 45_000 - len(run._seen[-1][2].split(FOLDER_LABEL)[0] + FOLDER_LABEL)
+    run.rest_chars = {"identity": 10_000, "coordination": 20_000}      # no Audit yet: the last call's
+    assert rest_of(run) == 20_000
+
+
+def test_audit_input_window_a_real_audit_call_leaves_its_own_measure_for_the_next(j2ft, sort_run, monkeypatch):
+    run = sort_run[0]()
+    folder(run, small(), monkeypatch)
+    run.call("identity", '{"say": str}', "hello", lambda: '{"say": "x"}')
+    audit(run, monkeypatch)
+    assert list(run.rest_chars) == ["identity", "audit"]
+    row = [r for r in logged(run) if r["fn"] == "audit"][-1]
+    assert run.rest_chars["audit"] == len(row["system"]) + len(row["prompt"]) - len(row["prompt"].split("YOUR TURN:\n", 1)[1])
+    run.call("identity", '{"say": str}', "hello again", lambda: '{"say": "x"}')
+    assert rest_of(run) == run.rest_chars["audit"]      # a later call of another function does not replace Audit's own
+
+
+# Rows in the shape of real calls.jsonl rows, whose `tokens.input` is the provider's total (cache reads and writes and the CLI's own prompt in it):
+# 11,008 prompt characters logged 154,286 input tokens, 22,720 logged 23,697, and a builder's 33,931 logged 947,581. No field says which part is the text.
+CACHE_HEAVY_ROWS = [
+    {"id": 1, "fn": "identity", "step": 1, "cycle": 0, "model": "claude-sonnet-5-5", "provider": "claude", "usd": 0.31,
+     "tokens": {"input": 154_286, "output": 929}, "chars": {"prompt": 11_008, "reply": 1_293}},
+    {"id": 2, "fn": "adaptation", "step": 2, "cycle": 0, "model": "claude-sonnet-5-5", "provider": "claude", "usd": 0.09,
+     "tokens": {"input": 23_697, "output": 410}, "chars": {"prompt": 22_720, "reply": 900}},
+    {"id": 3, "fn": "W-1", "step": 3, "cycle": 0, "model": "claude-sonnet-5-5", "provider": "claude", "usd": 1.2,
+     "tokens": {"input": 947_581, "output": 6_000}, "chars": {"prompt": 33_931, "reply": 8_000}, "tools": {"calls": [], "stop": "done"}},
+    {"id": 4, "fn": "priority", "step": 4, "cycle": 0, "model": "claude-sonnet-5-5", "provider": "claude", "usd": 0.05,
+     "tokens": {"input": 6_117, "output": 300}, "chars": {"prompt": 9_536, "reply": 700}},      # a clean one, 1.56 characters a token: still no density
+]
+
+
+def test_audit_input_window_cache_heavy_rows_do_not_lower_the_limit(j2ft, sort_run, monkeypatch):
+    """The ratio of prompt characters to `tokens.input` was 0.3 to 2.6 on real runs and made a 200,000-token window get under the old 150,000
+    characters. The call log is not read: with these rows the limit is what it is without them, and never under the floor."""
+    windowed(monkeypatch, j2ft, [HAIKU])
+    bare, heavy = sort_run[0](), sort_run[0]()
+    for run in (bare, heavy):
+        pulse(run, monkeypatch)
+    heavy.call_log = [dict(r) for r in CACHE_HEAVY_ROWS]
+    assert j2ft.J2Run._audit_limit(bare, 20_000) == j2ft.J2Run._audit_limit(heavy, 20_000) == HAIKU_ROOM - 20_000
+    for rest in (0, 20_000, 400_000, 2_000_000):
+        assert j2ft.J2Run._audit_limit(heavy, rest) >= LIMIT      # the old limit is the floor, whatever the rows say
+    _, tail = audit(heavy, monkeypatch)
+    assert tail == heavy.sites[-1] and cut_rows(heavy) is None      # the 383,384-character build is received whole, with the rows in the log
 
 
 def test_audit_input_window_the_window_is_the_providers_own_catalog_first(j2ft, sort_run, monkeypatch):

@@ -7940,3 +7940,29 @@ def test_p124_work_the_budget_could_not_pay_for_is_asked_about_at_the_first_hold
     assert [w["status"] for w in run.workflows] == ["unfunded", "held"], turns
     assert run.paused and run.paused["kind"] == "question" and "w cannot be built: it needs u, which could not be paid for" in run.paused["questions"][0]["question"]
     assert "audit" not in turns and "adaptation" not in turns, turns      # no Adaptation bounce, no Audit round: asked at the first hold
+
+
+# ---- P123 (D601): the over_budget key comes from where the reason chain ended, not from comparing reason texts ------------
+
+def test_p123_the_budget_key_is_for_a_row_whose_only_defect_is_the_budget(inbox_run):
+    run = inbox_run
+    run._register([digest_row(id="big", name="big", covers=[1], parts=["agent_file"] * 80)])      # priced right, over the budget left
+    (rej,) = run.rejections
+    assert rej["key"] == ["over_budget"] and "left in the budget" in rej["reason"]
+
+
+def test_p123_a_rate_card_reason_wins_the_key_over_a_budget_that_is_also_short(inbox_run):
+    """Both hold: the row is over the budget left and it is priced as a fix without a fix part. The reason the chain gives is the rate card's (the
+    budget is its last rule), so the key is `underpriced`: a key that only asked whether the budget is short would say `over_budget`."""
+    run = inbox_run
+    run._register([digest_row(id="big", name="big", covers=[1], fixes=["F1"], parts=["agent_file"] * 80)])
+    (rej,) = run.rejections
+    assert rej["key"] == ["underpriced"] and rej["reason"].startswith("a fix is priced as a fix"), rej
+    assert "left in the budget" not in rej["reason"]
+
+
+def test_p123_a_rule_about_the_row_wins_the_key_over_a_budget_that_is_also_short(inbox_run):
+    run = inbox_run
+    run._register([digest_row("", id="big", name="big", covers=[1], parts=["agent_file"] * 80)])      # no completion_check, and over the budget
+    (rej,) = run.rejections
+    assert rej["key"][0] == "missing" and rej["reason"].startswith("required field(s) missing"), rej

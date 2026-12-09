@@ -53,7 +53,7 @@ def estimate_tokens(chars: int) -> int:
 
 def chars_for_window(window_tokens: int, chars_per_token: float = CHARS_PER_TOKEN) -> tuple[int, int]:
     """`(usable_tokens, budget_chars)` of a window of `window_tokens`: the reply's reserve out, then the usable fraction, at `chars_per_token`
-    (the declared 3.0, or a ratio a caller measured on its own run). The one place a window becomes characters."""
+    (the declared 3.0 unless a caller passes another). The one place a window becomes characters."""
     usable = int(max(window_tokens - REPLY_RESERVE_TOKENS, 0) * USABLE_FRACTION)
     return usable, int(usable * chars_per_token)
 

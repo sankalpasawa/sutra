@@ -9,15 +9,12 @@ import pytest
 
 from sutra_app.connectors import budget
 from sutra_app.engine import audit_window as W
+from sutra_app.engine import llm
 
 FLOOR = 150_000
 HAIKU_ROOM = 453_600          # (200,000 - 32,000) * 0.9 * 3.0
 CODEX_ROOM = 611_280          # (258,400 - 32,000) * 0.9 * 3.0
 CEILING = 600_000             # 200,000 * 3.0
-
-
-def row(prompt, tokens, **more):
-    return {"chars": {"prompt": prompt}, "tokens": {"input": tokens, "output": 10}, **more}
 
 
 @pytest.mark.parametrize("models, want", [
@@ -76,36 +73,20 @@ def test_audit_window_has_no_constant_of_its_own():
     assert not re.findall(r"\b\d[\d_]{3,}\b", code)      # no number of four digits or more
 
 
-def test_audit_window_the_ceiling_is_the_smallest_window_at_the_runs_ratio():
+def test_audit_window_the_ceiling_is_the_smallest_window_at_the_declared_ratio():
     assert W.audit_input_limit([("claude", "sonnet")], FLOOR) == int(budget.FLOOR_WINDOW * budget.CHARS_PER_TOKEN)
-    rows = [row(2_000, 1_000)]      # 2.0 characters a token
-    assert W.audit_input_limit([("claude", "sonnet")], FLOOR, rows=rows) == int(budget.FLOOR_WINDOW * 2.0)
 
 
-# ---- characters per token come from the run's own priced calls ------------------------------------------------------------
+# ---- the characters per token are the declared ones: a run's rows cannot tell a text's density ---------------------------
 
-def test_audit_window_chars_per_token_is_declared_when_the_run_has_nothing_priced():
-    for rows in (None, [], [{"chars": {"prompt": 900}, "tokens": None}], [{"tokens": {"input": 5}}], ["x", 3, None]):
-        assert W.chars_per_token(rows) == budget.CHARS_PER_TOKEN
-
-
-def test_audit_window_chars_per_token_is_measured_and_never_above_the_declared_one():
-    assert W.chars_per_token([row(3_000, 1_500), row(1_000, 500)]) == 2.0      # sums, not a mean of ratios
-    assert W.chars_per_token([row(12_000, 1_000)]) == budget.CHARS_PER_TOKEN      # 12.0 measured: the declared 3.0 stays the cap
-    assert W.chars_per_token([row(1_000, 2_000)]) == 0.5
-
-
-def test_audit_window_chars_per_token_leaves_out_a_call_that_ran_tools():
-    builder = row(1_000, 50_000, tools={"calls": []})      # its tokens are every turn's, not one prompt's
-    assert W.chars_per_token([builder, row(3_000, 1_500)]) == 2.0
-    assert W.chars_per_token([builder]) == budget.CHARS_PER_TOKEN
-
-
-def test_audit_window_a_denser_text_gets_fewer_characters():
-    dense = [row(1_500, 1_000)]      # 1.5 characters a token (a script that tokenises badly)
-    assert W.audit_input_limit([("claude", "haiku")], FLOOR, rows=dense) == 226_800      # 151,200 usable tokens * 1.5
-    assert W.audit_input_limit([("claude", "haiku")], FLOOR, rows=dense, rest=50_000) == 176_800
-    assert W.audit_input_limit([("claude", "haiku")], FLOOR) == HAIKU_ROOM
+def test_audit_window_reads_no_call_rows():
+    """`tokens.input` of a calls.jsonl row is the provider's total (cache reads and writes, the CLI's own prompt): 11,008 prompt characters logged
+    154,286 input tokens, so a ratio of the two went from 0.3 to 2.6 on real runs and sized the limit under the old 150,000. Nothing in a row says
+    which part of the tokens is the text, so no row is read: the function takes none."""
+    for fn in (W.audit_input_limit, llm.audit_limit):
+        assert "rows" not in inspect.signature(fn).parameters
+    code = "\n".join(line.split("#")[0] for line in inspect.getsource(W).split('"""')[0::2])
+    assert '"input"' not in code and '"prompt"' not in code and "Mapping" not in code      # no row key is read, no row is accepted
 
 
 # ---- the window is the provider's own catalog first ----------------------------------------------------------------------
@@ -154,9 +135,36 @@ def test_audit_window_never_above_the_room_less_the_rest_unless_the_floor_says_s
     pairs = [(p, m) for p, models in budget.WINDOWS.items() for m in models] + [("codex", "x"), ("claude", "")]
     for p, m in pairs:
         for rest in (0, 10_000, 200_000, 5_000_000):
-            for rows in (None, [row(1_500, 1_000)]):
-                limit = W.audit_input_limit([(p, m)], FLOOR, rest=rest, rows=rows)
-                ratio = W.chars_per_token(rows)
-                room = budget.chars_for_window(budget.window_for(p, m)["tokens"], ratio)[1]
-                assert min(FLOOR, room) <= limit <= int(budget.FLOOR_WINDOW * ratio)
-                assert limit <= max(room - rest, min(FLOOR, room))      # the rest of the prompt still fits the window, or only the floor is sent
+            limit = W.audit_input_limit([(p, m)], FLOOR, rest=rest)
+            room = budget.chars_for_window(budget.window_for(p, m)["tokens"])[1]
+            assert min(FLOOR, room) <= limit <= int(budget.FLOOR_WINDOW * budget.CHARS_PER_TOKEN)
+            assert limit <= max(room - rest, min(FLOOR, room))      # the rest of the prompt still fits the window, or only the floor is sent
+
+
+# ---- the limit is never below what it was before: min(floor, room), and never 0 -----------------------------------------
+
+def test_audit_window_is_never_below_the_old_limit_by_construction():
+    """Every window the catalog could say (a sweep over 0 to 2,000,000 tokens, across the reply's reserve), every rest and every floor: the limit
+    is at least min(floor, room), is above 0 whenever the floor is, and is the floor when the window has no room at all."""
+    reserve = budget.REPLY_RESERVE_TOKENS
+    for tokens in [1, 1_000, reserve - 1, reserve, reserve + 1, reserve + 100, 40_000, 100_000, 200_000, 258_400, 1_000_000, 2_000_000]:
+        room = budget.chars_for_window(tokens)[1]
+        for floor in (1, 99, FLOOR, 700_000):
+            for rest in (0, 1, 50_000, FLOOR, 5_000_000):
+                limit = W.audit_input_limit([("codex", "x")], floor, rest=rest, window_of=catalog({("codex", "x"): tokens}))
+                assert limit >= min(floor, room) and limit > 0, (tokens, floor, rest, limit)
+                if room <= 0:
+                    assert limit == floor, (tokens, floor, rest, limit)      # the provider says what a window cannot hold; nothing is sent as empty
+
+
+@pytest.mark.parametrize("window", [1, budget.REPLY_RESERVE_TOKENS - 1, budget.REPLY_RESERVE_TOKENS])
+def test_audit_window_a_window_at_or_below_the_replys_reserve_gets_the_floor_not_zero(window):
+    got = catalog({("codex", "x"): window})
+    assert W.audit_input_limit([("codex", "x")], FLOOR, window_of=got) == FLOOR
+    assert W.audit_input_limit([("codex", "x")], FLOOR, rest=30_000, window_of=got) == FLOOR
+    assert W.audit_input_limit([("codex", "x"), ("claude", "sonnet")], FLOOR, window_of=got) == FLOOR      # a fallback to such a window too
+
+
+def test_audit_window_one_token_over_the_reserve_has_a_room_and_the_floor_is_capped_to_it():
+    got = catalog({("codex", "x"): budget.REPLY_RESERVE_TOKENS + 100})      # 90 usable tokens, 270 characters
+    assert W.audit_input_limit([("codex", "x")], FLOOR, window_of=got) == 270

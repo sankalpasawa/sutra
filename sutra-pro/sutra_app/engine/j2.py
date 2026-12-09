@@ -441,7 +441,9 @@ BATCH_RULES = {r for r, f in REJECT_RULES.items() if "batch" in f}
 
 def rule_root(key):
     """P123 (D601): the rule behind a rejection's key: its first element, or for a refusal that follows another (`dependency_refused`) the rule of
-    the row it depends on, which is the second."""
+    the row it depends on, which is the second. Read by what is true of the refusal's cause (a resend that cannot help); the P52 bookkeeping
+    (`refused_sig`, `_repeat_stop`, `_fix_rejected`, `_drop_identical`) reads the first element on purpose: a `dependency_refused` row is itself editable
+    (its `dependencies` can be changed) and reads the batch, whatever refused the row it names."""
     if not key:
         return ""
     return key[1] if key[0] == "dependency_refused" and len(key) > 1 else key[0]
@@ -5461,8 +5463,10 @@ class J2Run:
         if self._observed():      # P9: empty unless a node-context file names text for this function
             addendum = self._hook("system_addendum", fn)
             system += addendum if isinstance(addendum, str) else ""
-        if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task (the role's prompt, the state, the chat): Audit's next prompt carries the same
-            self.rest_chars = len(system) + len(user) - len(task)
+        if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task (the role's prompt, the state, the chat), per function: Audit's next prompt carries the same as its own last call
+            rests = self.__dict__.setdefault("rest_chars", {})      # function -> that function's last measure; the last key is the last call's
+            rests.pop(fn, None)
+            rests[fn] = len(system) + len(user) - len(task)
         if self.calls and call_delay():
             time.sleep(call_delay())
         self.calls += 1
@@ -11679,7 +11683,8 @@ class J2Run:
             no_sec = self.doc and not writes and not w.get("revises")      # a fix that revises nothing names its own
             parts_of = j2_types.section_parts(self.output) if writes and RATES else {}
             sec_min = sum(RATES.get(parts_of[x], 0) for x in writes) if len(writes) > 1 and parts_of else 0      # no rate card: no minimum
-            budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the key below asks for this very value
+            budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the last rule of the reason chain
+            underpriced_why = None      # set by the chain's own last test, when it is reached
             reason = (f"a check or report on the {self.out['label']} is Audit's job, not a workflow"
                       if w.get("kind") == "audit"
                       else (f"it covers done-when item(s) {', '.join(str(self._no_at(i)) for i in clash[id(w)])}, which "
@@ -11712,7 +11717,7 @@ class J2Run:
                             f"({' + '.join(parts_of[x] for x in writes)}), not {c}") if c < sec_min
                       else "its cost is 0" if c <= 0
                       else dead_why if dead      # P123 (D601): after every rule about the row itself, money and scope included
-                      else self._underpriced(w, rc, covered) if RATES
+                      else (underpriced_why := self._underpriced(w, rc, covered)) if RATES      # P123 (D601): kept, for the key below
                       else None) or budget_why
             if reason:
                 # P22 amended (D431): the rule that fired, in the order of the reason above, with code-made ids only (the
@@ -11742,7 +11747,7 @@ class J2Run:
                     (("sections_cost",), c < sec_min),
                     (("cost_zero",), c <= 0),
                     (("dependency_refused", dead_root), dead),      # P123 (D601): the rule that refused what it depends on is in the key
-                    (("over_budget",), reason is budget_why),
+                    (("over_budget",), budget_why and not underpriced_why),      # P123 (D601): the rules above are off, and the rate-card test gave no reason: the budget did
                     (("underpriced",), RATES))
                 key = next((k for k, on in key_rules if on), ("unkeyed",))
                 if key[0] in ("judge", "inputs_first"):      # P63 (D481), P64 (D482); P64 amended (D483): a resend with no new dependency counts too
@@ -13408,14 +13413,17 @@ class J2Run:
     def _audit_limit(self, rest):
         """P125 (D602): how much of a folder or a document Audit is sent: SITE_LIMIT at least, more when every model this Audit call may run on
         has the room (llm.audit_limit, engine/audit_window.py), whatever `rest` characters of the prompt are not that text. The characters per token
-        are this run's own (call_log). Read only by _audit_text: a page's audit and the builders' views keep SITE_LIMIT."""
-        return llm.audit_limit(SITE_LIMIT, rest=rest, rows=self.call_log, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
+        are the declared ones (calls.jsonl holds only the provider's total input tokens, which are not a text's density). Read only by _audit_text:
+        a page's audit and the builders' views keep SITE_LIMIT."""
+        return llm.audit_limit(SITE_LIMIT, rest=rest, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
 
     def _audit_call(self, doc, crit, fmt, prefix, mock):
         """P125 (D602): Audit's call on a folder or a document. `prefix` is its task up to the text; the text follows, within the room the model
         has once the rest of the prompt is counted: the prefix, and what `call` puts around a task (the role's prompt, the state, the chat), as
-        the last call that was not a builder's measured it (`rest_chars`, set in `call`). No call is made to measure it."""
-        rest = len(prefix) + self.__dict__.get("rest_chars", 0)
+        Audit's own last call measured it (`rest_chars["audit"]`, set in `call`), else as the last call of another function that was not a builder's
+        did. No call is made to measure it."""
+        rests = self.__dict__.get("rest_chars") or {}
+        rest = len(prefix) + (rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0))
         return self.call("audit", fmt, prefix + self._audit_text(doc, crit, rest), mock, max_tokens=1600)      # P58 (D476)
 
     def _audit_text(self, doc, crit, rest=0):

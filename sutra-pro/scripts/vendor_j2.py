@@ -8891,7 +8891,9 @@ BATCH_RULES = {r for r, f in REJECT_RULES.items() if "batch" in f}
 
 def rule_root(key):
     """P123 (D601): the rule behind a rejection's key: its first element, or for a refusal that follows another (`dependency_refused`) the rule of
-    the row it depends on, which is the second."""
+    the row it depends on, which is the second. Read by what is true of the refusal's cause (a resend that cannot help); the P52 bookkeeping
+    (`refused_sig`, `_repeat_stop`, `_fix_rejected`, `_drop_identical`) reads the first element on purpose: a `dependency_refused` row is itself editable
+    (its `dependencies` can be changed) and reads the batch, whatever refused the row it names."""
     if not key:
         return ""
     return key[1] if key[0] == "dependency_refused" and len(key) > 1 else key[0]
@@ -8924,15 +8926,18 @@ def rule_root(key):
     Over("P123", "j2.py", r'''        self._event("validator", "role_refusal" if "Audit's job" in reason else "refused", f"{name}: {reason}")
 ''', r'''        self._event("validator", "role_refusal" if key and key[0] == "audit_job" else "refused", f"{name}: {reason}")      # P123 (D601): by the rule, never by the words of a reason
 '''),
-    Over("P123", "j2.py", r'''                      else None) or (f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None)
-''', r'''                      else None) or budget_why
+    Over("P123", "j2.py", r'''                      else self._underpriced(w, rc, covered) if RATES
+                      else None) or (f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None)
+''', r'''                      else (underpriced_why := self._underpriced(w, rc, covered)) if RATES      # P123 (D601): kept, for the key below
+                      else None) or budget_why
 '''),
     Over("P123", "j2.py", r'''            reason = (f"a check or report on the {self.out['label']} is Audit's job, not a workflow"
-''', r'''            budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the key below asks for this very value
+''', r'''            budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the last rule of the reason chain
+            underpriced_why = None      # set by the chain's own last test, when it is reached
             reason = (f"a check or report on the {self.out['label']} is Audit's job, not a workflow"
 '''),
     Over("P123", "j2.py", r'''                    (("over_budget",), reason == f"it costs {c}, over the {remaining} left in the budget"),
-''', r'''                    (("over_budget",), reason is budget_why),
+''', r'''                    (("over_budget",), budget_why and not underpriced_why),      # P123 (D601): the rules above are off, and the rate-card test gave no reason: the budget did
 '''),
     Over("P123", "j2.py", r'''                        and "left in the budget" not in reason and name not in self.change.setdefault("resend", []):
 ''', r'''                        and rule_root(key) != "over_budget" and name not in self.change.setdefault("resend", []):      # P123 (D601): by the rule, also behind a dependency
@@ -9101,14 +9106,17 @@ AUDIT_LIMIT_EDITS = (
 """, r'''    def _audit_limit(self, rest):
         """P125 (D602): how much of a folder or a document Audit is sent: SITE_LIMIT at least, more when every model this Audit call may run on
         has the room (llm.audit_limit, engine/audit_window.py), whatever `rest` characters of the prompt are not that text. The characters per token
-        are this run's own (call_log). Read only by _audit_text: a page's audit and the builders' views keep SITE_LIMIT."""
-        return llm.audit_limit(SITE_LIMIT, rest=rest, rows=self.call_log, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
+        are the declared ones (calls.jsonl holds only the provider's total input tokens, which are not a text's density). Read only by _audit_text:
+        a page's audit and the builders' views keep SITE_LIMIT."""
+        return llm.audit_limit(SITE_LIMIT, rest=rest, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
 
     def _audit_call(self, doc, crit, fmt, prefix, mock):
         """P125 (D602): Audit's call on a folder or a document. `prefix` is its task up to the text; the text follows, within the room the model
         has once the rest of the prompt is counted: the prefix, and what `call` puts around a task (the role's prompt, the state, the chat), as
-        the last call that was not a builder's measured it (`rest_chars`, set in `call`). No call is made to measure it."""
-        rest = len(prefix) + self.__dict__.get("rest_chars", 0)
+        Audit's own last call measured it (`rest_chars["audit"]`, set in `call`), else as the last call of another function that was not a builder's
+        did. No call is made to measure it."""
+        rests = self.__dict__.get("rest_chars") or {}
+        rest = len(prefix) + (rests["audit"] if "audit" in rests else next(reversed(rests.values()), 0))
         return self.call("audit", fmt, prefix + self._audit_text(doc, crit, rest), mock, max_tokens=1600)      # P58 (D476)
 
     def _audit_text(self, doc, crit, rest=0):
@@ -9118,8 +9126,10 @@ AUDIT_LIMIT_EDITS = (
         self.calls += 1
         self.thinking = fn
         t0 = time.time()
-""", r"""        if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task (the role's prompt, the state, the chat): Audit's next prompt carries the same
-            self.rest_chars = len(system) + len(user) - len(task)
+""", r"""        if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task (the role's prompt, the state, the chat), per function: Audit's next prompt carries the same as its own last call
+            rests = self.__dict__.setdefault("rest_chars", {})      # function -> that function's last measure; the last key is the last call's
+            rests.pop(fn, None)
+            rests[fn] = len(system) + len(user) - len(task)
         if self.calls and call_delay():
             time.sleep(call_delay())
         self.calls += 1
@@ -9219,7 +9229,7 @@ PATCH_NOTES = {
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
     "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position, notes the rejection each row got by that position (`_note_refusal`, so a row is never found by its display name) and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, whole); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`). Which rules are about money or scope (`NOT_EDITABLE`) and which read the rest of the proposal (`BATCH_RULES`) are flags of one table, `REJECT_RULES`, and a test checks that every rule of the validator is a row of it. Whether a row was refused for its own audit role, or for money, is read from the rejection's key (`rule_root`), never from the words of its reason",
     "P124": "(D601, bug SUT-60; prompt-changing per D249 only when a waiting workflow names work this run will not build, which no golden scenario has) a workflow whose dependency this run will not build is held by code and goes to the Requester's one question or the park, at its first hold. `_dead_deps(w)` names the dependencies that are a proposal the validator refused (known by the id or name it stated itself, recorded when the validator refused it (`refused_idents`), and in no workflow of the run: `refused`), a workflow Priority left `unfunded` (the budget cannot pay for it) or a send that was `skipped`, when no workflow of that name is registered, held, running, done or left unbuilt on purpose (`_park`); a failed one stays P94's (D563). `_schedule_rows` takes them out of `waits_for` and `unknown_dependencies` and reports them as `dead_dependencies` (name to why; the key is there only when a row has one), Coordination's prompt says what the key means only then, and `_turn_coordination` holds such a workflow itself (`_dead_plain`: `it needs u, which was skipped`) when Coordination did not, so it is never scheduled to build without its input and never waits on a name that cannot finish; a hold lifted in a settled conflict stays lifted. `_settle_holds` counts a hold on one as held again (no first Adaptation bounce), skips Identity's edit (because `_dead_deps` is not empty, whatever `HOLD_FIELDS` lists) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_WHY`, and `_hold_problems` does not ask Coordination for fields about it",
-    "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit(rest)` (`llm.audit_limit`: `max(min(SITE_LIMIT, room), min(ceiling, room - rest))`, room the smallest window of the models the router's plan for the Audit call lists, less the reply's reserve and at the run's own characters per token, the window from the provider's catalog first; `rest` and `ceiling` are measured or derived, see D602; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. `_audit_doc` sends its call through the new `_audit_call`, which counts the prompt's own prefix and `rest_chars` (set in `call` from the last call that was not a builder's: what it sent besides its task) as `rest`. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
+    "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit(rest)` (`llm.audit_limit`: `max(min(SITE_LIMIT, room), min(ceiling, room - rest))`, room the smallest window of the models the router's plan for the Audit call lists, less the reply's reserve, at the declared characters per token, the window from the provider's catalog first; `rest` is measured and `ceiling` derived, see D602; a window with no room for the reply gives `SITE_LIMIT`; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. `_audit_doc` sends its call through the new `_audit_call`, which counts the prompt's own prefix and `rest_chars` (set in `call` per function, for every call that is not a builder's: what it sent besides its task; Audit's own last measure, else the last call's) as `rest`. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
 }
 
 
