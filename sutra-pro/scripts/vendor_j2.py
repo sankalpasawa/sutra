@@ -81,7 +81,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P124" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P125" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -8991,7 +8991,59 @@ DEAD_WHY = {"refused": "was refused by the validator", "unfunded": "could not be
 '''),
 )
 
-EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
+# ---- P125 (D602, SUT-62): Audit reads a folder or a document up to the room its model has, not a flat SITE_LIMIT. Overlays on P58's `_audit_text` (and
+# the P105 text inside it): one method is added and the places that read SITE_LIMIT there change; SITE_LIMIT itself and every other reader of it (the
+# page audit, the builders' whole-file views and warning) are untouched.
+AUDIT_LIMIT_EDITS = (
+    Over("P125", "j2.py", r"""        happens. A longer one is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
+""", r"""        happens; so, P125 (D602), does one within _audit_limit(), which is SITE_LIMIT or more for a model that has the room. A longer one
+        is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
+"""),
+    Over("P125", "j2.py", r"""        changed since this version was published, gets its first SITE_LIMIT characters. Either way code says so: a note
+""", r"""        changed since this version was published, gets its first _audit_limit() characters. Either way code says so: a note
+"""),
+    Over("P125", "j2.py", r"""        if len(doc) <= SITE_LIMIT:
+            return doc
+        n, files = len(self.sites), self._out_files() if self.folder else []
+""", r"""        if len(doc) <= SITE_LIMIT:      # P125 (D602): the old limit is the floor of the new one, so no router is asked about a text that fitted before
+            return doc
+        limit = self._audit_limit()      # P125 (D602)
+        if len(doc) <= limit:
+            return doc
+        n, files = len(self.sites), self._out_files() if self.folder else []
+"""),
+    Over("P125", "j2.py", r"""            text, cut, missing = self.pack_files(files, SITE_LIMIT, first)
+""", r"""            text, cut, missing = self.pack_files(files, limit, first)
+"""),
+    Over("P125", "j2.py", r"""            text, cut, missing = doc[:SITE_LIMIT], [], []
+""", r"""            text, cut, missing = doc[:limit], [], []
+"""),
+    Over("P125", "j2.py", r"""                                         f"{SITE_LIMIT:,}); {len(cut)} file(s) cut, {len(missing)} not received")
+""", r"""                                         f"{limit:,}); {len(cut)} file(s) cut, {len(missing)} not received")
+"""),
+    Over("P125", "j2.py", r"""Audit gets only the first {SITE_LIMIT:,} and is "
+""", r"""Audit gets only the first {limit:,} and is "
+"""),
+    Over("P125", "j2.py", r"""and you get only the first {SITE_LIMIT:,}.\n"
+""", r"""and you get only the first {limit:,}.\n"
+"""),
+    Over("P125", "j2.py", r"""and Audit gets at most {SITE_LIMIT:,}. {len(cut)} file(s) "
+""", r"""and Audit gets at most {limit:,}. {len(cut)} file(s) "
+"""),
+    Over("P125", "j2.py", r"""and you get at most {SITE_LIMIT:,}. "
+""", r"""and you get at most {limit:,}. "
+"""),
+    Over("P125", "j2.py", r"""    def _audit_text(self, doc, crit):
+""", r'''    def _audit_limit(self):
+        """P125 (D602): how much of a folder or a document Audit is sent: SITE_LIMIT at least, more when every model this Audit call may run on
+        has the room (llm.audit_limit, engine/audit_window.py). Read only by _audit_text: a page's audit and the builders' views keep SITE_LIMIT."""
+        return llm.audit_limit(SITE_LIMIT, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
+
+    def _audit_text(self, doc, crit):
+'''),
+)
+
+EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -9075,6 +9127,7 @@ PATCH_NOTES = {
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
     "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, at most 240 characters); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`)",
     "P124": "(D601, bug SUT-60; prompt-changing per D249 only when a waiting workflow names work this run will not build, which no golden scenario has) a workflow whose dependency this run will not build is held by code and goes to the Requester's one question or the park, at its first hold. `_dead_deps(w)` names the dependencies that are a proposal the validator refused (found in `self.rejections` by name or by the proposal's id, and in no workflow of the run: `refused`), a workflow Priority left `unfunded` (the budget cannot pay for it) or a send that was `skipped`, when no workflow of that name is registered, held, running, done or left unbuilt on purpose (`_park`); a failed one stays P94's (D563). `_schedule_rows` takes them out of `waits_for` and `unknown_dependencies` and reports them as `dead_dependencies` (name to why; the key is there only when a row has one), Coordination's prompt says what the key means only then, and `_turn_coordination` holds such a workflow itself (`_dead_plain`: `it needs u, which was skipped`) when Coordination did not, so it is never scheduled to build without its input and never waits on a name that cannot finish; a hold lifted in a settled conflict stays lifted. `_settle_holds` counts a hold on one as held again (no first Adaptation bounce), skips Identity's edit (`HOLD_FIELDS` has no `dependencies`) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_WHY`, and `_hold_problems` does not ask Coordination for fields about it",
+    "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit()` (`llm.audit_limit`: `max(SITE_LIMIT, min(600,000, S - 150,000))`, S the smallest `budget_chars` of the models the router's plan for the Audit call lists; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
 }
 
 

@@ -13364,16 +13364,25 @@ class J2Run:
             cut = [{"file": c[0], "kept": len(sent[-1]), "chars": len(c[1])}]
         return "\n".join(sent), cut, [{"file": n, "chars": len(b)} for n, b, _ in left]
 
+    def _audit_limit(self):
+        """P125 (D602): how much of a folder or a document Audit is sent: SITE_LIMIT at least, more when every model this Audit call may run on
+        has the room (llm.audit_limit, engine/audit_window.py). Read only by _audit_text: a page's audit and the builders' views keep SITE_LIMIT."""
+        return llm.audit_limit(SITE_LIMIT, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
+
     def _audit_text(self, doc, crit):
         """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
-        happens. A longer one is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
+        happens; so, P125 (D602), does one within _audit_limit(), which is SITE_LIMIT or more for a model that has the room. A longer one
+        is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
         packed (pack_files), first the files that the items' file-exists and test-passed checks name (the target as
         target_ok accepts it; nothing else of a check, an item or the brief is read) and, P105 (D583), the test file the
         charter names for the folder's own test condition (charter_test). A document, or a folder that
-        changed since this version was published, gets its first SITE_LIMIT characters. Either way code says so: a note
+        changed since this version was published, gets its first _audit_limit() characters. Either way code says so: a note
         before the text, one row of input_cuts.json (mode "packed" or "fallback"; the rows already in the file stay),
         one input_cut event and one chat warning. No verdict is changed here."""
-        if len(doc) <= SITE_LIMIT:
+        if len(doc) <= SITE_LIMIT:      # P125 (D602): the old limit is the floor of the new one, so no router is asked about a text that fitted before
+            return doc
+        limit = self._audit_limit()      # P125 (D602)
+        if len(doc) <= limit:
             return doc
         n, files = len(self.sites), self._out_files() if self.folder else []
         packed = bool(files) and "\n".join(b for _, b, _ in files) == doc
@@ -13386,9 +13395,9 @@ class J2Run:
                 if isinstance(k, dict) and k.get("type") in ("file-exists", "test-passed") and target_ok(k):
                     t = k["target"][0] if isinstance(k["target"], list) else k["target"]
                     first.add(os.path.normpath(t).replace(os.sep, "/"))
-            text, cut, missing = self.pack_files(files, SITE_LIMIT, first)
+            text, cut, missing = self.pack_files(files, limit, first)
         else:
-            text, cut, missing = doc[:SITE_LIMIT], [], []
+            text, cut, missing = doc[:limit], [], []
         if "input_cuts" not in self.__dict__:      # _capped keeps its rows only in memory: the file's rows first
             rows = _read(self.dir, "input_cuts.json")
             self.input_cuts = rows if isinstance(rows, list) else []      # a file that is not a list holds no earlier rows
@@ -13400,7 +13409,7 @@ class J2Run:
                                 "cut": cut, "not_received": missing})
         self.save("input_cuts.json", self.input_cuts)
         self._event("code", "input_cut", f"audit of v{n}: {len(text):,} of {len(doc):,} characters sent (limit "
-                                         f"{SITE_LIMIT:,}); {len(cut)} file(s) cut, {len(missing)} not received")
+                                         f"{limit:,}); {len(cut)} file(s) cut, {len(missing)} not received")
 
         def listed(names, most, sep):      # at most `most` names and 8,000 characters of them, then how many are not named
             keep, size = [], 0
@@ -13414,15 +13423,15 @@ class J2Run:
         rule = ("Judge only what you received. For an item you cannot judge without {}, file BLOCKED_BY_EVIDENCE. File "
                 "no NEEDS_REVISION about text you did not receive. Say in read what you did not receive.\n\n")
         if not packed:
-            self.post("system", f"Warning: {self.out['label']} {size}. Audit gets only the first {SITE_LIMIT:,} and is "
+            self.post("system", f"Warning: {self.out['label']} {size}. Audit gets only the first {limit:,} and is "
                                 "told so; items that need the rest stay not judged.", warning=True)
-            return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get only the first {SITE_LIMIT:,}.\n"
+            return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get only the first {limit:,}.\n"
                     + rule.format("the rest") + text)
-        self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {SITE_LIMIT:,}. {len(cut)} file(s) "
+        self.post("system", f"Warning: {self.out['label']} {size} and Audit gets at most {limit:,}. {len(cut)} file(s) "
                             f"cut, {len(missing)} not received: {listed([x['file'] for x in cut + missing], 10, ', ')}. "
                             "Audit is told so; items that need them stay not judged.", warning=True)
         gone = [f"{m['file']} ({m['chars']:,} characters)" for m in missing]
-        return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get at most {SITE_LIMIT:,}. "
+        return (f"NOT ALL OF IT IS BELOW (said by code): {size} and you get at most {limit:,}. "
                 f"{len(files) - len(cut) - len(missing)} file(s) are below whole.\n"
                 + "".join(f"Cut, only its first part is below: {c['file']} ({c['kept']:,} of {c['chars']:,} characters)\n"
                           for c in cut)
