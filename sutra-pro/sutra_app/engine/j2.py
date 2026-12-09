@@ -7476,6 +7476,12 @@ class J2Run:
         parent's row counts), or None."""
         return next((x for x in reversed(self._real_rows()) if x.get("workflow") == wid), None)      # P54 (D470)
 
+    def _checks_open(self, w):
+        """P126 (D603): the ids of w's atoms whose checks did not pass, read from the atoms' own status as the engine sets it (_run_checks,
+        _adaptation_atom_failed): failed or escalated. An atom with no status or whose check could not run is not here: P59's _unchecked stops
+        every real run for those. D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live."""
+        return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and a.get("status") in ("failed", "escalated")]
+
     def _ran_real_run(self, wid):
         """P46 (D452): wid's real run has a row, so it never runs again (each workflow id at most once)."""
         return self._real_run_row(wid) is not None
@@ -7496,7 +7502,7 @@ class J2Run:
                 continue
             row = rows[w["id"]]
             if row is None:
-                out.append(f"{w['id']}'s real run has not run")
+                out.append(f"{w['id']}'s real run has not run" + (f": its build's checks did not pass ({', '.join(open_)})" if (open_ := self._checks_open(w)) else ""))      # P126 (D603)
             elif any(x and x.get("workflow") == w["id"] for x in bad):
                 out.append(f"{w['id']}'s real run did not pass: "
                            + (self.real_run_why.get(w["id"]) or row.get("not_judged") or row.get("evidence") or "no receipt"))
@@ -7510,7 +7516,7 @@ class J2Run:
         if self._unchecked():
             return False
         w = next((x for x in self.workflows if x.get("real_run") and x["status"] == "done"
-                  and (x["id"] in self.real_run_unjudged or not self._ran_real_run(x["id"]))), None)
+                  and (x["id"] in self.real_run_unjudged or (not self._ran_real_run(x["id"]) and not self._checks_open(x)))), None)      # P126 (D603)
         if w is None:
             return False
         if w["id"] not in self.real_run_unjudged and (why := llm.real_run_refusal()):      # P97 (D571): Windows, no ready sandbox: not run, and the run says why
@@ -7727,7 +7733,8 @@ class J2Run:
     def _ask_read(self, r):
         """P80 (D502): one question for the run: every planned real run still to come, with its command (names only), the hosts its
         dry run reaches and the names of the key files it reads. Never a value, never a path of the home folder."""
-        todo = [x for x in self.workflows if x.get("real_run") and x["status"] == "done" and not self._ran_real_run(x["id"])]
+        todo = [x for x in self.workflows if x.get("real_run") and x["status"] == "done" and not self._ran_real_run(x["id"])
+                and not self._checks_open(x)]      # P126 (D603): the Requester is not asked to approve reading real data for a run that will not start
         needs = [(x["id"], self._read_need(x["real_run"]), x["real_run"]) for x in todo]
         hosts = sorted({h for _, n, _ in needs for h in n["hosts"]})
         keys = sorted({k for _, n, _ in needs for k in n["secret_files"]})

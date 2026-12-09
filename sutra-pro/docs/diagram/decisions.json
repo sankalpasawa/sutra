@@ -2780,5 +2780,10 @@
   "id": "D598",
   "label": "a built workflow whose checks failed is marked, not announced as done (D598)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D603",
+  "label": "a build whose own checks failed is not given its real run (P126)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
