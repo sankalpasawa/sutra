@@ -89,6 +89,9 @@ export interface DocFile {
   kind: string
 }
 
+/** The one word for a live run that has nothing under way (D611): every page that would say "Working" for such a run says this instead. */
+export const WAITING_WORD = 'Waiting'
+
 export interface TeamState {
   /** running | waiting | idle | saved ... as the engine says it. */
   status: string

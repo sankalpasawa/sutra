@@ -16,6 +16,8 @@ import { ChatPanel } from './project/ChatPanel'
 import { AgentViewPanel } from './project/AgentViewPanel'
 import { PageTab } from './project/PageTab'
 import { FINAL } from './project/projectText'
+import { liveTeams } from './project/quiet'
+import { QuietContext, useProjectQuiet } from './project/useProjectQuiet'
 import { usePlanPages } from './project/usePlanPages'
 import { projectParams } from '../lib/routes'
 import type { ProjectTab } from '../lib/routes'
@@ -119,6 +121,7 @@ function ProjectView({
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab')
   const going = FINAL.indexOf(snapshot.project.status) < 0
+  const quiet = useProjectQuiet(liveTeams(snapshot), going)       // D611: the teams' own verdict of "nothing is active", for the words that would say Working
   const pages = usePlanPages(deptsOf(snapshot), (snapshot.nodes ?? []).map((n) => `${n.id}:${n.state}`).join(','), going)
   const pageTeams = pages.status === 'ready' ? pages.teams : []
   const tab = resolveProjectTab(asked, pageTeams.length > 0)
@@ -128,71 +131,73 @@ function ProjectView({
   const pickTeam = (dept: string): void => setParams(projectParams({ tab: 'page', team: dept }), { replace: true })
 
   return (
-    <div className="proj">
-      <ArchivedBanner archived={archived.archived} note={archived.note} />
-      <ProjectHeader
-        snapshot={snapshot}
-        audit={audit}
-        reload={reload}
-        chatOpen={chatOpen}
-        onToggleChat={() => setChatOpen((o) => !o)}
-        onAgentView={() => setAgentViewOpen(true)}
-      />
-      {agentViewOpen && <AgentViewPanel snapshot={snapshot} onClose={() => setAgentViewOpen(false)} />}
+    <QuietContext.Provider value={quiet}>
+      <div className="proj">
+        <ArchivedBanner archived={archived.archived} note={archived.note} />
+        <ProjectHeader
+          snapshot={snapshot}
+          audit={audit}
+          reload={reload}
+          chatOpen={chatOpen}
+          onToggleChat={() => setChatOpen((o) => !o)}
+          onAgentView={() => setAgentViewOpen(true)}
+        />
+        {agentViewOpen && <AgentViewPanel snapshot={snapshot} onClose={() => setAgentViewOpen(false)} />}
 
-      <div className="tabs" role="tablist" aria-label="Project views">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            className={`tab${tab === t.key ? ' active' : ''}`}
-            onClick={() => openTab(t.key)}
+        <div className="tabs" role="tablist" aria-label="Project views">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
+              className={`tab${tab === t.key ? ' active' : ''}`}
+              onClick={() => openTab(t.key)}
+            >
+              {t.label}
+              {tab === t.key && <motion.span layoutId="tab-underline" className="tab-underline" transition={pageTransition} />}
+            </button>
+          ))}
+        </div>
+
+        <div className={`proj-body${chatOpen ? '' : ' chat-closed'}`}>
+          <motion.div
+            key={`main-${tab}`}
+            className="proj-main"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: DUR.fast, ease: EASE_OUT }}
           >
-            {t.label}
-            {tab === t.key && <motion.span layoutId="tab-underline" className="tab-underline" transition={pageTransition} />}
-          </button>
-        ))}
-      </div>
+            {looking && (
+              <p className="pw-note" role="status">
+                Looking for the page…
+              </p>
+            )}
+            {!looking && tab === 'work' && <WorkView projectId={projectId} snapshot={snapshot} audit={audit} reload={reload} />}
+            {tab === 'page' && <PageTab teams={pageTeams} team={params.get('team')} onTeam={pickTeam} />}
+            {!looking && tab === 'result' && <ResultView snapshot={snapshot} messages={messages} />}
+            {!looking && tab === 'files' && <GeneralView detail={detail} snapshot={snapshot} filesError={filesError} />}
+            {!looking && tab === 'how' && (
+              <div className="pw-history">
+                <AuditTimeline audit={audit} project={snapshot.project} />
+                <HandoffLog messages={messages} snapshot={snapshot} />
+              </div>
+            )}
+          </motion.div>
 
-      <div className={`proj-body${chatOpen ? '' : ' chat-closed'}`}>
-        <motion.div
-          key={`main-${tab}`}
-          className="proj-main"
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: DUR.fast, ease: EASE_OUT }}
-        >
-          {looking && (
-            <p className="pw-note" role="status">
-              Looking for the page…
-            </p>
+          {chatOpen && (
+            <ChatPanel
+              key="chat"
+              thread={detail.chat}
+              sid={chatSid}
+              deptId={detail.deptId}
+              snapshot={snapshot}
+              reload={reload}
+              onClose={() => setChatOpen(false)}
+            />
           )}
-          {!looking && tab === 'work' && <WorkView projectId={projectId} snapshot={snapshot} audit={audit} reload={reload} />}
-          {tab === 'page' && <PageTab teams={pageTeams} team={params.get('team')} onTeam={pickTeam} />}
-          {!looking && tab === 'result' && <ResultView snapshot={snapshot} messages={messages} />}
-          {!looking && tab === 'files' && <GeneralView detail={detail} snapshot={snapshot} filesError={filesError} />}
-          {!looking && tab === 'how' && (
-            <div className="pw-history">
-              <AuditTimeline audit={audit} project={snapshot.project} />
-              <HandoffLog messages={messages} snapshot={snapshot} />
-            </div>
-          )}
-        </motion.div>
-
-        {chatOpen && (
-          <ChatPanel
-            key="chat"
-            thread={detail.chat}
-            sid={chatSid}
-            deptId={detail.deptId}
-            snapshot={snapshot}
-            reload={reload}
-            onClose={() => setChatOpen(false)}
-          />
-        )}
+        </div>
       </div>
-    </div>
+    </QuietContext.Provider>
   )
 }
