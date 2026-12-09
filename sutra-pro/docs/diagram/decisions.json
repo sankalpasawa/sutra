@@ -2740,5 +2740,10 @@
   "id": "D594",
   "label": "a python word is the runner; a refusal beside registered work goes back to Adaptation once (P109, P110)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D595",
+  "label": "a proposal that depends on a refused one is refused with it; a hold on one goes to the Requester (P111, P112)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

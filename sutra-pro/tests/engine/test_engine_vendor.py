@@ -234,10 +234,11 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     start" when the sandbox could not (D571); P97 refuses a real run on Windows without a ready sandbox (D571); P98 makes a type complete or not made at all, and mends a saved one that lacks parts (D572); P104 keeps the page's
     no-errors gate out of a folder or document charter (D583); P105 sends the test file the charter names first when Audit's input is
     over the limit (D583); P109 reads a python word of a planned real run's command as the form's runner (D594); P110 sends a proposal the validator
-    refused beside registered ones back to Adaptation once (D594)."""
+    refused beside registered ones back to Adaptation once (D594); P111 refuses a proposal that depends on one the same call refuses (D595); P112 sends
+    a hold on a refused dependency straight to the Requester's one question (D595)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P109", "P110"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583; P109, P110: D594
+    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P109", "P110", "P111", "P112"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583; P109, P110: D594; P111, P112: D595
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)
@@ -252,6 +253,7 @@ def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
              "P98": ("j2_types.py", "def take_repairs"), "P98 ": ("j2.py", "j2_types.take_repairs()"),      # D572
              "P104": ("j2.py", "P104 (D583)"), "P105": ("j2.py", "def charter_test"),      # D583
              "P109": ("j2.py", "def python_runner_word"), "P110": ("j2.py", "def _reask_refused"),      # D594
+             "P111": ("j2.py", "def deps_first"), "P112": ("j2.py", "def _refused_deps"),      # D595
              "P2 ": ("j2_types.py", "J2_AGENTS_DIR"),
              "P16": ("j2.py", '{**(_read(self.dir, "settings.json", {}) or {}), "decide_for_me": True}'),
              "P2": ("j2_realization.py", "J2_AGENTS_DIR")}

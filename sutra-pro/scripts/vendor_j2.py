@@ -8839,6 +8839,121 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
     Over("P110", "j2.py", r'''        if not wfs and (same or any(w["status"] == "held" and self._first_of(w["id"]) in self.hold_log for w in self.workflows)) \
 ''', r'''        if not wfs and (same or h.get("reask") or any(w["status"] == "held" and self._first_of(w["id"]) in self.hold_log for w in self.workflows)) \
 '''),
+    # ---- P111 (D595, SUT-60): a proposal that depends on one the same call refuses is refused with it (it never registers with a dead dependency)
+    Over("P111", "j2.py", r'''def norm(wfs):
+''', r'''def deps_first(batch):
+    """P111 (D595): batch with each row after the rows of the same batch it depends on (by id or name), the batch's own order kept otherwise
+    (a row listed first that a later row needs is moved after it; a dependency cycle is cut where it closes). _register checks a row after
+    the rows it depends on, so it knows which of them were refused."""
+    at, out, seen = {}, [], set()
+    for i, x in enumerate(batch):
+        for k in ("id", "name"):
+            if x.get(k):
+                at.setdefault(str(x[k]), i)
+
+    def visit(i):
+        if i not in seen:
+            seen.add(i)
+            for d in batch[i].get("dependencies") if isinstance(batch[i].get("dependencies"), list) else []:
+                if str(d) in at:
+                    visit(at[str(d)])
+            out.append(batch[i])
+    for i in range(len(batch)):
+        visit(i)
+    return out
+
+
+def norm(wfs):
+'''),
+    Over("P111", "j2.py", r'''BATCH_RULES = {"real_run_covers", "real_run_checks", "dependencies", "atom_problems"}      # rules that also read the other rows of a proposal
+''', r'''BATCH_RULES = {"real_run_covers", "real_run_checks", "dependencies", "atom_problems", "dependency_refused"}      # rules that also read the other rows of a proposal (P111, D595)
+'''),
+    Over("P111", "j2.py", r'''        if plan_ix:
+            batch.sort(key=lambda x: plan_ix.get(x.get("name"), 10 ** 6))
+''', r'''        if plan_ix:
+            batch.sort(key=lambda x: plan_ix.get(x.get("name"), 10 ** 6))
+        batch = deps_first(batch)      # P111 (D595): a refusal is known before the rows that depend on it are checked
+'''),
+    Over("P111", "j2.py", r'''        for w in batch:
+            c, name = granted(w), w.get("name") or "?"
+''', r'''        for nth, w in enumerate(batch):      # P111 (D595): nth, for the rows before w
+            c, name = granted(w), w.get("name") or "?"
+'''),
+    Over("P111", "j2.py", r'''            rc, unknown = price(w)
+''', r'''            rc, unknown = price(w)
+            dead, dead_why, dead_root = self._refused_in(w, batch[:nth], n0)      # P111 (D595)
+'''),
+    Over("P111", "j2.py", r'''                      else "its cost is 0" if c <= 0
+''', r'''                      else "its cost is 0" if c <= 0
+                      else dead_why if dead      # P111 (D595): after every rule about the row itself, money and scope included
+'''),
+    Over("P111", "j2.py", r'''                    (("cost_zero",), c <= 0),
+''', r'''                    (("cost_zero",), c <= 0),
+                    (("dependency_refused", dead_root), dead),      # P111 (D595): the rule that refused what it depends on is in the key
+'''),
+    Over("P111", "j2.py", r'''    def _dep_names(self, batch=()):
+''', r'''    def _refused_in(self, w, rows, n0):
+        """P111 (D595): ([dependencies of w that name one of the rows before it in this proposal (rows) and no workflow of this run: the row
+        did not register, so the validator refused it], the reason, the rule at the root of it). The reason says why each was refused
+        (self.rejections from n0); the root is the rule that refused the row (the rule behind it when that row was itself refused for a
+        dependency), one an edit can settle if any dependency has one, so the key says whether Adaptation could fix it."""
+        known = set(self._dep_names())
+        deps = [str(d) for d in (w.get("dependencies") if isinstance(w.get("dependencies"), list) else [])]
+        dead = [d for d in dict.fromkeys(deps) if d not in known and any(d in {str(r[k]) for k in ("id", "name") if r.get(k)} for r in rows)]
+        said, roots = [], []
+        for d in dead:
+            row = next(r for r in rows if d in {str(r[k]) for k in ("id", "name") if r.get(k)})
+            x = next((x for x in reversed(self.rejections[n0:]) if x["workflow"] == (row.get("name") or "?")), {})
+            key = x.get("key") or ["unkeyed"]
+            roots.append(key[1] if key[0] == "dependency_refused" and len(key) > 1 else key[0])
+            said.append(str(x.get("reason", ""))[:240] if len(dead) == 1 else f"{d!r}: {str(x.get('reason', ''))[:240]}")
+        root = next((r for r in roots if r not in NOT_EDITABLE), roots[0] if roots else "")
+        return dead, (f"it depends on {and_list(repr(d) for d in dead)}, which {'was' if len(dead) == 1 else 'were'} refused in this same proposal "
+                      f"({'; '.join(said)}); a workflow cannot wait for work that will not exist: fix {'it' if len(dead) == 1 else 'them'} and send "
+                      "both again, or take the dependency out") if dead else "", root
+
+    def _dep_names(self, batch=()):
+'''),
+    # ---- P112 (D595, SUT-60): a waiting workflow whose dependency was refused is reported as such, and its hold goes straight to the Requester's one question or the park
+    Over("P112", "j2.py", r'''    def _unknown_deps(self, w, batch=()):
+''', r'''    def _refused_deps(self, w):
+        """P112 (D595): the dependencies of w that name a proposal the validator refused and no workflow of this run, as w writes them
+        (_register refuses a proposal that names one of its own batch; this finds one that got in before, or another way). They never finish."""
+        names = {str(x["workflow"]) for x in self.rejections}
+        refused = names | {str(r["id"]) for n, r in self.repeat_rows.items() if n in names and r.get("id")}
+        known = set(self._dep_names())
+        return [d for d in dict.fromkeys(str(d) for d in (w.get("dependencies") if isinstance(w.get("dependencies"), list) else [])) if d in refused and d not in known]
+
+    def _unknown_deps(self, w, batch=()):
+'''),
+    Over("P112", "j2.py", r'''                 "unknown_dependencies": [d for d in deps(w) if d not in known],
+''', r'''                 "unknown_dependencies": [d for d in deps(w) if d not in known and d not in self._refused_deps(w)],
+                 **({"refused_dependencies": self._refused_deps(w)} if self._refused_deps(w) else {}),      # P112 (D595): only on a row that has one
+'''),
+    Over("P112", "j2.py", r'''                          if any(r.get("failed_dependencies") for r in rows) else "") +      # P94 (D563)
+''', r'''                          if any(r.get("failed_dependencies") for r in rows) else "") +      # P94 (D563)
+                          ("refused_dependencies: proposals the validator refused, which are not built and never will be: a workflow "
+                           "that needs one cannot be built, so HOLD it and say so; " if any(r.get("refused_dependencies") for r in rows) else "") +      # P112 (D595)
+'''),
+    Over("P112", "j2.py", r'''        ids = [i for i in held if not waits[i]]
+''', r'''        ids = [i for i in held if not waits[i] and not self._refused_deps(self._wf(i))]      # P112 (D595): a refused dependency is no missing field
+'''),
+    Over("P112", "j2.py", r'''            w, mine = self._wf(i), [x for x in problems if x["id"] == i]
+''', r'''            w, mine = self._wf(i), [x for x in problems if x["id"] == i]
+            dead = self._refused_deps(w)      # P112 (D595): what it waits for is never built: no first bounce, no edit (HOLD_FIELDS has no dependencies)
+            if dead:
+                self.plain.setdefault(i, DEAD_PLAIN)
+'''),
+    Over("P112", "j2.py", r'''            again = bool(pairs & log["pairs"]) or log["now"] == now or log["n"] > HOLD_MAX
+''', r'''            again = bool(pairs & log["pairs"]) or log["now"] == now or log["n"] > HOLD_MAX or bool(dead)      # P112 (D595)
+'''),
+    Over("P112", "j2.py", r'''            if log["edits"] < HOLD_EDITS and not (pairs or {("", "")}) <= log["decided"]:
+''', r'''            if not dead and log["edits"] < HOLD_EDITS and not (pairs or {("", "")}) <= log["decided"]:      # P112 (D595)
+'''),
+    Over("P112", "j2.py", r'''REFUSED_PLAIN = "its plan did not pass the checks and the team could not settle it"
+''', r'''REFUSED_PLAIN = "its plan did not pass the checks and the team could not settle it"
+DEAD_PLAIN = "it needs work the validator refused, which is not built and will not be"      # P112 (D595): code's own words for a hold on a refused dependency
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
@@ -8923,6 +9038,8 @@ PATCH_NOTES = {
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
     "P109": "(D594, bug SUT-58; no model prompt changes) a python word in a planned real run's command is the form's runner: `_register` calls the new `python_runner_word(rr, runner)` after `home_expanded` and before `real_run_problems`; when the command starts with a python other than the runner's (`python3.11`, `python`, a path to one: `runenv.is_python` on both words) it starts with the runner's word instead (the rest untouched; the row's `real_run` is copied, not edited in place) and one `real_run_runner` row goes to `autofix.json` (`_autofix`). A program that is not a python (`bash`) is left as written, and `real_run_problems`, unchanged, still refuses it. Nothing changes at run time: `run_command` already puts the environment's python in place of any python word",
     "P110": "(D594, bug SUT-58; prompt-changing per D249 only when some workflows of a batch register and the validator refuses another for a rule that is not about money or scope, which no golden scenario has) a proposal the validator refused while others of its batch registered goes back to Adaptation once. `_agree` records `len(self.rejections)` before its first `_register`; when something registered and the stage is not a document, no change is open, no rejection repeats (`repeat_rejected` is `_repeat_stop`'s: Identity, then the one Requester question), no question for one is pending and no unwritten section was found, the new `_reask_refused` lists this agreement's refusals whose rule is not in `NOT_EDITABLE` (money, scope, Priority's refusal, Audit's job, a parked line, nor a `dependency_refused` that follows one of them), that no later pass registered and whose line of work (`_row_line`) was not asked about before (`self.reasked`). The validator's message names them with their reasons and the hand-off goes to Adaptation (`kind` propose, `reask` True, `why` naming each refused workflow and its reason) in place of Coordination's `schedule`; one `reask` event is written. `_turn_adaptation` sends an empty reply to a hand-off with `reask` to Coordination while work waits (as for an unchanged resubmission), so registered work is never handed to Audit unbuilt. A second identical rejection still goes to `_fix_rejected` and `_repeat_stop`",
+    "P111": "(D595, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, at most 240 characters); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`)",
+    "P112": "(D595, bug SUT-60; prompt-changing per D249 only when a waiting workflow names a refused proposal, which no golden scenario has) a waiting workflow whose dependency is a proposal the validator refused (found in `self.rejections` by name or by the proposal's id, and in no workflow of the run: `_refused_deps`) is reported by `_schedule_rows` as `refused_dependencies` instead of `unknown_dependencies`, Coordination's prompt says what such a name is, and its hold does not cost an Adaptation bounce: `_settle_holds` counts it as held again, skips Identity's edit (`HOLD_FIELDS` has no `dependencies`) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_PLAIN`, and `_hold_problems` does not ask Coordination for fields about it",
 }
 
 
