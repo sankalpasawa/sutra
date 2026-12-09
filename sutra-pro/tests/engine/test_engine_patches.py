@@ -7493,3 +7493,318 @@ def test_p97_a_ready_sandbox_j2_sandbox_0_and_every_other_os_run_as_before(p31, 
     monkeypatch.setenv("J2_SANDBOX", "0")      # the run itself starts the program as a plain process; the state is what the refusal reads
     assert run._real_run_next({}) is True
     assert len(calls) == 1 and p31_receipts(run)[0]["ran"] is True and os.path.exists(os.path.join(real, "done.txt"))
+
+
+# ---- P123 (D601, SUT-60): a proposal that depends on one the same call refuses is refused with it ---------------------------------
+def pair(run, **kw):
+    """A proposal [W depends on X, listed first; X refused for a missing field; Y independent]."""
+    x = digest_row(id="x", name="x", covers=[1], completion_check="", **kw)
+    return [digest_row(id="w", name="w", covers=[2], dependencies=["x"]), x, digest_row(id="y", name="y", covers=[3])]
+
+
+def test_p123_a_proposal_that_depends_on_a_refused_batch_mate_is_refused_with_it(inbox_run):
+    run = inbox_run
+    reg, refused, _ = run._register(pair(run))      # W is listed before X: the order does not decide it
+    assert [w["name"] for w in reg] == ["y"]
+    assert [x["workflow"] for x in run.rejections] == ["x", "w"]      # X first: what a row depends on is checked before it
+    w = run.rejections[1]
+    assert w["key"] == ["dependency_refused", "missing"]      # and the rule that refused X, so a refusal for money or scope can be told from one an edit settles
+    assert w["reason"] == ("it depends on 'x', which was refused in this same proposal (required field(s) missing: completion_check); "
+                           "a workflow cannot wait for work that will not exist: fix it and send both again, or take the dependency out")
+
+
+def test_p123_the_refusal_follows_a_chain_and_a_proposal_id(inbox_run):
+    run = inbox_run
+    a = digest_row(id="P-1", name="a", covers=[1], completion_check="")
+    b = digest_row(id="P-2", name="b", covers=[2], dependencies=["P-1"])      # by the proposal's id
+    c = digest_row(id="P-3", name="c", covers=[3], dependencies=["b"])      # by name, behind b
+    reg, refused, _ = run._register([c, b, a])
+    assert not reg and [x["workflow"] for x in run.rejections] == ["a", "b", "c"]
+    assert [x["key"] for x in run.rejections] == [["missing", ["completion_check"]], ["dependency_refused", "missing"], ["dependency_refused", "missing"]]
+    assert run.rejections[2]["reason"].startswith("it depends on 'b', which was refused in this same proposal (it depends on 'P-1', which was")
+
+
+def test_p123_a_refusal_after_the_reason_chain_cascades_too(sort_run):
+    """The script's real run is refused where the real-run rules are checked, after the chain: its dependants are refused all the same."""
+    make, real = sort_run
+    run = make()
+    script, test, notes = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "folder": "relative"}}
+    reg, refused, _ = run._register([test, bad])
+    assert not reg and [x["key"][0] for x in run.rejections] == ["real_run", "dependency_refused"], run.rejections
+    assert run.rejections[1]["key"] == ["dependency_refused", "real_run"]
+
+
+def test_p123_a_rule_about_the_row_itself_comes_before_the_cascade(inbox_run):
+    """The cascade comes after the rules about the row itself, money and scope included: a row with a defect of its own keeps saying so
+    (as test_p24_a_counter_without_a_money_limit_is_rejected has it), and is told about its dependency once that is mended."""
+    run = inbox_run
+    own = digest_row("", id="w", name="w", covers=[2], dependencies=["x"])      # a missing completion_check of its own, and a refused dependency
+    priced = digest_row(id="v", name="v", covers=[3], dependencies=["x"], parts=["no_such_part"])      # parts the rate card does not have
+    reg, refused, _ = run._register([own, priced, digest_row(id="x", name="x", covers=[1], completion_check="")])
+    assert not reg and [x["key"][0] for x in run.rejections] == ["missing", "missing", "parts"], run.rejections
+    assert run.rejections[1]["reason"].startswith("required field(s) missing") and run.rejections[2]["reason"].startswith("unknown rate-card parts")
+
+
+def test_p123_a_refusal_for_what_money_refused_carries_the_money_rule_in_its_key(inbox_run):
+    run = inbox_run
+    big = digest_row(id="big", name="big", covers=[2], parts=["agent_file"] * 80)      # over the budget left
+    run._register([digest_row(id="ok1", name="ok1", covers=[1]), digest_row(id="w", name="w", covers=[3], dependencies=["big"]), big])
+    assert [x["key"] for x in run.rejections] == [["over_budget"], ["dependency_refused", "over_budget"]], run.rejections
+
+
+def test_p123_a_dependency_that_registers_or_is_already_registered_is_no_refusal(inbox_run):
+    run = inbox_run
+    x = digest_row(id="x", name="x", covers=[1])
+    reg, refused, _ = run._register([digest_row(id="w", name="w", covers=[2], dependencies=["x"]), x])      # W first, X fine
+    assert [w["name"] for w in reg] == ["x", "w"] and not refused      # X is registered first, so it has the first id
+    assert [w["id"] for w in reg] == ["W-1", "W-2"]
+    reg2, refused2, _ = run._register([digest_row(id="z", name="z", covers=[3], dependencies=["x"])])      # a registered one, from an earlier call
+    assert [w["name"] for w in reg2] == ["z"] and not refused2
+
+
+def test_p123_deps_first_moves_only_what_a_dependency_requires(j2):
+    r = lambda i, *d: {"id": i, "name": i.upper(), "dependencies": list(d)}
+    names = lambda rows: [x["id"] for x in rows]
+    ordered = [r("a"), r("b", "a"), r("c", "B")]
+    assert names(j2.deps_first(ordered)) == ["a", "b", "c"]      # already in order: the same order (by id or by name)
+    assert names(j2.deps_first([r("c", "B"), r("b", "a"), r("a")])) == ["a", "b", "c"]
+    assert names(j2.deps_first([r("b", "a"), r("x"), r("a")])) == ["a", "b", "x"]      # the one that is needed first goes before its dependant only
+    assert names(j2.deps_first([r("a", "b"), r("b", "a"), r("c")])) == ["b", "a", "c"]      # a cycle is cut where it closes, whatever it holds
+    assert names(j2.deps_first([r("a", "a"), r("b", "nowhere")])) == ["a", "b"]      # itself and an unknown name are no dependency
+    assert names(j2.deps_first([{"id": "a", "dependencies": "b"}, {"id": "b"}])) == ["a", "b"]      # a dependencies field that is no list is read as none
+    assert j2.deps_first([]) == []
+
+
+def test_p123_the_pair_sent_again_with_the_refused_one_fixed_is_not_left_out_and_both_register(inbox_run, monkeypatch):
+    run = inbox_run
+    agents = Agents(run, monkeypatch, identity=identity())      # nobody edits anything here
+    keep, same, _ = run._drop_identical(pair(run))
+    run._register(keep)
+    assert [x["workflow"] for x in run.rejections] == ["x", "w"]
+    again = pair(run)      # sent anew, as Adaptation's reply is parsed anew (a row's atoms are normalised in place when it is checked)
+    fixed = [again[0], {**again[1], "completion_check": NEW_CHECK}]      # W unchanged, X fixed
+    keep, same, _ = run._drop_identical(fixed)
+    assert keep == fixed and same == [] and not agents.calls, (same, agents.calls)      # W is not "the same work as what the validator refused"
+    reg, refused, _ = run._register(keep)
+    assert sorted(w["name"] for w in reg) == ["w", "x"] and not refused
+
+
+def test_p123_a_refused_row_sent_again_alone_is_still_left_out(inbox_run, monkeypatch):
+    """BATCH_RULES holds only the rules that read the rest of the proposal: a row refused for its own field, resent unchanged, is the same work."""
+    run = inbox_run
+    keep, *_ = run._drop_identical(pair(run))
+    run._register(keep)
+    keep2, same, _ = run._drop_identical([pair(run)[1]])
+    assert same == ["x"] and not keep2
+
+
+# ---- P124 (D601, SUT-60): a workflow whose dependency is refused, unfunded or skipped is held by code and goes to the Requester's one question
+def dead_run(run, cause, dep="u"):
+    """W registered with a dependency `dep` that will never be built, for `cause`: a refused proposal, a workflow Priority left unfunded
+    (the budget cannot pay for it), or a send that was skipped."""
+    if cause == "refused":
+        run._agree([digest_row(id="w", name="w", covers=[2])])
+        run.workflows[0]["dependencies"] = [dep]
+        run._register([digest_row(id=dep, name=dep, covers=[1], completion_check="")])      # refused, so nothing is called u
+        return run.workflows[0]
+    run._agree([digest_row(id=dep, name=dep, covers=[1]), digest_row(id="w", name="w", covers=[2], dependencies=[dep])])
+    run.workflows[0]["status"] = cause      # what Priority's HOLD (unfunded) and a capped send (skipped) leave
+    return run.workflows[1]
+
+
+def schedule_row(run, w):
+    return run._schedule_rows([w])[0]
+
+
+@pytest.mark.parametrize("cause", ["refused", "unfunded", "skipped"])
+def test_p124_a_dependency_that_is_never_built_is_reported_as_dead_and_no_longer_as_waited_for(inbox_run, cause):
+    run = inbox_run
+    w = dead_run(run, cause)
+    row = schedule_row(run, w)
+    assert row["dead_dependencies"] == {"u": cause} and row["waits_for"] == [] and row["unknown_dependencies"] == [], row
+
+
+@pytest.mark.parametrize("status", ["registered", "held", "running", "done", "parked"])
+def test_p124_a_name_that_another_workflow_still_carries_is_not_dead(inbox_run, status):
+    """u was left unfunded, and u was proposed again: the dependency waits for that one (or is met), it is not dead."""
+    run = inbox_run
+    w = dead_run(run, "unfunded")
+    u = run.workflows[0]
+    again = {**u, "id": "W-9", "status": status, "proposal_id": None}
+    if status == "parked":      # left unbuilt on purpose: _park parks what waits for it (not changed here)
+        again["status"], again["failure"] = "failed", ["parked", "left unbuilt"]
+    run.workflows.append(again)
+    row = schedule_row(run, w)
+    assert "dead_dependencies" not in row and row["waits_for"] == ([] if status == "done" else ["u"]), (status, row)
+
+
+def test_p124_a_failed_dependency_is_still_p94s(inbox_run):
+    run = inbox_run
+    w = dead_run(run, "unfunded")
+    u = run.workflows[0]
+    u["status"], u["failure"] = "failed", ["build", "x"]      # failed for real: P94 (D563) reads it, as before
+    row = schedule_row(run, w)
+    assert "dead_dependencies" not in row and row["failed_dependencies"] == ["u"] and row["waits_for"] == []
+
+
+def test_p124_a_refused_name_that_a_workflow_took_later_is_not_dead(inbox_run):
+    run = inbox_run
+    w = dead_run(run, "refused")
+    assert schedule_row(run, w)["dead_dependencies"] == {"u": "refused"}
+    run._register([digest_row(id="u2", name="u", covers=[1])])      # a workflow of that name exists now
+    assert "dead_dependencies" not in schedule_row(run, w)
+    run.workflows[-1]["status"] = "failed"      # and it failed: P94's, not a refused name
+    row = schedule_row(run, w)
+    assert "dead_dependencies" not in row and row["failed_dependencies"] == ["u"]
+
+
+def test_p124_the_coordination_prompt_names_a_dead_dependency_only_when_there_is_one(inbox_run, monkeypatch):
+    run = inbox_run
+    seen = recording(run, monkeypatch, lambda fn: fn == "coordination")
+    run._agree([digest_row(id="w", name="w", covers=[2])])
+    run._turn_coordination({"kind": "schedule"})
+    assert "dead_dependencies" not in seen[-1][2]
+    run.workflows[0]["dependencies"] = ["u"]
+    run._register([digest_row(id="u", name="u", covers=[1], completion_check="")])
+    run._turn_coordination({"kind": "schedule"})
+    assert "dead_dependencies: " in seen[-1][2] and '"dead_dependencies": {"u": "refused"}' in seen[-1][2]
+
+
+def coordinator(run):
+    """Coordination as a model that does not notice: it names every waiting workflow ready and holds none."""
+    def reply(fmt, task):
+        todo = [w["id"] for w in run.workflows if w["status"] in ("registered", "held")]
+        return {"say": "@Priority", "rule": "in order", "order": todo, "ready_now": todo, "holds": []}
+    return reply
+
+
+@pytest.mark.parametrize("cause,why", [("refused", "was refused by the validator"), ("unfunded", "could not be paid for under the budget"),
+                                       ("skipped", "was skipped")])
+def test_p124_a_workflow_that_needs_work_never_built_is_held_by_code_and_goes_to_the_requesters_one_question(inbox_run, monkeypatch, cause, why):
+    run = inbox_run
+    w = dead_run(run, cause)
+    agents = Agents(run, monkeypatch, coordination=coordinator(run), identity=identity())      # the model names W ready and holds nothing
+    run._turn_coordination({"kind": "schedule"})
+    assert w["status"] == "held" and run.turn != "priority", (w["status"], run.turn)      # code held it
+    assert run.paused and run.paused["kind"] == "question" and run.paused["about"] == ["scope"]      # no Adaptation bounce first
+    q = run.paused["questions"][0]
+    assert q["question"] == f"w cannot be built: it needs u, which {why}. Pick the option, or type what is right and the team goes on with that."
+    assert q["options"] == ["Leave this part unbuilt and finish the rest (recommended)"]
+    assert agents.count("identity") == 0 and agents.count("coordination", "YOU HOLD") == 0      # nobody edits a dependency; nobody is asked for fields
+    answered(run, "Option 1")
+    assert w["status"] == "failed" and w["failure"] == ["parked", f"it needs u, which {why}"] and not w["charged"]
+    assert run.turn == "coordination"
+
+
+@pytest.mark.parametrize("cause,written", [("unfunded", "W-1"), ("refused", "P-9")])
+def test_p124_the_words_name_the_dependency_not_its_id(inbox_run, monkeypatch, cause, written):
+    run = inbox_run
+    if cause == "refused":
+        run._agree([digest_row(id="w", name="w", covers=[2])])
+        w = run.workflows[0]
+        run._register([digest_row(id="P-9", name="q", covers=[1], completion_check="")])
+    else:
+        w = dead_run(run, cause)
+    w["dependencies"] = [written]      # by the workflow's id, or the refused proposal's id
+    Agents(run, monkeypatch, coordination=coordinator(run), identity=identity())
+    run._turn_coordination({"kind": "schedule"})
+    name = "q" if cause == "refused" else "u"
+    assert run.paused["questions"][0]["question"].startswith(f"w cannot be built: it needs {name}, which ")
+
+
+def test_p124_coordinations_own_words_for_the_hold_are_kept_in_the_chat(inbox_run, monkeypatch):
+    run = inbox_run
+    w = dead_run(run, "skipped")
+    Agents(run, monkeypatch, coordination=lambda fmt, task: {"say": "@Priority", "rule": "r", "order": [w["id"]], "ready_now": [],
+                                                              "holds": [{"id": w["id"], "missing": "the digest is not sent"}]}, identity=identity())
+    run._turn_coordination({"kind": "schedule"})
+    assert any("HOLD W-2: the digest is not sent" in m["text"] for m in run.chat) and run.paused      # its words; the question is code's
+
+
+def test_p124_typed_words_do_not_free_it_it_is_left_unbuilt_when_held_again(inbox_run, monkeypatch):
+    run = inbox_run
+    w = dead_run(run, "unfunded")
+    Agents(run, monkeypatch, coordination=coordinator(run), identity=identity())
+    run._turn_coordination({"kind": "schedule"})
+    answered(run, "Build it anyway.")      # Identity edits nothing that can bring u back
+    assert w["status"] == "registered" and run.turn == "coordination"
+    run._turn_coordination({"kind": "schedule"})      # held again, asked once already: left unbuilt, never lifted
+    assert w["status"] == "failed" and w["failure"][0] == "parked" and not run.paused
+
+
+def test_p124_other_work_goes_on_first_and_the_question_comes_when_nothing_else_can_run(inbox_run, monkeypatch):
+    run = inbox_run
+    w = dead_run(run, "unfunded")
+    run._agree([digest_row(id="z", name="z", covers=[3])])
+    Agents(run, monkeypatch, coordination=coordinator(run), identity=identity())
+    run._turn_coordination({"kind": "schedule"})
+    assert not run.paused and run.turn == "priority" and run.handoff["wid"] == "W-3" and w["status"] == "held"
+    run.workflows[2]["status"] = "done"
+    run._turn_coordination({"kind": "schedule"})
+    assert run.paused and run.paused["kind"] == "question"
+
+
+def test_p124_a_hold_a_dispute_lifted_stays_lifted(inbox_run, monkeypatch):
+    run = inbox_run
+    w = dead_run(run, "unfunded")
+    w["hold_override"] = True      # settled in a conflict: it can't be held again (the old rule, kept)
+    Agents(run, monkeypatch, coordination=coordinator(run), identity=identity())
+    run._turn_coordination({"kind": "schedule"})
+    assert w["status"] == "registered" and run.turn == "priority" and run.handoff["wid"] == w["id"]
+
+
+def test_p124_a_workflow_that_waits_for_live_work_is_not_held_by_code(inbox_run, monkeypatch):
+    run = inbox_run
+    run._agree([digest_row(id="u", name="u", covers=[1]), digest_row(id="w", name="w", covers=[2], dependencies=["u"])])
+    Agents(run, monkeypatch, coordination=coordinator(run), identity=identity())
+    run._turn_coordination({"kind": "schedule"})
+    assert run.turn == "priority" and run.handoff["wid"] == "W-1" and run.workflows[1]["status"] == "registered"      # u first, w waits as before
+
+
+def test_p124_a_hold_on_a_held_dependency_ends_in_the_one_question_and_parks_both(inbox_run, monkeypatch):
+    """Pinned, not changed: a dependency that is itself held is settled by the hold's own path (D468), and parking it parks what waits for it."""
+    run = inbox_run
+    Agents(run, monkeypatch, coordination=holder(run, edit=False, when=lambda w: w["name"] == "u"), identity=identity())
+    run._agree([digest_row(id="u", name="u", covers=[1]), digest_row(id="w", name="w", covers=[2], dependencies=["u"])])
+    for n in range(12):
+        if run.paused:
+            break
+        if run.turn == "coordination":
+            run._turn_coordination({"kind": "schedule"})
+        else:
+            last_u = [w["id"] for w in run.workflows if w["name"] == "u"][-1]
+            run._agree([digest_row(id=f"u{n}", name="u", covers=[1], replaces=[last_u], goal_gap=f"words {n}",
+                                   completion_check=f"{NEW_CHECK}, take {n}")])
+    assert run.paused and run.paused["kind"] == "question"
+    answered(run, "Option 1")
+    assert "u" in left(run) and "w" in left(run), left(run)
+
+
+def test_p124_a_parked_dependency_is_not_changed_here(inbox_run):
+    """Pinned, not changed: a workflow registered after its dependency was left unbuilt still waits for it (D601 'not covered')."""
+    run = inbox_run
+    w = dead_run(run, "unfunded")
+    u = run.workflows[0]
+    u["status"], u["failure"] = "failed", ["parked", "left unbuilt"]
+    assert schedule_row(run, w)["waits_for"] == ["u"] and "dead_dependencies" not in schedule_row(run, w)
+
+
+def test_p124_work_the_budget_could_not_pay_for_is_asked_about_at_the_first_hold_not_after_audit(inbox_run, monkeypatch):
+    """End to end through Priority's own check: u is over the envelope, Priority holds it (unfunded), Coordination looks again."""
+    run = inbox_run
+    Agents(run, monkeypatch, priority=lambda fmt, task: {"say": "@Coordination no money", "decision": "HOLD", "next": "Coordination"},
+           adaptation=lambda fmt, task: {"say": "nothing", "act": "PROPOSE", "workflows": [], "next": "Priority"}, identity=identity())
+    run._agree([digest_row(id="u", name="u", covers=[1]), digest_row(id="w", name="w", covers=[2], dependencies=["u"])])
+    run.workflows[0]["charged"] = False
+    run.budget = 5      # u costs more than what is left
+    run._recalc_spent()
+    turns = []
+    for _ in range(12):
+        if run.paused or not run.turn:
+            break
+        turns.append(run.turn)
+        run._dispatch_turn()
+    assert [w["status"] for w in run.workflows] == ["unfunded", "held"], turns
+    assert run.paused and run.paused["kind"] == "question" and "w cannot be built: it needs u, which could not be paid for" in run.paused["questions"][0]["question"]
+    assert "audit" not in turns and "adaptation" not in turns, turns      # no Adaptation bounce, no Audit round: asked at the first hold
