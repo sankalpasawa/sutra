@@ -233,10 +233,10 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     Claude session a one-shot call kept in its row of calls.jsonl (D565); P96 has the launch of a sandboxed program in llm and says "could not
     start" when the sandbox could not (D571); P97 refuses a real run on Windows without a ready sandbox (D571); P98 makes a type complete or not made at all, and mends a saved one that lacks parts (D572); P104 keeps the page's
     no-errors gate out of a folder or document charter (D583); P105 sends the test file the charter names first when Audit's input is
-    over the limit (D583); P113 and P114 make a real-run item code's, not a workflow's, for the plan judge (D596); P115 and P116 say a built workflow waits for its real run and make a charter file that says it was not run a gate (D597)."""
+    over the limit (D583); P113 and P114 make a real-run item code's, not a workflow's, for the plan judge (D596); P115 and P116 say a built workflow waits for its real run and make a charter file that says it was not run a gate (D597); P117 and P118 mark a build whose last checks failed, in the row, the chat line, the part and the map (D598)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P113", "P114", "P115", "P116"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583
+    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P113", "P114", "P115", "P116", "P117", "P118"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)
@@ -252,6 +252,7 @@ def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
              "P104": ("j2.py", "P104 (D583)"), "P105": ("j2.py", "def charter_test"),      # D583
              "P113": ("j2_realization.py", "def real_run_items"), "P113 ": ("j2.py", "def _real_run_positions"),      # D596
              "P115": ("j2.py", "def _stamp_real_run_waiting"), "P115 ": ("j2_studio.py", "awaiting_real_run"),      # D597
+             "P117": ("j2.py", "def _built_line"), "P117 ": ("j2_studio.py", "checks_failed"), "P118": ("j2_map.py", "failed=()"),      # D598
              "P2 ": ("j2_types.py", "J2_AGENTS_DIR"),
              "P16": ("j2.py", '{**(_read(self.dir, "settings.json", {}) or {}), "decide_for_me": True}'),
              "P2": ("j2_realization.py", "J2_AGENTS_DIR")}

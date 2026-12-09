@@ -2488,7 +2488,7 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
 
 # conditions checked on an output folder's files (J2Run._folder_condition), not on its text
 FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present", "no-placeholder-files")      # P115 (D597)
-CODE_FLAGS = ("awaiting_real_run",)      # P115 (D597): keys code stamps on a workflow row; no agent's state of the workflows shows them
+CODE_FLAGS = ("awaiting_real_run", "checks_failed")      # P115 (D597), P117 (D598): keys code stamps on a workflow row; no agent's state of the workflows shows them
 
 
 def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
@@ -13039,10 +13039,11 @@ class J2Run:
         nxt, note = "coordination", None      # a builder only reports to Coordination: code sets it, whatever "next" says
         human = self._human_output(w, meta, sid)
         self._atom_outputs(w, meta, attempt)
+        says = self._built_line(w, failed, human)      # P117 (D598)
         w["status"], w["version"] = "done", len(self.sites)
         self.save("workflows.json", self.workflows)
         self._board_forward(w)      # built after a board change to a document it depends on: marked re-checked
-        self._say(fn, f"@Coordination {human}" + (f" [read {', '.join(board_read)}]" if board_read else ""), nxt, note,
+        self._say(fn, f"@Coordination {says}" + (f" [read {', '.join(board_read)}]" if board_read else ""), nxt, note,
                   workflow=fn, human_output=human, version=len(self.sites), section=sid, workflow_cost=w["cost"],
                   **({"board_read": board_read} if board_read else {}))
         size = len(html_out.encode("utf-8"))
@@ -13182,9 +13183,10 @@ class J2Run:
             return self._handoff("coordination", kind="schedule")
         human = self._human_output(w, meta, w["section"])
         self._atom_outputs(w, meta, attempt)
+        says = self._built_line(w, failed, human)      # P117 (D598)
         w["status"], w["version"], w["artifact"] = "done", len(self.sites), f
         self.save("workflows.json", self.workflows)
-        self._say(fn, f"@Coordination {human}", "coordination", None, workflow=fn, human_output=human,
+        self._say(fn, f"@Coordination {says}", "coordination", None, workflow=fn, human_output=human,
                   version=len(self.sites), section=w["section"], workflow_cost=w["cost"], artifact=f)
         if failed:
             bad = sorted({r["atom"] for r in failed})
@@ -13519,9 +13521,10 @@ class J2Run:
             return self._handoff("coordination", kind="schedule")
         human = self._human_output(w, meta, w.get("section"))
         self._atom_outputs(w, meta, attempt)
+        says = self._built_line(w, failed, human)      # P117 (D598)
         w["status"], w["version"] = "done", len(self.sites)
         self.save("workflows.json", self.workflows)
-        self._say(fn, f"@Coordination {human}", "coordination", None, workflow=fn, human_output=human,
+        self._say(fn, f"@Coordination {says}", "coordination", None, workflow=fn, human_output=human,
                   version=len(self.sites), section=w.get("section"), workflow_cost=w["cost"])
         if failed:
             bad = sorted({x["atom"] for x in failed})
@@ -13533,6 +13536,17 @@ class J2Run:
             return self._handoff("adaptation", kind="atom_failed", wid=fn, atoms=bad, attempt=attempt, owner_note="")
         self._output_passed(w)      # P56 (D472)
         self._handoff("coordination", kind="schedule")
+
+    def _built_line(self, w, failed, human):
+        """P117 (D598): `checks_failed` on the row, from the receipts of the LAST checked build (`failed`, the list of the last _run_checks):
+        the atoms whose checks did not pass, sorted; cleared when that build's checks passed. The chat line is the builder's own words,
+        and "Built, but its checks failed: ..." before them when they did not: a failed check is no clean finish."""
+        bad = sorted({x["atom"] for x in failed})
+        if bad:
+            w["checks_failed"] = bad
+        elif "checks_failed" in w:
+            w["checks_failed"] = []
+        return f"Built, but its checks failed: {', '.join(bad)}. {human}" if bad else human
 
     def _human_output(self, w, meta, sid):
         """1 to 3 plain sentences saying what the builder built. Code fixes an unusable one itself, with no re-ask
@@ -15625,6 +15639,9 @@ class J2Run:
                                         recheck="check corrected by Adaptation"):
                     self._seal_atoms(w, [a], MAX_CHECK_ATTEMPTS)
                     if a.get("status") == "passed":
+                        if a["id"] in (w.get("checks_failed") or []):      # P117 (D598): its check was wrong and now passes: no longer listed
+                            w["checks_failed"] = [x for x in w["checks_failed"] if x != a["id"]]
+                            self.save("workflows.json", self.workflows)
                         return self._handoff("coordination", kind="schedule")
         a["status"] = "escalated"
         self._event("adaptation", "atom_escalated", f"{a['id']}: {verdict or 'no verdict'}")

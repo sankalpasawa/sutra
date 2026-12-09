@@ -2745,5 +2745,10 @@
   "id": "D597",
   "label": "a built workflow waits for its real run, and a charter file that says it was not run is a gate (D597)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D598",
+  "label": "a built workflow whose checks failed is marked, not announced as done (D598)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
