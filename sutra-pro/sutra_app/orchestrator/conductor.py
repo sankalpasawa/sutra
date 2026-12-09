@@ -877,12 +877,12 @@ class Conductor:
         return {"expire": expire, "scrub": scrub, "refuse": refuse, "extended": extended, "lease": lease_default}
 
     def _project_limit(self, tx: Tx, project_id: str, now: int, created_at: int, caps: dict[str, Any]) -> bool:
-        """The project's own limits (MAN-9): wall time (`project_wall_s`, 2 hours) and dollars (`budget_usd`, when the owner set one). Past either the project is stopped by the system (the ladders
+        """The project's own limits (MAN-9): wall time (`project_wall_s`, from the project's own caps) and dollars (`budget_usd`, when the owner set one). Past either the project is stopped by the system (the ladders
         run at the end of the tick), with an audit row `trigger.project_wall` or `trigger.project_usd` and a plain note. True when it was stopped."""
         wall = int(caps.get("project_wall_s") or NODE_DEFAULT_CAPS["project_wall_s"] or 7200)
         reason = action = ""
         began = tx.conn.execute("SELECT MIN(t.started_at) FROM tasks t JOIN agent_nodes n ON n.task_id = t.id WHERE n.project_id = ? AND t.started_at IS NOT NULL", (project_id,)).fetchone()[0]
-        # the wall time counts from the first node's start (a project that waits for an answer is not running, D321 b) and leaves out the time it was paused
+        # the wall time counts from the first node's start (a project that waits for an answer is not running, D321 b) and leaves out the time it was paused, slept, or had only questions open (D610)
         if began is not None and now - int(began) - self._paused_seconds(tx, project_id, now, int(began)) > wall:
             reason, action = f"the project ran longer than {wall // 60} minutes", "trigger.project_wall"
         else:
@@ -909,8 +909,8 @@ class Conductor:
     @staticmethod
     def _paused_seconds(tx: Tx, project_id: str, now: int, since: int) -> int:
         """How long the project did not work after `since`: the UNION of its pauses (audit rows `project.paused` and `project.resumed`; one still on counts until `now`) and of the gaps found while the
-        computer slept or Sutra was closed (`project.slept`: its `target` is when the gap ended, else the row's time, and its `ref` the seconds). Overlapping intervals count once: a project paused overnight with the
-        laptop closed is away once, not twice (N-1)."""
+        computer slept or Sutra was closed (`project.slept`: its `target` is when the gap ended, else the row's time, and its `ref` the seconds) and of the time it only waited for the owner's answer
+        (`_waiting_spans`, D610). Overlapping intervals count once: a project paused overnight with the laptop closed is away once, not twice (N-1)."""
         spans: list[tuple[int, int]] = []
         began = None
         for row in tx.conn.execute("SELECT at, action FROM node_audit WHERE project_id = ? AND action IN ('project.paused','project.resumed') ORDER BY seq", (project_id,)):
@@ -925,6 +925,7 @@ class Conductor:
             if str(row["ref"]).isdigit():
                 end = int(row["target"]) if str(row["target"]).isdigit() else int(row["at"])
                 spans.append((end - int(row["ref"]), end))
+        spans.extend(Conductor._waiting_spans(tx, project_id, now))
         total, reach = 0, since
         for start, end in sorted((max(a, since), min(b, now)) for a, b in spans):
             if end <= start:
@@ -934,6 +935,49 @@ class Conductor:
                 total += end - start
                 reach = end
         return total
+
+    @staticmethod
+    def _waiting_spans(tx: Tx, project_id: str, now: int) -> list[tuple[int, int]]:
+        """The time the project did nothing but wait for the owner (D610): a step's question is open from the moment it was asked until the message that answered it (or until `now` while its task still
+        waits), read from the questions the tasks already keep in their chats. While another step is working the project is working, so that time is not left out: the result is the time some question
+        was open minus the time some step was live without one open. A task that waits with no question row found (an older run) is taken as waiting since its last event."""
+        questions: dict[str, list[tuple[int, int]]] = {}
+        tasks = tx.conn.execute("SELECT t.id AS id, t.status AS status, t.started_at AS started_at, t.ended_at AS ended_at, t.last_event_at AS last_event_at FROM tasks t "
+                                "JOIN agent_nodes n ON n.task_id = t.id WHERE n.project_id = ? AND t.started_at IS NOT NULL", (project_id,)).fetchall()
+        for task in tasks:
+            live = task["status"] == "waiting_user"
+            spans = []
+            for q in tx.conn.execute("SELECT m.at AS at, a.at AS answered_at FROM chat_messages m LEFT JOIN chat_messages a ON a.id = m.answered_by WHERE m.kind = 'question' AND m.task_id = ?", (task["id"],)):
+                if q["answered_at"] is not None:
+                    spans.append((int(q["at"]), max(int(q["at"]), int(q["answered_at"]))))
+                elif live:
+                    spans.append((int(q["at"]), now))                            # still unanswered, and the task is waiting for it
+            if live and not any(end == now for _, end in spans):
+                spans.append((int(task["last_event_at"] or task["started_at"]), now))
+            questions[task["id"]] = spans
+        working: list[tuple[int, int]] = []
+        for task in tasks:
+            start = int(task["started_at"])
+            end = int(task["ended_at"]) if task["ended_at"] is not None else (now if task["status"] in ("starting", "running", "waiting_user") else start)
+            working.extend(Conductor._minus([(start, max(start, end))], questions[task["id"]]))
+        return Conductor._minus([span for spans in questions.values() for span in spans], working)
+
+    @staticmethod
+    def _minus(spans: list[tuple[int, int]], others: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        """The parts of `spans` that no span of `others` covers."""
+        out = [(a, b) for a, b in spans if b > a]
+        for c, d in others:
+            cut: list[tuple[int, int]] = []
+            for a, b in out:
+                if d <= a or c >= b:
+                    cut.append((a, b))
+                    continue
+                if c > a:
+                    cut.append((a, c))
+                if d < b:
+                    cut.append((d, b))
+            out = cut
+        return out
 
     def _scrubbed_nodes(self, tx: Tx, project_id: str, scrub: list[str], counts: dict[str, int]) -> None:
         """D303: a node whose prompts were scrubbed `SCRUB_LIMIT` times (rows of `egress.jsonl` that name it and found something) is ended: audit `trigger.egress_scrub`, a plain note, its task

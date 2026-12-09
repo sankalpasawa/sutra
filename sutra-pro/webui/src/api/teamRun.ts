@@ -116,7 +116,7 @@ export interface TeamState {
   total: number
   /** The Decide for me switch as the engine holds it (`decide_for_me`): the team answers its own questions. */
   decideForMe: boolean
-  /** Seconds a live, running run has had nothing active (`quiet.seconds`, D611: nobody thinking, no part under way, no model call, nothing new published for 30 s); null while anything is active. */
+  /** Seconds a live, running run has had nothing active (`quiet.seconds`, D611: nobody thinking, no part under way, no model call, nothing new published for the declared silent time, `config.silent_after_s`); null while anything is active. */
   quietS: number | null
 }
 

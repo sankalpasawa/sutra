@@ -213,7 +213,8 @@ def test_the_limits_in_plain_words():
     assert NodeMeter(wall_s=90).limit_words("wall") == "90 seconds of working time"
     assert NodeMeter(max_calls=400).limit_words("calls") == "400 model calls"
     assert NodeMeter(max_calls=1).limit_words("calls") == "1 model call"
-    assert NodeMeter().limit_words("usd") == "its dollar allowance" and NodeMeter(max_usd=2.5).limit_words("usd") == "$2.5"
+    assert NodeMeter(max_usd=2.5).limit_words("usd") == "$2.5"
+    assert [NodeMeter().limit_words(which) for which in sorted(llm.CAP_WORDS)] == ["", "", ""]                 # a limit the meter does not have is not named: no value is made up
 
 
 # ---- D610: the outcome of a cap stop is built and read in one place (llm.cap_outcome, llm.cap_reached) ---------------------------------------------------------------------------------------
