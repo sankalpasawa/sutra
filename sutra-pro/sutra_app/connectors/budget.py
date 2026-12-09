@@ -2,7 +2,7 @@
 
 The ceiling is per model, not per provider ("Claude's window" is not a number). Unknown model: the smallest catalogued window is assumed
 (`window_source="assumed-floor"`): a needlessly short carry-over is a degraded success, an overrun is a rejected request. Characters to tokens
-uses 3.0 (dense tool text), which overstates prose, on purpose; the result is an ESTIMATE and says so.
+uses 3.0, a declared figure that is not measured against real text; the result is an ESTIMATE and says so.
 
 LOWER ONLY: `carry_chars` is `min(J2 cap, budget)`. J2's rule (`transcript.FULL_CHARS`, `TAIL_MESSAGES`, `DIGEST_CAP_CHARS`) stays the ceiling
 for every model, so a large window never makes a carry-over bigger than J2's; a small one makes it smaller.
