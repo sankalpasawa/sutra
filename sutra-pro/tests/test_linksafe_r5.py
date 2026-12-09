@@ -468,6 +468,26 @@ def test_the_dry_runs_copy_refuses_a_file_that_grows_past_the_limit_after_the_fo
     assert (tmp / "dry" / "small.txt").is_file() and not (tmp / "dry" / "grows.txt").exists()
 
 
+def test_an_entry_that_vanishes_while_the_folder_is_copied_is_left_out_and_named_not_a_copy_that_fails_whole(area, monkeypatch):
+    """A survivor that flips names every few milliseconds makes `copystat` of a link it just removed raise: the whole copy failed, so the test rerun was not run at all (182 of 300 in round 4's live run)."""
+    tmp, run, out = area
+    (out / "main.py").write_text("print(1)", encoding="utf-8")
+    (out / "ln").symlink_to("main.py")
+    real = shutil.copystat
+
+    def vanished(src, dst, *a, **k):
+        if os.path.basename(src) == "ln":
+            raise FileNotFoundError(2, "No such file or directory", src)
+        return real(src, dst, *a, **k)
+    monkeypatch.setattr(shutil, "copystat", vanished)
+    assert j2.copy_builder_folder(str(out), str(tmp / "rerun")) == ["ln"] and (tmp / "rerun" / "main.py").is_file()
+    rr = j2.sandbox_rerun(str(out), [sys.executable, "{target}"], "main.py", 20)
+    assert rr["pass"] is True and "ln" in rr["evidence"] and "not copied" in rr["evidence"]
+    monkeypatch.setattr(shutil, "copystat", lambda *a, **k: (_ for _ in ()).throw(shutil.Error("not a list of entries")))
+    with pytest.raises(shutil.Error):                                                                            # an error that is not one entry's is not swallowed
+        j2.copy_builder_folder(str(out), str(tmp / "rerun2"))
+
+
 def test_the_dry_run_says_in_its_event_what_its_copy_left_out(area, monkeypatch):
     """A dry run on an incomplete copy said only that the program failed."""
     tmp, run, out = area

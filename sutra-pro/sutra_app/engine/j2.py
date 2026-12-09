@@ -3828,8 +3828,14 @@ def copy_builder_folder(src, dst, ignore=None, cap=None, exist_ok=True):
     `linksafe.copy_file` from a directory handle, so a name that a process the builder's shell left running swaps for a link or a pipe after the listing is refused at the open, never read or waited on, and a file
     over `cap` bytes is not copied. `shutil.copytree` alone opens each name by name. Returns the files left out (their paths below `src`); a full disk is raised."""
     left = []
-    shutil.copytree(src, dst, symlinks=True, ignore=ignore, dirs_exist_ok=exist_ok, copy_function=linksafe.copy_function(src, max_bytes=cap, left_out=left))
-    return sorted(os.path.relpath(x, src) for x in left)
+    try:
+        shutil.copytree(src, dst, symlinks=True, ignore=ignore, dirs_exist_ok=exist_ok, copy_function=linksafe.copy_function(src, max_bytes=cap, left_out=left))
+    except shutil.Error as e:      # an entry that vanished or turned into something else between the listing and its copy (a process the builder's shell left running does it every few milliseconds) is left out and named, not a copy that fails whole
+        errors = e.args[0] if e.args and isinstance(e.args[0], list) else None
+        if not errors or not all(isinstance(x, tuple) and len(x) == 3 for x in errors):
+            raise
+        left += [x[0] for x in errors]
+    return sorted({os.path.relpath(x, src) for x in left})
 
 
 def left_note(left, shown=3):
