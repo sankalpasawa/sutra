@@ -438,6 +438,18 @@ def test_a_node_that_reached_its_cap_has_a_note_that_names_the_limit(rig):      
     assert [r["action"] for r in rig.audit("trigger.cap_reached")] == ["trigger.cap_reached"]
 
 
+@pytest.mark.parametrize("outcome", ["stopped: this step ran out of time (limit: 1 hour) and more", "stopped: this step reached a limit", "stopped: this step crashed",
+                                     "stopped: this step ran out of time (limit: 5 hours"])
+def test_a_stop_that_only_starts_like_a_cap_stop_is_a_failure_to_retry_not_a_cap(rig, outcome):                                 # D610, review of 0.17.4 wave 3
+    """The conductor asks `llm.cap_reached`, which reads exactly what `cap_outcome` writes. The first version of the check was any outcome that starts
+    with "stopped: this step ", which also took a line a later host might write for another reason and left the node unretried."""
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.finish(tasks["a1"], status="crashed", outcome=outcome, handoff=False)
+    assert rig.audit("trigger.cap_reached") == [] and notes(rig, reservation.project_id, "cap") == []
+    node = rig.sql("SELECT * FROM agent_nodes WHERE plan_ref = 'a1'").fetchone()
+    assert node["attempt"] == 2 and node["state"] in ("queued", "leased", "running"), dict(node)      # tried again, as any other crash
+
+
 def test_a_cap_note_from_an_engine_that_wrote_no_value_names_no_value(rig):                                                   # D610
     reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
     rig.finish(tasks["a1"], status="crashed", outcome="stopped: this step ran out of time", handoff=False)
