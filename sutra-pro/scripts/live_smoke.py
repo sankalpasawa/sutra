@@ -520,8 +520,8 @@ class AppRun:
         default_budget = ctx.budget(APP_BUDGET)
 
         class BudgetLauncher(ProcessLauncher):
-            def environment(self, spec: Any) -> dict[str, str]:
-                env = super().environment(spec)
+            def environment(self, spec: Any, **kw: Any) -> dict[str, str]:      # D574: ProcessLauncher passes unfenced=
+                env = super().environment(spec, **kw)
                 env.setdefault("J2_BUDGET", default_budget)
                 return env
 
