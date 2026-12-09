@@ -49,6 +49,8 @@ import stat
 import sys
 import time
 
+from sutra_app import linksafe
+
 __all__ = ["SCHEMA", "Refused", "config", "limits", "snapshot", "tree", "output_tail", "rewritten", "as_planned", "main_result", "receipt_id", "redactor",
            "record", "finish", "code_summary", "summary_of", "audit_result_line", "preview", "load", "row_of", "chunk", "whole", "page", "target", "file_command", "text_of"]
 
@@ -85,13 +87,16 @@ def _sha(path):
 
 def snapshot(root):
     """{relative path: {"size", "sha256"}} of every file under root, read in blocks. A file that cannot be read (a broken
-    link, no permission) is {"size": None, "sha256": "unreadable"}, never raised (J2's _tree, D452 review R1-3)."""
+    link, no permission) is {"size": None, "sha256": "unreadable"}, never raised (J2's _tree, D452 review R1-3). D612: a named pipe,
+    a socket, a device or a link that leaves the folder is unreadable too and is never opened (a pipe a builder's shell made
+    would block the read for ever); a link that stays inside the folder is followed, as before."""
     out = {}
     for r, _, fs in os.walk(root):
         for name in fs:
             p = os.path.join(r, name)
             try:
-                row = {"size": os.path.getsize(p), "sha256": _sha(p)}
+                sha, size = linksafe.digest(root, p, inside_links=True)
+                row = {"size": size, "sha256": sha}
             except OSError:
                 row = {"size": None, "sha256": "unreadable"}
             out[os.path.relpath(p, root).replace(os.sep, "/")] = row

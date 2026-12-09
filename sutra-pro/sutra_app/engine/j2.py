@@ -1156,9 +1156,8 @@ def _tree(root):
     for r, _, fs in os.walk(root):
         for f in fs:
             p = os.path.join(r, f)
-            try:
-                with open(p, "rb") as fh:
-                    h = hashlib.sha256(fh.read()).hexdigest()
+            try:      # (D612): in blocks; a pipe, a socket, a link that leaves the folder or a file that is not regular is unreadable, never opened (a pipe would block for ever)
+                h = linksafe.digest(root, p, inside_links=True)[0]
             except OSError:
                 h = "unreadable"
             out[os.path.relpath(p, root).replace(os.sep, "/")] = h
@@ -1267,13 +1266,18 @@ def charter_test(goal, conditions):
     return ""
 
 
+def read_cap():
+    """(D612) the most one file of a builder's folder may be when the host reads it whole: the step's own byte limit (J2_AGENT_MAX_BYTES), which a folder over makes the call a BuilderToolFault."""
+    return int(agent_setting("J2_AGENT_MAX_BYTES"))
+
+
 def folder_text(folder, limit=2_000_000):
     """Every text file in a folder, joined: what a facts check reads."""
     out, n = [], 0
     for d, _, files in os.walk(folder):
         for f in sorted(files):
             try:
-                t = linksafe.read_text(folder, os.path.join(d, f))[:max(limit - n, 0)]      # (D612): never through a link
+                t = linksafe.read_text(folder, os.path.join(d, f), limit=max(limit - n, 0))      # (D612): never through a link; in blocks, only as many as the limit needs
             except (OSError, UnicodeDecodeError):
                 continue
             out.append(t)
@@ -3624,9 +3628,8 @@ def _texts_under(dirs, suffixes):
             for f in fs:
                 p = os.path.join(d, f)
                 try:
-                    if f.endswith(suffixes) and os.path.getsize(p) <= 262144:
-                        with open(p, encoding="utf-8", errors="ignore") as fh:
-                            yield os.path.relpath(p, root).replace(os.sep, "/"), fh.read()      # D559: one path form on every OS
+                    if f.endswith(suffixes):      # (D612): a file over 256 KiB is refused by the read, a pipe or a link that leaves the folder is never opened
+                        yield os.path.relpath(p, root).replace(os.sep, "/"), linksafe.read_text(root, p, errors="ignore", max_bytes=262144, inside_links=True)      # D559: one path form on every OS
                 except OSError:
                     pass
 
@@ -5840,8 +5843,8 @@ class J2Run:
         written = []
         for k in sorted(after):
             if mine(k) and before.get(k) != after[k]:
-                try:      # (D612): never through a link (one made after the file list was taken is not read)
-                    digest = hashlib.sha256(linksafe.read_bytes(self.dir, os.path.join(self.dir, k))).hexdigest()
+                try:      # (D612): never through a link (one made after the file list was taken is not read); in blocks, and not at all over the byte limit (the call is faulted for it below)
+                    digest = linksafe.digest(self.dir, os.path.join(self.dir, k))[0] if after[k][0] <= tools["max_bytes"] else None
                 except OSError:
                     continue
                 written.append({"path": k[len(pre):], "bytes": after[k][0], "sha256": digest})
@@ -13234,7 +13237,7 @@ class J2Run:
         d, m = self._out_dir(), self._main_file()
         if m and os.path.isfile(os.path.join(d, m)):
             try:      # (D612): never through a link; a main file that is one is read as no main file
-                return linksafe.read_text(d, os.path.join(d, m), errors="replace")
+                return linksafe.read_text(d, os.path.join(d, m), errors="replace", max_bytes=read_cap())
             except OSError:
                 pass
         return "\n".join(b for _, b, _ in self._out_files())      # P58 (D476)
@@ -13249,7 +13252,7 @@ class J2Run:
             for name in sorted(files):
                 p = os.path.join(root, name)
                 try:
-                    out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{linksafe.read_text(d, p)}", True))      # (D612)
+                    out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} ---\n{linksafe.read_text(d, p, max_bytes=read_cap())}", True))      # (D612)
                 except (OSError, UnicodeDecodeError):
                     out.append((os.path.relpath(p, d), f"--- {os.path.relpath(p, d)} --- (not text)", False))
         return out
@@ -13355,7 +13358,7 @@ class J2Run:
         if self.doc:
             names = (self.out["file"], f"site/{self.site_tag}v{n}.md")
         elif m and self.out.get("output") != "folder":
-            linksafe.copy_tree(d, os.path.join(self.dir, "site"), skip=(".claude",))      # P34 (D437); D612: no link, pipe or socket is followed or copied
+            linksafe.copy_tree(d, os.path.join(self.dir, "site"), skip=(".claude",), max_bytes=read_cap())      # P34 (D437); D612: no link, pipe or socket is followed or copied; no file over the step's byte limit
             names = (f"site/v{n}{os.path.splitext(m)[1]}",)
         else:
             names = ()

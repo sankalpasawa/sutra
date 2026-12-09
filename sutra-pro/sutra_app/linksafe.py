@@ -5,18 +5,27 @@ puts the target (a secret) into a model prompt or into the run's `site/` folder.
 
     read_bytes / read_text   open each part of the path below `root` with `O_NOFOLLOW`, one part at a time from a directory handle, so a link in ANY part (the file or a folder above it) is refused with an
                              `OSError` (ELOOP), and only a regular file is read (a named pipe would block `open` for ever; it is refused too). Nothing between a check and the open can be swapped.
-    copy_tree                the tree below `src` copied to `dst` file by file through `read_bytes`; a link, a pipe, a socket and a name in `skip` are left out and listed in the result.
+    read_text(limit=)        reads in blocks only until it has `limit` characters; `max_bytes` refuses a file larger than that (a shell can make a sparse file of any size)
+    digest                   sha256 and size of a file, hashed in blocks (memory stays one block)
+    copy_tree                the tree below `src` copied to `dst` file by file, in blocks; a link, a pipe, a socket, a name in `skip` and a file over `max_bytes` are left out and listed in the result.
+    open_regular(inside_links=True)   for a folder that is not a builder's own (a plan-named folder may hold honest links to its own files): a link is followed only when it stays inside the folder
 
 Where `O_NOFOLLOW` or `dir_fd` is missing (Windows) the same refusal is made by a check of every part of the path before the open: no builder shell is offered there (D571), so that is a floor, not the fence.
 """
 from __future__ import annotations
 
+import codecs
+import contextlib
 import errno
+import hashlib
 import os
 import stat
 from collections.abc import Iterable
+from typing import Optional
 
-__all__ = ["copy_tree", "read_bytes", "read_text"]
+__all__ = ["copy_tree", "digest", "open_regular", "read_bytes", "read_text"]
+
+_BLOCK = 1 << 20
 
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _DIRECTORY = getattr(os, "O_DIRECTORY", 0)
@@ -40,7 +49,13 @@ def _is_link(path: str) -> bool:
     return bool(junction and junction(path))
 
 
-def _read_with_stat(root: str, path: str) -> tuple[bytes, os.stat_result]:
+@contextlib.contextmanager
+def open_regular(root: str, path: str, *, inside_links: bool = False):
+    """The regular file `path` below `root`, opened for reading in binary: yields `(file, stat)`, `stat` being the `fstat` of the open file (its size is the real one). A link in any part of the path, a
+    pipe, a socket or a device is refused (OSError), and nothing is read here. `inside_links`: a link is followed only when its real path is still inside `root` (the real path is then opened with the same
+    strict rule, so a link swapped in afterwards is refused); for folders that are not a builder's own (a plan-named folder may hold honest links to its own files), never for a builder's."""
+    if inside_links:
+        path = _real_inside(root, path)
     parts = _parts(root, path)
     base = os.path.realpath(root)
     if not _FD_SAFE:
@@ -52,7 +67,8 @@ def _read_with_stat(root: str, path: str) -> tuple[bytes, os.stat_result]:
         if not os.path.isfile(here):
             raise OSError(errno.EINVAL, "not a regular file", here)
         with open(here, "rb") as handle:
-            return handle.read(), os.fstat(handle.fileno())
+            yield handle, os.fstat(handle.fileno())
+        return
     fd = os.open(base, os.O_RDONLY | _DIRECTORY)
     try:
         for part in parts[:-1]:
@@ -66,22 +82,72 @@ def _read_with_stat(root: str, path: str) -> tuple[bytes, os.stat_result]:
         st = os.fstat(handle.fileno())
         if not stat.S_ISREG(st.st_mode):
             raise OSError(errno.EINVAL, "not a regular file", path)
-        return handle.read(), st
+        yield handle, st
 
 
-def read_bytes(root: str, path: str) -> bytes:
-    """The bytes of the regular file `path` below `root`. Raises OSError (ELOOP for a link in any part of the path, EINVAL for a file that is not a regular one, EACCES for a path outside `root`)."""
-    return _read_with_stat(root, path)[0]
+def _real_inside(root: str, path: str) -> str:
+    """The real path of `path` when it is inside the real `root`, else OSError (a link that leaves the folder, or a path that is not below it)."""
+    base, real = os.path.realpath(root), os.path.realpath(path)
+    if real == base or not real.startswith(base.rstrip(os.sep) + os.sep):
+        raise OSError(errno.ELOOP, "a link that leaves the folder is not followed", path)
+    return real
 
 
-def read_text(root: str, path: str, encoding: str = "utf-8", errors: str = "strict") -> str:
-    """`read_bytes` decoded; a text that does not decode raises UnicodeDecodeError (as `open(...).read()` did), unless `errors` says otherwise."""
-    return read_bytes(root, path).decode(encoding, errors)
+def _too_big(st: os.stat_result, max_bytes: Optional[int], path: str) -> None:
+    if max_bytes is not None and st.st_size > max_bytes:
+        raise OSError(errno.EFBIG, f"larger than the {max_bytes} bytes allowed", path)
 
 
-def copy_tree(src: str, dst: str, skip: Iterable[str] = ()) -> list[str]:
-    """Copy the regular files and folders below `src` into `dst` (made when missing, files replaced) without following any link. A link, a named pipe, a socket and any entry whose name is in `skip` (a folder
-    with its content) are left out; returns their names relative to `src`. A file that turns into a link while the copy runs is refused by the read and listed too."""
+def _read_with_stat(root: str, path: str, max_bytes: Optional[int] = None) -> tuple[bytes, os.stat_result]:
+    with open_regular(root, path) as (handle, st):
+        _too_big(st, max_bytes, path)
+        data = handle.read() if max_bytes is None else handle.read(max_bytes + 1)
+        if max_bytes is not None and len(data) > max_bytes:          # it grew while it was read
+            raise OSError(errno.EFBIG, f"larger than the {max_bytes} bytes allowed", path)
+        return data, st
+
+
+def read_bytes(root: str, path: str, max_bytes: Optional[int] = None) -> bytes:
+    """The bytes of the regular file `path` below `root`. Raises OSError (ELOOP for a link in any part of the path, EINVAL for a file that is not a regular one, EACCES for a path outside `root`, EFBIG
+    for a file larger than `max_bytes` when that is given: a shell can make a sparse file of any size, and a read that loads it whole would exhaust the host's memory)."""
+    return _read_with_stat(root, path, max_bytes)[0]
+
+
+def read_text(root: str, path: str, encoding: str = "utf-8", errors: str = "strict", *, limit: Optional[int] = None, max_bytes: Optional[int] = None, inside_links: bool = False) -> str:
+    """The file decoded; a text that does not decode raises UnicodeDecodeError (as `open(...).read()` did), unless `errors` says otherwise. `limit`: at most that many characters, and the file is read in
+    blocks only until it has them (a huge file costs one block, never its size). `max_bytes`: a file larger than that is refused (EFBIG). See `open_regular` for `inside_links`."""
+    with open_regular(root, path, inside_links=inside_links) as (handle, st):
+        _too_big(st, max_bytes, path)
+        decoder = codecs.getincrementaldecoder(encoding)(errors)
+        out: list[str] = []
+        have = 0
+        while limit is None or have < limit:
+            block = handle.read(_BLOCK)
+            if not block:
+                out.append(decoder.decode(b"", final=True))
+                break
+            piece = decoder.decode(block)
+            out.append(piece)
+            have += len(piece)
+        text = "".join(out)
+        return text if limit is None else text[:max(limit, 0)]
+
+
+def digest(root: str, path: str, *, inside_links: bool = False) -> tuple[str, int]:
+    """(sha256 hex, size in bytes) of the regular file `path` below `root`, hashed in blocks (memory stays one block whatever the size). Refuses what `open_regular` refuses."""
+    h = hashlib.sha256()
+    size = 0
+    with open_regular(root, path, inside_links=inside_links) as (handle, _st):
+        for block in iter(lambda: handle.read(_BLOCK), b""):
+            h.update(block)
+            size += len(block)
+    return h.hexdigest(), size
+
+
+def copy_tree(src: str, dst: str, skip: Iterable[str] = (), max_bytes: Optional[int] = None) -> list[str]:
+    """Copy the regular files and folders below `src` into `dst` (made when missing, files replaced) without following any link, in blocks. A link, a named pipe, a socket, any entry whose name is in `skip`
+    (a folder with its content) and, when `max_bytes` is given, any file larger than that are left out; returns their names relative to `src`. A file that turns into a link while the copy runs is refused by
+    the read and listed too."""
     left_out: list[str] = []
     names = set(skip)
     os.makedirs(dst, exist_ok=True)
@@ -102,16 +168,18 @@ def copy_tree(src: str, dst: str, skip: Iterable[str] = ()) -> list[str]:
             if name in names:
                 left_out.append(shown)
                 continue
+            out = os.path.join(target, name)
             try:
-                data, st = _read_with_stat(src, os.path.join(here, name))
+                with open_regular(src, os.path.join(here, name)) as (handle, st):
+                    _too_big(st, max_bytes, shown)
+                    if os.path.islink(out):
+                        os.unlink(out)              # the host's own folder, but never write through a link
+                    with open(out, "wb") as sink:
+                        for block in iter(lambda: handle.read(_BLOCK), b""):
+                            sink.write(block)
             except OSError:
                 left_out.append(shown)
                 continue
-            out = os.path.join(target, name)
-            if os.path.islink(out):
-                os.unlink(out)                  # the host's own folder, but never write through a link
-            with open(out, "wb") as handle:
-                handle.write(data)
-            os.chmod(out, stat.S_IMODE(st.st_mode))
+            os.chmod(out, stat.S_IMODE(st.st_mode) & 0o777)      # permission bits only: a setuid or sticky bit is not carried into `site/`
             os.utime(out, ns=(st.st_atime_ns, st.st_mtime_ns))
     return left_out
