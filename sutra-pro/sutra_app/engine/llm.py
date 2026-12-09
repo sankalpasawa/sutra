@@ -17,6 +17,7 @@ host calls `configure(...)` BEFORE the vendored `j2` module is imported because 
                                      Windows (the bundled srt; a broken bundle, or on Windows a sandbox that is not set up yet, keeps it on and every launch
                                      fails closed); offline it is J2's (J2_SANDBOX=1)
     sandbox_state                    the same decision as a SandboxState: ready, needs_setup, broken or off, in plain words (D571; what Settings shows)
+    grant_sandbox_flags              (on, ready) of a builder ToolGrant from one SandboxState: `ready` is stricter than `on` (D604)
     sandbox_cmd, bundled_srt         which srt J2 launches (D462): the bundled, patched srt, or J2_SANDBOX_CMD with a warning; never ""
     sandbox_launch                   the argv and environment of one sandboxed program, the same call on every OS (D571: Windows goes through winsandbox)
     real_run_refusal                 why a real run does not start on Windows without a ready sandbox ("" everywhere else, D571)
@@ -27,7 +28,7 @@ host calls `configure(...)` BEFORE the vendored `j2` module is imported because 
     is_loader_name, RUN_LOADER_NAMES a fixed safety guardrail of loader and proxy names, not a secret detector (D446, D449)
     login_homes                      where the CLI sign-ins and the app's data live: never a plan's secret file (D446)
     LAST_META      cleared before each call, then filled from the result (model, provider, tokens, usd, duration_ms,
-                   structured); a mock call leaves it empty, as J2's did
+                   structured); a mock call leaves it empty, as J2's did. One record for each thread (D604, `CallMeta`)
     MOCK, PROVIDER, MODEL    what J2 reads; fixed by `configure`. In mock mode PROVIDER and MODEL are None, as in J2
     configure      choose the port, mock mode and the base tag (run, department, task)
     tagged         `with tagged(function="audit", step=7): ask(...)`: nested blocks merge over each other and the base tag
@@ -52,7 +53,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from contextvars import ContextVar
@@ -71,7 +72,7 @@ from .port import (
 from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
-    "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
+    "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "grant_sandbox_flags", "sandbox_cmd", "bundled_srt",
     "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
@@ -94,7 +95,43 @@ def env_mock(environ: Optional[Mapping[str, str]] = None) -> bool:
 TAG_HOOKS: list = []
 PROGRESS_HOOKS: list = []
 
-LAST_META: dict = {}                    # one model call at a time per process, so a plain dict is safe
+class CallMeta(MutableMapping):
+    """`LAST_META`: the record of the model call the CALLING THREAD made last (D604). It was one dict for the whole process ("one model call at a time per process"), but a
+    host runs several J2 runs in one process, each on its own thread (a follow-up beside a scheduled run), and one call's `clear()` or `update()` could land in the middle of
+    another's: a row of `calls.jsonl` then named a grant that was not the call's own. J2 asks and then reads in the same thread, so the record is kept per thread, with the
+    mapping API J2 and the tests already use (`[]`, `get`, `update`, `clear`, `dict(...)`, `==`)."""
+
+    __slots__ = ("_local",)
+
+    def __init__(self) -> None:
+        self._local = threading.local()
+
+    def _mine(self) -> dict:
+        data = getattr(self._local, "data", None)
+        if data is None:
+            data = self._local.data = {}
+        return data
+
+    def __getitem__(self, key):
+        return self._mine()[key]
+
+    def __setitem__(self, key, value) -> None:
+        self._mine()[key] = value
+
+    def __delitem__(self, key) -> None:
+        del self._mine()[key]
+
+    def __iter__(self):
+        return iter(list(self._mine()))
+
+    def __len__(self) -> int:
+        return len(self._mine())
+
+    def __repr__(self) -> str:
+        return f"CallMeta({self._mine()!r})"
+
+
+LAST_META = CallMeta()                  # per thread (D604): see `CallMeta`
 MOCK: bool = env_mock()
 PROVIDER: Optional[str] = None
 MODEL: Optional[str] = None
@@ -725,6 +762,13 @@ def _hooked_progress(tag: CallTag, on_progress: Optional[Callable[[dict], None]]
     return composed
 
 
+def grant_sandbox_flags(state: SandboxState, windows: bool) -> tuple[bool, bool]:
+    """(on, ready) for a builder `ToolGrant`, from ONE read of the sandbox state (D604). `on` is what the grant has always carried: J2's sandbox is on and this is not native
+    Windows, where the Claude CLI has no sandbox (D571). `ready` is stricter: the state is `ready`, so a sandbox that is on but broken or not set up (every J2 launch then fails
+    closed, and the program's own shell is not stopped by that) never counts. Both come from the same `state`, so they cannot disagree."""
+    return state.on and not windows, state.state == "ready" and not windows
+
+
 def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, json_mode=False, images=None,
         schema=None, timeout=None, tools=None, *, tag=None, provider=None, model=None) -> str:
     """One model call. `mock` is J2's scripted reply (a callable); only the stub path calls it. `images` are PNG paths and
@@ -738,9 +782,10 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     if tools is not None and not MOCK:      # mock mode ignores tools, as J2's own mock does
         if bad := _tool_problems(tools):
             raise RuntimeError("; ".join(bad))
+        sandbox, ready = grant_sandbox_flags(sandbox_state(), winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows; D604: and whether it is READY, from the same read
         grant = ToolGrant(tools=tuple(tools["tools"]), allow=tuple(tools["allow"]), cwd=os.path.realpath(tools["cwd"]),
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
-                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox_on() and not winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows
+                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready)
     images = [p for p in images or [] if p and os.path.exists(p)]
     LAST_META.clear()
     port = _active_port()

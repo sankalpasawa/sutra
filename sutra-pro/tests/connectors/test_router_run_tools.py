@@ -134,7 +134,7 @@ def test_a_tools_call_runs_on_the_claude_cli_in_the_builders_folder(fake, tmp_pa
     router = rig(fake, tmp_path, "claude", "codex")
     try:
         assert engine_port.tools_provider_of(router) == "claude"
-        router.ask(tools_req(grant(*folders)))
+        router.ask(tools_req(grant(*folders, sandbox=True, sandbox_ready=True)))      # a ready sandbox: the router hands the grant on (D604)
         call, = fake.model_calls("claude")
         assert call["cwd"] == real(folders[0]) and value(call["argv"], "--tools") == "ToolA,ToolB"
         assert not fake.model_calls("codex")

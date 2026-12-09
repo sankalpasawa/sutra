@@ -36,16 +36,27 @@ def confined_rules(path: str) -> list[str]:
     return [f"Edit({escaped.rstrip('/')}/**)", "Edit(./**)"]
 
 
+def _leaves_folder(rule: str) -> bool:
+    """Does a rule's path pattern name a place outside the call's own folder (D604)? In the program's rule syntax `//path` is an absolute path, `~` the home folder, and `..` a parent;
+    `./x`, `x` and `/x` (the project's root, which is this folder) stay inside. A rule with no pattern, or a pattern that is not a path (`domain:x`), does not."""
+    if "(" not in rule or not rule.rstrip().endswith(")"):
+        return False
+    spec = rule.split("(", 1)[1].rstrip()[:-1].strip()
+    slashed = spec.replace("\\", "/")
+    return spec.startswith(("//", "~")) or bool(_DRIVE.match(slashed)) or ".." in slashed.split("/")
+
+
 def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
-    """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept, and the file-writing tools allowed only inside the call's own folder."""
+    """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept (a read rule that names a place outside the call's folder is dropped, D604:
+    the tool then keeps its plain rule, bounded by `blockReadsOutsideWorkingDirectories`), and the file-writing tools allowed only inside the call's own folder."""
     allowed = set(allowed_tools(rights))
     tools = tuple(name for name in grant.tools if name in allowed) or READ_TOOLS
     writes = any(name in WRITE_TOOLS for name in tools)
     rules: list[str] = []
     for rule in grant.allow:
         base = rule.split("(", 1)[0].strip()
-        if base in WRITE_TOOLS:
-            continue                                   # replaced below by the rules that stay inside the folder
+        if base in WRITE_TOOLS or _leaves_folder(rule):
+            continue                                   # a write rule is replaced below by the rules that stay inside the folder; a rule that reaches outside it is not kept
         if base in tools and rule not in rules:
             rules.append(rule)
     for name in tools:                                 # a tool the engine named without a rule still needs its plain rule

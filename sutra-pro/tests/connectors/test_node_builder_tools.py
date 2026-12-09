@@ -46,7 +46,7 @@ def folders(tmp_path):
 
 
 def builder_grant(folders, sandbox: bool = False) -> ToolGrant:
-    return ToolGrant(tools=FULL_TOOLS, allow=FULL_ALLOW, cwd=folders[0], root=folders[1], usd=0.5, log_chars=10, sandbox=sandbox)
+    return ToolGrant(tools=FULL_TOOLS, allow=FULL_ALLOW, cwd=folders[0], root=folders[1], usd=0.5, log_chars=10, sandbox=sandbox, sandbox_ready=sandbox)
 
 
 def rig(fake, tmp_path, rights, *names):

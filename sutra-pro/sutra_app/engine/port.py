@@ -109,6 +109,9 @@ class ToolGrant(BaseModel):
     log_chars: int = Field(gt=0)
     extra: tuple[str, ...] = ()
     sandbox: bool = False
+    # D604: `sandbox` is the engine's decision (on, and not native Windows); `sandbox_ready` is stricter, the sandbox is READY (`llm.grant_sandbox_flags`), because a sandbox that is on but broken or not set up
+    # fails J2's own launches closed and says nothing about the program's own shell. Only a grant with both is trusted with a shell by the router.
+    sandbox_ready: bool = False
 
 
 class SessionKeep(BaseModel):

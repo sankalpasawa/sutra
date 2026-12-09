@@ -474,7 +474,9 @@ class ClaudeParser(LineParser):
             return {"session": session} if self.plan.persist and session else None
         sub = res.get("subtype")
         return {"tool_calls": list(self.tool_calls), "denied": len(res.get("permission_denials") or []), "session": session,
-                "allowed": list(self.plan.run_tools.allow),          # D604: the rules the program was started with (after the router narrowed them), for J2's record
+                "allowed": list(self.plan.run_tools.allow),          # D604: what the program was really started with (after the router narrowed it), for J2's record: the rules,
+                "offered": list(self.plan.run_tools.tools),          # the tools (`--tools`),
+                "sandboxed": bool(self.plan.run_tools.sandbox),      # and whether the CLI's own sandbox was asked for (`run_tools_settings`)
                 "stop": stop or ("done" if sub == "success" else "budget" if sub == "error_max_budget_usd" else sub or "no result")}
 
 
@@ -490,6 +492,9 @@ def _short(value: Any, limit: int) -> Any:
     return value
 
 
+FILE_TOOLS = frozenset((*READ_TOOLS, *EDIT_TOOLS))      # the tools the CLI runs in its own process, under the permission rules; every other tool a builder call can hold is fenced by the sandbox or by nothing
+
+
 def run_tools_settings(grant: Any) -> dict:
     """The `--settings` of a builder tools call (J2 `llm.cli_settings`): the grant's rules as allow rules, the file tools refused outside the working
     folders, and with the sandbox on the CLI's own sandbox: reads fenced (home folder denied, the folders allowed back), writes only in the folders."""
@@ -497,8 +502,11 @@ def run_tools_settings(grant: Any) -> dict:
     perms = {"permissions": {"allow": list(grant.allow), "additionalDirectories": folders[1:], "blockReadsOutsideWorkingDirectories": True}}
     if not grant.sandbox:
         return perms
-    return {"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
-                        "filesystem": {"denyRead": ["~/"], "allowRead": folders, "allowWrite": folders}}, **perms}
+    fence = {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
+             "filesystem": {"denyRead": ["~/"], "allowRead": folders, "allowWrite": folders}}
+    if any(name not in FILE_TOOLS for name in grant.tools):
+        fence["failIfUnavailable"] = True      # D604, as D587: a call offered anything beyond the file tools is not started when the CLI cannot start its sandbox, instead of running that tool unconfined
+    return {"sandbox": fence, **perms}
 
 
 # Known credential/secret locations a tool-enabled worker must never read, split so the permission `Read()` rules match

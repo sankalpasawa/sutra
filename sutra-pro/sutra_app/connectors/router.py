@@ -736,6 +736,8 @@ class Router:
 
     # ---- text and schema-text requests ---------------------------------------------------------------------------------------
     def ask(self, req: AskRequest, on_progress: Optional[Callable[[dict], None]] = None) -> TurnResult:
+        if req.run_tools is not None:      # D604: a builder grant is narrowed here too, so no way into the router carries one as it came (`complete` narrows its own and goes to `_ask`)
+            req = req.model_copy(update={"run_tools": self.tools_for(req.ctx.tag, req.run_tools, req.ctx.allowance)})
         return self._ask(req, on_progress)[0]
 
     def _ask(self, req: AskRequest, on_progress: Optional[Callable[[dict], None]]) -> tuple[TurnResult, _Request]:
@@ -889,14 +891,15 @@ class Router:
 
     # ---- the engine seam ------------------------------------------------------------------------------------------------------
     def tools_for(self, tag: Any, grant: Any, allowance: Any = None) -> Any:
-        """The builder tools grant a call is planned with (D380). A call with no builder tools, or whose tag names no node, is returned as it came (the very same object): an ordinary run keeps
-        J2's whole list when it has the sandbox. A call of a step of a project is taken down to what that step's frozen grant allows; with no rights known it is the narrowest list.
-        D604: a call that is not a step and has no sandbox (`grant.sandbox` false: native Windows always, elsewhere J2_SANDBOX=0 or no sandbox program) gets the list a
-        step gets, the file tools in its own folder: with nothing to fence a command, no shell and no web."""
+        """The builder tools grant a call is planned with (D380). A call with no builder tools is returned as it came (the very same object). A call of a step of a project (its tag
+        names a node, or this router was made for a step) is taken down to what that step's frozen grant allows; with no rights known it is the narrowest list.
+        D604: any other call keeps J2's whole list only when the engine says its sandbox is on AND ready (`grant.sandbox` and `grant.sandbox_ready`: a sandbox that is on but
+        broken or not set up fences nothing, and the engine's own flag is a decision, not a probe). Otherwise it gets the list a step gets, the file tools in its own folder:
+        with nothing to fence a command, no shell and no web. A grant that says nothing about readiness is not ready."""
         if grant is None:
             return grant
         if not (getattr(tag, "node_id", "") or self.node_rights is not None):    # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
-            return grant if grant.sandbox else narrow_tools(grant, NARROWEST)
+            return grant if (grant.sandbox and grant.sandbox_ready) else narrow_tools(grant, NARROWEST)
         narrowed = narrow_tools(grant, self.node_rights or NARROWEST)
         left = getattr(allowance, "max_usd", None)
         live = None
