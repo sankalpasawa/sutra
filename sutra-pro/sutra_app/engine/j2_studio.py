@@ -165,7 +165,9 @@ def stream(snap, ps=None):
         elif re.fullmatch(r"W-\d+", str(who or "")):
             w = next((x for x in wfs if x.get("id") == who), None)
             if w:
-                line = {"who": person.get(who, "mira"), "text": f"{'fixed' if w.get('revises') else 'finished'} {W(who)}."}
+                bad = bool(w.get("checks_failed")) and w.get("status") == "done"      # P117 (D598): the part's own rule
+                line = {"who": person.get(who, "mira"), "text": f"{'rebuilt' if w.get('revises') else 'built'} {W(who)}, but its checks failed." if bad
+                        else f"{'fixed' if w.get('revises') else 'finished'} {W(who)}."}
         if line:
             out.append({"id": m.get("id"), "t": str(m.get("t") or "")[:5], **line})
     return out[-STREAM_MAX:]

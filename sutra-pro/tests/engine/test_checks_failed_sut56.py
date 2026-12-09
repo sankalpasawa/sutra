@@ -269,3 +269,39 @@ def test_a_clean_build_posts_no_requesters_line(replay_17e1):
     add("W-2", "Build the page base")
     run._turn_workflow_agent({"wid": "W-2"})
     assert not [m for m in run.chat if m.get("humans_only") and "its checks failed" in m["text"]]
+
+
+def stream_of(rows, chat):
+    from sutra_app.engine import j2_studio
+    return [x["text"] for x in j2_studio.stream({"workflows": rows, "chat": chat})]
+
+
+def said(wid, i):
+    return {"id": i, "who": wid, "t": "10:00", "text": f"@Coordination I built it. [checks_failed: {wid}.a1]"}
+
+
+def test_the_activity_list_says_built_but_its_checks_failed_for_a_flagged_part_and_finished_for_a_clean_one():
+    rows = [{"id": "W-1", "name": "Build the menu", "section": "a", "status": "done", "checks_failed": ["W-1.a1"]},
+            {"id": "W-2", "name": "Build the hours", "section": "b", "status": "done", "checks_failed": []},
+            {"id": "W-3", "name": "Build the map", "section": "c", "status": "done"}]
+    got = stream_of(rows, [said("W-1", 1), said("W-2", 2), said("W-3", 3)])
+    assert got == ["built the menu, but its checks failed.", "finished the hours.", "finished the map."], got
+
+
+def test_a_fix_whose_checks_failed_is_rebuilt_not_fixed_in_the_activity_list():
+    rows = [{"id": "W-1", "name": "Build the menu", "section": "a", "status": "done", "checks_failed": []},
+            {"id": "W-2", "name": "Fix the menu", "section": "a", "status": "done", "revises": "W-1", "checks_failed": ["W-2.a1"]},
+            {"id": "W-3", "name": "Fix the menu again", "section": "a", "status": "done", "revises": "W-1", "checks_failed": []}]
+    got = stream_of(rows, [said("W-2", 1), said("W-3", 2)])
+    assert got == ["rebuilt the menu, but its checks failed.", "fixed the menu."], got
+
+
+def test_the_activity_list_reads_the_same_flag_as_the_part():
+    """One rule: the line says "checks failed" exactly when the part would carry `checks_failed` (a done row with a list)."""
+    from sutra_app.engine import j2_studio
+    rows = [{"id": "W-1", "name": "Build the menu", "section": "a", "status": "done", "checks_failed": ["W-1.a1"]},
+            {"id": "W-2", "name": "Build the hours", "section": "b", "status": "done", "awaiting_real_run": True}]
+    snap = {"workflows": rows, "chat": [said("W-1", 1), said("W-2", 2)]}
+    flagged = {p["sec"]: p["checks_failed"] for p in j2_studio.parts(snap)}
+    lines = {x["id"]: "checks failed" in x["text"] for x in j2_studio.stream(snap)}
+    assert flagged == {"a": True, "b": False} and lines == {1: True, 2: False}      # waiting for a real run is not "its checks failed"
