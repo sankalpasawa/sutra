@@ -79,7 +79,7 @@ def plain_run(j2, tmp_path, output):
 
 
 # ---- the prompt: every form asks for the field ---------------------------------------------------------------------------------
-@pytest.mark.parametrize("output", ["website", "business_report", "documents"])      # page, document, notes: no runner
+@pytest.mark.parametrize("output", ["website", "documents"])      # page, notes: no runner (business_report, a document type, went with the chain in D591)
 def test_every_form_asks_for_needs_real_data_and_a_form_without_a_runner_gets_no_real_run_advice(j2, tmp_path, output):
     run = plain_run(j2, tmp_path, output)
     assert not run.out.get("test_runner")
@@ -167,7 +167,7 @@ def test_a_plan_reshaped_around_a_real_run_that_carries_the_work_is_not_held_to_
     assert [w["name"] for w in out["workflows"]] == ["Build digest.py", "Run digest.py"]
 
 
-@pytest.mark.parametrize("brief,output", [("github", "documents"), ("calendar", "business_report")])
+@pytest.mark.parametrize("brief,output", [("github", "documents"), ("calendar", "website")])
 def test_a_real_data_brief_on_a_form_without_a_runner_is_refused_with_that_reason(j2, tmp_path, monkeypatch, brief, output):
     """No form without a runner can read the data: the refusal says so, and the dropped row's items keep the reason (v_refused)."""
     run = plain_run(j2, tmp_path, output)
@@ -631,3 +631,43 @@ def test_what_the_atom_check_dropped_serves_the_registrations_of_its_reply_only(
     later = {**rows[1], "name": "Another program", "dependencies": ["Profile the real folder"], "real_run": None, "needs_real_data": False}
     run._register([later])
     assert run.rejections[-1]["key"] == ["dependencies"], "a later registration, from another path, reads the dropped name as unknown"
+
+
+# ---- review r3 (D603): the survivors N24, N25, R30 and the nits B, C ------------------------------------------------------------
+def test_a_run_with_no_output_chosen_yet_asks_for_the_field_too(j2, tmp_path):
+    """The planner chooses the output at the first message; Adaptation's prompt before that carries the rule (mutant N24)."""
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    run._apply_output(None)
+    assert run.out is None
+    assert j2.REAL_DATA_PLAN_RULE in run.ATOM_RULES and '"needs_real_data": bool' in run.WF_FMT
+    assert j2.REAL_DATA_PLAN_RULE not in j2.J2Run.ATOM_RULES, "the class text is not changed by one run"
+
+
+def test_one_flipped_item_hides_no_other_item_that_fails_for_real_data(j2, tmp_path):
+    """Mutant N25: `not flipped and ...` named nothing open as soon as the gate of D502 failed any item. The gate's item (2) keeps its remedy;
+    a second flagged item (4) that fails for another reason is still named open."""
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    rows, findings = after_real_runs(run)
+    findings = findings + [{"item": 4, "needs_real_data": True}]
+    assert run._real_data_open(rows, findings) == [ITEMS[1], ITEMS[3]]
+    assert run._real_data_open(rows, findings, {2}) == [ITEMS[3]], "item 2 is the gate's; item 4 is parked"
+    assert run._real_data_open(rows, findings, {4}) == [ITEMS[1]], "and the other way round"
+    assert run._real_data_open(rows, findings, {2, 4}) == []
+
+
+def test_a_refused_row_is_remembered_by_its_name_its_files_and_its_id(sort_run, monkeypatch):
+    """Mutant R30: the name was in the refusal's text only. It is the memory's own field (the structure, not the message)."""
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    held_script = {**script, "id": "p1", "name": "Build the sorter", "real_run": None, "needs_real_data": True}
+    held_test = {**test, "id": "p2", "name": "Write the test", "needs_real_data": True, "dependencies": []}
+    checked(run, monkeypatch, [held_script, held_test], None)
+    assert run.__dict__["real_data_refused"] == [
+        {"id": "p1", "name": "Build the sorter", "files": ["sort_files.py"]},
+        {"id": "p2", "name": "Write the test", "files": ["test_sort_files.py"]}]
+    assert run._real_data_refused() == [
+        {"id": None, "name": "Build the sorter", "files": ["sort_files.py"]},
+        {"id": None, "name": "Write the test", "files": ["test_sort_files.py"]}], "an id is one reply's own: the next reply sees the names and the files"
+    assert run._real_data_remember([{"id": "p9", "name": "Read the mail", "outputs": ["notes/week.md"]}])[-1] == {
+        "id": "p9", "name": "Read the mail", "files": ["notes/week.md"]}
