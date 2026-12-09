@@ -6777,10 +6777,11 @@ class J2Run:
         return next((x for x in reversed(self._real_rows()) if x.get("workflow") == wid), None)      # P54 (D470)
 
     def _checks_open(self, w):
-        """P135 (D613): the ids of w's atoms whose checks did not pass, read from the atoms' own status as the engine sets it (_run_checks,
-        _adaptation_atom_failed): failed or escalated. An atom with no status or whose check could not run is not here: P59's _unchecked stops
-        every real run for those. D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live."""
-        return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and a.get("status") in ("failed", "escalated")]
+        """P135 (D613): the ids of w's atoms whose checks did not pass, by the engine's own rule for an atom (`j2_schema.atom_status`, the word
+        `verify_failed`: failed after its workflow stopped trying, or escalated; for a done workflow, failed or escalated), not a copy of its
+        statuses here. An atom with no status or whose check could not run is not here: P59's _unchecked stops every real run for those.
+        D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live."""
+        return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and j2_schema.atom_status(a, w) == "verify_failed"]
 
     def _ran_real_run(self, wid):
         """P46 (D452): wid's real run has a row, so it never runs again (each workflow id at most once)."""

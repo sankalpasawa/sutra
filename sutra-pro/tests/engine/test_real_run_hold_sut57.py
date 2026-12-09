@@ -56,6 +56,30 @@ def test_only_the_engines_two_states_of_a_check_that_did_not_pass_hold(folder_ru
     assert run._real_run_next({}) is (not held)
 
 
+def test_the_hold_reads_the_atom_by_the_engines_own_function_not_by_a_copy_of_its_statuses(folder_run, monkeypatch):
+    """Review of 0.17.3: `_checks_open` listed ("failed", "escalated") itself. It asks `j2_schema.atom_status` now, so a change of what an atom that
+    did not pass is changes the hold with it: an atom the function calls `verify_failed` is held on whatever its stored status says, and one it
+    does not is not, even when it says "failed" (here, a failed try of a workflow that is still running and has tries left)."""
+    import sys
+    run = checked_run(folder_run)
+    mod = sys.modules[type(run).__module__]
+    w = run._wf("W-2")
+    w["atoms"][0]["status"] = "odd"      # no status the engine writes: a copy of the two names would not hold it
+    monkeypatch.setattr(mod.j2_schema, "atom_status", lambda a, wf=None, ended=False: "verify_failed" if a.get("status") == "odd" else "open")
+    assert run._checks_open(w) == [w["atoms"][0]["id"]]
+    w["atoms"][0]["status"] = "failed"      # the old copy would hold this one
+    assert run._checks_open(w) == []
+
+
+def test_a_failed_try_of_a_running_workflow_with_tries_left_is_not_a_check_that_did_not_pass(folder_run):
+    """The engine's rule (atom_status) for an atom of a workflow that is still running: failed with tries left is open, not `verify_failed`.
+    `_checks_open` is asked about done workflows, where this does not arise, so the answer for them is unchanged (the parametrized test above)."""
+    run = checked_run(folder_run)
+    w = run._wf("W-2")
+    w["atoms"][0]["status"], w["atoms"][0]["attempts"], w["status"] = "failed", 1, "running"
+    assert run._checks_open(w) == []
+
+
 def test_the_read_question_does_not_list_a_held_run(folder_run, monkeypatch):
     run = checked_run(folder_run)
     second = copy.deepcopy(run._wf("W-2"))
