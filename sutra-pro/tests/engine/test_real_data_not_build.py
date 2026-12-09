@@ -1,0 +1,216 @@
+"""D603 (P126): a workflow whose goal needs the Requester's real data is never a plain build.
+
+Adaptation states `needs_real_data` on every workflow, on every form. The validator refuses one that says true and has no `real_run`
+(its builder has no home folder, no keys and no network, so it can only write a stub): at the atom check, so Adaptation reshapes the
+whole plan before anything registers, and again at registration. A form with no runner says so in the refusal: nothing in the run can
+read that data. A builder of a runnable form is told to test on made-up input it writes. After every planned real run, an item that
+still fails while Audit says it needs real data, and no real run decides it, is a named open item, never another fix.
+Code reads only the fields; no service name or word decides anything.
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from test_engine_patches import FT, j2ft, sort_proposals, sort_run   # noqa: F401  (fixtures)
+from test_engine_host import j2   # noqa: F401  (fixture)
+
+RUN = "j2-20261209-100000-7f3a"
+
+
+def wf(name, real_data=None, real_run=None, out="x.py"):
+    """A proposal row; real_data None leaves the field out (an older reply)."""
+    w = {"name": name, "kind": "build", "outputs": [out], "atoms": [{"id": "a1", "goal": name}]}
+    if real_data is not None:
+        w["needs_real_data"] = real_data
+    if real_run is not None:
+        w["real_run"] = real_run
+    return w
+
+
+RR = {"command": ["python3", "digest.py", "--folder", "/tmp/x"], "folder": "/tmp/x", "checks": [1]}
+
+# The five briefs of the ticket: the plan Adaptation might send first, and its reshaped plan after the refusal.
+BRIEFS = {
+    "github": ("Summarise my open GitHub issues every Monday",
+               [wf("Build issue_digest.py", False), wf("Summarise my real open issues", True, out="summary.md")],
+               [wf("Build issue_digest.py", True, RR)]),
+    "calendar": ("Weekly report from my Google Calendar",
+                 [wf("Build calendar_report.py", False), wf("Read this week's real calendar", True, out="week.md")],
+                 [wf("Build calendar_report.py", True, RR)]),
+    "csv": ("Clean up this CSV of customers (customers.csv attached)",
+            [wf("Build clean_customers.py", False), wf("Write the cleaning notes", False, out="NOTES.md")], None),
+    "bakery": ("Build a landing page for my bakery", [wf("Hero and menu", False, out="index.html")], None),
+    "pulse": ("Pulse: a daily digest of my mail and Slack",
+              [wf("Build Gmail and Slack source clients", False), wf("Profile the real 30-day mail and Slack data", True, out="notes/data_profile.md"),
+               wf("Generate real-data preview digest", True, out="output/preview_digest.md"), wf("Build pulse.py", True, RR)],
+              [wf("Build Gmail and Slack source clients", False), wf("Build pulse.py", True, RR)]),
+}
+
+
+def checked(run, monkeypatch, first, second):
+    """_atoms_checked on `first`, Adaptation's retry scripted as `second` (None: it sends `first` again). -> (out, retry tasks)."""
+    monkeypatch.setattr(run, "_atom_problems", lambda w, pool=(): [])
+    asked = []
+
+    def call(fn, fmt, task, mock, **kw):
+        asked.append(task)
+        return {"workflows": json.loads(json.dumps(second if second is not None else first))}
+    monkeypatch.setattr(run, "call", call)
+    return run._atoms_checked({"workflows": json.loads(json.dumps(first))}, "{}", "TASK", lambda: "{}"), asked
+
+
+@pytest.fixture
+def agent_run(j2ft, tmp_path):
+    """A run on the agent form (tools and a test runner), as Pulse ran."""
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / RUN)
+    run._apply_output(FT)
+    return run
+
+
+def plain_run(j2, tmp_path, output):
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    run._apply_output(output)
+    return run
+
+
+# ---- the prompt: every form asks for the field ---------------------------------------------------------------------------------
+@pytest.mark.parametrize("output", ["website", "business_report", "documents"])      # page, document, notes: no runner
+def test_every_form_asks_for_needs_real_data_and_a_form_without_a_runner_gets_no_real_run_advice(j2, tmp_path, output):
+    run = plain_run(j2, tmp_path, output)
+    assert not run.out.get("test_runner")
+    assert '"needs_real_data": bool' in run.WF_FMT
+    assert j2.REAL_DATA_PLAN_RULE in run.ATOM_RULES and j2.REAL_DATA_RUN_LINE not in run.ATOM_RULES
+
+
+def test_a_runnable_form_asks_for_the_field_and_says_a_real_run_reads_the_data(agent_run, j2ft):
+    assert agent_run.out.get("test_runner")
+    assert '"needs_real_data": bool' in agent_run.WF_FMT
+    assert j2ft.REAL_DATA_PLAN_RULE in agent_run.ATOM_RULES and j2ft.REAL_DATA_RUN_LINE in agent_run.ATOM_RULES
+
+
+def test_the_rule_names_no_service_and_code_reads_only_the_fields(j2, tmp_path):
+    """The refusal comes from two fields; the same row with another name, goal or output is refused the same way."""
+    run = plain_run(j2, tmp_path, "website")
+    a = run._real_data_problem(wf("Read my CRM", True))
+    b = run._real_data_problem({"name": "zzz", "kind": "build", "needs_real_data": True, "outputs": ["q"]})
+    assert a and a == b
+    assert run._real_data_problem(wf("Read my CRM", False)) == [] and run._real_data_problem(wf("Read my CRM")) == []
+    assert run._real_data_problem(wf("x", "yes")) == [], "only a JSON true counts, as for Audit's field (D502)"
+    assert run._real_data_problem({**wf("x", True), "kind": "audit"}) == [], "an audit row is refused as Audit's job already"
+
+
+# ---- the five briefs ------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("brief", ["github", "calendar", "pulse"])
+def test_a_real_data_brief_on_a_runnable_form_reshapes_the_plan_once_before_anything_registers(agent_run, monkeypatch, brief):
+    _, first, second = BRIEFS[brief]
+    out, asked = checked(agent_run, monkeypatch, first, second)
+    assert len(asked) == 1 and "THE VALIDATOR REJECTED" in asked[0]
+    refused = [w["name"] for w in first if w.get("needs_real_data") and not w.get("real_run")]
+    assert refused and all(n in asked[0] for n in refused)
+    assert "made-up sample input" in asked[0] and "real_run" in asked[0]
+    assert [w["name"] for w in out["workflows"]] == [w["name"] for w in second]
+    assert all(w.get("real_run") for w in out["workflows"] if w.get("needs_real_data")), "the data is read by a real run"
+
+
+def test_pulse_w8_and_w18_never_reach_the_build_even_when_adaptation_sends_them_again(agent_run, monkeypatch):
+    _, first, _ = BRIEFS["pulse"]
+    out, asked = checked(agent_run, monkeypatch, first, None)
+    names = [w["name"] for w in out["workflows"]]
+    assert names == ["Build Gmail and Slack source clients", "Build pulse.py"], "dropped after the one retry; the real run stays"
+    reasons = [r for r in agent_run.rejections if r["workflow"].startswith(("Profile", "Generate"))]
+    assert len(reasons) == 4 and all(r["key"] == ["atoms_checked"] for r in reasons)
+
+
+@pytest.mark.parametrize("brief,output", [("github", "documents"), ("calendar", "business_report")])
+def test_a_real_data_brief_on_a_form_without_a_runner_is_refused_with_that_reason(j2, tmp_path, monkeypatch, brief, output):
+    """No form without a runner can read the data: the refusal says so, and the dropped row's items keep the reason (v_refused)."""
+    run = plain_run(j2, tmp_path, output)
+    _, first, _ = BRIEFS[brief]
+    first = [{**w, "covers": [1]} for w in first]
+    run.goal = {"statement": "x", "done_when": ["The summary reads the real data."]}
+    out, asked = checked(run, monkeypatch, first, None)
+    assert len(asked) == 1 and "names no runner" in asked[0]
+    assert [w["name"] for w in out["workflows"]] == [first[0]["name"]]
+    assert "names no runner" in run.v_refused["The summary reads the real data."]
+
+
+@pytest.mark.parametrize("brief,output", [("csv", None), ("bakery", "website")])
+def test_a_brief_that_needs_no_real_data_is_unchanged(j2, agent_run, tmp_path, monkeypatch, brief, output):
+    run = agent_run if output is None else plain_run(j2, tmp_path, output)
+    _, first, _ = BRIEFS[brief]
+    out, asked = checked(run, monkeypatch, first, None)
+    assert asked == [] and out["workflows"] == first and run.rejections == []
+
+
+# ---- registration: the same rule, with its own key -----------------------------------------------------------------------------
+def test_registration_refuses_a_real_data_build_and_registers_the_real_run_that_reads_the_data(sort_run):
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    profile = {**test, "name": "Profile the real folder", "outputs": ["profile.md"], "covers": [], "dependencies": [],
+               "needs_real_data": True}
+    reg, refused, _ = run._register([{**script, "needs_real_data": True}, {**test, "needs_real_data": False}, profile])
+    assert [w["name"] for w in reg] == ["Build sort_files.py", "Write test_sort_files.py"], refused
+    assert len(refused) == 1 and refused[0].startswith("Profile the real folder (") and "real_run" in refused[0]
+    assert run.rejections[-1]["key"] == ["real_data_build"]
+
+
+# ---- the builder: made-up input ------------------------------------------------------------------------------------------------
+class Stop(BaseException):
+    pass
+
+
+def test_a_runnable_forms_builder_is_told_to_test_on_made_up_input_it_writes(agent_run, j2ft, monkeypatch):
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    seen = []
+
+    def call(fn, fmt, task, *a, **kw):
+        seen.append(task)
+        raise Stop
+    monkeypatch.setattr(agent_run, "call", call)
+    w = {"id": "W-1", "name": "Build digest.py", "calls_used": 0, "atoms": [], "outputs": []}
+    with pytest.raises(Stop):
+        agent_run._run_tools(w, {"name": w["name"], "outputs": []}, 3)
+    assert seen and j2ft.SCRIPT_SAMPLE_DATA_RULE in seen[0]
+
+
+# ---- after the real runs: a named open item, never a fix that writes from made-up data again ------------------------------------
+ITEMS = ["pulse.py reads the mail.", "TRIAGE_DESIGN.md is worked out from the real data.", "The first real digest is sent."]
+
+
+def after_real_runs(run, ran=True):
+    """W-1 built pulse.py with a real run that checks item 3; it ran (a receipt) or is still to come."""
+    run.goal = {"statement": "x", "done_when": list(ITEMS), "charter_items": list(ITEMS),
+                "item_checks": {t: {"type": "file-exists", "target": "x", "expect": None} for t in ITEMS}}
+    run.workflows = [{"id": "W-1", "name": "Build pulse.py", "status": "done", "covers_text": [ITEMS[0]], "covers": [1],
+                      "real_run": {"command": ["python3", "pulse.py"], "checks": [3]}, "atoms": [],
+                      "item_status": {ITEMS[0]: {"status": "built", "reason": ""}}},
+                     {"id": "W-2", "name": "Write TRIAGE_DESIGN.md", "status": "done", "covers_text": [ITEMS[1]], "covers": [2], "atoms": [],
+                      "item_status": {ITEMS[1]: {"status": "built", "reason": ""}}}]
+    if ran:
+        Path(run.dir).mkdir(parents=True, exist_ok=True)
+        with open(Path(run.dir) / "receipts.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "real_run", "workflow": "W-1", "checks": [3], "ran": True, "exit": 0}) + "\n")
+    rows = [{"item": i, "criterion": t, "pass": i != 2, "verdict": "PASS" if i != 2 else "NEEDS_REVISION"} for i, t in enumerate(ITEMS, 1)]
+    return rows, [{"item": 2, "needs_real_data": True}, {"item": 3, "needs_real_data": True}]
+
+
+def test_after_every_real_run_a_failing_real_data_item_no_run_decides_is_a_named_open_item(j2, tmp_path):
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    rows, findings = after_real_runs(run)
+    assert run._real_data_open(rows, findings) == [ITEMS[1]], "item 3 is the real run's; item 1 passed"
+    run.audits = [{"results": rows, "real_data_open": [ITEMS[1]]}]
+    assert ITEMS[1] in run._blocked_items()
+    line = next(x for x in run._open_items() if "item 2" in x)
+    assert "blocked" in line and "real run" in line
+
+
+def test_before_the_real_run_or_without_one_nothing_is_named_open(j2, tmp_path):
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    rows, findings = after_real_runs(run, ran=False)
+    assert run._real_data_open(rows, findings) == [], "the real run is still to come (D560 waits for it)"
+    run.workflows[0].pop("real_run")
+    assert run._real_data_open(rows, findings) == [], "no real run planned: D502's gate asks the plan for one"
+    run.audits = [{"results": rows}]
+    assert ITEMS[1] not in run._blocked_items()
