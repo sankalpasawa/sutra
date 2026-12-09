@@ -183,6 +183,13 @@ class RouterPort:
         first = plan.order[0]
         return PortInfo(provider=first, model=plan.models[first], mock=self.mock)
 
+    def models_for(self, tag: CallTag) -> list[tuple[str, str]]:
+        """Every `(provider, model)` a JSON call tagged `tag` may run on, in the router's order: the owner's pick for the agent, the policy's order,
+        and the providers a fallback would reach (D602). It sizes a prompt before the call (Audit's input limit). From cached status: no model call,
+        no process. Raises NoProviderError when nothing is usable."""
+        plan = self.router.plan(AskRequest(user="", ctx=RouteContext(tag=tag), kind="json"))
+        return [(provider, plan.models[provider]) for provider in plan.order]
+
     def preflight(self) -> PreflightResult:
         """Is a model usable? From cached status (a status command runs only when its cache is older than 30 s): no model call."""
         providers = []

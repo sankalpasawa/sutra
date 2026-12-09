@@ -784,3 +784,60 @@ def test_login_homes_lock_every_app_channels_data(tmp_path):
     homes = llm.login_homes({"SUTRA_DATA_DIR": str(tmp_path / "made-up-channel")})
     for c in channels.values():
         assert os.path.expanduser("~/" + c["dataDirName"]) in homes, c["id"]
+
+
+# ---- D602 (P125): the models a call may run on, and what Audit's input limit makes of them ---------------------------------
+
+class Planner(Recorder):
+    """A port that can say which models a call may run on (RouterPort.models_for)."""
+
+    def __init__(self, answer, **kw):
+        super().__init__(**kw)
+        self.answer, self.tags = answer, []
+
+    def models_for(self, tag):
+        self.tags.append(tag)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def test_call_models_is_none_in_mock_mode_and_with_no_port():
+    llm.configure(None, mock=True)
+    assert llm.call_models(function="audit") is None
+    llm.configure(Planner([("claude", "sonnet")], mock=True), mock=True)
+    assert llm.call_models(function="audit") is None      # a mock port is no model either
+    assert llm.audit_limit(150_000, function="audit") == 150_000
+    llm.configure(None, mock=False)
+    assert llm.call_models(function="audit") is None
+
+
+def test_call_models_asks_the_port_with_the_tag_merged_over_the_base_tag():
+    port = Planner([("claude", "sonnet"), ("codex", "gpt-5.6-luna")])
+    llm.configure(port, base_tag={"run_id": "j2-20261209-100000-abcd", "function": "identity"})
+    assert llm.call_models(function="audit", purpose="agent_turn", call_no=7) == [("claude", "sonnet"), ("codex", "gpt-5.6-luna")]
+    (tag,) = port.tags
+    assert (tag.run_id, tag.function, tag.purpose, tag.call_no) == ("j2-20261209-100000-abcd", "audit", "agent_turn", 7)
+    assert llm.current_tag().function == "identity"      # the base tag is not changed
+    assert port.requests == []                           # no model call
+
+
+@pytest.mark.parametrize("answer", [None, [], RuntimeError("no plan"), ValueError("bad")], ids=["no-method", "empty", "raises", "raises-other"])
+def test_call_models_falls_back_to_the_runs_first_plan(answer):
+    port = Recorder(provider="claude", model="haiku") if answer is None else Planner(answer, provider="claude", model="haiku")
+    llm.configure(port)
+    assert llm.call_models(function="audit") == [("claude", "haiku")]
+    assert llm.audit_limit(150_000, function="audit") == 303_600      # sized by the first plan's model, never as mock
+
+
+def test_call_models_with_nothing_known_is_an_empty_list_not_none():
+    llm.configure(Planner(RuntimeError("no plan"), provider=None, model=None))
+    assert llm.call_models(function="audit") == []      # None would size a real run as a mock one
+    assert llm.audit_limit(150_000, function="audit") == 303_600
+
+
+def test_audit_limit_composes_the_plan_and_the_window():
+    llm.configure(Planner([("claude", "sonnet")]))
+    assert llm.audit_limit(150_000, function="audit") == 600_000
+    llm.configure(Planner([("claude", "sonnet"), ("codex", "gpt-5.6-luna")]))
+    assert llm.audit_limit(150_000, function="audit") == 461_280
