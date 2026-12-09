@@ -265,3 +265,95 @@ def test_a_grant_the_engine_never_asked_a_shell_for_does_not_ask_the_gate(grant)
     router.shell_facts = lambda: pytest.fail("no shell was asked for")
     no_shell = grant.model_copy(update={"tools": ("Read", "Write"), "allow": ("Read", "Write")})
     assert "Bash" not in router.tools_for(TAG, no_shell).tools
+
+
+# ---- review round 2: the real probe runner, the closed defaults, the program check's cache ----------------------------------------------------
+
+import stat as _stat
+import threading
+
+
+def test_run_gives_the_exit_status_and_minus_one_when_the_program_cannot_start_or_is_too_slow(monkeypatch):
+    """Every other test hands `backend_starts` a fake runner; this is the real one. A probe that could not start must never read as success."""
+    assert shell_gate._run([sys.executable, "-c", "pass"]) == 0
+    assert shell_gate._run([sys.executable, "-c", "raise SystemExit(3)"]) == 3
+    assert shell_gate._run(["/no/such/program/sutra-probe"]) == -1               # OSError: not found
+    assert shell_gate._run(["a\0b"]) == -1                                      # ValueError: embedded null byte
+    monkeypatch.setattr(shell_gate, "_PROBE_SECONDS", 0.3)
+    assert shell_gate._run([sys.executable, "-c", "import time; time.sleep(30)"]) == -1      # TimeoutExpired
+
+
+def test_the_probe_timeout_is_ten_seconds():
+    assert shell_gate._PROBE_SECONDS == 10
+
+
+def scripted(tmp_path, name, code):
+    path = tmp_path / name
+    path.write_text(f"#!/bin/sh\nexit {code}\n", encoding="utf-8")
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_backend_starts_with_the_real_runner_needs_a_program_that_really_starts_and_succeeds(tmp_path):
+    ok, bad = scripted(tmp_path, "ok", 0), scripted(tmp_path, "bad", 1)
+    unrunnable = tmp_path / "unrunnable"
+    unrunnable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    unrunnable.chmod(_stat.S_IRUSR | _stat.S_IWUSR)                              # on disk, but cannot be started
+    assert backend_starts("linux", which=lambda n: {"bwrap": ok, "socat": "/x/socat"}.get(n)) is True
+    assert backend_starts("linux", which=lambda n: {"bwrap": bad, "socat": "/x/socat"}.get(n)) is False
+    assert backend_starts("linux", which=lambda n: {"bwrap": str(unrunnable), "socat": "/x/socat"}.get(n)) is False
+    assert backend_starts("linux", which=lambda n: {"bwrap": "/no/such/bwrap", "socat": "/x/socat"}.get(n)) is False
+    assert backend_starts("linux", which=lambda n: {"bwrap": ok}.get(n)) is False                  # no socat
+    assert backend_starts("freebsd", which=lambda n: ok) is False
+
+
+def test_facts_from_host_takes_a_probe_that_cannot_start_as_no_backend(tmp_path):
+    """The whole path with the real runner: a `bwrap` that is not runnable is `backend False`, so the gate says backend_missing."""
+    unrunnable = tmp_path / "bwrap"
+    unrunnable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    unrunnable.chmod(_stat.S_IRUSR | _stat.S_IWUSR)
+    facts = facts_from_host(exe="", keys=CLI_KEYS, environ={}, platform="linux", which=lambda n: {"bwrap": str(unrunnable), "socat": "/x/socat"}.get(n))
+    assert facts.backend is False
+
+
+def test_every_field_of_the_default_facts_is_the_closed_value_on_its_own(grant):
+    """One field at a time: a default that is flipped must show, even when another closed default would have refused the call anyway."""
+    d = ShellFacts()
+    assert (d.platform, d.killed, d.j2_sandbox, d.backend, d.program, d.managed_policy) == ("", True, None, False, False, True)
+    open_ = dict(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    for field, reason in (("killed", "kill_switch"), ("managed_policy", "managed_policy"), ("backend", "backend_missing"), ("program", "program_unverified"), ("platform", "platform")):
+        facts = ShellFacts(**{k: v for k, v in open_.items() if k != field})            # everything open but this one, left at its default
+        assert decide(grant, TAG, facts).reason == reason, field
+
+
+def test_program_knows_is_judged_per_set_of_names_not_per_file(tmp_path):
+    """After a call that asked for one name, a call that asks for all of them must still find the others (it used to answer 'unknown' from the first call's cache)."""
+    exe = tmp_path / "prog"
+    exe.write_bytes(b"\x00alpha\x00beta\x00gamma\x00")
+    assert program_knows(str(exe), ("alpha",)) is True
+    assert program_knows(str(exe), ("alpha", "beta", "gamma")) is True
+    assert program_knows(str(exe), ("alpha", "delta")) is False
+    assert program_knows(str(exe), ("beta",)) is True and program_knows(str(exe), ("alpha", "beta", "gamma")) is True
+
+
+def test_program_knows_keeps_a_bounded_cache_and_survives_two_threads(tmp_path):
+    shell_gate._KNOWS.clear()
+    files = []
+    for i in range(40):
+        f = tmp_path / f"p{i}"
+        f.write_bytes(b"alpha")
+        files.append(str(f))
+    errors = []
+
+    def work(chunk):
+        try:
+            for path in chunk:
+                assert program_knows(path, ("alpha",)) is True
+        except BaseException as exc:       # noqa: BLE001
+            errors.append(exc)
+    threads = [threading.Thread(target=work, args=(files[i::4] * 3,)) for i in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == [] and len(shell_gate._KNOWS) <= shell_gate._KNOWS_KEPT

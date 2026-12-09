@@ -27,6 +27,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -113,20 +114,24 @@ def switch_is_off(raw: Optional[str]) -> bool:
 
 
 _KNOWS: dict[tuple, frozenset] = {}
+_KNOWS_LOCK = threading.Lock()          # two calls of one run read the program at once; the cache is shared
+_KNOWS_KEPT = 16
 _CHUNK = 8 * 1024 * 1024
 
 
 def program_knows(exe: str, keys: tuple[str, ...]) -> bool:
     """Do the bytes of the program `exe` contain every name in `keys`? The settings the shell gets name keys that a program drops without a word when it does not know them, so a program that lacks one is
-    not trusted with them. Read in chunks (a program of this kind is 100 to 300 MB), remembered per file (path, size, time). A program that cannot be found or read, or an empty `keys`, is False. This is
+    not trusted with them. Read in chunks (a program of this kind is 100 to 300 MB), remembered per file (path, size, time) and per set of names asked for. A program that cannot be found or read, or an empty `keys`, is False. This is
     evidence that the key exists in the program, not that the program enforces it: D612 says so."""
     try:
         path = os.path.realpath(shutil.which(exe) or exe)
         info = os.stat(path)
         if not keys or not os.path.isfile(path):
             return False
-        mark = (path, info.st_size, info.st_mtime_ns)
-        if mark not in _KNOWS:
+        mark = (path, info.st_size, info.st_mtime_ns, frozenset(keys))          # the names are part of the key: what was found for one set says nothing about another
+        with _KNOWS_LOCK:
+            known = _KNOWS.get(mark)
+        if known is None:
             need = {k: k.encode() for k in keys}
             found: set[str] = set()
             tail = b""
@@ -139,10 +144,12 @@ def program_knows(exe: str, keys: tuple[str, ...]) -> bool:
                     window = tail + chunk
                     found.update(k for k, v in need.items() if k not in found and v in window)
                     tail = window[-overlap:] if overlap else b""
-            _KNOWS[mark] = frozenset(found)
-            if len(_KNOWS) > 16:
-                _KNOWS.pop(next(iter(_KNOWS)))
-        return set(keys) <= _KNOWS[mark]
+            known = frozenset(found)
+            with _KNOWS_LOCK:
+                _KNOWS[mark] = known
+                while len(_KNOWS) > _KNOWS_KEPT:
+                    _KNOWS.pop(next(iter(_KNOWS)), None)
+        return set(keys) <= known
     except (OSError, ValueError):
         return False
 
@@ -150,10 +157,13 @@ def program_knows(exe: str, keys: tuple[str, ...]) -> bool:
 Runner = Callable[[list], int]
 
 
+_PROBE_SECONDS = 10
+
+
 def _run(argv: list) -> int:
-    """The exit status of a small program; -1 when it cannot be started or does not end within 10 seconds."""
+    """The exit status of a small program; -1 when it cannot be started or does not end within `_PROBE_SECONDS` (10) seconds."""
     try:
-        return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False).returncode
+        return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_PROBE_SECONDS, check=False).returncode
     except (OSError, subprocess.SubprocessError, ValueError):
         return -1
 
