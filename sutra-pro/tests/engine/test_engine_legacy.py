@@ -148,6 +148,32 @@ def test_every_j2_block_of_sync_8_is_defined_called_and_guarded():
         assert f'"{name}"' in wrapped, (name, "reads J2's own files: it needs `skippable`")
 
 
+# D591: with the extraction of J2, three blocks of the flow script pinned what the document chain made (a PRD, HLD and LLD run, their tags, their template groups, their
+# parsers). Each is retired by name and prints why (the way D581 retired its 41); four others that stood on a document were ported to what the engine has now and still run.
+D591_RETIRED = ("output_tags", "reuse_display", "run_blockers_batch1")
+D591_PORTED = ("types_constants", "n6_sources", "run_blockers_batch2", "simple_redesign")
+
+
+def test_the_blocks_that_pinned_the_document_chain_are_retired_by_name_and_say_why(tmp_path):
+    text = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
+    main = text[text.index('if __name__ == "__main__":'):]
+    for name in D591_RETIRED + D591_PORTED:
+        assert re.search(rf"(?m)^def {name}\(", text), (name, "defined")
+        assert re.search(rf"(?m)^\s+{name}\(\)\s*(#.*)?$", main), (name, "called by the main flow")
+    res = run_python(f"""
+        import j2_flow_test as F
+        print("RETIRED", sorted(F.D591_RETIRED))
+        for name in {D591_RETIRED!r}:
+            getattr(F, name)()
+        """, tmp_path)
+    assert res.returncode == 0, res.stderr[-1500:]
+    assert f"RETIRED {sorted(D591_RETIRED)}" in res.stdout, "the script retires these blocks and no others"
+    for name in D591_RETIRED:
+        assert re.search(rf"(?m)^  skipped the rest of {name}: D591: .*PRD, HLD and LLD", res.stdout), (name, res.stdout[-800:])
+    for name in D591_PORTED:
+        assert name not in text[text.index("D591_RETIRED = {"):text.index("for _name, _why in D591_RETIRED.items()")], (name, "ported, not retired")
+
+
 def test_every_j2_block_of_sync_7_is_defined_called_and_guarded():
     text = (LEGACY / "j2_flow_test.py").read_text(encoding="utf-8")
     wrapped = text[text.index("for _name in ("):text.index("globals()[_name] = skippable")]
