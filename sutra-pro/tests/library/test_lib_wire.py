@@ -55,8 +55,13 @@ HARNESS = textwrap.dedent(r'''
         sys.exit(0)
     run = j2.J2Run(run_dir=base / "runs" / "j2-20261104-100004-7f3a")
     brief = rec.BREW_LAB
-    if scenario == "prd":
+    if scenario == "prd":      # P56 (D472): a PRD run is an old run's shape: it plans as before D472 (as test_lib_records.py does)
+        sys.path.insert(0, os.path.join(str(repo), "tests", "engine"))
+        import legacy_chain
+        j2.J2Run._doc_type = staticmethod(lambda k: False)
+        j2.J2Run._plan_stages = legacy_chain.old_plan_stages
         run.set_output("prd")
+        run.budget = 200      # D457: an eleven-section PRD costs 148; the default 100 funds none of it (as the prd golden scenario)
         brief = "Write a PRD for QuickQueue, a mobile app that lets clinic patients join a waiting line remotely. Users: patients at small clinics and the front-desk staff who manage the line. Problem: patients wait 45 minutes on average in crowded waiting rooms. Must-have features: join the queue from a phone, live position updates, SMS alert when 2 patients are ahead, staff dashboard to call the next patient. Constraints: works on low-end Android phones; no patient health data stored. Success: average in-room wait under 10 minutes; 60% of patients join remotely within 3 months."
     assert run.user_says(brief) is True
     end = time.time() + 60

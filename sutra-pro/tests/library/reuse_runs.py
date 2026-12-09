@@ -28,6 +28,13 @@ shutil.copytree(SEED, os.environ["J2_LIBRARY_DIR"])
 
 from sutra_app.engine import j2, j2_template_lib as L          # noqa: E402  (after the environment: J2 reads some of it at import)
 
+# P56 (D472): these runs are old runs' shape (a document chain whose sections the reuse doors serve), so they plan as before D472,
+# as test_lib_records.py does. New runs never build a chain; the library still holds and reuses the ones old runs made.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "engine"))
+import legacy_chain          # noqa: E402
+j2.J2Run._doc_type = staticmethod(lambda k: False)
+j2.J2Run._plan_stages = legacy_chain.old_plan_stages
+
 YOGA = ("Create the design documents (PRD, HLD and LLD) for Still Point Yoga, a small yoga studio at 4th Floor, 22 Church Street, Bengaluru "
         "560001.\n\nThe page shows the name Still Point Yoga and the address as text, with no embedded map.\n\nThe weekly class list has five "
         "classes, each with day, time and price in rupees:\nMonday 7:00 am Gentle Flow 500\nTuesday 6:30 pm Strength Yoga 600\nThursday 7:00 am "
