@@ -67,7 +67,7 @@ export function ActivityLog({ state }: { state: TeamState }): ReactElement | nul
             <span className={`team-log-ic${running ? ' on' : ''}`} aria-hidden="true">
               {running ? '' : '✓'}
             </span>
-            <b>{workedWords(lines, running)}</b>
+            <b>{workedWords(lines, running, state.quietS)}</b>
             <span className="team-count">{`· ${lines.length} step${lines.length === 1 ? '' : 's'}`}</span>
           </h3>
           <ul className="team-talk">{rows(head, true)}</ul>

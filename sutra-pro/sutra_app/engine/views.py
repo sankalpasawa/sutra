@@ -339,6 +339,28 @@ def vendor(ctx: RunCtx, q: dict) -> Reply:
 
 
 # ---------------------------------------------------------------------------------------------------------- rows 3 to 9
+QUIET_AFTER_S = 30.0       # D611: equals `orchestrator.runs.SILENT_AFTER_S` (the engine cannot import the orchestrator; a test holds the two equal)
+
+
+def _wall() -> float:
+    return time.time()
+
+
+def _quiet_seconds(ctx: RunCtx, snap: dict) -> Optional[int]:
+    """D611: how long a live, running run has had nothing active, or None. Active is any of: somebody thinking, a lane working, a model call in flight (`snap["live"]`). The age is that of
+    `snapshot.json`, which the host rewrites only when what the run publishes changed; the host's heartbeat (every 5 s) never touches it, so a run whose agents are idle but whose process is
+    alive has an old file. (The orchestrator's silent flag cannot say this: the heartbeat refreshes its own clock.) Display only: nothing is stopped by it, a sleeping computer freezes both sides."""
+    if ctx.mode != "live" or not ctx.alive or snap.get("status") != "running" or not _dir(ctx):
+        return None
+    if snap.get("thinking") or snap.get("live") or any((lane or {}).get("status") == "working" for lane in snap.get("lanes") or []):
+        return None
+    try:
+        age = _wall() - os.stat(os.path.join(ctx.dir, "snapshot.json")).st_mtime
+    except OSError:
+        return None
+    return int(age) if age >= QUIET_AFTER_S else None
+
+
 def state(ctx: RunCtx, q: dict) -> Reply:
     since = max(0, _int(q.get("since"), 0))
     if _saved(ctx):
@@ -352,6 +374,9 @@ def state(ctx: RunCtx, q: dict) -> Reply:
         if ctx.mode == "live":              # additive keys (engine design 4.6): the process, the run and the department
             snap.update(host={"pid": _live_dict(ctx)["pid"], "alive": ctx.alive}, run_id=ctx.run_id, dept_id=ctx.dept_id,
                         live={k: {f: v for f, v in e.items() if f != "text"} for k, e in rawchat.live_tail(_dir(ctx))["agents"].items()})      # D453: who works now, no agent text
+            quiet = _quiet_seconds(ctx, snap)
+            if quiet is not None:
+                snap["quiet"] = {"seconds": quiet}      # D611: additive, and only when the run is live and nothing in it is active
     return _json(snap) if snap else _json({"error": "no such run"}, 404)
 
 

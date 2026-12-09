@@ -112,6 +112,8 @@ export interface TeamState {
   total: number
   /** The Decide for me switch as the engine holds it (`decide_for_me`): the team answers its own questions. */
   decideForMe: boolean
+  /** Seconds a live, running run has had nothing active (`quiet.seconds`, D611: nobody thinking, no part under way, no model call, nothing new published for 30 s); null while anything is active. */
+  quietS: number | null
 }
 
 export function mapPart(raw: unknown): StudioPart | null {
@@ -200,6 +202,7 @@ export function mapTeamState(raw: unknown): TeamState {
       .sort((a, b) => a.since - b.since),
     total: num(r.total),
     decideForMe: r.decide_for_me === true,
+    quietS: isObj(r.quiet) && num(r.quiet.seconds) > 0 ? num(r.quiet.seconds) : null,
   }
 }
 

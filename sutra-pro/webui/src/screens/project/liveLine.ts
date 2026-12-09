@@ -83,6 +83,7 @@ export function teamLiveLine(s: TeamState, chat: ChatRow[], asks: TeamAsks = [])
   // something waits on the owner (the page's own sentence says so, running or not): a saved run only remembers that it did
   if (needsYou(s, chat, asks).length > 0) return { kind: s.saved ? 'idle' : 'asking', text: sentence }
   if (!isRunning(s)) return { kind: 'idle', text: sentence }
+  if (s.quietS !== null) return { kind: 'idle', text: sentence } // D611: running, but nothing is active: the sentence says "Waiting" and for how long
   const said = new Set<PersonKey>()
   const doing: string[] = []
   for (const part of s.parts) {

@@ -66,6 +66,17 @@ export function titleOf(s: TeamState, chat: ChatRow[]): string {
   return s.siteName || (q ? `${q[1]} ${noun(s)}` : text ? chipLabel(text) : 'Your project')
 }
 
+/** A length of time in a few plain words: "20 s", "4 min", "2 h 4 min". */
+export function durationWords(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
+}
+
+/** "No agent has been active for 2 h 4 min" while a live run has nothing under way (D611), else ''. */
+export const quietWords = (s: TeamState): string => (s.quietS === null ? '' : `No agent has been active for ${durationWords(s.quietS)}`)
+
 /** One plain sentence for where the run is. */
 export function phase(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): string {
   const what = noun(s)
@@ -78,6 +89,7 @@ export function phase(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): strin
   }
   if (open.length) return s.saved ? 'Saved while it waited for you' : isApproval(s, asks) ? 'Waiting for your OK' : 'Waiting for your answer'
   if (s.status !== 'running') return s.saved ? 'Saved project' : 'Waiting for your message'
+  if (s.quietS !== null) return `Waiting. ${quietWords(s)}` // D611: the run is live but nothing is active: never "Working"
   const doing = s.parts.find((p) => p.st === 'doing')
   const st = stage(s)
   if (st === 0) return 'Reading your request'
@@ -109,7 +121,7 @@ export function chatPlaceholder(s: TeamState, chat: ChatRow[], asks: TeamAsks = 
   if (s.saved) return undefined
   if (isAsking(s, chat, asks)) return 'Or type your answer here…'
   if (isReady(s)) return 'Ask for a change…'
-  return s.status === 'running' ? 'The team is working…' : 'Write a message…'
+  return s.status === 'running' ? (s.quietS !== null ? 'The team is waiting…' : 'The team is working…') : 'Write a message…'
 }
 
 /* ---- the plan ---- */
@@ -176,9 +188,9 @@ const minutesOf = (t: string): number | null => {
   return x ? +x[1] * 60 + +x[2] : null
 }
 
-/** "Working" while the run runs, else "Worked for 12m": from the first and last line's clock times. */
-export function workedWords(lines: TalkLine[], running: boolean): string {
-  if (running) return 'Working'
+/** "Working" while the run runs ("Waiting" when it runs but nothing is active, D611), else "Worked for 12m": from the first and last line's clock times. */
+export function workedWords(lines: TalkLine[], running: boolean, quietS: number | null = null): string {
+  if (running) return quietS === null ? 'Working' : 'Waiting'
   if (!lines.length) return ''
   const a = minutesOf(lines[0].t)
   const b = minutesOf(lines[lines.length - 1].t)
