@@ -12,10 +12,10 @@ from pathlib import Path
 
 from sutra_app.engine.port import ToolGrant
 from sutra_app.orchestrator.builder_rights import (
-    NARROWEST, READ_TOOLS, WRITE_TOOLS, NodeRights, allowed_tools, words,
+    NARROWEST, READ_TOOLS, SHELL_TOOLS, WRITE_TOOLS, NodeRights, allowed_tools, words,
 )
 
-__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "NARROWEST", "allowed_tools", "narrow", "words"]
+__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "SHELL_TOOLS", "NARROWEST", "allowed_tools", "narrow", "words"]
 
 
 _GLOB_OR_SYNTAX = re.compile(r"([\\*?\[\]()])")
@@ -37,8 +37,9 @@ def confined_rules(path: str) -> list[str]:
 
 
 def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
-    """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept, and the file-writing tools allowed only inside the call's own folder."""
-    allowed = set(allowed_tools(rights))
+    """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept, and the file-writing tools allowed only inside the call's own folder. The shell is kept only
+    when the call runs inside the OS sandbox (`grant.sandbox`, D592), which keeps its commands' writes in the folder, its reads out of the home folder and its network closed."""
+    allowed = set(allowed_tools(rights, sandboxed=grant.sandbox))
     tools = tuple(name for name in grant.tools if name in allowed) or READ_TOOLS
     writes = any(name in WRITE_TOOLS for name in tools)
     rules: list[str] = []
