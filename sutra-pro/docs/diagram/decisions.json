@@ -2740,5 +2740,10 @@
   "id": "D592",
   "label": "a step's clock stops while it waits for you, and a limit is named (D592)",
   "anchor": null
+ },
+ {
+  "id": "D593",
+  "label": "a held step waits, a queued one is not a fault, a quiet run says Waiting (D593)",
+  "anchor": null
  }
 ]
