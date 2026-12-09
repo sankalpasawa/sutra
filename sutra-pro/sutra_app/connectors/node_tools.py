@@ -15,7 +15,7 @@ from sutra_app.orchestrator.builder_rights import (
     NARROWEST, READ_TOOLS, WRITE_TOOLS, NodeRights, allowed_tools, words,
 )
 
-__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "NARROWEST", "allowed_tools", "narrow", "words"]
+__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "NARROWEST", "allowed_tools", "narrow", "tool_note", "words"]
 
 
 _GLOB_OR_SYNTAX = re.compile(r"([\\*?\[\]()])")
@@ -54,3 +54,31 @@ def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
     if writes:
         rules.extend(confined_rules(grant.cwd))
     return grant.model_copy(update={"tools": tools, "allow": tuple(rules)})
+
+
+_NOTE_ORDER = (*READ_TOOLS, *WRITE_TOOLS)
+_WEB_TOOLS = ("WebSearch", "WebFetch")
+
+
+def tool_note(grant: ToolGrant) -> str:
+    """The note a builder is given about its own tools when the router took them down to file tools (D601): the prompt J2 wrote for it says to run commands, run the test and use the
+    web, which is true of an ordinary run and not of a step of a project (D380, D387). The note is built from the grant that is really sent, so the words and the enforcement cannot drift:
+    a grant that holds `Bash` gets `""` and the prompt stays as it was. Pure text, ASCII, no secret, no brace."""
+    if "Bash" in grant.tools:
+        return ""
+    names = [name for name in _NOTE_ORDER if name in grant.tools]
+    writes = any(name in WRITE_TOOLS for name in names)
+    web = any(name in grant.tools for name in _WEB_TOOLS)
+    lines = [
+        "YOUR TOOLS IN THIS STEP (this is the truth, and it overrides any line above or in your task that tells you to run a command, run the test, or use the web or the network):",
+        f"You have file tools only: {', '.join(names) or 'none'}. "
+        + ("You can write and edit files only inside your own working folder. " if writes else "You cannot write or edit any file. ")
+        + "You cannot run any command: there is no shell, so you cannot run the test, the program or a package manager."
+        + ("" if web else " You have no web search or fetch."),
+        "If your workflow names a test, the host runs it itself after your call, on a copy of your folder with the form's runner, and gives you the result if it fails. "
+        "So write the files and the test so that they pass when the host runs them, and read your code against your test before you finish. Do not say that you ran anything. "
+        "Do not report the work as untested or failed only because you could not run it: a test you did not run is checked by the host, not by you.",
+        "A program that needs a service credential (an API key, a token) is verified by the owner's real run, not by you: you have no credential. "
+        "Write it to take the credential from its settings or its environment, and test it against a fake service.",
+    ]
+    return "\n".join(lines)

@@ -44,7 +44,7 @@ from .errors import (
 )
 from .health import API_KEY_REFUSED, HealthBook, HealthState
 from .jsonio import parse_reply
-from .node_tools import NARROWEST, NodeRights, narrow as narrow_tools
+from .node_tools import NARROWEST, NodeRights, narrow as narrow_tools, tool_note
 from .models import (
     AskRequest, ConnectorEvent, JsonRequest, JsonResult, M, Message, Pick, Provider, Quota, RouteContext, SESSION_ID_PATTERN,
     SessionSpec, SessionState, TurnResult,
@@ -888,10 +888,14 @@ class Router:
         return watch
 
     # ---- the engine seam ------------------------------------------------------------------------------------------------------
+    def _narrows(self, tag: Any) -> bool:
+        """Whether a call's builder tools are taken down to a step's grant: its tag names a node, or this router was made for a step's process (`node_rights` set)."""
+        return bool(getattr(tag, "node_id", "") or self.node_rights is not None)
+
     def tools_for(self, tag: Any, grant: Any, allowance: Any = None) -> Any:
         """The builder tools grant a call is planned with (D380). A call with no builder tools, or whose tag names no node, is returned as it came (the very same object): an ordinary run keeps
         J2's whole list. A call of a step of a project is taken down to what that step's frozen grant allows; with no rights known it is the narrowest list."""
-        if grant is None or not (getattr(tag, "node_id", "") or self.node_rights is not None):
+        if grant is None or not self._narrows(tag):
             return grant                                        # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
         narrowed = narrow_tools(grant, self.node_rights or NARROWEST)
         left = getattr(allowance, "max_usd", None)
@@ -914,9 +918,13 @@ class Router:
         """`CompletionRequest` in, `CompletionResult` out (connectors 3.10). With a `json_schema` only the native step runs and the
         reply text comes back as it is; the router never repairs here, so every call the engine pays for is a call it sees."""
         run_tools = self.tools_for(req.tag, req.run_tools, req.allowance)
+        system = req.system
+        if run_tools is not None and self._narrows(req.tag):       # D601: told what it really has, when the router took the shell and the web away
+            if note := tool_note(run_tools):
+                system = (system + "\n\n" if system else "") + note
         plan_pick = Pick(provider=req.provider, model=req.model, effort=req.effort) if req.provider and req.model else None
         ask = AskRequest(
-            system=req.system, user=req.user, ctx=RouteContext(tag=req.tag, allowance=req.allowance or Allowance(), budget=req.budget, plan_pick=plan_pick),
+            system=system, user=req.user, ctx=RouteContext(tag=req.tag, allowance=req.allowance or Allowance(), budget=req.budget, plan_pick=plan_pick),
             kind="json" if (req.json_mode or req.json_schema is not None) else "text", effort=req.effort, images=list(req.images),
             schema=req.json_schema, timeout_s=req.timeout_s, partials=on_progress is not None and req.json_schema is None,
             scripted=req.scripted, run_tools=run_tools, keep=req.keep if req.run_tools is None else None, tools=tuple(tools) if req.run_tools is None else ())
