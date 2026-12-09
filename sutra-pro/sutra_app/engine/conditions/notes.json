@@ -32,6 +32,26 @@
         "TBC",
         "TBD"
       ]
+    },
+    {
+      "id": "C5",
+      "gate": true,
+      "text": "No file the charter lists says it was not run, not profiled or is a placeholder",
+      "check": "no-placeholder-files",
+      "charter_field": "files",
+      "extensions": [
+        ".md",
+        ".txt",
+        ".csv",
+        ".json"
+      ],
+      "markers": [
+        "not run yet",
+        "not profiled",
+        "no real data in this file",
+        "placeholder",
+        "to be generated"
+      ]
     }
   ]
 }

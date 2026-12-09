@@ -430,6 +430,17 @@ def test_registered_row_round_trips_through_to_j2():
     assert registered_from_j2(out) == w
 
 
+def test_a_row_with_awaiting_real_run_round_trips():
+    """D597: J2 stamps awaiting_real_run on a row with a planned real run; the model carries it, writes it back only when true."""
+    w = registered_from_j2({**ROW, "awaiting_real_run": True})
+    assert w.awaiting_real_run is True and w.status == ROW["status"]
+    out = to_j2(w)
+    assert out["awaiting_real_run"] is True and registered_from_j2(out) == w
+    for row in (ROW, {**ROW, "awaiting_real_run": False}):      # absent, or false after the run passed: false, and not written
+        plain = registered_from_j2(row)
+        assert plain.awaiting_real_run is False and "awaiting_real_run" not in to_j2(plain) and registered_from_j2(to_j2(plain)) == plain
+
+
 def test_a_row_of_sync_5_carries_kind_and_sections_as_work_kind_and_sections():
     """J2 now stores `kind` ("build" or "audit") and `sections` on a workflow; the model's own `kind` is its discriminator,
     so J2's is `work_kind` (D172). Both round-trip, and a row without them keeps working."""

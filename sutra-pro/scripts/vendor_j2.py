@@ -7087,6 +7087,90 @@ def fallback_checklist(goal, items=None):
     Edit("P114", "agents/j2/adaptation.md", r'''| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds | `realization:split` |
 ''', r'''| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds. Never split a real-run item off from the builder: code runs it, no workflow does. | `realization:split` |
 '''),
+    # ---- P115 (D597, SUT-57): a workflow with a planned real run stays `done` in the engine, but a derived flag says it is built and waits for its real run
+    # (no passing real run yet), the summary counts it apart, and a charter file that says it was not run is a gate (data: conditions/*.json)
+    Edit("P115", "j2.py", r'''    def _real_run_positions(self):
+''', r'''    def _real_run_passed(self, wid):
+        """P115 (D597): wid's real run passed: its last receipt row says it ran, exited 0, was judged, every Audit verdict in it is PASS and
+        no reason is held against it (real_run_why). _ran_real_run is only "a row exists", which a refused or failed run writes too."""
+        row = self._real_run_row(wid)
+        return bool(row) and row.get("ran") is True and row.get("exit") == 0 and not row.get("not_judged") and wid not in self.real_run_why \
+            and all(isinstance(v, dict) and v.get("verdict") == "PASS" for v in (row.get("audit") or {}).values())
+
+    def _awaiting_real_run(self, w):
+        """P115 (D597): a workflow with a planned real run that was built (status stays "done") and has no passing real run yet."""
+        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"])
+
+    def _stamp_real_run_waiting(self):
+        """P115 (D597): `awaiting_real_run` on every row of this stage that has a real_run, from the receipts. True when a value changed."""
+        changed = False
+        for w in getattr(self, "workflows", None) or []:
+            if isinstance(w, dict) and w.get("real_run") and w.get("awaiting_real_run") is not (now := self._awaiting_real_run(w)):
+                w["awaiting_real_run"], changed = now, True
+        return changed
+
+    def _real_run_positions(self):
+'''),
+    Edit("P115", "j2.py", r'''    def save(self, name, data):
+''', r'''    def save(self, name, data):
+        if name == "workflows.json":      # P115 (D597): the built-and-waiting flag of a row with a real run is stamped on every write
+            self._stamp_real_run_waiting()
+'''),
+    Edit("P115", "j2.py", r'''        self.turn, self.done = None, True
+''', r'''        if self._stamp_real_run_waiting():      # P115 (D597): no Audit turn rebuilds workflows.json after the real run: a cleared flag is saved here
+            self.save("workflows.json", self.workflows)
+        self.turn, self.done = None, True
+'''),
+    Edit("P115", "j2.py", r'''        """Facts counted by code: no model judgment in here."""
+''', r'''        """Facts counted by code: no model judgment in here."""
+        self._stamp_real_run_waiting()      # P115 (D597)
+'''),
+    Edit("P115", "j2.py", r'''                              "done": sum(w["status"] == "done" for w in self._all_wfs()),
+''', r'''                              "done": sum(w["status"] == "done" and not w.get("awaiting_real_run") for w in self._all_wfs()),      # P115 (D597): built, waiting for its real run, is counted apart
+                              "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
+'''),
+    Edit("P115", "j2.py", r'''FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present")
+''', r'''FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present", "no-placeholder-files")      # P115 (D597)
+CODE_FLAGS = ("awaiting_real_run",)      # P115 (D597): keys code stamps on a workflow row; no agent's state of the workflows shows them
+'''),
+    Edit("P115", "j2.py", r'''                           "workflows": self._wfs_state(blind), "conflicts": conflicts, "audits": audits,
+''', r'''                           "workflows": [{k: v for k, v in w.items() if k not in CODE_FLAGS} for w in self._wfs_state(blind)], "conflicts": conflicts, "audits": audits,
+'''),
+    Edit("P115", "j2.py", r'''        items = [x for f in cond.get("charter_fields") or () for x in charter_list(g, f)]
+''', r'''        if k == "no-placeholder-files":      # P115 (D597): a file the charter lists that says it was not run, not profiled or is a placeholder (its words are data)
+            want = charter_list(g, cond.get("charter_field"))
+            exts = tuple(str(e).lower() for e in cond.get("extensions") or ())
+            rel = self._out_rel() + "/"
+            outs = lambda w: w.get("outputs") if isinstance(w.get("outputs"), list) else []
+            pending = {str(o).removeprefix(rel).removeprefix("./") for w in self.workflows
+                       if w.get("real_run") and not self._real_run_passed(w["id"]) for o in outs(w)}      # a real run's stub waits for the run
+            hits, left = [], []
+            for f in want:
+                path = os.path.join(folder, f)
+                if f.endswith(("/", "\\")) or (exts and not f.lower().endswith(exts)) or not (llm.inside(path, folder) and os.path.isfile(path)):
+                    continue
+                if f in pending:
+                    left.append(f)
+                    continue
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    text = fh.read(200_000)
+                if m := next((x for x in cond.get("markers") or () if re.search(rf"\b{re.escape(str(x))}\b", text, re.I)), None):
+                    hits.append(f"{f} says {m!r}")
+            wait = f"; not checked, they come from a real run that has not passed: {', '.join(left)}" if left else ""
+            return not hits, ("; ".join(hits) if hits else
+                              "the charter lists no " + str(cond.get("charter_field")) if not want else
+                              "no listed file says it was not run, not profiled or is a placeholder") + wait
+        items = [x for f in cond.get("charter_fields") or () for x in charter_list(g, f)]
+'''),
+    Edit("P115", "j2_studio.py", r'''                    "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws]})
+''', r'''                    "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws],
+                    "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done"})      # P115 (D597): built, waits for its real run
+'''),
+    # ---- P116 (D597, SUT-57): the gate condition, as data. agent.json is J2's file (an edit); notes.json is Sutra's own (its new sha256 is in OWN_FILES).
+    Edit("P116", "conditions/agent.json", r'''    {"id": "C5", "text": "Nothing is \"to be confirmed\"", "check": "nothing-to-be-confirmed", "markers": ["to be confirmed", "TBC", "TBD"]}
+''', r'''    {"id": "C5", "text": "Nothing is \"to be confirmed\"", "check": "nothing-to-be-confirmed", "markers": ["to be confirmed", "TBC", "TBD"]},
+    {"id": "C6", "gate": true, "text": "No file the charter lists says it was not run, not profiled or is a placeholder", "check": "no-placeholder-files", "charter_field": "files", "extensions": [".md", ".txt", ".csv", ".json"], "markers": ["not run yet", "not profiled", "no real data in this file", "placeholder", "to be generated"]}
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -8926,6 +9010,8 @@ PATCH_NOTES = {
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
+    "P115": "(D597, SUT-57; no model prompt changes: the flag is hidden from every agent's state by `_wfs_state`; the new condition adds one line to the conditions of the agent and notes forms) a workflow with a planned real run stays `done` in the engine (`_real_run_next` and `_ask_read` look for that), but code stamps `awaiting_real_run` on every row of this stage that has a `real_run`: true while the row is `done` and `_real_run_passed` is false (its last receipt row ran, exited 0, was judged, every Audit verdict in it is PASS, and `real_run_why` holds nothing for it; `_ran_real_run` is only \"a row exists\", which a refused or failed run writes too). `save(\"workflows.json\")` stamps it, the run-end net in `_run` saves a cleared flag, `_metrics` counts the workflow as `built_waiting_real_run` and no longer in `done`, `j2_studio.parts` carries `awaiting_real_run` (true only on a `done` last workflow). `FOLDER_CHECKS` gains `no-placeholder-files`, checked by `_folder_condition` over only the files the charter lists in the condition's `charter_field`, of the condition's `extensions`: a file is unmet when it holds one of the condition's `markers` as a word; a file that is the output of a workflow whose real run has not passed is not read",
+    "P116": "(D597, SUT-57; prompt-changing per D249 only for the agent and notes forms, one more condition line, which no golden scenario has) the gate condition as data: `conditions/agent.json` C6 (an edit) and `conditions/notes.json` C5 (Sutra's own file, held by its new sha256 in `OWN_FILES`): `no-placeholder-files`, `gate` true, `charter_field` files, `extensions` .md .txt .csv .json, `markers` \"not run yet\", \"not profiled\", \"no real data in this file\", \"placeholder\", \"to be generated\"",
 }
 
 
@@ -8941,7 +9027,7 @@ OWN_FILES = {
     "sutra_app/engine/conditions/agent_hld.json": "cc61f40729110306a486bd6f3cb1e5f6e904e6395526f4e21c869b49637b3a73",
     "sutra_app/engine/conditions/agent_lld.json": "fd0df82e0367749b139684e841ad359a170b9fb0886086eec3821b2e12a24ed2",
     "sutra_app/engine/conditions/agent_prd.json": "22374fae037898731fd4361789d58738c04fdef78ab83475ade48d1563c6430f",
-    "sutra_app/engine/conditions/notes.json": "cf03aac6be5ba3e1ba99aa3b62a3f10d5927bdd8da3ef7beeaab678768f1d9ee",
+    "sutra_app/engine/conditions/notes.json": "410cde201a73dfca4a7f0464ed5582366f6f64c767d12bbc98313fdc0f0bb90b",
     "sutra_app/engine/templates/agent_hld/atom_rules.md": "447283faba22113006b09e5a1dccdb557eea372609a05de5abd6995cf317e842",
     "sutra_app/engine/templates/agent_hld/builder.md": "c6c6f963acbeaf7afb75e5fd6d3cd239b77df7d07d85c6efa227e9c1374ad412",
     "sutra_app/engine/templates/agent_hld/charter.txt": "98ac8de04e225df1e681270f3e6ef834756105d854ec257821305f09401c5f4d",

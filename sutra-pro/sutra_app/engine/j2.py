@@ -2487,7 +2487,8 @@ def condition_met(cond, doc, goal, source, sections, page=None, mech=None):
 
 
 # conditions checked on an output folder's files (J2Run._folder_condition), not on its text
-FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present")
+FOLDER_CHECKS = ("charter-files-present", "test-passed", "inside-folder", "charter-fields-present", "no-placeholder-files")      # P115 (D597)
+CODE_FLAGS = ("awaiting_real_run",)      # P115 (D597): keys code stamps on a workflow row; no agent's state of the workflows shows them
 
 
 def check_conditions(conds, doc, goal, source, sections, page=None, mech=None):
@@ -5260,6 +5261,8 @@ class J2Run:
         return self.past_workflows + self.workflows
 
     def save(self, name, data):
+        if name == "workflows.json":      # P115 (D597): the built-and-waiting flag of a row with a real run is stamped on every write
+            self._stamp_real_run_waiting()
         if name == "workflows.json" and self.past_workflows:
             data = self.past_workflows + data
         self.wrote.add(os.path.normpath(name))      # J2's own write, never a builder's (_tool_record)
@@ -5298,7 +5301,7 @@ class J2Run:
                                                          "remaining": self.budget - self.spent},
                            "cycle": self.cycle, "negotiation": {"exchanges_used": self.exchanges,
                                                                 "max_exchanges": MAX_ATTEMPTS},
-                           "workflows": self._wfs_state(blind), "conflicts": conflicts, "audits": audits,
+                           "workflows": [{k: v for k, v in w.items() if k not in CODE_FLAGS} for w in self._wfs_state(blind)], "conflicts": conflicts, "audits": audits,
                            "site_versions": len(self.sites),
                            "site_sections": [{"section": k, "owner": x["owner"], "workflow": x.get("workflow")}
                                              for k, x in self.sections.items()],
@@ -6307,6 +6310,8 @@ class J2Run:
                 if self.turn != "identity":
                     resume = {"to": self.turn, "handoff": self.handoff} if self.turn else None
                     self._handoff("identity", kind="question", frm=r["from"], question=r.get("text") or "", resume=resume)
+        if self._stamp_real_run_waiting():      # P115 (D597): no Audit turn rebuilds workflows.json after the real run: a cleared flag is saved here
+            self.save("workflows.json", self.workflows)
         self.turn, self.done = None, True
         if (self.outcome or "").startswith("Done:") and (x := self._real_run_open() + self._stage_blocked()):      # P46 (D452, FR-40; P55: earlier stages'): the net for
             self.outcome = "Done with open items: " + "; ".join(x).rstrip(".") + "."      # every ending, before snapshot, export or chat
@@ -7264,6 +7269,25 @@ class J2Run:
     def _real_run_nums(self):
         """Step 7: the run-long done-when item numbers a planned real run decides (its "checks")."""
         return {as_int(n) for w in self.workflows if w.get("real_run") for n in w["real_run"].get("checks") or []}
+
+    def _real_run_passed(self, wid):
+        """P115 (D597): wid's real run passed: its last receipt row says it ran, exited 0, was judged, every Audit verdict in it is PASS and
+        no reason is held against it (real_run_why). _ran_real_run is only "a row exists", which a refused or failed run writes too."""
+        row = self._real_run_row(wid)
+        return bool(row) and row.get("ran") is True and row.get("exit") == 0 and not row.get("not_judged") and wid not in self.real_run_why \
+            and all(isinstance(v, dict) and v.get("verdict") == "PASS" for v in (row.get("audit") or {}).values())
+
+    def _awaiting_real_run(self, w):
+        """P115 (D597): a workflow with a planned real run that was built (status stays "done") and has no passing real run yet."""
+        return bool(w.get("real_run")) and w.get("status") == "done" and not self._real_run_passed(w["id"])
+
+    def _stamp_real_run_waiting(self):
+        """P115 (D597): `awaiting_real_run` on every row of this stage that has a real_run, from the receipts. True when a value changed."""
+        changed = False
+        for w in getattr(self, "workflows", None) or []:
+            if isinstance(w, dict) and w.get("real_run") and w.get("awaiting_real_run") is not (now := self._awaiting_real_run(w)):
+                w["awaiting_real_run"], changed = now, True
+        return changed
 
     def _real_run_positions(self):
         """P113 (D596): the current done-when positions of the items only a real run decides: those the charter marks "real-run" in
@@ -15922,6 +15946,29 @@ class J2Run:
                                         + rr["evidence"]) if rr["pass"] is not None else rr["evidence"]
         if k == "inside-folder":      # a build that changed anything outside its folder is stopped before this
             return True, "no build changed anything outside the folder"
+        if k == "no-placeholder-files":      # P115 (D597): a file the charter lists that says it was not run, not profiled or is a placeholder (its words are data)
+            want = charter_list(g, cond.get("charter_field"))
+            exts = tuple(str(e).lower() for e in cond.get("extensions") or ())
+            rel = self._out_rel() + "/"
+            outs = lambda w: w.get("outputs") if isinstance(w.get("outputs"), list) else []
+            pending = {str(o).removeprefix(rel).removeprefix("./") for w in self.workflows
+                       if w.get("real_run") and not self._real_run_passed(w["id"]) for o in outs(w)}      # a real run's stub waits for the run
+            hits, left = [], []
+            for f in want:
+                path = os.path.join(folder, f)
+                if f.endswith(("/", "\\")) or (exts and not f.lower().endswith(exts)) or not (llm.inside(path, folder) and os.path.isfile(path)):
+                    continue
+                if f in pending:
+                    left.append(f)
+                    continue
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    text = fh.read(200_000)
+                if m := next((x for x in cond.get("markers") or () if re.search(rf"\b{re.escape(str(x))}\b", text, re.I)), None):
+                    hits.append(f"{f} says {m!r}")
+            wait = f"; not checked, they come from a real run that has not passed: {', '.join(left)}" if left else ""
+            return not hits, ("; ".join(hits) if hits else
+                              "the charter lists no " + str(cond.get("charter_field")) if not want else
+                              "no listed file says it was not run, not profiled or is a placeholder") + wait
         items = [x for f in cond.get("charter_fields") or () for x in charter_list(g, f)]
         miss = [x for x in items if squash(x) not in squash(folder_text(folder))]
         return not miss, (f"not in the folder's files: {'; '.join(miss)}" if miss else
@@ -16237,6 +16284,7 @@ class J2Run:
 
     def _metrics(self):
         """Facts counted by code: no model judgment in here."""
+        self._stamp_real_run_waiting()      # P115 (D597)
         ev = lambda t, a=None: [e for e in self.events if e["type"] == t and (a is None or e["agent"] == a)]
         decisions = [m.get("decision") for m in self.chat if m["who"] == "priority" and m.get("decision")]
         agents = {fn: {"turns": self.agent_turns.get(fn, 0), "redirects": len(ev("redirect", fn)),
@@ -16279,7 +16327,8 @@ class J2Run:
                                         "user_answer": c["user_answer"], "outcome": c["outcome"]} for c in cs]},
                 "requester_questions": {"total": len(pauses), "by_kind": {k: pauses.count(k) for k in set(pauses)}},
                 "workflows": {"registered": len(self._all_wfs()),
-                              "done": sum(w["status"] == "done" for w in self._all_wfs()),
+                              "done": sum(w["status"] == "done" and not w.get("awaiting_real_run") for w in self._all_wfs()),      # P115 (D597): built, waiting for its real run, is counted apart
+                              "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
                               "failed": sum(w["status"] == "failed" for w in self._all_wfs()),
                               "held_ever": len({e["detail"].split(":")[0] for e in ev("hold")}),
                               "estimate_vs_charged": est_vs_price},

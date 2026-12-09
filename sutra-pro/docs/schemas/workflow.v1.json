@@ -1192,6 +1192,11 @@
           "default": null,
           "title": "Authority Touched"
         },
+        "awaiting_real_run": {
+          "default": false,
+          "title": "Awaiting Real Run",
+          "type": "boolean"
+        },
         "calls_used": {
           "default": 0,
           "minimum": 0,
