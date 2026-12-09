@@ -3642,28 +3642,27 @@ CONFIG_SUFFIXES = (".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", "
 SEND_ON = re.compile(r'["\']?\b(\w*send\w*)["\']?\s*[:=]\s*["\']?(?:true|yes|on)\b', re.I)
 # P126 (D603): a workflow says whether its goal needs the Requester's own data, on every form. REAL_DATA_PLAN_RULE: Adaptation, every form;
 # REAL_DATA_RUN_LINE: added on a form with a runner, where a real run can read it; SCRIPT_SAMPLE_DATA_RULE: that form's builder. The two
-# refusals are code's (_real_data_problem); REAL_DATA_OPEN is the reason of an item that stays open after the real runs (_real_data_open).
+# refusals are code's (_real_data_problem, _real_data_kept); REAL_DATA_RETRY is what the retry adds after a refusal; REAL_DATA_OPEN is the
+# reason of an item that stays open after the real runs (_real_data_open).
 REAL_DATA_PLAN_RULE = ("\nREAL DATA: every workflow says \"needs_real_data\": true when its goal needs data read from the Requester's own "
-                       "accounts or services (mail, messages, a calendar, issues, records, a database, a cloud drive, any API that holds "
-                       "their data), else false. A file the Requester gave to this run is not such data. A builder never reaches it: it "
-                       "works with no home folder, no keys and no network, so it could only write a stub, and the validator refuses a "
-                       "workflow with needs_real_data true that has no real run to read the data for it. Build and test code on made-up "
-                       "sample input the builder writes in the product folder.")
+                       "accounts or services, else false. A file the Requester gave to this run is not such data. A build workflow does "
+                       "not read that data: the validator refuses a workflow with needs_real_data true that has no real run to read the "
+                       "data for it, and saying false of work that needs it does not make it other work. Code is built and tested on "
+                       "made-up sample input the builder writes in the product folder, and made-up input is never presented as the "
+                       "Requester's data.")
 REAL_DATA_RUN_LINE = (" Here a real run reads it: the workflow that builds the program has a \"real_run\" (its dry run reads the real data "
                       "first and sends nothing) and says needs_real_data true. Profiling, previewing or any other step on the real data is "
-                      "part of that real run, never a workflow of its own. A document that needs real figures is written from the brief "
-                      "and made-up data, and the real run decides what only the real data can show.")
-SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder: the Requester's accounts and keys are out of "
-                           "your reach here, and a real run reads the real data.")
-REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: its builder works with no home folder, no keys and no network, "
-                          "so it can never read the Requester's accounts or services and would only write a stub. Build and test the code "
-                          "on made-up sample input the builder writes in the product folder (needs_real_data false); a real run reads the "
-                          "real data: give the workflow that builds the program a real_run (its dry run reads the real data first and "
-                          "sends nothing). A document that needs real figures is written from the brief and made-up data, and the real "
-                          "run decides what only the real data can show")
-REAL_DATA_BUILD_NO_RUNNER = ("needs_real_data is true, and this output's form names no runner, so nothing in this run can read the "
-                             "Requester's accounts or services: write it from the brief and made-up sample input with needs_real_data "
-                             "false, or leave it out; what only the real data can show stays open for the Requester")
+                      "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
+SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
+                           "home folder. A real run reads the real data.")
+REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: a build workflow does not read the Requester's accounts or "
+                          "services, so this one could only write a stub. Give the workflow that builds the program a real_run (its dry "
+                          "run reads the real data first and sends nothing), put this step inside that workflow, or leave it out; what "
+                          "only the real data can show stays open for the Requester")
+REAL_DATA_BUILD_NO_RUNNER = ("needs_real_data is true, and this output's form names no runner, so nothing in this run reads the "
+                             "Requester's accounts or services: leave it out; what only the real data can show stays open for the "
+                             "Requester")
+REAL_DATA_RETRY = " A workflow that depends on a refused one is refused with it: change or take out those dependencies too."
 REAL_DATA_OPEN = "the Requester's real data: only the real run reads it, and no step after the real run can use what it read yet"
 REAL_RUN_SEND_RULE = ('\nREAL RUN THAT SENDS: the real_run also carries "sends": true when the script can post anything outward '
                       '(a Slack message, an email through Gmail or SMTP, a webhook), else "sends": false. Code first runs it with '
@@ -10375,20 +10374,22 @@ class J2Run:
     def _atoms_checked(self, r, fmt, task, mock):
         """J2.e's work-atom check on Adaptation's workflows: one whose atom lacks a field is rejected with the field
         named and Adaptation gets one retry; what is still incomplete after it is dropped from the proposal."""
+        held = []      # P126 (D603): the rows the first pass refused for needing real data, kept for the retry (_real_data_kept)
         for retry in (True, False):
             pool = norm(r.get("workflows"))
             badrows = [(w, m) for w in pool
                        if (m := self._kind_problem(w) + self._check_problem(w) + self._real_data_problem(w)      # P126 (D603)
-                           + self._atom_problems(w, pool))]      # P89 (D558)
+                           + self._real_data_kept(w, held, pool) + self._atom_problems(w, pool))]      # P89 (D558)
             bad = {w.get("name") or "?": m for w, m in badrows}      # P123 (D601): the rows too, for what they state of themselves
             if not bad:
                 break
             why = [self._reject(n, "; ".join(m), ("atoms_checked",)) for n, m in bad.items()]      # key: P22 (D431)
             self.__dict__.setdefault("refused_idents", set()).update(      # P123 (D601): refused rows are known by the ids and names they state
                 str(w[k]) for w, _ in badrows for k in ("id", "name") if w.get(k))
+            held = [w for w, _ in badrows if self._real_data_problem(w)]      # P126 (D603): for the retry (_real_data_kept)
             if retry:
                 r = self.call("adaptation", fmt, task + "\nTHE VALIDATOR REJECTED: " + "; ".join(why) + ". Send your "
-                              "reply again with every field of every work atom filled in.", mock)
+                              "reply again with every field of every work atom filled in." + (REAL_DATA_RETRY if held else ""), mock)      # P126 (D603)
             else:
                 for w in pool:      # dropped: what it covered and wrote is "rejected by the validator", with the reason
                     if w.get("name") in bad:
@@ -10430,6 +10431,22 @@ class J2Run:
         if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit":
             return []
         return [REAL_DATA_BUILD_RUNNER if (self.out or {}).get("test_runner") else REAL_DATA_BUILD_NO_RUNNER]
+
+    def _real_data_kept(self, w, held, pool):
+        """P126 (D603): the retry sent the work of a row refused for needing real data (held) again with no real_run and the flag no longer
+        true: the same id, or a file it writes that the refused row writes (two workflows writing one file are one job, whatever they are
+        called). Saying false of the same work does not make it other work, so it stays refused; unless a row of the retry that has a
+        real_run carries that work (the plan was reshaped). Code compares fields (id, outputs) only, never a word; covers are left out on
+        purpose: two workflows may cover one item."""
+        if w.get("needs_real_data") is True or w.get("real_run") is not None or w.get("kind") == "audit":
+            return []
+        mine = lambda x, k: {str(v) for v in (x.get(k) if isinstance(x.get(k), list) else [])}
+        same = lambda a, b: bool(a.get("id") and str(a["id"]) == str(b.get("id"))) or bool(mine(a, "outputs") & mine(b, "outputs"))
+        for h in held:
+            if same(w, h) and not any(x.get("real_run") is not None and same(x, h) for x in pool):
+                return [f"it is the work of {h.get('name') or '?'!r}, refused because its goal needs the Requester's real data and no real run "
+                        "reads it; stating needs_real_data false does not make it other work"]
+        return []
 
     def _refused_for(self, w, reason):
         """The validator refused or dropped w: its items and sections keep the reason (_item_status, _doc_plan_gaps)."""

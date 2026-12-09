@@ -1,9 +1,10 @@
 """D603 (P126): a workflow whose goal needs the Requester's real data is never a plain build.
 
 Adaptation states `needs_real_data` on every workflow, on every form. The validator refuses one that says true and has no `real_run`
-(its builder has no home folder, no keys and no network, so it can only write a stub): at the atom check, so Adaptation reshapes the
-whole plan before anything registers, and again at registration. A form with no runner says so in the refusal: nothing in the run can
-read that data. A builder of a runnable form is told to test on made-up input it writes. After every planned real run, an item that
+(a build workflow does not read the Requester's accounts, so it can only write a stub): at the atom check, so Adaptation reshapes the
+whole plan before anything registers, and again at registration. A form with no runner says so in the refusal: nothing in the run
+reads that data. The refusal never tells the planner to say false, and a retry that keeps the refused work with the flag flipped stays
+refused. A builder of a runnable form is told to test on made-up input it writes. After every planned real run, an item that
 still fails while Audit says it needs real data, and no real run decides it, is a named open item, never another fix.
 Code reads only the fields; no service name or word decides anything.
 """
@@ -102,13 +103,13 @@ def test_the_rule_names_no_service_and_code_reads_only_the_fields(j2, tmp_path):
 
 # ---- the five briefs ------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("brief", ["github", "calendar", "pulse"])
-def test_a_real_data_brief_on_a_runnable_form_reshapes_the_plan_once_before_anything_registers(agent_run, monkeypatch, brief):
+def test_a_real_data_brief_on_a_runnable_form_reshapes_the_plan_once_before_anything_registers(agent_run, j2ft, monkeypatch, brief):
     _, first, second = BRIEFS[brief]
     out, asked = checked(agent_run, monkeypatch, first, second)
     assert len(asked) == 1 and "THE VALIDATOR REJECTED" in asked[0]
     refused = [w["name"] for w in first if w.get("needs_real_data") and not w.get("real_run")]
     assert refused and all(n in asked[0] for n in refused)
-    assert "made-up sample input" in asked[0] and "real_run" in asked[0]
+    assert "real_run" in asked[0] and j2ft.REAL_DATA_RETRY in asked[0]
     assert [w["name"] for w in out["workflows"]] == [w["name"] for w in second]
     assert all(w.get("real_run") for w in out["workflows"] if w.get("needs_real_data")), "the data is read by a real run"
 
@@ -120,6 +121,47 @@ def test_pulse_w8_and_w18_never_reach_the_build_even_when_adaptation_sends_them_
     assert names == ["Build Gmail and Slack source clients", "Build pulse.py"], "dropped after the one retry; the real run stays"
     reasons = [r for r in agent_run.rejections if r["workflow"].startswith(("Profile", "Generate"))]
     assert len(reasons) == 4 and all(r["key"] == ["atoms_checked"] for r in reasons)
+
+
+def test_no_refusal_teaches_the_flag_as_the_way_out(j2):
+    """The gate trusts one model-written boolean, so no text it sends back may name the edit that defeats it."""
+    for text in (j2.REAL_DATA_BUILD_RUNNER, j2.REAL_DATA_BUILD_NO_RUNNER, j2.REAL_DATA_PLAN_RULE, j2.REAL_DATA_RETRY):
+        assert "needs_real_data false" not in text and "with needs_real_data false" not in text, text
+    assert "made-up" not in j2.REAL_DATA_BUILD_RUNNER + j2.REAL_DATA_BUILD_NO_RUNNER, "no invitation to write a deliverable from invented data"
+
+
+def flipped(first, **over):
+    """The first plan sent again with the flag of every refused row flipped to false (what a model that took the easy way out sends)."""
+    return [{**w, "needs_real_data": False, **over} if w.get("needs_real_data") and not w.get("real_run") else w for w in first]
+
+
+@pytest.mark.parametrize("brief", ["github", "calendar", "pulse"])
+def test_a_retry_that_keeps_the_refused_work_with_the_flag_flipped_stays_refused(agent_run, monkeypatch, brief):
+    _, first, _ = BRIEFS[brief]
+    out, asked = checked(agent_run, monkeypatch, first, flipped(first))
+    left = [w["name"] for w in out["workflows"]]
+    refused = [w["name"] for w in first if w.get("needs_real_data") and not w.get("real_run")]
+    assert refused and not set(refused) & set(left), "the flag flipped, the work the same: dropped, not registered as a plain build"
+    assert any("does not make it other work" in r["reason"] for r in agent_run.rejections), agent_run.rejections
+
+
+def test_a_flipped_flag_is_seen_by_the_structure_of_the_row_never_by_its_name_or_its_words(agent_run, monkeypatch):
+    """The same output file or the same id: another name, goal and covers do not make it other work; another file and id is other work."""
+    first = [{**wf("Read the real calendar", True, out="week.md"), "id": "p1", "covers": [2]}, wf("Build calendar_report.py", True, RR)]
+    same_file = [{**first[0], "needs_real_data": False, "name": "Other name", "goal_gap": "other words", "id": "p9", "covers": []}, first[1]]
+    assert [w["name"] for w in checked(agent_run, monkeypatch, first, same_file)[0]["workflows"]] == ["Build calendar_report.py"]
+    same_id = [{**first[0], "needs_real_data": False, "outputs": ["q.md"], "covers": []}, first[1]]
+    assert [w["name"] for w in checked(agent_run, monkeypatch, first, same_id)[0]["workflows"]] == ["Build calendar_report.py"]
+    other = [{**first[0], "needs_real_data": False, "id": "p7", "outputs": ["q.md"]}, first[1]]
+    assert len(checked(agent_run, monkeypatch, first, other)[0]["workflows"]) == 2, "other file, other id: other work, even on the same item"
+
+
+def test_a_plan_reshaped_around_a_real_run_that_carries_the_work_is_not_held_to_the_refused_row(agent_run, monkeypatch):
+    """The builder of the program says false and the real run lives on another row that writes the same file: the plan changed, so it stands."""
+    first = [wf("Build digest.py", True, out="digest.py")]
+    retry = [wf("Build digest.py", False, out="digest.py"), wf("Run digest.py", True, RR, out="digest.py")]
+    out, _ = checked(agent_run, monkeypatch, first, retry)
+    assert [w["name"] for w in out["workflows"]] == ["Build digest.py", "Run digest.py"]
 
 
 @pytest.mark.parametrize("brief,output", [("github", "documents"), ("calendar", "business_report")])

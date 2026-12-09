@@ -18,7 +18,7 @@
  "workflows": "1d1fcb7fdcfa",
  "calls": [
   ["identity", "56c007cc3396", "8d3cfecd317a"],
-  ["adaptation", "763e17be2420", "ae28ecd6c0d9"],
+  ["adaptation", "763e17be2420", "158f0f932ebc"],
   ["priority", "6980b8f6ad82", "cd49e27627ab"],
   ["coordination", "28fb7578aca3", "8d76deb9679f"],
   ["W-1", "e59f2a629f20", "038ac7bdf2c6"],
