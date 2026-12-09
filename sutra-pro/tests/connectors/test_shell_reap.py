@@ -141,9 +141,89 @@ def test_the_router_reaps_before_it_sweeps_and_again_when_something_was_alive(ar
     tmp, folder = area
     calls = []
     monkeypatch.setattr(router_module.shell_sweep, "reap", lambda f, **kw: calls.append("reap") or ([4242] if calls.count("reap") == 1 else []))
-    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f: calls.append("sweep") or [])
+    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f, *a: calls.append("sweep") or [])
     router_module.Router._sweep_after_shell(SimpleNamespace(confined_shell=True, cwd=str(folder)))
     assert calls == ["reap", "sweep", "reap", "sweep"]
     calls.clear()
     router_module.Router._sweep_after_shell(SimpleNamespace(confined_shell=False, cwd=str(folder)))
     assert calls == []                                                 # any other call: nothing is touched
+
+
+# ---- review round 2: what reap signals, and how hard ---------------------------------------------------------------------------------------
+
+import signal
+import subprocess as _subprocess
+
+
+def record_kills(monkeypatch):
+    sent = []
+    monkeypatch.setattr(shell_sweep.os, "kill", lambda pid, sig: sent.append((pid, sig)))
+    return sent
+
+
+def test_reap_signals_with_sigkill_and_nothing_weaker(area, monkeypatch):
+    """SIGTERM can be caught or ignored by the very process the shell left behind."""
+    tmp, folder = area
+    sent = record_kills(monkeypatch)
+    monkeypatch.setattr(shell_sweep, "_cwd_of_processes", lambda: {999991: str(folder)})
+    assert reap(str(folder), rounds=1) == [999991] and sent == [(999991, signal.SIGKILL)]
+
+
+def test_reap_of_one_folder_never_signals_a_process_in_a_sibling_whose_name_starts_the_same(tmp_path, monkeypatch):
+    """Reaping `w-1` must not end a process of `w-10` (a concurrent step's folder): the 'inside' test needs the path separator."""
+    one, ten = tmp_path / "w-1", tmp_path / "w-10"
+    (one / "sub").mkdir(parents=True)
+    ten.mkdir()
+    sent = record_kills(monkeypatch)
+    real = os.path.realpath
+    monkeypatch.setattr(shell_sweep, "_cwd_of_processes", lambda: {999991: real(ten), 999992: real(one / "sub"), 999993: real(one), 999994: real(ten / "x")})
+    assert reap(str(one), rounds=1) == [999992, 999993] and [pid for pid, _ in sent] == [999992, 999993]
+
+
+def test_reap_ends_nothing_when_the_process_table_cannot_be_read(area, monkeypatch):
+    """Without the table the host's own live children cannot be told from a survivor, so the whole attempt ends before the first signal (the `ps` call must be checked)."""
+    tmp, folder = area
+    sent = record_kills(monkeypatch)
+    monkeypatch.setattr(shell_sweep, "_cwd_of_processes", lambda: {999991: str(folder)})
+
+    def ps_fails(argv, **kw):
+        if kw.get("check"):
+            raise _subprocess.CalledProcessError(1, argv)
+        return _subprocess.CompletedProcess(argv, 1, "", "")
+    monkeypatch.setattr(shell_sweep.subprocess, "run", ps_fails)
+    assert reap(str(folder)) == [] and sent == []
+
+
+def test_reap_goes_on_for_three_rounds_because_a_process_can_fork_before_it_dies(area, monkeypatch):
+    tmp, folder = area
+    sent = record_kills(monkeypatch)
+    rounds = iter([{999991: str(folder)}, {999992: str(folder)}, {999993: str(folder)}, {999994: str(folder)}])
+    monkeypatch.setattr(shell_sweep, "_cwd_of_processes", lambda: next(rounds, {}))
+    assert reap(str(folder)) == [999991, 999992, 999993]              # the default is three rounds: a fourth is never asked for
+    assert reap(str(folder), rounds=1) == [999994]
+
+
+def test_reap_stops_as_soon_as_a_round_finds_nothing(area, monkeypatch):
+    tmp, folder = area
+    record_kills(monkeypatch)
+    asked = []
+    monkeypatch.setattr(shell_sweep, "_cwd_of_processes", lambda: asked.append(1) or {})
+    assert reap(str(folder)) == [] and len(asked) == 1
+
+
+def test_reap_never_signals_process_zero_or_one(area, monkeypatch):
+    """Whatever a process table says, init or launchd (pid 1) and pid 0 are not a survivor of a shell: a detached test run has pid 1 as its parent."""
+    tmp, folder = area
+    sent = record_kills(monkeypatch)
+    monkeypatch.setattr(shell_sweep, "_cwd_of_processes", lambda: {0: str(folder), 1: str(folder), 999991: str(folder)})
+    assert reap(str(folder), rounds=1) == [999991] and [pid for pid, _ in sent] == [999991]
+
+
+def test_the_router_hands_the_steps_byte_limit_to_the_sweep(area, monkeypatch):
+    tmp, folder = area
+    seen = []
+    monkeypatch.setattr(router_module.shell_sweep, "reap", lambda f, **kw: [])
+    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f, *a: seen.append(a) or [])
+    router_module.Router._sweep_after_shell(SimpleNamespace(confined_shell=True, cwd=str(folder), max_bytes=1234))
+    router_module.Router._sweep_after_shell(SimpleNamespace(confined_shell=True, cwd=str(folder)))
+    assert seen == [(1234,), (0,)]

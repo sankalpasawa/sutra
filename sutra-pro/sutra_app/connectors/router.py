@@ -959,11 +959,11 @@ class Router:
             return []
         try:
             reaped = shell_sweep.reap(run_tools.cwd)
-            swept = shell_sweep.sweep(run_tools.cwd)
+            swept = shell_sweep.sweep(run_tools.cwd, int(getattr(run_tools, "max_bytes", 0) or 0))
             if reaped:
                 log.warning("builder shell: ended %d process(es) it left running in its folder", len(reaped))
                 shell_sweep.reap(run_tools.cwd)
-                swept = [*swept, *shell_sweep.sweep(run_tools.cwd)]
+                swept = [*swept, *shell_sweep.sweep(run_tools.cwd, int(getattr(run_tools, "max_bytes", 0) or 0))]
         except Exception:                                      # noqa: BLE001  (a sweep that fails must not hide the call's own result)
             log.warning("the builder folder could not be swept", exc_info=True)
             return []

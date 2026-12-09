@@ -88,3 +88,47 @@ def test_it_never_raises(area, monkeypatch):
     (folder / "l").symlink_to(tmp / "secret.txt")
     monkeypatch.setattr(os, "unlink", lambda p: (_ for _ in ()).throw(PermissionError(13, "no")))
     assert sweep(str(folder)) == ["l (kept: 13)"]
+
+
+# ---- review round 2 ----------------------------------------------------------------------------------------------------------------------
+
+from sutra_app.connectors import shell_sweep
+
+
+def test_a_link_to_a_sibling_whose_name_starts_with_the_folders_name_is_removed(area):
+    """`out2` is not inside `out`: a test of 'inside' that forgets the path separator keeps a link to it."""
+    tmp, folder = area
+    sibling = folder.parent / "out2"
+    sibling.mkdir()
+    (sibling / "x").write_text("not yours", encoding="utf-8")
+    (folder / "to-file").symlink_to(sibling / "x")
+    (folder / "to-dir").symlink_to(sibling, target_is_directory=True)
+    assert sorted(sweep(str(folder))) == ["to-dir", "to-file"]
+
+
+def test_inside_is_the_folder_or_a_path_below_it_and_nothing_that_merely_starts_with_its_name():
+    assert shell_sweep._inside("/a/out", "/a/out") and shell_sweep._inside("/a/out/x/y", "/a/out") and shell_sweep._inside("/a/out/x", "/a/out/")
+    assert not shell_sweep._inside("/a/out2", "/a/out") and not shell_sweep._inside("/a/out2/x", "/a/out") and not shell_sweep._inside("/a", "/a/out")
+
+
+def test_a_file_over_the_byte_limit_is_removed_and_one_at_the_limit_is_kept(area):
+    """`truncate -s 1G` takes no time and the step's byte limit makes such a folder a failed call: the host never has to read or copy the file."""
+    tmp, folder = area
+    (folder / "sub").mkdir()
+    for name, size in (("big", 1001), ("edge", 1000), ("sub/deeper", 5000), ("tiny", 3)):
+        with open(folder / name, "wb") as f:
+            f.truncate(size)
+    assert sorted(sweep(str(folder), 1000)) == ["big (over 1000 bytes)", os.path.join("sub", "deeper") + " (over 1000 bytes)"]
+    assert sorted(os.listdir(folder)) == ["edge", "sub", "tiny"] and os.listdir(folder / "sub") == []
+    with open(folder / "huge", "wb") as f:
+        f.truncate(10 * 1024 * 1024)
+    assert sweep(str(folder)) == [] and (folder / "huge").exists()          # no limit known (0): nothing is removed for its size
+    assert sweep(str(folder), 0) == [] and sweep(str(folder), -5) == []
+
+
+def test_a_link_is_judged_by_its_target_not_by_its_size_and_a_big_link_target_is_never_touched(area):
+    tmp, folder = area
+    with open(tmp / "big-outside", "wb") as f:
+        f.truncate(5000)
+    (folder / "l").symlink_to(tmp / "big-outside")
+    assert sweep(str(folder), 1000) == ["l"] and (tmp / "big-outside").stat().st_size == 5000

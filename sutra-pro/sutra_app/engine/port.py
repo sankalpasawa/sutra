@@ -116,6 +116,7 @@ class ToolGrant(BaseModel):
     sandbox_ready: bool = False
     private_paths: tuple[str, ...] = ()
     confined_shell: bool = False
+    max_bytes: int = 0      # D612: the step's own byte limit for its folder (J2_AGENT_MAX_BYTES; 0 = not known): a file over it is removed by the sweep after a call that had a shell
 
 
 class SessionKeep(BaseModel):

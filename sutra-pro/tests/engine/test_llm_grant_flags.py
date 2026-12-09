@@ -95,6 +95,17 @@ def test_ask_on_windows_is_never_ready_even_when_the_state_is(capture, monkeypat
     assert (seen[-1].sandbox, seen[-1].sandbox_ready) == (False, False)
 
 
+def test_ask_carries_the_steps_byte_limit_into_the_grant_for_the_sweep(capture, monkeypatch):
+    """The sweep after a call that had a shell removes a file over the step's own byte limit (J2_AGENT_MAX_BYTES); the grant is how that number reaches it. Unknown is 0, which removes nothing."""
+    seen, tools = capture
+    monkeypatch.setattr(llm, "sandbox_state", lambda *a, **k: state("ready", True))
+    monkeypatch.setattr(llm.winsandbox, "is_windows", lambda: False)
+    llm.ask("s", "u", None, tools={**tools, "max_bytes": 4321})
+    assert seen[-1].max_bytes == 4321
+    llm.ask("s", "u", None, tools={k: v for k, v in tools.items() if k != "max_bytes"})
+    assert seen[-1].max_bytes == 0
+
+
 def test_the_state_is_read_once_per_grant(capture, monkeypatch):
     """One read: `sandbox` and `sandbox_ready` cannot come from two moments."""
     seen, tools = capture
