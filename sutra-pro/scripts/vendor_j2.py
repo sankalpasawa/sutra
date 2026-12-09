@@ -8774,6 +8774,57 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
             return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
 '''),
+    # ---- P107 (D594, SUT-57): a tools builder says whether it is blocked ("blocked" in its reply); a blocked one is never done: it stops
+    # its retries and is left unbuilt with the builder's reason (_park, which now takes a running workflow and keeps its charge), and what
+    # waits for it is left unbuilt with a named reason, never held
+    Over("P107", "j2.py", r'''                 'they pass), "human_output": str (1 to 3 plain sentences telling a person what you built), '
+                 '"atom_human_output": str (1 or 2 plain sentences in everyday words: no ids, no selectors)'
+                 + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
+''', r'''                 'they pass), "human_output": str (1 to 3 plain sentences telling a person what you built), '
+                 '"atom_human_output": str (1 or 2 plain sentences in everyday words: no ids, no selectors), '
+                 '"blocked": str|null (null when your workflow\'s goal is met; else exactly what stops you, such as a tool or an '
+                 'access you lack: code then does not count your workflow done, so never write a placeholder in place of the real '
+                 'thing)'      # P107 (D594)
+                 + ITEM_STATUS_FMT + ', "next": "Coordination"}')      # P30 (D433)
+'''),
+    Over("P107", "j2.py", r'''                    continue
+                unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
+''', r'''                    continue
+                if isinstance(r, dict) and str(r.get("blocked") or "").strip():      # P107 (D594): the builder says a retry can't help
+                    break
+                unmet = j2_runenv.bad_lines(j2_runenv.plan(cwd))      # P42 (D447)
+'''),
+    Over("P107", "j2.py", r'''        meta = r if isinstance(r, dict) else {}
+        if stop or not self.sites:
+            w["status"] = "failed"
+''', r'''        meta = r if isinstance(r, dict) else {}
+        blocked = str(meta.get("blocked") or "").strip()[:600]      # P107 (D594, SUT-57)
+        if stop or (not self.sites and not blocked):
+            w["status"] = "failed"
+'''),
+    Over("P107", "j2.py", r'''            self._event(fn, "limit_fail", f"{fn}: {why}")
+            self.save("workflows.json", self.workflows)
+''', r'''            self._event(fn, "limit_fail", f"{fn}: {why}")
+            self.save("workflows.json", self.workflows)
+            return self._handoff("coordination", kind="schedule")
+        if blocked:      # P107 (D594, SUT-57): never done; it and what waits for it are left unbuilt with the reason (no hold)
+            self._say(fn, f"@Coordination {fn} is blocked: {blocked}", "coordination", None, workflow=fn)
+            self._park(w, f"its builder could not do it: {blocked}")
+            self.save("workflows.json", self.workflows)
+'''),
+    # ---- P107 (D594): _park takes a running workflow (a blocked builder) and keeps its charge; inside P22's text, so an overlay
+    Over("P107", "j2.py", r'''        told now, and every ending lists it (_parked_lines)."""
+        if w.get("status") not in ("registered", "held"):
+            return
+        w["status"], w["failure"], w["last_check"], w["charged"] = "failed", ["parked", why], why[:2000], False
+        self._recalc_spent()
+''', r'''        told now, and every ending lists it (_parked_lines)."""
+        if w.get("status") not in ("registered", "held", "running"):      # P107 (D594): running, a builder that says it is blocked
+            return
+        spent = w["status"] == "running" and bool(w.get("charged"))      # P107 (D594): its calls were spent
+        w["status"], w["failure"], w["last_check"], w["charged"] = "failed", ["parked", why], why[:2000], spent
+        self._recalc_spent()
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
@@ -8857,6 +8908,7 @@ PATCH_NOTES = {
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
     "P106": "(D593, SUT-58; no model prompt changes) a planned real run whose form's runner is a python may start with any python (`python`, `python3`, `python3.11`, a path to one: `runenv.is_python`), as `run_command` already swaps any of them for the built folder's environment python; before, only the runner's own word passed, so a brief that asked for `python3.11` was refused at the start. A python that is not the runner's word must be on this computer (`shutil.which`, or an existing absolute path), else the real run is refused naming it. Any other runner is compared word for word, as before",
+    "P107": "(D594, SUT-57; prompt-changing per D249 for the tools builder only, which no golden scenario calls) a tools builder's reply carries `blocked` (null when its workflow's goal is met; else what stops it, such as a tool or an access it lacks). A blocked builder is never done, however its file checks went: it gets no retry (the builder says one cannot help), and the workflow is left unbuilt with the builder's reason (`_park`, which now also takes a running workflow and keeps its charge, its calls being spent): the Requester is told, what waits for it is left unbuilt with a named reason instead of held, and every ending lists both. Before, W-8 and W-18 of Pulse_slack_11 said their goal was not met, wrote a placeholder their checks passed, and were marked done",
 }
 
 

@@ -4366,3 +4366,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: a Mac brief names the python its libraries need; refusing it held back the one workflow that carries the real run, and nothing re-planned it until the end of the run.
 - Rejected: changing the form's runner to `python3.11` (true for one Mac, false for the next); dropping the check (a program that is not a python is still refused).
 - Diagram: key only; label "a real run may start with any python the computer has (P106)".
+
+## D594 — A tools builder that says it is blocked is not done (patch P107)
+- Sources: SUT-57 (epic SUT-54, Pulse_slack_11, run j2-20261208-123459-024f): W-8 "Profile the real 30-day mail and Slack data" wrote `notes/data_profile.md` saying "NOT PROFILED", W-18 wrote `output/preview_digest.md` saying "NOT RUN YET", and each told Coordination its goal was not met (W-18: "The workflow's goal is not met"); both were marked done because their atom checks (a file exists, the mailbox names appear) pass on a placeholder. Neither covers a charter item, so the item-level `item_status` was empty. The "nothing-to-be-confirmed" condition is a whole-output warning read at the end, never a workflow's done decision.
+- Decided: P107. The tools builder's reply (`TOOLS_FMT`) carries `"blocked": str|null`. A non-empty one ends the builder's retries and the workflow is never done: `_park` leaves it unbuilt with the builder's reason (it now takes a running workflow and keeps its charge), tells the Requester, leaves what waits for it unbuilt with a named reason instead of on hold (the SUT-60 pattern), and every ending lists both (`_parked_lines`, `_parked_items`).
+- Why: the builder is the one that knows it could not do the work; code's checks only see that a file is there.
+- Not verified: no live run; the page and document builders keep their own reply formats and are unchanged.
+- Note for the planner (no change here): real-data steps such as W-8 (profile) and W-18 (preview digest) need `~/keys` and the network, which the build sandbox blocks even with D592's shell, so a builder can never do them; they belong in the workflow's real run (`real_run`), which code runs with the reads and hosts it names. A ticket should make the planner route them there instead of planning them as build workflows.
+- Rejected: placeholder words added to `conditions/agent.json` "markers" and checked per workflow (catches only the words listed, the next run words it differently; owner, 9 Dec 2026); re-planning the blocked workflow at once (the same builder in the same sandbox would be blocked again).
+- Diagram: key only; label "a builder that says it is blocked is not done (P107)".
+

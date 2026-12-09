@@ -40,3 +40,73 @@ def test_the_runners_own_word_needs_no_lookup(tmp_path, monkeypatch):
 def test_a_program_that_is_not_a_python_is_still_refused(program, tmp_path, monkeypatch):
     problems = runner_problems([program, "pulse.py"], tmp_path, monkeypatch)
     assert problems == [f"real_run command must start with python3 (the form's runner), not {program!r}"]
+
+
+# ---- P107 (D594, SUT-57): a builder that says it is blocked is not done ------------------------------------------------------
+
+import os  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from test_engine_patches import FT, j2ft, sort_proposals, sort_run  # noqa: E402,F401  (fixtures and the copy_script form)
+
+PROFILE = "notes/profile.md holds the real 30-day figures"
+BLOCKED = "I have no access to the mailboxes from here, so the profile has no figures"
+
+
+def wf(wid, name, status, deps=()):
+    return {"id": wid, "name": name, "purpose": name, "outputs": [f"{FT}/notes/{wid}.md"], "status": status, "calls_used": 0,
+            "retries_used": 0, "cost": 5, "charged": True, "cycle": 1, "section": wid, "covers": [1], "covers_text": [PROFILE],
+            "dependencies": list(deps), "kind": "build",
+            "atoms": [{"id": f"{wid}.a1", "goal": name, "expected_output": [],
+                       "verification": [{"text": "the file exists", "type": "file-exists", "target": f"notes/{wid}.md", "expect": True}]}]}
+
+
+def built(j2ft, tmp_path, monkeypatch, blocked):
+    """A tools builder (W-1) that writes a placeholder file, which its file check passes, and W-2, registered, waiting for it."""
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261209-120000-5a57")
+    run._apply_output(FT)
+    run.goal, run.budget = {"statement": "profile the mail", "done_when": [PROFILE], "charter_items": [PROFILE]}, 100
+    os.makedirs(run._out_dir(), exist_ok=True)
+    w, dep = wf("W-1", "Profile the real data", "running"), {**wf("W-2", "Design from the profile", "registered", ["W-1"]), "covers": [], "covers_text": []}
+    run.workflows = [w, dep]
+    j2ft.add_workflow_agent("W-1")
+    j2ft.add_workflow_agent("W-2")
+    calls = []
+
+    def call(fn, fmt, prompt, mock, **kw):
+        calls.append(fmt)
+        (Path(run._out_dir()) / "notes").mkdir(exist_ok=True)
+        (Path(run._out_dir()) / "notes" / "W-1.md").write_text("# Profile\n\nNOT PROFILED: no figures yet.\n")
+        return {"say": "@Coordination wrote the profile", "human_output": "I wrote the profile file.",
+                "atom_human_output": "The profile.", "blocked": blocked}
+    run.call = call
+    run._run_tools(w, {"id": "W-1", "name": w["name"], "outputs": w["outputs"]}, 3)
+    return run, w, dep, calls
+
+
+def test_p107_the_builder_is_asked_whether_it_is_blocked():
+    assert '"blocked": str|null' in j2.J2Run.TOOLS_FMT
+
+
+def test_p107_a_builder_that_is_not_blocked_is_done_as_before(j2ft, tmp_path, monkeypatch):
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, None)
+    assert w["status"] == "done" and dep["status"] == "registered" and len(calls) == 1
+
+
+def test_p107_a_blocked_builder_is_not_done_and_its_dependent_is_named_not_held(j2ft, tmp_path, monkeypatch):
+    """SUT-57 (Pulse_slack_11, W-8 and W-18): the builder said its goal was not met and wrote a placeholder its checks passed; the
+    workflow was marked done. Now it is left unbuilt with the builder's reason, the Requester is told, what waits for it is left
+    unbuilt with a named reason (no hold, SUT-60), and every ending lists both. No retry: the builder said a retry cannot help."""
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, BLOCKED)
+    assert len(calls) == 1
+    assert w["status"] == "failed" and w["failure"][0] == "parked" and BLOCKED in w["failure"][1]
+    assert w["charged"] is True, "its calls were spent"
+    assert dep["status"] == "failed" and dep["failure"][0] == "parked" and "Profile the real data" in dep["failure"][1]
+    lines = run._parked_lines()
+    assert any(BLOCKED in x for x in lines) and any("Design from the profile" in x for x in lines), lines
+    told = [m for m in run.chat if m.get("who") == "identity" and m.get("to_user")]
+    assert any("Profile the real data" in m["text"] and BLOCKED in m["text"] for m in told), told
+    assert run._parked_items() == {PROFILE: w["failure"][1]}
+    assert run.turn == "coordination"
+
