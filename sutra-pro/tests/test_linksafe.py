@@ -435,3 +435,98 @@ def test_a_file_name_with_a_newline_does_not_forge_a_log_line(area, monkeypatch,
     assert got == [name]                                                          # the record keeps the name as it is (it is JSON)
     lines = [r.getMessage() for r in caplog.records if "removed from its folder" in r.getMessage()]
     assert len(lines) == 1 and "\n" not in lines[0]
+
+
+# ---- review round 3 (finding 3, patch P133): the other host readers of a builder's folder -----------------------------------------------------
+
+def bound(me, *names):
+    for name in names:
+        setattr(me, name, types.MethodType(getattr(j2.J2Run, name), me))
+    return me
+
+
+def test_built_names_does_not_read_a_link_to_a_device_or_block_on_a_pipe(area):
+    """`_built_names` opened every file of the build: a link to /dev/zero grew the host past 5 GB, a pipe hung it. Plain files are still read; the link and the pipe are named and never opened."""
+    tmp, run, out = area
+    (out / "ok.txt").write_text("honest words", encoding="utf-8")
+    (out / "zero.txt").symlink_to("/dev/zero")
+    (out / "leak.txt").symlink_to(tmp / "secret.txt")
+    os.mkfifo(out / "pipe.txt")
+    me = bound(types.SimpleNamespace(workflows=[], _out_dir=lambda: str(out)), "_built_names")
+    with must_return_within():
+        got = me._built_names()
+    assert "honest words" in got and "zero.txt" in got and "pipe.txt" in got and SECRET.lower() not in got.lower()
+
+
+def test_a_passed_output_that_is_a_link_to_another_file_of_the_run_is_not_stored_in_the_shared_library(area, monkeypatch):
+    """`_output_passed` only tested that the REAL path is inside the run folder, so a link to the run's own log passed, was hashed and went into the library every team sees. A plain output still does."""
+    tmp, run, out = area
+    (run / "calls.jsonl").write_text("RUN-LOG-NOT-FOR-THE-LIBRARY", encoding="utf-8")
+    (run / "site").mkdir()
+    (run / "site" / "report.md").symlink_to(run / "calls.jsonl")
+    (run / "site" / "good.md").write_text("a good report", encoding="utf-8")
+    lib = tmp / "lib"
+    monkeypatch.setenv("J2_LIBRARY_DIR", str(lib))
+    me = types.SimpleNamespace(dir=str(run), out={}, folder=False, run_documents=[], output="page", wrote=set(), request="", _event=lambda *a, **k: None)
+    bound(me, "_output_passed", "_store_artifact")
+    lines = me._output_passed({"id": "W-1", "name": "n", "stage": "s", "certainty": "z", "outputs": ["report.md", "good.md"]})
+    assert [x["file"] for x in lines] == ["site/good.md"]
+    stored = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in lib.rglob("*") if p.is_file())
+    assert "a good report" in stored and "RUN-LOG-NOT-FOR-THE-LIBRARY" not in stored
+    assert "RUN-LOG-NOT-FOR-THE-LIBRARY" not in (run / "workflow_artifacts.jsonl").read_text(encoding="utf-8")
+
+
+def test_the_library_stores_the_bytes_it_was_given_and_not_what_the_path_holds_by_then(tmp_path):
+    from sutra_app.engine import artifact_store
+    lib = tmp_path / "lib"
+    f = tmp_path / "f.md"
+    f.write_text("what the path holds now", encoding="utf-8")
+    got = artifact_store.store(str(lib), str(f), "p", "p/f.md", {"run": "r"}, data=b"what was read")
+    assert got["created"] is True
+    assert "what was read" in "".join(p.read_text(encoding="utf-8", errors="ignore") for p in lib.rglob("v1/*.md"))
+    assert artifact_store.store(str(lib), str(f), "p", "p/f2.md", {"run": "r"})["created"] is True        # no data: it reads the path, as it always did
+
+
+def test_the_dry_runs_copy_leaves_out_a_pipe_instead_of_failing_and_keeps_a_link_as_a_link(area):
+    """A named pipe made it raise in `shutil.copytree`, so no dry run was made."""
+    tmp, run, out = area
+    (out / "main.py").write_text("print(1)", encoding="utf-8")
+    os.mkfifo(out / "pipe")
+    (out / "ln").symlink_to("main.py")
+    (out / ".git").mkdir()
+    dst = tmp / "copy"
+    with must_return_within():
+        j2.copy_for_dry_run(str(out), str(dst))
+    assert sorted(os.listdir(dst)) == ["ln", "main.py"] and os.path.islink(dst / "ln") and (dst / "main.py").read_text(encoding="utf-8") == "print(1)"
+
+
+def test_a_real_run_does_not_hash_a_link_that_leaves_the_folder_or_a_pipe(area):
+    """`real_run` hashed every file its command names with `open`. The plan's folder is missing here, so nothing is run: the hashes it reports are what is tested."""
+    tmp, run, out = area
+    (out / "data.csv").write_text("a,b", encoding="utf-8")
+    (out / "leak.csv").symlink_to(tmp / "secret.txt")
+    os.mkfifo(out / "pipe.csv")
+    rr = {"folder": str(tmp / "no-such-folder"), "command": ["python3", "data.csv", "leak.csv", "pipe.csv"]}
+    with must_return_within():
+        res = j2.real_run(str(out), rr, 5)
+    assert res["ran"] is False and res["sha256"] == {"data.csv": hashlib.sha256(b"a,b").hexdigest()}
+
+
+def test_a_real_run_refuses_when_the_same_name_in_the_plans_folder_is_a_link_out(area):
+    tmp, run, out = area
+    plan = tmp / "plan"
+    plan.mkdir()
+    (out / "tool.py").write_text("print(1)", encoding="utf-8")
+    (plan / "tool.py").symlink_to(tmp / "secret.txt")
+    res = j2.real_run(str(out), {"folder": str(plan), "command": ["python3", "tool.py"]}, 5)
+    assert res["ran"] is False and "not run" in res["evidence"] and "tool.py" in res["evidence"]
+
+
+def test_a_sandbox_rerun_does_not_wait_on_a_test_file_that_became_a_pipe(area, monkeypatch):
+    """The checks before the hash passed; the file was swapped for a pipe in between (simulated by making the file check say yes). The hash refuses it instead of opening it."""
+    tmp, run, out = area
+    os.mkfifo(out / "test_x.py")
+    monkeypatch.setattr(j2.os.path, "isfile", lambda p: True)
+    with must_return_within():
+        res = j2.sandbox_rerun(str(out), ["python3", "{target}"], "test_x.py", 5)
+    assert res["pass"] is False and "could not be read" in res["evidence"]
