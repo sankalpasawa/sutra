@@ -7492,6 +7492,7 @@ def blocked_calls(log):
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
 ''', r'''                 + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
+                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
 '''),
     Over("P80", "j2.py", r'''        results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
@@ -8751,8 +8752,8 @@ from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, 
     Over("P89", "j2.py", r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "goal_gap": str, "expected_outcome": str, "outputs": [str], '
               '"completion_check": str, "dependencies": [str], "parts": [rate-card item, repeated for quantity], '
               '"covers": [int] (the done-when item numbers this workflow builds), "fixes": [str] (the Audit finding ids '
-''', r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "goal_gap": str, "expected_outcome": str, "outputs": [str], '
-              '"completion_check": str, '
+''', r'''    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "needs_real_data": bool, "goal_gap": str, "expected_outcome": str, '      # P126 (D603)
+              '"outputs": [str], "completion_check": str, '
               '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
               'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
               'Audit\'s judgment decides, or a wrong result is expensive to undo), "check_reason": str (one sentence), '      # P89 (D558)
@@ -8771,7 +8772,8 @@ from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, 
             if not bad:
 ''', r'''            pool = norm(r.get("workflows"))
             badrows = [(w, m) for w in pool
-                       if (m := self._kind_problem(w) + self._check_problem(w) + self._atom_problems(w, pool))]      # P89 (D558)
+                       if (m := self._kind_problem(w) + self._check_problem(w) + self._real_data_problem(w)      # P126 (D603)
+                           + self._atom_problems(w, pool))]      # P89 (D558)
             bad = {w.get("name") or "?": m for w, m in badrows}      # P123 (D601): the rows too, for what they state of themselves
             if not bad:
 '''),
@@ -8883,7 +8885,7 @@ REJECT_RULES = {
     "real_run_covers": {"batch"}, "real_run_checks": {"batch"}, "dependencies": {"batch"}, "atom_problems": {"batch"}, "dependency_refused": {"batch"},
     "missing": set(), "lld": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
     "real_run": set(), "real_run_expect": set(), "real_run_env": set(), "real_run_hosts": set(), "real_run_sends": set(),
-    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(),
+    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
 }
 NOT_EDITABLE = {r for r, f in REJECT_RULES.items() if "money_or_scope" in f}
 BATCH_RULES = {r for r, f in REJECT_RULES.items() if "batch" in f}
@@ -9058,6 +9060,101 @@ def rule_root(key):
 ''', r'''REFUSED_PLAIN = "its plan did not pass the checks and the team could not settle it"
 DEAD_WHY = {"refused": "was refused by the validator", "unfunded": "could not be paid for under the budget", "skipped": "was skipped"}      # P124 (D601): code's own words, by why a dependency is never built
 '''),
+    # ---- P126 (D603): a workflow whose goal needs the Requester's real data is never a plain build. Overlays laid on plain text; the three
+    # lines inside P80's and P89's overlay text (WF_FMT, _atoms_checked, the tools builder's rules) are amended in place there: 11 edit(s)
+    Over("P126", "j2.py", r'''REAL_RUN_SEND_RULE = (''', r'''# P126 (D603): a workflow says whether its goal needs the Requester's own data, on every form. REAL_DATA_PLAN_RULE: Adaptation, every form;
+# REAL_DATA_RUN_LINE: added on a form with a runner, where a real run can read it; SCRIPT_SAMPLE_DATA_RULE: that form's builder. The two
+# refusals are code's (_real_data_problem); REAL_DATA_OPEN is the reason of an item that stays open after the real runs (_real_data_open).
+REAL_DATA_PLAN_RULE = ("\nREAL DATA: every workflow says \"needs_real_data\": true when its goal needs data read from the Requester's own "
+                       "accounts or services (mail, messages, a calendar, issues, records, a database, a cloud drive, any API that holds "
+                       "their data), else false. A file the Requester gave to this run is not such data. A builder never reaches it: it "
+                       "works with no home folder, no keys and no network, so it could only write a stub, and the validator refuses a "
+                       "workflow with needs_real_data true that has no real run to read the data for it. Build and test code on made-up "
+                       "sample input the builder writes in the product folder.")
+REAL_DATA_RUN_LINE = (" Here a real run reads it: the workflow that builds the program has a \"real_run\" (its dry run reads the real data "
+                      "first and sends nothing) and says needs_real_data true. Profiling, previewing or any other step on the real data is "
+                      "part of that real run, never a workflow of its own. A document that needs real figures is written from the brief "
+                      "and made-up data, and the real run decides what only the real data can show.")
+SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder: the Requester's accounts and keys are out of "
+                           "your reach here, and a real run reads the real data.")
+REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: its builder works with no home folder, no keys and no network, "
+                          "so it can never read the Requester's accounts or services and would only write a stub. Build and test the code "
+                          "on made-up sample input the builder writes in the product folder (needs_real_data false); a real run reads the "
+                          "real data: give the workflow that builds the program a real_run (its dry run reads the real data first and "
+                          "sends nothing). A document that needs real figures is written from the brief and made-up data, and the real "
+                          "run decides what only the real data can show")
+REAL_DATA_BUILD_NO_RUNNER = ("needs_real_data is true, and this output's form names no runner, so nothing in this run can read the "
+                             "Requester's accounts or services: write it from the brief and made-up sample input with needs_real_data "
+                             "false, or leave it out; what only the real data can show stays open for the Requester")
+REAL_DATA_OPEN = "the Requester's real data: only the real run reads it, and no step after the real run can use what it read yet"
+REAL_RUN_SEND_RULE = ('''),
+    Over("P126", "j2.py", r'''                self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
+                self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
+''', r'''                self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
+                self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
+        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
+'''),
+    Over("P126", "j2.py", r'''            self.WF_FMT, self.GRANT_FMT, self.ATOM_RULES = J2Run.WF_FMT, J2Run.GRANT_FMT, J2Run.ATOM_RULES
+            return
+''', r'''            self.WF_FMT, self.GRANT_FMT, self.ATOM_RULES = J2Run.WF_FMT, J2Run.GRANT_FMT, J2Run.ATOM_RULES + REAL_DATA_PLAN_RULE      # P126 (D603)
+            return
+'''),
+    Over("P126", "j2.py", r'''    def _refused_for(self, w, reason):
+''', r'''    def _real_data_problem(self, w):
+        """P126 (D603): a build whose goal needs data read from the Requester's own accounts or services ("needs_real_data": true) and
+        that has no real run is refused: its builder has no home folder, no keys and no network, so it can only write a stub. With a
+        runner the reason says how to rework it (made-up input, the data read by a real run); without one, that nothing in the run can
+        read the data. Code reads only the fields: needs_real_data (a JSON true), real_run, kind."""
+        if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit":
+            return []
+        return [REAL_DATA_BUILD_RUNNER if (self.out or {}).get("test_runner") else REAL_DATA_BUILD_NO_RUNNER]
+
+    def _refused_for(self, w, reason):
+'''),
+    Over("P126", "j2.py", r'''            sec_min = sum(RATES.get(parts_of[x], 0) for x in writes) if len(writes) > 1 and parts_of else 0      # no rate card: no minimum
+''', r'''            sec_min = sum(RATES.get(parts_of[x], 0) for x in writes) if len(writes) > 1 and parts_of else 0      # no rate card: no minimum
+            real_data = self._real_data_problem(w)      # P126 (D603)
+'''),
+    Over("P126", "j2.py", r'''                      else "; ".join(no_atom) if no_atom
+''', r'''                      else "; ".join(no_atom) if no_atom
+                      else "; ".join(real_data) if real_data      # P126 (D603)
+'''),
+    Over("P126", "j2.py", r'''                    (("atom_problems",), no_atom),
+''', r'''                    (("atom_problems",), no_atom),
+                    (("real_data_build",), real_data),      # P126 (D603)
+'''),
+    Over("P126", "j2.py", r'''            audit["after_real_run"] = pend
+''', r'''            audit["after_real_run"] = pend
+        if rdo := self._real_data_open(results, r.get("findings") or r.get("results") or []):      # P126 (D603)
+            audit["real_data_open"] = rdo
+'''),
+    Over("P126", "j2.py", r'''    def paid_items(self):
+''', r'''    def _real_data_open(self, results, findings):
+        """P126 (D603): once every planned real run has run, the done-when items (texts) that still fail while Audit's finding says
+        needs_real_data and no real run decides them. They end as named open items (_blocked_items, _open_items): a builder never
+        reads the Requester's data and no step after the real run can read its output, so a fix would write from made-up data again.
+        Nothing before the real runs (D560 waits for them) and nothing in a run with no planned real run (D502's gate asks for one).
+        Code reads only the fields."""
+        decided = self._real_run_nums()
+        if not decided or self._real_run_items(pending=True, own=True):
+            return []
+        said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
+        return [x["criterion"] for x in results if not x.get("pass") and x.get("item") in said and x.get("item") not in decided]
+
+    def _real_data_open_items(self):
+        """P126 (D603): the items the latest audit named open for the real data (_real_data_open)."""
+        return set((self.audits[-1] if self.audits else {}).get("real_data_open") or [])
+
+    def paid_items(self):
+'''),
+    Over("P126", "j2.py", r'''                if t in tbc or t in left or (t not in by_run and (states.get(t) or {}).get("status") == "blocked")]
+''', r'''                if t in tbc or t in left or (t not in by_run and (states.get(t) or {}).get("status") == "blocked")
+                or t in self._real_data_open_items()]      # P126 (D603)
+'''),
+    Over("P126", "j2.py", r'''            s = {"status": "blocked", "reason": tbc[t]} if t in tbc else \
+''', r'''            s = {"status": "blocked", "reason": REAL_DATA_OPEN} if t in self._real_data_open_items() else \
+                {"status": "blocked", "reason": tbc[t]} if t in tbc else \
+'''),
 )
 
 # ---- P125 (D602, SUT-62): Audit reads a folder or a document up to the room its model has, not a flat SITE_LIMIT. Overlays on P58's `_audit_text` (and
@@ -9229,6 +9326,7 @@ PATCH_NOTES = {
     "P97": "(D571; no model prompt changes) on Windows a planned real run starts only in a ready sandbox: `_real_run_next` asks `llm.real_run_refusal()` before anything else and, when it answers (live, J2_SANDBOX not 0 on purpose, the sandbox not ready), files the run as not run through `_dry_run_refused` with the plain-words reason, which names the setup button and J2_SANDBOX=0. Reverses D452's assumption A-1 for Windows only; macOS and Linux are unchanged (`real_run_refusal` is \"\" there).",
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
+    "P126": "(D603, prompt-changing per D249: every form's Adaptation format and rules, and a runnable form's builder) a workflow whose goal needs the Requester's real data is never a plain build: `WF_FMT` asks every workflow for `needs_real_data` (bool); `REAL_DATA_PLAN_RULE` joins `ATOM_RULES` on every form (and before any output is chosen) and `REAL_DATA_RUN_LINE` on a form with a runner; the three lines inside P89's and P80's overlay text (`WF_FMT`, `_atoms_checked`, the tools builder's rules) are amended in place there, marked P126; `_real_data_problem` (true, no `real_run`, not `audit`) is an atom-check problem in `_atoms_checked` (the one retry reshapes the whole plan before anything registers) and a link of `_register`'s reason chain with the key `real_data_build`, after the atom problems; the reason says how to rework it with a runner (`REAL_DATA_BUILD_RUNNER`) and that nothing can read the data without one (`REAL_DATA_BUILD_NO_RUNNER`). The tools builder of a form with a runner gets `SCRIPT_SAMPLE_DATA_RULE`. After every planned real run, `_real_data_open` names the items that still fail while Audit's finding says `needs_real_data` and no real run decides them (`real_data_open` in the audit); `_blocked_items` and `_open_items` end them as blocked with `REAL_DATA_OPEN`, so no fix writes them from made-up data again. Code reads only the fields",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",

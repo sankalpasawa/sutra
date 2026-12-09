@@ -3991,8 +3991,8 @@ def test_p35_the_proposal_rules_ask_for_expect(j2ft, tmp_path, monkeypatch):
     run._apply_output(FT)
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
     # P41 (D446) appends its environment rule right after this one and P46 (D452) its internet rule after that
-    assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE + j2ft.REAL_RUN_SEND_RULE) \
-        and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE      # D488 (P69): the send rule last
+    assert (j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE + j2ft.REAL_RUN_SEND_RULE) in run.ATOM_RULES \
+        and '"expect"' in j2ft.REAL_RUN_EXPECT_RULE      # D488 (P69): the send rule last of them; P126 (D603) follows on every form
     assert "file paths or globs" in j2ft.REAL_RUN_EXPECT_RULE and "never a folder" in j2ft.REAL_RUN_EXPECT_RULE
     assert j2ft.REAL_RUN_EXPECT_RULE.count("An output the command names: by exact path, never by glob; a glob only for names not "
                                            "known beforehand.") == 1      # D466 (review R1-2, R2-1)
@@ -4350,8 +4350,8 @@ def test_p41_rule_joins_atom_rules_with_tools_and_runner(j2ft, tmp_path, monkeyp
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261125-090100-5e12")
     run._apply_output(FT)
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
-    assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE
-                                   + j2ft.REAL_RUN_SEND_RULE)      # P46 (D452); D488 (P69)
+    assert (j2ft.REAL_RUN_EXPECT_RULE + j2ft.REAL_RUN_ENV_RULE + j2ft.REAL_RUN_NET_RULE
+            + j2ft.REAL_RUN_SEND_RULE) in run.ATOM_RULES      # P46 (D452); D488 (P69); P126 (D603) follows on every form
     rule = j2ft.REAL_RUN_ENV_RULE
     assert '"settings"' in rule and '"secret_files"' in rule and "placeholder" not in rule and "NODE_OPTIONS" in rule      # D452
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
@@ -5459,7 +5459,7 @@ def test_p46_rules_join_with_tools_and_runner(j2ft, tmp_path, monkeypatch):
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261125-090300-5e12")
     run._apply_output(FT)
     assert run.out.get("test_runner") and j2ft.llm.tools_on()
-    assert run.ATOM_RULES.endswith(j2ft.REAL_RUN_ENV_RULE + rule + j2ft.REAL_RUN_SEND_RULE)      # D488 (P69): the send rule last
+    assert (j2ft.REAL_RUN_ENV_RULE + rule + j2ft.REAL_RUN_SEND_RULE) in run.ATOM_RULES      # D488 (P69): the send rule last of them; P126 (D603) follows
     monkeypatch.setenv("J2_AGENT_TOOLS", "0")
     run._apply_output(FT)
     assert rule not in run.ATOM_RULES

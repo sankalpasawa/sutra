@@ -2755,5 +2755,10 @@
   "id": "D602",
   "label": "Audit reads a folder up to its model's room, not 150,000 (P125)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D603",
+  "label": "a real-data job is never a plain build; what only real data shows ends open after the real runs (D603)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
