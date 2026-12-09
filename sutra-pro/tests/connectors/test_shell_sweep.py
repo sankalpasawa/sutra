@@ -144,3 +144,35 @@ def test_a_link_is_judged_by_its_target_not_by_its_size_and_a_big_link_target_is
         f.truncate(5000)
     (folder / "l").symlink_to(tmp / "big-outside")
     assert sweep(str(folder)) == ["l"] and (tmp / "big-outside").stat().st_size == 5000
+
+
+def test_a_link_the_sweep_cannot_remove_is_never_walked_into_so_another_folders_pipe_and_link_survive(area):
+    """Review round 4: `os.walk(followlinks=True)` would descend into `ro/gate` (a link to another project's folder) when the sweep could not remove it (the sub-folder is read-only), and then remove that other folder's own
+    pipe and outside link. The link is reported as kept and the other folder is left exactly as it was."""
+    if os.geteuid() == 0:
+        pytest.skip("root can remove a name in a read-only folder")
+    tmp, folder = area
+    other = tmp / "other-project"
+    other.mkdir()
+    os.mkfifo(other / "their-pipe")
+    (other / "their-link").symlink_to(tmp / "secret.txt")
+    ro = folder / "ro"
+    ro.mkdir()
+    (ro / "gate").symlink_to(other, target_is_directory=True)
+    os.chmod(ro, 0o500)
+    try:
+        got = sweep(str(folder))
+    finally:
+        os.chmod(ro, 0o700)
+    assert len(got) == 1 and got[0].startswith(os.path.join("ro", "gate") + " (kept:")
+    assert sorted(os.listdir(other)) == ["their-link", "their-pipe"] and (other / "their-link").is_symlink()
+
+
+def test_a_folder_that_is_itself_reached_through_a_link_is_swept_inside(area):
+    tmp, folder = area
+    os.mkfifo(folder / "pipe")
+    (folder / "leak").symlink_to(tmp / "secret.txt")
+    (folder / "a.txt").write_text("a", encoding="utf-8")
+    (folder / "honest").symlink_to("a.txt")                                       # a link that stays inside the real folder is kept, whichever way the folder was named
+    (tmp / "alias").symlink_to(folder, target_is_directory=True)
+    assert sorted(sweep(str(tmp / "alias"))) == ["leak", "pipe"] and sorted(os.listdir(folder)) == ["a.txt", "honest"]

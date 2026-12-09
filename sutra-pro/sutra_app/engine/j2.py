@@ -1898,8 +1898,10 @@ def run_check(c, site_dir, page, doc=False):
             return {"actual": ok, "pass": ok == want, "evidence": f"{target} {'exists' if ok else 'not found'} in the build"}
         if t == "grep-count":
             path = os.path.normpath(os.path.join(site_dir, str(c.get("file") or PAGE_FILE)))
-            text = open(path, encoding="utf-8").read() if path.startswith(os.path.normpath(site_dir)) \
-                and os.path.isfile(path) else ""
+            try:      # (D612): `site_dir` is the builder's folder in a folder run: never through a link or a pipe, and not a file over the step's byte limit
+                text = linksafe.read_text(site_dir, path, max_bytes=read_cap()) if path.startswith(os.path.normpath(site_dir)) else ""
+            except OSError:
+                text = ""
             # the markup only: CSS and JS that name the id or class aren't the element ('#continue-prompt' counted 3)
             text = re.sub(r"(<(script|style)\b[^>]*>).*?(</\2\s*>)", r"\1\3", text, flags=re.S | re.I)
             n = text.count(str(target).lstrip("#."))
@@ -3820,7 +3822,12 @@ def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
                 total += os.path.getsize(p)
             if total > cap:
                 raise ValueError(f"its folder holds more than {cap // (1024 * 1024)} MB")
-    shutil.copytree(src, dst, symlinks=True, ignore=_dry_run_ignore)
+    def one(s, d):      # (D612): every file opens through linksafe: a name swapped for a link or a pipe after the listing above is refused at the open (shutil.copytree opens by name), and left out
+        try:
+            linksafe.copy_file(src, s, d)
+        except OSError:
+            pass
+    shutil.copytree(src, dst, symlinks=True, ignore=_dry_run_ignore, copy_function=one)
 
 
 # P80 (D502): the prompt text. REAL_DATA_RULE: Audit's findings of a program (a form with a test runner) say which items depend on data a
@@ -7363,9 +7370,8 @@ class J2Run:
         installed and gets no environment: runenv.plan gives None for it. One env_install receipt and one event say so,
         once per content of the file in this run (env_why); nothing is posted in the chat. Nothing is recorded for a
         folder without a requirements.txt."""
-        try:
-            with open(os.path.join(cwd, j2_runenv.REQUIREMENTS), "rb") as f:
-                raw = f.read()
+        try:      # (D612): never through a link, a pipe or a file over the step's byte limit (a process a shell left running can plant one after the sweep)
+            raw = linksafe.read_bytes(cwd, os.path.join(cwd, j2_runenv.REQUIREMENTS), max_bytes=read_cap())
         except OSError:
             return
         digest = hashlib.sha256(raw).hexdigest()
@@ -7402,7 +7408,7 @@ class J2Run:
         if why:
             return self._real_run_back(w, why)
         script = j2_runenv.script_of(rr["command"], self._out_dir()) if j2_runenv.is_python(rr["command"][0]) else None
-        missing = (j2_runenv.missing_imports(run_command(rr["command"], env)[0], script) if script else None) or []
+        missing = (j2_runenv.missing_imports(run_command(rr["command"], env)[0], script, root=self._out_dir()) if script else None) or []      # (D612): the script is read below the built folder, never through a link
         if missing:
             return self._real_run_back(
                 w, f"{os.path.basename(script)} imports {and_list(missing)}, not installed in the Python that runs it: "
@@ -13371,7 +13377,10 @@ class J2Run:
             return None
         for f in plan["files"]:
             os.makedirs(os.path.dirname(os.path.join(cwd, f)) or cwd, exist_ok=True)
-            shutil.copy2(os.path.join(src, f), os.path.join(cwd, f))
+            try:      # (D612): the saved run's folder was a builder's: a file is copied only through `linksafe` (never a link in any part of its path, a pipe or a device)
+                linksafe.copy_file(src, os.path.join(src, f), os.path.join(cwd, f), max_bytes=read_cap())
+            except OSError:      # one file is refused: the builder builds as usual
+                return None
         rt = j2_template_lib.get_run_template(t["id"])
         dec = j2_template_lib.folder_decision(rt, self.output, plan["files"], {"run": os.path.basename(self.dir),
                                               "workflow": w["id"], "atom": (w.get("atoms") or [{}])[0].get("id")})
@@ -13562,7 +13571,10 @@ class J2Run:
             files = self.out["mock_files"](g)
         elif self.doc:      # the form's mock sections, each workflow's replacing its own
             p = os.path.join(cwd, m)
-            have = open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+            try:      # (D612): the document is in the builder's folder: never through a link or a pipe, and not a file over the step's byte limit
+                have = linksafe.read_text(cwd, p, max_bytes=read_cap())
+            except OSError:
+                have = ""
             parts = {h: f"## {h}\n{b}" for lv, h, b in md_sections(have) if lv == 2}
             parts.update({h: f"## {h}\n{b}" for lv, h, b in md_sections(self.out["mock_section"](w, g)) if lv == 2})
             order = list(self.out["sections"])

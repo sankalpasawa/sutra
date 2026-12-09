@@ -81,7 +81,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P133" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P134" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -7227,7 +7227,12 @@ def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
                 total += os.path.getsize(p)
             if total > cap:
                 raise ValueError(f"its folder holds more than {cap // (1024 * 1024)} MB")
-    shutil.copytree(src, dst, symlinks=True, ignore=_dry_run_ignore)
+    def one(s, d):      # (D612): every file opens through linksafe: a name swapped for a link or a pipe after the listing above is refused at the open (shutil.copytree opens by name), and left out
+        try:
+            linksafe.copy_file(src, s, d)
+        except OSError:
+            pass
+    shutil.copytree(src, dst, symlinks=True, ignore=_dry_run_ignore, copy_function=one)
 
 
 # P80 (D502): the prompt text. REAL_DATA_RULE: Audit's findings of a program (a form with a test runner) say which items depend on data a
@@ -9002,6 +9007,43 @@ def folder_text(folder, limit=2_000_000):
     except OSError as e:
         return {"pass": False, "exit": None, "evidence": f"the test {target!r} could not be read: {e.strerror or e}"}
     argv = [str(x).replace("{target}","""),
+    # ---- P134 (D612, review round 4): the host readers of a builder's folder that P131-P133 still left on `open` and `shutil`. `runenv.plan` and `runenv.top_imports` (Sutra's own module, edited directly) read requirements.txt and a
+    # script with a plain `open`: a process a shell left running re-planted a link to a private file after the router's sweep and `bad_lines(plan(cwd))` returned its lines as "Fix: ..." text to the builder, a pipe hung `plan()`.
+    # Here the same shape in j2.py: `_env_skip` (the same file), the `grep-count` check (its `site_dir` is the builder's folder in a folder run), the mock document's `have`, the files of a reused folder, and `copy_for_dry_run`,
+    # which checked a name by `lstat` and then let `shutil.copytree` open it by name: a name swapped after the check won. Each goes through `sutra_app.linksafe`; the copy opens every file through `linksafe.copy_file`
+    # (a link in any part of the path or a pipe is refused at the open, not at the listing). 5 overlay edit(s), and the dry run's copy edited in place in P80's overlay as P133 did
+    Over("P134", "j2.py", r"""        try:
+            with open(os.path.join(cwd, j2_runenv.REQUIREMENTS), "rb") as f:
+                raw = f.read()
+        except OSError:
+            return
+""", r"""        try:      # (D612): never through a link, a pipe or a file over the step's byte limit (a process a shell left running can plant one after the sweep)
+            raw = linksafe.read_bytes(cwd, os.path.join(cwd, j2_runenv.REQUIREMENTS), max_bytes=read_cap())
+        except OSError:
+            return
+"""),
+    Over("P134", "j2.py", r"""        missing = (j2_runenv.missing_imports(run_command(rr["command"], env)[0], script) if script else None) or []
+""", r"""        missing = (j2_runenv.missing_imports(run_command(rr["command"], env)[0], script, root=self._out_dir()) if script else None) or []      # (D612): the script is read below the built folder, never through a link
+"""),
+    Over("P134", "j2.py", r"""            text = open(path, encoding="utf-8").read() if path.startswith(os.path.normpath(site_dir)) \
+                and os.path.isfile(path) else ""
+""", r"""            try:      # (D612): `site_dir` is the builder's folder in a folder run: never through a link or a pipe, and not a file over the step's byte limit
+                text = linksafe.read_text(site_dir, path, max_bytes=read_cap()) if path.startswith(os.path.normpath(site_dir)) else ""
+            except OSError:
+                text = ""
+"""),
+    Over("P134", "j2.py", r"""            have = open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+""", r"""            try:      # (D612): the document is in the builder's folder: never through a link or a pipe, and not a file over the step's byte limit
+                have = linksafe.read_text(cwd, p, max_bytes=read_cap())
+            except OSError:
+                have = ""
+"""),
+    Over("P134", "j2.py", r"""            shutil.copy2(os.path.join(src, f), os.path.join(cwd, f))
+""", r"""            try:      # (D612): the saved run's folder was a builder's: a file is copied only through `linksafe` (never a link in any part of its path, a pipe or a device)
+                linksafe.copy_file(src, os.path.join(src, f), os.path.join(cwd, f), max_bytes=read_cap())
+            except OSError:      # one file is refused: the builder builds as usual
+                return None
+"""),
     # ---- P123 (D601, SUT-60): a proposal that depends on one the same call refuses is refused with it (it never registers with a dead dependency)
     Over("P123", "j2.py", r'''def norm(wfs):
 ''', r'''def deps_first(batch):
@@ -9392,6 +9434,7 @@ PATCH_NOTES = {
     "P131": "(D612, SUT-55; not prompt-changing: it changes what a folder read does only for a link, a pipe or a socket, which no scenario has) the host's reads of a builder's folder never follow a link. A builder that has a shell can make a symbolic link to a file it could not read, and a process it leaves running can make one after the router's sweep of the folder; `file_states` took only what `os.stat` showed, `_tool_record` hashed with `open`, `_out_text`, `_out_files` and `folder_text` read with `open` (into Audit's prompt and the facts check) and `_publish_out` copied the folder into `site/` with `shutil.copytree` (a copy the owner sees), all of which follow a link. Now each goes through `sutra_app/linksafe.py`: every part of the path below the folder is opened with `O_NOFOLLOW` from a directory handle, so a link in the file or in any folder above it is refused, and a named pipe or a socket is refused too (a pipe would block `open` for ever); `copy_tree` leaves such an entry out and the `.claude` folder with it; `file_states` records only regular files (`os.lstat`). A refused file reads as not text in `_out_files`, as no main file in `_out_text`, and is not listed in `files_written`. Reads that only hash a file the plan names (`real_run`, `sandbox_rerun`, `_tree`) and the sandboxed copies of a folder are unchanged, and say so in D612. No read loads a file whole (a shell can write a sparse file of any size in a moment): `_tool_record` hashes in blocks and not at all a file over `J2_AGENT_MAX_BYTES` (its `sha256` is then `None`; the call is a `BuilderToolFault` for the limit anyway), `folder_text` reads only the blocks its limit needs, and `_out_text`, `_out_files` and `_publish_out` refuse a file over that limit (read as no main file, as not text, not copied); the new `read_cap()` names the limit",
     "P132": "(D612, SUT-55; not prompt-changing: it changes what a folder read does only for a link that leaves the folder, a pipe, a socket or a device, which no scenario has) the other two reads of a builder's folder that P131 left on `open` never block on a pipe and never follow a link out of the folder. A named pipe made by a builder's shell blocked `_tree` (which `build_digest` calls) for ever, so the step hung until its time limit, and `_texts_under` followed a link (whether a marker string is in the target is a one-bit answer). Now both go through `sutra_app/linksafe.py` with `inside_links`: a link is followed only when its real path stays inside the folder (a plan-named folder may hold honest links to its own files) and is then opened with `O_NOFOLLOW` on every part; a link that leaves the folder, a pipe, a socket or a device is `unreadable` in `_tree` and skipped in `_texts_under`. Both read in blocks (a file over 256 KiB is still refused by `_texts_under`). `engine/runout.py`, Sutra's own file, does the same in `snapshot`",
     "P133": "(D612, SUT-55, review round 3; not prompt-changing: it changes what a folder read does only for a link that leaves the folder, a pipe, a socket or a device, which no scenario has) the host readers of a builder's folder that P131 and P132 left on `open`, `os.path.getsize` and `shutil.copytree`. `_built_names` opened every file of the build (a link to /dev/zero made it read for ever and grew the host past 5 GB, a pipe blocked it); `_output_passed` read a file by a path whose real path was only tested to be inside the run folder (a link to another file of the run folder, such as its log, passed) and handed the path to the shared library, which read it again; `copy_for_dry_run` raised on a named pipe, so no dry run was made; `real_run` and `sandbox_rerun` hashed with `open`. Now each goes through `sutra_app/linksafe.py`: `_built_names` reads with the same 256 KiB refusal as before; `_output_passed` reads the bytes once (never a link, a pipe or a device, not over `J2_AGENT_MAX_BYTES`) and the library stores those bytes (`_store_artifact(..., data)`, `artifact_store.store(..., data=)`); the dry run's copy leaves out pipes, sockets and devices (links are still copied as links) and counts only regular files; `real_run` hashes in blocks and does not treat a link that leaves the folder as a built file, and its same-name check refuses a link out of the plan's folder; `sandbox_rerun` hashes in blocks and says the test could not be read when it is no regular file",
+    "P134": "(D612, SUT-55, review round 4; not prompt-changing: it changes what a folder read or copy does only for a link, a pipe or a file over the step's byte limit, which no scenario has) the last host readers of a builder's folder that still opened by name. `_env_skip` read requirements.txt with `open` (as `runenv.plan` did, which is Sutra's own module and now reads through `linksafe.read_bytes` with the step's byte limit; `top_imports` too, below the built folder, which `missing_imports(root=)` and `_env_stops_real_run`'s call pass): a process a shell left running re-planted a link to a private file after the router's sweep and its lines came back to the builder as `Fix: ...` text, a pipe there hung the host; the `grep-count` check (its `site_dir` is the builder's folder in a folder run) and the mock document's `have` read the same way; `_reuse_folder` copied the files of a saved run's builder folder with `shutil.copy2`. `copy_for_dry_run` checked each name with `lstat` and then `shutil.copytree` opened it by name, so a name swapped for a link or a pipe after the check was copied (a link to a private file) or waited on (a pipe): the copy now takes `linksafe.copy_file` as its `copy_function`, which opens every part of the path with `O_NOFOLLOW` from a directory handle, so a swap is refused at the open and the file is left out. Each read or copy that fails reads as no file (as the sweep left it), never as the content of what a link pointed to",
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
     "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position, notes the rejection each row got by that position (`_note_refusal`, so a row is never found by its display name) and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, whole); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`). Which rules are about money or scope (`NOT_EDITABLE`) and which read the rest of the proposal (`BATCH_RULES`) are flags of one table, `REJECT_RULES`, and a test checks that every rule of the validator is a row of it. Whether a row was refused for its own audit role, or for money, is read from the rejection's key (`rule_root`), never from the words of its reason",

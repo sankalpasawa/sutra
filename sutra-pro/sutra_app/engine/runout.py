@@ -202,14 +202,21 @@ def _copy_main(run_dir, rid, folder, rel, redact, cap):
     src = os.path.join(folder, rel)
     if not (_inside(src, folder) and os.path.isfile(src)):
         return {"path": rel, "exists": False}
-    size = os.path.getsize(src)
-    main = {"path": rel, "exists": True, "size": size, "sha256": _sha(src), "text": None, "copy": None, "copied": False,
+    try:      # D612 (P134): the folder may be a builder's, and a process its shell left running can swap the file for a link or a pipe at any moment: never followed out of the folder, never waited on
+        sha, size = linksafe.digest(folder, src, inside_links=True)
+    except OSError:
+        return {"path": rel, "exists": False}
+    main = {"path": rel, "exists": True, "size": size, "sha256": sha, "text": None, "copy": None, "copied": False,
             "redacted": False, "note": ""}
     if size > cap:
         main["note"] = f"larger than {cap:,} bytes, so it was not copied; it is in its folder"
         return main
-    with open(src, "rb") as f:
-        data = f.read(cap + 1)
+    try:
+        with linksafe.open_regular(folder, src, inside_links=True) as (f, _st):
+            data = f.read(cap + 1)
+    except OSError:
+        main["note"] = "it could not be read, so it was not copied; it is in its folder"
+        return main
     if len(data) > cap:      # it grew while it was read
         main["note"] = f"larger than {cap:,} bytes, so it was not copied; it is in its folder"
         return main

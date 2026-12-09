@@ -117,7 +117,7 @@ class ToolGrant(BaseModel):
     private_paths: tuple[str, ...] = ()
     confined_shell: bool = False
     shell_verdict: str = ""      # D612: set by the router when the gate was asked for a call: `offered` or the reason the shell was not (`shell_gate.REASONS`); the call's tool record carries it
-    max_bytes: int = 0      # D612: the step's own byte limit for its folder (J2_AGENT_MAX_BYTES; 0 = not known): a file over it is removed by the sweep after a call that had a shell
+    max_bytes: int = 0      # D612: the step's own byte limit for its folder (J2_AGENT_MAX_BYTES; 0 = not known): read by nothing today; the sweep does not remove a file for its size, the engine measures the folder after the call (a folder over the limit is a `limits` fault)
 
 
 class SessionKeep(BaseModel):

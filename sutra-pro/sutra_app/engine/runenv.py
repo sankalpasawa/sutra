@@ -37,6 +37,8 @@ import sys
 import tempfile
 import time
 
+from sutra_app import linksafe      # (D612, P134): the host's reads of a builder's folder never follow a link or block on a pipe
+
 TAIL = 2000                                          # characters of stdout and of stderr a receipt keeps
 VERSIONS = ("3.13", "3.12", "3.11", "3.10")          # the interpreters looked for, newest first
 INDEX = "https://pypi.org/simple"                    # the only place packages come from
@@ -121,6 +123,13 @@ def env_python(env_dir):
     return os.path.join(env_dir, "Scripts", "python.exe") if os.name == "nt" else os.path.join(env_dir, "bin", "python")
 
 
+def folder_cap():
+    """D612 (P134): the most one file of a builder's folder may be when the host reads it whole: the step's own byte limit
+    (j2.read_cap). Looked up when called: j2 imports this module."""
+    from .j2 import read_cap
+    return read_cap()
+
+
 def plan(folder):
     """None when the built folder has no requirements.txt. Else what code needs to know before it asks or runs:
     {"hash" (sha256 of the file), "packages", "bad" (lines for the builder to fix), "requirements" (its path), "dir"
@@ -130,8 +139,7 @@ def plan(folder):
     D474: also None when the file names no package and has no bad line."""
     path = os.path.join(folder, REQUIREMENTS)
     try:
-        with open(path, "rb") as f:
-            raw = f.read()
+        raw = linksafe.read_bytes(folder, path, max_bytes=folder_cap())      # D612 (P134): never a link, a pipe or a file over the step's byte limit
     except OSError:
         return None
     digest = hashlib.sha256(raw).hexdigest()
@@ -254,12 +262,13 @@ def install(p, timeout, sandbox=None, env=None):
                 os.unlink(x)
 
 
-def top_imports(path):
+def top_imports(path, root=None):
     """The modules a script imports at its top level (statements of the module itself, not ones inside a function, a
-    try or an if), by their first name. [] when the file can't be read as Python."""
+    try or an if), by their first name. [] when the file can't be read as Python. D612 (P134): the file is read below
+    `root` (the built folder; the script's own folder when not given) without following a link in any part of the path,
+    never a pipe, and not when it is over the step's byte limit."""
     try:
-        with open(path, encoding="utf-8") as f:
-            tree = ast.parse(f.read())
+        tree = ast.parse(linksafe.read_text(root or os.path.dirname(os.path.abspath(path)), path, max_bytes=folder_cap()))
     except (OSError, SyntaxError, ValueError):
         return []
     names = []
@@ -280,10 +289,10 @@ def script_of(command, folder):
     return None
 
 
-def missing_imports(python, script, timeout=60):
+def missing_imports(python, script, timeout=60, root=None):
     """The top-level imports of a script that do not resolve with this python (the script's own folder counts, so a
     module built beside it resolves). Nothing is imported or run: only looked up. None when the lookup could not run."""
-    names = top_imports(script)
+    names = top_imports(script, root)
     if not names:
         return []
     exe = python if os.path.sep in str(python) else shutil.which(str(python))

@@ -7,6 +7,7 @@ puts the target (a secret) into a model prompt or into the run's `site/` folder.
                              `OSError` (ELOOP), and only a regular file is read (a named pipe would block `open` for ever; it is refused too). Nothing between a check and the open can be swapped.
     read_text(limit=)        reads in blocks only until it has `limit` characters; `max_bytes` refuses a file larger than that (a shell can make a sparse file of any size)
     digest                   sha256 and size of a file, hashed in blocks (memory stays one block)
+    copy_file                one file copied in blocks by the same rule (the `copy_function` of `shutil.copytree` for a builder's folder)
     copy_tree                the tree below `src` copied to `dst` file by file, in blocks; a link, a pipe, a socket, a name in `skip` and a file over `max_bytes` are left out and listed in the result.
     open_regular(inside_links=True)   for a folder that is not a builder's own (a plan-named folder may hold honest links to its own files): a link is followed only when it stays inside the folder
 
@@ -23,7 +24,7 @@ import stat
 from collections.abc import Iterable
 from typing import Optional
 
-__all__ = ["copy_tree", "digest", "open_regular", "read_bytes", "read_text"]
+__all__ = ["copy_file", "copy_tree", "digest", "open_regular", "read_bytes", "read_text"]
 
 _BLOCK = 1 << 20
 
@@ -168,18 +169,23 @@ def copy_tree(src: str, dst: str, skip: Iterable[str] = (), max_bytes: Optional[
             if name in names:
                 left_out.append(shown)
                 continue
-            out = os.path.join(target, name)
             try:
-                with open_regular(src, os.path.join(here, name)) as (handle, st):
-                    _too_big(st, max_bytes, shown)
-                    if os.path.islink(out):
-                        os.unlink(out)              # the host's own folder, but never write through a link
-                    with open(out, "wb") as sink:
-                        for block in iter(lambda: handle.read(_BLOCK), b""):
-                            sink.write(block)
+                copy_file(src, os.path.join(here, name), os.path.join(target, name), max_bytes=max_bytes)
             except OSError:
                 left_out.append(shown)
-                continue
-            os.chmod(out, stat.S_IMODE(st.st_mode) & 0o777)      # permission bits only: a setuid or sticky bit is not carried into `site/`
-            os.utime(out, ns=(st.st_atime_ns, st.st_mtime_ns))
     return left_out
+
+
+def copy_file(root: str, src: str, dst: str, max_bytes: Optional[int] = None) -> None:
+    """Copy the regular file `src` below `root` to `dst` (replaced), in blocks, never following a link in any part of `src` (see `open_regular`). Raises OSError for what `open_regular` refuses and for a file larger
+    than `max_bytes` when that is given. Only the permission bits and the times are carried over: a setuid or sticky bit is not. It is the `copy_function` for `shutil.copytree` of a builder's folder: a name that
+    is swapped for a link or a pipe between the listing and the copy is refused here, not followed or waited on."""
+    with open_regular(root, src) as (handle, st):
+        _too_big(st, max_bytes, src)
+        if os.path.islink(dst):
+            os.unlink(dst)              # the host's own folder, but never write through a link
+        with open(dst, "wb") as sink:
+            for block in iter(lambda: handle.read(_BLOCK), b""):
+                sink.write(block)
+    os.chmod(dst, stat.S_IMODE(st.st_mode) & 0o777)      # permission bits only: a setuid or sticky bit is not carried into `site/`
+    os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))

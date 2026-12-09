@@ -4918,7 +4918,10 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     for mine, js in P42_D571:      # D571: the launch is llm's (a sidecar on Windows), a sandbox that cannot start is said so
         assert undone.count(mine) == 1, f"D571's place, once: {mine[:60]!r}"
         undone = undone.replace(mine, js)
-    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line and D571's places, the code is J2's"
+    for mine, js in P42_D612:      # D612 (P134): the host's reads of the builder's folder go through linksafe
+        assert undone.count(mine) == 1, f"D612's place, once: {mine[:60]!r}"
+        undone = undone.replace(mine, js)
+    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places and D612's reads, the code is J2's"
 
 
 # D571's differences from J2's j2_runenv.py: each (what ours has, what J2 has)
@@ -4943,6 +4946,25 @@ P42_D571 = [
      '            return res\n',
      '        if got.returncode != 0:\n            return failed("installing the packages", got)\n'),
     ('        for x in sidecars:      # D571\n            if os.path.exists(x):\n                os.unlink(x)\n', ""),
+]
+# D612 (P134)'s differences from J2's j2_runenv.py: each (what ours has, what J2 has). The reads of requirements.txt and of a script never follow a link or wait on a pipe.
+P42_D612 = [
+    ("import time\n\nfrom sutra_app import linksafe      # (D612, P134): the host's reads of a builder's folder never follow a link or block on a pipe\n", "import time\n"),
+    ('def folder_cap():\n'
+     '    """D612 (P134): the most one file of a builder\'s folder may be when the host reads it whole: the step\'s own byte limit\n'
+     '    (j2.read_cap). Looked up when called: j2 imports this module."""\n'
+     '    from .j2 import read_cap\n'
+     '    return read_cap()\n\n\n', ""),
+    ('        raw = linksafe.read_bytes(folder, path, max_bytes=folder_cap())      # D612 (P134): never a link, a pipe or a file over the step\'s byte limit\n',
+     '        with open(path, "rb") as f:\n            raw = f.read()\n'),
+    ('def top_imports(path, root=None):\n', 'def top_imports(path):\n'),
+    (" [] when the file can't be read as Python. D612 (P134): the file is read below\n"
+     "    `root` (the built folder; the script's own folder when not given) without following a link in any part of the path,\n"
+     "    never a pipe, and not when it is over the step's byte limit.\"\"\"\n", " [] when the file can't be read as Python.\"\"\"\n"),
+    ('        tree = ast.parse(linksafe.read_text(root or os.path.dirname(os.path.abspath(path)), path, max_bytes=folder_cap()))\n',
+     '        with open(path, encoding="utf-8") as f:\n            tree = ast.parse(f.read())\n'),
+    ('def missing_imports(python, script, timeout=60, root=None):\n', 'def missing_imports(python, script, timeout=60):\n'),
+    ('    names = top_imports(script, root)\n', '    names = top_imports(script)\n'),
 ]
 # the three differences from J2's j2_runenv.py
 P42_D469 = " cwd=env_dir,      # D469: pip starts in the one folder it may read"
