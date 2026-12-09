@@ -7010,6 +7010,54 @@ def _check(name, entry):
 
 def folder_text(folder, limit=2_000_000):
 '''),
+    # ---- P119 (D599, bug SUT-63): a done-when item is at most 600 characters, once, where it enters the run. The library holds every copy of an
+    # item to 600 (goal.MAX_ITEM_CHARS, RegisteredWorkflow.covers_text), the engine copies the text verbatim and nothing limited it, so an item
+    # over 600 made a record_warning at every save of workflows.json and goal.json. Cutting only the copies would break the exact-text matching.
+    Edit("P119", "j2.py", r'''def as_int(x, default=0):
+''', r'''ITEM_MAX = 600      # P119 (D599): the library's goal.MAX_ITEM_CHARS and RegisteredWorkflow.covers_text item limit
+
+
+def cap_item(text, limit=ITEM_MAX):
+    """P119 (D599): a done-when item of at most `limit` characters. A text that is not a str, or that is within the limit, comes back
+    unchanged; a longer one is cut at a word (when a space lies in the last 40%) and ends in an ellipsis. Idempotent."""
+    if not isinstance(text, str) or len(text) <= limit:
+        return text
+    t = text.strip()
+    if len(t) <= limit:
+        return t
+    cut = t[:limit - 1]
+    at = cut.rfind(" ")
+    if at >= 0.6 * limit:
+        cut = cut[:at]
+    return cut.rstrip(" ,;:-") + "…"
+
+
+def cap_items(items, limit=ITEM_MAX):
+    """P119 (D599): `cap_item` over a list. Returns (the new list, the positions that were cut). Two items that differ only after the
+    limit would be one text once cut, so the later one ends in " (2)", " (3)" ...; an item that was not cut is never renamed."""
+    new = list(items)
+    cut = [i for i, t in enumerate(new) if isinstance(t, str) and len(t) > limit and cap_item(t, limit) != t]
+    seen = {t for i, t in enumerate(new) if isinstance(t, str) and i not in cut}
+    for i in cut:
+        t = cap_item(new[i], limit)
+        k = 1
+        while t in seen:
+            k += 1
+            suffix = f" ({k})"
+            t = cap_item(new[i], limit - len(suffix)) + suffix
+        new[i] = t
+        seen.add(t)
+    return new, cut
+
+
+def as_int(x, default=0):
+'''),
+    Edit("P119", "j2.py", r'''        goal["done_when"] = [c for c in goal["done_when"] if c != ""]
+''', r'''        goal["done_when"] = [c for c in goal["done_when"] if c != ""]
+        goal["done_when"], cut = cap_items(goal["done_when"])      # P119 (D599): one text per item, whatever copies it later
+        if cut:
+            self._event("identity", "item_capped", f"done-when item(s) {', '.join(str(i + 1) for i in cut)} cut to {ITEM_MAX} characters")
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -8765,9 +8813,16 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
             return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
 '''),
+    # ---- P119 (D599, bug SUT-63): the audit finding's criterion is capped where it becomes a done-when item; both lines are P54's text, so these are overlays
+    Over("P119", "j2.py", r'''        g, t = self.goal, str(f["criterion"]).strip()
+''', r'''        g, t = self.goal, cap_item(str(f["criterion"]).strip())      # P119 (D599)
+'''),
+    Over("P119", "j2.py", r'''and str(x.get("criterion") or "").strip() and str(x["criterion"]).strip() not in have]
+''', r'''and str(x.get("criterion") or "").strip() and cap_item(str(x["criterion"]).strip()) not in have]      # P119 (D599)
+'''),
 )
 
-EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
+EDITS =J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -8847,6 +8902,7 @@ PATCH_NOTES = {
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
+    "P119": "(D599, bug SUT-63; no model prompt changes: it only changes an item over 600 characters, which no golden scenario has) a done-when item is at most 600 characters, once, where it enters the run. `cap_item`/`cap_items` (module level, beside `as_int`) cut an item longer than `ITEM_MAX` (= the library's `goal.MAX_ITEM_CHARS` and the `RegisteredWorkflow.covers_text` item limit) at a word, ending in an ellipsis, and keep a cut item distinct from every other item; the charter intake applies it to Identity's `done_when` right after the empty items are dropped (one `item_capped` event), `_item_from_finding` caps the finding's criterion before it becomes an item, and `_real_run_finding` compares the capped text with the charter's items so one finding is never added twice. Charter, goal.json, charter_items, item_checks, covers_text and purpose then hold the same text and the records gate stops warning \"covers_text.N: String should have at most 600 characters\". An item of 600 characters or less is untouched",
 }
 
 

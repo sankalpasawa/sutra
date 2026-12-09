@@ -321,6 +321,42 @@ def cost_of(wfs):
 ENVELOPE_DEFAULTS = {"model_call_limit": 2, "retry_limit": 1}   # used only when Priority leaves them out
 
 
+ITEM_MAX = 600      # P119 (D599): the library's goal.MAX_ITEM_CHARS and RegisteredWorkflow.covers_text item limit
+
+
+def cap_item(text, limit=ITEM_MAX):
+    """P119 (D599): a done-when item of at most `limit` characters. A text that is not a str, or that is within the limit, comes back
+    unchanged; a longer one is cut at a word (when a space lies in the last 40%) and ends in an ellipsis. Idempotent."""
+    if not isinstance(text, str) or len(text) <= limit:
+        return text
+    t = text.strip()
+    if len(t) <= limit:
+        return t
+    cut = t[:limit - 1]
+    at = cut.rfind(" ")
+    if at >= 0.6 * limit:
+        cut = cut[:at]
+    return cut.rstrip(" ,;:-") + "…"
+
+
+def cap_items(items, limit=ITEM_MAX):
+    """P119 (D599): `cap_item` over a list. Returns (the new list, the positions that were cut). Two items that differ only after the
+    limit would be one text once cut, so the later one ends in " (2)", " (3)" ...; an item that was not cut is never renamed."""
+    new = list(items)
+    cut = [i for i, t in enumerate(new) if isinstance(t, str) and len(t) > limit and cap_item(t, limit) != t]
+    seen = {t for i, t in enumerate(new) if isinstance(t, str) and i not in cut}
+    for i in cut:
+        t = cap_item(new[i], limit)
+        k = 1
+        while t in seen:
+            k += 1
+            suffix = f" ({k})"
+            t = cap_item(new[i], limit - len(suffix)) + suffix
+        new[i] = t
+        seen.add(t)
+    return new, cut
+
+
 def as_int(x, default=0):
     try:
         return int(float(x))
@@ -8042,6 +8078,9 @@ class J2Run:
             dw = sorted(dw, key=lambda c: as_int(c.get("item")) if isinstance(c, dict) and as_int(c.get("item")) > 0 else 10**6)
         goal["done_when"] = [str(c.get("criterion") or c.get("text") or "").strip() if isinstance(c, dict) else c for c in dw]
         goal["done_when"] = [c for c in goal["done_when"] if c != ""]
+        goal["done_when"], cut = cap_items(goal["done_when"])      # P119 (D599): one text per item, whatever copies it later
+        if cut:
+            self._event("identity", "item_capped", f"done-when item(s) {', '.join(str(i + 1) for i in cut)} cut to {ITEM_MAX} characters")
         bad = self._fact_problems(goal, change)
         if bad:
             why = (f"charter facts not found in the brief or the Requester's answers: {bad}; each fact must be copied "
@@ -11886,7 +11925,7 @@ class J2Run:
         fixes, have = {str(f) for f in w.get("fixes") or []}, set((self.goal or {}).get("charter_items") or crit)
         found = [x for x in (self.audits[-1].get("extra_issues") or [] if self.audits else [])
                  if x.get("id") in fixes and x.get("verdict") not in ("PASS", "PASS_WITH_WARNING")
-                 and str(x.get("criterion") or "").strip() and str(x["criterion"]).strip() not in have]
+                 and str(x.get("criterion") or "").strip() and cap_item(str(x["criterion"]).strip()) not in have]      # P119 (D599)
         if len(found) > 1:
             return None, (f"real_run checks no item of its own, and fixes names {len(found)} findings with no done-when item "
                           f"({', '.join(x['id'] for x in found)}): name the one this real run decides")
@@ -11895,7 +11934,7 @@ class J2Run:
     def _item_from_finding(self, f, wf):
         """P54 (D470): the finding's criterion becomes a done-when item that only wf's real run decides; saved and said in one
         line. Its number."""
-        g, t = self.goal, str(f["criterion"]).strip()
+        g, t = self.goal, cap_item(str(f["criterion"]).strip())      # P119 (D599)
         g["done_when"] = list(g.get("done_when") or []) + [t]
         n = self._no(t)
         if "item_checks" in g:      # a charter without item_checks has none to add to
