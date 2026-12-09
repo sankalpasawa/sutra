@@ -516,6 +516,15 @@ def _as_tag(tag: Any) -> CallTag:
 CAP_WORDS = {"calls": "used up its model calls", "usd": "used up its dollars", "wall": "ran out of time"}      # what a node that reached a cap says, in plain words
 
 
+def _span(seconds: float) -> str:
+    """A length of time in plain words: whole hours when it is, else whole minutes, else seconds (`5 hours`, `30 minutes`, `90 seconds`)."""
+    n = int(round(seconds))
+    for unit, size in (("hour", 3600), ("minute", 60)):
+        if n >= size and n % size == 0:
+            return f"{n // size} {unit}" + ("" if n // size == 1 else "s")
+    return f"{n} second" + ("" if n == 1 else "s")
+
+
 class NodeCapReached(ModelError):
     """A node of a multi-agent project used up what its grant lets it spend: `which` is `calls`, `usd` or `wall`. A `ModelError`, so J2's own failure paths end the run; the host then says why
     in the run's outcome (MAN-9). Never retryable: the next call would be refused too."""
@@ -539,10 +548,52 @@ class NodeMeter:
         self.calls = 0
         self.usd = 0.0
         self.reached: Optional[str] = None
+        self._paused_at: Optional[float] = None                  # while the run waits for the Requester (D592): when the wait began
+        self._paused_total = 0.0                                 # the seconds of finished waits: working time is wall time minus these
         self._lock = threading.Lock()
 
     def _deadline(self) -> Optional[float]:
-        return self.started + self.wall_s if self.wall_s is not None else None
+        """When the node's working time runs out. Time spent waiting for the Requester is not working time (D592): the deadline moves later by every finished wait, and while a wait is open it moves with the clock."""
+        if self.wall_s is None:
+            return None
+        waiting = max(0.0, self._clock() - self._paused_at) if self._paused_at is not None else 0.0
+        return self.started + self.wall_s + self._paused_total + waiting
+
+    def pause(self) -> None:
+        """The run now waits for the Requester: the wall clock stops counting. Idempotent."""
+        with self._lock:
+            if self._paused_at is None:
+                self._paused_at = self._clock()
+
+    def resume(self) -> None:
+        """The run goes on: the time since `pause` is not counted. Idempotent."""
+        with self._lock:
+            self._resume_locked()
+
+    def _resume_locked(self) -> None:
+        if self._paused_at is not None:
+            self._paused_total += max(0.0, self._clock() - self._paused_at)
+            self._paused_at = None
+
+    @property
+    def paused(self) -> bool:
+        return self._paused_at is not None
+
+    @property
+    def waited_s(self) -> float:
+        """The seconds the run has waited for the Requester so far, an open wait included."""
+        with self._lock:
+            return self._paused_total + (max(0.0, self._clock() - self._paused_at) if self._paused_at is not None else 0.0)
+
+    def limit_words(self, which: str) -> str:
+        """The limit that `which` (`calls`, `usd`, `wall`) stands for, in plain words with its value: `400 model calls`, `5 hours of working time` (D592)."""
+        if which == "calls" and self.max_calls is not None:
+            return f"{self.max_calls} model call" + ("" if self.max_calls == 1 else "s")
+        if which == "wall" and self.wall_s is not None:
+            return f"{_span(self.wall_s)} of working time"
+        if which == "usd":
+            return f"${self.max_usd:g}" if self.max_usd is not None else "its dollar allowance"
+        return CAP_WORDS.get(which, which)
 
     def check(self) -> None:
         with self._lock:
@@ -563,6 +614,7 @@ class NodeMeter:
     def begin(self) -> Allowance:
         """Check the caps AND count the call in one step under the lock (two threads cannot both take the last call), and give what this one request may still spend."""
         with self._lock:
+            self._resume_locked()                                # a call starting means the run is working, whatever the host has noticed yet (D592)
             which = ("calls" if self.max_calls is not None and self.calls >= self.max_calls else "usd" if self.max_usd is not None and self.usd >= self.max_usd
                      else "wall" if self._deadline() is not None and self._clock() >= self._deadline() else None)
             if which is not None:

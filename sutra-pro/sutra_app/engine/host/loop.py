@@ -813,6 +813,7 @@ class Host:
         self._watch_thread()
         self.inbox.deliver(run)
         self._wake(run)
+        self._meter_sync(run)
         if self._finished():
             stop = self.inbox.poll()                  # one more look before the run is declared over
             self.inbox.deliver(run)
@@ -832,6 +833,17 @@ class Host:
                 self.trace("run.woke", {"kind": "pause timer"})
         except Exception as err:  # noqa: BLE001
             self.trace("publish.error", {"where": "wake", "error": clip(f"{type(err).__name__}: {err}", 300)})
+
+    def _meter_sync(self, run) -> None:
+        """D592: the node's wall clock does not run while the run waits for the Requester (a question, or P83's wait). A run waits when it holds a pause and has stopped working (`status` is `waiting`);
+        a pause that lets the run go on with other work (P84's reminder keeps `paused` set but the run is `running`) is not a wait. `NodeMeter.begin` also resumes, so a model call never starts on a paused meter."""
+        meter = self.meter
+        if meter is None:
+            return
+        if run.paused and run.status != "running":
+            meter.pause()
+        else:
+            meter.resume()
 
     def _finished(self) -> bool:
         run = self.run
@@ -966,7 +978,7 @@ class Host:
         reached = getattr(getattr(self, "meter", None), "reached", None)
         if reached and status != "stopped":                            # the node used up its allowance: it FAILED, whatever J2 would have called the run (D321 a); the outcome says which one in plain words
             status = "crashed"
-            outcome = f"stopped: this step {llm.CAP_WORDS.get(reached, 'reached a limit')}"
+            outcome = f"stopped: this step {llm.CAP_WORDS.get(reached, 'reached a limit')}" + (f" (limit: {self.meter.limit_words(reached)})" if reached in llm.CAP_WORDS else "")      # D592: which limit, and its value
         self.ended_status, self.ended_outcome = status, outcome        # what the `handoff` step of a node's run says (MAN-6)
         finish.run_steps(self, status)             # D142, D143: the steps of a run that ended well; the heartbeat still beats
         self.heartbeat.stop()
