@@ -4404,6 +4404,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: the rejection reason is a fix Adaptation can make now; waiting for Audit spends the run on work around the missing core.
 - Not verified: no live run. SUT-60 (a workflow waits for a rejected one) is fixed only when the re-proposal registers: a second rejection still leaves its dependents waiting.
 - Rejected: a detector for repeated Coordination warnings (the gap is known at registration; acting there removes the warnings).
+- Amended in 0.17.4 (review of 0.17.3, bug found in `_uncovered_refused`): the rule of a rejection was read as the first element of its key. For a row behind a refused one that element is `dependency_refused`, an editable rule, so a row behind one refused by the budget, Priority, a COUNTER's limit or Audit's own job went back to Adaptation, which cannot change those. It is now read with the engine's `rule_root` (D601), which takes the rule of the row it depends on. Test: `tests/engine/test_pulse_blockers.py`, one case for each of those four roots and one for an editable root (mutation: reading `key[0]` again fails the four).
 - Diagram: key only; label "a rejected proposal's uncovered items go back to Adaptation at once (P108)".
 
 ## D596 — A real-run item belongs to code: the plan needs no workflow for it, and the judge does not count it toward size or delivery (P113, P114; SUT-59)

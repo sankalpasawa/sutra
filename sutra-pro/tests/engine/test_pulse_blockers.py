@@ -267,6 +267,25 @@ def test_p108_a_rejection_by_an_editable_rule_is_sent_back(sort_run):
     assert run._uncovered_refused([bad], []) == [run.goal["done_when"][0], run.goal["done_when"][2]]
 
 
+@pytest.mark.parametrize("root", ["over_budget", "priority_refused", "counter_limit", "audit_job"])
+def test_p108_a_dependency_refused_row_is_read_by_the_rule_that_refused_what_it_depends_on(sort_run, root):
+    """Review of 0.17.3: P108 read key[0] of the rejection, which is `dependency_refused` for a row behind a refused one, an editable rule.
+    So a row behind one that was refused by the budget, Priority, a COUNTER's limit or Audit's own job went back to Adaptation, which cannot
+    change any of those. The engine's `rule_root` (D601) reads the second element for it."""
+    assert root in j2.NOT_EDITABLE
+    run, bad, _ = rejected_run(sort_run, "dependency_refused")
+    run.rejections[-1]["key"] = ["dependency_refused", root]
+    assert j2.rule_root(run.rejections[-1]["key"]) == root
+    assert run._uncovered_refused([bad], []) == []
+
+
+def test_p108_a_dependency_refused_row_behind_an_editable_rule_is_sent_back(sort_run):
+    run, bad, _ = rejected_run(sort_run, "dependency_refused")
+    run.rejections[-1]["key"] = ["dependency_refused", "real_run"]
+    assert "real_run" not in j2.NOT_EDITABLE
+    assert run._uncovered_refused([bad], []) == [run.goal["done_when"][0], run.goal["done_when"][2]]
+
+
 def test_p108_an_item_is_sent_back_once_per_cycle_and_again_in_the_next(sort_run):
     run, bad, _ = rejected_run(sort_run)
     first = run._uncovered_refused([bad], [])

@@ -10604,7 +10604,7 @@ class J2Run:
         at, crit, names = self._item_at(), (self.goal or {}).get("done_when") or [], {x.get("name") for x in registered}
         # the rule each was last rejected by in this cycle: a rejection by a rule of NOT_EDITABLE (money or scope: Priority's refusal, the
         # budget, a COUNTER's limit, a parked dependency, Audit's own job, the price rules) is a decision, not a fault a resend fixes
-        rule = {r["workflow"]: (r.get("key") or [None])[0] for r in self.rejections if r.get("cycle") == self.cycle}
+        rule = {r["workflow"]: rule_root(r.get("key")) for r in self.rejections if r.get("cycle") == self.cycle}      # D601: rule_root, so a `dependency_refused` row is read by the rule that refused what it depends on
         mine = set()
         for w in (x for x in agreed if isinstance(x, dict) and x.get("name") not in names and x.get("name") in rule
                   and rule[x.get("name")] not in NOT_EDITABLE):      # review fix on D595: the engine's own table, not a copy
