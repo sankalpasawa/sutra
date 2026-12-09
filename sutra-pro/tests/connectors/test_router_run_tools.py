@@ -113,8 +113,21 @@ def test_with_the_sandbox_the_cli_fences_reads_and_writes_to_the_folder(tmp_path
     settings = json.loads(value(list(command(tmp_path, grant(*folders, sandbox=True)).argv), "--settings"))
     fs = settings["sandbox"]["filesystem"]
     assert settings["sandbox"]["enabled"] and settings["sandbox"]["allowUnsandboxedCommands"] is False
-    assert fs["denyRead"] == ["~/"] and fs["allowRead"] == fs["allowWrite"] == [real(folders[0])]
-    assert run_tools_settings(grant(*folders, sandbox=True)) == settings
+    assert fs["allowRead"] == fs["allowWrite"] == [real(folders[0])]
+    assert fs["denyRead"][0] == "~/", "the home folder first, as before"
+    assert run_tools_settings(grant(*folders, sandbox=True), fs["denyRead"][1:]) == settings
+
+
+def test_a_builder_shell_cannot_read_the_data_folder_the_env_file_the_credential_stores_or_the_work_folder(tmp_path, folders):
+    """D604 keeps a shell for a ready sandbox, and `~/` alone leaves out a data folder, an `.env` or a work folder that sits outside the home folder:
+    the deny list is the one of D587 (`deny_read_paths`), plus this app's work folder; nothing wider (the work folder's parent may be anywhere)."""
+    from sutra_app.config import default_env_file
+    from sutra_app.connectors.claude import deny_read_paths
+    settings = json.loads(value(list(command(tmp_path, grant(*folders, sandbox=True)).argv), "--settings"))
+    deny = settings["sandbox"]["filesystem"]["denyRead"]
+    assert deny == ["~/", *deny_read_paths(tmp_path / "data", default_env_file()), real(tmp_path / "work")]
+    assert real(tmp_path / "data") in deny and "~/.ssh" in deny and "~/.netrc" in deny and str(tmp_path) not in deny
+    assert "denyRead" not in json.dumps(json.loads(value(list(command(tmp_path, grant(*folders)).argv), "--settings"))), "no sandbox asked, no fence"
 
 
 # ---- the router: Claude only, no fallback -----------------------------------------------------------------------------------------
