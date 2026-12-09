@@ -375,8 +375,9 @@ def test_an_ended_project_keeps_its_end_and_its_old_words(rig):
     assert summary["minutes"] == 10 and "over about 10 minutes from the first start to the end" in used_line(summary)
 
 
-def test_a_final_project_with_no_end_time_does_not_grow_with_the_clock(rig):
+@pytest.mark.parametrize("status", ["done", "done_with_open_items", "stopped", "failed"])                                  # the statuses a project ends in (models.PROJECT_FINAL), named here on purpose
+def test_a_final_project_with_no_end_time_does_not_grow_with_the_clock(rig, status):
     pid, start = timed(rig, audit_span=300)
-    rig.sql("UPDATE projects SET status = 'stopped', ended_at = NULL WHERE id = ?", pid)
+    rig.sql("UPDATE projects SET status = ?, ended_at = NULL WHERE id = ?", status, pid)
     summary = WorkService(rig.t.db, projects=True, clock=At(start + 7200)).summary(pid)
     assert summary["minutes"] == 5 and "so far" not in used_line(summary) and "to the end" in used_line(summary)
