@@ -30,3 +30,17 @@ def test_d537_names_the_ring_in_the_unit_the_code_counts_and_with_its_number():
     assert f"a ring of {ring_events()} events" in d537
     assert "RING_EVENTS" in d537
     assert not re.search(r"\b\d+ lines\b", d537), "D537 counts the ring in lines; the code counts events"
+
+
+def test_d603_says_what_a_builder_can_reach_and_names_who_decides_the_open_item_and_what_the_memory_does_not_survive():
+    """D603 first said a builder has "no network"; the default builder grant has WebSearch and WebFetch. It also names the boolean that
+    decides `_real_data_open`, the limits of the memory of refused rows, and the event for a flag that is no JSON bool."""
+    d603 = section("D603")
+    grant = (ROOT / "sutra_app" / "engine" / "artifacts" / "types.json").read_text(encoding="utf-8")
+    assert "WebFetch" in grant and "WebFetch" in d603, "the decision names the tool the builder has"
+    assert not re.search(r"no network|and no network|no internet", d603, re.I)
+    assert "public" in d603 and "refused anyway" in d603, "a public-data job flagged true is refused, and D603 says so"
+    assert re.search(r"`_real_data_open` trusts Audit's `needs_real_data` boolean", d603)
+    assert "not saved with the run" in d603 and "rehydrated" in d603, "the memory does not survive a rehydrate; said, not hidden"
+    assert "needs_real_data_type" in d603
+    assert "`revises` alone is no exemption" in d603

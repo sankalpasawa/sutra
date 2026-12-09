@@ -468,7 +468,7 @@ REJECT_RULES = {
     "real_run_covers": {"batch"}, "real_run_checks": {"batch"}, "dependencies": {"batch"}, "atom_problems": {"batch"}, "dependency_refused": {"batch"},
     "missing": set(), "sections": set(), "no_section": set(), "judge": set(), "inputs_first": set(), "cause_change": set(),
     "real_run": set(), "real_run_expect": set(), "real_run_env": set(), "real_run_hosts": set(), "real_run_sends": set(),
-    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(),
+    "atoms_checked": set(), "corrected_check": set(), "unkeyed": set(), "real_data_build": set(),      # P126 (D603): reads its own row (and the run's form)
 }
 NOT_EDITABLE = {r for r, f in REJECT_RULES.items() if "money_or_scope" in f}
 BATCH_RULES = {r for r, f in REJECT_RULES.items() if "batch" in f}
@@ -3164,6 +3164,28 @@ DRY_RUN_FLAG, SEND_PREVIEW = "--dry-run", "send_preview.json"
 CODE_SUFFIXES = (".py", ".js", ".mjs", ".ts", ".sh", ".rb")
 CONFIG_SUFFIXES = (".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".env")
 SEND_ON = re.compile(r'["\']?\b(\w*send\w*)["\']?\s*[:=]\s*["\']?(?:true|yes|on)\b', re.I)
+# P126 (D603): a workflow says whether its goal needs the Requester's own data, on every form. REAL_DATA_PLAN_RULE: Adaptation, every form;
+# REAL_DATA_RUN_LINE: added on a form with a runner, where a real run can read it; SCRIPT_SAMPLE_DATA_RULE: that form's builder. The two
+# refusals are code's (_real_data_problem, _real_data_kept); REAL_DATA_RETRY is what the retry adds after a refusal; REAL_DATA_OPEN is the
+# reason of an item that stays open after the real runs (_real_data_open).
+REAL_DATA_PLAN_RULE = ("\nREAL DATA: every workflow says \"needs_real_data\": true when its goal needs data read from the Requester's own "
+                       "accounts or services, else false. A file the Requester gave to this run is not such data. A build workflow does "
+                       "not read that data. Code is built and tested on made-up sample input the builder writes in the product folder, "
+                       "and made-up input is never presented as the Requester's data.")
+REAL_DATA_RUN_LINE = (" Here a real run reads it: the workflow that builds the program has a \"real_run\" (its dry run reads the real data "
+                      "first and sends nothing) and says needs_real_data true. Profiling, previewing or any other step on the real data is "
+                      "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
+SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
+                           "home folder. A real run reads the real data.")
+REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: the Requester's accounts and services are read by a real run, "
+                          "not by a build workflow. Give the workflow that builds the program a real_run (its dry run reads the real "
+                          "data first and sends nothing), put this step inside that workflow, or leave it out; what only the real data "
+                          "can show stays open for the Requester")
+REAL_DATA_BUILD_NO_RUNNER = ("needs_real_data is true, and this output's form names no runner, so nothing in this run reads the "
+                             "Requester's accounts or services: leave it out; what only the real data can show stays open for the "
+                             "Requester")
+REAL_DATA_RETRY = " A workflow that depends on a refused one is refused with it: change or take out those dependencies too."
+REAL_DATA_OPEN = "the Requester's real data: only the real run reads it, and no step after the real run can use what it read yet"
 REAL_RUN_SEND_RULE = ('\nREAL RUN THAT SENDS: the real_run also carries "sends": true when the script can post anything outward '
                       '(a Slack message, an email through Gmail or SMTP, a webhook), else "sends": false. Code first runs it with '
                       '--dry-run, shows the Requester what would go out and to whom, and runs the command as planned once, only '
@@ -4474,7 +4496,7 @@ class J2Run:
         # J2_REALIZATION: no rate card; Adaptation estimates each workflow's budget (estimated_resources.money)
         load_rates(self.output, card=not (getattr(self, "realization", None) or realization_on()))
         if not self.out:
-            self.WF_FMT, self.GRANT_FMT, self.ATOM_RULES = J2Run.WF_FMT, J2Run.GRANT_FMT, J2Run.ATOM_RULES
+            self.WF_FMT, self.GRANT_FMT, self.ATOM_RULES = J2Run.WF_FMT, J2Run.GRANT_FMT, J2Run.ATOM_RULES + REAL_DATA_PLAN_RULE      # P126 (D603)
             return
         types = "|".join(f'"{t}"' for t in self.out["check_types"])
         # A document's agents get its own check types, finding ids and atom rules; a website's prompts stay as they were.
@@ -4510,6 +4532,7 @@ class J2Run:
                 self.ATOM_RULES += REAL_RUN_ENV_RULE      # P41 (D446)
                 self.ATOM_RULES += REAL_RUN_NET_RULE      # P46 (D452)
                 self.ATOM_RULES += REAL_RUN_SEND_RULE      # P69 (D488)
+        self.ATOM_RULES += REAL_DATA_PLAN_RULE + (REAL_DATA_RUN_LINE if self.out.get("test_runner") else "")      # P126 (D603): every form
 
     def _begin_cycle(self, advance=True):
         if advance:
@@ -5532,6 +5555,7 @@ class J2Run:
             self.post("user", text, **({"change": True} if self.done and not self.paused else {}))
             if self.done:
                 self.done = False
+                self.__dict__.pop("real_data_refused", None)      # P126 (D603): the run was over: a change asked of it reads the model's flag afresh
                 if not self.paused:          # an answer to Identity's questions is not a change request
                     self.feedback = text
             self.status = "running"
@@ -8730,8 +8754,8 @@ class J2Run:
         self._handoff("adaptation", kind="propose", new_cycle=True, why=f"Nothing was registered last cycle ({why}).")
 
     # ------------------------------------------------------------------ J2.b / J2.c: Adaptation <-> Priority
-    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "goal_gap": str, "expected_outcome": str, "outputs": [str], '
-              '"completion_check": str, '
+    WF_FMT = ('[{"id": str, "name": str, "kind": "build"|"audit", "needs_real_data": bool, "goal_gap": str, "expected_outcome": str, '      # P126 (D603)
+              '"outputs": [str], "completion_check": str, '
               '"check": "code"|"judge" (code: a test that code runs decides pass or fail, so one of its atoms has a verification '
               'of type test-passed, named-test or behavior-steps, or an expected_output of kind test or behavior; judge: only '
               'Audit\'s judgment decides, or a wrong result is expensive to undo), "check_reason": str (one sentence), '      # P89 (D558)
@@ -9674,19 +9698,26 @@ class J2Run:
     def _atoms_checked(self, r, fmt, task, mock):
         """J2.e's work-atom check on Adaptation's workflows: one whose atom lacks a field is rejected with the field
         named and Adaptation gets one retry; what is still incomplete after it is dropped from the proposal."""
+        held = self._real_data_refused()      # P126 (D603): the rows refused for needing real data, in this reply and in earlier ones (_real_data_kept)
         for retry in (True, False):
             pool = norm(r.get("workflows"))
+            self._real_data_flags(pool)      # P126 (D603)
+            self.__dict__["atom_refused"] = {}      # P126 (D603): what this pass refuses, for the rows that depend on it (_refused_in)
             badrows = [(w, m) for w in pool
-                       if (m := self._kind_problem(w) + self._check_problem(w) + self._atom_problems(w, pool))]      # P89 (D558)
+                       if (m := self._kind_problem(w) + self._check_problem(w) + self._real_data_problem(w)      # P126 (D603)
+                           + self._real_data_kept(w, held, pool) + self._atom_problems(w, pool))]      # P89 (D558)
             bad = {w.get("name") or "?": m for w, m in badrows}      # P123 (D601): the rows too, for what they state of themselves
             if not bad:
                 break
             why = [self._reject(n, "; ".join(m), ("atoms_checked",)) for n, m in bad.items()]      # key: P22 (D431)
             self.__dict__.setdefault("refused_idents", set()).update(      # P123 (D601): refused rows are known by the ids and names they state
                 str(w[k]) for w, _ in badrows for k in ("id", "name") if w.get(k))
+            held = self._real_data_remember([w for w, _ in badrows if self._real_data_problem(w)])      # P126 (D603): for the retry and the replies after it (_real_data_kept)
+            self.__dict__["atom_refused"] = {str(w[k]): {"reason": "; ".join(m), "key": ["atoms_checked"]}      # P126 (D603): what this pass refuses
+                                             for w, m in badrows for k in ("id", "name") if w.get(k)}
             if retry:
                 r = self.call("adaptation", fmt, task + "\nTHE VALIDATOR REJECTED: " + "; ".join(why) + ". Send your "
-                              "reply again with every field of every work atom filled in.", mock)
+                              "reply again with every field of every work atom filled in." + (REAL_DATA_RETRY if held else ""), mock)      # P126 (D603)
             else:
                 for w in pool:      # dropped: what it covered and wrote is "rejected by the validator", with the reason
                     if w.get("name") in bad:
@@ -9717,6 +9748,84 @@ class J2Run:
         """P89 (D558): a check Adaptation stated that cannot stand ("code" with no test check, or neither code nor judge)."""
         m = model_choice.check_problem(w.get("check"), self._check_signals(w))
         return [m] if m else []
+
+    def _real_data_problem(self, w):
+        """P126 (D603): a build whose goal needs data read from the Requester's own accounts or services ("needs_real_data": true) and
+        that has no real run is refused: a builder is given none of the Requester's keys or logins (with the sandbox on, no home folder
+        either), so what lies behind one it cannot read. Whether the data is public, or the builder could fetch it, code does not know: it
+        reads the model's field, and says nothing about the network. With a runner the reason says how to rework it (the data read by a
+        real run); without one, that nothing in the run reads the data. A revision of the program that carries a real_run (revises, and
+        every file it writes is one that program writes) needs none of its own: that real run reads the data, once, and a second one would
+        run the program twice on the Requester's data. Code reads only the fields: needs_real_data (a JSON true), real_run, kind, revises,
+        outputs."""
+        if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit":
+            return []
+        src = self._wf_any(str(w.get("revises") or "").upper())
+        if src and src.get("real_run") is not None and (mine := self._work_files(w)) and mine <= self._work_files(src):      # a fix of that program, writing only its files
+            return []
+        return [REAL_DATA_BUILD_RUNNER if (self.out or {}).get("test_runner") else REAL_DATA_BUILD_NO_RUNNER]
+
+    def _work_files(self, x):
+        """P126 (D603): the files a row writes as one comparable set: "outputs" (a list, or one string) with each path written one way (no
+        "./", no doubled or leading slash, an absolute path inside the output folder made relative to it, the output folder's own name
+        dropped, and the platform's own rule for case). A row with none, or an output that is no text, gives none."""
+        outs, folder = x.get("outputs"), getattr(self, "folder", False)
+        base = os.path.normcase(os.path.normpath(self._out_dir())) if folder else ""
+        lead = os.path.normcase(self._out_rel()).replace(os.sep, "/") + "/" if folder else ""
+        files = set()
+        for o in [outs] if isinstance(outs, str) else outs if isinstance(outs, list) else []:
+            p = os.path.normcase(os.path.normpath(str(o)))
+            if base and p.startswith(base + os.sep):      # an absolute path inside the output folder
+                p = p[len(base) + 1:]
+            p = p.replace(os.sep, "/").lstrip("/")
+            files.add(p[len(lead):] if lead and p.startswith(lead) else p)
+        return files - {"", "."}
+
+    def _real_data_refused(self):
+        """P126 (D603): the rows refused for needing real data in the replies before this one, by the files they write: an id is one
+        reply's own (two replies may use "p1" for two jobs), a file is the run's. Kept until a workflow with a real_run registers the same
+        work (_real_data_settled) or a change is asked of a run that was done (user_says): the model's flag
+        is then read afresh. Not saved with the run: a rehydrated run starts with none, as with refused_sig."""
+        held = self.__dict__.setdefault("real_data_refused", [])
+        held[:] = [{**h, "id": None} for h in held if h["files"]]
+        return list(held)
+
+    def _real_data_remember(self, rows):
+        """P126 (D603): rows this pass refused for needing real data join the run's memory of them (by id for this reply, by file for the
+        next); returns the whole memory, for _real_data_kept."""
+        held = self.__dict__.setdefault("real_data_refused", [])
+        for w in rows:
+            h = {"id": str(w["id"]) if w.get("id") else None, "name": w.get("name"), "files": sorted(self._work_files(w))}
+            if h not in held:
+                held.append(h)
+        return list(held)
+
+    def _real_data_settled(self, wf):
+        """P126 (D603): a workflow with a real_run registered: the work it carries is no longer one that was refused for needing real data."""
+        files = self._work_files(wf)
+        self.__dict__["real_data_refused"] = [h for h in self.__dict__.get("real_data_refused", []) if not files & set(h["files"])]
+
+    def _real_data_flags(self, rows):
+        """P126 (D603): one event when a reply's needs_real_data is there and is no JSON true or false. Such a row is read as false, as a
+        missing field is (the rule keys on a JSON true), so the run's record says that the rule did not apply to it."""
+        odd = [str(w.get("name") or w.get("id") or "?") for w in rows if "needs_real_data" in w and not isinstance(w["needs_real_data"], bool)]
+        if odd:
+            self._event("validator", "needs_real_data_type", f"not a JSON true or false, so the real-data rule does not apply to: {', '.join(odd)}")
+
+    def _real_data_kept(self, w, held, pool):
+        """P126 (D603): a row sent again with no real_run and the flag no longer true, of work refused for needing real data (held: in
+        this reply or an earlier one): the same id (in this reply) or a file it writes that the refused row writes (two workflows writing one
+        file are one job, whatever they are called). Saying false of the same work does not make it other work, so it stays refused; unless a
+        row of this reply that has a real_run carries that work (the plan was reshaped). Code compares fields (id, outputs) only, never a
+        word; covers are left out on purpose: two workflows may cover one item."""
+        if w.get("needs_real_data") is True or w.get("real_run") is not None or w.get("kind") == "audit":
+            return []
+        work_of = lambda x, h: bool(x.get("id") and str(x["id"]) == h.get("id")) or bool(self._work_files(x) & set(h["files"]))
+        for h in held:
+            if work_of(w, h) and not any(x.get("real_run") is not None and work_of(x, h) for x in pool):
+                return [f"it is the work of {h.get('name') or '?'!r}, refused because its goal needs the Requester's real data and no real run "
+                        "reads it; stating needs_real_data false does not make it other work"]
+        return []
 
     def _refused_for(self, w, reason):
         """The validator refused or dropped w: its items and sections keep the reason (_item_status, _doc_plan_gaps)."""
@@ -10551,6 +10660,7 @@ class J2Run:
                     self.v_refused_secs.pop(x, None)
             self.repeat_rejected = [x for x in rep if x[0] not in names] + self.last_rejected
             self.last_rejected = [x for x in last if x[0] not in names] + self.last_rejected
+        self.__dict__["atom_refused"] = {}      # P126 (D603): what the atom check dropped served the registrations of this reply only
         self.cycle_registered = self.cycle_registered or bool(registered)
         if self.conflict:
             self.conflict["registered"] = [w["name"] for w in registered]
@@ -10978,6 +11088,7 @@ class J2Run:
             no_sec = self.doc and not writes and not w.get("revises")      # a fix that revises nothing names its own
             parts_of = j2_types.section_parts(self.output) if writes and RATES else {}
             sec_min = sum(RATES.get(parts_of[x], 0) for x in writes) if len(writes) > 1 and parts_of else 0      # no rate card: no minimum
+            real_data = self._real_data_problem(w)      # P126 (D603)
             budget_why = f"it costs {c}, over the {remaining} left in the budget" if c > remaining else None      # P123 (D601): the last rule of the reason chain
             underpriced_why = None      # set by the chain's own last test, when it is reached
             reason = (f"a check or report on the {self.out['label']} is Audit's job, not a workflow"
@@ -10988,6 +11099,7 @@ class J2Run:
                             "it out of covers") if id(w) in clash      # P22 (D246)
                       else f"required field(s) missing: {', '.join(missing)}" if missing
                       else "; ".join(no_atom) if no_atom
+                      else "; ".join(real_data) if real_data      # P126 (D603)
                       else (f"it depends on {', '.join(repr(d) for d in odd)}, which names no workflow of this run and no "
                             f"finished earlier stage; name each dependency exactly as one of: {', '.join(names)}")
                       if (odd := self._unknown_deps(w, batch)) and (names := self._dep_names(batch))
@@ -11026,6 +11138,7 @@ class J2Run:
                     (("real_run_covers", tuple(self._no_at(i) for i in clash.get(id(w), ()))), id(w) in clash),
                     (("missing", tuple(missing)), missing),
                     (("atom_problems",), no_atom),
+                    (("real_data_build",), real_data),      # P126 (D603)
                     (("dependencies",), (odd := self._unknown_deps(w, batch)) and (names := self._dep_names(batch))),
                     (("sections",), bad_secs),
                     (("no_section",), no_sec),
@@ -11162,6 +11275,8 @@ class J2Run:
             wf["agent"] = NAMES[wf["id"]]
             self._supersede(wf, w.get("replaces"))
             self.workflows.append(wf)
+            if wf.get("real_run") is not None:
+                self._real_data_settled(wf)      # P126 (D603): its real run reads the data the refused row needed
             registered.append(wf)
             sig = json.loads(self.prop_sig.get(name) or "{}")      # P52 (D468): as proposed, without what it replaces
             self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
@@ -11942,7 +12057,7 @@ class J2Run:
 
     def _refused_in(self, w, rows, refused_at):
         """P123 (D601): ([dependencies of w that name one of the rows before it in this proposal (rows) and no workflow of this run: the row
-        did not register, so the validator refused it], the reason, the rule at the root of it). The reason says why each was refused: the
+        did not register, so the validator refused it; P126: or a row the atom check of this reply dropped], the reason, the rule at the root of it). The reason says why each was refused: the
         rejection that row got, found by the row's position in the batch (refused_at, `_note_refusal`); the root is the rule that refused the
         row (the rule behind it when that row was itself refused for a dependency), one an edit can settle if any dependency has one, so the key
         says whether a resend could fix it."""
@@ -11951,13 +12066,14 @@ class J2Run:
         deps = [str(d) for d in (w.get("dependencies") if isinstance(w.get("dependencies"), list) else [])]
         at = {d: next(i for i, r in enumerate(rows) if d in ids(r)) for d in dict.fromkeys(deps)
               if d not in known and any(d in ids(r) for r in rows)}
+        gone = self.__dict__.get("atom_refused", {})      # P126 (D603): the rows the atom check dropped before this batch was made, by what they stated
+        pairs = [(d, refused_at.get(at[d]) or {} if d in at else gone[d]) for d in dict.fromkeys(deps) if d in at or (d not in known and d in gone)]
         said, roots = [], []
-        for d, i in at.items():
-            x = refused_at.get(i) or {}
+        for d, x in pairs:
             roots.append(rule_root(x.get("key") or ("unkeyed",)))
-            said.append(str(x.get("reason", "")) if len(at) == 1 else f"{d!r}: {x.get('reason', '')}")
+            said.append(str(x.get("reason", "")) if len(pairs) == 1 else f"{d!r}: {x.get('reason', '')}")
         root = next((r for r in roots if r not in NOT_EDITABLE), roots[0] if roots else "")
-        dead = list(at)
+        dead = [d for d, _ in pairs]
         return dead, (f"it depends on {and_list(repr(d) for d in dead)}, which {'was' if len(dead) == 1 else 'were'} refused in this same proposal "
                       f"({'; '.join(said)}); a workflow cannot wait for work that will not exist: fix {'it' if len(dead) == 1 else 'them'} and send "
                       "both again, or take the dependency out") if dead else "", root
@@ -11999,7 +12115,7 @@ class J2Run:
 
     def _unknown_deps(self, w, batch=()):
         """The dependencies of w that match none of _dep_names exactly (no word of a name is read)."""
-        known = set(self._dep_names(batch))
+        known = set(self._dep_names(batch)) | set(self.__dict__.get("atom_refused", ()))      # P126 (D603): a row the atom check dropped is _refused_in's, not unknown
         return [str(d) for d in w.get("dependencies") or [] if str(d) not in known]
 
     def _schedule_rows(self, todo):
@@ -12843,6 +12959,7 @@ class J2Run:
                  + (SCRIPT_NET_RULE if runner else "")      # P46 (D452)
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
+                 + (SCRIPT_SAMPLE_DATA_RULE if runner else "")      # P126 (D603)
                  + f"\nCHARTER: {json.dumps(self.goal or {}, ensure_ascii=False)}"
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
@@ -13055,7 +13172,8 @@ class J2Run:
         for t in (self.goal or {}).get("done_when") or []:
             if t in skip:
                 continue
-            s = {"status": "blocked", "reason": tbc[t]} if t in tbc else \
+            s = {"status": "blocked", "reason": REAL_DATA_OPEN} if t in self._real_data_open_items() else \
+                {"status": "blocked", "reason": tbc[t]} if t in tbc else \
                 states.get(t) or {"status": "not_built", "reason": "no workflow built it"}      # beta fix b: the charter's fact
             if t not in tbc and (t in by_run or (self.goal["item_checks"].get(t) or {}).get("type") == "render-check"):
                 continue
@@ -13076,7 +13194,8 @@ class J2Run:
         states, by_run = self._item_states(), set(self._real_run_items())     # review R3-1: a real-run item is decided
         tbc = self._tbc_blocked()                                             # by its receipt and Audit, never a builder
         return [t for t in self.goal.get("done_when") or []
-                if t in tbc or t in left or (t not in by_run and (states.get(t) or {}).get("status") == "blocked")]
+                if t in tbc or t in left or (t not in by_run and (states.get(t) or {}).get("status") == "blocked")
+                or t in self._real_data_open_items()]      # P126 (D603)
 
     def _tbc_blocked(self):
         """P30 (D433, beta fix b): {item text: fact} for each done-when item the latest audit marks TO_BE_CONFIRMED because
@@ -14410,7 +14529,7 @@ class J2Run:
             r, mech, shot, measured, conds = self._audit_site(site, crit)
             extra = {"conditions": conds}
         results, extras = self._audit_findings(r.get("findings") or r.get("results") or [], crit)
-        self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502)
+        flipped = self._real_data_gate(results, r.get("findings") or r.get("results") or [])      # P80 (D502); P126 (D603): what it failed
         self._item_check_gate(results, site, mech)      # P30 (D433): a PASS needs its item's check to pass, run by code
         forced = self._force_fail(results)
         if waiting := self.__dict__.pop("cond_not_run", None):      # P59 (D477): the folder conditions whose rerun did not run
@@ -14425,6 +14544,8 @@ class J2Run:
             audit["accepted"] = list(self.accepted)
         if pend := self._real_run_items(pending=True) + self._real_data_waits(results, r.get("findings") or r.get("results") or []):      # P91 (D560)
             audit["after_real_run"] = pend
+        if rdo := self._real_data_open(results, r.get("findings") or r.get("results") or [], flipped):      # P126 (D603)
+            audit["real_data_open"] = rdo
         self.audits.append(audit)
         self._save_audits()
         nxt, note = self._pick("audit", r.get("next"), ("identity",), "identity",
@@ -14730,9 +14851,11 @@ class J2Run:
         """P80 (D502, #26): an item Audit passed only on a test with made-up data while it depends on a service's real data
         (its finding says needs_real_data) is not done unless a planned real run decides it (its checks): then its dry run on the real
         data and its real run decide it, as any item a real run checks. One no planned run decides is NEEDS_REVISION, a normal finding:
-        the plan adds a real run that checks it. Code reads only the field, never the words."""
+        the plan adds a real run that checks it. Code reads only the field, never the words. Returns the current positions of the items
+        it failed (P126, D603: _real_data_open never names one of them open, so this remedy stays with the plan)."""
         said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
         decided = self._real_run_nums()
+        flipped = set()      # P126 (D603)
         for row in results:
             if row.get("pass") and row.get("item") in said and row["item"] not in decided:
                 row.update(verdict="NEEDS_REVISION", **{"pass": False},
@@ -14740,6 +14863,28 @@ class J2Run:
                                 f"that checks item {row['item']}, so its dry run on the real data decides it. (Audit's own note: "
                                 f"{row.get('note') or 'none'})")
                 self._event("validator", "needs_real_data", f"item {row['item']} passed on made-up data only")
+                flipped.add(row["item"])      # P126 (D603)
+        return flipped      # P126 (D603)
+
+    def _real_data_open(self, results, findings, flipped=()):
+        """P126 (D603): once every planned real run has run, the done-when items (texts) that still fail while Audit's finding says
+        needs_real_data and no real run decides them. They end as named open items (_blocked_items, _open_items): a builder never
+        reads the Requester's data and no step after the real run can read its output, so a fix would write from made-up data again.
+        Not an item D502's gate failed in this audit (flipped: current positions): its remedy, a real run that checks it, is still the
+        plan's to add, and only a real run that decides the item ends that. Nothing before the real runs (D560 waits for them) and nothing
+        in a run with no planned real run (D502's gate asks for one). One identity: the run-long number, which Audit's findings and
+        the real runs' checks use; a result's item is its current position (`_no_at`), so a dropped item moves nothing. Code reads only
+        the fields."""
+        decided = self._real_run_nums()
+        if not decided or self._real_run_items(pending=True, own=True):
+            return []
+        said = {as_int(f.get("item")) for f in findings if isinstance(f, dict) and f.get("needs_real_data") is True}
+        no = lambda x: self._no_at(x.get("item"))
+        return [x["criterion"] for x in results if not x.get("pass") and x.get("item") not in flipped and no(x) in said and no(x) not in decided]
+
+    def _real_data_open_items(self):
+        """P126 (D603): the items the latest audit named open for the real data (_real_data_open)."""
+        return set((self.audits[-1] if self.audits else {}).get("real_data_open") or [])
 
     def paid_items(self):
         """Done-when items some built workflow paid for: its covers, plus the items of the findings it fixed."""
