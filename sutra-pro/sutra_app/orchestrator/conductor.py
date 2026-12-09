@@ -27,14 +27,14 @@ from sutra_app.engine.host.handoff import ACCEPTED_FILE, HANDOFF_FILE
 from sutra_app.engine.host.toollog import log_path, read_log, summarize
 from sutra_app.engine.host.toolscrub import blank_tool_inputs
 from sutra_app.orchestrator.handoff_intake import Accepted, HandoffRefused, read_handoff, write_accepted
-from sutra_app.orchestrator.models import ProjectOut
+from sutra_app.engine import llm
+from sutra_app.orchestrator.models import PROJECT_FINAL, ProjectOut
 from sutra_app.orchestrator.stopwords import plain_cap
 from sutra_app.syspermissions import is_permission_failure
 from sutra_app.orchestrator.nodes_store import GATE_REFUSED_ACTION, GATE_REFUSED_CLOSED, GATE_REFUSED_SLEEP, PROJECT_STOPPED_ACTION, NodeBlockError, node_block_of
 
 log = logging.getLogger(__name__)
 NODE_FINAL = ("done", "failed", "cancelled")
-PROJECT_FINAL = ("done", "done_with_open_items", "stopped", "failed")
 LIVE_NODE_STATES = ("leased", "running", "handing_off")
 # a node's state from its task's status (the projector owns this from MAN-5: a node is `cancelled` only when its task ended stopped or was cancelled)
 TASK_TO_NODE = {"blocked": "planned", "queued": "queued", "starting": "leased", "running": "running", "waiting_user": "running", "done": "done", "done_with_open_items": "done",
@@ -47,8 +47,6 @@ MAX_RESTARTS = 2                                   # a node that the closing of 
 NODE_ERROR_WHY = "following this step failed, so it was ended"
 PERMISSION_RESTART = "the computer allowed it, so the step starts again"
 NEEDS_SYSTEM_PERMISSION = "your computer did not allow it"       # why a node ended when the computer refused a file (MAN-15)
-CAP_PHRASES = ("used up its model calls", "used up its dollars", "ran out of time")      # what the engine host writes (`llm.CAP_WORDS`)
-CAP_REACHED = "stopped: this step "                       # + "used up its model calls" / "used up its dollars" / "ran out of time"          # the outcome the engine host writes when a node used up its calls, dollars or time (MAN-9)
 
 
 def _covers_path(scope: tuple[str, ...], path: str) -> bool:
@@ -364,7 +362,7 @@ class Conductor:
         if want == "failed" and state not in NODE_FINAL and is_permission_failure(outcome):
             self._late_permission(tx, node, outcome)
             return
-        if want in ("cancelled", "failed") and outcome.startswith(CAP_REACHED) and any(phrase in outcome for phrase in CAP_PHRASES):
+        if want in ("cancelled", "failed") and llm.cap_reached(outcome) is not None:
             self.store.audit(tx, actor="conductor", action="trigger.cap_reached", project_id=node["project_id"], node_id=node["id"], role=node["role"], decision="deny", reason=outcome[:200],
                              ref=task_id)
             said = plain_cap(outcome) or f"{outcome[len('stopped: '):].rstrip('. ')}."                                  # D610: which limit and its value, in plain words

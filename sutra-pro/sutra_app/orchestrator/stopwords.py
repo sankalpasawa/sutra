@@ -5,10 +5,11 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from sutra_app.engine import llm
+
 __all__ = ["plain_stop", "plain_outcome", "plain_cap"]
 
 _ENGINE_STOP = re.compile(r"^stopped:\s*stopped on request\.?$", re.I)
-_CAP = re.compile(r"^stopped:\s*this step (?P<which>used up its model calls|used up its dollars|ran out of time)(?: \(limit: (?P<limit>[^)]*)\))?\.?$", re.I)
 _WAITING = re.compile(r"^waiting task .* did not finish\.?$", re.I)
 JARGON = re.compile(r"done-when|rubric|necessary condition|work report|\bworkable\b|Requester|workflow|charter|\bAdaptation\b|\bIdentity\b|\bAudit\b|\bJ2\b|run template", re.I)       # the engine's own words (D410)
 _WORKABLE = re.compile(r"^done:\s*the .+? (?:is|are) workable\.\s*every done-when item.*$", re.I | re.S)
@@ -39,15 +40,15 @@ def plain_stop(reason: str) -> str:
 def plain_cap(outcome: str) -> Optional[str]:
     """What a step that used up a limit says to the owner (D610): which limit and its value, as the engine host wrote them (`stopped: this step ran out of time (limit: 5 hours of working time)`). An outcome without
     `(limit: ...)` (an older engine wrote none) gets the first sentence alone: no value is invented. None for any outcome that is not a limit stop."""
-    found = _CAP.match((outcome or "").strip())
+    found = llm.cap_reached(outcome)
     if found is None:
         return None
-    which, limit = found.group("which").lower(), (found.group("limit") or "").strip()
-    first = f"This step {which}."
+    which, limit = found
+    first = f"This step {llm.CAP_WORDS[which]}."
     if not limit:
         return first
-    if which == "ran out of time":
-        return f"{first} Its limit is {limit}; the time it spent waiting for you is not counted."
+    if which == "wall":
+        return f"{first} Its limit is {limit}; the time it waited for your answer is not counted."
     return f"{first} Its limit is {limit}."
 
 

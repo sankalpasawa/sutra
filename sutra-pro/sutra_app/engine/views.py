@@ -35,6 +35,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol, Tuple, Union
 
+from sutra_app.config import silent_after_s
 from . import j2, j2_agent, j2_artifacts, j2_map, j2_story, j2_studio, j2_template_lib, llm
 from . import capabilities, doc_reader, forms, rawchat
 from .paths import pid_alive
@@ -339,9 +340,6 @@ def vendor(ctx: RunCtx, q: dict) -> Reply:
 
 
 # ---------------------------------------------------------------------------------------------------------- rows 3 to 9
-QUIET_AFTER_S = 30.0       # D611: equals `orchestrator.runs.SILENT_AFTER_S` (the engine cannot import the orchestrator; a test holds the two equal)
-
-
 def _wall() -> float:
     return time.time()
 
@@ -358,7 +356,7 @@ def _quiet_seconds(ctx: RunCtx, snap: dict) -> Optional[int]:
         age = _wall() - os.stat(os.path.join(ctx.dir, "snapshot.json")).st_mtime
     except OSError:
         return None
-    return int(age) if age >= QUIET_AFTER_S else None
+    return int(age) if age >= silent_after_s() else None      # the declared setting, the same one the orchestrator calls a run silent by
 
 
 def state(ctx: RunCtx, q: dict) -> Reply:

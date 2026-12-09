@@ -214,3 +214,23 @@ def test_the_limits_in_plain_words():
     assert NodeMeter(max_calls=400).limit_words("calls") == "400 model calls"
     assert NodeMeter(max_calls=1).limit_words("calls") == "1 model call"
     assert NodeMeter().limit_words("usd") == "its dollar allowance" and NodeMeter(max_usd=2.5).limit_words("usd") == "$2.5"
+
+
+# ---- D610: the outcome of a cap stop is built and read in one place (llm.cap_outcome, llm.cap_reached) ---------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("which", sorted(llm.CAP_WORDS))
+def test_a_cap_outcome_reads_back_as_the_cap_and_its_limit(which):
+    assert llm.cap_reached(llm.cap_outcome(which, "a limit in words")) == (which, "a limit in words")
+    assert llm.cap_reached(llm.cap_outcome(which)) == (which, "")                       # an older engine wrote no value
+
+
+@pytest.mark.parametrize("text", ["", "stopped: stopped on request", "stopped: this step reached a limit", "ModelError: quota", "this step ran out of time",
+                                  "stopped: this step ran out of time (limit: 1 hour) and more"])
+def test_an_outcome_that_is_not_a_cap_stop_is_not_read_as_one(text):
+    assert llm.cap_reached(text) is None
+
+
+def test_a_cap_stop_is_read_from_the_cap_words_alone(monkeypatch):
+    assert llm.cap_reached("stopped: this step ran out of tokens (limit: 9 tokens)") is None
+    monkeypatch.setitem(llm.CAP_WORDS, "tokens", "ran out of tokens")
+    assert llm.cap_reached("stopped: this step ran out of tokens (limit: 9 tokens)") == ("tokens", "9 tokens")

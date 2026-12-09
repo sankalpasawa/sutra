@@ -443,3 +443,12 @@ def test_a_cap_note_from_an_engine_that_wrote_no_value_names_no_value(rig):     
     rig.finish(tasks["a1"], status="crashed", outcome="stopped: this step ran out of time", handoff=False)
     (note,) = notes(rig, reservation.project_id, "cap")
     assert "A step stopped. This step ran out of time. It was not tried again." in note["text"] and "limit" not in note["text"]
+
+
+def test_a_cap_the_engine_adds_is_a_cap_stop_for_the_conductor_too(rig, monkeypatch):                                          # D610: the conductor reads llm.CAP_WORDS, it keeps no list of phrases
+    from sutra_app.engine import llm
+    monkeypatch.setitem(llm.CAP_WORDS, "tokens", "ran out of tokens")
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.finish(tasks["a1"], status="crashed", outcome=llm.cap_outcome("tokens", "9 tokens"), handoff=False)
+    (note,) = notes(rig, reservation.project_id, "cap")
+    assert "9 tokens" in note["text"] and rig.audit("node.retry") == []

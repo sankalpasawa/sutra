@@ -74,7 +74,7 @@ __all__ = [
     "ask", "call_models", "audit_limit", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
     "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
-    "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
+    "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "CAP_STOP", "cap_outcome", "cap_reached", "BudgetReached", "RunBudget", "set_budget",
     "RUN_PASS_NAMES", "RUN_LOADER_NAMES", "run_env", "is_loader_name", "login_homes",
 ]
 
@@ -514,6 +514,27 @@ def _as_tag(tag: Any) -> CallTag:
 
 
 CAP_WORDS = {"calls": "used up its model calls", "usd": "used up its dollars", "wall": "ran out of time"}      # what a node that reached a cap says, in plain words
+CAP_STOP = "stopped: this step "              # an outcome that says a step reached a cap starts with this, then one of CAP_WORDS' words, then optionally ` (limit: <words>)`
+
+
+def cap_outcome(which: str, limit: Optional[str] = None) -> str:
+    """The outcome a host writes for a node that reached the cap `which` (D610): `stopped: this step ran out of time (limit: 5 hours of working time)`. The one place the sentence is built; `cap_reached` is the one place it is read back."""
+    return f"{CAP_STOP}{CAP_WORDS.get(which, 'reached a limit')}" + (f" (limit: {limit})" if limit and which in CAP_WORDS else "")
+
+
+def cap_reached(outcome: str) -> Optional[tuple]:
+    """`(which, limit words)` when `outcome` was written by `cap_outcome` (`which` is a key of CAP_WORDS, the limit words are "" when an older engine wrote none), else None. Built from CAP_WORDS, so
+    a cap added to it is read here without a second list (D610)."""
+    text = (outcome or "").strip()
+    for which, words in CAP_WORDS.items():
+        head = CAP_STOP + words
+        if text.lower().startswith(head.lower()):
+            rest = text[len(head):].rstrip(". ")
+            if not rest:
+                return which, ""
+            if rest.startswith(" (limit: ") and rest.endswith(")"):
+                return which, rest[len(" (limit: "):-1].strip()
+    return None
 
 
 def _span(seconds: float) -> str:

@@ -422,10 +422,26 @@ def test_the_project_the_runner_makes_is_titled_by_project_title(tmp_path):
 def test_plain_cap_names_the_limit_and_nothing_else():                                                                  # D610
     from sutra_app.orchestrator.stopwords import plain_cap
     assert plain_cap("stopped: this step ran out of time (limit: 5 hours of working time)") == (
-        "This step ran out of time. Its limit is 5 hours of working time; the time it spent waiting for you is not counted.")
+        "This step ran out of time. Its limit is 5 hours of working time; the time it waited for your answer is not counted.")
     assert plain_cap("stopped: this step used up its model calls (limit: 400 model calls)") == "This step used up its model calls. Its limit is 400 model calls."
     assert plain_cap("stopped: this step used up its dollars (limit: $2.5)") == "This step used up its dollars. Its limit is $2.5."
     assert plain_cap("stopped: this step used up its model calls") == "This step used up its model calls."              # an older engine wrote no value: none is made up
     for other in ("stopped: stopped on request", "ModelError: quota", "Done.", "", "stopped: this step reached a limit", "stopped: this step ran out of time (limit: 1 hour) and more"):
         assert plain_cap(other) is None
     assert plain_outcome("stopped: this step used up its model calls (limit: 400 model calls)") == "This step used up its model calls. Its limit is 400 model calls."      # the done card says the same
+
+
+def test_plain_cap_reads_the_engines_own_cap_words_so_a_new_cap_needs_no_second_list(monkeypatch):                     # D610: the phrases are llm.CAP_WORDS, not a copy
+    from sutra_app.engine import llm
+    from sutra_app.orchestrator.stopwords import plain_cap
+    assert plain_cap("stopped: this step ran out of tokens (limit: 9 tokens)") is None
+    monkeypatch.setitem(llm.CAP_WORDS, "tokens", "ran out of tokens")
+    assert plain_cap("stopped: this step ran out of tokens (limit: 9 tokens)") == "This step ran out of tokens. Its limit is 9 tokens."
+    assert plain_cap(llm.cap_outcome("tokens", "9 tokens")) == "This step ran out of tokens. Its limit is 9 tokens."
+
+
+def test_the_wait_clause_belongs_to_the_wall_limit_only():                                                             # D610: chosen by the cap's key, not by a phrase
+    from sutra_app.engine import llm
+    from sutra_app.orchestrator.stopwords import plain_cap
+    said = {which: plain_cap(llm.cap_outcome(which, "X")) for which in llm.CAP_WORDS}
+    assert [which for which, text in said.items() if "waited for your answer" in text] == ["wall"]

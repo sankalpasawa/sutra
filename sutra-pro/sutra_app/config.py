@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints,
 
 __all__ = [
     "Settings", "SettingsError", "ENV_NAMES", "LOOPBACK_HOSTS", "OVERRIDE_KEY_NAME", "MIN_TOKEN_LENGTH", "DB_FILENAME", "project_root",
-    "default_data_dir", "default_env_file", "read_env_file", "env_value", "new_token", "NODE_DEFAULT_CAPS",
+    "default_data_dir", "default_env_file", "silent_after_s", "SILENT_AFTER_S_ENV", "DEFAULT_SILENT_AFTER_S", "read_env_file", "env_value", "new_token", "NODE_DEFAULT_CAPS",
     "REACT_SWITCHES", "WEBUI_DIST_ENV", "packaged_webui_dist", "webui_dist", "webui_default_on",
 ]
 
@@ -58,6 +58,22 @@ NODE_DEFAULT_CAPS: Mapping[str, int | None] = MappingProxyType({
     "project_credits": 1000,     # the project's ceiling in work credits when the owner gave no budget: Decide for me allows a plan estimate up to it and no further (D294; MAN-9)
     "confirm_credits": 400,      # the plan gate asks when the plan is estimated above this many work credits (D300); a project the owner gave a budget does not ask
 })
+# How long the state a run publishes may stand still before the run is called silent (the app flags "no signal", an app that was closed treats a live run as lost) and before the owner
+# is told nobody is working (D611). One declared setting for the orchestrator and the engine, `SUTRA_SILENT_AFTER_S` to change it: never a number held in each module (D611).
+SILENT_AFTER_S_ENV = "SUTRA_SILENT_AFTER_S"
+DEFAULT_SILENT_AFTER_S = 30.0
+
+
+def silent_after_s(environ: Mapping[str, str] | None = None) -> float:
+    """`SUTRA_SILENT_AFTER_S` in seconds; a missing, bad, infinite or non-positive value is the default of 30."""
+    env = os.environ if environ is None else environ
+    try:
+        seconds = float((env.get(SILENT_AFTER_S_ENV) or "").strip())
+    except ValueError:
+        return DEFAULT_SILENT_AFTER_S
+    return seconds if 0 < seconds < float("inf") else DEFAULT_SILENT_AFTER_S
+
+
 _TRUE = ("1", "true", "yes", "on")
 _FALSE = ("", "0", "false", "no", "off")
 

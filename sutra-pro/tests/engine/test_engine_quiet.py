@@ -76,9 +76,31 @@ def test_a_missing_snapshot_file_means_no_quiet_key_and_no_error(tmp_path):
     assert "quiet" not in body_of(ctx_of(tmp_path))
 
 
-def test_the_engines_quiet_threshold_is_the_orchestrators_silent_threshold():
+def test_the_quiet_threshold_is_the_declared_setting_not_a_number_of_the_engine(run_dir, monkeypatch):               # D611: SUTRA_SILENT_AFTER_S moves it
+    os.utime(run_dir / "snapshot.json", (NOW - 1800, NOW - 1800))
+    assert body_of(ctx_of(run_dir))["quiet"] == {"seconds": 1800}                                                    # the default is 30 s
+    monkeypatch.setenv("SUTRA_SILENT_AFTER_S", "3600")
+    assert "quiet" not in body_of(ctx_of(run_dir))
+    os.utime(run_dir / "snapshot.json", (NOW - 3600, NOW - 3600))
+    assert body_of(ctx_of(run_dir))["quiet"] == {"seconds": 3600}
+
+
+def test_the_orchestrator_calls_a_run_silent_by_the_same_declared_setting():                                          # D611: one source for both, no test needed to hold two numbers equal
+    import subprocess
+    import sys
+    from sutra_app import config
     from sutra_app.orchestrator import runs
-    assert views.QUIET_AFTER_S == runs.SILENT_AFTER_S == 30
+    assert runs.SILENT_AFTER_S == config.silent_after_s() == config.DEFAULT_SILENT_AFTER_S
+    out = subprocess.run([sys.executable, "-c", "from sutra_app.orchestrator import runs; print(runs.SILENT_AFTER_S)"], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "SUTRA_SILENT_AFTER_S": "45"})
+    assert out.returncode == 0, out.stderr
+    assert float(out.stdout.strip()) == 45.0
+
+
+@pytest.mark.parametrize("raw", ["", "soon", "0", "-5", "inf", "nan"])
+def test_a_bad_silent_setting_is_the_default(raw):
+    from sutra_app import config
+    assert config.silent_after_s({"SUTRA_SILENT_AFTER_S": raw}) == config.DEFAULT_SILENT_AFTER_S
 
 
 def test_the_wall_clock_is_the_real_one_unless_a_test_says_otherwise(monkeypatch):

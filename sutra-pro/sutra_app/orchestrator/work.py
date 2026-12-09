@@ -21,6 +21,7 @@ from typing import Any
 from sutra_app.orchestrator.budgets import chain_spend, project_spend
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import AppError, NotFound
+from sutra_app.orchestrator.models import PROJECT_FINAL
 from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
 from sutra_app.orchestrator.owner_words import hidden_text_refusal, refusal
 
@@ -28,7 +29,6 @@ __all__ = ["WorkService", "TAG_MAX", "TAGS_PER_ITEM", "STATUS_WORDS", "clean_tag
 
 NODE_STATE_WORDS = {"planned": "Waiting its turn", "awaiting_approval": "Waiting for your answer", "awaiting_system": "Waiting for your computer to allow it", "ready": "Ready to start", "queued": "Waiting to start",
                     "leased": "Starting", "running": "Working", "handing_off": "Handing in its work", "done": "Done", "failed": "Did not finish", "cancelled": "Cancelled", "expired": "Ran out of time"}
-FINAL_STATUSES = ("done", "done_with_open_items", "stopped", "failed")          # a project in one of these has ended, whether or not its end time was written
 TAG_MAX = 30
 TAGS_PER_ITEM = 8
 LIMIT_MAX = 1000
@@ -211,7 +211,7 @@ class WorkService:
         started = conn.execute(chain + "SELECT MIN(started_at) FROM tasks WHERE id IN (SELECT id FROM chain) AND started_at IS NOT NULL", (project_id,)).fetchone()[0]
         end = project["ended_at"]
         minutes = None
-        going = end is None and project["status"] not in FINAL_STATUSES               # D611: it has not ended, so it is measured to now (an ended project with no end time keeps the last audit row)
+        going = end is None and project["status"] not in PROJECT_FINAL               # D611: it has not ended, so it is measured to now (an ended project with no end time keeps the last audit row)
         if started is not None:
             if end is not None:
                 last = end

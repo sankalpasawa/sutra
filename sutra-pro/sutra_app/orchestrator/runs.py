@@ -21,6 +21,7 @@ import json
 import logging
 import os
 from sutra_app import oslayer
+from sutra_app.config import silent_after_s
 import signal
 import subprocess
 import sys
@@ -47,7 +48,7 @@ __all__ = [
 log = logging.getLogger(__name__)
 STOP_GRACE_S = 8.0               # after the stop line: wait this long for run.ended
 TERM_GRACE_S = 4.0               # after SIGTERM to the process group: wait this long, then SIGKILL (12 s in all)
-SILENT_AFTER_S = 30.0            # no event for this long: "no signal" (and, at app start, a crash)
+SILENT_AFTER_S = silent_after_s()      # no event for this long: "no signal" (and, at app start, a crash); the declared setting (`config.silent_after_s`), the engine reads the same one for "nobody is working" (D611)
 STDERR_TAIL_BYTES = 2048
 EXTRA_PASS_NAMES = ("SHELL", "TERM", "PYTHONPATH")
 ENGINE_MODULE = "sutra_app.engine"
