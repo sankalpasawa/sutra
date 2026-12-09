@@ -876,3 +876,18 @@ def test_a_summary_with_keyed_rejections_is_accepted_and_keeps_its_keys():
             {"cycle": 3, "workflow": "Old", "reason": "r"}]
     doc = passes("run_summary", changed(SUMMARY, validator_rejections=rows))
     assert [r.key for r in doc.validator_rejections] == [["missing", ["inputs", "done_when"]], ["real_run_covers", [1, "R-2"]], ["audit_job"], None]
+
+
+def test_the_typed_plans_lists_follow_the_plans_own_workflow_bound_not_a_guessed_number():
+    """D599 (0.17.4): the engine caps none of `deliverables`, `documents`, `sends`, `alternatives`, and each is served, written or sent by a workflow, so the bound is the plan's workflow bound
+    (`wire.PLAN_WORKFLOWS`), and a document list holds what every workflow may write. The guesses 20, 50, 10 and 20 made a valid larger plan a record warning again."""
+    from sutra_app.library import wire
+    n = wire.PLAN_WORKFLOWS
+    typed = {"deliverables": [{"type": f"t{i}", "why": "w"} for i in range(n)], "documents": [{"file": f"d{i}.md"} for i in range(max(n, 51))],
+             "sends": [f"s{i}" for i in range(n)], "alternatives": [f"a{i}" for i in range(n)]}
+    doc = passes("realization_plan", plan(**typed))
+    assert len(doc.deliverables) == n and len(doc.sends) == n and len(doc.alternatives) == n and len(doc.documents) >= 51
+    assert shape_errors("realization_plan", plan(deliverables=typed["deliverables"] + [{"type": "one more"}]))
+    assert shape_errors("realization_plan", plan(sends=typed["sends"] + ["one more"]))
+    assert shape_errors("realization_plan", plan(alternatives=typed["alternatives"] + ["one more"]))
+    assert shape_errors("realization_plan", plan(documents=[{"file": f"d{i}.md"} for i in range(n * wire.WORKFLOW_WRITES + 1)]))

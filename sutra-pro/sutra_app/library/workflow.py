@@ -24,6 +24,7 @@ from pydantic_core import InitErrorDetails
 
 from .atom import AtomDraft, Check, Constraint, ExpectedItem, Verify, Work
 from .base import Record, Value
+from .goal import MAX_ITEM_CHARS
 from .registry import record
 from .types import ArtifactName, NodeId, WorkflowId, clip
 
@@ -307,7 +308,7 @@ class RegisteredWorkflow(DeptWorkflow):
     kind: Literal["registered"] = "registered"
     id: WorkflowId
     proposal_id: Line40 | None = None
-    covers_text: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=600)]], Field(max_length=60)] = []
+    covers_text: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=MAX_ITEM_CHARS)]], Field(max_length=60)] = []      # a copy of a done-when item: the goal's one limit (D599)
     purpose: Annotated[str, StringConstraints(max_length=600)] = ""
     cost: Annotated[int, Field(ge=0)]
     estimate: Annotated[int, Field(ge=0)] = 0

@@ -321,7 +321,7 @@ def cost_of(wfs):
 ENVELOPE_DEFAULTS = {"model_call_limit": 2, "retry_limit": 1}   # used only when Priority leaves them out
 
 
-ITEM_MAX = 600      # P119 (D599): the library's goal.MAX_ITEM_CHARS and RegisteredWorkflow.covers_text item limit
+from sutra_app.library.goal import MAX_ITEM_CHARS as ITEM_MAX      # P119 (D599): the library's one limit for a done-when item and every copy of it, read here, not repeated
 
 
 def cap_item(text, limit=ITEM_MAX):

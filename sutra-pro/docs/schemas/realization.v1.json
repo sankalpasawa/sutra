@@ -499,7 +499,7 @@
             "maxLength": 2000,
             "type": "string"
           },
-          "maxItems": 50,
+          "maxItems": 1000,
           "title": "Sections",
           "type": "array"
         }
@@ -1131,7 +1131,7 @@
             "minLength": 1,
             "type": "string"
           },
-          "maxItems": 20,
+          "maxItems": 200,
           "title": "Alternatives",
           "type": "array"
         },
@@ -1180,7 +1180,7 @@
           "items": {
             "$ref": "#/$defs/PlanDeliverable"
           },
-          "maxItems": 20,
+          "maxItems": 200,
           "title": "Deliverables",
           "type": "array"
         },
@@ -1189,7 +1189,7 @@
           "items": {
             "$ref": "#/$defs/PlanDocument"
           },
-          "maxItems": 50,
+          "maxItems": 20000,
           "title": "Documents",
           "type": "array"
         },
@@ -1237,7 +1237,7 @@
             "minLength": 1,
             "type": "string"
           },
-          "maxItems": 10,
+          "maxItems": 200,
           "title": "Sends",
           "type": "array"
         },
@@ -1357,7 +1357,7 @@
             "minLength": 1,
             "type": "string"
           },
-          "maxItems": 20,
+          "maxItems": 200,
           "title": "Alternatives",
           "type": "array"
         },
@@ -1406,7 +1406,7 @@
           "items": {
             "$ref": "#/$defs/PlanDeliverable"
           },
-          "maxItems": 20,
+          "maxItems": 200,
           "title": "Deliverables",
           "type": "array"
         },
@@ -1415,7 +1415,7 @@
           "items": {
             "$ref": "#/$defs/PlanDocument"
           },
-          "maxItems": 50,
+          "maxItems": 20000,
           "title": "Documents",
           "type": "array"
         },
@@ -1463,7 +1463,7 @@
             "minLength": 1,
             "type": "string"
           },
-          "maxItems": 10,
+          "maxItems": 200,
           "title": "Sends",
           "type": "array"
         },

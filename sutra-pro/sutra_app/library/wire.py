@@ -867,6 +867,10 @@ class PlanResearch(Value):
     output: Research
 
 
+PLAN_WORKFLOWS: Final = 200      # workflows in one plan: the bound the lists below follow, since each of them is served, written or sent by a workflow (D599)
+WORKFLOW_WRITES: Final = 100      # documents one workflow writes
+
+
 class PlanWorkflow(Value):
     name: Id
     stage: Stage
@@ -878,7 +882,7 @@ class PlanWorkflow(Value):
     delivers: seq(Item, 100)
     informs: seq(Item, 100)
     inputs_from: seq(Id, 100)
-    writes: seq(Line, 100) = []      # P56 (D472): the documents it writes, by file; D599 (SUT-63): the planner asks for it, so the record declares it
+    writes: seq(Line, WORKFLOW_WRITES) = []      # P56 (D472): the documents it writes, by file; D599 (SUT-63): the planner asks for it, so the record declares it
     serves: Optional[Line] = None      # the typed plan's deliverable type this workflow builds (D599); Line, not Id: the engine tolerates an empty one
     hold: Optional[Literal["waiting_on_identity", "waiting_on_dependency"]] = None
     experiment: Optional[PlanExperiment] = None
@@ -953,7 +957,7 @@ class PlanNewType(Value):
     label: Line
     form: Line
     recommended_practice: bool = False
-    sections: seq(Line, 50) = []
+    sections: seq(Line) = []
     file: Optional[Line] = None
 
 
@@ -980,18 +984,18 @@ class RealizationPlan(Wire):
     factors: seq(PlanFactor, 100)
     unplaced: seq(PlanUnplaced, 100)
     stages: seq(PlanStageRow, 35)
-    workflows: seq(PlanWorkflow, 200)
+    workflows: seq(PlanWorkflow, PLAN_WORKFLOWS)
     open_facts: seq(PlanOpenFact, 100)
     not_ready: seq(PlanNotReady, 100) = []
     analysis: Optional[PlanAnalysis] = None
     certainty_assessment: Optional[PlanCertainty] = None
     changes: seq(PlanChange, 100) = []
     deferred: seq(PlanDeferred, 100) = []
-    deliverables: seq(PlanDeliverable, 20) = []      # the typed planner's top level (DELIVERABLES_FMT; P54 sends, P56 documents, P81 named, alternatives); D599
-    documents: seq(PlanDocument, 50) = []
-    sends: seq(Id, 10) = []
+    deliverables: seq(PlanDeliverable, PLAN_WORKFLOWS) = []      # the typed planner's top level (DELIVERABLES_FMT; P54 sends, P56 documents, P81 named, alternatives); D599
+    documents: seq(PlanDocument, PLAN_WORKFLOWS * WORKFLOW_WRITES) = []
+    sends: seq(Id, PLAN_WORKFLOWS) = []
     named: Optional[bool] = None
-    alternatives: seq(Id, 20) = []
+    alternatives: seq(Id, PLAN_WORKFLOWS) = []
 
     @model_validator(mode="after")
     def _names_are_unique_and_inputs_exist(self) -> Self:

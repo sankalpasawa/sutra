@@ -23,10 +23,20 @@ def words(n, prefix="word"):
 
 
 # ---------------------------------------------------------------------------------------------------------- the helpers
-def test_the_engine_item_cap_is_the_librarys(j2):
-    """A change on either side (the engine's 600, goal.MAX_ITEM_CHARS, the covers_text item limit) fails here."""
+def test_the_engine_item_cap_is_the_librarys_one_constant(j2):
+    """D599: one constant, not three copies held equal by a test: the engine's ITEM_MAX is the goal's MAX_ITEM_CHARS, and the covers_text item limit is the same name."""
     covers = RegisteredWorkflow.model_json_schema()["properties"]["covers_text"]["items"]
-    assert j2.ITEM_MAX == goal_lib.MAX_ITEM_CHARS == covers["maxLength"] == 600
+    assert j2.ITEM_MAX is goal_lib.MAX_ITEM_CHARS or j2.ITEM_MAX == goal_lib.MAX_ITEM_CHARS
+    assert covers["maxLength"] == goal_lib.MAX_ITEM_CHARS
+
+
+def test_no_literal_item_limit_is_left_in_the_engine_cap_or_in_covers_text():
+    """D599 (0.17.4): the three copies of 600 became one constant, `goal.MAX_ITEM_CHARS`; both places name it."""
+    root = Path(__file__).resolve().parents[2] / "sutra_app"
+    engine = (root / "engine" / "j2.py").read_text(encoding="utf-8")
+    assert "ITEM_MAX = 600" not in engine and "from sutra_app.library.goal import MAX_ITEM_CHARS as ITEM_MAX" in engine
+    line = next(t for t in (root / "library" / "workflow.py").read_text(encoding="utf-8").splitlines() if t.strip().startswith("covers_text:"))
+    assert "max_length=600" not in line and "max_length=MAX_ITEM_CHARS" in line
 
 
 def test_cap_item_keeps_a_short_item_cuts_a_long_one_at_a_word_and_is_idempotent(j2):
