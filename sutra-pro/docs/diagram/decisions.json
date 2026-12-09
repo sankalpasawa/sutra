@@ -2758,7 +2758,7 @@
  },
  {
   "id": "D604",
-  "label": "no shell or web for a builder call without the sandbox; the record names the real grant (D604, P127)",
+  "label": "no shell or web for a builder call unless the sandbox is ready; the record names the real grant (D604, P127)",
   "anchor": "Connector router"
  }
 ]
