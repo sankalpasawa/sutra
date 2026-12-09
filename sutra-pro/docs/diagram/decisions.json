@@ -2757,6 +2757,11 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D597",
+  "label": "a built workflow waits for its real run; counted apart from the done ones (P115; D597)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D600",
   "label": "a step's credits end without a raise card (D320b); behaviour pinned by SUT-61 tests (D600)",
   "anchor": null

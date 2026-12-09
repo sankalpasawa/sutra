@@ -520,6 +520,10 @@ button.team-part:hover {
   background: var(--green-bg);
   color: var(--green);
 }
+.team-state[data-flag='awaiting_real_run'] {
+  background: var(--surface-2);
+  color: var(--muted);
+}
 .team-state[data-st='doing'],
 .team-state[data-st='fix'] {
   background: var(--blue-bg);

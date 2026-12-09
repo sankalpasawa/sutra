@@ -42,6 +42,8 @@ export interface StudioPart {
   fixing: boolean
   fixes: number
   workflows: string[]
+  /** Built (the engine's status stays done) but waiting for its real run on the Requester's own files: no passing real run yet (`awaiting_real_run`, D597). Absent in an older run. */
+  awaitingRealRun?: boolean
 }
 
 /** One line of the team stream (j2_studio.stream): a person (`who`) or a backstage role, and what they did. */
@@ -127,6 +129,7 @@ export function mapPart(raw: unknown): StudioPart | null {
     fixing: raw.fixing === true,
     fixes: num(raw.fixes),
     workflows: list(raw.workflows).map(str).filter(Boolean),
+    ...(raw.awaiting_real_run === true ? { awaitingRealRun: true } : {}),
   }
 }
 

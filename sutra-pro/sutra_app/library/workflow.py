@@ -332,6 +332,7 @@ class RegisteredWorkflow(DeptWorkflow):
     version: Annotated[int, Field(ge=0)] | None = None      # the site version the work ended at: 0 for work that makes none (the Plan workflow)
     artifact: Annotated[str, StringConstraints(max_length=300)] | None = None
     superseded_by: WorkflowId | None = None                 # the workflow that replaced this one (J2 sets it with status superseded)
+    awaiting_real_run: bool = False                         # built (status stays done) but its planned real run has not passed (D597); J2 stamps it only on a row with a real_run
 
     @model_validator(mode="after")
     def _atoms_are_the_steps(self) -> Self:
@@ -478,7 +479,7 @@ def registered_from_j2(row: Mapping[str, Any]) -> RegisteredWorkflow:
     fields["atoms"] = [str(a.get("id")) for a in row.get("atoms") or [] if isinstance(a, Mapping)]
     for key in ("proposal_id", "covers_text", "purpose", "cost", "estimate", "charged", "calls_used", "retries_used", "status",
                 "cycle", "lld_sections", "section", "agent", "stage", "change", "kept", "last_check", "send_error",
-                "hold_override", "approval_asked", "style_guide", "version", "artifact", "superseded_by"):
+                "hold_override", "approval_asked", "style_guide", "version", "artifact", "superseded_by", "awaiting_real_run"):
         if row.get(key) is not None:
             fields[key] = row[key]
     env = row.get("envelope")
@@ -527,4 +528,6 @@ def to_j2(w: ProposedWorkflow | RegisteredWorkflow) -> dict[str, Any]:
             out[key] = getattr(w, key)
         if w.superseded_by is not None:          # J2 writes it only on a superseded row
             out["superseded_by"] = w.superseded_by
+        if w.awaiting_real_run:                 # J2 writes it only on a row with a real run
+            out["awaiting_real_run"] = True
     return out
