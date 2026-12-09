@@ -2740,5 +2740,10 @@
   "id": "D599",
   "label": "records match the engine: a plan workflow names what it writes and serves, a done-when item is at most 600 characters at entry (D599)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D600",
+  "label": "a step's credits end without a raise card (D320b); behaviour pinned by SUT-61 tests (D600)",
+  "anchor": null
  }
 ]
