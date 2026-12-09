@@ -940,6 +940,16 @@ def test_the_zip_entry_carries_the_time_of_the_file_that_was_read_not_of_what_th
         assert info.date_time[0] == 2020 and zf.read("field_guide/notes.txt") == b"plain notes"
 
 
+def test_the_zip_holds_a_file_with_no_time_or_a_time_before_1980(area, monkeypatch):
+    from sutra_app.orchestrator import team_archive
+    tmp, run, out = area
+    d = folder_run(tmp)
+    agent_types(monkeypatch)
+    os.utime(d / "field_guide" / "notes.txt", (0, 0))                                                            # 1970: a zip cannot hold it as it is
+    got = team_archive.archive_of(str(d), lambda text: text)
+    assert got.names == ("field_guide/notes.txt",) and got.skipped == 0
+
+
 def test_a_program_shared_to_the_library_does_not_take_a_name_swapped_for_a_link_after_the_list(area, monkeypatch):
     from sutra_app.engine import shared_share
     tmp, run, out = area

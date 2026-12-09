@@ -72,7 +72,7 @@ def archive_of(run_dir: str | None, scrub: Callable[[str], str]) -> Archive:
                 continue
             total += len(body)
             names.append(name)
-            info = zipfile.ZipInfo(name, date_time=time.localtime(st.st_mtime)[:6])      # the opened file's own time and mode, not those of what the name points to now
+            info = zipfile.ZipInfo(name, date_time=max(time.localtime(st.st_mtime)[:6], (1980, 1, 1, 0, 0, 0)))      # a zip holds no time before 1980      # the opened file's own time and mode, not those of what the name points to now
             info.external_attr = (st.st_mode & 0xFFFF) << 16
             zf.writestr(info, body, compress_type=zipfile.ZIP_DEFLATED)
     return Archive(out.getvalue(), tuple(names), skipped)
