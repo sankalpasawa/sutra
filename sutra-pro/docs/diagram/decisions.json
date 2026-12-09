@@ -2743,7 +2743,7 @@
  },
  {
   "id": "D612",
-  "label": "a builder's shell runs only in a verified, confined OS sandbox (D612)",
+  "label": "a project step's builder shell runs only in a verified, confined OS sandbox (D612)",
   "anchor": "Connector router"
  }
 ]
