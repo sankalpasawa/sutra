@@ -81,7 +81,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P125" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P130" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -7087,6 +7087,21 @@ def fallback_checklist(goal, items=None):
     Edit("P114", "agents/j2/adaptation.md", r'''| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds | `realization:split` |
 ''', r'''| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds. Never split a real-run item off from the builder: code runs it, no workflow does. | `realization:split` |
 '''),
+    # ---- P130 (D611, SUT-64): a failed try of a workflow that waits for its next one is still open. `atom_status` called a failed atom `verify_failed` whenever its workflow was not
+    # running, so a workflow that failed an attempt and went back to `registered` (queued) or `held` had a `verify_failed` atom, and the map (`j2_map._status`) drew it as Fault.
+    # While the run is live such a workflow will try again, so its atom stays open; once the run ended nothing will, and three used attempts are still final.
+    Edit("P130", "j2_schema.py", r'''    s, ws = atom.get("status"), (wf or {}).get("status")
+    if s == "passed":
+        return "closed"
+    if s == "escalated" or (s == "failed" and (ws != "running" or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
+        return "verify_failed"
+''', r'''    s, ws = atom.get("status"), (wf or {}).get("status")
+    if s == "passed":
+        return "closed"
+    queued = ws in ("registered", "held") and not ended      # P130 (D611): a failed try of a workflow that waits for its next one is still open
+    if s == "escalated" or (s == "failed" and ((ws != "running" and not queued) or (atom.get("attempts") or 0) >= MAX_ATTEMPTS)):
+        return "verify_failed"
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -9235,6 +9250,7 @@ PATCH_NOTES = {
     "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position, notes the rejection each row got by that position (`_note_refusal`, so a row is never found by its display name) and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, whole); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`). Which rules are about money or scope (`NOT_EDITABLE`) and which read the rest of the proposal (`BATCH_RULES`) are flags of one table, `REJECT_RULES`, and a test checks that every rule of the validator is a row of it. Whether a row was refused for its own audit role, or for money, is read from the rejection's key (`rule_root`), never from the words of its reason",
     "P124": "(D601, bug SUT-60; prompt-changing per D249 only when a waiting workflow names work this run will not build, which no golden scenario has) a workflow whose dependency this run will not build is held by code and goes to the Requester's one question or the park, at its first hold. `_dead_deps(w)` names the dependencies that are a proposal the validator refused (known by the id or name it stated itself, recorded when the validator refused it (`refused_idents`), and in no workflow of the run: `refused`), a workflow Priority left `unfunded` (the budget cannot pay for it) or a send that was `skipped`, when no workflow of that name is registered, held, running, done or left unbuilt on purpose (`_park`); a failed one stays P94's (D563). `_schedule_rows` takes them out of `waits_for` and `unknown_dependencies` and reports them as `dead_dependencies` (name to why; the key is there only when a row has one), Coordination's prompt says what the key means only then, and `_turn_coordination` holds such a workflow itself (`_dead_plain`: `it needs u, which was skipped`) when Coordination did not, so it is never scheduled to build without its input and never waits on a name that cannot finish; a hold lifted in a settled conflict stays lifted. `_settle_holds` counts a hold on one as held again (no first Adaptation bounce), skips Identity's edit (because `_dead_deps` is not empty, whatever `HOLD_FIELDS` lists) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_WHY`, and `_hold_problems` does not ask Coordination for fields about it",
     "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit(rest)` (`llm.audit_limit`: `max(min(SITE_LIMIT, room), min(ceiling, room - rest))`, room the smallest window of the models the router's plan for the Audit call lists, less the reply's reserve, at the declared characters per token, the window from the provider's catalog first; `rest` is measured and `ceiling` derived, see D602; a window with no room for the reply gives `SITE_LIMIT`; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. `_audit_doc` sends its call through the new `_audit_call`, which counts the prompt's own prefix and `rest_chars` (set in `call` per function, for every call that is not a builder's: what it sent besides its task; Audit's own last measure, else the last call's) as `rest`. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",
+    "P130": "(D611, SUT-64; no model prompt changes) `atom_status`: a failed atom is `verify_failed` only when its workflow is not running and is not a queued (`registered`) or `held` workflow of a live run, or when its attempts are used up, or the run has ended; a failed try of a workflow that waits for its next one stays `open` (it read `verify_failed` for any workflow that was not running, so the map drew Fault for a queued or held workflow). Mirrored in `library/atom.py` `_view_status`",
 }
 
 
