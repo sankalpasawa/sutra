@@ -56,6 +56,15 @@ def test_cap_item_keeps_a_short_item_cuts_a_long_one_at_a_word_and_is_idempotent
     assert j2.cap_item("a" * 590 + " " * 30) == "a" * 590      # over the limit only by trailing spaces: stripped, not cut
 
 
+def test_an_item_of_exactly_the_limit_is_untouched_even_when_it_has_spaces_at_its_ends(j2):
+    """Review of 0.17.4 wave 3 (mutant: `<` for `<=` in the first test of cap_item survived): an item of exactly 600 characters comes back as it is,
+    not stripped; one character more is stripped first and cut only if it is still too long."""
+    padded = " " + "y" * 598 + " "
+    assert len(padded) == 600 and j2.cap_item(padded) is padded
+    over = " " + "y" * 598 + "  "
+    assert len(over) == 601 and j2.cap_item(over) == "y" * 598      # the limit is the item's own length, so stripping brings it within it
+
+
 def test_cap_items_keeps_two_items_that_differ_only_after_the_limit_distinct(j2):
     head = words(100)
     one, two = head + " " + "tail one " * 30, head + " " + "tail two " * 30
