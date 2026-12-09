@@ -47,8 +47,11 @@ def world(db, settings):
     add_task(db, "t-1", "web", RUN, "Build it", created_at=NOW)
     add_task(db, "t-2", "sales", RUN2, "Quote it", created_at=NOW + 10)
     base = int(time.time())
+    # The web run is one an engine wrote while it still had the PRD/HLD/LLD chain (D591 deleted it). The engine's types.json lists no chain now, so the `refs` edge of the HLD to the
+    # PRD exists only because the run's own artifacts.json recorded the HLD's `depends_on`, as the old engine recorded it (a file name no longer types a document either).
+    chain = [{"file": "prd.md", "type": "prd", "kind": "type", "depends_on": []}, {"file": "hld.md", "type": "hld", "kind": "type", "depends_on": ["prd"]}]
     make_run(settings.data_dir, "web", RUN, {"prd.md": "# Product requirements\n\nSee [[hld]] and [[Quote]].\n", "hld.md": "# High level design\n\nBack to [[prd]] and [[Product requirements|the PRD]].\n",
-                                              "artifacts/plan.md": "# Plan\n"}, mtime=base - 500)
+                                              "artifacts/plan.md": "# Plan\n"}, mtime=base - 500, artifacts=chain)
     make_run(settings.data_dir, "sales", RUN2, {"prd.md": "# Product requirements\n\nSales copy.\n", "quote.md": "# Quote\n\nLinks [[web/runs/x]] [[departments/web/runs/" + RUN + "/prd.md]]. Self: [[quote]].\n"}, mtime=base - 100)
     return db, settings
 
@@ -166,7 +169,7 @@ def test_a_backlink_quote_is_the_plain_text_around_the_link_and_marks_the_link_n
     assert quote["ranges"] and all(quote["text"][a:b] == "the PRD" for a, b in quote["ranges"]) and len(quote["text"]) <= 140
     assert quote_around("abc [[x]] def", 4, 9, "x") == {"text": "abc x def", "ranges": [[4, 5]]}
     typed = next(b for b in svc.links(f"{WEB}/prd.md")["backlinks"] if b["relation"] == "refs")
-    assert typed["quote"] is None and typed["kind"] == "typed", "a relation nobody wrote in a body has no quote"
+    assert typed["source"] == f"{WEB}/hld.md" and typed["quote"] is None and typed["kind"] == "typed", "a relation nobody wrote in a body has no quote"
 
 
 def test_links_returns_outgoing_with_titles_unresolved_marked_and_the_run_with_its_builders(world):

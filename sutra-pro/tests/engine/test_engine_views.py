@@ -1,7 +1,7 @@
 """The 41 handlers of J2's server as functions (`views.py`) and the stdlib adapter over them (`j2_server.py`), work package E2,
 engine design 4.6, 7.1 and 9 [S3-web-07]; J2 sync 4 added `plan_map`, `activity`, `catalog`, `artifacts_groups`, `ask`, `record`, `doc`,
 `view` and `settings`, and `runlist` and `changes` are J2's own routes now. J2 runs in mock mode with its Chrome checks faked (as J2's own `--fast` flow does):
-a whole Brew Lab run takes about a tenth of a second, so two real runs (a website and a PRD) are the fixtures.
+a whole Brew Lab run takes about a tenth of a second, so two real runs (a website and project work, the one document form left) are the fixtures.
 
 The golden file `golden/api_shapes.json` was recorded from J2 itself (`scripts/record_api_shapes.py`): per route the status,
 the content type and the key paths of a JSON body, in three situations (live, saved, idle). The stdlib adapter is asked the same
@@ -24,19 +24,17 @@ from types import SimpleNamespace
 
 import pytest
 
+from sutra_app.engine import capabilities
+
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = "sutra_app.engine"
 J2_MODULES = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_models", "j2_artifacts", "j2_board", "j2_change",
               "j2_check", "j2_map", "j2_realization", "j2_rules", "j2_schema", "j2_send", "j2_story", "j2_studio", "j2_template_lib",
               "rehydrate", "views", "j2_server")
 GOLD = json.loads((REPO / "tests" / "engine" / "golden" / "api_shapes.json").read_text(encoding="utf-8"))
-SITE_ID, PRD_ID = "j2-20261104-100004-7f3a", "j2-20261104-100005-7f3a"
-PRD_BRIEF = ("Write a PRD for QuickQueue, a mobile app that lets clinic patients join a waiting line remotely. Users: "
-             "patients at small clinics and the front-desk staff who manage the line. Problem: patients wait 45 minutes on "
-             "average in crowded waiting rooms. Must-have features: join the queue from a phone, live position updates, SMS "
-             "alert when 2 patients are ahead, staff dashboard to call the next patient. Constraints: works on low-end "
-             "Android phones; no patient health data stored. Success: average in-room wait under 10 minutes; 60% of "
-             "patients join remotely within 3 months.")
+SITE_ID, DOC_ID = "j2-20261104-100004-7f3a", "j2-20261104-100005-7f3a"
+DOC_BRIEF = ("Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at the "
+             "settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do.")
 NAMES = {"index", "vendor", "state", "runs", "call", "preview", "docs", "map", "plan", "library", "library_item", "run_template", "run_templates",
          "artifacts", "agent", "code", "artifacts_tree", "artifact", "story", "board", "audits", "refs", "shot", "file", "site",
          "say", "playbooks_clear", "lessons_clear", "output", "reset", "runlist", "changes", "plan_map", "activity", "catalog",
@@ -121,16 +119,15 @@ def w(tmp_path_factory):
         site = mods.j2.J2Run(run_dir=base / "runs" / SITE_ID)
         finish(site, rec.BREW_LAB)
         assert site.outcome.startswith("Done"), site.outcome
-        prd = mods.j2.J2Run(run_dir=base / "runs" / PRD_ID)
-        with pytest.MonkeyPatch.context() as mp:      # P56 (D472): a PRD run is an old run's shape: built as before D472
-            from legacy_chain import restore
-            restore(mp, mods.j2)
-            prd.set_output("prd")
-            finish(prd, PRD_BRIEF)
-        assert prd.outcome.startswith("Done"), prd.outcome
+        capabilities.register(mods.j2)      # D591: the one document-form run left is project work, a type the host registers
+        doc = mods.j2.J2Run(run_dir=base / "runs" / DOC_ID)
+        doc.set_output("project")
+        finish(doc, DOC_BRIEF)
+        assert doc.outcome.startswith("Done"), doc.outcome
+        assert mods.j2.export_docx(doc.sites[-1], os.path.join(doc.dir, "project.docx")) is None      # the export an older document run wrote beside its markdown
         server = Server(mods.j2_server)
         yield SimpleNamespace(j2=mods.j2, views=mods.views, j2_server=mods.j2_server, base=base, runs_dir=base / "runs", site=site,
-                              prd=prd, server=server, memory=mods.views.MemoryPaths(str(base / "memory" / "lessons.jsonl"),
+                              doc=doc, server=server, memory=mods.views.MemoryPaths(str(base / "memory" / "lessons.jsonl"),
                                                                                     str(base / "memory" / "playbooks.jsonl")))
         server.srv.shutdown()
 
@@ -313,13 +310,12 @@ def test_the_views_are_the_43_handlers_of_the_design(w):
 def test_live_state_builds_the_snapshot_and_the_live_dict_of_a_run(w):
     snap, live = w.views.live_state(w.site)
     assert snap == {**w.site.snapshot(0), "saved": None} and len(snap) == 63 and len(w.site.snapshot(0)) == 62
-    assert set(live) == {"schema", "pid", "at", "output", "doc", "out_label", "docset", "stages", "stage_i", "docs", "board",
-                         "site_tag", "sites"}
+    assert set(live) == {"schema", "pid", "at", "output", "doc", "out_label", "stages", "stage_i", "board", "sites"}      # D591: no documents of a chain
     assert live["schema"] == "engine-live/1" and live["pid"] == os.getpid() and live["sites"] == len(w.site.sites) > 0
     assert (live["output"], live["doc"], live["out_label"]) == ("website", False, "Website")
     json.dumps(snap), json.dumps(live)
-    prd = w.views.live_state(w.prd)[1]
-    assert (prd["output"], prd["doc"], prd["docset"]) == ("prd", True, ["prd"]) and prd["docs"] and prd["stages"] == ["prd"]
+    doc = w.views.live_state(w.doc)[1]
+    assert (doc["output"], doc["doc"], doc["out_label"], doc["stages"]) == ("project", True, "Project work", [])
 
 
 def test_read_published_reads_both_files_and_the_pid(w, tmp_path):
@@ -355,11 +351,11 @@ def test_idle_snapshot_overlays_the_departments_settings_and_restores_j2s_global
     monkeypatch.delenv("STUDIO_MOCK")
     monkeypatch.delenv("SUTRA_OFFLINE", raising=False)                # an offline machine (SUTRA_OFFLINE=1) means mock mode: the test asserts mock is off
     rates, output = w.j2.RATES, w.j2.OUTPUT
-    settings = w.views.EngineSettings(output="prd", fixes=1, budget=50, memory=True)
+    settings = w.views.EngineSettings(output="project", fixes=1, budget=50, memory=True)
     snap = w.views.idle_snapshot(settings, memory, "j2-idle")
-    assert (snap["output"], snap["output_label"], snap["doc"], snap["fixes"], snap["budget"]) == ("prd", "PRD document", True, 1, 50)
+    assert (snap["output"], snap["output_label"], snap["doc"], snap["fixes"], snap["budget"]) == ("project", "Project work", True, 1, 50)
     assert snap["memory"] is True and snap["lessons"] == [{"id": "L1"}, {"id": "L2"}] and snap["playbooks"] == [{"id": "P1"}]
-    assert snap["rubric"][0][0] == "D-1" and snap["model"] is None and snap["mock"] is False
+    assert snap["rubric"][0][0] == "PJ-1" and snap["model"] is None and snap["mock"] is False
     assert w.j2.RATES is rates and w.j2.OUTPUT == output, "the throw-away run must not leave its output and rate card behind"
     off = w.views.idle_snapshot(w.views.EngineSettings(memory=False), memory, "j2-idle")
     assert off["memory"] is False and off["lessons"] == [] and off["playbooks"] == []
@@ -431,7 +427,7 @@ def settled_parts(studio):
 
 
 def test_an_older_runs_state_gets_the_studio_block_built_as_the_engine_and_the_saved_path_build_it(w):
-    for run, run_id in ((w.site, SITE_ID), (w.prd, PRD_ID)):
+    for run, run_id in ((w.site, SITE_ID), (w.doc, DOC_ID)):
         made = jbody(call(w, "state", live_ctx(w, run, alive=False)))
         old = without_studio(w, run, alive=False)
         assert "studio" not in old.snap
@@ -442,11 +438,11 @@ def test_an_older_runs_state_gets_the_studio_block_built_as_the_engine_and_the_s
         saved = jbody(call(w, "state", saved_ctx(w, run_id)))["studio"]
         assert body["studio"]["parts"] == saved["parts"] and body["studio"]["qsec"] == saved["qsec"], "the run opened by its id shows the same parts"
         assert [p["doc"] for p in body["studio"]["parts"]] == [p["doc"] for p in saved["parts"]]
-    assert {p["doc"] for p in body["studio"]["parts"]} == {"prd"}, "a document's parts are attributed to it (the documents record was read)"
+    assert {p["doc"] for p in body["studio"]["parts"]} == {"project"}, "a document form's parts are attributed to its output"
 
 
 def test_the_published_files_of_an_older_engine_answer_the_live_state_with_the_parts_the_saved_state_has(w, tmp_path):
-    for run, run_id in ((w.site, SITE_ID), (w.prd, PRD_ID)):
+    for run, run_id in ((w.site, SITE_ID), (w.doc, DOC_ID)):
         snap, live = w.views.live_state(run)
         snap.pop("studio")                                                                  # snapshot.json as the engine before sync 4 wrote it
         out = tmp_path / run_id
@@ -478,17 +474,6 @@ def test_a_snapshot_that_already_has_the_studio_block_is_returned_as_it_is(w):
     assert jbody(call(w, "state", idle_ctx(w)))["studio"]["parts"] == []
 
 
-def test_the_documents_record_of_an_older_run_comes_from_its_folder_else_from_live_json(w):
-    made = jbody(call(w, "state", live_ctx(w, w.prd)))["studio"]
-    old = without_studio(w, w.prd)
-    assert old.extras["docs"] and {p["doc"] for p in made["parts"]} == {"prd"}
-    no_live_file = dataclasses.replace(old, extras={})                                     # live.json missing: documents.json of the run folder
-    assert jbody(call(w, "state", no_live_file))["studio"] == made
-    no_folder = dataclasses.replace(old, dir=None)                                         # no folder: the record live.json carries
-    assert jbody(call(w, "state", no_folder))["studio"] == made
-    neither = dataclasses.replace(old, dir=None, extras={})                                # no record at all: still a block, never an error
-    assert call(w, "state", neither).code == 200 and jbody(call(w, "state", neither))["studio"]["total"] == made["total"]
-
 
 def test_a_snapshot_with_no_list_of_workflows_gets_no_studio_block(w):
     for snap in ({"status": "waiting"}, {"status": "waiting", "workflows": None}, {"workflows": {"W-1": {}}}):
@@ -501,10 +486,10 @@ def test_a_snapshot_with_no_list_of_workflows_gets_no_studio_block(w):
 # ---- runs, call, preview -----------------------------------------------------------------------------------------------
 def test_runs_lists_the_departments_folder_and_names_the_live_run(w):
     body = jbody(call(w, "runs", live_ctx(w, w.site)))
-    assert body["live"] == SITE_ID and {r["id"] for r in body["runs"]} == {SITE_ID, PRD_ID}
+    assert body["live"] == SITE_ID and {r["id"] for r in body["runs"]} == {SITE_ID, DOC_ID}
     row = next(r for r in body["runs"] if r["id"] == SITE_ID)
     assert row["status"] == "done" and row["brief"].startswith("A one-page website for Brew Lab")
-    assert [r["id"] for r in body["runs"]] == sorted((SITE_ID, PRD_ID), reverse=True), "newest first"
+    assert [r["id"] for r in body["runs"]] == sorted((SITE_ID, DOC_ID), reverse=True), "newest first"
     ctx = idle_ctx(w)
     assert jbody(call(w, "runs", ctx))["live"] == ""
     ctx.runs_dir = str(w.base / "nothing-here")
@@ -536,24 +521,20 @@ def test_preview_serves_an_atoms_section_from_the_built_page(w):
 
 
 def test_preview_of_a_document_atom_renders_its_section(w):
-    atom = first_atom(w.prd, "doc")
-    for ctx in (live_ctx(w, w.prd), saved_ctx(w, PRD_ID)):
+    atom = first_atom(w.doc, "doc")
+    for ctx in (live_ctx(w, w.doc), saved_ctx(w, DOC_ID)):
         body = jbody(call(w, "preview", ctx, atom=atom))
         assert body["anchor"] is None and body["html"] and "<h" in body["html"]
 
 
 # ---- docs, map, plan ---------------------------------------------------------------------------------------------------
 def test_docs_shows_which_documents_were_asked_for(w):
-    for ctx in (live_ctx(w, w.prd), saved_ctx(w, PRD_ID)):
+    for ctx in (live_ctx(w, w.doc), saved_ctx(w, DOC_ID)):
         body = jbody(call(w, "docs", ctx))
-        assert set(body) == {"prd"} and body["prd"]["asked"] is True and body["prd"]["text"].startswith("# QuickQueue")
-        assert body["prd"]["workflows"] and set(body["prd"]) == {"asked", "text", "workflows", "label", "tag", "color"}
-        assert (body["prd"]["label"], body["prd"]["tag"]) == ("Website product requirements", "PRD"), "the data's own words (D168)"
+        assert set(body) == {"project"} and body["project"]["asked"] is True and body["project"]["text"].startswith("# The project")
+        assert body["project"]["workflows"] == [] and set(body["project"]) == {"asked", "text", "workflows", "label", "tag", "color"}
+        assert (body["project"]["label"], body["project"]["tag"]) == ("Project work", "Project"), "the data's own words (D168)"
     assert jbody(call(w, "docs", live_ctx(w, w.site))) == {}, "J2's docs_view lists only the documents a run has or asked for"
-    live = live_ctx(w, w.site)
-    live.extras = {**live.extras, "docset": ["hld"]}
-    got = jbody(call(w, "docs", live))["hld"]
-    assert (got["asked"], got["text"], got["workflows"]) == (True, None, []), "asked but not yet written"
     assert jbody(call(w, "docs", idle_ctx(w))) == {}
 
 
@@ -619,7 +600,7 @@ def test_run_templates_falls_back_to_the_library_and_then_to_not_recorded(w, tmp
     copy = tmp_path / "runs" / SITE_ID
     shutil.copytree(w.runs_dir / SITE_ID, copy)
     shutil.rmtree(copy / "templates")
-    ghost = {"artifact": "prd", "section": "Goals", "template": "ghost", "version": 7, "kind": "specialised", "saved": None}
+    ghost = {"artifact": "website", "section": "Section", "template": "ghost", "version": 7, "kind": "specialised", "saved": None}
     data = json.loads((copy / "templates.json").read_text())
     data["decisions"].append(ghost)
     (copy / "templates.json").write_text(json.dumps(data))
@@ -627,7 +608,7 @@ def test_run_templates_falls_back_to_the_library_and_then_to_not_recorded(w, tmp
     ctx.dir = str(copy)
     sources = {(d["template"], d["version"]): d["source"] for d in jbody(call(w, "run_templates", ctx))["decisions"]}
     assert sources[("ghost", 7)] == "not recorded" and set(sources.values()) == {"from library", "not recorded"}
-    got = jbody(call(w, "library_item", ctx, artifact="prd", section="goals", slug="ghost", version="v7"))
+    got = jbody(call(w, "library_item", ctx, artifact="website", section="section", slug="ghost", version="v7"))
     assert got["source"] == "not recorded" and got["files"] == {} and got["readable"] is None
 
 
@@ -667,11 +648,11 @@ def test_library_item_of_a_template_only_a_run_recorded_has_no_shelf_view(w, tmp
     shutil.copytree(w.runs_dir / SITE_ID, copy)
     shutil.rmtree(copy / "templates")
     data = json.loads((copy / "templates.json").read_text())
-    data["decisions"].append({"artifact": "prd", "section": "Goals", "template": "ghost", "version": 7, "kind": "specialised", "saved": None})
+    data["decisions"].append({"artifact": "website", "section": "Section", "template": "ghost", "version": 7, "kind": "specialised", "saved": None})
     (copy / "templates.json").write_text(json.dumps(data))
     ctx = saved_ctx(w, SITE_ID, folder="runs")
     ctx.dir = str(copy)
-    got = jbody(call(w, "library_item", ctx, artifact="prd", section="goals", slug="ghost", version="v7"))
+    got = jbody(call(w, "library_item", ctx, artifact="website", section="section", slug="ghost", version="v7"))
     assert got["source"] == "not recorded" and got["shelf"] is None
 
 
@@ -877,8 +858,8 @@ def test_artifact_serves_only_a_listed_file_with_its_type(w, tmp_path):
     for bad in ("../" + SITE_ID + "/goal.json", "/etc/passwd", "task.json", "", None, "site/../goal.json"):
         r = call(w, "artifact", ctx, name=bad)
         assert (r.code, r.body, r.ctype) == (404, "not found", "text/plain"), bad
-    docx = call(w, "artifact", live_ctx(w, w.prd), name="prd.docx")
-    assert (docx.code, docx.ctype, docx.name) == (200, w.views.DOCX, "prd.docx") and docx.body[:2] == b"PK"
+    docx = call(w, "artifact", live_ctx(w, w.doc), name="project.docx")
+    assert (docx.code, docx.ctype, docx.name) == (200, w.views.DOCX, "project.docx") and docx.body[:2] == b"PK"
     copy = tmp_path / "runs" / SITE_ID
     shutil.copytree(w.runs_dir / SITE_ID, copy)
     (copy / "site" / "shots").mkdir(parents=True, exist_ok=True)
@@ -926,7 +907,7 @@ def test_board_is_the_live_board_or_the_saved_file_or_the_empty_board(w):
     saved = saved_ctx(w, SITE_ID)
     saved.dir = str(folder)
     assert jbody(call(w, "board", saved)) == on_disk
-    assert jbody(call(w, "board", saved_ctx(w, PRD_ID))) == {"schema": "board/1", "entries": []}
+    assert jbody(call(w, "board", saved_ctx(w, DOC_ID))) == {"schema": "board/1", "entries": []}
     assert jbody(call(w, "board", idle_ctx(w))) == {"schema": "board/1", "entries": []}
 
 
@@ -970,16 +951,16 @@ def test_shot_serves_a_screenshot_by_number_only(w, tmp_path):
 
 
 def test_file_serves_only_the_documents_the_output_allows(w):
-    for ctx in (live_ctx(w, w.prd), saved_ctx(w, PRD_ID)):
-        md = call(w, "file", ctx, name="prd.md")
-        assert (md.code, md.ctype) == (200, "text/markdown") and md.body.startswith(b"# QuickQueue")
-        docx = call(w, "file", ctx, name="prd.docx")
-        assert (docx.ctype, docx.name, docx.body[:2]) == (w.views.DOCX, "prd.docx", b"PK")
-        for bad in ("goal.json", "../task.json", "prd.txt", "", None, "hld.md"):
+    for ctx in (live_ctx(w, w.doc), saved_ctx(w, DOC_ID)):
+        md = call(w, "file", ctx, name="project.md")
+        assert (md.code, md.ctype) == (200, "text/markdown") and md.body.startswith(b"# The project")
+        docx = call(w, "file", ctx, name="project.docx")
+        assert (docx.ctype, docx.name, docx.body[:2]) == (w.views.DOCX, "project.docx", b"PK")
+        for bad in ("goal.json", "../task.json", "project.txt", "", None, "hld.md"):
             r = call(w, "file", ctx, name=bad)
             assert (r.code, r.body, r.ctype) == (404, "not found", "text/plain"), bad
     for ctx in (live_ctx(w, w.site), saved_ctx(w, SITE_ID), idle_ctx(w)):
-        assert call(w, "file", ctx, name="prd.md").code == 404, "a website run has no document to download"
+        assert call(w, "file", ctx, name="project.md").code == 404, "a website run has no document to download"
 
 
 def test_file_also_serves_the_documents_of_a_design_run(w, tmp_path):
@@ -1006,18 +987,18 @@ def test_the_live_site_serves_a_version_or_the_latest(w):
 
 
 def test_a_live_document_is_rendered_from_markdown(w):
-    ctx = live_ctx(w, w.prd)
+    ctx = live_ctx(w, w.doc)
     page = text_of(call(w, "site", ctx, key="latest"))
-    assert "<h2>Problem</h2>" in page and '<table class="lg' in page, "the document reader (D455)"
-    assert text_of(call(w, "site", ctx, key="v1")) == w.views.doc_reader.reader_html(w.prd.sites[0], "PRD document")
+    assert "<h2>Findings</h2>" in page, "the document reader (D455)"
+    assert text_of(call(w, "site", ctx, key="v1")) == w.views.doc_reader.reader_html(w.doc.sites[0], "Project work")
 
 
 def test_before_anything_is_built_the_live_site_is_a_stub(w):
     stub = text_of(call(w, "site", idle_ctx(w), key="latest"))
     assert "Your result will appear here" in stub, "no type chosen: nothing is assumed (D165)"
-    ctx = live_ctx(w, w.prd)
+    ctx = live_ctx(w, w.doc)
     ctx.extras = {**ctx.extras, "sites": 0}
-    assert "Your prd document will appear here" in text_of(call(w, "site", ctx, key="v1")), "the run's own label"
+    assert "Your project work will appear here" in text_of(call(w, "site", ctx, key="v1")), "the run's own label"
 
 
 def test_a_saved_site_serves_latest_or_a_version_or_a_stub(w):
@@ -1028,8 +1009,8 @@ def test_a_saved_site_serves_latest_or_a_version_or_a_stub(w):
     for missing in ("v99", "junk", "v0"):
         assert "No site in this run" in text_of(call(w, "site", ctx, key=missing)), missing
     assert "No site in this run" in text_of(call(w, "site", saved_ctx(w, "j2-20200101-000000"), key="latest"))
-    prd = text_of(call(w, "site", saved_ctx(w, PRD_ID), key="latest"))
-    assert "<h2>Requirements</h2>" in prd
+    doc = text_of(call(w, "site", saved_ctx(w, DOC_ID), key="latest"))
+    assert "<h2>Findings</h2>" in doc
 
 
 # ---- index and vendor ---------------------------------------------------------------------------------------------------
@@ -1141,7 +1122,7 @@ LIVE_QUERIES = {"state": {"since": "1"}, "runlist": {}, "preview": {}, "docs": {
 
 def test_the_files_the_host_publishes_give_the_same_bodies_as_the_live_run(w, tmp_path):
     assert set(LIVE_QUERIES) == set(w.views.LIVE_VIEWS)
-    for run in (w.site, w.prd):
+    for run in (w.site, w.doc):
         snap, live = w.views.live_state(run)
         out = tmp_path / os.path.basename(run.dir)
         out.mkdir()
@@ -1152,22 +1133,22 @@ def test_the_files_the_host_publishes_give_the_same_bodies_as_the_live_run(w, tm
         files = w.views.RunCtx("live", mem.run_id, run.dir, mem.runs_dir, mem.live_id, w.memory, snap=pub.snap, extras=pub.live,
                                alive=pub.alive)
         for name, q in LIVE_QUERIES.items():
-            q = {**q, **({"atom": first_atom(run, "doc")} if name == "preview" and run is w.prd else {}),
+            q = {**q, **({"atom": first_atom(run, "doc")} if name == "preview" and run is w.doc else {}),
                  **({"sec": snap["studio"]["parts"][0]["sec"]} if name == "record" else {})}
             a, b = call(w, name, mem, **q), call(w, name, files, **q)
             assert (a.code, a.ctype, a.body) == (b.code, b.ctype, b.body), (os.path.basename(run.dir), name)
 
 
 def test_the_stdlib_adapter_answers_from_the_run_it_holds(w, monkeypatch):
-    monkeypatch.setattr(w.j2_server, "RUN", w.prd)
+    monkeypatch.setattr(w.j2_server, "RUN", w.doc)
     srv = w.server
     state = srv.json("/api/state?since=2")
-    assert state["output"] == "prd" and state["chat"] == w.prd.chat[2:] and state["host"]["alive"] is True
-    assert srv.ask("GET", "/file/prd.docx")[2][:2] == b"PK"
-    status, ctype, body = srv.ask("GET", f"/site/latest?run={PRD_ID}")
-    assert status == 200 and ctype.startswith("text/html") and b"<h2>Requirements</h2>" in body
-    sv = srv.json(f"/api/state?run={PRD_ID}")
-    assert sv["saved"] == PRD_ID and sv["versions"] == len(w.prd.sites)
+    assert state["output"] == "project" and state["chat"] == w.doc.chat[2:] and state["host"]["alive"] is True
+    assert srv.ask("GET", "/file/project.docx")[2][:2] == b"PK"
+    status, ctype, body = srv.ask("GET", f"/site/latest?run={DOC_ID}")
+    assert status == 200 and ctype.startswith("text/html") and b"<h2>Findings</h2>" in body
+    sv = srv.json(f"/api/state?run={DOC_ID}")
+    assert sv["saved"] == DOC_ID and sv["versions"] == len(w.doc.sites)
 
 
 def test_the_live_runs_id_before_its_folder_exists_is_the_live_run(w, monkeypatch, tmp_path):
@@ -1205,8 +1186,8 @@ def test_the_adapter_turns_a_bad_body_into_400_and_an_unknown_path_into_404(w, m
 def test_the_adapter_resets_and_sets_the_output_of_its_run(w, monkeypatch):
     fresh = w.j2.J2Run()
     monkeypatch.setattr(w.j2_server, "RUN", fresh)
-    assert json.loads(w.server.ask("POST", "/api/output", {"type": "prd"})[2]) == {"ok": True, "output": "prd"}
-    assert fresh.output == "prd"
+    assert json.loads(w.server.ask("POST", "/api/output", {"type": "project"})[2]) == {"ok": True, "output": "project"}
+    assert fresh.output == "project"
     fresh.status = "running"
     assert w.server.ask("POST", "/api/reset", {}) == (409, "application/json; charset=utf-8", b'{"ok": false}')
     fresh.status = "waiting"
@@ -1238,8 +1219,8 @@ def test_the_adapter_redacts_secrets_in_every_text_body_and_leaves_png_and_docx_
     assert w.server.ask("GET", "/")[2] == b"<p>[redacted] and [redacted]</p>"
     assert w.j2_server.redact("x skipped-value-1111 y") == "x skipped-value-1111 y"
     assert {"sk-secret-value-1234567", "dotenv-secret-9876543"} <= set(w.j2_server.secrets())
-    monkeypatch.setattr(w.j2_server, "RUN", w.prd)
-    assert w.server.ask("GET", "/file/prd.docx")[2][:2] == b"PK"
+    monkeypatch.setattr(w.j2_server, "RUN", w.doc)
+    assert w.server.ask("GET", "/file/project.docx")[2][:2] == b"PK"
 
 
 def test_the_adapter_answers_500_when_a_handler_breaks_and_stays_up(w, monkeypatch, capsys):
@@ -1342,10 +1323,10 @@ def test_the_runlist_of_the_real_runs_lists_both_newest_first(w):
     ctx = saved_ctx(w, SITE_ID)
     body = jbody(call(w, "runlist", ctx))
     ids = [r["id"] for r in body["runs"]]
-    assert ids == [PRD_ID, SITE_ID] and body["live"] == SITE_ID          # the saved ctx of this fixture names SITE_ID as its live id
+    assert ids == [DOC_ID, SITE_ID] and body["live"] == SITE_ID          # the saved ctx of this fixture names SITE_ID as its live id
     by = {r["id"]: r for r in body["runs"]}
     assert by[SITE_ID]["status"] == "done" and by[SITE_ID]["output"] == "website" and by[SITE_ID]["when"] == "2026-11-04T10:00:04"
-    assert by[PRD_ID]["output"] == "prd" and by[PRD_ID]["brief"].startswith("Write a PRD for QuickQueue")
+    assert by[DOC_ID]["output"] == "project" and by[DOC_ID]["brief"].startswith("Check the details of the app in the repo")
     assert by[SITE_ID]["brief"] == rec.BREW_LAB[:160]
 
 
@@ -1354,7 +1335,7 @@ def test_the_live_run_reads_running_only_while_it_runs_and_its_process_exists(w)
     assert {r["id"]: r["status"] for r in jbody(call(w, "runlist", ctx))["runs"]}[SITE_ID] == "done"
     snap = {**ctx.snap, "status": "running"}
     running = w.views.RunCtx("live", SITE_ID, ctx.dir, ctx.runs_dir, SITE_ID, w.memory, snap=snap, extras=ctx.extras, alive=True)
-    assert {r["id"]: r["status"] for r in jbody(call(w, "runlist", running))["runs"]} == {PRD_ID: "done", SITE_ID: "running"}
+    assert {r["id"]: r["status"] for r in jbody(call(w, "runlist", running))["runs"]} == {DOC_ID: "done", SITE_ID: "running"}
     gone = w.views.RunCtx("live", SITE_ID, ctx.dir, ctx.runs_dir, SITE_ID, w.memory, snap=snap, extras=ctx.extras, alive=False)
     assert jbody(call(w, "runlist", gone))["runs"][1]["status"] == "done"
     saved = saved_ctx(w, SITE_ID)
@@ -1393,9 +1374,9 @@ def test_the_fixture_runs_give_titles_statuses_and_skip_what_is_not_a_run(w, tmp
 
 
 def test_the_stdlib_adapter_serves_runlist_and_changes(w, monkeypatch):
-    monkeypatch.setattr(w.j2_server, "RUN", w.prd)
+    monkeypatch.setattr(w.j2_server, "RUN", w.doc)
     body = w.server.json("/api/runlist")
-    assert body["live"] == PRD_ID and [r["id"] for r in body["runs"]] == [PRD_ID, SITE_ID]
+    assert body["live"] == DOC_ID and [r["id"] for r in body["runs"]] == [DOC_ID, SITE_ID]
     assert w.server.json(f"/api/runlist?run={SITE_ID}")["runs"] == body["runs"]
     assert w.server.json("/api/changes") == {"changes": []} and w.server.json(f"/api/changes?run={SITE_ID}") == {"changes": []}
 
@@ -1473,9 +1454,9 @@ def test_artifacts_groups_are_the_five_groups_of_the_run_and_are_drawn_live_like
     assert live == jbody(call(w, "artifacts_groups", saved_ctx(w, SITE_ID))) == w.j2.j2_artifacts.groups(d, w.j2.j2_map.build(d))
     assert jbody(call(w, "artifacts_groups", idle_ctx(w))) == w.j2.j2_artifacts.groups(None)
     assert jbody(call(w, "artifacts_groups", saved_ctx(w, "j2-20200101-000000"))) == w.j2.j2_artifacts.groups(None)
-    prd = jbody(call(w, "artifacts_groups", saved_ctx(w, PRD_ID)))
-    docs = next(g for g in prd["groups"] if g["id"] == "documents")
-    assert [r["id"] for r in docs["rows"]] == ["prd"] and docs["rows"][0]["views"]["human"] == {"format": "markdown", "file": "prd.md"}
+    doc = jbody(call(w, "artifacts_groups", saved_ctx(w, DOC_ID)))
+    docs = next(g for g in doc["groups"] if g["id"] == "documents")
+    assert [r["id"] for r in docs["rows"]] == ["project"] and docs["rows"][0]["views"]["human"] == {"format": "markdown", "file": "project.md"}
     seen, build = [], w.views.j2_map.build
     monkeypatch.setattr(w.views.j2_map, "build", lambda d_, live=None: seen.append(live) or build(d_, None))
     ctx = live_ctx(w, w.site)
@@ -1510,7 +1491,6 @@ def test_the_report_of_an_engine_output_is_a_row_of_the_documents_group_and_a_pa
     assert text_of(call(w, "artifact", ctx, name="project.md")).startswith("## Findings"), "the file is served: the tree lists every file of a run folder"
     own = jbody(call(w, "artifacts_groups", live_ctx(w, w.site)))
     assert own == w.j2.j2_artifacts.groups(str(w.runs_dir / SITE_ID), w.j2.j2_map.build(str(w.runs_dir / SITE_ID))), "a website run gets no extra row"
-    assert jbody(call(w, "artifacts_groups", saved_ctx(w, PRD_ID)))["documents"].keys() == {"prd"}, "nor does a PRD run"
 
 
 def test_a_project_run_whose_report_is_not_written_yet_has_no_row_and_one_with_its_data_file_has_a_json_tab(w, tmp_path):
@@ -1542,7 +1522,7 @@ def test_record_is_one_parts_goal_method_output_and_check_live_and_saved(w):
 
 
 def test_record_is_a_whole_deliverables_goal_method_output_and_check(w):
-    for run, run_id in ((w.site, SITE_ID), (w.prd, PRD_ID)):
+    for run, run_id in ((w.site, SITE_ID),):
         name = jbody(call(w, "artifacts", live_ctx(w, run)))["deliverables"][0]["name"]
         for ctx in (live_ctx(w, run), saved_ctx(w, run_id)):
             rec_ = jbody(call(w, "record", ctx, art=name))
@@ -1553,16 +1533,16 @@ def test_record_is_a_whole_deliverables_goal_method_output_and_check(w):
 
 
 def test_doc_and_view_serve_the_files_the_artifact_list_names_as_readable_pages(w):
-    for ctx in (live_ctx(w, w.prd), saved_ctx(w, PRD_ID)):
-        page = call(w, "doc", ctx, name="prd")
-        assert (page.code, page.ctype) == (200, "text/html") and "QuickQueue" in page.body and "<h2>Requirements</h2>" in page.body
-        assert call(w, "view", ctx, name="prd.md").body == page.body, "the same file, the same page"
+    for ctx in (live_ctx(w, w.doc), saved_ctx(w, DOC_ID)):
+        page = call(w, "doc", ctx, name="project")
+        assert (page.code, page.ctype) == (200, "text/html") and "<h2>Findings</h2>" in page.body
+        assert call(w, "view", ctx, name="project.md").body == page.body, "the same file, the same page"
         data = call(w, "view", ctx, name="goal.json").body
-        assert data.startswith("<!doctype html>") and "<pre" in data and "QuickQueue" in data
+        assert data.startswith("<!doctype html>") and "<pre" in data
     site = call(w, "view", live_ctx(w, w.site), name="site/v1.html").body
     assert site == (w.runs_dir / SITE_ID / "site" / "v1.html").read_text(encoding="utf-8"), "a page is shown as it is"
     nothing = "This isn't written yet."
-    for ctx, name in ((live_ctx(w, w.prd), "hld"), (live_ctx(w, w.site), "prd"), (idle_ctx(w), "prd"), (saved_ctx(w, "j2-20200101-000000"), "prd")):
+    for ctx, name in ((live_ctx(w, w.doc), "hld"), (live_ctx(w, w.site), "project"), (idle_ctx(w), "project"), (saved_ctx(w, "j2-20200101-000000"), "project")):
         assert nothing in call(w, "doc", ctx, name=name).body, name
     for bad in ("../" + SITE_ID + "/goal.json", "/etc/passwd", "task.json", "", None, "site/../goal.json", "snapshot.json"):
         r = call(w, "view", live_ctx(w, w.site), name=bad)
@@ -1708,8 +1688,8 @@ def test_run_template_answers_the_view_plus_enabled_from_the_contexts_flag_and_n
     row = {"schema": "run-template/1", "id": "thread-boutique-website", "workflows": []}
     monkeypatch.setattr(w.j2.j2_template_lib, "run_template_view", spy("view", dict(row)), raising=False)
     ctx = lambda on: w.views.RunCtx("idle", None, None, str(w.runs_dir), None, w.memory, snap={}, library=str(tmp_path / "lib"), run_templates_on=on)
-    for env in ({}, {"J2_RUN_TEMPLATES": "1", "J2_AUTO_REUSE": "1", "J2_ARTIFACT_LIBRARY": "1"}):
-        for key in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE", "J2_ARTIFACT_LIBRARY"):
+    for env in ({}, {"J2_RUN_TEMPLATES": "1", "J2_AUTO_REUSE": "1"}):
+        for key in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
             monkeypatch.delenv(key, raising=False)
         for key, value in env.items():
             monkeypatch.setenv(key, value)
@@ -1885,8 +1865,7 @@ def test_the_empty_live_state_has_no_type_and_a_run_with_no_type_publishes_null(
 def test_refs_and_file_read_the_data_so_a_registered_type_and_a_new_one_are_in_them(w):
     body = jbody(call(w, "refs", idle_ctx(w)))
     assert "PJ-1" in body["rubric"] and "PJ1" in body["conditions"], "the project type (host-registered) is in the refs"
-    assert all(i in body["rubric"] for i in ("D-1", "D-5")), "the document types' rubrics"
-    assert call(w, "file", idle_ctx(w), name="prd.md").code == 404, "no type: no file of its own, no crash"
+    assert call(w, "file", idle_ctx(w), name="project.md").code == 404, "no type: no file of its own, no crash"
 
 
 def test_d452_artifacts_list_an_old_real_run_row_and_a_new_one(w):

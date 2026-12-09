@@ -245,7 +245,6 @@ class EngineSettings(BaseModel):
     template_library: bool = False
     run_templates: bool = False     # J2 sync 6 (D177): a run can start from a run template (J2_RUN_TEMPLATES); experimental, off
     auto_reuse: bool = False        # the best run template is taken after the first charter, section templates are adapted (J2_AUTO_REUSE); implies the two above
-    artifact_library: bool = False  # the content door: a section is served from a finished run of the team (J2_ARTIFACT_LIBRARY); implies auto-reuse
     send_mode: Literal["dry-run", "mock", "live"] = "dry-run"
     send_cap: int = Field(10, ge=0)
     milestone_emails: bool = False
@@ -271,11 +270,11 @@ class EngineSettings(BaseModel):
     keep_sessions: bool = False
 
     def effective(self) -> "EffectiveFlags":
-        """The flags as J2 computes them, once (D178): `auto_reuse` is on when `artifact_library` is; `run_templates` and `template_library` when
-        `auto_reuse` is; `artifact_schema` when `template_library` is. J2 does the implying inside the run (`j2_template_lib.enabled`,
-        `auto_reuse`, `j2.run_templates_on`, `artifact_schema_on`); the app asks here, so there is one copy of the rule. The settings are not
+        """The flags as J2 computes them, once (D178): `run_templates` and `template_library` are on when `auto_reuse` is;
+        `artifact_schema` when `template_library` is. J2 does the implying inside the run (`j2_template_lib.enabled`, `auto_reuse`,
+        `j2.run_templates_on`, `artifact_schema_on`); the app asks here, so there is one copy of the rule. The settings are not
         rewritten: what the owner chose stays what is stored."""
-        reuse = self.auto_reuse or self.artifact_library
+        reuse = self.auto_reuse
         library = self.template_library or reuse
         return EffectiveFlags(auto_reuse=reuse, run_templates=self.run_templates or reuse, template_library=library,
                               artifact_schema=self.artifact_schema or library)
@@ -417,9 +416,15 @@ def _check(label: str, values: dict[str, Any], *, names: Optional[Mapping[str, s
     return model if whole else {name: getattr(model, name) for name in values}
 
 
+# D591: settings that no longer exist. An engine.json an earlier version wrote may still hold one, and an unknown name in a file is an error, so
+# a file is read without them (the owner's file is not rewritten). `artifact_library` was the content door, which went with the document chain.
+RETIRED_FIELDS = ("artifact_library",)
+
+
 def read_settings_file(path) -> Optional[dict]:
     """A partial settings file (`data/engine.json` or a department's), or None when it does not exist. A file that is not a
-    JSON object is a `SettingsError`: a settings file that is half written must not be read as 'no settings'."""
+    JSON object is a `SettingsError`: a settings file that is half written must not be read as 'no settings'. A retired setting
+    (RETIRED_FIELDS) in it is left out."""
     try:
         text = Path(path).read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -430,4 +435,4 @@ def read_settings_file(path) -> Optional[dict]:
         raise SettingsError(f"{path}: not valid JSON ({exc})") from None
     if not isinstance(data, dict):
         raise SettingsError(f"{path}: must hold a JSON object")
-    return data
+    return {k: v for k, v in data.items() if k not in RETIRED_FIELDS}

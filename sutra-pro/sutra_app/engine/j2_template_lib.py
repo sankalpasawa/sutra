@@ -74,9 +74,8 @@ def enabled():
 
 def auto_reuse():
     """J2_AUTO_REUSE=1 (default off): a run started without a run template picks a similar one by itself
-    (match_run_templates), and the router adapts the nearest existing section template before it creates one (nearest).
-    J2_ARTIFACT_LIBRARY=1 (the content door, j2_artifact_lib) implies it: a served section needs a run template."""
-    return os.environ.get("J2_AUTO_REUSE") == "1" or os.environ.get("J2_ARTIFACT_LIBRARY") == "1"
+    (match_run_templates), and the router adapts the nearest existing section template before it creates one (nearest)."""
+    return os.environ.get("J2_AUTO_REUSE") == "1"
 
 
 def slug(text):
@@ -1575,7 +1574,7 @@ def same_job(need, t0):
     family is named for this run's business, both fact lists hold the same emails, times and numbers (three digits or
     more: the settings file's fact_shapes.hard), the template has every needed field, and the words of the two lists overlap by at least the settings'
     same_job_min (shared / all). A done-when item worded anew, or a fact left out, is then the same job: the template
-    is reused as it is, and the content door may serve its section. Any changed price, time or address is not."""
+    is reused as it is. Any changed price, time or address is not."""
     if not _named_for(t0.name, need.get("site")):
         return None
     mine, theirs = list(need.get("facts") or []), list(t0.context.facts_used)
@@ -1603,7 +1602,7 @@ def route(need, ctx, ask=None, first=None, closest=None):
     reason says which.
     The same job (same_job: this business, the run template's workflow, matching facts) reuses the run template's
     section template as it is although the fingerprint differs (rule "j", same_job in the decision). Like the
-    similarity floor above it is reached only with closest (J2_AUTO_REUSE=1, which J2_ARTIFACT_LIBRARY=1 implies):
+    similarity floor above it is reached only with closest (J2_AUTO_REUSE=1):
     with J2_RUN_TEMPLATES=1 or J2_TEMPLATE_LIBRARY=1 alone the routing, and what the generator is told
     (routing_rules), is what it was before these two rules.
     ctx["similar"] (a dict the run keeps, optional): the best similarity found so far for each other business in this
@@ -1654,7 +1653,7 @@ def route(need, ctx, ask=None, first=None, closest=None):
         if set(need["facts"]) <= set(t0.context.facts_used) and all(has_field(need, row, n) for n in need["fields"]):
             return done(t0, "reused", score, as_is.format(ref=ref), rule="t" if key == "first_refused" else "s",
                         **({} if key == "first_refused" else {"adapted_from": ref}))
-        # the same job is an auto-reuse rule (J2_AUTO_REUSE=1, which J2_ARTIFACT_LIBRARY=1 implies): with run
+        # the same job is an auto-reuse rule (J2_AUTO_REUSE=1): with run
         # templates alone a run template's section template with other facts is adapted to a new version, as before
         match = same_job(need, t0) if closest and key == "first_refused" else None
         if match is not None:      # the same job, worded anew: the template as it is, so its section can be served
@@ -2604,10 +2603,6 @@ def run_template_from_run(run_dir, name=None, description=None):
     earlier = {}
     for r in rows:
         deps = [key_of.get(prop.get(x, x)) for x in r.pop("_deps")]
-        cite = j2_types.cites(r["stage"]).get(r["section"]) if r["stage"] in j2_types.names() else None
-        if cite:      # a section that cites an earlier document's ids needs the workflow that wrote that list
-            sec = next((t["section"] for t in j2_types.template(cite[0]) if any(f["name"] == cite[1] for f in t["fields"])), None)
-            deps += [x["key"] for x in rows if x["stage"] == cite[0] and x["section"] == sec]
         r["depends_on"] = [k for k in dict.fromkeys(deps) if k in earlier]
         earlier[r["key"]] = r
     used = {m for r in rows for t in [r["name"]] + r["covers"] for m in SLOT_RE.findall(t)}

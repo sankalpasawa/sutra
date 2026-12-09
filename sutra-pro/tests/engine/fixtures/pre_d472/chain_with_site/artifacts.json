@@ -1,0 +1,429 @@
+{
+  "schema": "artifacts/1",
+  "rows": [
+    {
+      "name": "Website product requirements",
+      "type": "prd",
+      "kind": "type",
+      "form": "document",
+      "file": "prd.md",
+      "deliverable": true,
+      "workflows": [
+        "W-1",
+        "W-2",
+        "W-3",
+        "W-4",
+        "W-5",
+        "W-6",
+        "W-7",
+        "W-8",
+        "W-9",
+        "W-10",
+        "W-11"
+      ],
+      "depends_on": [],
+      "version": 11,
+      "sha256": "084423b71e069845bc131a23a9104b6f7587ca101bdabda627fbc4198f7401f5",
+      "time": "2026-12-08T18:24:32",
+      "workflow": "W-11",
+      "workflow_name": "Write Out of scope",
+      "stage": null,
+      "zone": null,
+      "document": false,
+      "writes": [
+        {
+          "workflow": "W-1",
+          "sha256": "295984ee617a28d7313e37859601c61f237df5b5d0abf1d130c496f3d65fc2dd",
+          "time": "2026-12-08T18:24:32",
+          "version": 1
+        },
+        {
+          "workflow": "W-2",
+          "sha256": "276a8fd03a195db6511f1cb1d147f848218105d38fab65f8245ace51a7e95a15",
+          "time": "2026-12-08T18:24:32",
+          "version": 2
+        },
+        {
+          "workflow": "W-3",
+          "sha256": "07b4f81f75c5f0d9fc0c460a1488bb979539d0240e934e4d0ddd040afe6d0e53",
+          "time": "2026-12-08T18:24:32",
+          "version": 3
+        },
+        {
+          "workflow": "W-4",
+          "sha256": "10f1a63de6e81c3bca75ea7066627112a5f988b0066ade3f70199974e7be580b",
+          "time": "2026-12-08T18:24:32",
+          "version": 4
+        },
+        {
+          "workflow": "W-5",
+          "sha256": "697be9aea588330103ca38ab9a486eac3e605467081cee47108e2e03246ef964",
+          "time": "2026-12-08T18:24:32",
+          "version": 5
+        },
+        {
+          "workflow": "W-6",
+          "sha256": "d4f1b6dfdc0819f44a30181cb2ed9f0fa15e8ecb7ff51d68bad4720a9ec16ea0",
+          "time": "2026-12-08T18:24:32",
+          "version": 6
+        },
+        {
+          "workflow": "W-7",
+          "sha256": "e0afd8be2b1b66e2284bf5eeec4c3a6874fbf0a4351443995f13b5b429858e4f",
+          "time": "2026-12-08T18:24:32",
+          "version": 7
+        },
+        {
+          "workflow": "W-8",
+          "sha256": "18e763014249dc75a4c6bf05ca500c38e48dc07e978a030f97f917c04311146c",
+          "time": "2026-12-08T18:24:32",
+          "version": 8
+        },
+        {
+          "workflow": "W-9",
+          "sha256": "daa3c6f43d1deb548759e0a69d4fecaab7fdacb95e21c4b1be4e0ce7cc2f2f00",
+          "time": "2026-12-08T18:24:32",
+          "version": 9
+        },
+        {
+          "workflow": "W-10",
+          "sha256": "7b5bc3002a2948775ffebd236cd5716449bc56c85ef200cf17d3eaf208e11e70",
+          "time": "2026-12-08T18:24:32",
+          "version": 10
+        },
+        {
+          "workflow": "W-11",
+          "sha256": "084423b71e069845bc131a23a9104b6f7587ca101bdabda627fbc4198f7401f5",
+          "time": "2026-12-08T18:24:32",
+          "version": 11
+        }
+      ]
+    },
+    {
+      "name": "Website high-level design",
+      "type": "hld",
+      "kind": "type",
+      "form": "document",
+      "file": "hld.md",
+      "deliverable": true,
+      "workflows": [
+        "W-12",
+        "W-13",
+        "W-14",
+        "W-15",
+        "W-16",
+        "W-17"
+      ],
+      "depends_on": [
+        "prd"
+      ],
+      "version": 6,
+      "sha256": "6add90d92e9b42e94597c3960dfff211ed463b5640ed612148f7638b4267804a",
+      "time": "2026-12-08T18:24:33",
+      "workflow": "W-17",
+      "workflow_name": "Write Risks",
+      "stage": null,
+      "zone": null,
+      "document": false,
+      "writes": [
+        {
+          "workflow": "W-12",
+          "sha256": "23f14c6cbbc920d91664672f88faf34be1c4bf3c1e64122ac6387276abc03387",
+          "time": "2026-12-08T18:24:33",
+          "version": 1
+        },
+        {
+          "workflow": "W-13",
+          "sha256": "1e64b3af733c87bf48a2173174ba37b645c676adaf51a8b75fbe84493a0dd290",
+          "time": "2026-12-08T18:24:33",
+          "version": 2
+        },
+        {
+          "workflow": "W-14",
+          "sha256": "0a6c20ab9636c5b12506f299aa4de9b006bcdbd0a6543c8091663425c13ca69f",
+          "time": "2026-12-08T18:24:33",
+          "version": 3
+        },
+        {
+          "workflow": "W-15",
+          "sha256": "f277b5b2ce5a5e16fccf7cb66bd119221aab88a671e96ca27cb7b916c4051c4d",
+          "time": "2026-12-08T18:24:33",
+          "version": 4
+        },
+        {
+          "workflow": "W-16",
+          "sha256": "814af493e8b96cc64ae781635f325778484c6dc19a1a20ca834d3f563461a35b",
+          "time": "2026-12-08T18:24:33",
+          "version": 5
+        },
+        {
+          "workflow": "W-17",
+          "sha256": "6add90d92e9b42e94597c3960dfff211ed463b5640ed612148f7638b4267804a",
+          "time": "2026-12-08T18:24:33",
+          "version": 6
+        }
+      ]
+    },
+    {
+      "name": "Website low-level design",
+      "type": "lld",
+      "kind": "type",
+      "form": "document",
+      "file": "lld.md",
+      "deliverable": true,
+      "workflows": [
+        "W-18",
+        "W-19",
+        "W-20",
+        "W-21",
+        "W-22"
+      ],
+      "depends_on": [
+        "prd",
+        "hld"
+      ],
+      "version": 5,
+      "sha256": "6cb322698540a670f41fa626232ca1d6f277359a893417ebc33651a7a20ad805",
+      "time": "2026-12-08T18:24:33",
+      "workflow": "W-22",
+      "workflow_name": "Write Responsive and accessibility rules",
+      "stage": null,
+      "zone": null,
+      "document": false,
+      "writes": [
+        {
+          "workflow": "W-18",
+          "sha256": "1962f74b8a9522b677d1e2385087fe385b88554eec4a9df39d9ecbd76c54efd8",
+          "time": "2026-12-08T18:24:33",
+          "version": 1
+        },
+        {
+          "workflow": "W-19",
+          "sha256": "8c998301f2ebfc540bf10ef4b6e800ceaf47a61ff748812fbfad6edd1e25a365",
+          "time": "2026-12-08T18:24:33",
+          "version": 2
+        },
+        {
+          "workflow": "W-20",
+          "sha256": "e20a23c76e11bedfd4cca8961879b06a6040ab4b780a2a94e6d9052adfdc98d6",
+          "time": "2026-12-08T18:24:33",
+          "version": 3
+        },
+        {
+          "workflow": "W-21",
+          "sha256": "34042a13f02896e846d6b0b15cafe06a9793a97e53a9f1e2950fdbd94f1cabc4",
+          "time": "2026-12-08T18:24:33",
+          "version": 4
+        },
+        {
+          "workflow": "W-22",
+          "sha256": "6cb322698540a670f41fa626232ca1d6f277359a893417ebc33651a7a20ad805",
+          "time": "2026-12-08T18:24:33",
+          "version": 5
+        }
+      ]
+    },
+    {
+      "name": "Website",
+      "type": "website",
+      "kind": "type",
+      "form": "page",
+      "file": "site/index.html",
+      "deliverable": true,
+      "workflows": [
+        "W-23",
+        "W-24",
+        "W-25",
+        "W-26",
+        "W-28"
+      ],
+      "depends_on": [
+        "hld",
+        "lld"
+      ],
+      "version": 7,
+      "sha256": "5881c46f3632db8e76b302029d674a65d96c216a9f8f5953fbff2583a992fb48",
+      "time": "2026-12-08T18:24:33",
+      "workflow": "W-28",
+      "workflow_name": "Viewport fix",
+      "stage": null,
+      "zone": null,
+      "document": false,
+      "writes": [
+        {
+          "workflow": "W-23",
+          "sha256": "cbca3a9c7aec9ddabb597fcd8b1f3d82e95f05398a5bfbcb4a779960115f34ba",
+          "time": "2026-12-08T18:24:33",
+          "version": 1
+        },
+        {
+          "workflow": "W-24",
+          "sha256": "6f57a4ffb9552f63cf46b00fcc243ca4ba58b9418765cd60467273003703916c",
+          "time": "2026-12-08T18:24:33",
+          "version": 2
+        },
+        {
+          "workflow": "W-25",
+          "sha256": "68ad48cfe081926f706d9cfaaa36aa221b5eddea3a4ea064dff3a130dcb60470",
+          "time": "2026-12-08T18:24:33",
+          "version": 3
+        },
+        {
+          "workflow": "W-26",
+          "sha256": "68ff3ba0456cf8885bc302c536e87eff4f1728ec78556ecc32832f689c5a5064",
+          "time": "2026-12-08T18:24:33",
+          "version": 4
+        },
+        {
+          "workflow": "W-28",
+          "sha256": "5881c46f3632db8e76b302029d674a65d96c216a9f8f5953fbff2583a992fb48",
+          "time": "2026-12-08T18:24:33",
+          "version": 5
+        }
+      ]
+    },
+    {
+      "name": "Work atoms",
+      "type": "atoms",
+      "kind": "record",
+      "form": "data",
+      "file": "atoms.json",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "9312a783cb57156ac1c7ee4f86955ac91b91da0a9f9f84021d02fcd73af6e776",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Audits",
+      "type": "audits",
+      "kind": "record",
+      "form": "data",
+      "file": "audits.json",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "31ed9411b3670bd696bd348390ebc0766f7113832904dce9cdc790547680320a",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Receipts",
+      "type": "receipts",
+      "kind": "record",
+      "form": "data",
+      "file": "receipts.jsonl",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "478bfde4d47f98b8491cee58538137e507f4aafd8c2bce140563df4d587616a1",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Necessary conditions",
+      "type": "conditions",
+      "kind": "record",
+      "form": "data",
+      "file": "conditions.json",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "7340eaf6018e521ab3e283367e21697a3ea0d638ae9e95142c7317d1bdb801e5",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Requirement chain",
+      "type": "chain",
+      "kind": "record",
+      "form": "data",
+      "file": "chain.json",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "ee5bac39e6fd33270316a9997f38cbd09911a8f4b3e2d59f9fb3c470defbb71c",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Charter",
+      "type": "goal",
+      "kind": "record",
+      "form": "data",
+      "file": "goal.json",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "853bc74352e55b86be7854cf11201824088e11263547cca289c0986b638dda13",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Workflows",
+      "type": "workflows",
+      "kind": "record",
+      "form": "data",
+      "file": "workflows.json",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "ef1c28b26a8c60be5bb36f70680a70ce2450b349c375a6a4dc7d4e39653e6c65",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Run summary",
+      "type": "summary",
+      "kind": "record",
+      "form": "data",
+      "file": "summary.json",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "a158d07b901b12a49ac496b618e0b8b2ad5d39c0b9e49f7df052c60284699301",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Run report",
+      "type": "report",
+      "kind": "record",
+      "form": "document",
+      "file": "report.md",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "cc64245a4d53df183492b23a959c6e4fa717016b2ee1f0c730690b3c6d50d974",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Chat log",
+      "type": "chat",
+      "kind": "record",
+      "form": "data",
+      "file": "chat.jsonl",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "cc210b93d59d5729d4e284611769415698aaa701f069e6efa524df01da48b9ee",
+      "time": "2026-12-08T18:24:33"
+    },
+    {
+      "name": "Deliverables",
+      "type": "deliverables",
+      "kind": "record",
+      "form": "data",
+      "file": "deliverables.json",
+      "deliverable": false,
+      "workflows": [],
+      "depends_on": [],
+      "version": null,
+      "sha256": "b6e739b294c73d80e39eb15952aced6f4f8cde35c151b22d58bd57d24598a101",
+      "time": "2026-12-08T18:24:32"
+    }
+  ]
+}

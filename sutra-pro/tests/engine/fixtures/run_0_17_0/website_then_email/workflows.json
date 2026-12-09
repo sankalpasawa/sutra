@@ -1,0 +1,1004 @@
+[
+  {
+    "id": "W-1",
+    "proposal_id": null,
+    "name": "Scaffold and styling",
+    "covers": [
+      1
+    ],
+    "fixes": [],
+    "covers_text": [
+      "The menu with prices is shown"
+    ],
+    "purpose": "No site exists",
+    "cost": 15,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 15,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "index.html"
+    ],
+    "completion_check": "index.html loads with a nav to every section and a main action in the hero",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "index.html loads with a nav to every section and a main action in the hero",
+        "constraints": [
+          "Other workflows' sections stay unchanged",
+          "The page loads with no console errors"
+        ],
+        "context": [
+          "charter item 1"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the workflow's section of index.html"
+        },
+        "expected_output": [
+          {
+            "text": "The site file index.html",
+            "kind": "file",
+            "target": "index.html",
+            "met": true
+          },
+          {
+            "text": "A page whose tags are balanced",
+            "kind": "test",
+            "target": "page-parses",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-1.a1",
+        "results": [
+          {
+            "atom": "W-1.a1",
+            "check": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "index.html exists in the build",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          },
+          {
+            "atom": "W-1.a1",
+            "check": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "actual": {
+              "body": true,
+              "unbalanced": []
+            },
+            "pass": true,
+            "evidence": "page parses, tags balanced",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-1.a1",
+          "attempt": 1,
+          "text": "This adds a part of the page that visitors can read and use."
+        },
+        "agent_output": {
+          "atom": "W-1.a1",
+          "attempt": 1,
+          "receipt": "W-1.a1:1",
+          "files": [
+            "site/v1.html",
+            "site/index.html"
+          ],
+          "section": "W-1",
+          "section_names": [
+            "Scaffold and styling",
+            "Brew Lab"
+          ],
+          "anchor": "hero",
+          "ids": [
+            "hero"
+          ],
+          "selectors": [
+            "#hero",
+            ".j2-btn"
+          ],
+          "checks": [
+            {
+              "check": "The site file index.html exists after the build.",
+              "type": "file-exists",
+              "target": "index.html",
+              "pass": true
+            },
+            {
+              "check": "The page parses with balanced tags.",
+              "type": "named-test",
+              "target": "page-parses",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "section": "W-1",
+    "revises": null,
+    "agent": "W-1 Builder",
+    "last_check": "style guide, usable section and head tags",
+    "style_guide": true,
+    "item_status": {
+      "The menu with prices is shown": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 1
+  },
+  {
+    "id": "W-2",
+    "proposal_id": null,
+    "name": "Core sections",
+    "covers": [
+      2,
+      3,
+      4
+    ],
+    "fixes": [],
+    "covers_text": [
+      "Opening hours are listed",
+      "The address and a map link are shown",
+      "Visitors can pre-order a coffee for pickup with a form"
+    ],
+    "purpose": "Every done-when section",
+    "cost": 45,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 45,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 2,
+    "retries_used": 0,
+    "outputs": [
+      "index.html"
+    ],
+    "completion_check": "All done-when sections present",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "All done-when sections present",
+        "constraints": [
+          "Other workflows' sections stay unchanged",
+          "The page loads with no console errors"
+        ],
+        "context": [
+          "charter item 2",
+          "charter item 3",
+          "charter item 4"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the workflow's section of index.html; the order form goes in a section with class order-form"
+        },
+        "expected_output": [
+          {
+            "text": "The site file index.html",
+            "kind": "file",
+            "target": "index.html",
+            "met": true
+          },
+          {
+            "text": "A page whose tags are balanced",
+            "kind": "test",
+            "target": "page-parses",
+            "met": true
+          },
+          {
+            "text": "The order form's buttons and fields are big enough to tap on a phone",
+            "kind": "tap",
+            "target": ".order-form",
+            "met": false
+          }
+        ],
+        "verification": [
+          {
+            "text": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "item": 2
+          },
+          {
+            "text": "R-6: every button and field in the order form is at least 44x44px on a phone",
+            "type": "tap-targets",
+            "target": ".order-form",
+            "expect": 44,
+            "item": 3
+          }
+        ],
+        "id": "W-2.a1",
+        "results": [
+          {
+            "atom": "W-2.a1",
+            "check": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "index.html exists in the build",
+            "attempt": 2,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          },
+          {
+            "atom": "W-2.a1",
+            "check": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "actual": {
+              "body": true,
+              "unbalanced": []
+            },
+            "pass": true,
+            "evidence": "page parses, tags balanced",
+            "attempt": 2,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          },
+          {
+            "atom": "W-2.a1",
+            "check": "R-6: every button and field in the order form is at least 44x44px on a phone",
+            "type": "tap-targets",
+            "target": ".order-form",
+            "expect": 44,
+            "actual": {
+              "roots": 1,
+              "checked": 0,
+              "dense": null,
+              "revealed": null,
+              "small_count": 0,
+              "small": []
+            },
+            "pass": false,
+            "evidence": "no buttons or links inside '.order-form'",
+            "attempt": 2,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          }
+        ],
+        "attempts": 2,
+        "status": "escalated",
+        "human_output": {
+          "atom": "W-2.a1",
+          "attempt": 2,
+          "text": "This adds a part of the page that visitors can read and use."
+        }
+      }
+    ],
+    "section": "W-2",
+    "revises": null,
+    "agent": "W-2 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "Opening hours are listed": {
+        "status": "built",
+        "reason": ""
+      },
+      "The address and a map link are shown": {
+        "status": "built",
+        "reason": ""
+      },
+      "Visitors can pre-order a coffee for pickup with a form": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 3
+  },
+  {
+    "id": "W-3",
+    "proposal_id": null,
+    "name": "Animations",
+    "covers": [
+      6
+    ],
+    "fixes": [],
+    "covers_text": [
+      "A loyalty-card explainer (buy 9, get the 10th free)"
+    ],
+    "purpose": "Scroll and hover effects",
+    "cost": 10,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "CSS"
+    ],
+    "completion_check": "Effects run on scroll",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 1,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "Effects run on scroll",
+        "constraints": [
+          "Other workflows' sections stay unchanged",
+          "The page loads with no console errors"
+        ],
+        "context": [
+          "charter item 6"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the workflow's section of index.html"
+        },
+        "expected_output": [
+          {
+            "text": "The site file index.html",
+            "kind": "file",
+            "target": "index.html",
+            "met": true
+          },
+          {
+            "text": "A page whose tags are balanced",
+            "kind": "test",
+            "target": "page-parses",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-3.a1",
+        "results": [
+          {
+            "atom": "W-3.a1",
+            "check": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "index.html exists in the build",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          },
+          {
+            "atom": "W-3.a1",
+            "check": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "actual": {
+              "body": true,
+              "unbalanced": []
+            },
+            "pass": true,
+            "evidence": "page parses, tags balanced",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-3.a1",
+          "attempt": 1,
+          "text": "This adds a part of the page that visitors can read and use."
+        },
+        "agent_output": {
+          "atom": "W-3.a1",
+          "attempt": 1,
+          "receipt": "W-3.a1:1",
+          "files": [
+            "site/v4.html",
+            "site/index.html"
+          ],
+          "section": "W-3",
+          "section_names": [
+            "Animations"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [
+            ".j2-extra"
+          ],
+          "checks": [
+            {
+              "check": "The site file index.html exists after the build.",
+              "type": "file-exists",
+              "target": "index.html",
+              "pass": true
+            },
+            {
+              "check": "The page parses with balanced tags.",
+              "type": "named-test",
+              "target": "page-parses",
+              "pass": true
+            }
+          ],
+          "conditions": []
+        }
+      }
+    ],
+    "section": "W-3",
+    "revises": null,
+    "agent": "W-3 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "A loyalty-card explainer (buy 9, get the 10th free)": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 4
+  },
+  {
+    "id": "W-4",
+    "proposal_id": null,
+    "name": "Viewport fix",
+    "covers": [],
+    "fixes": [
+      "F-7"
+    ],
+    "covers_text": [],
+    "purpose": "Layout works on a phone",
+    "cost": 8,
+    "estimate": 0,
+    "envelope": {
+      "money_limit": 8,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "index.html"
+    ],
+    "completion_check": "viewport meta tag present",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 2,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "viewport meta tag present",
+        "constraints": [
+          "Other workflows' sections stay unchanged",
+          "The page loads with no console errors"
+        ],
+        "context": [
+          "finding F-7"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the workflow's section of index.html"
+        },
+        "expected_output": [
+          {
+            "text": "The site file index.html",
+            "kind": "file",
+            "target": "index.html",
+            "met": true
+          },
+          {
+            "text": "A page whose tags are balanced",
+            "kind": "test",
+            "target": "page-parses",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-4.a1",
+        "results": [
+          {
+            "atom": "W-4.a1",
+            "check": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "index.html exists in the build",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          },
+          {
+            "atom": "W-4.a1",
+            "check": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "actual": {
+              "body": true,
+              "unbalanced": []
+            },
+            "pass": true,
+            "evidence": "page parses, tags balanced",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-4.a1",
+          "attempt": 1,
+          "text": "This adds a part of the page that visitors can read and use."
+        },
+        "agent_output": {
+          "atom": "W-4.a1",
+          "attempt": 1,
+          "receipt": "W-4.a1:1",
+          "files": [
+            "site/v5.html",
+            "site/index.html"
+          ],
+          "section": "W-4",
+          "section_names": [
+            "Viewport fix"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [],
+          "checks": [
+            {
+              "check": "The site file index.html exists after the build.",
+              "type": "file-exists",
+              "target": "index.html",
+              "pass": true
+            },
+            {
+              "check": "The page parses with balanced tags.",
+              "type": "named-test",
+              "target": "page-parses",
+              "pass": true
+            }
+          ],
+          "conditions": [
+            {
+              "id": "N1",
+              "met": true
+            },
+            {
+              "id": "N2",
+              "met": true
+            },
+            {
+              "id": "N3",
+              "met": true
+            },
+            {
+              "id": "N4",
+              "met": true
+            },
+            {
+              "id": "N5",
+              "met": true
+            },
+            {
+              "id": "N6",
+              "met": true
+            },
+            {
+              "id": "N7",
+              "met": true
+            },
+            {
+              "id": "N8",
+              "met": true
+            },
+            {
+              "id": "N9",
+              "met": true
+            }
+          ]
+        }
+      }
+    ],
+    "section": "W-4",
+    "revises": null,
+    "agent": "W-4 Builder",
+    "last_check": "usable section and head tags",
+    "item_status": {
+      "Layout works on a phone": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 5
+  },
+  {
+    "id": "W-5",
+    "proposal_id": null,
+    "name": "Cover item 5",
+    "covers": [
+      5
+    ],
+    "fixes": [],
+    "covers_text": [
+      "A section about the beans and the farms they come from"
+    ],
+    "purpose": "A section about the beans and the farms they come from",
+    "cost": 10,
+    "estimate": 10,
+    "envelope": {
+      "money_limit": 10,
+      "model_call_limit": 2,
+      "time_limit_minutes": 10,
+      "retry_limit": 1,
+      "stop_loss": "stop if the build fails twice"
+    },
+    "charged": true,
+    "calls_used": 1,
+    "retries_used": 0,
+    "outputs": [
+      "index.html"
+    ],
+    "completion_check": "A section about the beans and the farms they come from",
+    "dependencies": [],
+    "status": "done",
+    "cycle": 2,
+    "kind": "build",
+    "atoms": [
+      {
+        "goal": "A section about the beans and the farms they come from",
+        "constraints": [
+          "Other workflows' sections stay unchanged",
+          "The page loads with no console errors"
+        ],
+        "context": [
+          "charter item 5"
+        ],
+        "how": {
+          "kind": "AI",
+          "agent": "Builder",
+          "steps": "Write the workflow's section of index.html"
+        },
+        "expected_output": [
+          {
+            "text": "The site file index.html",
+            "kind": "file",
+            "target": "index.html",
+            "met": true
+          },
+          {
+            "text": "A page whose tags are balanced",
+            "kind": "test",
+            "target": "page-parses",
+            "met": true
+          }
+        ],
+        "verification": [
+          {
+            "text": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "item": 1
+          },
+          {
+            "text": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "item": 2
+          }
+        ],
+        "id": "W-5.a1",
+        "results": [
+          {
+            "atom": "W-5.a1",
+            "check": "The site file index.html exists after the build.",
+            "type": "file-exists",
+            "target": "index.html",
+            "expect": true,
+            "actual": true,
+            "pass": true,
+            "evidence": "index.html exists in the build",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          },
+          {
+            "atom": "W-5.a1",
+            "check": "The page parses with balanced tags.",
+            "type": "named-test",
+            "target": "page-parses",
+            "expect": true,
+            "actual": {
+              "body": true,
+              "unbalanced": []
+            },
+            "pass": true,
+            "evidence": "page parses, tags balanced",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "passed",
+        "human_output": {
+          "atom": "W-5.a1",
+          "attempt": 1,
+          "text": "This adds a part of the page that visitors can read and use."
+        },
+        "agent_output": {
+          "atom": "W-5.a1",
+          "attempt": 1,
+          "receipt": "W-5.a1:1",
+          "files": [
+            "site/v6.html",
+            "site/index.html"
+          ],
+          "section": "W-5",
+          "section_names": [
+            "Cover item 5"
+          ],
+          "anchor": null,
+          "ids": [],
+          "selectors": [
+            ".j2-extra"
+          ],
+          "checks": [
+            {
+              "check": "The site file index.html exists after the build.",
+              "type": "file-exists",
+              "target": "index.html",
+              "pass": true
+            },
+            {
+              "check": "The page parses with balanced tags.",
+              "type": "named-test",
+              "target": "page-parses",
+              "pass": true
+            }
+          ],
+          "conditions": [
+            {
+              "id": "N1",
+              "met": true
+            },
+            {
+              "id": "N2",
+              "met": true
+            },
+            {
+              "id": "N3",
+              "met": true
+            },
+            {
+              "id": "N4",
+              "met": true
+            },
+            {
+              "id": "N5",
+              "met": true
+            },
+            {
+              "id": "N6",
+              "met": true
+            },
+            {
+              "id": "N7",
+              "met": true
+            },
+            {
+              "id": "N8",
+              "met": true
+            },
+            {
+              "id": "N9",
+              "met": true
+            }
+          ]
+        }
+      }
+    ],
+    "section": "W-5",
+    "revises": null,
+    "agent": "W-5 Builder",
+    "last_check": "usable section",
+    "item_status": {
+      "A section about the beans and the farms they come from": {
+        "status": "built",
+        "reason": ""
+      }
+    },
+    "version": 6
+  },
+  {
+    "id": "W-6",
+    "proposal_id": null,
+    "name": "Send a test email",
+    "covers": [],
+    "fixes": [],
+    "covers_text": [],
+    "purpose": "The Requester asked for a test email",
+    "cost": 5,
+    "estimate": 5,
+    "envelope": {
+      "money_limit": 5,
+      "model_call_limit": 0,
+      "retry_limit": 0
+    },
+    "charged": true,
+    "calls_used": 0,
+    "retries_used": 0,
+    "outputs": [
+      "the test email"
+    ],
+    "completion_check": "The test email was sent to the configured test target",
+    "dependencies": [],
+    "status": "failed",
+    "cycle": 2,
+    "agent": "Code",
+    "section": null,
+    "revises": null,
+    "atoms": [
+      {
+        "id": "W-6.a1",
+        "goal": "Send the test email about the document",
+        "how": {
+          "agent": "code"
+        },
+        "constraints": [
+          "only to the target in J2_TEST_EMAIL",
+          "built by code, no model"
+        ],
+        "context": [],
+        "expected_output": [
+          {
+            "text": "The test email reaches the configured test target",
+            "kind": "send",
+            "target": "send_email",
+            "met": false
+          }
+        ],
+        "verification": [
+          {
+            "text": "The test email was sent to the configured test target",
+            "type": "deed-send",
+            "target": "send_email",
+            "expect": true,
+            "atom": "W-6.a1",
+            "item": 1
+          }
+        ],
+        "results": [
+          {
+            "atom": "W-6.a1",
+            "check": "The test email was sent to the configured test target",
+            "type": "deed-send",
+            "target": "send_email",
+            "expect": true,
+            "actual": "refused",
+            "pass": false,
+            "evidence": "not sent: there is no finished document to send",
+            "attempt": 1,
+            "of": 3,
+            "t": "2026-12-08T19:41:43",
+            "by": "code"
+          }
+        ],
+        "attempts": 1,
+        "status": "failed",
+        "human_output": {
+          "text": "Not sent: there is no finished document to send."
+        },
+        "deed": {
+          "channel": "email",
+          "mode": "dry-run",
+          "sent": false
+        }
+      }
+    ]
+  }
+]

@@ -58,22 +58,22 @@ def names_of(response):
 
 
 def test_the_zip_holds_the_files_the_files_tab_lists_with_relative_names_and_needs_no_token(client, run_dir):
-    (run_dir / "prd.md").write_text("# The PRD\n", encoding="utf-8")
-    (run_dir / "hld.md").write_text("# The HLD\n", encoding="utf-8")
+    (run_dir / "report.md").write_text("# The report\n", encoding="utf-8")
+    (run_dir / "goal.json").write_text("{}\n", encoding="utf-8")
     (run_dir / "site").mkdir()
     (run_dir / "site" / "index.html").write_text("<p>hi</p>", encoding="utf-8")
     (run_dir / "run.stderr.log").write_text("not a listed file", encoding="utf-8")        # plumbing the list does not name
     response = client.get("/api/teams/web/archive")
-    assert names_of(response) == ["hld.md", "prd.md", "site/index.html"]
+    assert names_of(response) == ["goal.json", "report.md", "site/index.html"]
     assert response.headers["content-type"] == "application/zip"
     assert response.headers["content-disposition"] == 'attachment; filename="web-files.zip"'
-    assert zipfile.ZipFile(io.BytesIO(response.content)).read("prd.md") == b"# The PRD\n"
+    assert zipfile.ZipFile(io.BytesIO(response.content)).read("report.md") == b"# The report\n"
     assert all(not os.path.isabs(n) and ".." not in n.split("/") for n in names_of(response))
 
 
 def test_a_saved_run_is_the_one_named_in_the_query_and_an_unknown_run_is_not_found(client, run_dir):
-    (run_dir / "prd.md").write_text("x", encoding="utf-8")
-    assert names_of(client.get(f"/api/teams/web/archive?run={RUN}")) == ["prd.md"]
+    (run_dir / "report.md").write_text("x", encoding="utf-8")
+    assert names_of(client.get(f"/api/teams/web/archive?run={RUN}")) == ["report.md"]
     assert client.get("/api/teams/web/archive?run=j2-20261101-100000-bbbb").status_code == 404
     assert client.get("/api/teams/web/archive?run=../../etc").status_code == 422
 
@@ -88,38 +88,38 @@ def test_a_team_with_no_files_or_no_such_team_is_not_found(client, run_dir):
 def test_a_link_inside_the_run_folder_that_points_outside_it_is_never_followed(client, run_dir, tmp_path):
     outside = tmp_path / "outside.md"
     outside.write_text("private", encoding="utf-8")
-    (run_dir / "prd.md").write_text("mine", encoding="utf-8")
-    os.symlink(outside, run_dir / "hld.md")
+    (run_dir / "report.md").write_text("mine", encoding="utf-8")
+    os.symlink(outside, run_dir / "goal.json")
     response = client.get("/api/teams/web/archive")
-    assert names_of(response) == ["prd.md"]
+    assert names_of(response) == ["report.md"]
     assert b"private" not in response.content
 
 
 def test_a_file_over_two_megabytes_is_left_out(client, run_dir):
-    (run_dir / "prd.md").write_text("small", encoding="utf-8")
-    (run_dir / "hld.md").write_bytes(b"x" * (team_archive.MAX_FILE + 1))
-    assert names_of(client.get("/api/teams/web/archive")) == ["prd.md"]
+    (run_dir / "report.md").write_text("small", encoding="utf-8")
+    (run_dir / "goal.json").write_bytes(b"x" * (team_archive.MAX_FILE + 1))
+    assert names_of(client.get("/api/teams/web/archive")) == ["report.md"]
 
 
 def test_a_file_that_grew_past_the_cap_after_the_guard_looked_is_left_out_whole(run_dir, monkeypatch):
-    (run_dir / "prd.md").write_bytes(b"x" * (team_archive.MAX_FILE + 10))
+    (run_dir / "report.md").write_bytes(b"x" * (team_archive.MAX_FILE + 10))
     monkeypatch.setattr(team_archive, "served_inside", lambda folder, name: os.path.join(folder, name))        # the guard saw a small file; it grew before the read
     made = team_archive.archive_of(str(run_dir), lambda s: s)
     assert made.names == ()
 
 
 def test_files_past_the_total_cap_are_left_out_and_counted(run_dir, monkeypatch):
-    (run_dir / "prd.md").write_text("a" * 600, encoding="utf-8")
-    (run_dir / "hld.md").write_text("b" * 600, encoding="utf-8")
+    (run_dir / "report.md").write_text("a" * 600, encoding="utf-8")
+    (run_dir / "goal.json").write_text("b" * 600, encoding="utf-8")
     monkeypatch.setattr(team_archive, "MAX_TOTAL", 1000)
     made = team_archive.archive_of(str(run_dir), lambda s: s)
     assert len(made.names) == 1 and made.skipped == 1
 
 
 def test_text_is_scrubbed_like_every_other_read_of_a_run_file(client, run_dir):
-    (run_dir / "prd.md").write_text(f"key {SECRET}", encoding="utf-8")
+    (run_dir / "report.md").write_text(f"key {SECRET}", encoding="utf-8")
     response = client.get("/api/teams/web/archive")
-    assert SECRET.encode() not in zipfile.ZipFile(io.BytesIO(response.content)).read("prd.md")
+    assert SECRET.encode() not in zipfile.ZipFile(io.BytesIO(response.content)).read("report.md")
 
 
 def test_the_folder_route_says_the_team_folder_with_a_tilde_and_empty_when_there_is_none(client, built, settings, tmp_path, monkeypatch):
@@ -149,32 +149,32 @@ def test_tilde(path, home, want):
 # ---- D570: where a file is on this computer (the desktop app's "Open in default app")
 
 def test_the_file_path_route_gives_the_real_full_path_of_a_listed_file_and_needs_no_token(client, run_dir):
-    (run_dir / "prd.md").write_text("# The PRD\n", encoding="utf-8")
+    (run_dir / "report.md").write_text("# The report\n", encoding="utf-8")
     (run_dir / "site").mkdir()
     (run_dir / "site" / "index.html").write_text("<p>hi</p>", encoding="utf-8")
-    flat = client.get("/api/teams/web/file-path?name=prd.md")
+    flat = client.get("/api/teams/web/file-path?name=report.md")
     nested = client.get("/api/teams/web/file-path", params={"name": "site/index.html"})
     assert flat.status_code == nested.status_code == 200
-    assert flat.json() == {"path": os.path.realpath(run_dir / "prd.md")}
+    assert flat.json() == {"path": os.path.realpath(run_dir / "report.md")}
     assert nested.json() == {"path": os.path.realpath(run_dir / "site" / "index.html")}
     assert os.path.isabs(flat.json()["path"]) and os.path.isfile(nested.json()["path"])
 
 
 def test_the_file_path_route_follows_the_saved_run_named_in_the_query(client, run_dir):
-    (run_dir / "prd.md").write_text("x", encoding="utf-8")
-    assert client.get(f"/api/teams/web/file-path?name=prd.md&run={RUN}").json() == {"path": os.path.realpath(run_dir / "prd.md")}
-    assert client.get("/api/teams/web/file-path?name=prd.md&run=j2-20261101-100000-bbbb").status_code == 404
-    assert client.get("/api/teams/web/file-path?name=prd.md&run=../../etc").status_code == 422
+    (run_dir / "report.md").write_text("x", encoding="utf-8")
+    assert client.get(f"/api/teams/web/file-path?name=report.md&run={RUN}").json() == {"path": os.path.realpath(run_dir / "report.md")}
+    assert client.get("/api/teams/web/file-path?name=report.md&run=j2-20261101-100000-bbbb").status_code == 404
+    assert client.get("/api/teams/web/file-path?name=report.md&run=../../etc").status_code == 422
 
 
 def test_the_file_path_route_names_only_files_the_artifact_route_would_serve(client, run_dir, tmp_path):
-    (run_dir / "prd.md").write_text("mine", encoding="utf-8")
+    (run_dir / "report.md").write_text("mine", encoding="utf-8")
     (run_dir / "scratch.bin").write_bytes(b"\x00\x01")                                       # a file of the run folder: the run's records list it, so the artifact route serves it
     assert client.get("/api/teams/web/file-path?name=scratch.bin").json() == {"path": os.path.realpath(run_dir / "scratch.bin")}
     (tmp_path / "outside.md").write_text("private", encoding="utf-8")
-    os.symlink(tmp_path / "outside.md", run_dir / "hld.md")
-    (run_dir / "lld.md").write_bytes(b"x" * (team_archive.MAX_FILE + 1))
-    for name in ("nothing.md", "../outside.md", "site/../../outside.md", str(tmp_path / "outside.md"), "hld.md", "lld.md", "site"):
+    os.symlink(tmp_path / "outside.md", run_dir / "goal.json")
+    (run_dir / "workflows.json").write_bytes(b"x" * (team_archive.MAX_FILE + 1))
+    for name in ("nothing.md", "../outside.md", "site/../../outside.md", str(tmp_path / "outside.md"), "goal.json", "workflows.json", "site"):
         response = client.get("/api/teams/web/file-path", params={"name": name})
         assert response.status_code == 404, name
         assert "private" not in response.text and str(tmp_path) not in response.text
@@ -183,17 +183,17 @@ def test_the_file_path_route_names_only_files_the_artifact_route_would_serve(cli
 
 
 def test_the_file_path_route_for_a_team_that_is_not_there_is_not_found(client, run_dir):
-    (run_dir / "prd.md").write_text("x", encoding="utf-8")
-    nowhere = client.get("/api/teams/nowhere/file-path?name=prd.md")
+    (run_dir / "report.md").write_text("x", encoding="utf-8")
+    nowhere = client.get("/api/teams/nowhere/file-path?name=report.md")
     assert nowhere.status_code == 404 and nowhere.json()["error"]["message"] == "that project was not found"
     missing = client.get("/api/teams/web/file-path?name=gone.md")
     assert missing.status_code == 404 and missing.json()["error"]["message"] == "a file of that project was not found"
-    assert client.get("/api/teams/..%2F..%2Fx/file-path?name=prd.md").status_code in (404, 422)
-    assert team_archive.real_path_of(None, "prd.md") is None
+    assert client.get("/api/teams/..%2F..%2Fx/file-path?name=report.md").status_code in (404, 422)
+    assert team_archive.real_path_of(None, "report.md") is None
 
 
 def test_the_file_path_route_answers_with_the_real_place_of_a_link_that_stays_inside_the_run_folder(client, run_dir):
-    (run_dir / "prd.md").write_text("mine", encoding="utf-8")
-    os.symlink(run_dir / "prd.md", run_dir / "hld.md")
-    answer = client.get("/api/teams/web/file-path?name=hld.md").json()["path"]
-    assert answer == os.path.realpath(run_dir / "prd.md") != str(run_dir / "hld.md")
+    (run_dir / "report.md").write_text("mine", encoding="utf-8")
+    os.symlink(run_dir / "report.md", run_dir / "goal.json")
+    answer = client.get("/api/teams/web/file-path?name=goal.json").json()["path"]
+    assert answer == os.path.realpath(run_dir / "report.md") != str(run_dir / "goal.json")

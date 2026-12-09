@@ -35,6 +35,7 @@ from sutra_app.library.wire import WIRE_FILES, WIRE_PAYLOADS
 from sutra_app.library.workflow import registered_from_j2
 
 REPO = Path(__file__).resolve().parents[2]
+OLD_CHAIN = REPO / "tests" / "engine" / "fixtures" / "pre_d472" / "chain_with_site"      # a recorded run made before D472 (D591: no engine run writes these records now)
 
 # ---- the golden runs: one child process per scenario -------------------------------------------------------------------------
 HARNESS = textwrap.dedent(r'''
@@ -67,14 +68,11 @@ HARNESS = textwrap.dedent(r'''
     rec.fake_chrome(j2.j2_check)
     run = j2.J2Run(run_dir=base / "runs" / "j2-20261104-100004-7f3a")
     brief = rec.BREW_LAB
-    if scenario == "prd":      # P56 (D472): a PRD run is an old run's shape: it plans as before D472
-        sys.path.insert(0, os.path.join(repo, "tests", "engine"))
-        import legacy_chain
-        j2.J2Run._doc_type = staticmethod(lambda k: False)
-        j2.J2Run._plan_stages = legacy_chain.old_plan_stages
-        run.set_output("prd")
-        run.budget = 200      # D457: an eleven-section PRD costs 148; the default 100 funds none of it (as the prd golden scenario)
-        brief = "Write a PRD for QuickQueue, a mobile app that lets clinic patients join a waiting line remotely. Users: patients at small clinics and the front-desk staff who manage the line. Problem: patients wait 45 minutes on average in crowded waiting rooms. Must-have features: join the queue from a phone, live position updates, SMS alert when 2 patients are ahead, staff dashboard to call the next patient. Constraints: works on low-end Android phones; no patient health data stored. Success: average in-room wait under 10 minutes; 60% of patients join remotely within 3 months."
+    if scenario == "doc":      # D591: the document form that is left is project work, a type the host registers
+        from sutra_app.engine import capabilities
+        capabilities.register(j2)
+        run.set_output("project")
+        brief = "Check the details of the app in the repo and update the J2 prototype so that its settings page matches the app: look at the settings code, list what differs, change the prototype page to match, and say what you verified and what is left to do."
     if scenario == "auto":
         brief = "a website for my cafe"
     assert run.user_says(brief) is True
@@ -103,7 +101,7 @@ def run_scenario(scenario: str, folder: Path) -> Path:
 @pytest.fixture(scope="module")
 def golden(tmp_path_factory) -> dict[str, Path]:
     base = tmp_path_factory.mktemp("records")
-    return {name: run_scenario(name, base / name) for name in ("site", "prd", "board", "late", "auto")}
+    return {name: run_scenario(name, base / name) for name in ("site", "doc", "board", "late", "auto")}
 
 
 def documents(run_dir: Path):
@@ -154,8 +152,9 @@ def says(error: R.RecordRejected, path: str, *words: str) -> bool:
 # ============================================ the golden runs ===============================================================
 def test_every_json_file_of_a_mock_run_is_accepted_in_strict_mode(golden):
     seen_routes, checked = set(), 0
-    for scenario, folder in golden.items():
-        for name, doc in documents(folder / "run"):
+    sources = [(s, f / "run") for s, f in golden.items()] + [("pre_d472", OLD_CHAIN)]      # D591: the chain's records come from a recorded run
+    for scenario, folder in sources:
+        for name, doc in documents(folder):
             route = R.route_for(name)
             if route is None:
                 assert R.is_unchecked(name), f"{scenario}: {name} is a J2 file that the catalogue does not know"
@@ -440,7 +439,7 @@ def test_the_engine_hook_gets_the_library_validator_and_traces_a_rejection(monke
 # ============================================ one rule of one file at a time ================================================
 def test_goal_json_is_a_site_or_a_document_charter_by_its_product_name(golden):
     assert R.gate_record("goal.json", first(golden["site"] / "run", "goal.json"), mode="strict").kind == "site"
-    charter = first(golden["prd"] / "run", "goal.json")
+    charter = first(OLD_CHAIN, "stage-prd.json")["goal"]      # the PRD stage's charter of a run made before D472
     assert "product_name" in charter and R.gate_record("goal.v2.json", charter, mode="strict").kind == "doc"
 
 
@@ -515,20 +514,21 @@ def test_calls_jsonl_lines_carry_the_call_and_its_texts(golden):
 
 
 def test_artifact_data_is_checked_by_shape_for_any_type(golden):
-    prd = first(golden["prd"] / "run", "prd.json")
-    assert R.gate_record("prd.json", prd, mode="strict").family == "artifact_data"
-    assert R.gate_record("site/prd-v6.json", prd, mode="strict") is not None
-    assert says(rejected("prd.json", {**prd, "schema": "artifact-schema/9"}), "", "schema must be")
-    assert R.gate_record("prd.json", mutated(prd, "sections", "Mystery", {"a": 1}), mode="strict") is not None      # a section is a name: the type's template is J2's
-    assert rejected("prd.json", {**prd, "artifact": "Site"}).violations                                           # the kind is a name by shape
-    assert rejected("prd.json", mutated(prd, "sections", "Problem", "not an object")).violations
-    assert rejected("prd.json", {**prd, "sections": {"": {"a": 1}}}).violations
+    page = first(golden["site"] / "run", "website.json")
+    assert R.gate_record("website.json", page, mode="strict").family == "artifact_data"
+    assert R.gate_record("site/website-v6.json", page, mode="strict") is not None
+    assert says(rejected("website.json", {**page, "schema": "artifact-schema/9"}), "", "schema must be")
+    assert R.gate_record("website.json", mutated(page, "sections", "Mystery", {"a": 1}), mode="strict") is not None      # a section is a name: the type's template is J2's
+    assert rejected("website.json", {**page, "artifact": "Site"}).violations                                           # the kind is a name by shape
+    section = next(iter(page["sections"]))
+    assert rejected("website.json", mutated(page, "sections", section, "not an object")).violations
+    assert rejected("website.json", {**page, "sections": {"": {"a": 1}}}).violations
 
 
 def test_a_document_of_a_type_that_is_not_one_of_the_first_three_is_accepted_everywhere(golden):
     """A type J2 reads from data (here `business_report`): its data file, its site copy and its stage file are checked."""
-    prd = first(golden["prd"] / "run", "prd.json")
-    report = {**prd, "template": "Report/1", "artifact": "business_report", "sections": {"Summary": {"text": "t", "assumptions": []}}}
+    page = first(golden["site"] / "run", "website.json")
+    report = {**page, "template": "Report/1", "artifact": "business_report", "sections": {"Summary": {"text": "t", "assumptions": []}}}
     assert R.gate_record("business_report.json", report, mode="strict").family == "artifact_data"
     assert R.gate_record("site/business_report-v2.json", report, mode="strict") is not None
     assert R.gate_record("stage-business_report.json", {"kind": "business_report", "sections": []}, mode="strict").family == "run_file.object"
@@ -554,15 +554,15 @@ def test_a_document_file_and_its_site_copy_have_the_same_shape(golden):
 
 
 def test_chain_rows_name_requirement_component_section_and_atoms(golden):
-    chain = first(golden["prd"] / "run", "chain.json")
+    chain = first(OLD_CHAIN, "chain.json")
     assert len(R.check_record("chain.json", chain)) == len(chain) > 0
     assert rejected("chain.json", mutated(chain, 0, "atoms", ["nope"])).violations
     assert rejected("chain.json", mutated(chain, 0, "stray", 1)).violations
 
 
 def test_the_open_files_are_bounded_json_of_the_right_outer_shape(golden):
-    run = golden["prd"] / "run"
-    assert R.check_record("documents.json", first(run, "documents.json"))[0].family == "run_file.object"
+    run = golden["site"] / "run"
+    assert R.check_record("documents.json", first(OLD_CHAIN, "documents.json"))[0].family == "run_file.object"
     assert R.check_record("change.json", [{"id": "CH-1"}])[0].family == "run_file.list"
     assert R.check_record("settings.json", {"decide_for_me": True})[0].family == "run_file.object"
     deep = {}

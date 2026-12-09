@@ -1,0 +1,167 @@
+[
+  {
+    "cycle": 3,
+    "version": 5,
+    "results": [
+      {
+        "id": "F-1",
+        "criterion": "The Pages and sections section is written for Brew Lab, and names every component (C1, C2, C3, C4) it implements",
+        "verdict": "PASS",
+        "note": "Pages and sections: 40 words",
+        "severity": "low",
+        "confidence": "high",
+        "needs_requester_fact": null,
+        "item": 1,
+        "pass": true
+      },
+      {
+        "id": "F-2",
+        "criterion": "The Interactive elements section is written for Brew Lab",
+        "verdict": "PASS",
+        "note": "Interactive elements: 56 words",
+        "severity": "low",
+        "confidence": "high",
+        "needs_requester_fact": null,
+        "item": 2,
+        "pass": true
+      },
+      {
+        "id": "F-3",
+        "criterion": "The Form fields section is written for Brew Lab",
+        "verdict": "PASS",
+        "note": "Form fields: 32 words",
+        "severity": "low",
+        "confidence": "high",
+        "needs_requester_fact": null,
+        "item": 3,
+        "pass": true
+      },
+      {
+        "id": "F-4",
+        "criterion": "The File structure section is written for Brew Lab",
+        "verdict": "PASS",
+        "note": "File structure: 15 words",
+        "severity": "low",
+        "confidence": "high",
+        "needs_requester_fact": null,
+        "item": 4,
+        "pass": true
+      },
+      {
+        "id": "F-5",
+        "criterion": "The Responsive and accessibility rules section is written for Brew Lab",
+        "verdict": "PASS",
+        "note": "Responsive and accessibility rules: 18 words",
+        "severity": "low",
+        "confidence": "high",
+        "needs_requester_fact": null,
+        "item": 5,
+        "pass": true
+      }
+    ],
+    "extra_issues": [],
+    "rubric": [
+      {
+        "id": "D-1",
+        "item": "D-1",
+        "criterion": "Every page section has an id and implements at least one component",
+        "verdict": "PASS",
+        "note": "Mock: read from the text",
+        "rubric": true,
+        "severity": "medium",
+        "pass": true
+      },
+      {
+        "id": "D-2",
+        "item": "D-2",
+        "criterion": "Every interactive element has a selector, a trigger and a behaviour",
+        "verdict": "PASS",
+        "note": "Mock: read from the text",
+        "rubric": true,
+        "severity": "medium",
+        "pass": true
+      },
+      {
+        "id": "D-3",
+        "item": "D-3",
+        "criterion": "Every form field has a type, a required flag and a validation rule",
+        "verdict": "PASS",
+        "note": "Mock: read from the text",
+        "rubric": true,
+        "severity": "medium",
+        "pass": true
+      },
+      {
+        "id": "D-4",
+        "item": "D-4",
+        "criterion": "Consistent with the HLD: every component is built by a section",
+        "verdict": "PASS",
+        "note": "Mock: read from the text",
+        "rubric": true,
+        "severity": "medium",
+        "pass": true
+      },
+      {
+        "id": "D-5",
+        "item": "D-5",
+        "criterion": "No invented facts: every fact comes from the brief or the Requester's answers or the earlier documents, or is labelled \"Assumption:\"; the evidence quotes each unlabelled claim",
+        "verdict": "PASS",
+        "note": "Mock: read from the text",
+        "rubric": true,
+        "severity": "medium",
+        "pass": true
+      }
+    ],
+    "mechanical": {},
+    "screenshot": null,
+    "all_pass": true,
+    "output": "lld",
+    "conditions": [
+      {
+        "id": "L1",
+        "text": "All five sections are present and not empty",
+        "check": "sections-present",
+        "met": true,
+        "evidence": "all 5 sections present, none empty"
+      },
+      {
+        "id": "L2",
+        "text": "Section, element and field ids are unique, and every section has an id",
+        "check": "lld-ids-unique",
+        "met": true,
+        "evidence": "10 entry ids and 8 selectors, all unique"
+      },
+      {
+        "id": "L3",
+        "text": "Every interactive element has a selector, a trigger and a behaviour",
+        "check": "lld-elements",
+        "met": true,
+        "evidence": "each of the 4 interactive element(s) has a selector, a trigger and a behaviour"
+      },
+      {
+        "id": "L4",
+        "text": "Every form field has a name, a type and a required flag",
+        "check": "lld-fields",
+        "met": true,
+        "evidence": "each of the 2 form field(s) has a name, a type and a required flag"
+      },
+      {
+        "id": "L5",
+        "text": "Every HLD component appears in an LLD section",
+        "check": "chain-ids",
+        "met": true,
+        "evidence": "each of C1, C2, C3, C4 appears in Pages and sections"
+      },
+      {
+        "id": "L6",
+        "text": "No invented facts: every number, email and proper name comes from the charter, the Requester's answers or the earlier documents, or sits in an Assumption: line",
+        "check": "no-invented-facts",
+        "met": true,
+        "evidence": "every number, email and proper name comes from the charter or the Requester's answers, or sits in an Assumption: line",
+        "severity": "warn",
+        "assumptions": []
+      }
+    ],
+    "read": "Read lld.md v5: Pages and sections (40 words); Interactive elements (56 words); Form fields (32 words); File structure (15 words); Responsive and accessibility rules (18 words)"
+  }
+]

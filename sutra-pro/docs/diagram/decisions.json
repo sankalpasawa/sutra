@@ -2737,6 +2737,11 @@
   "anchor": null
  },
  {
+  "id": "D591",
+  "label": "the document chain is deleted; a send stays a stage; an old chain's follow-up ends in plain words (D591)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D593",
   "label": "a real run may start with any python the computer has (P106)",
   "anchor": null

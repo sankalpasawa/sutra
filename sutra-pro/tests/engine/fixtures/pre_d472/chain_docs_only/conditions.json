@@ -1,0 +1,46 @@
+[
+  {
+    "id": "L1",
+    "text": "All five sections are present and not empty",
+    "check": "sections-present",
+    "met": true,
+    "evidence": "all 5 sections present, none empty"
+  },
+  {
+    "id": "L2",
+    "text": "Section, element and field ids are unique, and every section has an id",
+    "check": "lld-ids-unique",
+    "met": true,
+    "evidence": "10 entry ids and 8 selectors, all unique"
+  },
+  {
+    "id": "L3",
+    "text": "Every interactive element has a selector, a trigger and a behaviour",
+    "check": "lld-elements",
+    "met": true,
+    "evidence": "each of the 4 interactive element(s) has a selector, a trigger and a behaviour"
+  },
+  {
+    "id": "L4",
+    "text": "Every form field has a name, a type and a required flag",
+    "check": "lld-fields",
+    "met": true,
+    "evidence": "each of the 2 form field(s) has a name, a type and a required flag"
+  },
+  {
+    "id": "L5",
+    "text": "Every HLD component appears in an LLD section",
+    "check": "chain-ids",
+    "met": true,
+    "evidence": "each of C1, C2, C3, C4 appears in Pages and sections"
+  },
+  {
+    "id": "L6",
+    "text": "No invented facts: every number, email and proper name comes from the charter, the Requester's answers or the earlier documents, or sits in an Assumption: line",
+    "check": "no-invented-facts",
+    "met": true,
+    "evidence": "every number, email and proper name comes from the charter or the Requester's answers, or sits in an Assumption: line",
+    "severity": "warn",
+    "assumptions": []
+  }
+]

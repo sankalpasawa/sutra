@@ -102,14 +102,6 @@
           "html_path": "html",
           "name": "the anchor points at an element in the html",
           "from": "N4"
-        },
-        {
-          "rule": "ref_exists",
-          "path": "implements",
-          "target": "lld.sections[].id",
-          "fail_text": "{id} implements {bad}, which is not a section of the LLD",
-          "name": "implements points at a section id of the LLD",
-          "from": "N8"
         }
       ]
     }

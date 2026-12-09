@@ -1,7 +1,7 @@
 {
  "change_checks": 192,
- "flow_fast_ok_lines": 91,
- "flow_fast_ok_lines_with_extraction": 134,
+ "flow_fast_ok_lines": 60,
+ "flow_fast_ok_lines_with_extraction": 82,
  "j2_commit": "ee659fb54aec75bf7f5139516791aee20a0474fa",
  "j2_flow_test_sha256": "ff52fddeee2b40f153869fa73091839fa9810e12866534bf572d6e167558362d",
  "known_upstream_failures": [
@@ -9,7 +9,7 @@
   "graph_map",
   "warm_ui"
  ],
- "legacy_flow_test_sha256": "a02a40e8469bef9ca2d405008e4922a06477921f63efd14bb15d185b6c43091b",
+ "legacy_flow_test_sha256": "059cc455d1f61a05e777f7aa8b654e74cc5cc3febf5f90c611cab610881baeb6",
  "realization_checks": 98,
  "skip_lines_with_extraction": [
   "replay test skipped: runs/j2-20261015-114723 not found",

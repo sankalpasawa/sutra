@@ -117,8 +117,7 @@ class Published:
 
 
 EMPTY_LIVE = {"schema": "engine-live/1", "pid": None, "at": "", "output": None, "doc": False, "out_label": None,
-              "docset": [], "stages": [], "stage_i": 0, "docs": {}, "board": {"schema": "board/1", "entries": []},
-              "site_tag": "", "sites": 0}
+              "stages": [], "stage_i": 0, "board": {"schema": "board/1", "entries": []}, "sites": 0}
 
 
 # ------------------------------------------------------------------------------------------------------------- publishing
@@ -131,8 +130,8 @@ def live_state(run) -> Tuple[dict, dict]:
     reads per request."""
     snap = {**run.snapshot(0), "saved": None}
     live = {"schema": "engine-live/1", "pid": os.getpid(), "at": _now(), "output": run.output, "doc": bool(run.doc),
-            "out_label": (run.out or {}).get("label"), "docset": list(run.docset), "stages": list(run.stages), "stage_i": run.stage_i,
-            "docs": run.docs, "board": run.board, "site_tag": run.site_tag, "sites": len(run.sites)}
+            "out_label": (run.out or {}).get("label"), "stages": list(run.stages), "stage_i": run.stage_i,
+            "board": run.board, "sites": len(run.sites)}
     return snap, live
 
 
@@ -244,7 +243,7 @@ def _with_studio(ctx: RunCtx, snap: dict) -> dict:
     if isinstance(snap.get("studio"), dict) or not isinstance(snap.get("workflows"), list):
         return snap
     d = _dir(ctx)
-    docs = (j2._read(d, "documents.json", {}) if d else None) or _live_dict(ctx)["docs"]
+    docs = (j2._read(d, "documents.json", {}) if d else None) or {}
     return {**snap, "studio": j2_studio.build(snap, docs if isinstance(docs, dict) else {})}
 
 
@@ -294,12 +293,12 @@ def _library(ctx: RunCtx):
 
 
 def _site_path(ctx: RunCtx, version: int) -> Optional[str]:
-    """The file of version `version` of the live run's page: `site/v<n>.html`, or `site/<tag>v<n>.md` for a document."""
+    """The file of version `version` of the live run's page: `site/v<n>.html`, or `site/v<n>.md` for a document."""
     d = _dir(ctx)
     if not d:
         return None
     live = _live_dict(ctx)
-    return os.path.join(d, "site", f"{live['site_tag']}v{version}.md" if live["doc"] else f"v{version}.html")
+    return os.path.join(d, "site", f"v{version}.md" if live["doc"] else f"v{version}.html")
 
 
 def _read_text(path: Optional[str]) -> str:
@@ -422,14 +421,12 @@ def preview(ctx: RunCtx, q: dict) -> Reply:
 def docs(ctx: RunCtx, q: dict) -> Reply:
     """The Documents tab: every document a run has, of any document-form type, read-only (J2's `docs_view`, D168), in `types.json` order
     (local types, then the run's recorded ones): `{type: {asked, text, workflows, label, tag, color}}`. A document is the run's when its file
-    exists, its record says it was built (`documents.json`; live: the run's) or the run asked for it (live: its docset; saved: `summary.json`
-    `design_documents.requested`), written or not."""
+    exists, its record says it was built (`documents.json`) or the run asked for it (`summary.json` `design_documents.requested`), written
+    or not. Only a run made before D472 has either record: a new run's documents are the files its brief named (`_named_documents`)."""
     d = _dir(ctx)
     d = d if d and os.path.isdir(d) else None                               # a missing run folder: the empty shape
-    live = None if _saved(ctx) else _live_dict(ctx)
-    made = (live["docs"] if live else j2._read(d, "documents.json", {}) if d else {}) or {}
-    asked = live["docset"] if live else ((((j2._read(d, "summary.json", {}) if d else {}) or {}).get("design_documents") or {})
-                                         .get("requested") or [])
+    made = (j2._read(d, "documents.json", {}) if d else {}) or {}
+    asked = ((((j2._read(d, "summary.json", {}) if d else {}) or {}).get("design_documents") or {}).get("requested") or [])
     out = {}
     for t in j2_artifacts.load_types(d)["types"]:
         k = t["name"]
@@ -721,7 +718,8 @@ def artifacts_tree(ctx: RunCtx, q: dict) -> Reply:
 def artifacts_groups(ctx: RunCtx, q: dict) -> Reply:
     """The Artifacts pane's five groups (artifacts-groups/1), made from the same data as the Map like `artifacts_tree`.
 
-    J2's Documents group knows its own PRD, HLD and LLD only. The report of an output a capability added (the project report) is
+    J2's Documents group knows the documents of a run made before D472 (a PRD, HLD and LLD) and the folder a documents product writes. The report
+    of an output a capability added (the project report) is
     asked of the registry (`capabilities.documents`, D146), and its row is added to the Documents group and to the top-level
     `documents` map: nothing of J2's constants is edited, and the next output with a report file needs no work here."""
     d = _dir(ctx)
@@ -805,7 +803,7 @@ def record(ctx: RunCtx, q: dict) -> Reply:
         snap = j2.saved_snapshot_dir(d, ctx.run_id, 0) if d else None
         docs = (j2._read(d, "documents.json", {}) or {}) if d else {}
     else:
-        snap, docs = effective_snapshot(ctx), _live_dict(ctx)["docs"]
+        snap, docs = effective_snapshot(ctx), {}
     if q.get("art") is not None:
         row = next((r for r in j2_artifacts.listing(d)["deliverables"] if r["name"] == q["art"]), None)
         rec = j2_studio.deliverable_record(snap, docs, row) if row and snap else None

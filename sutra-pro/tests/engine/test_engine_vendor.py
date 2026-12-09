@@ -20,8 +20,8 @@ MD = ENGINE / "VENDORED.md"
 SEED_INDEX = ENGINE / "seed" / "library" / "index.json"
 PIN = "ee659fb54aec75bf7f5139516791aee20a0474fa"          # sync 8 (D244): J2 main, a sutra commit that touched prototypes/j2 (not tagged)
 PIN_TREE = "ddc9a7875b4e4d0d2d6af1d8f8764e1f0ddd2d37"     # `git rev-parse <PIN>:prototypes/j2`
-FILES = 550                                               # what the script builds from that extraction, VENDORED.md and the 23 pinned own files included (D588; 527 before them)
-CODE = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_lib", "j2_artifact_models", "j2_artifacts", "j2_board", "j2_change",
+FILES = 512                                               # what the script builds from that extraction, VENDORED.md and the 5 pinned own files included (D588: 550 with 23; D591 deleted 18 own files and 20 J2 files)
+CODE = ("j2", "j2_agent", "j2_agent_models", "j2_agent_views", "j2_artifact_models", "j2_artifacts", "j2_board", "j2_change",
         "j2_check", "j2_map", "j2_realization", "j2_rules", "j2_schema", "j2_send", "j2_story", "j2_studio", "j2_template_lib",
         "j2_types")
 SIBLINGS = set(CODE) | {"llm", "rehydrate"}
@@ -95,18 +95,15 @@ def test_every_vendored_module_imports_in_a_clean_process(tmp_path):
 # ---- the data files -----------------------------------------------------------------------------------------------------
 def test_the_data_files_are_all_there():
     assert {p.name for p in (ENGINE / "agents" / "j2").iterdir()} == ROLE_FILES
-    assert {p.name for p in (ENGINE / "conditions").iterdir()} == {"agent.json", "document.json", "hld.json", "lld.json", "prd.json",
-                                                                    "website.json",      # agent.json: J2's folder form (sync 7)
-                                                                    "agent_prd.json", "agent_hld.json", "agent_lld.json",      # D458, Sutra's own (P87)
-                                                                    "notes.json"}      # D472, Sutra's own (P87)
+    assert {p.name for p in (ENGINE / "conditions").iterdir()} == {"agent.json", "document.json", "website.json",      # agent.json: J2's folder form (sync 7)
+                                                                    "notes.json"}      # D472, Sutra's own (P87); D591: the conditions of prd, hld, lld and the agent documents are gone
     for generic in (ENGINE / "templates").glob("*/generic.json"):
         json.loads(generic.read_text(encoding="utf-8"))
-    assert sorted(p.parent.name for p in (ENGINE / "templates").glob("*/generic.json")) == \
-        ["agent_hld", "agent_lld", "agent_prd", "business_report", "design", "hld", "lld", "prd", "website"]
+    assert sorted(p.parent.name for p in (ENGINE / "templates").glob("*/generic.json")) == ["design", "website"]      # D591: the document types are gone
     # D161: the whole tree is vendored (18 type text files in sync 5, plus library-settings.json in sync 6, plus the agent form's four
-    # files and the two shared builder texts in sync 7), but for templates/README.md; plus Sutra's own files (P87): the agent PRD, HLD
-    # and LLD (D458, 5 files each) and the notes form (D472, 4 files)
-    assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 + 3 * 5 + 4 and not (ENGINE / "templates" / "README.md").exists()
+    # files and the two shared builder texts in sync 7), but for templates/README.md and the 16 files of prd, hld, lld and business_report (D591);
+    # plus Sutra's own files (P87): the notes form (D472, 4 files)
+    assert sum(1 for p in (ENGINE / "templates").rglob("*") if p.is_file()) == 31 - 16 + 4 and not (ENGINE / "templates" / "README.md").exists()
     assert sorted(p.name for p in (ENGINE / "artifacts").iterdir()) == ["real_run.md", "types.json"]      # sync 7: the artifacts tree
     assert sorted(p.name for p in (ENGINE / "templates" / "document").iterdir()) == \
         ["atom_rules.md", "builder.md", "charter.txt", "intake.md"]
@@ -155,7 +152,7 @@ def test_the_vendoring_script_pins_the_same_commit_and_tree_as_the_header():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert (module.BASELINE, module.BASELINE_TREE) == (PIN, PIN_TREE)
-    assert len(module.CODE) == 19 and tuple(Path(n).stem for n in module.CODE) == CODE
+    assert len(module.CODE) == 18 and tuple(Path(n).stem for n in module.CODE) == CODE
 
 
 def test_every_recorded_vendored_hash_matches_the_file():
@@ -169,7 +166,7 @@ def test_sutras_own_data_files_are_a_patch_and_never_a_row_of_the_j2_table():
     """P87: a file J2 does not have is in the second table, so `j2_diff_of_record.py` and test_j2_scope.py, which read the first one as
     J2's files, never look for it in J2."""
     own = own_rows()
-    assert len(own) == 23 and {patch for _, patch, _ in own} == {"P87"}
+    assert len(own) == 5 and {patch for _, patch, _ in own} == {"P87"}      # D591: the 18 files of the agent documents are gone
     assert not {v for v, *_ in rows()} & {o for o, *_ in own}
 
 
@@ -237,7 +234,7 @@ def test_the_patch_table_has_p1_to_p70_without_p6_p13_p20_p32_sut19s_p36_to_p40_
     unfunded or skipped and sends the hold to the Requester's one question (D601); P125 gives Audit of a folder or a document the room its model has, not a flat SITE_LIMIT (D602); P130 keeps a failed atom of a queued or held workflow of a live run open (D611); P135 holds the real run of a workflow whose own checks did not pass (D613); P136 makes settled one rule for the run summary and the part counters (D614)."""
     table = MD.read_text(encoding="utf-8").split("## Files")[0]
     ids = re.findall(r"^\| (P\d+) \|", table, re.M)
-    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P106", "P107", "P108", "P113", "P114", "P115", "P117", "P118", "P119", "P123", "P124", "P125", "P130", "P135", "P136"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583; P106: D593; P107: D594; P108: D595; P113, P114: D596; P115: D597; P117, P118: D598; P119: D599; P123, P124: D601; P125: D602; P130: D611; P135: D613; P136: D614
+    assert ids == [f"P{n}" for n in range(1, 71) if n not in (6, 13, 20, 32, 36, 37, 38, 39, 40, 44, 45, 53)] + ["P80", "P81", "P82", "P83", "P84", "P85", "P86", "P87", "P89", "P91", "P92", "P93", "P94", "P95", "P96", "P97", "P98", "P104", "P105", "P106", "P107", "P108", "P113", "P114", "P115", "P117", "P118", "P119", "P123", "P124", "P125", "P130", "P135", "P136", "P137", "P138"]      # P56: D472; P80: D502; P81: D503; P82: D504; P83-P86: D507-D510; P87: D457, D458, D472; P89: D558; P91: D560; P92: D561; P93: D562; P94: D563; P95: D565; P96, P97: D571; P98: D572; P104, P105: D583; P106: D593; P107: D594; P108: D595; P113, P114: D596; P115: D597; P117, P118: D598; P119: D599; P123, P124: D601; P125: D602; P130: D611; P135: D613; P136: D614; P137, P138: D591
     assert "P20" not in ids
     used = {p for _, _, patches, _, _ in rows() for p in patches.split(",") if p != "-"}
     assert used == set(ids)
@@ -260,6 +257,7 @@ def test_a_patch_listed_for_a_file_leaves_its_mark_in_it():
              "P130": ("j2_schema.py", "P130 (D611)"),      # D611
              "P135": ("j2.py", "def _checks_open"),      # D613
              "P136": ("j2_studio.py", "def flagged"), "P136 ": ("j2.py", "built_checks_failed"),      # D614
+             "P137": ("j2.py", "mock_documents = None"),      # D591
              "P2 ": ("j2_types.py", "J2_AGENTS_DIR"),
              "P16": ("j2.py", '{**(_read(self.dir, "settings.json", {}) or {}), "decide_for_me": True}'),
              "P2": ("j2_realization.py", "J2_AGENTS_DIR")}
@@ -304,13 +302,15 @@ def vendor_module():
     return module
 
 
-def test_p1_is_a_counted_rule_over_forty_four_import_lines():
-    """D162: one rule for every code module, with the number of lines it changes recorded per file (44 since sync 7: j2_artifacts.py has 7)."""
+def test_p1_is_a_counted_rule_over_forty_three_import_lines():
+    """D162: one rule for every code module, with the number of lines it changes recorded per file (44 since sync 7: j2_artifacts.py has 7;
+    43 since D591: j2_artifact_lib.py had one)."""
     module = vendor_module()
-    assert sum(module.P1_COUNTS.values()) == 44 and set(module.P1_COUNTS) <= {f"{n}.py" for n in CODE}
+    assert sum(module.P1_COUNTS.values()) == 43 and set(module.P1_COUNTS) <= {f"{n}.py" for n in CODE}
     for name in CODE:
         text = (ENGINE / f"{name}.py").read_text(encoding="utf-8")
-        assert len(module.p1_lines(text)) == module.P1_COUNTS.get(f"{name}.py", 0), name
+        deleted = {"j2": 1}.get(name, 0)      # D591: P137 deletes the import of j2_artifact_lib that P1 had made package-relative
+        assert len(module.p1_lines(text)) == module.P1_COUNTS.get(f"{name}.py", 0) - deleted, name
 
 
 def test_p1_a_changed_count_stops_the_run_like_a_missing_anchor():

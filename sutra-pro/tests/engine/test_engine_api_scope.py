@@ -32,7 +32,7 @@ POSTS = ["/api/say", "/api/ask", "/api/settings", "/api/playbooks/clear", "/api/
 SANDBOX_ROUTES = {("GET", "/api/engine/sandbox"), ("POST", "/api/engine/sandbox/setup"), ("PUT", "/api/engine/sandbox/prompt"),
                   ("PUT", "/api/engine/sandbox/bypass")}      # D571: the state, the one-time setup, the answer to its question; D574: the owner's "run without the sandbox" switch (Sutra's own, not J2's)
 BODIES = {"/api/say": {"text": "hello"}, "/api/ask": {"who": "adaptation", "q": "why?"}, "/api/settings": {"decide_for_me": True},
-          "/api/output": {"type": "prd"}}
+          "/api/output": {"type": "website"}}
 
 
 def join(path: str, query: str) -> str:
@@ -184,9 +184,9 @@ def test_after_a_reset_the_page_is_idle_until_the_next_task_but_history_stays(ap
 
 
 def test_the_idle_page_uses_the_departments_settings_files(api):
-    (api.data / "departments" / "web" / "engine.json").write_text(json.dumps({"budget": 55, "output": "prd"}))
+    (api.data / "departments" / "web" / "engine.json").write_text(json.dumps({"budget": 55, "output": "website"}))
     state = api.client.get("/api/state?dept=web").json()
-    assert (state["budget"], state["output"]) == (55, "prd")
+    assert (state["budget"], state["output"]) == (55, "website")
     assert api.client.get("/api/state?dept=sales").json()["budget"] == EngineSettings().budget
     (api.data / "departments" / "web" / "engine.json").write_text("{not json")             # a broken file must not break the page
     assert api.client.get("/api/state?dept=web").json()["budget"] == EngineSettings().budget
@@ -230,9 +230,9 @@ def test_page_json_reads_tolerantly_and_writes_atomically_with_mode_0600(api):
     for text in ("", "[1]", "{torn", '{"since_run": 5, "next_settings": "x"}'):
         page.write_text(text)
         assert ctxmod.read_page(api.data, "web") == ctxmod.PageState()
-    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "prd"})
+    ctxmod.write_page(api.data, "web", next_settings={"J2_OUTPUT": "website"})
     ctxmod.write_page(api.data, "web", since_run="j2-x")             # a change keeps the other field
-    assert json.loads(page.read_text()) == {"since_run": "j2-x", "next_settings": {"J2_OUTPUT": "prd"}}
+    assert json.loads(page.read_text()) == {"since_run": "j2-x", "next_settings": {"J2_OUTPUT": "website"}}
     assert oct(page.stat().st_mode & 0o777) == "0o600" and [p.name for p in page.parent.iterdir() if p.name.startswith(".page")] == []
     with pytest.raises(ValueError):
         ctxmod.write_page(api.data, "web", other=1)
@@ -330,22 +330,20 @@ RT_PATH = "/api/run-template?id=thread-boutique-website"
 def test_run_template_says_enabled_from_the_teams_settings_whatever_the_servers_environment_holds(api, monkeypatch):
     from sutra_app.engine.paths import DataPaths
     shutil.copytree(SEED_LIBRARY, api.data / "library")
-    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE", "J2_ARTIFACT_LIBRARY"):
+    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
         monkeypatch.delenv(name, raising=False)
     enabled = lambda dept: (lambda r: (r.status_code, r.json().get("enabled")))(api.client.get(f"{RT_PATH}&dept={dept}"))
     assert enabled("web") == (200, False) == enabled("sales"), "off by default"
-    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE", "J2_ARTIFACT_LIBRARY"):
+    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
         monkeypatch.setenv(name, "1")
     assert enabled("web") == (200, False), "the server's own environment is not a layer"
-    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE", "J2_ARTIFACT_LIBRARY"):
+    for name in ("J2_RUN_TEMPLATES", "J2_AUTO_REUSE"):
         monkeypatch.delenv(name)
     write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json, run_templates=True)
     assert enabled("web") == (200, True) and enabled("sales") == (200, False), "one team's switch is that team's"
     write_engine(DataPaths.for_dept(api.data, "web").dept_engine_json)
     write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json, auto_reuse=True)
     assert enabled("sales") == (200, True) and enabled("web") == (200, False), "implied by Reuse earlier work (D178), stored as it was"
-    write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json, artifact_library=True)
-    assert enabled("sales") == (200, True), "the content door implies auto-reuse, which implies run templates"
     write_engine(DataPaths.for_dept(api.data, "sales").dept_engine_json)
     write_engine(DataPaths.for_dept(api.data, "web").engine_json, run_templates=True)
     assert enabled("web") == (200, True) and enabled("sales") == (200, True), "the all-teams file"
