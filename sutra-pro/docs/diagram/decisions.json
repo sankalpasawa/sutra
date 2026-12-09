@@ -2775,5 +2775,10 @@
   "id": "D602",
   "label": "Audit reads a folder up to its model's room, not 150,000 (P125)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D598",
+  "label": "a built workflow whose checks failed is marked, not announced as done (D598)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

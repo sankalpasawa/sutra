@@ -15,12 +15,15 @@ const Lines = (): ReactElement => (
 /** The state tag of a part, in words (the colour of the card says it too, but a colour alone is not a state). */
 export const STATE_TAG: Record<StudioPart['st'], string> = { doing: 'Working', fix: 'Fixing', ask: 'Needs you', done: 'Done', bad: 'Failed', next: 'Next' }
 
-/** A finished part that is not a clean finish, told apart from Done by code's own flags (D597): it waits for its real run on the Requester's own files. */
-export type DoneFlag = 'awaiting_real_run'
+/** A finished part that is not a clean finish, told apart from Done by code's own flags: its last checks did not pass (D598), or it waits for its real run on the
+ *  Requester's own files (D597). The engine's status stays done in both; a part with both is told by the checks. */
+export type DoneFlag = 'checks_failed' | 'awaiting_real_run'
 
-export const doneFlag = (part: StudioPart): DoneFlag | null => (part.st === 'done' && part.awaitingRealRun ? 'awaiting_real_run' : null)
+export const doneFlag = (part: StudioPart): DoneFlag | null =>
+  part.st !== 'done' ? null : part.checksFailed ? 'checks_failed' : part.awaitingRealRun ? 'awaiting_real_run' : null
 
 export const FLAG_WORDS: Record<DoneFlag, { tag: string; title: string }> = {
+  checks_failed: { tag: 'Checks failed', title: 'Built, but its checks did not pass.' },
   awaiting_real_run: { tag: 'Built, waiting for its real run', title: 'Built. It waits for its real run on your own files.' },
 }
 

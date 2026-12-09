@@ -113,7 +113,8 @@ def parts(snap, docs=None):
         out.append({"sec": sec, "id": base.get("id"), "name": part_name(base.get("name")), "doc": doc, "kind": kind,
                     "person": KIND_PERSON[kind], "st": "ask" if sec == qsec else st, "fixing": bool(run and run.get("revises")),
                     "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws],
-                    "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done"})      # P115 (D597): built, waits for its real run
+                    "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done",      # P115 (D597): built, waits for its real run
+                    "checks_failed": bool(last.get("checks_failed")) and last.get("status") == "done"})      # P117 (D598): built, but its last checks failed
     return out
 
 

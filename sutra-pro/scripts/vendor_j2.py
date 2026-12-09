@@ -7273,6 +7273,79 @@ CODE_FLAGS = ("awaiting_real_run",)      # P115 (D597): keys code stamps on a wo
 ''', r'''                    "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws],
                     "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done"})      # P115 (D597): built, waits for its real run
 '''),
+    # ---- P117 (D598, SUT-56): a build whose last checks failed stays `done` in the engine (about 40 readers) but says so: `checks_failed` on the row,
+    # a chat line that is no clean finish, cleared when a CHECK_WRONG later makes the atom pass
+    Edit("P117", "j2.py", r'''    def _human_output(self, w, meta, sid):
+''', r'''    def _built_line(self, w, failed, human):
+        """P117 (D598): `checks_failed` on the row, from the receipts of the LAST checked build (`failed`, the list of the last _run_checks):
+        the atoms whose checks did not pass, sorted; cleared when that build's checks passed. The chat line is the builder's own words,
+        and "Built, but its checks failed: ..." before them when they did not: a failed check is no clean finish."""
+        bad = sorted({x["atom"] for x in failed})
+        if bad:
+            w["checks_failed"] = bad
+        elif "checks_failed" in w:
+            w["checks_failed"] = []
+        return f"Built, but its checks failed: {', '.join(bad)}. {human}" if bad else human
+
+    def _human_output(self, w, meta, sid):
+'''),
+    Edit("P117", "j2.py", r'''        w["status"], w["version"] = "done", len(self.sites)
+        self.save("workflows.json", self.workflows)
+        self._board_forward(w)      # built after a board change to a document it depends on: marked re-checked
+        self._say(fn, f"@Coordination {human}" + (f" [read {', '.join(board_read)}]" if board_read else ""), nxt, note,
+''', r'''        says = self._built_line(w, failed, human)      # P117 (D598)
+        w["status"], w["version"] = "done", len(self.sites)
+        self.save("workflows.json", self.workflows)
+        self._board_forward(w)      # built after a board change to a document it depends on: marked re-checked
+        self._say(fn, f"@Coordination {says}" + (f" [read {', '.join(board_read)}]" if board_read else ""), nxt, note,
+'''),
+    Edit("P117", "j2.py", r'''        w["status"], w["version"], w["artifact"] = "done", len(self.sites), f
+        self.save("workflows.json", self.workflows)
+        self._say(fn, f"@Coordination {human}", "coordination", None, workflow=fn, human_output=human,
+''', r'''        says = self._built_line(w, failed, human)      # P117 (D598)
+        w["status"], w["version"], w["artifact"] = "done", len(self.sites), f
+        self.save("workflows.json", self.workflows)
+        self._say(fn, f"@Coordination {says}", "coordination", None, workflow=fn, human_output=human,
+'''),
+    Edit("P117", "j2.py", r'''        w["status"], w["version"] = "done", len(self.sites)
+        self.save("workflows.json", self.workflows)
+        self._say(fn, f"@Coordination {human}", "coordination", None, workflow=fn, human_output=human,
+                  version=len(self.sites), section=w.get("section"), workflow_cost=w["cost"])
+''', r'''        says = self._built_line(w, failed, human)      # P117 (D598)
+        w["status"], w["version"] = "done", len(self.sites)
+        self.save("workflows.json", self.workflows)
+        self._say(fn, f"@Coordination {says}", "coordination", None, workflow=fn, human_output=human,
+                  version=len(self.sites), section=w.get("section"), workflow_cost=w["cost"])
+'''),
+    Edit("P117", "j2.py", r'''                    if a.get("status") == "passed":
+                        return self._handoff("coordination", kind="schedule")
+''', r'''                    if a.get("status") == "passed":
+                        if a["id"] in (w.get("checks_failed") or []):      # P117 (D598): its check was wrong and now passes: no longer listed
+                            w["checks_failed"] = [x for x in w["checks_failed"] if x != a["id"]]
+                            self.save("workflows.json", self.workflows)
+                        return self._handoff("coordination", kind="schedule")
+'''),
+    # ---- P118 (D598, SUT-56): the map's existing "done · checks did not pass" (done_unchecked) also follows `checks_failed`: no new state, no new label
+    Edit("P118", "j2_map.py", r'''def _unchecked(atoms, done):
+''', r'''def _unchecked(atoms, done, failed=()):      # P118 (D598): failed: the workflows whose row says checks_failed
+'''),
+    Edit("P118", "j2_map.py", r'''a.get("status") in ("verify_failed", "open") and not send(a)}''', r'''(a.get("status") in ("verify_failed", "open") or a.get("workflow") in failed) and not send(a)}'''),
+    Edit("P118", "j2_map.py", r'''def _status(atoms, ended, has_files=True, done=()):
+''', r'''def _status(atoms, ended, has_files=True, done=(), failed=()):      # P118 (D598)
+'''),
+    Edit("P118", "j2_map.py", r'''    bad = set(_unchecked(atoms, done))
+''', r'''    bad = set(_unchecked(atoms, done, failed))
+'''),
+    Edit("P118", "j2_map.py", r'''    done = {w["id"] for w in wfs if w.get("status") == "done"}
+''', r'''    done = {w["id"] for w in wfs if w.get("status") == "done"}
+    failed = {w["id"] for w in wfs if w.get("status") == "done" and w.get("checks_failed")}      # P118 (D598)
+'''),
+    Edit("P118", "j2_map.py", r'''os.path.isfile(os.path.join(d, n["file"] or "")), done=done)
+''', r'''os.path.isfile(os.path.join(d, n["file"] or "")), done=done, failed=failed)
+'''),
+    Edit("P118", "j2_map.py", r'''        bad = _unchecked(ats, done)
+''', r'''        bad = _unchecked(ats, done, failed)
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -9029,6 +9102,14 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
             return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
 '''),
+    # ---- P117 (D598): `checks_failed` is code's own flag too (laid over P115's CODE_FLAGS), and a part carries it (laid over P115's part key)
+    Over("P117", "j2.py", r'''CODE_FLAGS = ("awaiting_real_run",)      # P115 (D597): keys code stamps on a workflow row; no agent's state of the workflows shows them
+''', r'''CODE_FLAGS = ("awaiting_real_run", "checks_failed")      # P115 (D597), P117 (D598): keys code stamps on a workflow row; no agent's state of the workflows shows them
+'''),
+    Over("P117", "j2_studio.py", r'''                    "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done"})      # P115 (D597): built, waits for its real run
+''', r'''                    "awaiting_real_run": bool(last.get("awaiting_real_run")) and last.get("status") == "done",      # P115 (D597): built, waits for its real run
+                    "checks_failed": bool(last.get("checks_failed")) and last.get("status") == "done"})      # P117 (D598): built, but its last checks failed
+'''),
     # ---- P123 (D601, SUT-60): a proposal that depends on one the same call refuses is refused with it (it never registers with a dead dependency)
     Over("P123", "j2.py", r'''def norm(wfs):
 ''', r'''def deps_first(batch):
@@ -9422,6 +9503,8 @@ PATCH_NOTES = {
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
     "P115": "(D597, SUT-57; prompt-changing per D249 only for the post-run reviewer, whose input is the run summary: one new key, `built_waiting_real_run`, 7 tokens, in the golden event file; the flag itself is hidden from every agent's state by `_wfs_state`) a workflow with a planned real run stays `done` in the engine (`_real_run_next` and `_ask_read` look for that), but code stamps `awaiting_real_run` on every row of this stage that has a `real_run`: true while the row is `done` and `_real_run_passed` is false (its last receipt row ran, exited 0, was judged, every Audit verdict in it is PASS, and `real_run_why` holds nothing for it; `_ran_real_run` is only \"a row exists\", which a refused or failed run writes too). `save(\"workflows.json\")` stamps it, the run-end net in `_run` saves a cleared flag, `_metrics` counts the workflow as `built_waiting_real_run` and no longer in `done`, `j2_studio.parts` carries `awaiting_real_run` (true only on a `done` last workflow).",
+    "P117": "(D598, SUT-56; prompt-changing per D249 only after a build whose last checks failed, because the agents read the chat: the line \"Built, but its checks failed\" replaces the clean one, so every later prompt of that run changes and the prompt goldens that have such a build were re-recorded; no system prompt changes, and `checks_failed` is hidden from every agent's state of the workflows) a build whose last checks failed is still `done` (about 40 readers) but says so. After the last `_run_checks` of a build, the three builder tails (the page `_build_workflow`, the file `_run_artifact`, the folder `_run_tools`) call `_built_line`: a non-empty failed list sets `checks_failed` on the row (the sorted atom ids), an empty one clears an earlier list, and the chat line is \"@Coordination Built, but its checks failed: <atoms>. <what it built>\" instead of the builder's words alone (the `human_output` kept in the message is still the builder's own). Only the final checked build counts: a build whose first attempt failed and a later one passed has no list. `_adaptation_atom_failed` removes an atom from the list when Adaptation's CHECK_WRONG makes it pass. `j2_studio.parts` carries `checks_failed` (true only on a part whose last workflow is `done` with a list)",
+    "P118": "(D598, SUT-56; no model prompt changes) the map's existing `done_unchecked` (\"done · checks did not pass\") also follows `checks_failed`: `_unchecked` and `_status` take `failed` (the workflows set to done whose row lists failed checks) and count them like an atom that did not pass, and `build` computes it from the rows and passes it on. The map's own payload gets no new key (its shape is closed); `host/publisher.py` reads `checks_failed` from the snapshot's rows. No state and no label is added",
     "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position, notes the rejection each row got by that position (`_note_refusal`, so a row is never found by its display name) and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, whole); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`). Which rules are about money or scope (`NOT_EDITABLE`) and which read the rest of the proposal (`BATCH_RULES`) are flags of one table, `REJECT_RULES`, and a test checks that every rule of the validator is a row of it. Whether a row was refused for its own audit role, or for money, is read from the rejection's key (`rule_root`), never from the words of its reason",
     "P124": "(D601, bug SUT-60; prompt-changing per D249 only when a waiting workflow names work this run will not build, which no golden scenario has) a workflow whose dependency this run will not build is held by code and goes to the Requester's one question or the park, at its first hold. `_dead_deps(w)` names the dependencies that are a proposal the validator refused (known by the id or name it stated itself, recorded when the validator refused it (`refused_idents`), and in no workflow of the run: `refused`), a workflow Priority left `unfunded` (the budget cannot pay for it) or a send that was `skipped`, when no workflow of that name is registered, held, running, done or left unbuilt on purpose (`_park`); a failed one stays P94's (D563). `_schedule_rows` takes them out of `waits_for` and `unknown_dependencies` and reports them as `dead_dependencies` (name to why; the key is there only when a row has one), Coordination's prompt says what the key means only then, and `_turn_coordination` holds such a workflow itself (`_dead_plain`: `it needs u, which was skipped`) when Coordination did not, so it is never scheduled to build without its input and never waits on a name that cannot finish; a hold lifted in a settled conflict stays lifted. `_settle_holds` counts a hold on one as held again (no first Adaptation bounce), skips Identity's edit (because `_dead_deps` is not empty, whatever `HOLD_FIELDS` lists) and goes straight to the one Requester question, whose first option leaves the part unbuilt, or to the park; the plain words are `DEAD_WHY`, and `_hold_problems` does not ask Coordination for fields about it",
     "P125": "(D602, SUT-62; prompt-changing per D249 only when Audit's input is over 150,000 characters, which no golden scenario reaches) Audit of a folder or a document reads up to the room its model has: `_audit_text` takes its limit from the new `_audit_limit(rest)` (`llm.audit_limit`: `max(min(SITE_LIMIT, room), min(ceiling, room - rest))`, room the smallest window of the models the router's plan for the Audit call lists, less the reply's reserve, at the declared characters per token, the window from the provider's catalog first; `rest` is measured and `ceiling` derived, see D602; a window with no room for the reply gives `SITE_LIMIT`; mock mode or no port: `SITE_LIMIT`) instead of `SITE_LIMIT`. A text within `SITE_LIMIT` returns before the limit is asked for, so nothing that fitted changes. `_audit_doc` sends its call through the new `_audit_call`, which counts the prompt's own prefix and `rest_chars` (set in `call` per function, for every call that is not a builder's: what it sent besides its task; Audit's own last measure, else the last call's) as `rest`. The packing, the note, `input_cuts.json`, the event and the warning are P58's and P105's and only their number follows the limit. `SITE_LIMIT` itself and every other reader of it (`_audit_site`, the builders' whole-file views and warning) are unchanged. Amends P58's `_audit_text` by overlay",

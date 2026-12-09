@@ -524,6 +524,10 @@ button.team-part:hover {
   background: var(--surface-2);
   color: var(--muted);
 }
+.team-state[data-flag='checks_failed'] {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
 .team-state[data-st='doing'],
 .team-state[data-st='fix'] {
   background: var(--blue-bg);

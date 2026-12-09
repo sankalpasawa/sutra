@@ -1233,6 +1233,17 @@
           "title": "Charged",
           "type": "boolean"
         },
+        "checks_failed": {
+          "default": [],
+          "items": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Checks Failed",
+          "type": "array"
+        },
         "completion_check": {
           "maxLength": 4000,
           "minLength": 1,

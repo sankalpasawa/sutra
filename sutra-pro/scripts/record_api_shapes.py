@@ -91,7 +91,10 @@ _ARTIFACT_EXTRA = {"artifacts[].form", "artifacts[].is_program"}
 # D558 (P89): how a workflow with a zone runs, and its failed check runs (the J2 the golden is recorded from has neither)
 _HOW = {"workflows[].check_fails", "workflows[].how"} | {f"workflows[].how.{k}" for k in (
     "check", "check_from", "model", "effort", "backup", "template", "skills", "reason")}
-ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW, "call": {"provider", "usd"},
+# D597, D598 (P115, P117): what code stamps on a workflow row that is built but waits for its real run or whose last checks failed, and on its part
+_CODE_FLAGS = {"workflows[].awaiting_real_run", "workflows[].checks_failed", "studio.parts[].awaiting_real_run", "studio.parts[].checks_failed"}
+ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS, "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS,
+            "call": {"provider", "usd"},
             "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW,
             "record_part": {"how"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")}}
 
