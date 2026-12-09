@@ -116,7 +116,7 @@ def wf(wid, name, status, deps=()):
                        "verification": [{"text": "the file exists", "type": "file-exists", "target": f"notes/{wid}.md", "expect": True}]}]}
 
 
-def built(j2ft, tmp_path, monkeypatch, blocked, write=True):
+def built(j2ft, tmp_path, monkeypatch, blocked, write=True, text="# Profile\n\nNOT PROFILED: no figures yet.\n"):
     """A tools builder (W-1) that writes a placeholder file, which its file check passes, and W-2, registered, waiting for it."""
     monkeypatch.setenv("J2_AGENT_TOOLS", "1")
     run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261209-120000-5a57")
@@ -133,7 +133,7 @@ def built(j2ft, tmp_path, monkeypatch, blocked, write=True):
         calls.append(fmt)
         (Path(run._out_dir()) / "notes").mkdir(exist_ok=True)
         if write:
-            (Path(run._out_dir()) / "notes" / "W-1.md").write_text("# Profile\n\nNOT PROFILED: no figures yet.\n")
+            (Path(run._out_dir()) / "notes" / "W-1.md").write_text(text)
         reply = {"say": "@Coordination wrote the profile", "human_output": "I wrote the profile file.", "atom_human_output": "The profile."}
         return {**reply, **blocked}
     run.call = call
@@ -167,6 +167,24 @@ def test_p107_a_blocked_builder_whose_check_also_fails_gets_no_retry(j2ft, tmp_p
     assert len(calls) == 1 and w["status"] == "failed" and BLOCKED in w["failure"][1]
     run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": False, "blocked_reason": None}, write=False)
     assert len(calls) > 1, "a builder that is not blocked is retried when its check fails, as before"
+
+
+STUBS = ["# Profile\n\nNOT PROFILED: no figures yet.\n", "Digest\n\nNOT RUN YET\n", "placeholder\n",
+         '{"fields": [{"name": "email", "placeholder": "you@example.com"}]}\n', "Replace the placeholder token in config.json before the first run.\n",
+         "Das Profil wurde nicht erstellt.\n", ""]
+
+
+@pytest.mark.parametrize("text", STUBS)
+def test_p107_the_file_decides_nothing_only_what_the_builder_declares(text, j2ft, tmp_path, monkeypatch):
+    """SUT-57 without words (owner rule of 9 Dec 2026): the same file, in any language or with the word placeholder in it, is a done workflow when the
+    builder declares it is not blocked and a parked one, with its dependents, when it declares it is. Pulse's stubs (a profile that says NOT PROFILED, a
+    digest that says NOT RUN YET) are the first two; a form spec that merely holds the word placeholder is a false positive no rule here can make."""
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": False, "blocked_reason": None}, text=text)
+    assert w["status"] == "done" and dep["status"] == "registered" and not w.get("checks_failed")
+    assert run._parked_lines() == []
+    run, w, dep, calls = built(j2ft, tmp_path, monkeypatch, {"blocked": True, "blocked_reason": BLOCKED}, text=text)
+    assert w["status"] == "failed" and w["failure"][0] == "parked" and dep["status"] == "failed", (w["status"], dep["status"])
+    assert BLOCKED in w["failure"][1]
 
 
 def test_p107_blocked_true_without_a_reason_is_still_blocked_and_says_so(j2ft, tmp_path, monkeypatch):
