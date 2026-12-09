@@ -139,3 +139,78 @@ def test_a_call_that_waited_for_a_machine_wide_slot_and_gave_up_is_not_counted()
     with pytest.raises(ModelError):
         ask()
     assert meter.calls == 1                                                                                    # a call that did start and failed is still a call
+
+
+# ---- D610: the wall clock does not run while the run waits for the Requester -----------------------------------------------------------------------------------------------------------
+def test_the_wall_clock_does_not_run_while_the_meter_is_paused():
+    clock, port = Clock(), Port()
+    meter = NodeMeter(wall_s=60, clock=clock)
+    llm.configure(port, mock=False, meter=meter)
+    ask()
+    meter.pause()
+    clock.now = 1000.0 + 90000                              # the Requester answers a day later
+    meter.resume()
+    ask()                                                   # still inside its 60 s of working time
+    assert len(port.requests) == 2 and meter.reached is None
+    assert port.requests[1].allowance.deadline == 1060.0 + 90000
+
+
+def test_working_time_either_side_of_a_pause_still_counts():
+    clock, port = Clock(), Port()
+    meter = NodeMeter(wall_s=60, clock=clock)
+    llm.configure(port, mock=False, meter=meter)
+    clock.now += 20
+    meter.pause()
+    clock.now += 5000
+    meter.resume()
+    clock.now += 41                                         # 20 + 41 = 61 s of work
+    with pytest.raises(NodeCapReached) as stopped:
+        ask()
+    assert stopped.value.which == "wall" and port.requests == []
+
+
+def test_a_paused_meter_is_not_over_and_a_call_resumes_it():
+    clock, port = Clock(), Port()
+    meter = NodeMeter(wall_s=60, clock=clock)
+    llm.configure(port, mock=False, meter=meter)
+    meter.pause()
+    clock.now += 10 ** 6
+    meter.check()                                           # a read while waiting never stops the node
+    assert meter.paused is True
+    ask()                                                   # a call starting means the run is working again
+    assert meter.paused is False and meter.calls == 1 and meter.waited_s == pytest.approx(10 ** 6)
+
+
+def test_a_meter_that_was_over_its_wall_when_it_paused_stays_over():
+    clock = Clock()
+    meter = NodeMeter(wall_s=60, clock=clock)
+    clock.now += 70
+    meter.pause()
+    clock.now += 10
+    with pytest.raises(NodeCapReached) as stopped:
+        meter.check()
+    assert stopped.value.which == "wall"
+
+
+def test_pause_and_resume_are_idempotent_and_waited_s_adds_up():
+    clock = Clock()
+    meter = NodeMeter(wall_s=60, clock=clock)
+    meter.pause()
+    clock.now += 30
+    meter.pause()                                           # a second pause does not restart the wait
+    clock.now += 20
+    assert meter.waited_s == pytest.approx(50)
+    meter.resume()
+    meter.resume()
+    assert meter.waited_s == pytest.approx(50) and meter.paused is False
+
+
+def test_the_limits_in_plain_words():
+    assert NodeMeter(wall_s=18000).limit_words("wall") == "5 hours of working time"
+    assert NodeMeter(wall_s=3600).limit_words("wall") == "1 hour of working time"
+    assert NodeMeter(wall_s=1800).limit_words("wall") == "30 minutes of working time"
+    assert NodeMeter(wall_s=60).limit_words("wall") == "1 minute of working time"
+    assert NodeMeter(wall_s=90).limit_words("wall") == "90 seconds of working time"
+    assert NodeMeter(max_calls=400).limit_words("calls") == "400 model calls"
+    assert NodeMeter(max_calls=1).limit_words("calls") == "1 model call"
+    assert NodeMeter().limit_words("usd") == "its dollar allowance" and NodeMeter(max_usd=2.5).limit_words("usd") == "$2.5"
