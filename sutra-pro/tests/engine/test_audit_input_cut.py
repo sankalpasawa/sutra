@@ -1,7 +1,10 @@
 """D476 (P58): a cut of Audit's input is never silent. Over SITE_LIMIT a folder is sent as whole files, the item checks' files
 first, then the first part of one file; the prompt, the chat, an event and a row of input_cuts.json say what was cut and what
 was not received. A document, or a folder that changed since it was published, gets the plain cut (mode "fallback") and says so
-the same four ways. `-k audit_input_cut` selects all. Made-up data only, in pytest temp folders; no network, no model."""
+the same four ways. `-k audit_input_cut` selects all. Made-up data only, in pytest temp folders; no network, no model.
+
+D602 (P125): the Audit limit is SITE_LIMIT (150,000) in mock mode, which is every test above the `audit_input_window` ones, and more
+for a model with the room (`llm.audit_limit`); the `audit_input_window` tests below give the run models by patching `llm.call_models`."""
 import json
 from pathlib import Path
 
@@ -10,7 +13,7 @@ from test_engine_patches import FT, j2ft, mock_mode, sort_run  # noqa: F401
 
 from sutra_app.library import records as R
 
-LIMIT = 150_000
+LIMIT = 150_000      # SITE_LIMIT, and the Audit limit in mock mode (D602: no model, no window)
 FOLDER_LABEL = "(every file in its folder, each after a --- path --- line):\n"
 DOC_LABEL = "(markdown):\n"
 NOTE = "NOT ALL OF IT IS BELOW"
@@ -190,7 +193,7 @@ def test_audit_input_cut_the_warning_names_ten_files_and_counts_the_rest(sort_ru
 
 # ------------------------------------------------------------------------------------------------ AC-8
 def test_audit_input_cut_changes_no_verdict_and_adds_no_key(j2ft, sort_run, monkeypatch):
-    assert j2ft.SITE_LIMIT == LIMIT      # NFR-2
+    assert j2ft.SITE_LIMIT == LIMIT      # NFR-2; D602: still 150,000, the floor of the Audit limit and the page audit's cut
 
     def judged(limit):
         monkeypatch.setattr(j2ft, "SITE_LIMIT", limit)
@@ -407,3 +410,144 @@ def test_audit_input_cut_the_fallback_writes_all_four(j2ft, sort_run, tmp_path, 
     (said,) = warnings(run)
     assert said.startswith("Warning:") and "v1" in said and total in said and "150,000" in said
     assert [m["who"] for m in run.chat if m.get("warning")] == ["system"]
+
+
+# ================================================================================================ D602 (P125, SUT-62)
+# The Audit limit follows the room of the models the call may run on. These tests give the run its models by patching llm.call_models
+# (the router's plan is tested in test_engine_port.py and test_engine_picks.py; the sizing in test_audit_window.py).
+SONNET, CODEX, HAIKU = ("claude", "sonnet"), ("codex", "gpt-5.6-luna"), ("claude", "haiku")
+HAIKU_LIMIT, SONNET_LIMIT = 303_600, 600_000      # worked by hand in test_audit_window.py
+TEST_FILE = "test_pulse.py"
+PULSE_ITEMS = ["The folder holds the notes.", "The tests pass."]
+
+
+def windowed(monkeypatch, j2ft, models):
+    """The run's Audit call may run on `models` -> the list of the tag fields each question to the plan carried."""
+    asked = []
+    monkeypatch.setattr(j2ft.llm, "call_models", lambda **fields: asked.append(fields) or models)
+    return asked
+
+
+def pulse_files(total=383_384):
+    """The reported build: 14 files, `total` characters in all as the stored text counts them, a 100,000-character document among them."""
+    sizes = {f"notes_{n}.md": 9_000 for n in range(1, 9)}
+    sizes.update({"pulse_config.py": 20_000, "pulse_core.py": 60_000, "pulse_sources.py": 50_000, "research.md": 100_000,
+                  "review.html": 40_000, TEST_FILE: 30_000})
+    files = {n: n[0] * c for n, c in sizes.items()}
+    rest = total - sum(len(blk(n, t)) for n, t in files.items()) - (len(files) - 1)      # the last note takes what is left of the total
+    files["notes_8.md"] = "n" * (len(files["notes_8.md"]) + rest)
+    return files
+
+
+def pulse(run, monkeypatch, files=None):
+    return folder(run, files or pulse_files(), monkeypatch, items=PULSE_ITEMS, checks={PULSE_ITEMS[1]: chk("test-passed", [TEST_FILE])})
+
+
+@pytest.mark.parametrize("models", [[SONNET], [SONNET, CODEX]], ids=["sonnet", "sonnet+codex"])
+def test_audit_input_window_a_folder_over_150k_and_under_the_limit_is_received_whole(j2ft, sort_run, monkeypatch, models):
+    windowed(monkeypatch, j2ft, models)
+    run, plain = sort_run[0](), sort_run[0]()
+    stored = pulse(run, monkeypatch)
+    folder(plain, small(), monkeypatch)
+    assert len(stored) == 383_384 and len(pulse_files()) == 14      # the size and the file count of the report
+    fmt, tail = audit(run, monkeypatch)
+    assert tail == stored and NOTE not in run._seen[-1][2]      # every file, nothing said about a cut
+    assert not warnings(run) and not cut_events(run) and cut_rows(run) is None
+    assert "input_cuts" not in run.__dict__
+    assert fmt == audit(plain, monkeypatch)[0]
+
+
+def test_audit_input_window_a_small_window_is_still_cut_with_the_note_at_its_own_limit(j2ft, sort_run, monkeypatch):
+    windowed(monkeypatch, j2ft, [HAIKU])
+    run = sort_run[0]()
+    stored = pulse(run, monkeypatch)
+    _, tail = audit(run, monkeypatch)
+    expected, cut, missing = j2ft.J2Run.pack_files(run._out_files(), HAIKU_LIMIT, {TEST_FILE})
+    assert tail.endswith(expected) and len(expected) == HAIKU_LIMIT and len(stored) > HAIKU_LIMIT
+    note = tail[:-HAIKU_LIMIT]
+    assert note.startswith(NOTE) and f"v1 is {len(stored):,} characters and you get at most 303,600." in note and "150,000" not in note
+    assert all(r in note for r in RULES) and blk(TEST_FILE, "t" * 30_000) in tail      # the charter's test file is received whole
+    (row,) = cut_rows(run)
+    assert set(row) == ROW_KEYS and row["mode"] == "packed" and row["kept"] == HAIKU_LIMIT and row["chars"] == len(stored)
+    assert row["cut"] == cut and row["not_received"] == missing and (cut or missing)
+    assert len(row["not_received"]) < len(j2ft.J2Run.pack_files(run._out_files(), LIMIT, {TEST_FILE})[2])      # fewer files lost than at the old limit
+    (event,), (said,) = cut_events(run), warnings(run)
+    for text in (event, said):
+        assert "303,600" in text and "150,000" not in text
+    assert [c.family for c in R.check_record("input_cuts.json", [row])] == ["run_file.list"]
+
+
+def test_audit_input_window_over_the_ceiling_a_folder_is_cut_at_the_ceiling(j2ft, sort_run, monkeypatch):
+    windowed(monkeypatch, j2ft, [SONNET])
+    run = sort_run[0]()
+    stored = folder(run, {f"f{n}.py": chr(96 + n) * 100_000 for n in range(1, 8)}, monkeypatch)
+    assert len(stored) > 700_000
+    _, tail = audit(run, monkeypatch)
+    note = tail[:-SONNET_LIMIT]
+    assert f"you get at most {SONNET_LIMIT:,}." in note and "150,000" not in note
+    (row,) = cut_rows(run)
+    whole = sum(len(blk(f"f{n}.py", "x" * 100_000)) + 1 for n in range(1, 6))      # five whole files, a sixth cut, the seventh not received
+    assert set(row) == ROW_KEYS and row["kept"] == SONNET_LIMIT and row["files"] == 5
+    assert [c["file"] for c in row["cut"]] == ["f6.py"] and [m["file"] for m in row["not_received"]] == ["f7.py"]
+    assert row["cut"][0]["kept"] == SONNET_LIMIT - whole      # the room left, the newline before it counted in `whole`
+    assert "600,000" in cut_events(run)[0] and "600,000" in warnings(run)[0]
+
+
+def test_audit_input_window_a_document_and_a_changed_folder_get_the_same_limit(j2ft, sort_run, tmp_path, monkeypatch):
+    windowed(monkeypatch, j2ft, [SONNET])
+    run = document(j2ft, tmp_path, monkeypatch)      # 160,005 characters: over SITE_LIMIT, under the Sonnet limit
+    _, tail = audit(run, monkeypatch, DOC_LABEL)
+    assert tail == run.sites[-1] and not warnings(run) and cut_rows(run) is None
+    run.sites = ["# T\n\n" + "x" * 700_000]      # over the Sonnet limit: the plain cut, at 600,000
+    _, tail = audit(run, monkeypatch, DOC_LABEL)
+    assert tail.endswith(run.sites[-1][:SONNET_LIMIT]) and len(tail) > SONNET_LIMIT
+    assert "v1 is 700,005 characters and you get only the first 600,000." in tail[:-SONNET_LIMIT]
+    (row,) = cut_rows(run)
+    assert row["mode"] == "fallback" and row["kept"] == SONNET_LIMIT and row["chars"] == 700_005
+    assert "600,000" in cut_events(run)[0] and "600,000" in warnings(run)[0] and "150,000" not in warnings(run)[0]
+    windowed(monkeypatch, j2ft, [HAIKU])
+    changed = changed_folder(sort_run, monkeypatch)      # about 260,000 characters, one file changed on disk
+    stored = changed.sites[-1]
+    _, tail = audit(changed, monkeypatch)
+    assert len(stored) < HAIKU_LIMIT and tail == stored and cut_rows(changed) is None      # under Haiku's limit: whole, though a file changed on disk
+    changed.sites = [stored + "\n" + "m" * 60_000]      # over Haiku's limit, and no longer the files' text: the plain cut
+    _, tail = audit(changed, monkeypatch)
+    assert tail.endswith(changed.sites[-1][:HAIKU_LIMIT]) and "you get only the first 303,600." in tail[:-HAIKU_LIMIT]
+    assert cut_rows(changed)[-1]["mode"] == "fallback" and cut_rows(changed)[-1]["kept"] == HAIKU_LIMIT
+
+
+def test_audit_input_window_a_text_within_site_limit_never_asks_the_router(j2ft, sort_run, monkeypatch):
+    def refuse(**fields):
+        raise AssertionError("the plan was asked about a text that fitted before")
+    monkeypatch.setattr(j2ft.llm, "call_models", refuse)
+    run = sort_run[0]()
+    stored = folder(run, small(), monkeypatch)
+    _, tail = audit(run, monkeypatch)
+    assert tail == stored and cut_rows(run) is None
+
+
+def test_audit_input_window_asks_for_the_audit_tag(j2ft, sort_run, monkeypatch):
+    asked = windowed(monkeypatch, j2ft, [SONNET])
+    run = sort_run[0]()
+    pulse(run, monkeypatch)
+    before = run.calls
+    audit(run, monkeypatch)
+    assert len(asked) == 1
+    assert (asked[0]["function"], asked[0]["purpose"], asked[0]["call_no"]) == ("audit", "agent_turn", before + 1)
+    assert run.calls == before + 1      # and it is the number the call itself used
+
+
+def test_audit_input_window_the_new_limit_is_read_only_by_audit_text(j2ft, tmp_path, monkeypatch):
+    import inspect
+    import re
+    source = inspect.getsource(j2ft.J2Run)
+    assert len(re.findall(r"def _audit_limit\(", source)) == 1 and len(re.findall(r"self\._audit_limit\(", source)) == 1
+    assert j2ft.SITE_LIMIT == LIMIT
+    windowed(monkeypatch, j2ft, [SONNET])      # a page audit is not widened by a model with the room
+    run = j2ft.J2Run(run_dir=tmp_path / "runs" / "j2-20261202-100003-0c0c")
+    run._apply_output("website")
+    run.goal = {"statement": "x", "done_when": list(ITEMS)}
+    run.sites = ["<html><body>" + "<p>some words of a page</p>\n" * 6_000 + "</body></html>"]
+    run._audit_site(run.sites[-1], run.goal["done_when"])
+    assert warnings(run) == [f"Warning: site v1 is {len(run.sites[-1]):,} characters. Audit sees only the first 150,000, so findings "
+                             "about the end of the file may be wrong."]
