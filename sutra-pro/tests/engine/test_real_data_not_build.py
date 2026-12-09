@@ -9,6 +9,8 @@ still fails while Audit says it needs real data, and no real run decides it, is 
 Code reads only the fields; no service name or word decides anything.
 """
 import json
+import os
+import re
 from pathlib import Path
 
 import pytest
@@ -463,3 +465,172 @@ def test_the_audit_turn_does_not_park_an_item_the_gate_of_d502_failed(ran_run, m
     last = ran_run.audits[-1]
     assert [x["verdict"] for x in last["results"]][2] == "NEEDS_REVISION" and "add a real run" in last["results"][2]["note"]
     assert "real_data_open" not in last and REAL not in ran_run._blocked_items()
+
+
+# ---- round 3 of the review of PR 411 ------------------------------------------------------------------------------------------------
+def program(run, real):
+    """W-1: the program with its real run, registered and done: what a revision may revise."""
+    reg, refused, _ = run._register([{**sort_proposals(real)[0], "needs_real_data": True}])
+    assert [w["id"] for w in reg] == ["W-1"], refused
+    reg[0]["status"] = "done"
+    return reg[0]
+
+
+def test_a_row_that_says_it_revises_the_program_but_writes_other_files_is_no_revision(sort_run):
+    """The probe of the review: a new job on the real data, no real run, `revises` naming the program: registered as a plain build."""
+    make, real = sort_run
+    run = make()
+    program(run, real)
+    probe = revision(sort_proposals(real)[0], name="Profile the real data", outputs=["notes/profile.md"])
+    for rv in ("W-1", "w-1"):
+        assert run._real_data_problem({**probe, "revises": rv}), rv
+    reg, refused, _ = run._register([probe])
+    assert reg == [] and run.rejections[-1]["key"] == ["real_data_build"], run.rejections
+
+
+def test_a_revision_is_exempt_only_when_every_file_it_writes_is_one_the_program_writes(sort_run):
+    make, real = sort_run
+    run = make()
+    program(run, real)
+    script = sort_proposals(real)[0]
+    rel, base = run._out_rel(), run._out_dir()
+    exempt = [["sort_files.py"], ["./sort_files.py"], "sort_files.py", [f"{rel}/sort_files.py"], [os.path.join(base, "sort_files.py")]]
+    for outs in exempt:
+        assert run._real_data_problem(revision(script, outputs=outs)) == [], outs
+    assert run._real_data_problem(revision(script, revises="w-1")) == [], "the id is read as the registry writes it"
+    for outs in (["sort_files.py", "notes/profile.md"], ["notes/profile.md"], [], None, "", "elsewhere/sort_files.py"):
+        assert run._real_data_problem(revision(script, outputs=outs)), outs
+
+
+# a retry that sends the work of a refused row again: the memory is the run's, across replies
+def test_the_flipped_flag_is_caught_in_a_later_reply_too(agent_run, monkeypatch):
+    first = [wf("Profile the real mail", True, out="notes/profile.md"), wf("Build digest.py", True, RR, out="digest.py")]
+    out, _ = checked(agent_run, monkeypatch, first, None)
+    assert [w["name"] for w in out["workflows"]] == ["Build digest.py"]
+    later = [{**first[0], "needs_real_data": False, "id": "p9"}, first[1]]      # the next planning call: same file, the flag flipped
+    out, asked = checked(agent_run, monkeypatch, later, None)
+    assert [w["name"] for w in out["workflows"]] == ["Build digest.py"], "dropped as the work of the row refused before"
+    assert any("does not make it other work" in r["reason"] for r in agent_run.rejections), agent_run.rejections
+
+
+def test_an_id_is_one_replys_own_and_a_row_of_other_work_with_a_used_id_is_kept(agent_run, monkeypatch):
+    first = [{**wf("Profile the real mail", True, out="notes/profile.md"), "id": "p1"}, wf("Build digest.py", True, RR, out="digest.py")]
+    checked(agent_run, monkeypatch, first, None)
+    other = [{**wf("Write the notes", False, out="NOTES.md"), "id": "p1"}, first[1]]
+    out, asked = checked(agent_run, monkeypatch, other, None)
+    assert asked == [] and [w["name"] for w in out["workflows"]] == ["Write the notes", "Build digest.py"]
+
+
+def test_the_memory_ends_when_a_workflow_with_a_real_run_registers_the_work_and_only_that_work(sort_run, monkeypatch):
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    held_script = {**script, "name": "Build the sorter", "real_run": None, "needs_real_data": True}      # refused: no real run
+    held_test = {**test, "name": "Write the test", "needs_real_data": True, "dependencies": []}
+    checked(run, monkeypatch, [held_script, held_test], None)
+    files = lambda: sorted(f for h in run.__dict__["real_data_refused"] for f in h["files"])
+    assert files() == ["sort_files.py", "test_sort_files.py"]
+    run._register([{**test, "needs_real_data": False, "dependencies": []}])      # a plain row of the second file: no real run, nothing settled
+    assert files() == ["sort_files.py", "test_sort_files.py"]
+    reg, refused, _ = run._register([{**script, "needs_real_data": True}])      # the program with its real run writes the first file
+    assert [w["id"] for w in reg] == ["W-2"], refused
+    assert files() == ["test_sort_files.py"], "the work it carries is no longer refused work; the other file's memory stays"
+    out, asked = checked(run, monkeypatch, [{**held_script, "needs_real_data": False}], None)
+    assert asked == [] and [w["name"] for w in out["workflows"]] == ["Build the sorter"]
+
+
+@pytest.mark.parametrize("how", ["a stage ends", "a change is asked of a run that was done", "a run answers a question"])
+def test_the_memory_is_read_afresh_when_a_stage_ends_or_a_finished_run_is_changed(sort_run, monkeypatch, how):
+    make, real = sort_run
+    run = make()
+    run.__dict__["real_data_refused"] = [{"id": None, "name": "Read the mail", "files": ["notes/week.md"]}]
+    monkeypatch.setattr(run, "_run_safe", lambda *a, **k: None)
+    if how == "a stage ends":
+        run._begin_stage("documents", None)
+    else:
+        run.done = how == "a change is asked of a run that was done"
+        assert run.user_says("Change it.")
+    kept = how == "a run answers a question"
+    assert bool(run.__dict__.get("real_data_refused")) == kept, "a Requester's answer in the middle of a run does not wipe the net"
+
+
+# a file is one file however it is written
+@pytest.mark.parametrize("shape", ["list", "string"])
+@pytest.mark.parametrize("written", ["./notes/week.md", "notes//week.md", "/notes/week.md", "notes/./week.md", "notes/x/../week.md", "notes/week.md",
+                                     "ABSOLUTE", "WITH_FOLDER"])
+def test_the_same_file_written_another_way_is_still_the_refused_work(sort_run, written, shape):
+    make, real = sort_run
+    run = make()
+    held = [{"id": None, "name": "Read the mail", "files": ["notes/week.md"]}]
+    outs = {"ABSOLUTE": os.path.join(run._out_dir(), "notes", "week.md"), "WITH_FOLDER": f"{run._out_rel()}/notes/week.md"}.get(written, written)
+    row = {"name": "Notes", "kind": "build", "needs_real_data": False, "outputs": [outs] if shape == "list" else outs}
+    assert run._real_data_kept(row, held, [row]), (written, row["outputs"])
+
+
+def test_a_file_that_is_another_file_is_other_work_and_the_platforms_case_rule_decides_case(sort_run, monkeypatch):
+    make, real = sort_run
+    run = make()
+    held = [{"id": None, "name": "Read the mail", "files": ["notes/week.md"]}]
+    row = lambda outs: {"name": "Notes", "kind": "build", "needs_real_data": False, "outputs": outs}
+    for outs in (["notes/other.md"], ["week.md"], ["notes/week.md.bak"], [], None, ""):
+        assert run._real_data_kept(row(outs), held, []) == [], outs
+    if os.path.normcase("A") == "A":      # a platform that keeps case: Week.md is not week.md
+        assert run._real_data_kept(row(["Notes/Week.md"]), held, []) == []
+    monkeypatch.setattr(os.path, "normcase", str.lower)      # a platform that folds case
+    assert run._real_data_kept(row(["Notes/WEEK.md"]), held, []), "the same file there"
+
+
+# a flag that is no JSON bool is the rule being off: the record says so, once per reply
+@pytest.mark.parametrize("flag", ["true", "True", 1, 0, "yes", [True], None])
+def test_a_flag_that_is_no_json_bool_is_logged_once_and_a_bool_or_a_missing_field_is_not(agent_run, monkeypatch, flag):
+    odd = lambda n: {**wf(n, False, out=f"{n}.md"), "needs_real_data": flag}
+    first = [odd("Odd one"), odd("Odd two"), wf("Plain false", False, out="f.md"), wf("Missing", None, out="m.md"), wf("Build digest.py", True, RR)]
+    out, asked = checked(agent_run, monkeypatch, first, None)
+    events = [e for e in agent_run.events if e["type"] == "needs_real_data_type"]
+    assert asked == [] and len(out["workflows"]) == 5, "no row is refused: the rule is off for a row that states no JSON true"
+    assert len(events) == 1 and events[0]["agent"] == "validator", events
+    assert "Odd one" in events[0]["detail"] and "Odd two" in events[0]["detail"] and "Plain false" not in events[0]["detail"] \
+        and "Missing" not in events[0]["detail"] and "Build digest.py" not in events[0]["detail"], events[0]["detail"]
+
+
+def test_a_reply_with_only_json_bools_and_missing_fields_logs_nothing(agent_run, monkeypatch):
+    checked(agent_run, monkeypatch, [wf("A", False, out="a.md"), wf("B", None, out="b.md"), wf("Build digest.py", True, RR)], None)
+    assert not [e for e in agent_run.events if e["type"] == "needs_real_data_type"]
+
+
+# the words the planner is sent
+def test_the_plan_rule_asks_for_the_field_and_names_nothing_else_the_check_reads(j2):
+    """Structure, not the old string: the rule is sent on every Adaptation call, so it states what is asked, never what the check keys on."""
+    rule = j2.REAL_DATA_PLAN_RULE.lower()
+    assert rule.count("needs_real_data") == 1, "the field is asked for once, as a value to give"
+    assert "real_run" not in rule and "real run" not in rule, "the shape that passes the check is the runner line's, on a form that has one"
+    assert not re.search(r"validator|refus|reject|check", rule), rule
+    assert "real_run" in j2.REAL_DATA_RUN_LINE and "needs_real_data" in j2.REAL_DATA_RUN_LINE
+
+
+def test_no_text_code_sends_claims_what_only_the_grant_and_the_sandbox_decide(j2):
+    """The default builder grant has WebSearch and WebFetch: a refusal that says no network is false for public data."""
+    sent = (j2.REAL_DATA_BUILD_RUNNER, j2.REAL_DATA_BUILD_NO_RUNNER, j2.REAL_DATA_PLAN_RULE, j2.REAL_DATA_RUN_LINE, j2.SCRIPT_SAMPLE_DATA_RULE,
+            j2.REAL_DATA_RETRY, j2.REAL_DATA_OPEN)
+    for text in sent:
+        assert not re.search(r"network|internet|online|offline", text.lower()), text
+    assert "could only" not in j2.REAL_DATA_BUILD_RUNNER
+    doc = j2.J2Run._real_data_problem.__doc__
+    assert not re.search(r"no network|no internet", doc.lower()) and "says nothing about the network" in doc
+
+
+# what the atom check dropped serves the registrations of its own reply
+def test_what_the_atom_check_dropped_serves_the_registrations_of_its_reply_only(sort_run, monkeypatch):
+    make, real = sort_run
+    run = make()
+    rows = pulse_plan(real)
+    monkeypatch.setattr(run, "call", lambda fn, fmt, task, mock, **kw: {"workflows": json.loads(json.dumps(rows))})
+    out = run._atoms_checked({"workflows": json.loads(json.dumps(rows))}, "{}", "TASK", lambda: "{}")
+    assert list(run.__dict__["atom_refused"]) == ["Profile the real folder"]
+    run._agree(out["workflows"])
+    keys = [x["key"] for x in run.rejections if x["workflow"] in ("Build sort_files.py", "Write test_sort_files.py")]
+    assert keys and all(k == ["dependency_refused", "atoms_checked"] for k in keys), "the registrations of its own reply saw it"
+    assert run.__dict__["atom_refused"] == {}
+    later = {**rows[1], "name": "Another program", "dependencies": ["Profile the real folder"], "real_run": None, "needs_real_data": False}
+    run._register([later])
+    assert run.rejections[-1]["key"] == ["dependencies"], "a later registration, from another path, reads the dropped name as unknown"

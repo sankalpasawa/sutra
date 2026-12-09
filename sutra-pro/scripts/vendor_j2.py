@@ -8775,9 +8775,10 @@ from . import hooks as _hooks                    # P3, P8: NullHooks, TurnInfo, 
             pool = norm(r.get("workflows"))
             bad = {w.get("name") or "?": m for w in pool if (m := self._kind_problem(w) + self._atom_problems(w, pool))}
             if not bad:
-''', r'''        held = []      # P126 (D603): the rows the first pass refused for needing real data, kept for the retry (_real_data_kept)
+''', r'''        held = self._real_data_refused()      # P126 (D603): the rows refused for needing real data, in this reply and in earlier ones (_real_data_kept)
         for retry in (True, False):
             pool = norm(r.get("workflows"))
+            self._real_data_flags(pool)      # P126 (D603)
             self.__dict__["atom_refused"] = {}      # P126 (D603): what this pass refuses, for the rows that depend on it (_refused_in)
             badrows = [(w, m) for w in pool
                        if (m := self._kind_problem(w) + self._check_problem(w) + self._real_data_problem(w)      # P126 (D603)
@@ -9083,19 +9084,17 @@ DEAD_WHY = {"refused": "was refused by the validator", "unfunded": "could not be
 # reason of an item that stays open after the real runs (_real_data_open).
 REAL_DATA_PLAN_RULE = ("\nREAL DATA: every workflow says \"needs_real_data\": true when its goal needs data read from the Requester's own "
                        "accounts or services, else false. A file the Requester gave to this run is not such data. A build workflow does "
-                       "not read that data: the validator refuses a workflow with needs_real_data true that has no real run to read the "
-                       "data for it, and saying false of work that needs it does not make it other work. Code is built and tested on "
-                       "made-up sample input the builder writes in the product folder, and made-up input is never presented as the "
-                       "Requester's data.")
+                       "not read that data. Code is built and tested on made-up sample input the builder writes in the product folder, "
+                       "and made-up input is never presented as the Requester's data.")
 REAL_DATA_RUN_LINE = (" Here a real run reads it: the workflow that builds the program has a \"real_run\" (its dry run reads the real data "
                       "first and sends nothing) and says needs_real_data true. Profiling, previewing or any other step on the real data is "
                       "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
                            "home folder. A real run reads the real data.")
-REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: a build workflow does not read the Requester's accounts or "
-                          "services, so this one could only write a stub. Give the workflow that builds the program a real_run (its dry "
-                          "run reads the real data first and sends nothing), put this step inside that workflow, or leave it out; what "
-                          "only the real data can show stays open for the Requester")
+REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: the Requester's accounts and services are read by a real run, "
+                          "not by a build workflow. Give the workflow that builds the program a real_run (its dry run reads the real "
+                          "data first and sends nothing), put this step inside that workflow, or leave it out; what only the real data "
+                          "can show stays open for the Requester")
 REAL_DATA_BUILD_NO_RUNNER = ("needs_real_data is true, and this output's form names no runner, so nothing in this run reads the "
                              "Requester's accounts or services: leave it out; what only the real data can show stays open for the "
                              "Requester")
@@ -9104,7 +9103,7 @@ REAL_DATA_OPEN = "the Requester's real data: only the real run reads it, and no 
 REAL_RUN_SEND_RULE = ('''),
     Over("P126", "j2.py", r'''                str(w[k]) for w, _ in badrows for k in ("id", "name") if w.get(k))
 ''', r'''                str(w[k]) for w, _ in badrows for k in ("id", "name") if w.get(k))
-            held = [w for w, _ in badrows if self._real_data_problem(w)]      # P126 (D603): for the retry (_real_data_kept)
+            held = self._real_data_remember([w for w, _ in badrows if self._real_data_problem(w)])      # P126 (D603): for the retry and the replies after it (_real_data_kept)
             self.__dict__["atom_refused"] = {str(w[k]): {"reason": "; ".join(m), "key": ["atoms_checked"]}      # P126 (D603): what this pass refuses
                                              for w, m in badrows for k in ("id", "name") if w.get(k)}
 '''),
@@ -9125,29 +9124,78 @@ REAL_RUN_SEND_RULE = ('''),
     Over("P126", "j2.py", r'''    def _refused_for(self, w, reason):
 ''', r'''    def _real_data_problem(self, w):
         """P126 (D603): a build whose goal needs data read from the Requester's own accounts or services ("needs_real_data": true) and
-        that has no real run is refused: its builder has no home folder, no keys and no network, so it can only write a stub. With a
-        runner the reason says how to rework it (made-up input, the data read by a real run); without one, that nothing in the run can
-        read the data. A revision of a workflow that has a real_run (revises) needs none of its own: that real run reads the data, once, and a
-        second one would run the program twice on the Requester's data. Code reads only the fields: needs_real_data (a JSON true), real_run,
-        kind, revises."""
+        that has no real run is refused: a builder is given none of the Requester's keys or logins (with the sandbox on, no home folder
+        either), so what lies behind one it cannot read. Whether the data is public, or the builder could fetch it, code does not know: it
+        reads the model's field, and says nothing about the network. With a runner the reason says how to rework it (the data read by a
+        real run); without one, that nothing in the run reads the data. A revision of the program that carries a real_run (revises, and
+        every file it writes is one that program writes) needs none of its own: that real run reads the data, once, and a second one would
+        run the program twice on the Requester's data. Code reads only the fields: needs_real_data (a JSON true), real_run, kind, revises,
+        outputs."""
         if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit":
             return []
-        if (src := self._wf_any(str(w.get("revises") or "").upper())) and src.get("real_run") is not None:      # a fix of the program that carries the real run
+        src = self._wf_any(str(w.get("revises") or "").upper())
+        if src and src.get("real_run") is not None and (mine := self._work_files(w)) and mine <= self._work_files(src):      # a fix of that program, writing only its files
             return []
         return [REAL_DATA_BUILD_RUNNER if (self.out or {}).get("test_runner") else REAL_DATA_BUILD_NO_RUNNER]
 
+    def _work_files(self, x):
+        """P126 (D603): the files a row writes as one comparable set: "outputs" (a list, or one string) with each path written one way (no
+        "./", no doubled or leading slash, an absolute path inside the output folder made relative to it, the output folder's own name
+        dropped, and the platform's own rule for case). A row with none, or an output that is no text, gives none."""
+        outs, folder = x.get("outputs"), getattr(self, "folder", False)
+        base = os.path.normcase(os.path.normpath(self._out_dir())) if folder else ""
+        lead = os.path.normcase(self._out_rel()).replace(os.sep, "/") + "/" if folder else ""
+        files = set()
+        for o in [outs] if isinstance(outs, str) else outs if isinstance(outs, list) else []:
+            p = os.path.normcase(os.path.normpath(str(o)))
+            if base and p.startswith(base + os.sep):      # an absolute path inside the output folder
+                p = p[len(base) + 1:]
+            p = p.replace(os.sep, "/").lstrip("/")
+            files.add(p[len(lead):] if lead and p.startswith(lead) else p)
+        return files - {"", "."}
+
+    def _real_data_refused(self):
+        """P126 (D603): the rows refused for needing real data in the replies before this one, by the files they write: an id is one
+        reply's own (two replies may use "p1" for two jobs), a file is the run's. Kept until a workflow with a real_run registers the same
+        work (_real_data_settled), a stage ends (_begin_stage) or a change is asked of a run that was done (user_says): the model's flag
+        is then read afresh. Not saved with the run: a rehydrated run starts with none, as with refused_sig."""
+        held = self.__dict__.setdefault("real_data_refused", [])
+        held[:] = [{**h, "id": None} for h in held if h["files"]]
+        return list(held)
+
+    def _real_data_remember(self, rows):
+        """P126 (D603): rows this pass refused for needing real data join the run's memory of them (by id for this reply, by file for the
+        next); returns the whole memory, for _real_data_kept."""
+        held = self.__dict__.setdefault("real_data_refused", [])
+        for w in rows:
+            h = {"id": str(w["id"]) if w.get("id") else None, "name": w.get("name"), "files": sorted(self._work_files(w))}
+            if h not in held:
+                held.append(h)
+        return list(held)
+
+    def _real_data_settled(self, wf):
+        """P126 (D603): a workflow with a real_run registered: the work it carries is no longer one that was refused for needing real data."""
+        files = self._work_files(wf)
+        self.__dict__["real_data_refused"] = [h for h in self.__dict__.get("real_data_refused", []) if not files & set(h["files"])]
+
+    def _real_data_flags(self, rows):
+        """P126 (D603): one event when a reply's needs_real_data is there and is no JSON true or false. Such a row is read as false, as a
+        missing field is (the rule keys on a JSON true), so the run's record says that the rule did not apply to it."""
+        odd = [str(w.get("name") or w.get("id") or "?") for w in rows if "needs_real_data" in w and not isinstance(w["needs_real_data"], bool)]
+        if odd:
+            self._event("validator", "needs_real_data_type", f"not a JSON true or false, so the real-data rule does not apply to: {', '.join(odd)}")
+
     def _real_data_kept(self, w, held, pool):
-        """P126 (D603): the retry sent the work of a row refused for needing real data (held) again with no real_run and the flag no longer
-        true: the same id, or a file it writes that the refused row writes (two workflows writing one file are one job, whatever they are
-        called). Saying false of the same work does not make it other work, so it stays refused; unless a row of the retry that has a
-        real_run carries that work (the plan was reshaped). Code compares fields (id, outputs) only, never a word; covers are left out on
-        purpose: two workflows may cover one item."""
+        """P126 (D603): a row sent again with no real_run and the flag no longer true, of work refused for needing real data (held: in
+        this reply or an earlier one): the same id (in this reply) or a file it writes that the refused row writes (two workflows writing one
+        file are one job, whatever they are called). Saying false of the same work does not make it other work, so it stays refused; unless a
+        row of this reply that has a real_run carries that work (the plan was reshaped). Code compares fields (id, outputs) only, never a
+        word; covers are left out on purpose: two workflows may cover one item."""
         if w.get("needs_real_data") is True or w.get("real_run") is not None or w.get("kind") == "audit":
             return []
-        mine = lambda x, k: {str(v) for v in (x.get(k) if isinstance(x.get(k), list) else [])}
-        same = lambda a, b: bool(a.get("id") and str(a["id"]) == str(b.get("id"))) or bool(mine(a, "outputs") & mine(b, "outputs"))
+        work_of = lambda x, h: bool(x.get("id") and str(x["id"]) == h.get("id")) or bool(self._work_files(x) & set(h["files"]))
         for h in held:
-            if same(w, h) and not any(x.get("real_run") is not None and same(x, h) for x in pool):
+            if work_of(w, h) and not any(x.get("real_run") is not None and work_of(x, h) for x in pool):
                 return [f"it is the work of {h.get('name') or '?'!r}, refused because its goal needs the Requester's real data and no real run "
                         "reads it; stating needs_real_data false does not make it other work"]
         return []
@@ -9193,6 +9241,29 @@ REAL_RUN_SEND_RULE = ('''),
         return set((self.audits[-1] if self.audits else {}).get("real_data_open") or [])
 
     def paid_items(self):
+'''),
+    Over("P126", "j2.py", r'''            self._supersede(wf, w.get("replaces"))
+            self.workflows.append(wf)
+''', r'''            self._supersede(wf, w.get("replaces"))
+            self.workflows.append(wf)
+            if wf.get("real_run") is not None:
+                self._real_data_settled(wf)      # P126 (D603): its real run reads the data the refused row needed
+'''),
+    Over("P126", "j2.py", r'''        self.hold_log, self.rejects_asked, self.repeat_rows, self.plain = {}, set(), {}, {}      # P52 (D468): and so does what repeated
+''', r'''        self.hold_log, self.rejects_asked, self.repeat_rows, self.plain = {}, set(), {}, {}      # P52 (D468): and so does what repeated
+        self.__dict__.pop("real_data_refused", None)      # P126 (D603): and the rows refused for needing real data (_real_data_refused)
+'''),
+    Over("P126", "j2.py", r'''            if self.done:
+                self.done = False
+                if not self.paused:          # an answer to Identity's questions is not a change request
+''', r'''            if self.done:
+                self.done = False
+                self.__dict__.pop("real_data_refused", None)      # P126 (D603): the run was over: a change asked of it reads the model's flag afresh
+                if not self.paused:          # an answer to Identity's questions is not a change request
+'''),
+    Over("P126", "j2.py", r'''        self.cycle_registered = self.cycle_registered or bool(registered)
+''', r'''        self.__dict__["atom_refused"] = {}      # P126 (D603): what the atom check dropped served the registrations of this reply only
+        self.cycle_registered = self.cycle_registered or bool(registered)
 '''),
     Over("P126", "j2.py", r'''                if t in tbc or t in left or (t not in by_run and (states.get(t) or {}).get("status") == "blocked")]
 ''', r'''                if t in tbc or t in left or (t not in by_run and (states.get(t) or {}).get("status") == "blocked")
@@ -9373,7 +9444,7 @@ PATCH_NOTES = {
     "P97": "(D571; no model prompt changes) on Windows a planned real run starts only in a ready sandbox: `_real_run_next` asks `llm.real_run_refusal()` before anything else and, when it answers (live, J2_SANDBOX not 0 on purpose, the sandbox not ready), files the run as not run through `_dry_run_refused` with the plain-words reason, which names the setup button and J2_SANDBOX=0. Reverses D452's assumption A-1 for Windows only; macOS and Linux are unchanged (`real_run_refusal` is \"\" there).",
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
-    "P126": "(D603, prompt-changing per D249: every form's Adaptation format and rules, and a runnable form's builder) a workflow whose goal needs the Requester's real data is never a plain build: `WF_FMT` asks every workflow for `needs_real_data` (bool); `REAL_DATA_PLAN_RULE` joins `ATOM_RULES` on every form (and before any output is chosen) and `REAL_DATA_RUN_LINE` on a form with a runner; the lines inside P89's and P80's overlay text (`WF_FMT`, `_atoms_checked`, `_real_data_gate`, `_turn_audit`'s call of it, the tools builder's rules) and P123's `_refused_in` and `REJECT_RULES` are amended in place there, marked P126. `_real_data_problem` (true, no `real_run`, not `audit`, and not a revision (`revises`) of a workflow that has a `real_run`: that run reads the data once) is an atom-check problem in `_atoms_checked` (the one retry reshapes the whole plan before anything registers) and a link of `_register`'s reason chain with the key `real_data_build` (a row of `REJECT_RULES`, no flag: it reads its own row and the form); the reason says what to do with a runner (give the workflow that builds the program a `real_run`, put the step inside it, or leave it out: `REAL_DATA_BUILD_RUNNER`) and that nothing can read the data without one (`REAL_DATA_BUILD_NO_RUNNER`), and never tells the planner to say false. `_real_data_kept` keeps the retry honest: a row with no `real_run` and the flag no longer true that keeps the id or an output file of a row the first pass refused for real data is refused as the same work, unless a row of the retry that has a `real_run` carries it; the retry adds `REAL_DATA_RETRY` (a workflow that depends on a refused one is refused with it). The atom check keeps what its last pass dropped (`atom_refused`): `_unknown_deps` no longer calls such a name unknown and `_refused_in` treats it as a row of the batch that was refused, so the rows that depend on it are refused with the key `dependency_refused` (rule `atoms_checked`) instead of a model-format error. The tools builder of a form with a runner gets `SCRIPT_SAMPLE_DATA_RULE`. `_real_data_gate` (P80) returns the items it failed. After every planned real run, `_real_data_open` names the items that still fail while Audit's finding says `needs_real_data`, that no real run decides and that the gate did not fail in this audit (`real_data_open` in the audit), by the run-long number (`_no_at`); `_blocked_items` and `_open_items` end them as blocked with `REAL_DATA_OPEN`, so no fix writes them from made-up data again. Code reads only the fields",
+    "P126": "(D603, prompt-changing per D249: every form's Adaptation format and rules, and a runnable form's builder) a workflow whose goal needs the Requester's real data is never a plain build: `WF_FMT` asks every workflow for `needs_real_data` (bool); `REAL_DATA_PLAN_RULE` (the field and that a build workflow does not read the data; it does not state what the validator checks) joins `ATOM_RULES` on every form (and before any output is chosen) and `REAL_DATA_RUN_LINE` on a form with a runner; the lines inside P89's and P80's overlay text (`WF_FMT`, `_atoms_checked`, `_real_data_gate`, `_turn_audit`'s call of it, the tools builder's rules) and P123's `_refused_in` and `REJECT_RULES` are amended in place there, marked P126. `_real_data_problem` (true, no `real_run`, not `audit`, and not a revision of the program that carries the `real_run`: `revises` names a workflow that has one and every file the row writes is a file that workflow writes, `_work_files`: that run reads the data once) is an atom-check problem in `_atoms_checked` (the one retry reshapes the whole plan before anything registers) and a link of `_register`'s reason chain with the key `real_data_build` (a row of `REJECT_RULES`, no flag: it reads its own row and the form); the reason says what to do with a runner (give the workflow that builds the program a `real_run`, put the step inside it, or leave it out: `REAL_DATA_BUILD_RUNNER`) and that nothing can read the data without one (`REAL_DATA_BUILD_NO_RUNNER`), and never tells the planner to say false. `_real_data_kept` keeps the retry honest: a row with no `real_run` and the flag no longer true that keeps the id (of its own reply) or an output file of a row refused for real data, in this reply or an earlier one, is refused as the same work, unless a row of the reply that has a `real_run` carries it; a file is one file however it is written (`_work_files`: a list or one string, no `./`, doubled or leading slash, the output folder's name or absolute path dropped, the platform's own case rule). The run remembers those rows (`real_data_refused`, by files; `_real_data_refused`, `_real_data_remember`) until a workflow with a `real_run` registers the same files (`_real_data_settled`, in `_register`), a stage ends (`_begin_stage`) or a change is asked of a run that was done (`user_says`); it is not saved with the run, as `refused_sig` is not. A `needs_real_data` that is there and is no JSON true or false is one event of the reply (`needs_real_data_type`, `_real_data_flags`); the retry adds `REAL_DATA_RETRY` (a workflow that depends on a refused one is refused with it). The atom check keeps what its last pass dropped (`atom_refused`): `_unknown_deps` no longer calls such a name unknown and `_refused_in` treats it as a row of the batch that was refused, so the rows that depend on it are refused with the key `dependency_refused` (rule `atoms_checked`) instead of a model-format error; `_agree` clears it after the registrations of that reply. The tools builder of a form with a runner gets `SCRIPT_SAMPLE_DATA_RULE`. `_real_data_gate` (P80) returns the items it failed. After every planned real run, `_real_data_open` names the items that still fail while Audit's finding says `needs_real_data`, that no real run decides and that the gate did not fail in this audit (`real_data_open` in the audit), by the run-long number (`_no_at`); `_blocked_items` and `_open_items` end them as blocked with `REAL_DATA_OPEN`, so no fix writes them from made-up data again. Code reads only the fields",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",

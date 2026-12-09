@@ -3646,19 +3646,17 @@ SEND_ON = re.compile(r'["\']?\b(\w*send\w*)["\']?\s*[:=]\s*["\']?(?:true|yes|on)
 # reason of an item that stays open after the real runs (_real_data_open).
 REAL_DATA_PLAN_RULE = ("\nREAL DATA: every workflow says \"needs_real_data\": true when its goal needs data read from the Requester's own "
                        "accounts or services, else false. A file the Requester gave to this run is not such data. A build workflow does "
-                       "not read that data: the validator refuses a workflow with needs_real_data true that has no real run to read the "
-                       "data for it, and saying false of work that needs it does not make it other work. Code is built and tested on "
-                       "made-up sample input the builder writes in the product folder, and made-up input is never presented as the "
-                       "Requester's data.")
+                       "not read that data. Code is built and tested on made-up sample input the builder writes in the product folder, "
+                       "and made-up input is never presented as the Requester's data.")
 REAL_DATA_RUN_LINE = (" Here a real run reads it: the workflow that builds the program has a \"real_run\" (its dry run reads the real data "
                       "first and sends nothing) and says needs_real_data true. Profiling, previewing or any other step on the real data is "
                       "part of that real run, never a workflow of its own, and what only the real data can show is decided by it.")
 SCRIPT_SAMPLE_DATA_RULE = (" Test the code on made-up sample input you write in your folder; do not read the Requester's accounts, keys or "
                            "home folder. A real run reads the real data.")
-REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: a build workflow does not read the Requester's accounts or "
-                          "services, so this one could only write a stub. Give the workflow that builds the program a real_run (its dry "
-                          "run reads the real data first and sends nothing), put this step inside that workflow, or leave it out; what "
-                          "only the real data can show stays open for the Requester")
+REAL_DATA_BUILD_RUNNER = ("needs_real_data is true and it has no real_run: the Requester's accounts and services are read by a real run, "
+                          "not by a build workflow. Give the workflow that builds the program a real_run (its dry run reads the real "
+                          "data first and sends nothing), put this step inside that workflow, or leave it out; what only the real data "
+                          "can show stays open for the Requester")
 REAL_DATA_BUILD_NO_RUNNER = ("needs_real_data is true, and this output's form names no runner, so nothing in this run reads the "
                              "Requester's accounts or services: leave it out; what only the real data can show stays open for the "
                              "Requester")
@@ -6068,6 +6066,7 @@ class J2Run:
             self.post("user", text, **({"change": True} if self.done and not self.paused else {}))
             if self.done:
                 self.done = False
+                self.__dict__.pop("real_data_refused", None)      # P126 (D603): the run was over: a change asked of it reads the model's flag afresh
                 if not self.paused:          # an answer to Identity's questions is not a change request
                     self.feedback = text
             self.status = "running"
@@ -7035,6 +7034,7 @@ class J2Run:
         self.write_lock = self.atom = None
         self.last_failure, self.repeat_steps = None, []      # P28 (D431): a new stage's builds start fresh
         self.hold_log, self.rejects_asked, self.repeat_rows, self.plain = {}, set(), {}, {}      # P52 (D468): and so does what repeated
+        self.__dict__.pop("real_data_refused", None)      # P126 (D603): and the rows refused for needing real data (_real_data_refused)
         self.prop_sig, self.wf_sig, self.refused_sig, self.unnamed, self.last_rejected = {}, {}, {}, {}, []
         self.lacks_inputs, self.gate_count = {}, {}      # P63 (D481), P64 (D482): and so do the judge's rejections
         self.site_tag = kind + "-"
@@ -10374,9 +10374,10 @@ class J2Run:
     def _atoms_checked(self, r, fmt, task, mock):
         """J2.e's work-atom check on Adaptation's workflows: one whose atom lacks a field is rejected with the field
         named and Adaptation gets one retry; what is still incomplete after it is dropped from the proposal."""
-        held = []      # P126 (D603): the rows the first pass refused for needing real data, kept for the retry (_real_data_kept)
+        held = self._real_data_refused()      # P126 (D603): the rows refused for needing real data, in this reply and in earlier ones (_real_data_kept)
         for retry in (True, False):
             pool = norm(r.get("workflows"))
+            self._real_data_flags(pool)      # P126 (D603)
             self.__dict__["atom_refused"] = {}      # P126 (D603): what this pass refuses, for the rows that depend on it (_refused_in)
             badrows = [(w, m) for w in pool
                        if (m := self._kind_problem(w) + self._check_problem(w) + self._real_data_problem(w)      # P126 (D603)
@@ -10387,7 +10388,7 @@ class J2Run:
             why = [self._reject(n, "; ".join(m), ("atoms_checked",)) for n, m in bad.items()]      # key: P22 (D431)
             self.__dict__.setdefault("refused_idents", set()).update(      # P123 (D601): refused rows are known by the ids and names they state
                 str(w[k]) for w, _ in badrows for k in ("id", "name") if w.get(k))
-            held = [w for w, _ in badrows if self._real_data_problem(w)]      # P126 (D603): for the retry (_real_data_kept)
+            held = self._real_data_remember([w for w, _ in badrows if self._real_data_problem(w)])      # P126 (D603): for the retry and the replies after it (_real_data_kept)
             self.__dict__["atom_refused"] = {str(w[k]): {"reason": "; ".join(m), "key": ["atoms_checked"]}      # P126 (D603): what this pass refuses
                                              for w, m in badrows for k in ("id", "name") if w.get(k)}
             if retry:
@@ -10428,29 +10429,78 @@ class J2Run:
 
     def _real_data_problem(self, w):
         """P126 (D603): a build whose goal needs data read from the Requester's own accounts or services ("needs_real_data": true) and
-        that has no real run is refused: its builder has no home folder, no keys and no network, so it can only write a stub. With a
-        runner the reason says how to rework it (made-up input, the data read by a real run); without one, that nothing in the run can
-        read the data. A revision of a workflow that has a real_run (revises) needs none of its own: that real run reads the data, once, and a
-        second one would run the program twice on the Requester's data. Code reads only the fields: needs_real_data (a JSON true), real_run,
-        kind, revises."""
+        that has no real run is refused: a builder is given none of the Requester's keys or logins (with the sandbox on, no home folder
+        either), so what lies behind one it cannot read. Whether the data is public, or the builder could fetch it, code does not know: it
+        reads the model's field, and says nothing about the network. With a runner the reason says how to rework it (the data read by a
+        real run); without one, that nothing in the run reads the data. A revision of the program that carries a real_run (revises, and
+        every file it writes is one that program writes) needs none of its own: that real run reads the data, once, and a second one would
+        run the program twice on the Requester's data. Code reads only the fields: needs_real_data (a JSON true), real_run, kind, revises,
+        outputs."""
         if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit":
             return []
-        if (src := self._wf_any(str(w.get("revises") or "").upper())) and src.get("real_run") is not None:      # a fix of the program that carries the real run
+        src = self._wf_any(str(w.get("revises") or "").upper())
+        if src and src.get("real_run") is not None and (mine := self._work_files(w)) and mine <= self._work_files(src):      # a fix of that program, writing only its files
             return []
         return [REAL_DATA_BUILD_RUNNER if (self.out or {}).get("test_runner") else REAL_DATA_BUILD_NO_RUNNER]
 
+    def _work_files(self, x):
+        """P126 (D603): the files a row writes as one comparable set: "outputs" (a list, or one string) with each path written one way (no
+        "./", no doubled or leading slash, an absolute path inside the output folder made relative to it, the output folder's own name
+        dropped, and the platform's own rule for case). A row with none, or an output that is no text, gives none."""
+        outs, folder = x.get("outputs"), getattr(self, "folder", False)
+        base = os.path.normcase(os.path.normpath(self._out_dir())) if folder else ""
+        lead = os.path.normcase(self._out_rel()).replace(os.sep, "/") + "/" if folder else ""
+        files = set()
+        for o in [outs] if isinstance(outs, str) else outs if isinstance(outs, list) else []:
+            p = os.path.normcase(os.path.normpath(str(o)))
+            if base and p.startswith(base + os.sep):      # an absolute path inside the output folder
+                p = p[len(base) + 1:]
+            p = p.replace(os.sep, "/").lstrip("/")
+            files.add(p[len(lead):] if lead and p.startswith(lead) else p)
+        return files - {"", "."}
+
+    def _real_data_refused(self):
+        """P126 (D603): the rows refused for needing real data in the replies before this one, by the files they write: an id is one
+        reply's own (two replies may use "p1" for two jobs), a file is the run's. Kept until a workflow with a real_run registers the same
+        work (_real_data_settled), a stage ends (_begin_stage) or a change is asked of a run that was done (user_says): the model's flag
+        is then read afresh. Not saved with the run: a rehydrated run starts with none, as with refused_sig."""
+        held = self.__dict__.setdefault("real_data_refused", [])
+        held[:] = [{**h, "id": None} for h in held if h["files"]]
+        return list(held)
+
+    def _real_data_remember(self, rows):
+        """P126 (D603): rows this pass refused for needing real data join the run's memory of them (by id for this reply, by file for the
+        next); returns the whole memory, for _real_data_kept."""
+        held = self.__dict__.setdefault("real_data_refused", [])
+        for w in rows:
+            h = {"id": str(w["id"]) if w.get("id") else None, "name": w.get("name"), "files": sorted(self._work_files(w))}
+            if h not in held:
+                held.append(h)
+        return list(held)
+
+    def _real_data_settled(self, wf):
+        """P126 (D603): a workflow with a real_run registered: the work it carries is no longer one that was refused for needing real data."""
+        files = self._work_files(wf)
+        self.__dict__["real_data_refused"] = [h for h in self.__dict__.get("real_data_refused", []) if not files & set(h["files"])]
+
+    def _real_data_flags(self, rows):
+        """P126 (D603): one event when a reply's needs_real_data is there and is no JSON true or false. Such a row is read as false, as a
+        missing field is (the rule keys on a JSON true), so the run's record says that the rule did not apply to it."""
+        odd = [str(w.get("name") or w.get("id") or "?") for w in rows if "needs_real_data" in w and not isinstance(w["needs_real_data"], bool)]
+        if odd:
+            self._event("validator", "needs_real_data_type", f"not a JSON true or false, so the real-data rule does not apply to: {', '.join(odd)}")
+
     def _real_data_kept(self, w, held, pool):
-        """P126 (D603): the retry sent the work of a row refused for needing real data (held) again with no real_run and the flag no longer
-        true: the same id, or a file it writes that the refused row writes (two workflows writing one file are one job, whatever they are
-        called). Saying false of the same work does not make it other work, so it stays refused; unless a row of the retry that has a
-        real_run carries that work (the plan was reshaped). Code compares fields (id, outputs) only, never a word; covers are left out on
-        purpose: two workflows may cover one item."""
+        """P126 (D603): a row sent again with no real_run and the flag no longer true, of work refused for needing real data (held: in
+        this reply or an earlier one): the same id (in this reply) or a file it writes that the refused row writes (two workflows writing one
+        file are one job, whatever they are called). Saying false of the same work does not make it other work, so it stays refused; unless a
+        row of this reply that has a real_run carries that work (the plan was reshaped). Code compares fields (id, outputs) only, never a
+        word; covers are left out on purpose: two workflows may cover one item."""
         if w.get("needs_real_data") is True or w.get("real_run") is not None or w.get("kind") == "audit":
             return []
-        mine = lambda x, k: {str(v) for v in (x.get(k) if isinstance(x.get(k), list) else [])}
-        same = lambda a, b: bool(a.get("id") and str(a["id"]) == str(b.get("id"))) or bool(mine(a, "outputs") & mine(b, "outputs"))
+        work_of = lambda x, h: bool(x.get("id") and str(x["id"]) == h.get("id")) or bool(self._work_files(x) & set(h["files"]))
         for h in held:
-            if same(w, h) and not any(x.get("real_run") is not None and same(x, h) for x in pool):
+            if work_of(w, h) and not any(x.get("real_run") is not None and work_of(x, h) for x in pool):
                 return [f"it is the work of {h.get('name') or '?'!r}, refused because its goal needs the Requester's real data and no real run "
                         "reads it; stating needs_real_data false does not make it other work"]
         return []
@@ -11341,6 +11391,7 @@ class J2Run:
                     self.v_refused_secs.pop(x, None)
             self.repeat_rejected = [x for x in rep if x[0] not in names] + self.last_rejected
             self.last_rejected = [x for x in last if x[0] not in names] + self.last_rejected
+        self.__dict__["atom_refused"] = {}      # P126 (D603): what the atom check dropped served the registrations of this reply only
         self.cycle_registered = self.cycle_registered or bool(registered)
         if self.conflict:
             self.conflict["registered"] = [w["name"] for w in registered]
@@ -11933,6 +11984,8 @@ class J2Run:
             wf["agent"] = NAMES[wf["id"]]
             self._supersede(wf, w.get("replaces"))
             self.workflows.append(wf)
+            if wf.get("real_run") is not None:
+                self._real_data_settled(wf)      # P126 (D603): its real run reads the data the refused row needed
             registered.append(wf)
             sig = json.loads(self.prop_sig.get(name) or "{}")      # P52 (D468): as proposed, without what it replaces
             self.wf_sig[wf["id"]] = work_sig({**sig, "replaces": None}) if sig else None
