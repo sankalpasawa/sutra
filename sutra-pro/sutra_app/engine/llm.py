@@ -638,11 +638,13 @@ def call_models(**tag_fields: Any) -> "Optional[list[tuple[str, str]]]":
     return [(PROVIDER, MODEL or "")] if PROVIDER else []
 
 
-def audit_limit(floor: int, **tag_fields: Any) -> int:
+def audit_limit(floor: int, *, rest: int = 0, rows: Any = (), **tag_fields: Any) -> int:
     """How many characters of a folder or a document Audit is sent (D602, P125): `floor` or more, by the room of the models the Audit call
-    (tagged with `tag_fields`) may run on. `engine/audit_window.py` holds the rule; this is the one name the vendored engine calls."""
+    (tagged with `tag_fields`) may run on. `rest`: the characters of the prompt that are not that text; `rows`: the run's call rows (the
+    characters per token its priced calls measured). The window of each model is the port's own catalog first (`window_of`, when the port has
+    one). `engine/audit_window.py` holds the rule; this is the one name the vendored engine calls."""
     from .audit_window import audit_input_limit
-    return audit_input_limit(call_models(**tag_fields), floor)
+    return audit_input_limit(call_models(**tag_fields), floor, rest=rest, rows=rows, window_of=getattr(_PORT, "window_of", None))
 
 
 @contextmanager

@@ -65,6 +65,7 @@ def audit(run, monkeypatch, label=FOLDER_LABEL):
     """One _audit_doc on the newest version -> (reply format, what follows the label line in the prompt)."""
     calls = seen(run, monkeypatch) if not hasattr(run, "_seen") else run._seen
     run._seen = calls
+    run._rest_before = run.__dict__.get("rest_chars", 0)      # what the audit call is sized by: the last call's measure, taken before this call sets its own
     run._audit_doc(run.sites[-1], run.goal["done_when"])
     fn, fmt, task = calls[-1]
     assert fn == "audit" and task.count(label) == 1
@@ -416,7 +417,7 @@ def test_audit_input_cut_the_fallback_writes_all_four(j2ft, sort_run, tmp_path, 
 # The Audit limit follows the room of the models the call may run on. These tests give the run its models by patching llm.call_models
 # (the router's plan is tested in test_engine_port.py and test_engine_picks.py; the sizing in test_audit_window.py).
 SONNET, CODEX, HAIKU = ("claude", "sonnet"), ("codex", "gpt-5.6-luna"), ("claude", "haiku")
-HAIKU_LIMIT, SONNET_LIMIT = 303_600, 600_000      # worked by hand in test_audit_window.py
+HAIKU_ROOM, SONNET_LIMIT = 453_600, 600_000      # worked by hand in test_audit_window.py: Haiku's room, and the ceiling (Sonnet's room is wider)
 TEST_FILE = "test_pulse.py"
 PULSE_ITEMS = ["The folder holds the notes.", "The tests pass."]
 
@@ -426,6 +427,11 @@ def windowed(monkeypatch, j2ft, models):
     asked = []
     monkeypatch.setattr(j2ft.llm, "call_models", lambda **fields: asked.append(fields) or models)
     return asked
+
+
+def prefix_of(run, label=FOLDER_LABEL):
+    """The characters of the last Audit prompt up to and including the label line: what `_audit_call` counts as the rest of the prompt, with `rest_chars` as it was before that call."""
+    return len(run._seen[-1][2].split(label)[0] + label) + run._rest_before
 
 
 def pulse_files(total=383_384):
@@ -460,21 +466,105 @@ def test_audit_input_window_a_folder_over_150k_and_under_the_limit_is_received_w
 def test_audit_input_window_a_small_window_is_still_cut_with_the_note_at_its_own_limit(j2ft, sort_run, monkeypatch):
     windowed(monkeypatch, j2ft, [HAIKU])
     run = sort_run[0]()
-    stored = pulse(run, monkeypatch)
+    stored = pulse(run, monkeypatch, pulse_files(total=500_000))      # over Haiku's room of 453,600 less the rest of the prompt
     _, tail = audit(run, monkeypatch)
-    expected, cut, missing = j2ft.J2Run.pack_files(run._out_files(), HAIKU_LIMIT, {TEST_FILE})
-    assert tail.endswith(expected) and len(expected) == HAIKU_LIMIT and len(stored) > HAIKU_LIMIT
-    note = tail[:-HAIKU_LIMIT]
-    assert note.startswith(NOTE) and f"v1 is {len(stored):,} characters and you get at most 303,600." in note and "150,000" not in note
+    limit = HAIKU_ROOM - prefix_of(run)      # the room, less the prompt's own prefix (no call yet: nothing else is measured)
+    assert 440_000 < limit < HAIKU_ROOM
+    expected, cut, missing = j2ft.J2Run.pack_files(run._out_files(), limit, {TEST_FILE})
+    assert tail.endswith(expected) and len(expected) == limit and len(stored) > limit
+    note = tail[:-limit]
+    assert note.startswith(NOTE) and f"v1 is {len(stored):,} characters and you get at most {limit:,}." in note and "150,000" not in note
     assert all(r in note for r in RULES) and blk(TEST_FILE, "t" * 30_000) in tail      # the charter's test file is received whole
     (row,) = cut_rows(run)
-    assert set(row) == ROW_KEYS and row["mode"] == "packed" and row["kept"] == HAIKU_LIMIT and row["chars"] == len(stored)
+    assert set(row) == ROW_KEYS and row["mode"] == "packed" and row["kept"] == limit and row["chars"] == len(stored)
     assert row["cut"] == cut and row["not_received"] == missing and (cut or missing)
     assert len(row["not_received"]) < len(j2ft.J2Run.pack_files(run._out_files(), LIMIT, {TEST_FILE})[2])      # fewer files lost than at the old limit
     (event,), (said,) = cut_events(run), warnings(run)
     for text in (event, said):
-        assert "303,600" in text and "150,000" not in text
+        assert f"{limit:,}" in text and "150,000" not in text
     assert [c.family for c in R.check_record("input_cuts.json", [row])] == ["run_file.list"]
+
+
+def test_audit_input_window_the_383k_build_fits_haiku_once_the_rest_is_measured(j2ft, sort_run, monkeypatch):
+    """The reported build used to be cut on Haiku by a flat 150,000-character reserve; the measured rest of this small project is a few thousand."""
+    windowed(monkeypatch, j2ft, [HAIKU])
+    run = sort_run[0]()
+    stored = pulse(run, monkeypatch)
+    _, tail = audit(run, monkeypatch)
+    assert tail == stored and cut_rows(run) is None and not warnings(run)
+
+
+def sent_limit(tail):
+    """The limit the Audit prompt says it was cut at: the number in its note (`tail` is what follows the label line)."""
+    import re
+    return int(re.search(r"you get (?:at most|only the first) ([\d,]+)\.", tail[:600]).group(1).replace(",", ""))
+
+
+def test_audit_input_window_the_rest_of_the_prompt_is_measured_not_reserved(j2ft, sort_run, monkeypatch):
+    """The same 383,384-character build on the same Haiku window: a small brief leaves it whole, a 200,000-character brief (it is in Audit's
+    prompt) takes its own characters out of the room. A flat reserve would give both the same limit."""
+    windowed(monkeypatch, j2ft, [HAIKU])
+    small_run, long_run = sort_run[0](), sort_run[0]()
+    stored = pulse(small_run, monkeypatch)
+    pulse(long_run, monkeypatch)
+    long_run.request = "r" * 200_000
+    _, tail = audit(small_run, monkeypatch)
+    assert tail == stored and cut_rows(small_run) is None      # a small project gets the room it has
+    _, tail = audit(long_run, monkeypatch)
+    limit = HAIKU_ROOM - prefix_of(long_run)
+    assert limit < 253_600 and len(stored) > limit
+    assert tail.endswith(j2ft.J2Run.pack_files(long_run._out_files(), limit, {TEST_FILE})[0]) and sent_limit(tail) == limit
+    (row,) = cut_rows(long_run)
+    assert row["kept"] == limit and (row["cut"] or row["not_received"])
+
+
+def test_audit_input_window_a_call_records_what_it_sent_besides_its_task(j2ft, sort_run, monkeypatch):
+    run = sort_run[0]()
+    folder(run, small(), monkeypatch)      # one workflow, W-1
+    monkeypatch.setitem(j2ft.NAMES, "W-1", "W-1 Builder")
+    assert "rest_chars" not in run.__dict__
+    run.call("identity", '{"say": str}', "hello", lambda: '{"say": "x"}')
+    last = [json.loads(line) for line in (Path(run.dir) / "calls.jsonl").read_text(encoding="utf-8").splitlines()][-1]
+    assert run.rest_chars == len(last["system"]) + len(last["prompt"]) - len("hello") > 1_000      # the role's prompt, the state, the chat
+    kept = run.rest_chars
+    run.call("W-1", '{"say": str}', "x" * 50_000, lambda: '{"say": "x"}')      # a builder's call: its state is not Audit's
+    assert run.rest_chars == kept
+
+
+def test_audit_input_window_the_last_calls_measure_is_in_the_rest(j2ft, sort_run, monkeypatch):
+    windowed(monkeypatch, j2ft, [HAIKU])
+    run = sort_run[0]()
+    pulse(run, monkeypatch, pulse_files(total=500_000))
+    run.rest_chars = 40_000      # what the last call sent besides its task
+    _, tail = audit(run, monkeypatch)
+    assert sent_limit(tail) == HAIKU_ROOM - 40_000 - len(run._seen[-1][2].split(FOLDER_LABEL)[0] + FOLDER_LABEL)
+
+
+def test_audit_input_window_the_runs_own_characters_per_token_size_the_limit(j2ft, sort_run, monkeypatch):
+    windowed(monkeypatch, j2ft, [HAIKU])
+    run = sort_run[0]()
+    pulse(run, monkeypatch)
+    run.call_log = [{"id": 1, "fn": "identity", "chars": {"prompt": 20_000}, "tokens": {"input": 10_000, "output": 50}, "tools": None}]      # 2.0 a token
+    _, tail = audit(run, monkeypatch)
+    assert sent_limit(tail) == 302_400 - prefix_of(run)      # 151,200 usable tokens at 2.0
+    assert cut_rows(run)[0]["mode"] == "packed"
+
+
+def test_audit_input_window_the_window_is_the_providers_own_catalog_first(j2ft, sort_run, monkeypatch):
+    class Port(j2ft.llm.ScriptedPort):      # the mock's own port, which also says what a provider's catalog lists
+        def window_of(self, provider, model):
+            return {("codex", "gpt-5.6-luna"): 100_000}.get((provider, model))      # the table says 258,400
+    windowed(monkeypatch, j2ft, [CODEX])
+    monkeypatch.setattr(j2ft.llm, "_PORT", Port())
+    run = sort_run[0]()
+    pulse(run, monkeypatch)
+    _, tail = audit(run, monkeypatch)
+    assert sent_limit(tail) == 183_600 - prefix_of(run)      # (100,000 - 32,000) * 0.9 * 3.0, less the prompt's prefix
+    monkeypatch.setattr(j2ft.llm, "_PORT", None)
+    run = sort_run[0]()
+    stored = pulse(run, monkeypatch)
+    _, tail = audit(run, monkeypatch)
+    assert tail == stored      # no catalog: the declared 258,400 holds the whole build
 
 
 def test_audit_input_window_over_the_ceiling_a_folder_is_cut_at_the_ceiling(j2ft, sort_run, monkeypatch):
@@ -509,11 +599,12 @@ def test_audit_input_window_a_document_and_a_changed_folder_get_the_same_limit(j
     changed = changed_folder(sort_run, monkeypatch)      # about 260,000 characters, one file changed on disk
     stored = changed.sites[-1]
     _, tail = audit(changed, monkeypatch)
-    assert len(stored) < HAIKU_LIMIT and tail == stored and cut_rows(changed) is None      # under Haiku's limit: whole, though a file changed on disk
-    changed.sites = [stored + "\n" + "m" * 60_000]      # over Haiku's limit, and no longer the files' text: the plain cut
+    assert len(stored) < HAIKU_ROOM - prefix_of(changed) and tail == stored and cut_rows(changed) is None      # under Haiku's limit: whole, though a file changed on disk
+    changed.sites = [stored + "\n" + "m" * 250_000]      # over Haiku's limit, and no longer the files' text: the plain cut
     _, tail = audit(changed, monkeypatch)
-    assert tail.endswith(changed.sites[-1][:HAIKU_LIMIT]) and "you get only the first 303,600." in tail[:-HAIKU_LIMIT]
-    assert cut_rows(changed)[-1]["mode"] == "fallback" and cut_rows(changed)[-1]["kept"] == HAIKU_LIMIT
+    limit = HAIKU_ROOM - prefix_of(changed)
+    assert tail.endswith(changed.sites[-1][:limit]) and f"you get only the first {limit:,}." in tail[:-limit]
+    assert cut_rows(changed)[-1]["mode"] == "fallback" and cut_rows(changed)[-1]["kept"] == limit
 
 
 def test_audit_input_window_a_text_within_site_limit_never_asks_the_router(j2ft, sort_run, monkeypatch):

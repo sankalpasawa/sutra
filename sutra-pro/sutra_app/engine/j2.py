@@ -5441,6 +5441,8 @@ class J2Run:
         if self._observed():      # P9: empty unless a node-context file names text for this function
             addendum = self._hook("system_addendum", fn)
             system += addendum if isinstance(addendum, str) else ""
+        if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task (the role's prompt, the state, the chat): Audit's next prompt carries the same
+            self.rest_chars = len(system) + len(user) - len(task)
         if self.calls and call_delay():
             time.sleep(call_delay())
         self.calls += 1
@@ -13364,12 +13366,20 @@ class J2Run:
             cut = [{"file": c[0], "kept": len(sent[-1]), "chars": len(c[1])}]
         return "\n".join(sent), cut, [{"file": n, "chars": len(b)} for n, b, _ in left]
 
-    def _audit_limit(self):
+    def _audit_limit(self, rest):
         """P125 (D602): how much of a folder or a document Audit is sent: SITE_LIMIT at least, more when every model this Audit call may run on
-        has the room (llm.audit_limit, engine/audit_window.py). Read only by _audit_text: a page's audit and the builders' views keep SITE_LIMIT."""
-        return llm.audit_limit(SITE_LIMIT, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
+        has the room (llm.audit_limit, engine/audit_window.py), whatever `rest` characters of the prompt are not that text. The characters per token
+        are this run's own (call_log). Read only by _audit_text: a page's audit and the builders' views keep SITE_LIMIT."""
+        return llm.audit_limit(SITE_LIMIT, rest=rest, rows=self.call_log, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
 
-    def _audit_text(self, doc, crit):
+    def _audit_call(self, doc, crit, fmt, prefix, mock):
+        """P125 (D602): Audit's call on a folder or a document. `prefix` is its task up to the text; the text follows, within the room the model
+        has once the rest of the prompt is counted: the prefix, and what `call` puts around a task (the role's prompt, the state, the chat), as
+        the last call that was not a builder's measured it (`rest_chars`, set in `call`). No call is made to measure it."""
+        rest = len(prefix) + self.__dict__.get("rest_chars", 0)
+        return self.call("audit", fmt, prefix + self._audit_text(doc, crit, rest), mock, max_tokens=1600)      # P58 (D476)
+
+    def _audit_text(self, doc, crit, rest=0):
         """P58 (D476): the end of Audit's prompt. A text within SITE_LIMIT is returned as it is and nothing else
         happens; so, P125 (D602), does one within _audit_limit(), which is SITE_LIMIT or more for a model that has the room. A longer one
         is never cut silently. A folder whose files (_out_files) still rebuild the stored text is
@@ -13381,7 +13391,7 @@ class J2Run:
         one input_cut event and one chat warning. No verdict is changed here."""
         if len(doc) <= SITE_LIMIT:      # P125 (D602): the old limit is the floor of the new one, so no router is asked about a text that fitted before
             return doc
-        limit = self._audit_limit()      # P125 (D602)
+        limit = self._audit_limit(rest)      # P125 (D602)
         if len(doc) <= limit:
             return doc
         n, files = len(self.sites), self._out_files() if self.folder else []
@@ -16107,7 +16117,7 @@ class J2Run:
                                "read": f"Read {self.out.get('file') or 'the folder'} v{len(self.sites)}: {read}", "findings": fs,
                                "rubric": [{"id": rid, "verdict": "PASS", "evidence": "Mock: read from the text"}
                                           for rid, _ in self.out["rubric"]], "next": "Identity"})
-        r = self.call("audit", '{"say": str, "read": str (what you read: each section and roughly how long it is), '
+        r = self._audit_call(doc, crit, '{"say": str, "read": str (what you read: each section and roughly how long it is), '
                       '"findings": [{"id": "F-1", "item": int|null (done-when item number; null for an extra issue), '
                       '"criterion": str, "verdict": "PASS"|"PASS_WITH_WARNING"|"NEEDS_REVISION"|"BLOCKED_BY_EVIDENCE"|'
                       '"POLICY_CONCERN", "severity": "low"|"medium"|"high"|"critical", "confidence": "low"|"medium"|"high", '
@@ -16143,8 +16153,7 @@ class J2Run:
                       f"(anything else stated as fact is invented): {json.dumps(self.request, ensure_ascii=False)} "
                       f"{json.dumps([m['text'] for m in self.chat if m['who'] == 'user'], ensure_ascii=False)}\n"
                       f"Say in read what you read. {self.out['label'].upper()} v{len(self.sites)} "
-                      + ("(markdown):\n" if self.doc else "(every file in its folder, each after a --- path --- line):\n")
-                      + self._audit_text(doc, crit), mock, max_tokens=1600)      # P58 (D476)
+                      + ("(markdown):\n" if self.doc else "(every file in its folder, each after a --- path --- line):\n"), mock)      # P58 (D476), P125 (D602): _audit_call adds the text
         if not str(r.get("read") or "").strip():
             self._event("audit", "invalid_move", "didn't say what it read")
         return r, {"output": self.output, "conditions": conds, "read": str(r.get("read") or "").strip() or None,

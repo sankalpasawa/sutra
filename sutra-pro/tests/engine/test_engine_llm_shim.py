@@ -827,17 +827,34 @@ def test_call_models_falls_back_to_the_runs_first_plan(answer):
     port = Recorder(provider="claude", model="haiku") if answer is None else Planner(answer, provider="claude", model="haiku")
     llm.configure(port)
     assert llm.call_models(function="audit") == [("claude", "haiku")]
-    assert llm.audit_limit(150_000, function="audit") == 303_600      # sized by the first plan's model, never as mock
+    assert llm.audit_limit(150_000, function="audit") == 453_600      # sized by the first plan's model, never as mock
 
 
 def test_call_models_with_nothing_known_is_an_empty_list_not_none():
     llm.configure(Planner(RuntimeError("no plan"), provider=None, model=None))
     assert llm.call_models(function="audit") == []      # None would size a real run as a mock one
-    assert llm.audit_limit(150_000, function="audit") == 303_600
+    assert llm.audit_limit(150_000, function="audit") == 453_600
 
 
 def test_audit_limit_composes_the_plan_and_the_window():
     llm.configure(Planner([("claude", "sonnet")]))
     assert llm.audit_limit(150_000, function="audit") == 600_000
     llm.configure(Planner([("claude", "sonnet"), ("codex", "gpt-5.6-luna")]))
-    assert llm.audit_limit(150_000, function="audit") == 461_280
+    assert llm.audit_limit(150_000, function="audit") == 600_000      # codex's declared room is over the ceiling too
+
+
+class Catalog(Planner):
+    """A planning port that also says what a provider's catalog lists (RouterPort.window_of)."""
+
+    def window_of(self, provider, model):
+        return {("codex", "gpt-5.6-luna"): 100_000}.get((provider, model))
+
+
+def test_audit_limit_takes_the_window_from_the_ports_catalog_the_rest_and_the_rows_from_the_caller():
+    llm.configure(Catalog([("codex", "gpt-5.6-luna")]))
+    assert llm.audit_limit(150_000, function="audit") == 183_600      # the catalog's 100,000 tokens, not the table's 258,400
+    assert llm.audit_limit(150_000, rest=20_000, function="audit") == 163_600
+    rows = [{"chars": {"prompt": 2_000}, "tokens": {"input": 1_000}}]      # 2.0 characters a token: (100,000 - 32,000) * 0.9 * 2.0
+    assert llm.audit_limit(150_000, rows=rows, function="audit") == 122_400      # the room at 2.0 is under the floor, and the floor is never more than the room
+    llm.configure(Planner([("codex", "gpt-5.6-luna")]))      # no catalog on this port: the table's window
+    assert llm.audit_limit(150_000, function="audit") == 600_000

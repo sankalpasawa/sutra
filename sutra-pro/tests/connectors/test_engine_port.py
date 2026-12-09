@@ -301,6 +301,27 @@ def test_models_for_lists_every_usable_provider(fake, tmp_path):
     assert fake.model_calls() == []
 
 
+def test_window_of_reads_the_providers_own_catalog(fake, tmp_path):
+    """D602: the window Audit's limit uses is what the provider's catalog lists for the model; None where it lists nothing."""
+    port = real_port(fake, tmp_path)
+    assert port.window_of("codex", "gpt-5.6-luna") == 272_000      # `codex debug models`; the budget table's default says 258,400
+    assert port.window_of("claude", "sonnet") == 1_000_000 and port.window_of("claude", "haiku") == 200_000      # Claude's table is its catalog
+    assert port.window_of("codex", "a-model-nobody-listed") is None
+    assert port.window_of("claude", "a-model-nobody-listed") is None
+    assert port.window_of("nobody", "x") is None
+    assert fake.model_calls() == []                                         # no model call
+
+
+def test_window_of_is_none_when_the_list_cannot_be_read(fake, tmp_path):
+    port = real_port(fake, tmp_path)
+
+    class Broken:
+        def models(self):
+            raise RuntimeError("cannot ask")
+    port.router._connectors["codex"] = Broken()
+    assert port.window_of("codex", "gpt-5.6-luna") is None
+
+
 def test_preflight_uses_the_other_provider_when_one_is_signed_out(fake, tmp_path):
     fake.auth(claude="signed_out")
     port = real_port(fake, tmp_path)
