@@ -156,10 +156,14 @@ export function partStateWords(p: StudioPart): string {
   return p.st === 'done' ? 'done' : p.st === 'doing' ? 'being made now' : p.st === 'ask' ? 'waits on your answer' : 'coming up'
 }
 
-/** Parts that turned done since `before` (null: first look, nothing is new). */
+/** One rule for "settled" (D604): done, and not flagged by code as waiting for its real run (D597) or as having failed its checks (D598). The server counts
+ *  the same way (`j2_studio.UNSETTLED`), so a number counted here never disagrees with the header's `done`. */
+export const isSettled = (p: StudioPart): boolean => p.st === 'done' && !p.awaitingRealRun && !p.checksFailed
+
+/** Parts that turned done since `before` (null: first look, nothing is new). A flagged part is not finished, so it is not announced as finished. */
 export function freshlyDone(before: ReadonlySet<string> | null, parts: StudioPart[]): StudioPart[] {
   if (!before) return []
-  return parts.filter((p) => p.st === 'done' && !before.has(p.sec))
+  return parts.filter((p) => isSettled(p) && !before.has(p.sec))
 }
 
 /** "Mira finished hero copy" (and "and 2 more"): the toast line for parts that just landed. */

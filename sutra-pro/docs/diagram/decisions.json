@@ -2737,8 +2737,28 @@
   "anchor": null
  },
  {
+  "id": "D593",
+  "label": "a real run may start with any python the computer has (P106)",
+  "anchor": null
+ },
+ {
+  "id": "D594",
+  "label": "a builder that says it is blocked is not done (P107)",
+  "anchor": null
+ },
+ {
+  "id": "D595",
+  "label": "a rejected proposal's uncovered items go back to Adaptation at once (P108)",
+  "anchor": null
+ },
+ {
   "id": "D596",
   "label": "a real-run item is code's: no workflow delivers it and the judge does not count it toward size (D596)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D597",
+  "label": "a built workflow waits for its real run; counted apart from the done ones (P115; D597)",
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
@@ -2769,6 +2789,21 @@
  {
   "id": "D599",
   "label": "records match the engine: a plan workflow names what it writes and serves, a done-when item is at most 600 characters at entry (D599)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D598",
+  "label": "a built workflow whose checks failed is marked, not announced as done (D598)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D603",
+  "label": "a build whose own checks failed is not given its real run (P126)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D604",
+  "label": "one rule for settled: done and not flagged (P127)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

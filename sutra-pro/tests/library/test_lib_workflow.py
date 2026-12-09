@@ -430,6 +430,32 @@ def test_registered_row_round_trips_through_to_j2():
     assert registered_from_j2(out) == w
 
 
+def test_a_row_with_awaiting_real_run_round_trips():
+    """D597: J2 stamps awaiting_real_run on a row with a planned real run; the model carries it, writes it back only when true."""
+    w = registered_from_j2({**ROW, "awaiting_real_run": True})
+    assert w.awaiting_real_run is True and w.status == ROW["status"]
+    out = to_j2(w)
+    assert out["awaiting_real_run"] is True and registered_from_j2(out) == w
+    for row in (ROW, {**ROW, "awaiting_real_run": False}):      # absent, or false after the run passed: false, and not written
+        plain = registered_from_j2(row)
+        assert plain.awaiting_real_run is False and "awaiting_real_run" not in to_j2(plain) and registered_from_j2(to_j2(plain)) == plain
+
+
+def test_checks_failed_round_trips_and_is_bounded():
+    """D598: a workflow J2 keeps as done lists the atoms whose last checks failed; the model carries them and writes them back only when any."""
+    w = registered_from_j2({**ROW, "checks_failed": ["W-2.a1"]})
+    assert w.checks_failed == ["W-2.a1"] and w.status == ROW["status"]
+    out = to_j2(w)
+    assert out["checks_failed"] == ["W-2.a1"] and registered_from_j2(out) == w
+    for row in (ROW, {**ROW, "checks_failed": []}):      # never failed, or cleared when a CHECK_WRONG made the atom pass: no key written
+        plain = registered_from_j2(row)
+        assert plain.checks_failed == [] and "checks_failed" not in to_j2(plain) and registered_from_j2(to_j2(plain)) == plain
+    with pytest.raises(ValidationError):
+        registered_from_j2({**ROW, "checks_failed": [f"W-2.a{i}" for i in range(13)]})      # the bound of the atoms list
+    with pytest.raises(ValidationError):
+        registered_from_j2({**ROW, "checks_failed": [""]})
+
+
 def test_a_row_of_sync_5_carries_kind_and_sections_as_work_kind_and_sections():
     """J2 now stores `kind` ("build" or "audit") and `sections` on a workflow; the model's own `kind` is its discriminator,
     so J2's is `work_kind` (D172). Both round-trip, and a row without them keeps working."""

@@ -76,9 +76,16 @@ def wait_on_key(display: Any, names: Mapping[str, str]) -> Optional[str]:
     return found.group(1) if found else None
 
 
-def builder_status(lane: Optional[str], workflow: Optional[str], atoms: Optional[str]) -> str:
+def checks_failed_of(snap: dict) -> set:
+    """The workflows of a snapshot that are done but whose row lists failed checks (D598): their builders read "done_unchecked"."""
+    return {w.get("id") for w in snap.get("workflows") or [] if isinstance(w, dict) and w.get("status") == "done" and w.get("checks_failed")}
+
+
+def builder_status(lane: Optional[str], workflow: Optional[str], atoms: Optional[str], checks_failed: bool = False) -> str:
     """One of the nine map words for a builder: from its lane (working, waiting, blocked, idle), its workflow's status and
-    the status of its atoms (the rules of `j2_map._status` and the lanes). A held workflow is waiting; only a failed one is a fault (D611)."""
+    the status of its atoms (the rules of `j2_map._status` and the lanes). A held workflow is waiting; only a failed one is a fault (D611).
+    checks_failed (D598): the row of a done workflow lists atoms whose last checks failed: it reads "done_unchecked" (done · checks did not pass),
+    the word the map already has."""
     if lane == "working" or workflow == "running":
         return "running"
     if workflow == "unfunded":
@@ -94,7 +101,7 @@ def builder_status(lane: Optional[str], workflow: Optional[str], atoms: Optional
     if workflow == "done":
         if atoms == "abandoned":
             return "not_made"
-        return "done_unchecked" if atoms in ("verify_failed", "open") else "filed"
+        return "done_unchecked" if checks_failed or atoms in ("verify_failed", "open") else "filed"
     return "idle"
 
 
@@ -302,13 +309,14 @@ class StatePublisher:
             out.append((("node", "fn:" + fn), "node", args))
         calls = snap.get("call_log") or []
         flows = {f.get("id"): f for f in built.get("workflows") or []}
+        failed = checks_failed_of(snap)
         for lane in snap.get("lanes") or []:
             wid = lane.get("id")
             if not isinstance(wid, str) or not re.fullmatch(r"W-[0-9]+", wid):
                 continue
             flow = flows.get(wid) or {}
             n, seconds, tokens = self._tokens(calls, wid)
-            args = {"step": wid, "status": builder_status(lane.get("status"), flow.get("status"), flow.get("atoms")),
+            args = {"step": wid, "status": builder_status(lane.get("status"), flow.get("status"), flow.get("atoms"), wid in failed),
                     "detail": clip(str(lane.get("doing") or ""), 1000), "calls": n, "seconds": seconds, "tokens": tokens}
             wait_on = wait_on_key(lane.get("on"), names) if args["status"] == "waiting" else None
             if wait_on is not None:
@@ -321,6 +329,7 @@ class StatePublisher:
         flows = [f for f in built.get("workflows") or [] if isinstance(f.get("id"), str) and re.fullmatch(r"W-[0-9]+", f["id"])]
         lanes = {lane.get("id"): lane for lane in snap.get("lanes") or []}
         revises = {w.get("id"): w.get("revises") for w in snap.get("workflows") or [] if isinstance(w, dict)}
+        failed = checks_failed_of(snap)
         readers: dict[str, list[str]] = {f["id"]: [] for f in flows}
         for f in flows:
             for read in f.get("reads") or []:
@@ -331,7 +340,7 @@ class StatePublisher:
             rework = revises.get(wid)
             out.append((("step", wid), "step", {
                 "step": wid, "name": clip(str(f.get("name") or wid), 300), "parent": f.get("box"),
-                "status": builder_status((lanes.get(wid) or {}).get("status"), f.get("status"), f.get("atoms")),
+                "status": builder_status((lanes.get(wid) or {}).get("status"), f.get("status"), f.get("atoms"), wid in failed),
                 "handoff": readers[wid], "reads": [r for r in f.get("reads") or [] if isinstance(r, str)],
                 "rework": rework if isinstance(rework, str) and re.fullmatch(r"W-[0-9]+", rework) else None}))
         teams: dict[str, str] = {}

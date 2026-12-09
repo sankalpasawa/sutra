@@ -4,7 +4,7 @@ import type { StudioPart, TeamState } from '../../api/teamRun'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { TeamAvatar } from './TeamAvatar'
 import { PERSONAS } from './persona'
-import { finishedLine, freshlyDone, isRunning, talk, workedWords } from './phase'
+import { finishedLine, freshlyDone, isRunning, isSettled, talk, workedWords } from './phase'
 
 const SHOWN = 6
 const MOST = 40
@@ -20,7 +20,7 @@ export function ActivityLog({ state }: { state: TeamState }): ReactElement | nul
 
   useEffect(() => {
     const fresh: StudioPart[] = freshlyDone(seen.current, state.parts)
-    seen.current = new Set(state.parts.filter((p) => p.st === 'done').map((p) => p.sec))
+    seen.current = new Set(state.parts.filter(isSettled).map((p) => p.sec))
     if (!fresh.length || !running) return
     setToast(finishedLine(fresh))
     const t = setTimeout(() => setToast(''), TOAST_MS)

@@ -7,10 +7,13 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { Pagination } from '../../components/ui/Pagination'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
+import { doneFlag, FLAG_WORDS } from './PartCard'
+import type { DoneFlag } from './PartCard'
 import { TeamAvatar } from './TeamAvatar'
 import { changeDraft, pageSections, parsePageParts, WHOLE_PAGE_DRAFT } from './pageParts'
 import type { PageLandmark } from './pageParts'
 import { PERSONAS } from './persona'
+import { isSettled } from './phase'
 import { usePageReload } from './usePageReload'
 import '../../styles/team-page.css'
 
@@ -22,7 +25,7 @@ export const pageOf = (list: ArtifactList | null): Deliverable | null => list?.d
 /** What each part of the plan says about itself, in the words of the Made tab's cards. */
 function sectionNote(p: StudioPart, waiting: boolean): string {
   const who = PERSONAS[p.person]
-  if (p.st === 'done') return 'Done'
+  if (p.st === 'done') return doneFlag(p) ? FLAG_WORDS[doneFlag(p) as DoneFlag].tag : 'Done'
   if (p.st === 'doing' || p.st === 'fix') return `${who.name} is ${p.fixing || p.st === 'fix' ? 'fixing' : who.verb} this`
   if (p.st === 'ask') return 'Waiting on your answer'
   if (p.st === 'bad') return "Couldn't be made"
@@ -140,7 +143,7 @@ export function PagePreview({
   const sections = useMemo(() => pageSections(parts), [parts])
   const again = usePageReload(live && !run)
   const source = usePageSource(dept, page?.file ?? null, run, again)
-  const done = sections.filter((p) => p.st === 'done').length
+  const done = sections.filter(isSettled).length
   const found = page && source.status === 'ready' ? source.parts : []
   return (
     <div className="pp">
