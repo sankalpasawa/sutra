@@ -142,6 +142,7 @@ These are optional, mostly for the Mac launcher, for development and for tests.
 | `SUTRA_RECORDS` | `log` | `log` or `strict`: whether a record that fails the library's checks is only logged or refused |
 | `SUTRA_RECORDS_HOOK` | `sutra_app.library.records:gate_record` | `package.module:function` that validates records |
 | `SUTRA_HEARTBEAT_S` | `5` | seconds between the heartbeat lines of a running engine; a bad value means 5 |
+| `SUTRA_SILENT_AFTER_S` | `30` | seconds a run's published state may stand still before the app flags "no signal" and the team page says "Waiting" (D611); a missing, bad or non-positive value means 30 |
 | `SUTRA_DB_RO` | `unset` | path of the database for the read-only Sutra tools; the connectors set it for the tool server they start |
 | `SUTRA_MOCK` | `unset` | `1`: the engine plays J2's mock mode (so do `SUTRA_OFFLINE=1` and `STUDIO_MOCK=1`) |
 | `SUTRA_FAKE_SCRIPT` | `unset` | the script file of the fake engine process (tests) |
