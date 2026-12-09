@@ -2750,5 +2750,10 @@
   "id": "D594",
   "label": "a builder that says it is blocked is not done (P107)",
   "anchor": null
+ },
+ {
+  "id": "D595",
+  "label": "a rejected proposal's uncovered items go back to Adaptation at once (P108)",
+  "anchor": null
  }
 ]

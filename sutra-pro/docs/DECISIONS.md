@@ -4376,3 +4376,10 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: placeholder words added to `conditions/agent.json` "markers" and checked per workflow (catches only the words listed, the next run words it differently; owner, 9 Dec 2026); re-planning the blocked workflow at once (the same builder in the same sandbox would be blocked again).
 - Diagram: key only; label "a builder that says it is blocked is not done (P107)".
 
+## D595 — A rejected proposal whose items nothing else covers goes back to Adaptation at once (patch P108)
+- Sources: SUT-58 (Pulse_slack_11): "Build daily digest" (charter items 3 and 11) was rejected beside 18 registered workflows at 18:37; Coordination said about 15 times that nothing covered items 3 and 11, and Adaptation reworked it only after Audit, at 19:25, with 12 credits left. `_agree` sent a partial registration back to Adaptation only for a document's unwritten sections (`_unwritten_sections`); items went to Coordination.
+- Decided: P108. After a registration that registered something, the done-when items of the agreed proposals that were not registered (their covers and their real run's checks) that no live workflow covers go back to Adaptation as a plan gap naming the items and the rejection, once per item per cycle (`_uncovered_refused`). A rejection that is a decision (Priority's refusal, the budget, a COUNTER's limit) is not sent back. A registration that registered nothing goes to Adaptation as before and marks its items, so a second identical rejection is still P22's to stop.
+- Why: the rejection reason is a fix Adaptation can make now; waiting for Audit spends the run on work around the missing core.
+- Not verified: no live run. SUT-60 (a workflow waits for a rejected one) is fixed only when the re-proposal registers: a second rejection still leaves its dependents waiting.
+- Rejected: a detector for repeated Coordination warnings (the gap is known at registration; acting there removes the warnings).
+- Diagram: key only; label "a rejected proposal's uncovered items go back to Adaptation at once (P108)".
