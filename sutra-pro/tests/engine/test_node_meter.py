@@ -230,6 +230,15 @@ def test_an_outcome_that_is_not_a_cap_stop_is_not_read_as_one(text):
     assert llm.cap_reached(text) is None
 
 
+@pytest.mark.parametrize("which", sorted(llm.CAP_WORDS))
+@pytest.mark.parametrize("tail", [".", ". ", " ", "..", " ."])
+def test_a_cap_outcome_a_host_ended_with_a_period_or_a_space_is_still_read(which, tail):
+    """Review of 0.17.4 wave 3: the reader tolerates a closing period and spaces (an engine or a host that wrote one); without it such a stop is not read
+    as a cap and the step is tried again against the same limit (D272)."""
+    assert llm.cap_reached(llm.cap_outcome(which, "a limit in words") + tail) == (which, "a limit in words")
+    assert llm.cap_reached(llm.cap_outcome(which) + tail) == (which, "")
+
+
 def test_a_cap_stop_is_read_from_the_cap_words_alone(monkeypatch):
     assert llm.cap_reached("stopped: this step ran out of tokens (limit: 9 tokens)") is None
     monkeypatch.setitem(llm.CAP_WORDS, "tokens", "ran out of tokens")
