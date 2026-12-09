@@ -74,21 +74,35 @@ def undeclared_keys(folder: Path) -> list[str]:
     """`<file>: <path>` for every key of a record in the run folder `folder` that the library's model of that file does not declare."""
     from sutra_app.library import records
     found: list[str] = []
-    for pattern in GATED_FILES:
-        for path in sorted(folder.glob(pattern)):
-            name = path.relative_to(folder).as_posix()
-            if records.route_for(name) is None or not path.is_file():
-                continue
-            try:
-                text = path.read_text(encoding="utf-8")
-                data = [json.loads(line) for line in text.splitlines() if line.strip()] if name.endswith(".jsonl") else json.loads(text)
-            except (OSError, ValueError):
-                continue                  # half written when the test ended, or not a record: nothing was declared wrong
-            try:
-                records.check_record(name, data)
-            except records.RecordRejected as refused:
-                found += [f"{name}: {v.path}" for v in refused.violations if v.code == "extra_forbidden"]
+    for name in GATED_FILES:
+        path = folder / name
+        if records.route_for(name) is None or not os.path.isfile(path):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+            data = [json.loads(line) for line in text.splitlines() if line.strip()] if name.endswith(".jsonl") else json.loads(text)
+        except (OSError, ValueError):
+            continue                  # half written when the test ended, or not a record: nothing was declared wrong
+        try:
+            records.check_record(name, data)
+        except records.RecordRejected as refused:
+            found += [f"{name}: {v.path}" for v in refused.violations if v.code == "extra_forbidden"]
     return found
+
+
+def _run_folders(root: Path):
+    """The folders under `root` that hold a chat.jsonl (a run's). By `os.listdir`, not `scandir` or `glob`: a test that fakes `os.scandir` (the Windows
+    profile test) must not break the net that runs after it."""
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return
+    if "chat.jsonl" in names:
+        yield root
+    for name in names:
+        child = root / name
+        if not os.path.islink(child) and os.path.isdir(child):
+            yield from _run_folders(child)
 
 
 @pytest.fixture
@@ -105,8 +119,8 @@ def engine_writes_only_declared_keys(request, tmp_path):
     if request.node.get_closest_marker("writes_undeclared_keys"):
         return
     found: list[str] = []
-    for chat in tmp_path.rglob("chat.jsonl"):
-        found += [f"{chat.parent.name}/{line}" for line in undeclared_keys(chat.parent)]
+    for folder in _run_folders(tmp_path):
+        found += [f"{folder.name}/{line}" for line in undeclared_keys(folder)]
     assert not found, ("the engine wrote a key the library's records do not declare (declare it on the model and regenerate docs/schemas with "
                        "`python -m sutra_app.library.export`): " + "; ".join(sorted(set(found))[:12]))
 

@@ -140,6 +140,7 @@ class ConditionResult(Value):
     evidence: Evidence
     severity: Literal["warn"] | None = None
     assumptions: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=600)]], Field(max_length=100)] | None = None
+    from_charter: bool | None = None      # set by code where the condition is checked: unmet because the charter lists no files or no test, which building cannot change (P29, D431)
 
 
 class LldMismatch(Value):

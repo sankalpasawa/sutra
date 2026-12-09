@@ -957,7 +957,7 @@ def test_p54_run_all_pass_follows_the_rows_a_receipt_decides(folder_run, j2ft, m
     run.cycle = 1
     if not own:
         run.goal["item_checks"][TEST] = {"type": "real-run", "target": None}
-    conds = [{"id": "X-1", "text": "c", "check": "x", "severity": "fail", "met": False, "evidence": "e", "source": "s"}] if blocked in (True, "withdrawn") else []
+    conds = [{"id": "X-1", "text": "c", "check": "x", "met": False, "evidence": "e"}] if blocked in (True, "withdrawn") else []
     audit_passes(run, monkeypatch, conds)
     assert run.audits[-1]["all_pass"] is (own and not blocked) and len(run.audits[-1]["results"]) == 2
     if blocked == "withdrawn":      # a settled dispute leaves the conditions out (D430's reading of all_pass)

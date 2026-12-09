@@ -73,6 +73,18 @@
           "title": "Evidence",
           "type": "string"
         },
+        "from_charter": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Charter"
+        },
         "id": {
           "maxLength": 8,
           "pattern": "^[A-Z]{1,4}[0-9]+$",

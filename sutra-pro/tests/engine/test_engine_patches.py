@@ -4782,7 +4782,10 @@ def test_p42_runenv_is_j2s_module_below_its_docstring():
     for mine, js in P42_D571:      # D571: the launch is llm's (a sidecar on Windows), a sandbox that cannot start is said so
         assert undone.count(mine) == 1, f"D571's place, once: {mine[:60]!r}"
         undone = undone.replace(mine, js)
-    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line and D571's places, the code is J2's"
+    for mine, js in P42_D591:      # D591: the engine has one test for what a python is
+        assert undone.count(mine) == 1, f"D591's place, once: {mine[:60]!r}"
+        undone = undone.replace(mine, js)
+    assert code(theirs) == undone, "but for D469's argument, D474's block and docstring line, D571's places and D591's python test, the code is J2's"
 
 
 # D571's differences from J2's j2_runenv.py: each (what ours has, what J2 has)
@@ -4808,6 +4811,22 @@ P42_D571 = [
      '        if got.returncode != 0:\n            return failed("installing the packages", got)\n'),
     ('        for x in sidecars:      # D571\n            if os.path.exists(x):\n                os.unlink(x)\n', ""),
 ]
+# D591's difference from J2's j2_runenv.py: the one test of what a python is (what ours has, what J2 has)
+P42_D591 = [(
+    "# A program's file name is the one thing a plan check can read about it: telling whether a program is a python means running it, and nothing is run\n"
+    "# before the Requester has approved it. So the engine has ONE test, here (D591; the plan check P106, the dry-run guard P80 and the swap below use it):\n"
+    "# the file name CPython gives its interpreter: python, then a version of dotted numbers and the letters of its build (python3.13t), pythonw, and .exe.\n"
+    'PYTHON_NAME = re.compile(r"python(?:[0-9]+(?:\\.[0-9]+)*[a-z]*)?w?(?:\\.exe)?")\n'
+    "\n\n"
+    "def is_python(program):\n"
+    '    """True when a runner\'s program is a python (python, python3, python3.12, python3.11.4, python3.13t, a path to one): only then is it swapped\n'
+    "    for the environment's python, and only then does the dry-run guard cover it. The one test of the engine (see PYTHON_NAME).\"\"\"\n"
+    '    return bool(PYTHON_NAME.fullmatch(os.path.basename(str(program or "")).lower()))\n',
+    "def is_python(program):\n"
+    '    """True when a runner\'s program is a python (python, python3, python3.12, a path to one): only then is it swapped\n'
+    '    for the environment\'s python."""\n'
+    '    return bool(re.fullmatch(r"python[0-9.]*(\\.exe)?", os.path.basename(str(program or "")).lower()))\n',
+)]
 # the three differences from J2's j2_runenv.py
 P42_D469 = " cwd=env_dir,      # D469: pip starts in the one folder it may read"
 P42_D474 = ("    if not good and not bad:      # D474: a requirements.txt that names no package gets no environment and no install\n"

@@ -32,6 +32,14 @@ def test_the_audit_result_model_declares_the_key_the_engine_writes_for_an_item_t
     assert "real_data_open" in refused.value.violations[0].path, "an empty item is no item: the same bounds as after_real_run"
 
 
+def test_the_condition_row_declares_from_charter_which_code_sets_where_the_charter_decides_a_condition():
+    """Found by the net on its first run over tests/engine: P29's `from_charter` (D431) was written on audit conditions since 0.16 and no model declared it."""
+    records.check_record("audits.json", [{**ROW, "conditions": [{"id": "C1", "text": "t", "check": "charter-files-present", "met": False,
+                                                                 "evidence": "the charter lists no files", "from_charter": True}]}])
+    with pytest.raises(records.RecordRejected):
+        records.check_record("audits.json", [{**ROW, "conditions": [{"id": "C1", "text": "t", "check": "x", "met": False, "evidence": "e", "source": "s"}]}])
+
+
 def test_the_exported_schema_says_so_too():
     schema = json.loads((Path(__file__).resolve().parents[2] / "docs" / "schemas" / "evaluation.v1.json").read_text(encoding="utf-8"))
     assert any("real_data_open" in json.dumps(v) for v in [schema]), "docs/schemas is regenerated: `python -m sutra_app.library.export`"
