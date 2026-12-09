@@ -4965,6 +4965,10 @@ P42_D612 = [
      '        with open(path, encoding="utf-8") as f:\n            tree = ast.parse(f.read())\n'),
     ('def missing_imports(python, script, timeout=60, root=None):\n', 'def missing_imports(python, script, timeout=60):\n'),
     ('    names = top_imports(script, root)\n', '    names = top_imports(script)\n'),
+    ('    req = os.path.join(env_dir, REQUIREMENTS)      # D612 (P135): pip reads the lines `plan` validated, from the environment\'s own folder, never the builder\'s file (a process its shell left running can rewrite that between the check and pip)\n', ''),
+    ('"--index-url", INDEX, "-r", req]', '"--index-url", INDEX, "-r", p["requirements"]]'),
+    ('        with open(req, "w", encoding="utf-8") as f:\n            f.write("".join(x + "\\n" for x in p["packages"]))\n', ''),
+    ('"allowRead": [env_dir, base["base"]]}}', '"allowRead": [env_dir, os.path.dirname(p["requirements"]), base["base"]]}}'),
 ]
 # the three differences from J2's j2_runenv.py
 P42_D469 = " cwd=env_dir,      # D469: pip starts in the one folder it may read"

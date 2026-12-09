@@ -1249,7 +1249,7 @@ def sandbox_rerun(folder, runner, target, timeout):
     fd, conf = tempfile.mkstemp(prefix=".rerun-", suffix=".json", dir=parent)
     t0, sidecars = time.time(), []      # P96 (D571)
     try:
-        shutil.copytree(folder, copy, dirs_exist_ok=True, symlinks=True)
+        left = copy_builder_folder(folder, copy, cap=DRY_RUN_COPY_MAX)      # (D612): the same copy as the dry run's: every file opens through linksafe, a name swapped after the listing is refused
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(sandbox_settings(copy, (env or {}).get("reads") or ()), f)
         if cmd:      # P96 (D571): llm's launch, and a sandbox that could not start is a test that could not be started, not a test that failed
@@ -1266,7 +1266,7 @@ def sandbox_rerun(folder, runner, target, timeout):
             return {"pass": None, "exit": None, "sha256": sha, "not_run": "could_not_start", "evidence": f"the sandbox could not start: {why}"}
         out = ((p.stdout or "") + (p.stderr or ""))[-1500:]
         last = next((x.strip() for x in reversed(out.splitlines()) if x.strip()), "no output")
-        where = "in the sandbox" if cmd else "on a copy, without a sandbox"
+        where = ("in the sandbox" if cmd else "on a copy, without a sandbox") + left_note(left)
         return {"pass": p.returncode == 0, "exit": p.returncode, "sha256": sha, "seconds": round(time.time() - t0, 2),
                 "output": out, "evidence": f"{shlex.join(argv)} exited {p.returncode} {where} ({last[:160]})"}
     except subprocess.TimeoutExpired:
@@ -1316,7 +1316,11 @@ def charter_test(goal, conditions):
 
 def read_cap():
     """(D612) the most one file of a builder's folder may be when the host reads it whole: the step's own byte limit (J2_AGENT_MAX_BYTES), which a folder over makes the call a BuilderToolFault."""
-    return int(agent_setting("J2_AGENT_MAX_BYTES"))
+    try:
+        n = int(agent_setting("J2_AGENT_MAX_BYTES"))
+    except ValueError:
+        n = 0
+    return n if n > 0 else int(AGENT_DEFAULTS["J2_AGENT_MAX_BYTES"])      # a value that is no number or no more than 0 is the default: it must not break (ValueError) or hide (a limit of 0) every read of a builder's folder
 
 
 def folder_text(folder, limit=2_000_000):
@@ -2284,9 +2288,10 @@ def md_html(doc, title="Document"):
             "</style></head><body>" + "".join(parts) + "</body></html>")
 
 
-def export_docx(doc, path):
+def export_docx(doc, path, root=None):
     """Write the markdown document as a .docx: headings, numbered and bulleted lists, tables and bold come through.
-    Returns None when written, else why not (python-docx missing); the markdown file is kept either way."""
+    Returns None when written, else why not (python-docx missing); the markdown file is kept either way. D612: `root` is the folder `path` is in
+    when a builder's shell can write there: the file is then written through `linksafe.write_bytes` (a link or a pipe on the name is replaced, never written through)."""
     try:
         import docx
     except ImportError as e:
@@ -2312,7 +2317,16 @@ def export_docx(doc, path):
                     runs(t.cell(r, k).paragraphs[0], cell)
         else:
             runs(d.add_paragraph(), b[1])
-    d.save(path)
+    if root is None:
+        d.save(path)
+        return None
+    import io
+    buf = io.BytesIO()
+    d.save(buf)
+    try:      # (D612): the name is in a folder a survivor of the builder's shell can write in: never written through a link, never opened when it is a pipe
+        linksafe.write_bytes(root, path, buf.getvalue())
+    except OSError as e:
+        return f"{os.path.basename(path)} could not be written: {e.strerror or e}"
     return None
 
 
@@ -3727,9 +3741,8 @@ def sends_on_in_configs(dirs):
 def send_preview(folder):
     """P69 (D488): what a dry run says would go out, {(via, to): count}, from send_preview.json in its folder; None when the file
     is missing or not that shape. Only `via` and `to` are read, never a message's text."""
-    try:
-        with open(os.path.join(folder, SEND_PREVIEW), encoding="utf-8") as f:
-            rows = json.load(f).get("messages")
+    try:      # (D612): the dry run's program wrote this file, in a folder it could plant a link or a pipe in
+        rows = json.loads(linksafe.read_text(folder, os.path.join(folder, SEND_PREVIEW), max_bytes=read_cap())).get("messages")
     except (OSError, ValueError, AttributeError):
         return None
     if not isinstance(rows, list) or not all(isinstance(x, dict) and isinstance(x.get("to"), str) for x in rows):
@@ -3810,9 +3823,26 @@ def _dry_run_ignore(here, names):
     return skip
 
 
+def copy_builder_folder(src, dst, ignore=None, cap=None, exist_ok=True):
+    """(D612) a builder's folder copied beside it (the dry run's copy and the test rerun's copy: the ONE place that does it): a link is copied as a link, never followed, and every file opens through
+    `linksafe.copy_file` from a directory handle, so a name that a process the builder's shell left running swaps for a link or a pipe after the listing is refused at the open, never read or waited on, and a file
+    over `cap` bytes is not copied. `shutil.copytree` alone opens each name by name. Returns the files left out (their paths below `src`); a full disk is raised."""
+    left = []
+    shutil.copytree(src, dst, symlinks=True, ignore=ignore, dirs_exist_ok=exist_ok, copy_function=linksafe.copy_function(src, max_bytes=cap, left_out=left))
+    return sorted(os.path.relpath(x, src) for x in left)
+
+
+def left_note(left, shown=3):
+    """(D612) one clause for the files a copy of a builder's folder left out ('' when none): said where the copy's result is read, so a test that fails for a file that was not copied says why."""
+    if not left:
+        return ""
+    names = ", ".join(left[:shown]) + (f" and {len(left) - shown} more" if len(left) > shown else "")
+    return f"; {len(left)} file(s) of the folder were not copied (a link, a pipe, a file over the size limit or one that could not be read): {names}"
+
+
 def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
     """P80 (D502): the real run's folder copied for its dry run (a link is copied as a link, never followed; hidden files kept; virtual
-    environments, caches and .git left out). Raises ValueError when it holds more than cap bytes; dst is then left empty."""
+    environments, caches and .git left out). Raises ValueError when it holds more than cap bytes; dst is then left empty. Returns the files left out."""
     total = 0
     for d, sub, fs in os.walk(src):
         sub[:] = [x for x in sub if x not in DRY_RUN_SKIP]
@@ -3822,12 +3852,7 @@ def copy_for_dry_run(src, dst, cap=DRY_RUN_COPY_MAX):
                 total += os.path.getsize(p)
             if total > cap:
                 raise ValueError(f"its folder holds more than {cap // (1024 * 1024)} MB")
-    def one(s, d):      # (D612): every file opens through linksafe: a name swapped for a link or a pipe after the listing above is refused at the open (shutil.copytree opens by name), and left out
-        try:
-            linksafe.copy_file(src, s, d)
-        except OSError:
-            pass
-    shutil.copytree(src, dst, symlinks=True, ignore=_dry_run_ignore, copy_function=one)
+    return copy_builder_folder(src, dst, ignore=_dry_run_ignore, cap=cap, exist_ok=False)      # (D612): every file opens through linksafe: a name swapped for a link or a pipe after the listing above is refused at the open, and left out
 
 
 # P80 (D502): the prompt text. REAL_DATA_RULE: Audit's findings of a program (a form with a test runner) say which items depend on data a
@@ -3846,9 +3871,8 @@ SCRIPT_DRY_RUN_RULE = (" A script that has a real run takes --dry-run even when 
 
 def blocked_calls(log):
     """P80 (D502): the write calls the guard refused in a dry run ({host, method, path}), from its log."""
-    try:
-        with open(log, encoding="utf-8") as f:
-            rows = [json.loads(x) for x in f if x.strip()]
+    try:      # (D612): the guard's log is in a folder the dry run's sandbox lets the program write in: never through a link, never waited on when it is a pipe
+        rows = [json.loads(x) for x in linksafe.read_text(os.path.dirname(os.path.abspath(log)), log, max_bytes=read_cap()).splitlines() if x.strip()]
     except (OSError, ValueError):
         return []
     return [{k: str(r.get(k) or "")[:300] for k in ("host", "method", "path")} for r in rows if isinstance(r, dict)]
@@ -7139,7 +7163,10 @@ class J2Run:
         d, cost = j2_send.DEEDS[kind], RATES_DEED().get(kind, 0)
         wid = f"W-{len(self.past_workflows) + 1}"
         art = self._send_source()      # P56 (D472): the newest named document; an old chain's last document
-        text = open(os.path.join(self.dir, art["file"]), encoding="utf-8").read() if art else ""
+        try:      # (D612): what a send sends is read like every host read of a builder's folder: never through a link or a pipe
+            text = linksafe.read_text(self.dir, os.path.join(self.dir, art["file"]), max_bytes=read_cap()) if art else ""
+        except (OSError, UnicodeDecodeError):
+            text = ""
         aid = f"{wid}.a1"
         atom = {"id": aid, "goal": f"Send the {d['words']} about {art['file'] if art else 'the document'}",
                 "how": {"agent": "code"}, "constraints": [f"only to the target in {d['var']}", "built by code, no model"],
@@ -7243,7 +7270,7 @@ class J2Run:
         base = os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/") if self.folder else None
         cands = [p for d in self.run_documents
                  for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"site/{d['file']}", f"artifacts/{d['file']}"]
-                 if os.path.isfile(os.path.join(self.dir, p))]
+                 if linksafe.exists_regular(self.dir, os.path.join(self.dir, p), read_cap())]      # (D612): a document of the builder's folder that is a link or a pipe is not the send's source
         if not cands and os.path.isdir(os.path.join(self.dir, "artifacts")):
             cands = [f"artifacts/{f}" for f in os.listdir(os.path.join(self.dir, "artifacts")) if f.endswith(".md")]
         if not cands:
@@ -7777,7 +7804,9 @@ class J2Run:
         shutil.rmtree(base, ignore_errors=True)
         os.makedirs(guard_dir)
         try:
-            copy_for_dry_run(os.path.realpath(rr["folder"]), work)
+            left = copy_for_dry_run(os.path.realpath(rr["folder"]), work)
+            if left:      # (D612): said, not silent: the dry run runs on a copy that lacks them
+                self._event("code", "dry_run", f"{wid}: its dry run's copy of the folder is incomplete" + left_note(left))
         except (OSError, ValueError) as e:
             shutil.rmtree(base, ignore_errors=True)
             self.__dict__.setdefault("dry_run_skipped", {})[wid] = f"no dry run can run here: {e}"
@@ -13375,10 +13404,11 @@ class J2Run:
         if not ended_workable(saved_dir(t.get("from_run"))):      # only a source that ended workable; else build fresh
             self._event("code", "reuse_skipped", f"{w['id']}: run {t.get('from_run')} did not end workable; built fresh")
             return None
+        if not all(linksafe.exists_regular(src, os.path.join(src, f), read_cap()) for f in plan["files"]):      # (D612): all or none: a refused file never leaves half a template in the folder
+            return None
         for f in plan["files"]:
-            os.makedirs(os.path.dirname(os.path.join(cwd, f)) or cwd, exist_ok=True)
-            try:      # (D612): the saved run's folder was a builder's: a file is copied only through `linksafe` (never a link in any part of its path, a pipe or a device)
-                linksafe.copy_file(src, os.path.join(src, f), os.path.join(cwd, f), max_bytes=read_cap())
+            try:      # (D612): the saved run's folder was a builder's: a file is copied only through `linksafe` (never a link in any part of its path, a pipe or a device), into a folder a survivor may have planted a link in (its parts are made with O_NOFOLLOW)
+                linksafe.copy_file(src, os.path.join(src, f), os.path.join(cwd, f), max_bytes=read_cap(), dst_root=cwd)
             except OSError:      # one file is refused: the builder builds as usual
                 return None
         rt = j2_template_lib.get_run_template(t["id"])
@@ -16518,13 +16548,15 @@ class J2Run:
         base = os.path.relpath(self._out_dir(), self.dir).replace(os.sep, "/") if self.folder else None
         for d in self.run_documents:
             rel = next((p for p in ([f"{base}/{d['file']}"] if base else []) + [d["file"], f"site/{d['file']}", f"artifacts/{d['file']}"]
-                        if os.path.isfile(os.path.join(self.dir, p))), None)
+                        if linksafe.exists_regular(self.dir, os.path.join(self.dir, p), read_cap())), None)      # (D612): a link, a pipe or a file over the step's byte limit is no document
             if rel is None:
                 continue
-            with open(os.path.join(self.dir, rel), encoding="utf-8") as f:
-                text = f.read()
+            try:      # (D612): the document is in the builder's folder: never read through a link or a pipe
+                text = linksafe.read_text(self.dir, os.path.join(self.dir, rel), max_bytes=read_cap())
+            except (OSError, UnicodeDecodeError):
+                continue
             out = rel[:-3] + ".docx"
-            why = export_docx(text, os.path.join(self.dir, out))
+            why = export_docx(text, os.path.join(self.dir, out), root=self.dir)      # (D612): written by replacing the name, never through what sits on it
             if why:
                 self.post("system", f"Export failed: {why}. {rel} is kept.", warning=True)
             else:

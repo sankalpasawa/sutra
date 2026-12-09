@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from sutra_app import oslayer
+from sutra_app import linksafe, oslayer
 
 from .finish import Skip
 
@@ -153,6 +153,12 @@ def _inside(folder: Path, rel: str) -> Optional[Path]:
         return None
 
 
+def _file_cap() -> int:
+    """The most one deliverable file is when it is read whole: the step's own byte limit (`j2.read_cap`, the one the engine reads a builder's folder with). J2 is imported here, after the host set its environment."""
+    from .. import j2
+    return j2.read_cap()
+
+
 def export_run(run_dir: Path, folder: Path, run_id: str, rows: list[dict]) -> ExportResult:
     """Copy the run's deliverables into `folder` (see the module text); the manifest is rewritten once, after every file."""
     run_dir, folder = Path(run_dir), Path(folder)
@@ -162,8 +168,8 @@ def export_run(run_dir: Path, folder: Path, run_id: str, rows: list[dict]) -> Ex
         target = _inside(folder, rel)
         if target is None:
             continue
-        try:
-            data = (run_dir / rel).read_bytes()
+        try:      # (D612, P135): a folder output is the builder's: never read through a link or a pipe its shell left there after the walk, nor a file over the step's byte limit
+            data = linksafe.read_bytes(str(run_dir), str(run_dir / rel), max_bytes=_file_cap())
         except OSError:
             result.failed.append(rel)
             continue

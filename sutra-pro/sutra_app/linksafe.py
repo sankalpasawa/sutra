@@ -7,7 +7,10 @@ puts the target (a secret) into a model prompt or into the run's `site/` folder.
                              `OSError` (ELOOP), and only a regular file is read (a named pipe would block `open` for ever; it is refused too). Nothing between a check and the open can be swapped.
     read_text(limit=)        reads in blocks only until it has `limit` characters; `max_bytes` refuses a file larger than that (a shell can make a sparse file of any size)
     digest                   sha256 and size of a file, hashed in blocks (memory stays one block)
-    copy_file                one file copied in blocks by the same rule (the `copy_function` of `shutil.copytree` for a builder's folder)
+    copy_file                one file copied in blocks by the same rule (`dst_root=`: into a builder's folder, written like `write_bytes`)
+    copy_function            the `copy_function` of `shutil.copytree` for a builder's folder: `copy_file`, a refusal leaves the file out (and lists it) instead of failing or following the name
+    write_bytes              the file `path` below `root` written whole through a temp name in its own folder and an atomic rename, so a link or a pipe that sits on the name is REPLACED, never written through
+    exists_regular           True when the path is a regular file reached with no link in any part (the same refusal as a read, for a question about a name)
     copy_tree                the tree below `src` copied to `dst` file by file, in blocks; a link, a pipe, a socket, a name in `skip` and a file over `max_bytes` are left out and listed in the result.
     open_regular(inside_links=True)   for a folder that is not a builder's own (a plan-named folder may hold honest links to its own files): a link is followed only when it stays inside the folder
 
@@ -21,10 +24,11 @@ import errno
 import hashlib
 import os
 import stat
+import uuid
 from collections.abc import Iterable
-from typing import Optional
+from typing import Callable, Optional
 
-__all__ = ["copy_file", "copy_tree", "digest", "open_regular", "read_bytes", "read_text"]
+__all__ = ["copy_file", "copy_function", "copy_tree", "digest", "exists_regular", "open_regular", "read_bytes", "read_text", "write_bytes"]
 
 _BLOCK = 1 << 20
 
@@ -33,6 +37,7 @@ _DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 _NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 _BINARY = getattr(os, "O_BINARY", 0)
 _FD_SAFE = bool(_NOFOLLOW and _DIRECTORY) and os.open in os.supports_dir_fd
+_FD_WRITE = _FD_SAFE and os.rename in os.supports_dir_fd and os.unlink in os.supports_dir_fd
 
 
 def _parts(root: str, path: str) -> list[str]:
@@ -134,15 +139,30 @@ def read_text(root: str, path: str, encoding: str = "utf-8", errors: str = "stri
         return text if limit is None else text[:max(limit, 0)]
 
 
-def digest(root: str, path: str, *, inside_links: bool = False) -> tuple[str, int]:
-    """(sha256 hex, size in bytes) of the regular file `path` below `root`, hashed in blocks (memory stays one block whatever the size). Refuses what `open_regular` refuses."""
+def digest(root: str, path: str, *, inside_links: bool = False, max_bytes: Optional[int] = None) -> tuple[str, int]:
+    """(sha256 hex, size in bytes) of the regular file `path` below `root`, hashed in blocks (memory stays one block whatever the size). Refuses what `open_regular` refuses, and, when `max_bytes` is given, a file
+    larger than that (EFBIG), also one that grows past it while it is hashed: a shell can make a sparse file of any size, and hashing it is time the host does not get back."""
     h = hashlib.sha256()
     size = 0
-    with open_regular(root, path, inside_links=inside_links) as (handle, _st):
+    with open_regular(root, path, inside_links=inside_links) as (handle, st):
+        _too_big(st, max_bytes, path)
         for block in iter(lambda: handle.read(_BLOCK), b""):
             h.update(block)
             size += len(block)
+            if max_bytes is not None and size > max_bytes:
+                raise OSError(errno.EFBIG, f"larger than the {max_bytes} bytes allowed", path)
     return h.hexdigest(), size
+
+
+def exists_regular(root: str, path: str, max_bytes: Optional[int] = None) -> bool:
+    """True when `path` is a regular file below `root`, no part of it is a link and, when `max_bytes` is given, it is no larger than that (a pipe, a socket, a device, a missing name, a path outside `root` or a file over
+    the limit is False). Nothing is read. It answers a question about a name; what is then read must still be read through `read_bytes`, `read_text`, `digest` or `copy_file`, which refuse by themselves: the answer can be
+    out of date by the next call."""
+    try:
+        with open_regular(root, path) as (_handle, st):
+            return max_bytes is None or st.st_size <= max_bytes
+    except OSError:
+        return False
 
 
 def copy_tree(src: str, dst: str, skip: Iterable[str] = (), max_bytes: Optional[int] = None) -> list[str]:
@@ -176,16 +196,108 @@ def copy_tree(src: str, dst: str, skip: Iterable[str] = (), max_bytes: Optional[
     return left_out
 
 
-def copy_file(root: str, src: str, dst: str, max_bytes: Optional[int] = None) -> None:
+def copy_file(root: str, src: str, dst: str, max_bytes: Optional[int] = None, dst_root: Optional[str] = None) -> None:
     """Copy the regular file `src` below `root` to `dst` (replaced), in blocks, never following a link in any part of `src` (see `open_regular`). Raises OSError for what `open_regular` refuses and for a file larger
-    than `max_bytes` when that is given. Only the permission bits and the times are carried over: a setuid or sticky bit is not. It is the `copy_function` for `shutil.copytree` of a builder's folder: a name that
-    is swapped for a link or a pipe between the listing and the copy is refused here, not followed or waited on."""
+    than `max_bytes` when that is given. Only the permission bits and the times are carried over: a setuid or sticky bit is not. It is the `copy_function` for `shutil.copytree` of a builder's folder (see `copy_function`): a
+    name that is swapped for a link or a pipe between the listing and the copy is refused here, not followed or waited on. `dst_root`: `dst` is below a folder a builder's shell can write in (a reused template's files go
+    into the builder's folder): it is then written as `write_bytes` writes, through a temp name and a rename, with the folders above it made one part at a time with `O_NOFOLLOW`, so what is planted there is replaced or
+    refused, never written through. Without it `dst` is the host's own place: a link on the name itself is removed, and the folders above are not looked at."""
     with open_regular(root, src) as (handle, st):
         _too_big(st, max_bytes, src)
+        mode = stat.S_IMODE(st.st_mode) & 0o777      # permission bits only: a setuid or sticky bit is not carried into `site/`
+        times = (st.st_atime_ns, st.st_mtime_ns)
+
+        def fill(sink) -> None:
+            for block in iter(lambda: handle.read(_BLOCK), b""):
+                sink.write(block)
+        if dst_root is not None:
+            _write_into(dst_root, dst, fill, mode=mode, times=times, parents=True)
+            return
         if os.path.islink(dst):
             os.unlink(dst)              # the host's own folder, but never write through a link
         with open(dst, "wb") as sink:
-            for block in iter(lambda: handle.read(_BLOCK), b""):
-                sink.write(block)
-    os.chmod(dst, stat.S_IMODE(st.st_mode) & 0o777)      # permission bits only: a setuid or sticky bit is not carried into `site/`
-    os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+            fill(sink)
+    os.chmod(dst, mode)
+    os.utime(dst, ns=times)
+
+
+def copy_function(root: str, max_bytes: Optional[int] = None, left_out: Optional[list] = None) -> Callable[[str, str], None]:
+    """The `copy_function` for `shutil.copytree(src, dst, copy_function=...)` of a builder's folder `root` (also the one the copy of a folder beside it uses): every file is opened through `copy_file`, so a name that a
+    surviving process swaps for a link or a pipe after the listing is refused at the open, never followed or waited on. A file that is refused (a link, a pipe, a socket, a device, a file over `max_bytes`, one that
+    vanished or cannot be read) is left out of the copy and its source path is appended to `left_out` when that list is given, so the caller can say it. A full disk is not a refusal and is raised."""
+    def one(src: str, dst: str) -> None:
+        try:
+            copy_file(root, src, dst, max_bytes=max_bytes)
+        except OSError as e:
+            if e.errno in (errno.ENOSPC, errno.EDQUOT):
+                raise
+            if left_out is not None:
+                left_out.append(src)
+    return one
+
+
+def _temp_name(name: str) -> str:
+    return f".{name}.{uuid.uuid4().hex[:8]}.tmp"
+
+
+def _write_into(root: str, path: str, fill: Callable, *, mode: int = 0o644, times: Optional[tuple[int, int]] = None, parents: bool = False) -> None:
+    """The one writer below a builder's folder: `fill(sink)` writes the content into a new temp file beside the name, which is then renamed onto the name (a link, a pipe or a file there is REPLACED, never opened or
+    followed). The folders above the file are opened with `O_NOFOLLOW` one part at a time (made first when `parents`); a link in any of them is refused. The temp file is removed when anything fails."""
+    base = os.path.realpath(root)
+    parts = _parts(root, path)
+    if not _FD_WRITE:
+        here = base
+        for part in parts[:-1]:
+            here = os.path.join(here, part)
+            if _is_link(here):
+                raise OSError(errno.ELOOP, "a link is not followed", here)
+            if parents:
+                os.makedirs(here, exist_ok=True)
+        target, tmp = os.path.join(here, parts[-1]), os.path.join(here, _temp_name(parts[-1]))
+        try:
+            with open(tmp, "xb") as sink:
+                fill(sink)
+            os.chmod(tmp, mode)
+            if times is not None:
+                os.utime(tmp, ns=times)
+            os.replace(tmp, target)
+        finally:
+            if os.path.lexists(tmp):
+                os.unlink(tmp)
+        return
+    fd = os.open(base, os.O_RDONLY | _DIRECTORY)
+    try:
+        for part in parts[:-1]:
+            if parents:
+                try:
+                    os.mkdir(part, 0o755, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            nxt = os.open(part, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        tmp = _temp_name(parts[-1])
+        leaf = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _BINARY, 0o600, dir_fd=fd)
+        try:
+            with os.fdopen(leaf, "wb") as sink:
+                fill(sink)
+                sink.flush()      # the times are set after the last byte is written
+                os.fchmod(sink.fileno(), mode)
+                if times is not None:
+                    os.utime(sink.fileno(), ns=times)
+            os.rename(tmp, parts[-1], src_dir_fd=fd, dst_dir_fd=fd)
+        except BaseException:
+            try:
+                os.unlink(tmp, dir_fd=fd)
+            except OSError:
+                pass
+            raise
+    finally:
+        os.close(fd)
+
+
+def write_bytes(root: str, path: str, data: bytes, *, parents: bool = False) -> None:
+    """Write `data` to the file `path` below `root`, without ever writing through what the builder's shell planted: the folders above the file are opened with `O_NOFOLLOW` one part at a time (a link in any of them is
+    refused; `parents` makes the missing ones), the data goes to a new temp file in that folder and is renamed onto the name, which REPLACES a link, a pipe or a file that sits there instead of following or opening it.
+    A name that is a folder is an error and leaves nothing behind. Where `dir_fd` is missing (Windows) the same is done by a check of every part first: no builder shell is offered there, so that is a floor."""
+    _write_into(root, path, lambda sink: sink.write(data), parents=parents)

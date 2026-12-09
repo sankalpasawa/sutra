@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import io
 import os
+import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Callable
 
+from sutra_app import linksafe
 from sutra_app.engine import j2_artifacts
 from sutra_app.engine.views import served_inside
 
@@ -55,8 +57,8 @@ def archive_of(run_dir: str | None, scrub: Callable[[str], str]) -> Archive:
             path = served_inside(run_dir, name)
             if path is None:
                 continue                                             # not a file of the list, a folder, too big for one file, or outside the run folder
-            try:
-                with open(path, "rb") as f:
+            try:      # (D612, P135): through linksafe, never through a link or a pipe a builder's shell left in the folder after `served_inside` said yes
+                with linksafe.open_regular(run_dir, path) as (f, st):
                     body = f.read(MAX_FILE + 1)
             except OSError:
                 skipped += 1
@@ -70,7 +72,9 @@ def archive_of(run_dir: str | None, scrub: Callable[[str], str]) -> Archive:
                 continue
             total += len(body)
             names.append(name)
-            zf.writestr(zipfile.ZipInfo.from_file(path, arcname=name), body, compress_type=zipfile.ZIP_DEFLATED)
+            info = zipfile.ZipInfo(name, date_time=time.localtime(st.st_mtime)[:6])      # the opened file's own time and mode, not those of what the name points to now
+            info.external_attr = (st.st_mode & 0xFFFF) << 16
+            zf.writestr(info, body, compress_type=zipfile.ZIP_DEFLATED)
     return Archive(out.getvalue(), tuple(names), skipped)
 
 

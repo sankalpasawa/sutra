@@ -35,6 +35,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol, Tuple, Union
 
+from sutra_app import linksafe      # (D612, P135): a file of a builder's folder is read only through linksafe
 from . import j2, j2_agent, j2_artifacts, j2_map, j2_story, j2_studio, j2_template_lib, llm
 from . import capabilities, doc_reader, forms, rawchat
 from .paths import pid_alive
@@ -442,10 +443,12 @@ def _named_documents(d):
         if not (isinstance(x, dict) and x.get(NAMED_DOC_KEY) and x.get("file")):
             continue
         p = os.path.join(d, str(x["file"]))
-        if ".." in str(x["file"]).replace("\\", "/").split("/") or not os.path.isfile(p):
+        if ".." in str(x["file"]).replace("\\", "/").split("/"):
             continue
-        with open(p, encoding="utf-8", errors="replace") as f:
-            text = f.read()
+        try:      # (D612, P135): a named document is written in the builder's folder: never read through a link or a pipe, nor over the limit
+            text = linksafe.read_text(d, p, errors="replace", max_bytes=j2_artifacts.MAX_BYTES)
+        except OSError:
+            continue
         prev = out.get(x["file"], {})
         out[x["file"]] = {"asked": True, "text": text, "workflows": list(dict.fromkeys([*prev.get("workflows", []), x.get("workflow")])),
                           "label": os.path.basename(x["file"]), "tag": os.path.splitext(x["file"])[1].lstrip(".").upper() or "File", "color": "--other"}
@@ -716,9 +719,10 @@ def artifacts_groups(ctx: RunCtx, q: dict) -> Reply:
 
 
 def served_inside(d, name):
-    """J2's `served` (a file the run's own list names, at most 2 MB), and never one whose real place is outside the run folder (D475). J2's check
-    reads the name from the run's list and refuses `..` and an absolute path, but it follows a link: a link inside the run folder that points out of it
-    was served as the run's file. The library's Artifacts shelf opens files with this, so the file's real path must lie in the run's real folder."""
+    """J2's `served` (a file the run's own list names, at most 2 MB), and never one whose real place is outside the run folder (D475), nor, since D612 (P135),
+    one that is a link or has a link in any part of its path below the run folder (a process a builder's shell left running can plant one at any moment, after
+    the sweep). J2's check reads the name from the run's list and refuses `..` and an absolute path. This only says which name is served: whoever READS the file
+    must still read it with `read_served` (or `linksafe`), which refuses a link by itself, so a name swapped between this check and the read is not followed."""
     p = j2_artifacts.served(d, name)
     if not p:
         return None
@@ -729,14 +733,25 @@ def served_inside(d, name):
     return p if real.startswith(base + os.sep) else None
 
 
+def read_served(d, p) -> Optional[bytes]:
+    """(D612, P135) the bytes of a file `served_inside` named, or None: read through `linksafe` (never through a link or a pipe, not more than the 2 MB `served` allows), so a name a builder's shell
+    swapped after the check is not followed. Every reader of a served path uses this, never `open(p)`."""
+    if not d or not p:
+        return None
+    try:
+        return linksafe.read_bytes(d, p, max_bytes=j2_artifacts.MAX_BYTES)
+    except OSError:
+        return None
+
+
 def artifact(ctx: RunCtx, q: dict) -> Reply:
     """One file the run's artifact list names, read-only; nothing else is served."""
-    p = served_inside(_dir(ctx), q.get("name"))
-    if not p:
+    d = _dir(ctx)
+    p = served_inside(d, q.get("name"))
+    data = read_served(d, p)
+    if data is None:
         return _not_found()
     ext = os.path.splitext(p)[1]
-    with open(p, "rb") as f:
-        data = f.read()
     if ext == ".png":
         return Reply(200, data, PNG)
     if ext == ".docx":
@@ -748,21 +763,25 @@ IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".svg": "image/svg+xml"}      # an <img> never runs an SVG's scripts
 
 
-def view_page(p: Optional[str], name: str = "", meta: Optional[dict] = None) -> str:
+def view_page(p: Optional[str], name: str = "", meta: Optional[dict] = None, root: Optional[str] = None) -> str:
     """A file of a run's artifact list as a page for the Simple view: markdown in the document reader (D455; `name` is the file's name in
     the run, for its Download menu, and `meta` its revision metadata), a page as it is, an image shown inline, anything else (data, code,
     a script) as readable text; no path (a file that is not in the list) is a plain "not written yet" line. J2's own `view_page` lives in
-    its server file, which the app does not vendor (D25): this is the same function, the app's."""
+    its server file, which the app does not vendor (D25): this is the same function, the app's. `root` is the run folder `p` is in (D612, P135: the file is read
+    through `linksafe` below it, never through a link; without it, the file's own folder)."""
     if not p:
         return "<p style='font:15px system-ui;color:#667;padding:24px'>This isn't written yet.</p>"
+    root = root or os.path.dirname(os.path.abspath(p))
     ext = os.path.splitext(p)[1].lower()
+    try:
+        data = linksafe.read_bytes(root, p, max_bytes=j2_artifacts.MAX_BYTES)
+    except OSError:      # swapped for a link or a pipe since `served_inside` said yes: it is not written (as far as anyone can read it)
+        return view_page(None)
     if ext in IMAGE_TYPES:      # inline, so a saved run's image shows (/api/artifact would need ?run=) and every type gets its own media type
-        with open(p, "rb") as f:
-            src = f"data:{IMAGE_TYPES[ext]};base64,{base64.b64encode(f.read()).decode()}"
+        src = f"data:{IMAGE_TYPES[ext]};base64,{base64.b64encode(data).decode()}"
         return (f"<!doctype html><meta charset='utf-8'><body style='margin:0;display:grid;place-items:center;min-height:100vh;background:#f6f3ee'>"
                 f"<img src='{src}' alt='{html.escape(os.path.basename(p))}' style='max-width:100%;height:auto'></body>")
-    with open(p, encoding="utf-8", errors="replace") as f:
-        text = f.read()
+    text = data.decode("utf-8", errors="replace")
     if ext == ".md":
         meta = meta or {}
         return doc_reader.reader_html(text, meta.get("label") or os.path.basename(p), meta, name=name)
@@ -826,14 +845,14 @@ def doc(ctx: RunCtx, q: dict) -> Reply:
     run's artifact list names is read (`j2_artifacts.served`); anything else is the plain "not written yet" line (J2 sync 4)."""
     d, name = _dir(ctx), f"{q.get('name') or ''}.md"
     p = served_inside(d, name)
-    return Reply(200, view_page(p, name, doc_meta(d, name) if p else None), "text/html")
+    return Reply(200, view_page(p, name, doc_meta(d, name) if p else None, root=d), "text/html")
 
 
 def view(ctx: RunCtx, q: dict) -> Reply:
     """`GET /view?name=<file>`: any file the run's artifact list names, as a readable page (`view_page`): the Simple view's output tabs."""
     d, name = _dir(ctx), str(q.get("name") or "")
     p = served_inside(d, name)
-    return Reply(200, view_page(p, name, doc_meta(d, name) if p else None), "text/html")
+    return Reply(200, view_page(p, name, doc_meta(d, name) if p else None, root=d), "text/html")
 
 
 # --------------------------------------------------------------------------------------------------------- rows 18 to 21

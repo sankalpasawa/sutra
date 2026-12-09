@@ -4,12 +4,15 @@ rows(run_dir) scans a run folder against the list: one row per deliverable the r
 write(run_dir) saves those rows as artifacts.json at the end of a run; listing(run_dir) reads that file, or scans an older
 run that has none. Code only, no model call.
 """
+import errno
 import glob
 import hashlib
 import json
 import os
 import re
 import time
+
+from sutra_app import linksafe      # (D612): the host's reads of a builder's folder never follow a link or block on a pipe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TYPES_PATH = os.path.join(HERE, "artifacts", "types.json")
@@ -18,6 +21,7 @@ OPEN = {"document": "text", "doc": "text",      # "doc": the form name saved run
 TEXT = {".md": "text/markdown", ".json": "application/json", ".jsonl": "text/plain", ".txt": "text/plain",
         ".html": "text/html", ".png": "image/png"}
 MAX_BYTES = 2_000_000
+MAX_HASH_BYTES = 64 * 1024 * 1024      # (D612): the most a listing hashes of one file: a builder's shell can make a sparse file of any size, and the Files tab lists on every visit
 
 
 def load_types(run=None):
@@ -78,9 +82,13 @@ def _num(path):
 
 def _stat(d, rel):
     p = os.path.join(d, rel)
-    with open(p, "rb") as f:
-        sha = hashlib.sha256(f.read()).hexdigest()
-    return sha, time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(p)))
+    try:      # (D612): a folder output's files are the builder's: never through a link or a pipe, hashed in blocks and not at all over the limit (sha256 None)
+        sha = linksafe.digest(d, p, max_bytes=MAX_HASH_BYTES)[0]
+    except OSError as e:
+        if e.errno != errno.EFBIG:
+            raise
+        sha = None
+    return sha, time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.lstat(p).st_mtime))
 
 
 def _version(d, t, single):
@@ -138,8 +146,8 @@ def rows(d, types=None):
     for t in types["types"]:
         if t["name"] in pages and t["name"] not in mine and pages & mine:
             continue
-        files = [os.path.relpath(p, d) for p in sorted(glob.glob(os.path.join(d, t["file"])), key=_num) if os.path.isfile(p)] \
-            if "*" in t["file"] else [t["file"]] if os.path.isfile(os.path.join(d, t["file"])) else []
+        files = [os.path.relpath(p, d) for p in sorted(glob.glob(os.path.join(d, t["file"])), key=_num) if linksafe.exists_regular(d, p)] \
+            if "*" in t["file"] else [t["file"]] if linksafe.exists_regular(d, os.path.join(d, t["file"])) else []      # (D612): a link or a pipe is no file of the run
         wf = []
         if t["kind"] == "type":
             rx = re.compile(t["workflow"]["refs"])
@@ -149,7 +157,10 @@ def rows(d, types=None):
         rechecked = sorted({q for w in wf for q in (board.get(("_wf", w)) or {}).get("rechecked_after") or []}
                            | set((board.get(t["name"]) or {}).get("rechecked_after") or []), key=_num)
         for rel in files:
-            sha, when = _stat(d, rel)
+            try:
+                sha, when = _stat(d, rel)
+            except OSError:      # (D612): swapped for a link or a pipe since the listing: it is not listed
+                continue
             out.append({"name": t["label"] if len(files) == 1 or t["kind"] == "type" else
                         f"{t['label']} {os.path.splitext(os.path.basename(rel))[0]}",
                         "type": t["name"], "kind": t["kind"], "form": t["form"], "file": rel, "deliverable": t["deliverable"],
@@ -247,7 +258,7 @@ def served(d, name):
     if name not in ok:
         ok |= set(tree_files(tree(d)))      # the tree's files: versions, the style guide, exports and the run's other records
     p = os.path.join(d, name)
-    return p if name in ok and os.path.isfile(p) and os.path.getsize(p) <= MAX_BYTES else None
+    return p if name in ok and linksafe.exists_regular(d, p, MAX_BYTES) else None      # (D612): a link or a pipe in the run folder is not served, nor is a file over the limit
 
 
 # ---------------------------------------------------------------------------------------------------------------- the tree

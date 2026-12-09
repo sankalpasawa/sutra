@@ -189,8 +189,9 @@ def install(p, timeout, sandbox=None, env=None):
     None), "evidence", and when ok what facts() gives}."""
     env_dir, base, t0 = p["dir"], p["base"], time.time()
     py = env_python(env_dir)
+    req = os.path.join(env_dir, REQUIREMENTS)      # D612 (P135): pip reads the lines `plan` validated, from the environment's own folder, never the builder's file (a process its shell left running can rewrite that between the check and pip)
     cmd = [py, "-m", "pip", "install", "--isolated", "--disable-pip-version-check", "--no-input", "--no-cache-dir",
-           "--index-url", INDEX, "-r", p["requirements"]]
+           "--index-url", INDEX, "-r", req]
     tmp = os.path.join(env_dir, ".tmp")      # pip's working files stay inside the one folder the install may write
     out = {"ok": False, "exit": None, "stdout": "", "stderr": "", "command": cmd, "sandbox": None}
     shutil.rmtree(env_dir, ignore_errors=True)
@@ -208,11 +209,13 @@ def install(p, timeout, sandbox=None, env=None):
         made = subprocess.run([base["python"], "-m", "venv", env_dir], capture_output=True, text=True, timeout=timeout)
         if made.returncode != 0 or not os.path.isfile(py):
             return failed("making the environment", made)
+        with open(req, "w", encoding="utf-8") as f:
+            f.write("".join(x + "\n" for x in p["packages"]))
         argv = cmd
         if sandbox:
             settings = {"network": {"allowedDomains": list(PYPI_HOSTS), "deniedDomains": []},
                         "filesystem": {"denyRead": ["~"], "allowWrite": [env_dir], "denyWrite": [],
-                                       "allowRead": [env_dir, os.path.dirname(p["requirements"]), base["base"]]}}
+                                       "allowRead": [env_dir, base["base"]]}}
             fd, conf = tempfile.mkstemp(prefix=".install-", suffix=".json", dir=os.path.dirname(env_dir))
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(settings, f)
