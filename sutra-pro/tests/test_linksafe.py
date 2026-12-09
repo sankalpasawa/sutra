@@ -71,7 +71,7 @@ def test_a_link_in_the_file_or_in_any_folder_above_it_is_refused(area):
 def test_a_named_pipe_is_refused_and_does_not_block(area):
     tmp, run, out = area
     os.mkfifo(out / "pipe")
-    with pytest.raises(OSError):
+    with must_return_within(), pytest.raises(OSError):                 # a read that opened the pipe would hang the suite, not fail it (round 3: mutation K04)
         linksafe.read_bytes(str(out), str(out / "pipe"))
 
 
@@ -100,7 +100,8 @@ def test_copy_tree_leaves_out_links_pipes_and_skipped_names_and_copies_the_rest(
     plant_after_sweep(tmp, out)
     os.mkfifo(out / "pipe")
     dst = tmp / "copy"
-    left = linksafe.copy_tree(str(out), str(dst), skip=(".claude",))
+    with must_return_within():                                         # (round 3: mutation K31, copy_tree opening the pipe)
+        left = linksafe.copy_tree(str(out), str(dst), skip=(".claude",))
     assert sorted(left) == [".claude", "dir", "index.html", "pipe"]
     assert sorted(p.relative_to(dst).as_posix() for p in dst.rglob("*")) == ["keep.txt", "sub", "sub/deep.txt"]
     assert not any(SECRET in p.read_text(encoding="utf-8") for p in dst.rglob("*") if p.is_file())
@@ -445,17 +446,16 @@ def bound(me, *names):
     return me
 
 
-def test_built_names_does_not_read_a_link_to_a_device_or_block_on_a_pipe(area):
-    """`_built_names` opened every file of the build: a link to /dev/zero grew the host past 5 GB, a pipe hung it. Plain files are still read; the link and the pipe are named and never opened."""
+def test_built_names_does_not_read_through_a_link_or_block_on_a_pipe(area):
+    """`_built_names` opened every file of the build: a link to /dev/zero grew the host past 5 GB, a pipe hung it (no test here links to a device: against the old code it would exhaust memory instead of failing). Plain files are still read; the link and the pipe are named and never opened."""
     tmp, run, out = area
     (out / "ok.txt").write_text("honest words", encoding="utf-8")
-    (out / "zero.txt").symlink_to("/dev/zero")
     (out / "leak.txt").symlink_to(tmp / "secret.txt")
     os.mkfifo(out / "pipe.txt")
     me = bound(types.SimpleNamespace(workflows=[], _out_dir=lambda: str(out)), "_built_names")
     with must_return_within():
         got = me._built_names()
-    assert "honest words" in got and "zero.txt" in got and "pipe.txt" in got and SECRET.lower() not in got.lower()
+    assert "honest words" in got and "leak.txt" in got and "pipe.txt" in got and SECRET.lower() not in got.lower()
 
 
 def test_a_passed_output_that_is_a_link_to_another_file_of_the_run_is_not_stored_in_the_shared_library(area, monkeypatch):
@@ -519,7 +519,7 @@ def test_a_real_run_refuses_when_the_same_name_in_the_plans_folder_is_a_link_out
     (out / "tool.py").write_text("print(1)", encoding="utf-8")
     (plan / "tool.py").symlink_to(tmp / "secret.txt")
     res = j2.real_run(str(out), {"folder": str(plan), "command": ["python3", "tool.py"]}, 5)
-    assert res["ran"] is False and "not run" in res["evidence"] and "tool.py" in res["evidence"]
+    assert res["ran"] is False and res["evidence"].startswith("not run:") and "different contents" not in res["evidence"] and "tool.py" in res["evidence"]      # the old code followed the link, found other bytes and said "different contents"
 
 
 def test_a_sandbox_rerun_does_not_wait_on_a_test_file_that_became_a_pipe(area, monkeypatch):
