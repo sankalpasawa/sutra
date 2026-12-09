@@ -14,10 +14,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-__all__ = ["NodeRights", "READ_TOOLS", "WRITE_TOOLS", "NARROWEST", "allowed_tools", "words"]
+__all__ = ["NodeRights", "READ_TOOLS", "LISTING_TOOLS", "WRITE_TOOLS", "FILE_TOOLS", "NARROWEST", "allowed_tools", "words"]
 
-READ_TOOLS = ("Read", "Glob", "Grep")
-WRITE_TOOLS = ("Write", "Edit", "MultiEdit")
+# The one place the file tools of the Claude CLI are named (D604). `connectors/workdir.py` (a chat's tools) and `connectors/claude.py` (`FILE_TOOLS`, which tells a call that holds only these tools from one
+# that holds more) read it, so a tool cannot be a file tool in one list and not in another.
+READ_TOOLS = ("Read", "Glob", "Grep")          # what a step of a project is always given
+LISTING_TOOLS = ("LS",)                        # read-only too, and given to a chat with a folder, but a step is not offered it
+WRITE_TOOLS = ("Edit", "MultiEdit", "Write")
+FILE_TOOLS = frozenset((*READ_TOOLS, *LISTING_TOOLS, *WRITE_TOOLS))      # the tools the CLI runs in its own process, under the permission rules; any other tool is fenced by the sandbox or by nothing
 
 
 @dataclass(frozen=True)

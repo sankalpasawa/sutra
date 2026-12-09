@@ -28,6 +28,7 @@ from typing import Any, Mapping, Optional
 
 from sutra_app import oslayer
 from sutra_app.config import DB_FILENAME, default_env_file
+from sutra_app.orchestrator.builder_rights import FILE_TOOLS  # the tools the CLI runs in its own process: named once, with the builder's read and write tools (D604)
 
 from . import model_catalog
 from .base import LineParser, ModelConnector, TurnPlan, write_private_file
@@ -490,9 +491,6 @@ def _short(value: Any, limit: int) -> Any:
     if isinstance(value, list):
         return [_short(x, limit) for x in value]
     return value
-
-
-FILE_TOOLS = frozenset((*READ_TOOLS, *EDIT_TOOLS))      # the tools the CLI runs in its own process, under the permission rules; every other tool a builder call can hold is fenced by the sandbox or by nothing
 
 
 def run_tools_settings(grant: Any) -> dict:

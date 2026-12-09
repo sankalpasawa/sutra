@@ -36,18 +36,25 @@ def confined_rules(path: str) -> list[str]:
     return [f"Edit({escaped.rstrip('/')}/**)", "Edit(./**)"]
 
 
-def _leaves_folder(rule: str) -> bool:
-    """Does a rule's path pattern name a place outside the call's own folder (D604)? In the program's rule syntax `//path` is an absolute path, `~` the home folder, and `..` a parent;
-    `./x`, `x` and `/x` (the project's root, which is this folder) stay inside. A rule with no pattern, or a pattern that is not a path (`domain:x`), does not."""
-    if "(" not in rule or not rule.rstrip().endswith(")"):
+_RELATIVE_PATTERN = re.compile(r"[\w.*?\[\]{}@+,= /-]+")      # what a path pattern inside the folder may be made of: no `$ % ~ : ( )`, so no variable, home, drive, URL or second rule
+
+
+def _stays_inside(rule: str) -> bool:
+    """Is this allow rule safe to keep because its path pattern is RELATIVE to the call's own folder (D604)? Deny by default: a pattern is kept only when it is spelled as a relative path (`./x`, `x`,
+    `docs/*.md`, `.\\x`), every other spelling is not, whatever it means to the program: `//x` or `/x` (absolute, or the settings' root), a UNC path `\\\\srv\\share`, `\\\\?\\C:\\x`, a drive `C:/x`,
+    `~`, `$HOME`, `%USERPROFILE%`, `file:///x`, a `..` step, a parenthesis (a second rule), and text after the closing `)`. A bare tool name has no pattern and stays. A rule that is not kept costs
+    nothing: its tool keeps the plain rule, which `blockReadsOutsideWorkingDirectories` bounds."""
+    if "(" not in rule:
+        return True
+    text = rule.strip()
+    if not text.endswith(")"):
         return False
-    spec = rule.split("(", 1)[1].rstrip()[:-1].strip()
-    slashed = spec.replace("\\", "/")
-    return spec.startswith(("//", "~")) or bool(_DRIVE.match(slashed)) or ".." in slashed.split("/")
+    pattern = text.split("(", 1)[1][:-1].strip().replace("\\", "/")
+    return bool(_RELATIVE_PATTERN.fullmatch(pattern)) and not pattern.startswith("/") and ".." not in pattern.split("/")
 
 
 def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
-    """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept (a read rule that names a place outside the call's folder is dropped, D604:
+    """`grant` taken down to `rights`: only the tools that rights allow, the allow rules of the ones kept (a rule whose path is not spelled relative to the call's folder is dropped, D604:
     the tool then keeps its plain rule, bounded by `blockReadsOutsideWorkingDirectories`), and the file-writing tools allowed only inside the call's own folder."""
     allowed = set(allowed_tools(rights))
     tools = tuple(name for name in grant.tools if name in allowed) or READ_TOOLS
@@ -55,8 +62,8 @@ def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:
     rules: list[str] = []
     for rule in grant.allow:
         base = rule.split("(", 1)[0].strip()
-        if base in WRITE_TOOLS or _leaves_folder(rule):
-            continue                                   # a write rule is replaced below by the rules that stay inside the folder; a rule that reaches outside it is not kept
+        if base in WRITE_TOOLS or not _stays_inside(rule):
+            continue                                   # a write rule is replaced below by the rules that stay inside the folder; a rule that is not plainly inside it is not kept
         if base in tools and rule not in rules:
             rules.append(rule)
     for name in tools:                                 # a tool the engine named without a rule still needs its plain rule

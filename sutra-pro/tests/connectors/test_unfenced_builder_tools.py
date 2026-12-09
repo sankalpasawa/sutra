@@ -1,4 +1,4 @@
-"""A builder call that is not a step gets no shell and no web unless the sandbox is on AND ready (D604).
+"""A builder call that is not a step gets the file tools only unless the sandbox is on AND ready (D604; a ready call keeps the web, the sandbox fences commands and not WebFetch).
 
 Without the CLI sandbox nothing fences a command: on native Windows the grant never has it (`llm.grant_sandbox_flags`), on a Mac or Linux only with J2_SANDBOX=0
 or a sandbox that is on but broken. A step of a project was already taken down to the file tools (D380, D386); a call that is not a step (a follow-up through
@@ -151,6 +151,30 @@ def test_a_call_with_the_file_tools_only_is_not_failed_for_a_sandbox_it_does_not
     assert "sandbox" not in run_tools_settings(grant(folders, sandbox=False))
 
 
+# ---- the file tools are named once (D604) ---------------------------------------------------------------------------------------------
+
+def test_the_file_tools_are_named_in_one_place():
+    from sutra_app.connectors import claude, workdir
+    from sutra_app.orchestrator import builder_rights
+    assert claude.FILE_TOOLS is builder_rights.FILE_TOOLS                                      # the set that decides `failIfUnavailable` is the one the builder's rights are made of
+    assert workdir.EDIT_TOOLS is builder_rights.WRITE_TOOLS
+    assert set(workdir.READ_TOOLS) | set(workdir.EDIT_TOOLS) == builder_rights.FILE_TOOLS      # what a chat is given: no tool outside it, none of it left out
+    assert set(builder_rights.READ_TOOLS) | set(builder_rights.WRITE_TOOLS) <= builder_rights.FILE_TOOLS
+    assert "LS" in builder_rights.FILE_TOOLS and "LS" not in builder_rights.READ_TOOLS         # a step is not offered it (as before), but it is a tool the program runs itself
+
+
+@pytest.mark.parametrize("name", ["Read", "Glob", "Grep", "LS", "Edit", "MultiEdit", "Write"])
+def test_no_file_tool_alone_makes_the_program_fail_without_a_sandbox_backend(folders, name):
+    only = grant(folders, sandbox=True).model_copy(update={"tools": (name,), "allow": (name,)})
+    assert "failIfUnavailable" not in run_tools_settings(only)["sandbox"]
+
+
+@pytest.mark.parametrize("name", ["Bash", "PowerShell", "WebFetch", "WebSearch", "NotebookEdit", "Task"])
+def test_any_other_tool_does(folders, name):
+    other = grant(folders, sandbox=True).model_copy(update={"tools": ("Read", name), "allow": ("Read", name)})
+    assert run_tools_settings(other)["sandbox"]["failIfUnavailable"] is True
+
+
 def test_the_whole_list_of_a_ready_sandbox_goes_out_with_that_setting(fake, tmp_path, folders):
     argv, _ = started(fake, tmp_path, grant(folders, sandbox=True), PLAIN_TAG)
     assert json.loads(value(argv, "--settings"))["sandbox"]["failIfUnavailable"] is True
@@ -166,18 +190,40 @@ def test_the_record_says_the_tools_offered_and_whether_the_sandbox_was_asked_for
     assert whole["allowed"] != cut["allowed"]                      # two rows with the same rules and a different fence can no longer look alike
 
 
-# ---- narrowing keeps no rule that reaches outside the folder (F8) -------------------------------------------------------------------
+# ---- narrowing keeps only a rule whose path is spelled relative to the folder (F8; deny by default) -----------------------------------
 
-@pytest.mark.parametrize("rule", ["Read(//**)", "Read(//etc/**)", "Read(~/.ssh/**)", "Read(../x/**)", "Grep(C:/Users/**)", "Read(a/../../b)"])
-def test_a_read_rule_that_names_a_place_outside_the_folder_is_not_kept(folders, rule):
+NOT_RELATIVE = [
+    "Read(//**)", "Read(//etc/**)", "Read(~/.ssh/**)", "Read(../x/**)", "Grep(C:/Users/**)", "Read(a/../../b)",      # the spellings of the first rule
+    "Read(\\\\srv\\share\\x)", "Read(\\\\?\\C:\\x)", "Read(//srv/share/x)", "Read(\\\\)",                     # a UNC path, the extended-length form, a UNC path spelled with slashes
+    "Read($HOME/x)", "Read(${HOME}/x)", "Read($HOME/..)", "Read(%USERPROFILE%/x)", "Read(%USERPROFILE%\\x)",               # a variable
+    "Read(file:///etc/passwd)", "Read(file:x)", "Read(http://host/x)",                                                      # a URL
+    "Read(//etc/**)x", "Read(//etc/**) ", "Read(x) y", "Read(./x)(//etc/**)", "Read(./x) (//etc/**)", "Read(./x)//etc)",    # text after the closing parenthesis, a second rule
+    "Read(/docs/**)", "Read(\\docs)", "Read(/)", "Read(.\\..\\x)", "Read(x\\..\\..\\y)", "Read(..)", "Read(~)", "Read()", "Read( )", "Read(a;b)", "Read(a\x00b)", "Read(\u2215etc)",
+    "Read(./x",                                                                                                              # not closed
+]
+
+
+@pytest.mark.parametrize("rule", NOT_RELATIVE)
+def test_a_read_rule_whose_path_is_not_spelled_relative_is_not_kept(folders, rule):
     from sutra_app.connectors.node_tools import narrow
     from sutra_app.orchestrator.builder_rights import NARROWEST
     given = grant(folders, sandbox=False).model_copy(update={"allow": (rule, *FULL_ALLOW)})
     kept = narrow(given, NARROWEST).allow
-    assert rule not in kept and rule.split("(")[0] in kept         # the tool keeps its plain rule, which `blockReadsOutsideWorkingDirectories` bounds
+    assert rule not in kept and rule.split("(")[0].strip() in kept         # the tool keeps its plain rule, which `blockReadsOutsideWorkingDirectories` bounds
 
 
-@pytest.mark.parametrize("rule", ["Read(./docs/**)", "Read(docs/*.md)", "Read(/docs/**)", "Grep(src/**)"])
+@pytest.mark.parametrize("rule", NOT_RELATIVE)
+def test_the_relative_test_itself_says_no_to_each_of_them(rule):
+    from sutra_app.connectors import node_tools
+    assert node_tools._stays_inside(rule) is False
+
+
+def test_a_tool_name_with_no_pattern_stays():
+    from sutra_app.connectors import node_tools
+    assert node_tools._stays_inside("Read") is True
+
+
+@pytest.mark.parametrize("rule", ["Read(./docs/**)", "Read(docs/*.md)", "Grep(src/**)", "Read(.\\docs\\*.md)", "Read(**/*.py)", "Read(docs/a b/c-d_e.txt)", "Read(*)", "Read(./**)"])
 def test_a_rule_inside_the_folder_is_kept(folders, rule):
     from sutra_app.connectors.node_tools import narrow
     from sutra_app.orchestrator.builder_rights import NARROWEST
