@@ -7070,6 +7070,65 @@ def folder_text(folder, limit=2_000_000):
         w["status"], w["failure"], w["last_check"], w["charged"] = "failed", ["parked", why], why[:2000], spent
         self._recalc_spent()
 '''),
+    # ---- P108 (D595, SUT-58): an agreed proposal the validator rejected for a fault a resend can fix, whose done-when items no live
+    # workflow covers, goes back to Adaptation at registration (once per cycle), not after Audit
+    Over("P108", "j2.py", r'''                        f"{'it' if len(missing) == 1 else 'them'} now.")
+            self._say("validator", msg + f" Budget: {self.spent}/{self.budget} used.",
+                      "adaptation" if missing else "coordination", register=True,
+                      charged=sum(w["cost"] for w in registered))
+''', r'''                        f"{'it' if len(missing) == 1 else 'them'} now.")
+            gap = [] if missing or planning else self._uncovered_refused(wfs, registered)      # P108 (D595, SUT-58)
+            items = f"item{'s' if len(gap) > 1 else ''} {and_list(str(self._no(t)) for t in gap)}"
+            if gap:
+                msg += f" No registered workflow covers charter {items}, whose proposal was rejected: Adaptation proposes it again now."
+            self._say("validator", msg + f" Budget: {self.spent}/{self.budget} used.",
+                      "adaptation" if missing or gap else "coordination", register=True,
+                      charged=sum(w["cost"] for w in registered))
+'''),
+    Over("P108", "j2.py", r'''                + ". Propose the workflow(s) that write them, naming each in \"sections\"; the other sections are "
+                "registered.")}} if missing else {"to": "coordination", "handoff": {"kind": "schedule"}})
+            if ask and not missing:      # P52 (D468); a plan gap goes first: the rejection is asked about when it comes back
+                self.repeat_rejected = []
+''', r'''                + ". Propose the workflow(s) that write them, naming each in \"sections\"; the other sections are "
+                "registered.")}} if missing else
+                {"to": "adaptation", "handoff": {"kind": "propose", "why": (      # P108 (D595, SUT-58)
+                    f"Plan gap: no registered workflow covers charter {items} (the validator rejected: {'; '.join(refused)}). "
+                    "Propose the workflow(s) that cover it again, fixed for that reason; the rest of the plan is registered.")}} if gap else
+                {"to": "coordination", "handoff": {"kind": "schedule"}})
+            if ask and not missing and not gap:      # P52 (D468); a plan gap goes first: the rejection is asked about when it comes back
+                self.repeat_rejected = []
+'''),
+    Over("P108", "j2.py", r'''            return self._handoff(nxt["to"], **nxt["handoff"])
+        self._say("validator", f"Rejected: {'; '.join(refused) or 'the agreed set was empty'}. Adaptation reshapes or "
+''', r'''            return self._handoff(nxt["to"], **nxt["handoff"])
+        self._uncovered_refused(wfs, [])      # P108 (D595): these items go back to Adaptation now, so not again in this cycle
+        self._say("validator", f"Rejected: {'; '.join(refused) or 'the agreed set was empty'}. Adaptation reshapes or "
+'''),
+    Over("P108", "j2.py", r'''        self._parked("the validator registered nothing")
+
+''', r'''        self._parked("the validator registered nothing")
+
+    def _uncovered_refused(self, agreed, registered):
+        """P108 (D595, SUT-58): the done-when items an agreed proposal that was not registered covers or has its real run check, and
+        that no live workflow covers, each once per cycle: Adaptation proposes them again at registration, not after Audit. An item
+        already sent back in this cycle is not sent again (a second identical rejection is P22's to stop)."""
+        asked = self.__dict__.setdefault("refused_gap_asked", set())
+        at, crit, names = self._item_at(), (self.goal or {}).get("done_when") or [], {x.get("name") for x in registered}
+        # the rule each was last rejected by in this cycle: Priority's refusal, the budget and a COUNTER's limit are decisions, not
+        # faults a resend fixes, so they are not sent back
+        rule = {r["workflow"]: (r.get("key") or [None])[0] for r in self.rejections if r.get("cycle") == self.cycle}
+        mine = set()
+        for w in (x for x in agreed if isinstance(x, dict) and x.get("name") not in names and x.get("name") in rule
+                  and rule[x.get("name")] not in ("priority_refused", "over_budget", "counter_limit")):
+            rr = w.get("real_run") if isinstance(w.get("real_run"), dict) else {}
+            nums = (w.get("covers") if isinstance(w.get("covers"), list) else []) + (rr.get("checks") if isinstance(rr.get("checks"), list) else [])
+            mine |= {crit[at[as_int(n)] - 1] for n in nums if as_int(n) in at}
+        live = {t for x in self.workflows if x["status"] in ("registered", "held", "running", "done") for t in self._left_items(x)}
+        out = [t for t in crit if t in mine and t not in live and (self.cycle, t) not in asked]
+        asked.update((self.cycle, t) for t in out)
+        return out
+
+'''),
     # ---- P113 (D596, SUT-59): a real-run item is code's. The plan needs no workflow for it (like a deferred item) and the plan judge is told it
     # is code's: it counts toward no workflow's size (S1, S2) or delivery. The late judge drops it from a row's `delivers` the same way.
     Edit("P113", "j2_realization.py", r'''def fallback_checklist(goal, items=None):
@@ -9292,6 +9351,7 @@ PATCH_NOTES = {
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
     "P106": "(D593, SUT-58; no model prompt changes) a planned real run whose form's runner is a python may start with any python (`python`, `python3`, `python3.11`, a path to one: `runenv.is_python`), as `run_command` already swaps any of them for the built folder's environment python; before, only the runner's own word passed, so a brief that asked for `python3.11` was refused at the start. A python that is not the runner's word must be on this computer (`shutil.which`, or an existing absolute path), else the real run is refused naming it. Any other runner is compared word for word, as before",
     "P107": "(D594, SUT-57; prompt-changing per D249 for the tools builder only, which no golden scenario calls) a tools builder's reply carries `blocked` (null when its workflow's goal is met; else what stops it, such as a tool or an access it lacks). A blocked builder is never done, however its file checks went: it gets no retry (the builder says one cannot help), and the workflow is left unbuilt with the builder's reason (`_park`, which now also takes a running workflow and keeps its charge, its calls being spent): the Requester is told, what waits for it is left unbuilt with a named reason instead of held, and every ending lists both. Before, W-8 and W-18 of Pulse_slack_11 said their goal was not met, wrote a placeholder their checks passed, and were marked done",
+    "P108": "(D595, SUT-58; no model prompt changes) after a registration that registered something, an agreed proposal the validator rejected for a fault a resend can fix (not Priority's refusal, the budget or a COUNTER's limit) whose done-when items (its covers and its real run's checks) no live workflow covers goes back to Adaptation at once as a plan gap naming the items and the rejection (`_uncovered_refused`), once per item per cycle; a registration that registered nothing marks its items too, since it goes to Adaptation anyway. Before, only a document's unwritten sections went back, so Pulse_slack_11's 'Build daily digest' waited for Audit with 12 credits left",
     "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
     "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
     "P123": "(D601, bug SUT-60; no model prompt changes) a proposal that depends on one the same call refuses is refused with it. `deps_first` puts each row of the batch after the rows of the batch it names in `dependencies` (id or name; the batch's own order otherwise, so registration order and the ids that follow it stay as they were); `_register` walks the batch by position, notes the rejection each row got by that position (`_note_refusal`, so a row is never found by its display name) and, before the reason chain, asks `_refused_in` for the dependencies that name an earlier row of this batch and no workflow of the run (a row that registered is a workflow of the run, so the one left is a row that was refused). The reason chain and `key_rules` gain one test at the same place, after every rule about the row itself and before `underpriced` (so a row with a defect of its own, money and scope included, keeps saying so): reason `it depends on 'X', which was refused in this same proposal (X's reason, whole); ...`, key `('dependency_refused', <the rule that refused X>)`. The key is in `BATCH_RULES` (the same row sent again unchanged is not left out while the proposal beside it has changed), and a repeated rejection lets Identity edit the row's `dependencies` (`REJECT_FIELDS`). Which rules are about money or scope (`NOT_EDITABLE`) and which read the rest of the proposal (`BATCH_RULES`) are flags of one table, `REJECT_RULES`, and a test checks that every rule of the validator is a row of it. Whether a row was refused for its own audit role, or for money, is read from the rejection's key (`rule_root`), never from the words of its reason",

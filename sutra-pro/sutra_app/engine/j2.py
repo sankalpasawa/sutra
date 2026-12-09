@@ -11303,8 +11303,12 @@ class J2Run:
             if missing:
                 msg += (f" No registered workflow writes {', '.join(missing)}: Adaptation proposes the workflow(s) for "
                         f"{'it' if len(missing) == 1 else 'them'} now.")
+            gap = [] if missing or planning else self._uncovered_refused(wfs, registered)      # P108 (D595, SUT-58)
+            items = f"item{'s' if len(gap) > 1 else ''} {and_list(str(self._no(t)) for t in gap)}"
+            if gap:
+                msg += f" No registered workflow covers charter {items}, whose proposal was rejected: Adaptation proposes it again now."
             self._say("validator", msg + f" Budget: {self.spent}/{self.budget} used.",
-                      "adaptation" if missing else "coordination", register=True,
+                      "adaptation" if missing or gap else "coordination", register=True,
                       charged=sum(w["cost"] for w in registered))
             if left:
                 self._ask_after_audit(left)
@@ -11313,13 +11317,18 @@ class J2Run:
                 f"Plan gap: the {self.out['noun']} sections {', '.join(missing)} have no registered workflow"
                 + (f" (the validator rejected: {'; '.join(refused)})" if refused else "")
                 + ". Propose the workflow(s) that write them, naming each in \"sections\"; the other sections are "
-                "registered.")}} if missing else {"to": "coordination", "handoff": {"kind": "schedule"}})
-            if ask and not missing:      # P52 (D468); a plan gap goes first: the rejection is asked about when it comes back
+                "registered.")}} if missing else
+                {"to": "adaptation", "handoff": {"kind": "propose", "why": (      # P108 (D595, SUT-58)
+                    f"Plan gap: no registered workflow covers charter {items} (the validator rejected: {'; '.join(refused)}). "
+                    "Propose the workflow(s) that cover it again, fixed for that reason; the rest of the plan is registered.")}} if gap else
+                {"to": "coordination", "handoff": {"kind": "schedule"}})
+            if ask and not missing and not gap:      # P52 (D468); a plan gap goes first: the rejection is asked about when it comes back
                 self.repeat_rejected = []
                 return self._ask_settle(*ask)
             if self._repeat_stop(nxt):
                 return
             return self._handoff(nxt["to"], **nxt["handoff"])
+        self._uncovered_refused(wfs, [])      # P108 (D595): these items go back to Adaptation now, so not again in this cycle
         self._say("validator", f"Rejected: {'; '.join(refused) or 'the agreed set was empty'}. Adaptation reshapes or "
                                "parks it.", "adaptation", register=False)
         if ask:      # P52 (D468)
@@ -11328,6 +11337,26 @@ class J2Run:
         if self._repeat_stop():      # P22 (D246)
             return
         self._parked("the validator registered nothing")
+
+    def _uncovered_refused(self, agreed, registered):
+        """P108 (D595, SUT-58): the done-when items an agreed proposal that was not registered covers or has its real run check, and
+        that no live workflow covers, each once per cycle: Adaptation proposes them again at registration, not after Audit. An item
+        already sent back in this cycle is not sent again (a second identical rejection is P22's to stop)."""
+        asked = self.__dict__.setdefault("refused_gap_asked", set())
+        at, crit, names = self._item_at(), (self.goal or {}).get("done_when") or [], {x.get("name") for x in registered}
+        # the rule each was last rejected by in this cycle: Priority's refusal, the budget and a COUNTER's limit are decisions, not
+        # faults a resend fixes, so they are not sent back
+        rule = {r["workflow"]: (r.get("key") or [None])[0] for r in self.rejections if r.get("cycle") == self.cycle}
+        mine = set()
+        for w in (x for x in agreed if isinstance(x, dict) and x.get("name") not in names and x.get("name") in rule
+                  and rule[x.get("name")] not in ("priority_refused", "over_budget", "counter_limit")):
+            rr = w.get("real_run") if isinstance(w.get("real_run"), dict) else {}
+            nums = (w.get("covers") if isinstance(w.get("covers"), list) else []) + (rr.get("checks") if isinstance(rr.get("checks"), list) else [])
+            mine |= {crit[at[as_int(n)] - 1] for n in nums if as_int(n) in at}
+        live = {t for x in self.workflows if x["status"] in ("registered", "held", "running", "done") for t in self._left_items(x)}
+        out = [t for t in crit if t in mine and t not in live and (self.cycle, t) not in asked]
+        asked.update((self.cycle, t) for t in out)
+        return out
 
     def _unwritten_sections(self):
         """Coverage after a document stage's first registration: the sections no registered workflow writes, once per

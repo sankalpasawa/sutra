@@ -110,3 +110,27 @@ def test_p107_a_blocked_builder_is_not_done_and_its_dependent_is_named_not_held(
     assert run._parked_items() == {PROFILE: w["failure"][1]}
     assert run.turn == "coordination"
 
+
+# ---- P108 (D595, SUT-58): a rejected proposal whose items nothing else covers goes back to Adaptation at once ----------------
+
+def test_p108_a_rejected_core_proposal_goes_back_to_adaptation_at_registration(sort_run):
+    """SUT-58 (Pulse_slack_11): 'Build daily digest' was rejected beside 18 registered workflows; nothing else covered its items, and
+    code sent the plan to Coordination, so it was re-planned only after Audit. Now Adaptation gets it back at once, with the reason."""
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    run._agree([bad, {**test, "dependencies": []}])
+    assert [w["name"] for w in run.workflows if w["status"] == "registered"] == ["Write test_sort_files.py"]
+    assert run.turn == "adaptation" and run.handoff["kind"] == "propose", run.handoff
+    assert "charter items 1 and 3 " in run.handoff["why"] and "perl" in run.handoff["why"], run.handoff["why"]
+
+
+def test_p108_a_rejected_proposal_whose_item_another_workflow_covers_goes_to_coordination(sort_run):
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    run._agree([{**script, "name": "Build the sorter"}, bad, {**test, "dependencies": []}])
+    assert [w["name"] for w in run.workflows if w["status"] == "registered"] == ["Build the sorter", "Write test_sort_files.py"]
+    assert run.turn == "coordination", run.handoff

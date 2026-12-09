@@ -2747,6 +2747,11 @@
   "anchor": null
  },
  {
+  "id": "D595",
+  "label": "a rejected proposal's uncovered items go back to Adaptation at once (P108)",
+  "anchor": null
+ },
+ {
   "id": "D596",
   "label": "a real-run item is code's: no workflow delivers it and the judge does not count it toward size (D596)",
   "anchor": "band:DEPARTMENT RUNTIME"
