@@ -2,13 +2,11 @@
 the library holds no quoted type name and no `OUTPUTS` table. Not in the list: tests, and the vendored J2 files (the 19 code modules of
 `scripts/vendor_j2.py`, whose data trees `agents/`, `conditions/`, `templates/`, `artifacts/`, `seed/` hold no Python of the app).
 
-The names are the four of J2's own types and the three that the app has met: `website`, `prd`, `hld`, `lld`, `document`, `project`, `business_report`.
+The names are the four of J2's own types and the ones that the app has met: `website`, `prd`, `hld`, `lld`, `document`, `project`, `business_report`, and the
+agent documents `agent_prd`, `agent_hld`, `agent_lld` (D591: the host holds no list of the retired ones; a pin the registry does not have is dropped).
 Where a literal has an owner, the owner is named here with the reason, and the test fails if the owner stops needing it:
 
     capabilities/project.py   `project`: the capability's own type, defined once as `TYPE` (D128); everything else reads `project.TYPE`
-    host/loop.py              `prd`, `hld`, `lld`, `business_report`: the document types that went with the chain (D591), named once in
-                              `RETIRED_TYPES` so a team's settings that still pin one are dropped; they are in no data file any more, so
-                              there is nothing else to read the names from
     forms.py                  `document`: J2's form word, defined once as `DOCUMENT`, with `is_document()` (D168)
     artifact_store.py         `document`: the key of a workflow_artifacts.jsonl line that marks a named document, defined once as
                               `NAMED_DOC_KEY` (D472); not a type
@@ -24,12 +22,11 @@ VENDORED = frozenset(("j2.py", "j2_agent.py", "j2_agent_models.py", "j2_agent_vi
                       "j2_board.py", "j2_change.py", "j2_check.py", "j2_map.py", "j2_realization.py", "j2_rules.py", "j2_schema.py", "j2_send.py",
                       "j2_story.py", "j2_studio.py", "j2_template_lib.py", "j2_types.py"))
 FILES = sorted(p for base in (ENGINE, APP / "library") for p in base.rglob("*.py") if not (p.parent == ENGINE and p.name in VENDORED))
-NAME = re.compile(r"""["'](website|prd|hld|lld|document|project|business_report)["']""")
+NAME = re.compile(r"""["'](website|prd|hld|lld|document|project|business_report|agent_prd|agent_hld|agent_lld)["']""")
 TABLE = re.compile(r"\bj2\.OUTPUTS\b|\bOUTPUT_NAMES\b|\bSTAGE_WORDS\b")
 
 OWNERS = {                                               # file (relative to sutra_app/) -> {literal: how many times it may be spelled}
     "engine/capabilities/project.py": {"project": 1},     # TYPE = "project"
-    "engine/host/loop.py": {"prd": 1, "hld": 1, "lld": 1, "business_report": 1},      # RETIRED_TYPES (D591): names of types that no longer exist
     "engine/forms.py": {"document": 1},                   # DOCUMENT = "document"
     "engine/artifact_store.py": {"document": 1},          # NAMED_DOC_KEY = "document" (D472): a record key, not a type
 }
