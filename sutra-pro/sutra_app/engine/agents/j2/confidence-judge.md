@@ -45,6 +45,7 @@ Every workflow gets the fixed questions below. Code also adds:
   - `research:` a world fact that can be looked up;
   - `probe:` only real people's reactions show it.
 - **Judge the plan as written.** Don't credit work it doesn't contain, and don't penalise work a J2 condition requires.
+- **Real-run items are code's.** When the task lists REAL-RUN ITEMS, code runs the built script once on the Requester's own files or accounts and keeps a receipt. Such an item belongs to no workflow: don't count it toward S1 or S2, toward what a workflow delivers or informs, or in any K question, and don't mark a workflow down because its goal or done-test mentions running what it builds on real data. Judge the workflow as if that part were not in it.
 - **Requester facts:**
   - A missing fact the plan records as a non-blocking assumption is fine (I2 `yes`).
   - A blocking fact listed in `open_facts` is also I2 `yes`. The workflow waits for Identity, and the plan says so.

@@ -247,7 +247,7 @@ def plan_faults(p, goal, items=None, types=None, documents=None):
     wnames = [w.get("name") for w in wfs]
     for x in sorted({x for x in wnames if wnames.count(x) > 1}, key=str):
         out.append(f"workflow name '{x}' appears twice")
-    deferred = {as_int(d.get("item")) for d in lst(p.get("deferred")) if isinstance(d, dict)}
+    deferred = {as_int(d.get("item")) for d in lst(p.get("deferred")) if isinstance(d, dict)} | (set(real_run_items(goal)) & items)      # P113 (D596): a real-run item is code's: no R1, no R2
     delivered = {}
     for w in wfs:
         n = w.get("name") or "?"
@@ -456,6 +456,27 @@ def numbered(goal):
     return sorted((charter.index(t) + 1, t) for t in dict.fromkeys(done))
 
 
+def real_run_items(goal):
+    """P113 (D596): {charter number: text} of the active done-when items only a real run decides (item_checks type "real-run": code runs
+    the built script once on the Requester's own files or accounts and keeps a receipt). {} for a charter without item_checks (FR-9),
+    without done_when, or whose item_checks is not a dict."""
+    checks = (goal or {}).get("item_checks")
+    if not isinstance(checks, dict):
+        return {}
+    return {n: t for n, t in numbered(goal or {}) if isinstance(checks.get(t), dict) and checks[t].get("type") == "real-run"}
+
+
+def real_run_text(goal):
+    """P113 (D596): the judge's note on those items; "" when there is none, so the task is then exactly what it was."""
+    rows = real_run_items(goal)
+    if not rows:
+        return ""
+    return ("REAL-RUN ITEMS (decided by a real run: code runs the built script once on the Requester's own files or accounts and keeps a "
+            "receipt; no workflow delivers them):\n" + "\n".join(f"  {n}. {t}" for n, t in rows.items())
+            + "\nDo not count them toward S1 or S2, toward what any workflow delivers or informs, or in any answer. Judge every workflow as "
+            "if its goal and done-test did not mention running what it builds on the Requester's real data.\n\n")
+
+
 def fallback_checklist(goal, items=None):
     """One item question per done-when item (items: only these charter numbers), for when the checklist call fails."""
     rows = enumerate(goal.get("done_when") or [], 1) if items is None else [(n, t) for n, t in numbered(goal) if n in items]
@@ -475,7 +496,7 @@ def checklist_items(r, goal, items=None):
             for i, x in enumerate(sorted(rows, key=lambda x: as_int(x["item"])), 1)]
 
 
-def question_spec(p, checklist, names=None):
+def question_spec(p, checklist, names=None, skip=()):      # P113 (D596): skip: charter numbers that get no K question
     """Workflow name -> {question id: (check, weight, text)}: the fixed questions, plus K questions for the items it
     delivers and F questions for the factors its stage owns. names: only these workflows."""
     factors = [f for f in lst(p.get("factors")) if isinstance(f, dict)]
@@ -488,7 +509,7 @@ def question_spec(p, checklist, names=None):
             continue
         q = {i: (c, wt, t) for i, c, wt, t in QUESTIONS}
         for k in checklist:
-            if k["item"] in lst(w.get("delivers")):
+            if k["item"] in lst(w.get("delivers")) and k["item"] not in skip:
                 q[k["id"]] = ("done_test", ITEM_WEIGHT, k["question"])
         for name in owns.get(w.get("stage"), []):
             if name in fid:
@@ -500,17 +521,17 @@ def question_spec(p, checklist, names=None):
     return spec
 
 
-def judge_spec(p, checklist, names=None, change=None, types=None):
+def judge_spec(p, checklist, names=None, change=None, types=None, skip=()):      # P113 (D596)
     """question_spec, plus on a change ({workflow: the charter numbers it is asked to take on}) G0 and the K questions
     of those items for each of those workflows; with types (choosing the deliverables), T1 for every workflow."""
-    spec = question_spec(p, checklist, names)
+    spec = question_spec(p, checklist, names, skip)
     if types is not None:
         for q in spec.values():
             q.update({i: (c, wt, t) for i, c, wt, t in DELIVERABLE_QUESTIONS})
     for n, its in (change or {}).items():
         if n in spec:
             spec[n].update({i: (c, wt, t) for i, c, wt, t in CHANGE_QUESTIONS})
-            spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its})
+            spec[n].update({k["id"]: ("done_test", ITEM_WEIGHT, k["question"]) for k in checklist if k["item"] in its and k["item"] not in skip})
     return spec
 
 
@@ -879,6 +900,7 @@ def judge_task(goal, plan, spec, revised, change=None):
                 + json.dumps(change))
     return (f"{charter_block(goal, change is not None)}\n\n"
             f"THE PLAN:\n{json.dumps(plan, ensure_ascii=False)}\n\n"
+            f"{real_run_text(goal)}"      # P113 (D596)
             f"QUESTIONS, per workflow (answer every id):\n{json.dumps(qs, ensure_ascii=False)}{rev}"
             f"{goal.get('product_files') or ''}\n\n"      # P93 (D562): the product folder's files, from j2.py
             f"Reply format:\n{JUDGE_FMT}")
@@ -943,7 +965,7 @@ class Session:
         lower result counts. names: judge only these workflows. change (a charter change, j2_change): {workflow: the
         charter numbers it is asked to take on}; those workflows also get G0 and the K questions of those items, and
         the charter is shown by charter number ({} for numbers alone)."""
-        spec = judge_spec(plan, checklist, names, change, types)
+        spec = judge_spec(plan, checklist, names, change, types, skip=set(real_run_items(goal)))      # P113 (D596)
         revised, kept = {}, {}
         if previous:
             old = {w.get("name"): w for w in lst(previous["plan"].get("workflows")) if isinstance(w, dict)}

@@ -7010,6 +7010,83 @@ def _check(name, entry):
 
 def folder_text(folder, limit=2_000_000):
 '''),
+    # ---- P113 (D596, SUT-59): a real-run item is code's. The plan needs no workflow for it (like a deferred item) and the plan judge is told it
+    # is code's: it counts toward no workflow's size (S1, S2) or delivery. The late judge drops it from a row's `delivers` the same way.
+    Edit("P113", "j2_realization.py", r'''def fallback_checklist(goal, items=None):
+''', r'''def real_run_items(goal):
+    """P113 (D596): {charter number: text} of the active done-when items only a real run decides (item_checks type "real-run": code runs
+    the built script once on the Requester's own files or accounts and keeps a receipt). {} for a charter without item_checks (FR-9),
+    without done_when, or whose item_checks is not a dict."""
+    checks = (goal or {}).get("item_checks")
+    if not isinstance(checks, dict):
+        return {}
+    return {n: t for n, t in numbered(goal or {}) if isinstance(checks.get(t), dict) and checks[t].get("type") == "real-run"}
+
+
+def real_run_text(goal):
+    """P113 (D596): the judge's note on those items; "" when there is none, so the task is then exactly what it was."""
+    rows = real_run_items(goal)
+    if not rows:
+        return ""
+    return ("REAL-RUN ITEMS (decided by a real run: code runs the built script once on the Requester's own files or accounts and keeps a "
+            "receipt; no workflow delivers them):\n" + "\n".join(f"  {n}. {t}" for n, t in rows.items())
+            + "\nDo not count them toward S1 or S2, toward what any workflow delivers or informs, or in any answer. Judge every workflow as "
+            "if its goal and done-test did not mention running what it builds on the Requester's real data.\n\n")
+
+
+def fallback_checklist(goal, items=None):
+'''),
+    Edit("P113", "j2_realization.py", r'''    deferred = {as_int(d.get("item")) for d in lst(p.get("deferred")) if isinstance(d, dict)}
+''', r'''    deferred = {as_int(d.get("item")) for d in lst(p.get("deferred")) if isinstance(d, dict)} | (set(real_run_items(goal)) & items)      # P113 (D596): a real-run item is code's: no R1, no R2
+'''),
+    Edit("P113", "j2_realization.py", r'''def question_spec(p, checklist, names=None):
+''', r'''def question_spec(p, checklist, names=None, skip=()):      # P113 (D596): skip: charter numbers that get no K question
+'''),
+    Edit("P113", "j2_realization.py", r'''            if k["item"] in lst(w.get("delivers")):
+''', r'''            if k["item"] in lst(w.get("delivers")) and k["item"] not in skip:
+'''),
+    Edit("P113", "j2_realization.py", r'''def judge_spec(p, checklist, names=None, change=None, types=None):
+''', r'''def judge_spec(p, checklist, names=None, change=None, types=None, skip=()):      # P113 (D596)
+'''),
+    Edit("P113", "j2_realization.py", r'''    spec = question_spec(p, checklist, names)
+''', r'''    spec = question_spec(p, checklist, names, skip)
+'''),
+    Edit("P113", "j2_realization.py", r'''for k in checklist if k["item"] in its})
+''', r'''for k in checklist if k["item"] in its and k["item"] not in skip})
+'''),
+    Edit("P113", "j2_realization.py", r'''        spec = judge_spec(plan, checklist, names, change, types)
+''', r'''        spec = judge_spec(plan, checklist, names, change, types, skip=set(real_run_items(goal)))      # P113 (D596)
+'''),
+    Edit("P113", "j2_realization.py", r'''            f"THE PLAN:\n{json.dumps(plan, ensure_ascii=False)}\n\n"
+            f"QUESTIONS, per workflow''', r'''            f"THE PLAN:\n{json.dumps(plan, ensure_ascii=False)}\n\n"
+            f"{real_run_text(goal)}"      # P113 (D596)
+            f"QUESTIONS, per workflow'''),
+    Edit("P113", "j2.py", r'''    def _real_run_answer(self, n):
+''', r'''    def _real_run_positions(self):
+        """P113 (D596): the current done-when positions of the items only a real run decides: those the charter marks "real-run" in
+        item_checks, and those a registered workflow's real_run checks. The plan judge counts none of them toward a workflow's job."""
+        at = self._item_at()
+        return {at[n] for n in [*j2_realization.real_run_items(self.goal or {}), *self._real_run_nums()] if n in at}
+
+    def _real_run_answer(self, n):
+'''),
+    Edit("P113", "j2.py", r'''        gate = j2_realization.THRESHOLD
+        mock = lambda sp: j2_realization.mock_judge(sp, compare="better")
+''', r'''        gate = j2_realization.THRESHOLD
+        drop = self._real_run_positions()      # P113 (D596): a real-run item is code's, so it is no part of what a row delivers
+        mock = lambda sp: j2_realization.mock_judge(sp, compare="better")
+'''),
+    Edit("P113", "j2.py", r'''                    "delivers": list(self._covers(w)) or j2_realization.lst(base.get("delivers")),
+''', r'''                    "delivers": [i for i in (list(self._covers(w)) or j2_realization.lst(base.get("delivers"))) if i not in drop],      # P113 (D596)
+'''),
+    # ---- P114 (D596, SUT-59): the judge's and Adaptation's prompts say the same
+    Edit("P114", "agents/j2/confidence-judge.md", r'''- **Judge the plan as written.** Don't credit work it doesn't contain, and don't penalise work a J2 condition requires.
+''', r'''- **Judge the plan as written.** Don't credit work it doesn't contain, and don't penalise work a J2 condition requires.
+- **Real-run items are code's.** When the task lists REAL-RUN ITEMS, code runs the built script once on the Requester's own files or accounts and keeps a receipt. Such an item belongs to no workflow: don't count it toward S1 or S2, toward what a workflow delivers or informs, or in any K question, and don't mark a workflow down because its goal or done-test mentions running what it builds on real data. Judge the workflow as if that part were not in it.
+'''),
+    Edit("P114", "agents/j2/adaptation.md", r'''| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds | `realization:split` |
+''', r'''| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds. Never split a real-run item off from the builder: code runs it, no workflow does. | `realization:split` |
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -8847,6 +8924,8 @@ PATCH_NOTES = {
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
+    "P113": "(D596, SUT-59; prompt-changing per D249 only for a charter with a real-run item, which no golden scenario has) a real-run item is code's: `real_run_items(goal)` (j2_realization.py) names the active done-when items whose `item_checks` type is `real-run`, by charter number, and gives `{}` for a charter without item checks. `plan_faults` counts them like deferred items (no R1, no R2: the plan needs no workflow for them); `judge_spec` and `question_spec` take `skip` and ask no K question for them (`Session.judge` passes them); `judge_task` adds one paragraph, REAL-RUN ITEMS, that says code runs them and that they count toward no workflow's S1, S2 or delivery, and is byte-identical to before when the charter has none. `j2.py`: `_real_run_positions` (the charter's real-run items and those a registered workflow's real run checks, as current positions) and `_late_judge` drops them from the row's `delivers`",
+    "P114": "(D596, SUT-59; prompt-changing per D249 for every run: Adaptation's system prompt is `adaptation.md`, so the seven prompt goldens hold its new digest) the prompts say the same as P113: `confidence-judge.md` gets one bullet, \"Real-run items are code's\" (REAL-RUN ITEMS count toward no S1, S2, K question or delivery), and the size row of `adaptation.md` ends its remedy with \"Never split a real-run item off from the builder: code runs it, no workflow does.\"",
 }
 
 
