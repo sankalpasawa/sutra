@@ -140,8 +140,8 @@ These are optional, mostly for the Mac launcher, for development and for tests.
 | `CHROME_PATH` | `unset` | J2's own name for the Chrome path (read by the vendored engine since sync 5, patch P12); `J2_CHROME` above is the app's field and wins |
 | `SUTRA_RECORDS` | `log` | `log` or `strict`: whether a record that fails the library's checks is only logged or refused |
 | `SUTRA_RECORDS_HOOK` | `sutra_app.library.records:gate_record` | `package.module:function` that validates records |
-| `SUTRA_HEARTBEAT_S` | `5` | seconds between the heartbeat lines of a running engine; a bad value means 5 |
-| `SUTRA_SILENT_AFTER_S` | `30` | seconds a run's published state may stand still before the app flags "no signal" and the team page says "Waiting" (D611); a missing, bad or non-positive value means 30 |
+| `SUTRA_HEARTBEAT_S` | `5` | seconds between the heartbeat lines of a running engine; a bad value means 5; it is also the least `SUTRA_SILENT_AFTER_S` can be (D611) |
+| `SUTRA_SILENT_AFTER_S` | `30` | seconds a run may stand still before it counts as silent (D611): the app flags "no signal", the team page says "Waiting", and **at app start a live engine that has been silent this long is stopped and its run marked crashed** (the app was closed while it ran). A missing, bad or non-positive value means 30; a value below `SUTRA_HEARTBEAT_S` is raised to it, so a small setting cannot make a healthy engine look dead |
 | `SUTRA_DB_RO` | `unset` | path of the database for the read-only Sutra tools; the connectors set it for the tool server they start |
 | `SUTRA_MOCK` | `unset` | `1`: the engine plays J2's mock mode (so do `SUTRA_OFFLINE=1` and `STUDIO_MOCK=1`) |
 | `SUTRA_FAKE_SCRIPT` | `unset` | the script file of the fake engine process (tests) |
