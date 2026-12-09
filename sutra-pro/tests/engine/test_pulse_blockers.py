@@ -134,3 +134,111 @@ def test_p108_a_rejected_proposal_whose_item_another_workflow_covers_goes_to_coo
     run._agree([{**script, "name": "Build the sorter"}, bad, {**test, "dependencies": []}])
     assert [w["name"] for w in run.workflows if w["status"] == "registered"] == ["Build the sorter", "Write test_sort_files.py"]
     assert run.turn == "coordination", run.handoff
+
+
+# ---- P108 review fixes (D595): the rules the first tests did not pin (mutation-checked, see the decision) --------------------------
+
+def rejected_run(sort_run, rule=None):
+    """A run where 'Build sort_files.py' (items 1 and 3) was rejected in this cycle by `rule` (None: the rule the engine gave it)."""
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    reg, refused, _ = run._register([bad])
+    assert reg == [] and run.rejections
+    if rule:
+        run.rejections[-1]["key"] = [rule]
+    return run, bad, test
+
+
+def test_p108_a_rejection_by_the_engines_own_decision_rules_is_never_sent_back(sort_run):
+    """Every rule of NOT_EDITABLE (money or scope) is a decision: one table, the engine's, not a copy in P108."""
+    for rule in sorted(j2.NOT_EDITABLE):
+        run, bad, _ = rejected_run(sort_run, rule)
+        assert run._uncovered_refused([bad], []) == [], rule
+
+
+def test_p108_a_rejection_by_an_editable_rule_is_sent_back(sort_run):
+    run, bad, _ = rejected_run(sort_run)
+    assert (j2.REJECT_RULES.get(run.rejections[-1]["key"][0]) or set()).isdisjoint({"money_or_scope"})
+    assert run._uncovered_refused([bad], []) == [run.goal["done_when"][0], run.goal["done_when"][2]]
+
+
+def test_p108_an_item_is_sent_back_once_per_cycle_and_again_in_the_next(sort_run):
+    run, bad, _ = rejected_run(sort_run)
+    first = run._uncovered_refused([bad], [])
+    assert len(first) == 2
+    assert run._uncovered_refused([bad], []) == []
+    run.cycle += 1
+    run.rejections[-1]["cycle"] = run.cycle
+    assert run._uncovered_refused([bad], []) == first
+
+
+def test_p108_a_proposal_that_registered_in_the_end_is_not_a_gap(sort_run):
+    run, bad, _ = rejected_run(sort_run)
+    assert run._uncovered_refused([bad], [bad]) == []
+
+
+def test_p108_an_item_a_live_workflow_covers_is_not_a_gap(sort_run):
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    run._agree([{**script, "name": "Build the sorter"}, bad])
+    assert run.turn == "coordination", run.handoff
+
+
+def test_p108_the_gap_is_named_in_the_validators_message(sort_run):
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    run._agree([bad, {**test, "dependencies": []}])
+    said = [m["text"] for m in run.chat if m.get("who") == "validator"]
+    assert any("No registered workflow covers charter items 1 and 3, whose proposal was rejected" in x for x in said), said
+
+
+def test_p108_a_registration_that_registered_nothing_marks_its_items_so_they_are_not_sent_again(sort_run):
+    """The first rejection of 'Build sort_files.py' alone goes to Adaptation as before and marks its items; the same rejection beside a
+    registered workflow, in the same cycle, is not a second plan-gap send (a second identical rejection is P22's to stop)."""
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    run._agree([bad])
+    assert run._uncovered_refused([bad], []) == []
+    run._agree([bad, {**test, "dependencies": []}])
+    assert not (run.handoff or {}).get("why", "").startswith("Plan gap: no registered workflow covers charter"), run.handoff
+
+
+def test_p108_a_gap_goes_first_when_the_same_rejection_repeats(sort_run):
+    """P52 asks the Requester about a repeated rejection; with a new plan gap the question is deferred (the rejection is asked about
+    when it comes back): the turn goes to Adaptation, not to the settle question."""
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    asked = []
+    run._ask_settle = lambda *a, **k: asked.append(a)
+    run._fix_rejected = lambda counter=False: ([], ("One choice is yours.", {"question": "q"}, {"kind": "settle"}))
+    run._agree([bad, {**test, "dependencies": []}])
+    assert run.turn == "adaptation" and run.handoff["kind"] == "propose" and asked == [], (run.turn, run.handoff, asked)
+
+
+def test_p108_the_change_plan_phase_is_not_sent_back(sort_run):
+    """A change's plan has its own resend and judge: no plan gap is sent from its registration."""
+    make, real = sort_run
+    run = make()
+    script, test, _ = sort_proposals(real)
+    bad = {**script, "real_run": {**script["real_run"], "command": ["perl", "sort_files.py", real]}}
+    good = {**test, "dependencies": []}
+    registered, refused, _ = run._register([bad, good])
+    assert [w["name"] for w in registered] == [good["name"]] and run.rejections
+    run.change = {"id": "C-1", "phase": "plan", "allowed": [bad["name"], good["name"]]}
+    run._register = lambda wfs, counter=False: (registered, refused, [])
+    run._agree([bad, good])
+    assert not (run.handoff or {}).get("why", "").startswith("Plan gap: no registered workflow covers charter"), run.handoff
+    run.change = None
+    run.refused_gap_asked = set()
+    run._agree([bad, good])
+    assert (run.handoff or {}).get("why", "").startswith("Plan gap: no registered workflow covers charter"), run.handoff

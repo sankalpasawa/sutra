@@ -7114,12 +7114,12 @@ def folder_text(folder, limit=2_000_000):
         already sent back in this cycle is not sent again (a second identical rejection is P22's to stop)."""
         asked = self.__dict__.setdefault("refused_gap_asked", set())
         at, crit, names = self._item_at(), (self.goal or {}).get("done_when") or [], {x.get("name") for x in registered}
-        # the rule each was last rejected by in this cycle: Priority's refusal, the budget and a COUNTER's limit are decisions, not
-        # faults a resend fixes, so they are not sent back
+        # the rule each was last rejected by in this cycle: a rejection by a rule of NOT_EDITABLE (money or scope: Priority's refusal, the
+        # budget, a COUNTER's limit, a parked dependency, Audit's own job, the price rules) is a decision, not a fault a resend fixes
         rule = {r["workflow"]: (r.get("key") or [None])[0] for r in self.rejections if r.get("cycle") == self.cycle}
         mine = set()
         for w in (x for x in agreed if isinstance(x, dict) and x.get("name") not in names and x.get("name") in rule
-                  and rule[x.get("name")] not in ("priority_refused", "over_budget", "counter_limit")):
+                  and rule[x.get("name")] not in NOT_EDITABLE):      # review fix on D595: the engine's own table, not a copy
             rr = w.get("real_run") if isinstance(w.get("real_run"), dict) else {}
             nums = (w.get("covers") if isinstance(w.get("covers"), list) else []) + (rr.get("checks") if isinstance(rr.get("checks"), list) else [])
             mine |= {crit[at[as_int(n)] - 1] for n in nums if as_int(n) in at}
