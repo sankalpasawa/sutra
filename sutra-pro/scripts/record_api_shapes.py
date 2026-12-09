@@ -93,13 +93,16 @@ _HOW = {"workflows[].check_fails", "workflows[].how"} | {f"workflows[].how.{k}" 
     "check", "check_from", "model", "effort", "backup", "template", "skills", "reason")}
 # D597, D598 (P115, P117): what code stamps on a workflow row that is built but waits for its real run or whose last checks failed, and on its part
 _CODE_FLAGS = {"workflows[].awaiting_real_run", "workflows[].checks_failed", "studio.parts[].awaiting_real_run", "studio.parts[].checks_failed"}
+# D614 (P136, review of 0.17.4): the one boolean the page reads for "finished": per part, per activity line (only on a line that is not a clean finish), per history row of a part's record and per method row of a deliverable's
+_SETTLED = {"studio.parts[].settled", "studio.stream[].settled"}
 # D598 (review fix): a build whose last checks failed posts one more chat line for the Requester, marked humans_only (no agent reads it); a run with no such build has no such key
 _REQUESTER_LINE = {"chat[].humans_only"}
-ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _REQUESTER_LINE,
-            "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _REQUESTER_LINE,
+ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE,
+            "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE,
             "call": {"provider", "usd"},
             "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW,
-            "record_part": {"how"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")}}
+            "record_art": {"method[].settled"},
+            "record_part": {"how", "history[].settled"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")}}
 
 
 def key_paths(value, maps=MAPS, opaque=OPAQUE):

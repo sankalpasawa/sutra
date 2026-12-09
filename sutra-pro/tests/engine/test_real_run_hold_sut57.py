@@ -167,3 +167,70 @@ def test_the_hold_reads_the_atoms_not_d598s_list(folder_run, started):
     atom(run2, status="escalated")
     run2._wf("W-2")["checks_failed"] = []      # the list is empty, the atom is not
     assert run2._real_run_next({}) is False and started.seen == []
+
+
+# ---- review of 0.17.4 (wide, lens t56-57, P1): a fix that passes releases the hold of the workflow it replaced. The state is built the way the
+# engine builds it: the revision goes through `_register`, which is where a folder run loses `revises` (no section to take over) and writes `fix_of`.
+
+def register_revision(folder_run, run, over="W-2"):
+    p = folder_run.check(run, name=f"Revise {over}", fixes=(), checks=(2,))
+    p.pop("real_run")
+    p.update(revises=over, parts=["fix"], covers=[])
+    reg, refused, _ = run._register([p])
+    assert not refused and len(reg) == 1, refused
+    return reg[0]
+
+
+def test_the_engine_records_which_workflow_a_revision_replaces_also_without_a_section(folder_run):
+    run = checked_run(folder_run)
+    w3 = register_revision(folder_run, run)
+    assert w3["revises"] is None and w3["fix_of"] == "W-2"      # a folder run has no section for it to take over; the planner's statement is kept
+    assert "fix_of" not in run._wf("W-2") and "fix_of" not in run._wf("W-1")
+
+
+def test_a_passing_revision_releases_the_hold_of_the_escalated_original(folder_run, started):
+    run = started(checked_run(folder_run))
+    atom(run, status="escalated")
+    w3 = register_revision(folder_run, run)
+    assert run._real_run_next({}) is False and started.seen == []      # the fix has not been built yet: still held
+    w3["status"] = "done"
+    w3["atoms"][0]["status"] = "escalated"
+    assert run._checks_open(run._wf("W-2")) == ["W-3.a1"] and run._real_run_next({}) is False      # it failed too: held, naming ITS atom
+    w3["atoms"][0]["status"] = "passed"
+    assert run._checks_open(run._wf("W-2")) == []
+    assert run._real_run_open() == ["W-2's real run has not run"]      # the line the end of the run reads: not the stale cause
+    assert run._real_run_next({}) is True and started.seen == ["W-2"]      # W-2 carries the planned real run; the fix is built, it runs
+
+
+def test_the_latest_revision_decides_and_a_revision_of_a_revision_counts(folder_run, started):
+    run = started(checked_run(folder_run))
+    atom(run, status="escalated")
+    w3 = register_revision(folder_run, run)
+    w3["status"] = "done"
+    w3["atoms"][0]["status"] = "escalated"
+    w4 = register_revision(folder_run, run, "W-3")      # W-3 failed too; W-4 fixes it
+    w4["status"] = "done"
+    w4["atoms"][0]["status"] = "passed"
+    assert run._checks_open(run._wf("W-2")) == [] and run._real_run_next({}) is True and started.seen == ["W-2"]
+
+
+def test_a_revision_that_is_not_done_never_releases_it(folder_run, started):
+    run = started(checked_run(folder_run))
+    atom(run, status="escalated")
+    w3 = register_revision(folder_run, run)
+    for status in ("registered", "running", "failed"):
+        w3["status"] = status
+        w3["atoms"][0]["status"] = "passed"
+        assert run._checks_open(run._wf("W-2")) == ["W-2.a1"] and run._real_run_next({}) is False
+
+
+def test_the_summary_does_not_count_the_flag_of_an_original_a_done_revision_took_over(folder_run):
+    run = checked_run(folder_run)
+    w2 = run._wf("W-2")
+    w2["checks_failed"] = ["W-2.a1"]
+    assert run._metrics()["workflows"]["built_checks_failed"] == 1
+    w3 = register_revision(folder_run, run)
+    w3["status"] = "done"
+    summary = run._metrics()["workflows"]
+    # W-1 and W-3 are settled; W-2 still waits for its real run, which the revision does not take over
+    assert (summary["built_checks_failed"], summary["done"], summary["built_waiting_real_run"]) == (0, 2, 1), summary

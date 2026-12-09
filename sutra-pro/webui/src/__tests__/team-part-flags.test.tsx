@@ -112,3 +112,25 @@ describe('one rule for settled', () => {
     expect(container.textContent).toContain('1 of 3 made')
   })
 })
+
+/* The review of 0.17.4 (lens ui): the flag was read by the part card and the counters only. The plan rail's tick, the drawer's state words, the records'
+ * ticks and the activity list's tick said "finished" for the same part. They all read the one rule (`isSettled`, D614), which the server decides once per part
+ * (`settled`): a flag added on the server needs no edit here. */
+describe('every surface of the team page reads the one rule', () => {
+  const part = (o: Record<string, unknown> = {}) => mapPart(wire(o)) as StudioPart
+
+  it('the server decides: settled wins over the two flag names, and an older run (no settled) is read by the flags', () => {
+    expect(isSettled(part({ settled: true }))).toBe(true)
+    expect(isSettled(part({ settled: false }))).toBe(false)
+    expect(isSettled(part({ settled: false, st: 'done' }))).toBe(false)
+    expect(isSettled(part({ settled: 'yes' }))).toBe(true) // not a boolean: ignored, the flags decide
+    expect(isSettled(part({ checks_failed: true }))).toBe(false)
+  })
+
+  it('a flag this page has no words for yet is still not finished: "Not finished", no tick', () => {
+    const c = chip(part({ settled: false }))
+    expect(c.textContent).toBe('Not finished')
+    expect(c.getAttribute('data-flag')).toBe('unsettled')
+    expect(c.textContent).not.toContain('✓')
+  })
+})

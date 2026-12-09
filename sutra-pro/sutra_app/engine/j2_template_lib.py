@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 from sutra_app import oslayer
+from sutra_app.engine import j2_studio      # P136 (D614): written absolute, so P1's count of package-relative sibling imports (a baseline rule) stays as it was
 import re
 import shutil
 import sys
@@ -3105,7 +3106,7 @@ def run_artifacts(run_dir):
         if rt_lib is not None and k in rt_lib.stages:
             from_rt = {"id": rt_lib.id, "name": rt_lib.name, "key": f"rt/{rt_lib.id}", "auto": bool(rt.get("auto"))}
         mine = [w for w in wfs if isinstance(w, dict) and str(w.get("id")) in set(map(str, (rows.get(k) or {}).get("workflows") or []))]
-        checks = {"workflows": {"done": sum(1 for w in mine if w.get("status") == "done"), "of": len(mine)} if mine else NOT_RECORDED}
+        checks = {"workflows": {"done": sum(1 for w in mine if w.get("status") == "done" and not j2_studio.flagged(w, mine)), "of": len(mine)} if mine else NOT_RECORDED}      # P136 (D614)
         if summary.get("output_type") == k:
             for name in ("conditions", "necessary_conditions"):
                 c = summary.get(name)

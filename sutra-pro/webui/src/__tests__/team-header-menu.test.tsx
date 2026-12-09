@@ -182,13 +182,22 @@ describe('the team header menu', () => {
     h = routeFetch({ ...READS, [STATE]: { ...fixture, studio: { ...fixture.studio, parts, total: 3, done: 2 } } })
     mount()
     const menu = await openMenu()
-    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Throws away the 2 finished parts')
+    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Throws away the 2 built parts')
+  })
+
+  it('Start over counts the built parts that are not a clean finish too: it throws them away all the same (review of 0.17.4)', async () => {
+    const part = (sec: string, o: Record<string, unknown>) => ({ sec, name: sec, person: 'mira', st: 'done', doc: '', kind: 'writer', workflows: ['W-1'], fixes: 0, fixing: false, ...o })
+    const parts = [part('a', { checks_failed: true, settled: false }), part('b', { awaiting_real_run: true, settled: false }), part('c', { st: 'next', settled: false })]
+    h = routeFetch({ ...READS, [STATE]: { ...fixture, studio: { ...fixture.studio, parts, total: 3, done: 0 } } })
+    mount()
+    const menu = await openMenu()
+    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Throws away the 2 built parts')
   })
 
   it('Start over with nothing finished says so', async () => {
     h = routeFetch(READS)
     mount()
     const menu = await openMenu()
-    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Nothing finished yet')
+    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Nothing built yet')
   })
 })

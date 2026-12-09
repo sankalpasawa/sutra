@@ -352,6 +352,16 @@
   background: var(--green-bg);
   color: var(--green);
 }
+.team-step.done[data-flag] .team-step-ic {
+  border-color: var(--line-2);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.team-step.done[data-flag='checks_failed'] .team-step-ic {
+  border-color: var(--dot-warn);
+  background: var(--amber-bg);
+  color: var(--amber);
+}
 .team-step.ask .team-step-ic {
   border-color: var(--dot-warn);
   color: var(--amber);
@@ -524,6 +534,10 @@ button.team-part:hover {
   background: var(--surface-2);
   color: var(--muted);
 }
+.team-state[data-flag='unsettled'] {
+  background: var(--surface-2);
+  color: var(--muted);
+}
 .team-state[data-flag='checks_failed'] {
   background: var(--amber-bg);
   color: var(--amber);
@@ -651,6 +665,10 @@ button.team-art:hover {
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
+}
+.team-log-ic[data-settled='no'] {
+  background: var(--amber-bg);
+  color: var(--amber);
 }
 .team-log-ic.on,
 .team-talk li.now .team-log-ic {

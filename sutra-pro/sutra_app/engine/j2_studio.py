@@ -29,12 +29,23 @@ DESIGNER = re.compile(r"style|styling|layout|\blook|design|hero|gallery|photo|im
                       r"lookbook|diagram", re.I)
 DONE_NOT = ("done", "failed", "refused", "unfunded")
 UNSETTLED = ("awaiting_real_run", "checks_failed")      # P136 (D614): the flags code stamps on a done workflow or part that is not a clean finish (D597, D598)
+FLAG_WORDS = {"checks_failed": "but its checks failed", "awaiting_real_run": "waiting for its real run"}      # P136 (D614): what the activity line says for a flag; one not listed says it is not settled
+OF_ITS_ATOMS = ("checks_failed",)      # P135 (D613, amended): the flags that are about the workflow's own atoms; a done revision's atoms replace them (`taken_over`)
 
 
-def flagged(x):
+def taken_over(w, wfs):
+    """P135 (D613, amended): the latest `done` workflow of wfs that revises w: its `revises`, or `fix_of`, which the engine writes for a revision
+    also when it takes no section over (every folder run). None when there is none. A revision replaces what it revises, so what w's atoms said
+    is history and the revision's atoms are w's checks now."""
+    return next((x for x in reversed(wfs) if x is not w and x.get("status") == "done" and w.get("id") and w["id"] in (x.get("fix_of"), x.get("revises"))), None)
+
+
+def flagged(x, wfs=None):
     """P136 (D614): a workflow row or a part that wears one of the UNSETTLED flags. "Settled" is done and not flagged: one rule for the run summary, the
-    part counters and the page's counters."""
-    return any(x.get(k) for k in UNSETTLED)
+    part counters and the page's counters. With wfs (the rows of the run) a flag about the workflow's own atoms does not count once a done revision
+    took it over (P135, D613)."""
+    over = wfs is not None and taken_over(x, wfs)
+    return any(x.get(k) and not (over and k in OF_ITS_ATOMS) for k in UNSETTLED)
 
 
 STREAM_MAX = 40       # the newest lines the state carries; the page shows fewer
@@ -122,7 +133,9 @@ def parts(snap, docs=None):
         out.append({"sec": sec, "id": base.get("id"), "name": part_name(base.get("name")), "doc": doc, "kind": kind,
                     "person": KIND_PERSON[kind], "st": "ask" if sec == qsec else st, "fixing": bool(run and run.get("revises")),
                     "fixes": sum(1 for w in ws if w.get("revises")), "workflows": [w.get("id") for w in ws],
-                    **{k: bool(last.get(k)) and last.get("status") == "done" for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P136 (D614): one tuple
+                    **{k: bool(last.get(k)) and last.get("status") == "done" and not (k in OF_ITS_ATOMS and taken_over(last, wfs)) for k in UNSETTLED}})      # P115 (D597): awaiting_real_run, P117 (D598): checks_failed, P136 (D614): one tuple, P135: not the checks a done revision took over
+    for p in out:
+        p["settled"] = p["st"] == "done" and not flagged(p)      # P136 (D614): the page counts and marks a part finished by this one boolean
     return out
 
 
@@ -165,9 +178,9 @@ def stream(snap, ps=None):
         elif re.fullmatch(r"W-\d+", str(who or "")):
             w = next((x for x in wfs if x.get("id") == who), None)
             if w:
-                bad = bool(w.get("checks_failed")) and w.get("status") == "done"      # P117 (D598): the part's own rule
-                line = {"who": person.get(who, "mira"), "text": f"{'rebuilt' if w.get('revises') else 'built'} {W(who)}, but its checks failed." if bad
-                        else f"{'fixed' if w.get('revises') else 'finished'} {W(who)}."}
+                flag = next((k for k in UNSETTLED if w.get(k) and not (k in OF_ITS_ATOMS and taken_over(w, wfs))), None) if w.get("status") == "done" else None      # P117 (D598), P136 (D614): the part's own rule, each flag its own words
+                line = {"who": person.get(who, "mira"), "text": f"{'rebuilt' if w.get('revises') else 'built'} {W(who)}, {FLAG_WORDS.get(flag, 'but it is not settled')}." if flag
+                        else f"{'fixed' if w.get('revises') else 'finished'} {W(who)}.", **({"settled": False} if flag else {})}      # P136 (D614): the page puts no tick beside a build that is not a clean finish
         if line:
             out.append({"id": m.get("id"), "t": str(m.get("t") or "")[:5], **line})
     return out[-STREAM_MAX:]
@@ -206,7 +219,8 @@ def record(snap, docs, sec):
             "output": [{"text": _clip(o.get("text"), 140), "met": o.get("met")} for o in (a.get("expected_output") or [])[:8]],
             "check": checks[:8], "checked": bool(au),
             "history": [{"name": part_name(x.get("name")) if not x.get("revises") else _clip(x.get("name"), 80), "fix": bool(x.get("revises")),
-                         "status": x.get("status")} for x in wfs]}
+                         "status": x.get("status"),
+                         "settled": x.get("status") == "done" and not flagged(x, wfs)} for x in wfs]}      # P136 (D614)
 
 
 def deliverable_record(snap, docs, row):
@@ -219,7 +233,7 @@ def deliverable_record(snap, docs, row):
     res = (au or {}).get("results") or []
     return {"schema": SCHEMA, "name": row.get("name"), "label": row.get("label") or row.get("name"), "form": row.get("form"),
             "goal": _clip((snap.get("goal") or {}).get("statement") or "", 300) or None,
-            "method": [{"sec": p["sec"], "name": p["name"], "person": p["person"], "st": p["st"]} for p in mine],
+            "method": [{"sec": p["sec"], "name": p["name"], "person": p["person"], "st": p["st"], "settled": p["settled"]} for p in mine],      # P136 (D614)
             "output": {"file": row.get("file"), "version": row.get("version"), "open": row.get("open")},
             "check": {"parts_done": sum(1 for p in mine if p["st"] == "done" and not flagged(p)), "parts": len(mine),      # P136 (D614)
                       "fixed": sum(1 for p in mine if p["fixes"]),

@@ -32,6 +32,15 @@ describe('teamTone', () => {
     expect(teamTone(dept({ node_status: 'running', last_status: 'crashed' }), false)).toBe('making')
   })
 
+  it('a team whose boxes are done but whose checks did not pass is done in tone but never says plain "Done" (D598; review of 0.17.4)', () => {
+    const [row] = mapTeamRows([dept({ node_status: 'done_unchecked' })], [])
+    expect([row.tone, row.word]).toEqual(['done', 'Done, checks did not pass'])
+    const [filed] = mapTeamRows([dept({ node_status: 'filed' })], [])
+    expect(filed.word).toBe('Done')
+    const [agent] = mapTeamRows([dept({ node_status: 'filed', functions: [{ fn: 'identity', status: 'done_unchecked' }] })], [])
+    expect(agent.functions[0].word).toBe('Done, checks did not pass')
+  })
+
   it('a malformed live_task_id is not a live task', () => {
     expect(teamTone(dept({ node_status: 'idle', live_task_id: 'not an id!' }), false)).toBe('idle')
   })
