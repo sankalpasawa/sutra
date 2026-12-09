@@ -32,6 +32,7 @@ from typing import Any, Literal, Optional
 from pydantic import ValidationError
 
 from sutra_app import oslayer
+from sutra_app.orchestrator import builder_rights
 
 from .base import write_private_file
 from .errors import InvalidRequestError
@@ -49,8 +50,8 @@ MAX_PATH = 1024
 PREVIEW_MAX = 60               # names shown in the preview
 SCAN_MAX = 20_000              # entries looked at before the count stops (a huge folder must not stall the page)
 NAME_CHARS = 120
-READ_TOOLS = ("Read", "Glob", "Grep", "LS")        # the claude tools a chat gets with a folder: all read-only
-EDIT_TOOLS = ("Edit", "MultiEdit", "Write")        # added when the owner lets the team change files in the folder (access "edit")
+READ_TOOLS = (*builder_rights.READ_TOOLS, *builder_rights.LISTING_TOOLS)      # the claude tools a chat gets with a folder: all read-only (named once, in builder_rights)
+EDIT_TOOLS = builder_rights.WRITE_TOOLS            # added when the owner lets the team change files in the folder (access "edit")
 GIT_READ = ("Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)")      # the only commands a team may run, with "edit"
 GIT_DENY = ("Bash(git*--output*)", "Bash(git*--no-index*)", "Bash(git*--ext-diff*)", "Bash(git*--textconv*)", "Bash(git*-c *)", "Bash(git*--exec-path*)")
 DOT_GIT_DENY = ("Edit(.git)", "Edit(.git/**)", "Edit(**/.git/**)")    # Edit rules also bind MultiEdit and Write: the repository's own state is not the team's to write
