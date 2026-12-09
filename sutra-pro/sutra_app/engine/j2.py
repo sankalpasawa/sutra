@@ -12401,6 +12401,7 @@ class J2Run:
         self._say(fn, f"@Coordination {says}" + (f" [read {', '.join(board_read)}]" if board_read else ""), nxt, note,
                   workflow=fn, human_output=human, version=len(self.sites), section=sid, workflow_cost=w["cost"],
                   **({"board_read": board_read} if board_read else {}))
+        self._built_note(w)      # P117 (D598): after the builder's own line
         size = len(html_out.encode("utf-8"))
         if size > SITE_WARN_BYTES:
             self.post("system", f"Warning: site v{len(self.sites)} is {size / 1000:.0f} KB, over builder.md's ~60 KB "
@@ -12540,6 +12541,7 @@ class J2Run:
         self.save("workflows.json", self.workflows)
         self._say(fn, f"@Coordination {says}", "coordination", None, workflow=fn, human_output=human,
                   version=len(self.sites), section=w["section"], workflow_cost=w["cost"], artifact=f)
+        self._built_note(w)      # P117 (D598): after the builder's own line
         if failed:
             bad = sorted({r["atom"] for r in failed})
             for a in w["atoms"]:
@@ -12916,6 +12918,7 @@ class J2Run:
         self.save("workflows.json", self.workflows)
         self._say(fn, f"@Coordination {says}", "coordination", None, workflow=fn, human_output=human,
                   version=len(self.sites), section=w.get("section"), workflow_cost=w["cost"])
+        self._built_note(w)      # P117 (D598): after the builder's own line
         if failed:
             bad = sorted({x["atom"] for x in failed})
             for a in w["atoms"]:
@@ -12932,14 +12935,19 @@ class J2Run:
         the atoms whose checks did not pass, sorted; cleared when that build's checks passed. The line the agents read is the builder's own
         words, and when checks failed a tag in the form of "[read W-1]": `[checks_failed: <atom ids>]`, the same list as the row: data, not
         a sentence in one language (review fix, generic audit of PR #406 finding 9). The sentence for the Requester is its own line, which no
-        agent reads (humans_only): a failed check is no clean finish in either."""
+        agent reads (humans_only, `_built_note`, posted after the builder's own line): a failed check is no clean finish in either."""
         bad = sorted({x["atom"] for x in failed})
         if bad:
             w["checks_failed"] = bad
-            self.post("system", f"{w['id']} was built, but its checks failed: {', '.join(bad)}.", humans_only=True)
         elif "checks_failed" in w:
             w["checks_failed"] = []
         return f"{human} [checks_failed: {', '.join(bad)}]" if bad else human
+
+    def _built_note(self, w):
+        """P117 (D598): the line for the Requester when the row says checks_failed: its own line, no agent reads it (humans_only). Posted AFTER the
+        builder's own line (`_say`), so the chat reads in the order things happened (review of 0.17.3)."""
+        if w.get("checks_failed"):
+            self.post("system", f"{w['id']} was built, but its checks failed: {', '.join(w['checks_failed'])}.", humans_only=True)
 
     def _human_output(self, w, meta, sid):
         """1 to 3 plain sentences saying what the builder built. Code fixes an unusable one itself, with no re-ask

@@ -226,3 +226,46 @@ def test_the_flag_stays_out_of_what_the_agents_read(replay_17e1):
     assert run._wf("W-4")["checks_failed"]
     seen = json.loads(run.state("adaptation"))["workflows"]
     assert seen and all("checks_failed" not in w for w in seen)
+
+
+# ---- review of 0.17.3: the order of the lines, and the activity list
+
+def requesters_line_follows(run, wid):
+    """The humans_only line of `wid` is the one right after the builder's own line (the last line of `wid`), never before it."""
+    mine = [i for i, m in enumerate(run.chat) if m.get("who") == wid]
+    note = [i for i, m in enumerate(run.chat) if m.get("humans_only") and m["text"].startswith(f"{wid} was built, but its checks failed")]
+    assert mine and len(note) == 1, (mine, note)
+    assert note[0] == mine[-1] + 1, (mine, note, [m["text"][:50] for m in run.chat[mine[-1] - 1:mine[-1] + 3]])
+
+
+def test_the_requesters_line_comes_after_the_builders_own_line_in_the_folder_tail(replay_17e1):
+    run, _ = failing_menu(replay_17e1)
+    run._turn_workflow_agent({"wid": "W-4"})
+    requesters_line_follows(run, "W-4")
+
+
+def test_the_requesters_line_comes_after_the_builders_own_line_in_the_page_tail(j2, site_run):
+    run = site_run
+    run.goal, run.budget = {"statement": "x", "done_when": ["The page lists the files."]}, 100
+    page_workflow(j2, run, checks=[{"type": "element-count", "target": "zzz-no-such-element", "expect": 1, "text": "one zzz element"}])
+    run._turn_workflow_agent({"wid": "W-1"})
+    requesters_line_follows(run, "W-1")
+
+
+def test_the_requesters_line_comes_after_the_builders_own_line_in_the_file_tail(j2, site_run):
+    run = site_run
+    run.realization = True
+    run.goal, run.budget = {"statement": "x", "done_when": ["The page lists the files."]}, 100
+    page_workflow(j2, run, checks=[{"type": "grep-count", "target": "zzz-not-in-the-file", "expect": 1, "text": "the file names zzz", "file": "notes.md"}])
+    w = run._wf("W-1")
+    w["outputs"], w["kind"] = ["notes.md"], "decide"
+    run._turn_workflow_agent({"wid": "W-1"})
+    requesters_line_follows(run, "W-1")
+
+
+def test_a_clean_build_posts_no_requesters_line(replay_17e1):
+    run, add, fault, _ = replay_17e1
+    fault["files"] = None
+    add("W-2", "Build the page base")
+    run._turn_workflow_agent({"wid": "W-2"})
+    assert not [m for m in run.chat if m.get("humans_only") and "its checks failed" in m["text"]]
