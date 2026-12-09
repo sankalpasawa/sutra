@@ -7010,6 +7010,17 @@ def _check(name, entry):
 
 def folder_text(folder, limit=2_000_000):
 '''),
+    # ---- P127 (D604): the record of a builder call names the rules the program was really started with. The helper sits before
+    # charter_test; its one call is inside P21's _tool_record (amended in place: no edit splits an earlier one)
+    Edit("P127", "j2.py", r'''def charter_test(goal, conditions):
+''', r'''def granted_rules(meta, tools):
+    """P127 (D604): the permission rules a builder call was really started with: the connector's report (llm.LAST_META "allowed",
+    after the host's router narrowed the request), else the call's own request."""
+    return list(meta.get("allowed") or tools["allow"])
+
+
+def charter_test(goal, conditions):
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -7024,7 +7035,7 @@ RECONCILED_EDITS = (
     Over("P21", "j2.py", r'''        return {"allowed": list(tools["allow"]), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],
                 "usd": m.get("usd"), "stop": m.get("stop"), "denied": m.get("denied"), "files_written": written,
                 "removed": sorted(k[len(pre):] for k in before if mine(k) and k not in after), "outside": outside,
-''', r'''        return {"allowed": list(tools["allow"]), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],
+''', r'''        return {"allowed": granted_rules(m, tools), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],      # P127 (D604)
                 "usd": m.get("usd"), "stop": m.get("stop"), "denied": m.get("denied"), "session": m.get("session"), "files_written": written,
                 "removed": sorted(k[len(pre):] for k in before if mine(k) and k not in after), "outside": outside,
 '''),
@@ -8847,6 +8858,7 @@ PATCH_NOTES = {
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
+    "P127": "(D604; not prompt-changing) the `allowed` of a builder call's record in calls.jsonl (`_tool_record`) is the list of permission rules the program was really started with, as the connector reports it in `LAST_META[\"allowed\"]` after the host's router narrowed J2's request (a step of a project, and since D604 any call without the sandbox); J2's own request is the record only when the connector reported none. It amends P21's text in place; nothing else of P21 changes",
 }
 
 
