@@ -7599,6 +7599,122 @@ def test_p123_a_refused_row_sent_again_alone_is_still_left_out(inbox_run, monkey
     assert same == ["x"] and not keep2
 
 
+# ---- P123 generality (owner's rule of 2026-12-09): the rule is read from the key, the row from its position, never from words ----------
+def kinds(run):
+    """The validator's events in order: (type, the row's name)."""
+    return [(e["type"], e["detail"].split(":")[0]) for e in run.events if e["type"] in ("refused", "role_refusal")]
+
+
+def test_p123_the_role_event_follows_the_rule_not_the_words_of_a_reason(inbox_run):
+    """An audit row is refused for its role (`role_refusal`); a row refused only for its dependency on it is not, though its reason quotes the
+    audit row's. Nor is one whose dependency is merely called "Audit's job"."""
+    run = inbox_run
+    run._register([digest_row(id="w", name="w", covers=[2], dependencies=["a"]), digest_row(id="a", name="a", covers=[1], kind="audit")])
+    assert kinds(run) == [("role_refusal", "a"), ("refused", "w")]
+    assert "Audit's job" in run.rejections[1]["reason"]      # the words are there; the label does not read them
+    run.events.clear()
+    run._register([digest_row(id="v", name="v", covers=[4], dependencies=["Audit's job"]),
+                   digest_row(id="Audit's job", name="Audit's job", covers=[3], completion_check="")])
+    assert kinds(run) == [("refused", "Audit's job"), ("refused", "v")]
+
+
+def change_plan(run, *allowed):
+    run.change = {"id": "C-1", "phase": "plan", "allowed": list(allowed), "rows": []}
+    run.changes = [{}]
+    return run.change
+
+
+def test_p123_a_change_resends_a_validator_refusal_and_not_money_by_the_rule_not_the_words(inbox_run):
+    run = inbox_run
+    c = change_plan(run, "big", "w_money", "bad", "w_bad", "left in the budget", "w_named")
+    big = digest_row(id="big", name="big", covers=[2], parts=["agent_file"] * 80)      # over the budget left: Priority's, cut
+    run._register([digest_row(id="w_money", name="w_money", covers=[3], dependencies=["big"]), big,
+                   digest_row(id="w_bad", name="w_bad", covers=[4], dependencies=["bad"]), digest_row(id="bad", name="bad", covers=[5], completion_check=""),
+                   digest_row(id="w_named", name="w_named", covers=[6], dependencies=["left in the budget"]),
+                   digest_row(id="left in the budget", name="left in the budget", covers=[7], completion_check="")])
+    assert [x["key"] for x in run.rejections if x["workflow"] in ("big", "w_money")] == [["over_budget"], ["dependency_refused", "over_budget"]]
+    assert sorted(c["resend"]) == ["bad", "left in the budget", "w_bad", "w_named"]      # a name with those words is no money refusal; the dependant of one is not resent
+
+
+def test_p123_the_money_key_is_the_rule_that_fired_not_a_reason_that_reads_alike(inbox_run):
+    run = inbox_run
+    run._register([digest_row(id="big", name="big", covers=[2], parts=["agent_file"] * 80),
+                   digest_row("", id="named", name="it costs 9, over the 1 left in the budget", covers=[3])])      # a row refused for its own field, named like the money reason
+    assert [x["key"] for x in run.rejections] == [["over_budget"], ["missing", ["completion_check"]]]
+
+
+def test_p123_a_dependency_is_attributed_by_position_not_by_name(inbox_run):
+    """Two refused rows with no name share the stand-in `?`; the dependant of the first one is told the first one's reason, not the last `?`'s."""
+    run = inbox_run
+    first = {**digest_row("", id="n1", covers=[1]), "name": ""}      # refused: no name and no completion_check
+    second = {**digest_row(id="n2", covers=[2]), "name": ""}      # refused after it: no name
+    dep = digest_row(id="w", name="w", covers=[3], dependencies=["n1"])
+    run._register([first, second, dep])
+    assert [x["key"][0] for x in run.rejections] == ["missing", "missing", "dependency_refused"], run.rejections
+    assert [x["workflow"] for x in run.rejections[:2]] == ["?", "?"]      # the log keeps the stand-in by name: nothing else reads it
+    assert run.rejections[2]["reason"].startswith("it depends on 'n1', which was refused in this same proposal (required field(s) missing: name, completion_check)")
+
+
+def test_p123_what_a_refused_row_stated_is_what_makes_a_dependency_dead_not_a_sentinel_or_a_log_word(inbox_run):
+    run = inbox_run
+    run._agree([digest_row(id="w", name="w", covers=[2])])
+    w = run.workflows[0]
+    run._register([{**digest_row("", id="n1", covers=[1]), "name": ""}])      # refused, and it stated no name and no usable id
+    run.rejections.append({"cycle": 1, "workflow": "plan", "reason": "the plan did not pass"})      # the plan's and the charter's rejections are logged by these words
+    for word in ("?", "plan", "charter", "n2"):
+        w["dependencies"] = [word]
+        assert run._dead_deps(w) == {}, word      # a dependency that happens to be called so is no refused proposal
+    run._register([digest_row("", id="n2", name="stated", covers=[3])])
+    for stated in ("n2", "stated"):
+        w["dependencies"] = [stated]
+        assert run._dead_deps(w) == {stated: "refused"}      # but a refused row is known by what it stated itself, its id or its name
+
+
+def test_p123_a_row_the_atom_check_drops_is_known_by_what_it_stated(inbox_run, monkeypatch):
+    """The atom check refuses a row before registration; the next batch's dependency on it is dead by its id or name, never by a nameless stand-in."""
+    run = inbox_run
+    run.call = lambda fn, fmt, task, mock, **kw: {"workflows": []}
+    monkeypatch.setattr(run, "_atom_problems", lambda w, pool=(): [])      # only the check the row states is in question
+    row = lambda **kw: {"kind": "build", "check": "judge", "atoms": [{"verification": [{"type": "file-exists"}]}], **kw}
+    bad = row(id="p1", name="stated", check="code")      # states `code` with no test check: refused
+    nameless = row(id="p2", check="code")
+    run._atoms_checked({"workflows": [bad, nameless, row(id="p3", name="fine")]}, "{}", "TASK", lambda: "{}")
+    assert {x["workflow"] for x in run.rejections} == {"stated", "?"}
+    assert run.refused_idents == {"p1", "stated", "p2"}      # what the refused rows stated; the good row and the stand-in are not in it
+
+
+def test_p123_the_refused_reason_is_quoted_whole(inbox_run):
+    run = inbox_run
+    far = "z" * 400
+    run._register([digest_row(id="w", name="w", covers=[2], dependencies=["x"]), digest_row(id="x", name="x", covers=[1], dependencies=[far])])
+    x, w = run.rejections
+    assert len(x["reason"]) > 400 and x["reason"] in w["reason"]      # no cut at a number of characters
+
+
+def test_p123_every_rule_of_the_validator_is_a_row_of_the_table_that_says_what_it_is(j2):
+    """A rule added to `_register` or the validator without a row in REJECT_RULES fails here, so it cannot be left out of NOT_EDITABLE or BATCH_RULES."""
+    import ast
+    src = (Path(__file__).resolve().parents[2] / "sutra_app" / "engine" / "j2.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    names = {c.args[2].elts[0].value for c in ast.walk(tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+             and c.func.attr == "_reject" and len(c.args) == 3 and isinstance(c.args[2], ast.Tuple)}
+    reg = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_register")
+    rules = next(n.value for n in ast.walk(reg) if isinstance(n, ast.Assign) and [getattr(t, "id", None) for t in n.targets] == ["key_rules"]).elts
+    names |= {e.elts[0].elts[0].value for e in rules} | {"unkeyed"}
+    assert len(names) > 25 and names <= set(j2.REJECT_RULES), sorted(names - set(j2.REJECT_RULES))
+    assert set(j2.REJECT_RULES) <= names | {"charter", "plan"}, sorted(set(j2.REJECT_RULES) - names)      # and no row for a rule that does not exist
+    assert all(isinstance(f, set) and f <= {"money_or_scope", "batch"} for f in j2.REJECT_RULES.values())
+
+
+def test_p123_the_two_sets_are_what_the_table_flags(j2):
+    assert j2.NOT_EDITABLE == {"change_plan", "audit_job", "priority_refused", "counter_limit", "no_price", "parts", "floor", "sections_cost",
+                               "cost_zero", "over_budget", "underpriced", "parked"}      # as they were before the table
+    assert j2.BATCH_RULES == {"real_run_covers", "real_run_checks", "dependencies", "atom_problems", "dependency_refused"}
+    assert j2.NOT_EDITABLE.isdisjoint(j2.BATCH_RULES)
+    assert [j2.rule_root(k) for k in (["dependency_refused", "over_budget"], ["over_budget"], ("dependency_refused",), [], ("missing", ["x"]))] == \
+        ["over_budget", "over_budget", "dependency_refused", "", "missing"]
+
+
 # ---- P124 (D601, SUT-60): a workflow whose dependency is refused, unfunded or skipped is held by code and goes to the Requester's one question
 def dead_run(run, cause, dep="u"):
     """W registered with a dependency `dep` that will never be built, for `cause`: a refused proposal, a workflow Priority left unfunded
@@ -7743,6 +7859,22 @@ def test_p124_other_work_goes_on_first_and_the_question_comes_when_nothing_else_
     run.workflows[2]["status"] = "done"
     run._turn_coordination({"kind": "schedule"})
     assert run.paused and run.paused["kind"] == "question"
+
+
+def test_p124_hold_fields_do_not_list_dependencies_and_the_skip_does_not_rely_on_it(inbox_run, monkeypatch):
+    """The edit is skipped because the dependency is dead, not because HOLD_FIELDS happens to leave `dependencies` out: with it listed, nobody is asked."""
+    assert "dependencies" not in j2_fields(inbox_run)      # the assumption the comment used to carry, now failing loudly if it changes
+    run = inbox_run
+    monkeypatch.setattr(sys.modules[type(run).__module__], "HOLD_FIELDS", j2_fields(run) + ("dependencies",))
+    w = dead_run(run, "unfunded")
+    agents = Agents(run, monkeypatch, coordination=coordinator(run), identity=identity())
+    run._turn_coordination({"kind": "schedule"})
+    assert w["status"] == "held" and run.paused and run.paused["kind"] == "question"
+    assert agents.count("identity") == 0 and agents.count("coordination", "YOU HOLD") == 0
+
+
+def j2_fields(run):
+    return sys.modules[type(run).__module__].HOLD_FIELDS
 
 
 def test_p124_a_hold_a_dispute_lifted_stays_lifted(inbox_run, monkeypatch):
