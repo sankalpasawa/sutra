@@ -219,11 +219,10 @@ def test_reap_never_signals_process_zero_or_one(area, monkeypatch):
     assert reap(str(folder), rounds=1) == [999991] and [pid for pid, _ in sent] == [999991]
 
 
-def test_the_router_hands_the_steps_byte_limit_to_the_sweep(area, monkeypatch):
+def test_the_router_sweeps_the_folder_without_a_byte_limit(area, monkeypatch):
     tmp, folder = area
     seen = []
     monkeypatch.setattr(router_module.shell_sweep, "reap", lambda f, **kw: [])
-    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f, *a: seen.append(a) or [])
+    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda f, *a: seen.append((f, a)) or [])
     router_module.Router._sweep_after_shell(SimpleNamespace(confined_shell=True, cwd=str(folder), max_bytes=1234))
-    router_module.Router._sweep_after_shell(SimpleNamespace(confined_shell=True, cwd=str(folder)))
-    assert seen == [(1234,), (0,)]
+    assert seen == [(str(folder), ())]

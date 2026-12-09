@@ -21,12 +21,14 @@ def _inside(real: str, folder: str) -> bool:
     return real == folder or real.startswith(folder.rstrip(os.sep) + os.sep)
 
 
-def sweep(folder: str, max_bytes: int = 0) -> list[str]:
-    """Remove, inside `folder`, every symlink whose real target is not inside the folder (a dangling one too), every named pipe or socket and, when `max_bytes` is above 0, every regular file larger than
-    that (a shell can write a file of any size in a moment, `truncate -s 1G` takes no time; the step's byte limit makes a folder with such a file a failed call anyway, so nothing honest is lost, and the
-    host never has to read or copy it). Returns the relative names removed (a file removed for its size as `<name> (over <max_bytes> bytes)`); a name that could not be removed is listed as
-    `<name> (kept: <errno>)`. Nothing is raised."""
+def sweep(folder: str) -> list[str]:
+    """Remove, inside `folder`, every symlink whose real target is not inside the folder (a dangling one too) and every named pipe or socket. A regular file is never removed here, whatever its size: a shell can
+    write a file of any size in a moment (`truncate -s 1G` takes no time), but the engine measures the folder after the call and a folder over the step's byte limit is a `BuilderToolFault('limits')` that
+    the builder is told about (review round 2: a sweep that removed the file first made that fault impossible and the step lost the file without a word). The host's reads of a file are bounded
+    on their own (`linksafe`, `read_cap`, patches P131 to P133). Returns the relative names removed; a name that could not be removed is listed as `<name> (kept: <errno>)`. Nothing is raised."""
     done: list[str] = []
+    if not folder or not os.path.isabs(str(folder)):            # "" would be the host's own current folder, and a relative name depends on it (as in `reap`)
+        return done
     try:
         base = os.path.realpath(folder)
         if not os.path.isdir(base):
@@ -38,17 +40,14 @@ def sweep(folder: str, max_bytes: int = 0) -> list[str]:
             path = os.path.join(here, name)
             shown = os.path.relpath(path, base)
             try:
-                info = os.lstat(path)
-                mode, note = info.st_mode, ""
+                mode = os.lstat(path).st_mode
                 if stat.S_ISLNK(mode):
                     if _inside(os.path.realpath(path), base):
                         continue
-                elif stat.S_ISREG(mode) and max_bytes > 0 and info.st_size > max_bytes:
-                    note = f" (over {max_bytes} bytes)"
                 elif not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
                     continue
                 os.unlink(path)
-                done.append(shown + note)
+                done.append(shown)
             except OSError as exc:
                 done.append(f"{shown} (kept: {exc.errno})")
     return done

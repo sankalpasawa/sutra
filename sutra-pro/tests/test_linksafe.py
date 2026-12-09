@@ -262,6 +262,30 @@ def test_a_link_that_leaves_the_folder_is_not_followed_by_those_reads_and_one_th
     assert snap["leak.py"]["sha256"] == "unreadable" and snap["alias.py"]["sha256"] == snap["real.py"]["sha256"]
 
 
+def test_a_folder_reached_through_a_link_is_read_by_every_host_read_that_follows_inside_links(area):
+    """Review round 2 (finding 1): the root is NOT canonical here (macOS `/tmp` and `/var` are links, `J2Run.dir` is `abspath`, never `realpath`). The path was made real but measured against the unresolved
+    root, so every file read as unreadable: `_tree` hashed nothing, `build_digest` was the same for two different builds (a dry run no longer bound to its build) and `_texts_under` found no send."""
+    tmp, run, out = area
+    alias = tmp / "alias"
+    alias.symlink_to(out, target_is_directory=True)
+    (out / "sub").mkdir()
+    (out / "sub" / "main.py").write_text("print('safe')", encoding="utf-8")
+    (out / "note.txt").write_text("hello", encoding="utf-8")
+    via, real = str(alias), str(out)
+    tree = j2._tree(via)
+    assert tree == j2._tree(real) and "unreadable" not in tree.values()
+    safe = j2.build_digest(via)
+    assert safe == j2.build_digest(real)
+    (out / "sub" / "main.py").write_text("import smtplib\nsmtplib.SMTP('h').sendmail('a', 'b', 'c')", encoding="utf-8")
+    assert j2.build_digest(via) != safe                                       # a changed build is a different build, through the link as through the real path
+    assert dict(j2._texts_under([via], (".py",))) == dict(j2._texts_under([real], (".py",))) and "smtplib" in dict(j2._texts_under([via], (".py",)))["sub/main.py"]
+    snap = runout.snapshot(via)
+    assert snap == runout.snapshot(real) and snap["note.txt"]["size"] == 5
+    (out / "leak.py").symlink_to(tmp / "secret.txt")                          # a link that leaves the folder is still refused through the alias
+    assert j2._tree(via)["leak.py"] == "unreadable" and "leak.py" not in dict(j2._texts_under([via], (".py",)))
+    assert linksafe.digest(via, str(alias / "note.txt"), inside_links=True)[1] == 5
+
+
 def test_texts_under_still_leaves_out_a_file_over_256_kib(area):
     tmp, run, out = area
     (out / "big.py").write_text("x" * 262145, encoding="utf-8")
@@ -377,3 +401,37 @@ def test_a_file_that_grows_after_it_was_measured_is_still_refused_at_the_limit(a
     with pytest.raises(OSError) as err:
         linksafe.read_bytes(str(out), str(out / "g.bin"), max_bytes=10)
     assert err.value.errno == 27
+
+
+# ---- review round 2: the sweep leaves the size to the engine's own measurement; log lines are not forged by a file name ---------------------
+
+def test_an_over_limit_file_survives_the_routers_sweep_and_the_call_is_faulted_for_the_limit(area, monkeypatch):
+    """Review round 2 (finding 4): the sweep removed a file over the byte limit before `J2Run._tool_record` measured the folder, so the `limits` fault was never raised and the step lost the file in silence."""
+    from sutra_app.connectors import router as router_module
+    tmp, run, out = area
+    before = j2.file_states(str(run))
+    sparse(out / "huge.bin", 5000)
+    monkeypatch.setattr(router_module.shell_sweep, "reap", lambda folder, **kw: [])
+    router_module.Router._sweep_after_shell(types.SimpleNamespace(confined_shell=True, cwd=str(out), max_bytes=1000))
+    assert (out / "huge.bin").exists()
+    me = types.SimpleNamespace(dir=str(run), wrote=set(), _event=lambda *a, **k: None, post=lambda *a, **k: None)
+    me._tool_record = types.MethodType(j2.J2Run._tool_record, me)
+    me._tool_fault = types.MethodType(j2.J2Run._tool_fault, me)
+    rec = me._tool_record({"cwd": str(out), "allow": [], "max_files": 100, "max_bytes": 1000}, before)
+    assert rec["over_limits"]
+    with pytest.raises(j2.BuilderToolFault) as raised:
+        me._tool_fault("builder", rec)
+    assert raised.value.kind == "limits"
+
+
+def test_a_file_name_with_a_newline_does_not_forge_a_log_line(area, monkeypatch, caplog):
+    from sutra_app.connectors import router as router_module
+    tmp, run, out = area
+    name = "a\nsecond line"
+    monkeypatch.setattr(router_module.shell_sweep, "reap", lambda folder, **kw: [])
+    monkeypatch.setattr(router_module.shell_sweep, "sweep", lambda folder: [name])
+    with caplog.at_level("WARNING"):
+        got = router_module.Router._sweep_after_shell(types.SimpleNamespace(confined_shell=True, cwd=str(out)))
+    assert got == [name]                                                          # the record keeps the name as it is (it is JSON)
+    lines = [r.getMessage() for r in caplog.records if "removed from its folder" in r.getMessage()]
+    assert len(lines) == 1 and "\n" not in lines[0]

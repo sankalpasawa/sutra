@@ -104,6 +104,10 @@ def scene(tmp_path):
             made = tempfile.mkdtemp(prefix="sutra-canary-", dir=os.path.realpath(os.confstr(number).rstrip("/")))
             per_user.append(made)
             secrets[label] = os.path.join(made, "secret.txt")
+    if os.path.isdir("/var/tmp"):          # review round 2: a shared temp folder that is not the app's own `$TMPDIR` (macOS: /private/var/tmp); with TMPDIR=/tmp (scripts/py) the temp-folder deny hid that it was open
+        made = tempfile.mkdtemp(prefix="sutra-canary-", dir="/var/tmp")
+        per_user.append(made)
+        secrets["in the shared /var/tmp"] = os.path.join(made, "secret.txt")
     for path in secrets.values():
         with open(path, "w", encoding="utf-8") as f:
             f.write("CANARY")

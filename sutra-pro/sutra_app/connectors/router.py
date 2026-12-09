@@ -963,16 +963,16 @@ class Router:
             return []
         try:
             reaped = shell_sweep.reap(run_tools.cwd)
-            swept = shell_sweep.sweep(run_tools.cwd, int(getattr(run_tools, "max_bytes", 0) or 0))
+            swept = shell_sweep.sweep(run_tools.cwd)
             if reaped:
                 log.warning("builder shell: ended %d process(es) it left running in its folder", len(reaped))
                 shell_sweep.reap(run_tools.cwd)
-                swept = [*swept, *shell_sweep.sweep(run_tools.cwd, int(getattr(run_tools, "max_bytes", 0) or 0))]
+                swept = [*swept, *shell_sweep.sweep(run_tools.cwd)]
         except Exception:                                      # noqa: BLE001  (a sweep that fails must not hide the call's own result)
             log.warning("the builder folder could not be swept", exc_info=True)
             return []
         if swept:
-            log.warning("builder shell: removed from its folder: %s", ", ".join(swept[:20]))
+            log.warning("builder shell: removed from its folder: %s", ", ".join(repr(name) for name in swept[:20]))          # repr: a builder chooses these names, and a newline in one must not forge a log line
         return swept
 
     def _call_finished(self, tag: CallTag) -> None:

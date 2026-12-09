@@ -111,19 +111,31 @@ def test_inside_is_the_folder_or_a_path_below_it_and_nothing_that_merely_starts_
     assert not shell_sweep._inside("/a/out2", "/a/out") and not shell_sweep._inside("/a/out2/x", "/a/out") and not shell_sweep._inside("/a", "/a/out")
 
 
-def test_a_file_over_the_byte_limit_is_removed_and_one_at_the_limit_is_kept(area):
-    """`truncate -s 1G` takes no time and the step's byte limit makes such a folder a failed call: the host never has to read or copy the file."""
+def test_a_regular_file_is_never_removed_whatever_its_size(area):
+    """Review round 2 (finding 4): the sweep used to remove a file over the step's byte limit before the engine measured the folder, so `BuilderToolFault('limits')` was never raised and the step lost the file in
+    silence. The engine's own measurement (and the bounded reads of `linksafe`) deal with size; the sweep only removes what a host read must not follow or block on."""
     tmp, folder = area
     (folder / "sub").mkdir()
-    for name, size in (("big", 1001), ("edge", 1000), ("sub/deeper", 5000), ("tiny", 3)):
+    for name, size in (("big", 1001), ("sub/deeper", 5000), ("tiny", 3)):
         with open(folder / name, "wb") as f:
             f.truncate(size)
-    assert sorted(sweep(str(folder), 1000)) == ["big (over 1000 bytes)", os.path.join("sub", "deeper") + " (over 1000 bytes)"]
-    assert sorted(os.listdir(folder)) == ["edge", "sub", "tiny"] and os.listdir(folder / "sub") == []
-    with open(folder / "huge", "wb") as f:
-        f.truncate(10 * 1024 * 1024)
-    assert sweep(str(folder)) == [] and (folder / "huge").exists()          # no limit known (0): nothing is removed for its size
-    assert sweep(str(folder), 0) == [] and sweep(str(folder), -5) == []
+    (folder / "gone").symlink_to(tmp / "nowhere")
+    assert sweep(str(folder)) == ["gone"]
+    assert sorted(os.listdir(folder)) == ["big", "sub", "tiny"] and os.listdir(folder / "sub") == ["deeper"]
+    with pytest.raises(TypeError):
+        sweep(str(folder), 1000)                                                # there is no byte limit to hand to it any more
+
+
+def test_an_empty_or_relative_folder_is_not_swept_it_would_be_the_hosts_own_current_folder(area, monkeypatch):
+    """Found while mutation-testing round 2: `sweep("")` took the process's current folder for the builder's (`realpath("")`), and a mutated sweep emptied a checkout. `reap` already refuses both."""
+    tmp, folder = area
+    elsewhere = tmp / "host-cwd"
+    elsewhere.mkdir()
+    (elsewhere / "leaves").symlink_to(tmp)
+    os.mkfifo(elsewhere / "pipe")
+    monkeypatch.chdir(elsewhere)
+    assert sweep("") == [] and sweep(".") == [] and sweep("host-cwd") == []
+    assert sorted(os.listdir(elsewhere)) == ["leaves", "pipe"]
 
 
 def test_a_link_is_judged_by_its_target_not_by_its_size_and_a_big_link_target_is_never_touched(area):
@@ -131,4 +143,4 @@ def test_a_link_is_judged_by_its_target_not_by_its_size_and_a_big_link_target_is
     with open(tmp / "big-outside", "wb") as f:
         f.truncate(5000)
     (folder / "l").symlink_to(tmp / "big-outside")
-    assert sweep(str(folder), 1000) == ["l"] and (tmp / "big-outside").stat().st_size == 5000
+    assert sweep(str(folder)) == ["l"] and (tmp / "big-outside").stat().st_size == 5000

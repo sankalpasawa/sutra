@@ -56,7 +56,8 @@ def scratch_for(places, work_root=None):
     """The places outside the home folder that hold other projects' prompts and the user's scratchpads, spelled out here rather than taken from the code under test."""
     tmp = os.path.realpath(tempfile.gettempdir())
     root = os.path.realpath(work_root or default_work_root(places["data"]))
-    found = [root, os.path.join(tmp, f"sutra-app-{os.getuid()}"), tmp, *per_user_expected(), *([os.path.realpath(os.environ["TMPDIR"])] if os.environ.get("TMPDIR") else []),
+    shared = [x for name in ("/tmp", "/var/tmp", "/usr/tmp") if os.path.isdir(name) for x in (name, os.path.realpath(name))]
+    found = [root, os.path.join(tmp, f"sutra-app-{os.getuid()}"), tmp, *per_user_expected(), *([os.path.realpath(os.environ["TMPDIR"])] if os.environ.get("TMPDIR") else []), *shared,
              "/tmp/claude", "/private/tmp/claude", "/tmp/claude*", "/private/tmp/claude*"]
     return list(dict.fromkeys(found))
 
@@ -289,6 +290,33 @@ def test_the_cli_keys_the_gate_looks_for_are_exactly_the_keys_the_settings_rely_
 
 
 # ---- review round 2: the whole per-user folder, and the places the check must see denied ---------------------------------------------------
+
+def test_the_shared_temp_folders_are_denied_whatever_the_apps_own_temp_folder_is(places, grant, monkeypatch, tmp_path):
+    """Review round 2 (finding 5): with the app's real macOS `$TMPDIR` (a per-user folder under /var/folders) `/tmp` and `/var/tmp` were readable in the real sandbox. The test suite hid it (`scripts/py` sets
+    TMPDIR=/tmp, which denies all of /private/tmp), so here the temp folder is one that is not a shared one."""
+    own = tmp_path / "var" / "folders" / "xx" / "yyyy" / "T"
+    own.mkdir(parents=True)
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(own))
+    monkeypatch.setenv("TMPDIR", str(own))
+    deny = builder_shell_settings(grant, data_dir=places["data"], env_file=places["env"])["sandbox"]["filesystem"]["denyRead"]
+    shared = shell_settings.shared_temp_folders()
+    assert "/tmp" in shared and os.path.realpath("/tmp") in shared and "/var/tmp" in shared
+    for place in shared:
+        assert place in deny, place
+    settings = builder_shell_settings(grant, data_dir=places["data"], env_file=places["env"])
+    settings["sandbox"]["filesystem"]["denyRead"].remove("/var/tmp")
+    assert any("/var/tmp" in line and "not denied for reading" in line for line in confinement_problems(settings, grant))
+
+
+def test_importing_the_settings_and_the_connector_does_not_need_os_confstr_which_windows_lacks(tmp_path):
+    """Review round 2 (finding 2): the default `confstr=os.confstr` was evaluated when the module loaded, so a Windows import raised AttributeError. A fresh interpreter, `os.confstr` deleted before the import."""
+    import subprocess
+    code = ("import os\ndel os.confstr\nfrom sutra_app.connectors import shell_settings, claude\n"
+            "assert shell_settings.per_user_folders() == []\nshell_settings.scratch_places()\nprint('ok')")
+    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, cwd=str(tmp_path), env={**os.environ, "PYTHONPATH": here})
+    assert done.returncode == 0 and done.stdout.strip() == "ok", done.stderr[-600:]
+
 
 def test_per_user_folders_is_the_parent_of_the_oss_own_temp_cache_and_data_folders(tmp_path):
     """macOS: `.../xx/yyyy/T`, `/C` and `/0` sit side by side; the parent holds every app's cache and data. Taken from the OS's own answer, never from a path written here."""

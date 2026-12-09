@@ -54,10 +54,10 @@ def open_regular(root: str, path: str, *, inside_links: bool = False):
     """The regular file `path` below `root`, opened for reading in binary: yields `(file, stat)`, `stat` being the `fstat` of the open file (its size is the real one). A link in any part of the path, a
     pipe, a socket or a device is refused (OSError), and nothing is read here. `inside_links`: a link is followed only when its real path is still inside `root` (the real path is then opened with the same
     strict rule, so a link swapped in afterwards is refused); for folders that are not a builder's own (a plan-named folder may hold honest links to its own files), never for a builder's."""
+    base = os.path.realpath(root)
     if inside_links:
         path = _real_inside(root, path)
-    parts = _parts(root, path)
-    base = os.path.realpath(root)
+    parts = _parts(base if inside_links else root, path)          # the real path is below the real folder: a folder reached through a link (macOS /tmp and /var are links) is the host's own business
     if not _FD_SAFE:
         here = base
         for part in parts:
