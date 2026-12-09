@@ -2735,5 +2735,10 @@
   "id": "D590",
   "label": "longer default step limits: 5 h, 400 calls, plan 6 h (D590)",
   "anchor": null
+ },
+ {
+  "id": "D601",
+  "label": "a step's builder is told it has file tools only; the host runs the test (D601)",
+  "anchor": "Connector router"
  }
 ]

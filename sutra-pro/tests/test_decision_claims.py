@@ -30,3 +30,12 @@ def test_d537_names_the_ring_in_the_unit_the_code_counts_and_with_its_number():
     assert f"a ring of {ring_events()} events" in d537
     assert "RING_EVENTS" in d537
     assert not re.search(r"\b\d+ lines\b", d537), "D537 counts the ring in lines; the code counts events"
+
+
+def test_d601_corrects_the_d574_limits_line_and_keeps_its_history():
+    """D574's Limits line spoke of a builder's own commands; for a step of a project there is no Bash at all. The line stays as it was and a correction is appended after it (history is never rewritten)."""
+    d574 = section("D574").rstrip().splitlines()
+    assert any("a builder's own commands (Bash, Write, Edit) are not fenced on Windows at all" in line for line in d574)
+    assert d574[-1].startswith("- Corrected by: D601") and "no Bash at all" in d574[-1]
+    d601 = section("D601")
+    assert "P123" in d601 and "P124 is not used" in d601 and "there is still no shell level" in d601
