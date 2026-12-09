@@ -9110,6 +9110,13 @@ AUDIT_LIMIT_EDITS = (
         a page's audit and the builders' views keep SITE_LIMIT."""
         return llm.audit_limit(SITE_LIMIT, rest=rest, **self._ask_tag("audit", "agent_turn", self.calls + 1, self.atom or None))
 
+    def _note_rest(self, fn, chars):
+        """P125 (D602): what a call of `fn` sent besides its task (the role's prompt, the state, the chat). `rest_chars` keeps the last measure of each
+        function, the last key being the latest call's: Audit's next prompt carries what its own last call did, else what the last call did."""
+        rests = self.__dict__.setdefault("rest_chars", {})
+        rests.pop(fn, None)
+        rests[fn] = chars
+
     def _audit_call(self, doc, crit, fmt, prefix, mock):
         """P125 (D602): Audit's call on a folder or a document. `prefix` is its task up to the text; the text follows, within the room the model
         has once the rest of the prompt is counted: the prefix, and what `call` puts around a task (the role's prompt, the state, the chat), as
@@ -9126,10 +9133,8 @@ AUDIT_LIMIT_EDITS = (
         self.calls += 1
         self.thinking = fn
         t0 = time.time()
-""", r"""        if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task (the role's prompt, the state, the chat), per function: Audit's next prompt carries the same as its own last call
-            rests = self.__dict__.setdefault("rest_chars", {})      # function -> that function's last measure; the last key is the last call's
-            rests.pop(fn, None)
-            rests[fn] = len(system) + len(user) - len(task)
+""", r"""        if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task, per function (_note_rest)
+            self._note_rest(fn, len(system) + len(user) - len(task))
         if self.calls and call_delay():
             time.sleep(call_delay())
         self.calls += 1
