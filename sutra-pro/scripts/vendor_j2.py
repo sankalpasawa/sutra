@@ -81,7 +81,7 @@ class VendorError(Exception):
 # ---- the patches --------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Edit:
-    patch: str          # "P1" .. "P105" (P15 is the data patch below, not an Edit; P20 is reserved)
+    patch: str          # "P1" .. "P112" (P15 is the data patch below, not an Edit; P20 is reserved)
     file: str
     old: str
     new: str
@@ -8765,6 +8765,80 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
             return self._dry_run_refused(w, r, why)
         if w["id"] not in self.real_run_unjudged and self._env_stops_real_run(w, w["real_run"]):      # P42 (D447): its packages or an import are missing: back to the build
 '''),
+    # ---- P109 (D594, SUT-58): a python word of a planned real run's command is the form's runner. The planner is told "Built programs run with Python 3.11",
+    # writes python3.11, and real_run_problems refused it for not being python3, though run_command swaps any python word for the environment's python.
+    Over("P109", "j2.py", r'''def real_run_problems(rr, source, runner, run_dir, at_fields=None):
+''', r'''def python_runner_word(rr, runner):
+    """P109 (D594): the form's runner word when rr's command starts with another python (python3.11 for python3: run_command swaps any
+    python word for the environment's python anyway), else None. Only a python is read as the runner: bash stays refused by real_run_problems."""
+    cmd = rr.get("command") if isinstance(rr, dict) else None
+    if runner and isinstance(cmd, list) and cmd and isinstance(cmd[0], str) and cmd[0] != runner[0] \
+            and j2_runenv.is_python(cmd[0]) and j2_runenv.is_python(runner[0]):
+        return runner[0]
+    return None
+
+
+def real_run_problems(rr, source, runner, run_dir, at_fields=None):
+'''),
+    Over("P109", "j2.py", r'''                w["real_run"] = home_expanded(w["real_run"])      # P31 (D434, beta fix): stored and run written out
+''', r'''                w["real_run"] = home_expanded(w["real_run"])      # P31 (D434, beta fix): stored and run written out
+                if word := python_runner_word(w["real_run"], self.out.get("test_runner")):      # P109 (D594): python3.11 is the form's python3
+                    self._autofix(name, "real_run_runner", f"real_run command started with {w['real_run']['command'][0]!r}, a python: it starts with "
+                                                           f"{word!r}, the form's runner")
+                    w["real_run"] = {**w["real_run"], "command": [word, *w["real_run"]["command"][1:]]}
+'''),
+    # ---- P110 (D594, SUT-58): a proposal the validator refused while others registered goes back to Adaptation once, like a document's unwritten sections
+    Over("P110", "j2.py", r'''        planning = bool(self.change and self.change["phase"] == "plan")      # the change plan has its own resend and judge
+        registered, refused, defaults = self._register(wfs, counter)
+''', r'''        planning = bool(self.change and self.change["phase"] == "plan")      # the change plan has its own resend and judge
+        n_rej = len(self.rejections)      # P110 (D594): this agreement's rejections (_reask_refused)
+        registered, refused, defaults = self._register(wfs, counter)
+'''),
+    Over("P110", "j2.py", r'''            if missing:
+                msg += (f" No registered workflow writes {', '.join(missing)}: Adaptation proposes the workflow(s) for "
+                        f"{'it' if len(missing) == 1 else 'them'} now.")
+            self._say("validator", msg + f" Budget: {self.spent}/{self.budget} used.",
+                      "adaptation" if missing else "coordination", register=True,
+''', r'''            reask = [] if missing or self.doc or getattr(self, "repeat_rejected", None) or (self.change and self.change["phase"] != "closed") \
+                else self._reask_refused(registered, n_rej)      # P110 (D594): a repeated rejection goes to _repeat_stop, never to a second ask
+            if missing:
+                msg += (f" No registered workflow writes {', '.join(missing)}: Adaptation proposes the workflow(s) for "
+                        f"{'it' if len(missing) == 1 else 'them'} now.")
+            if reask:      # P110 (D594)
+                msg += (f" Adaptation fixes {and_list(n for n, _ in reask)} and proposes {'it' if len(reask) == 1 else 'them'} "
+                        "again now; the registered work is built after.")
+            self._say("validator", msg + f" Budget: {self.spent}/{self.budget} used.",
+                      "adaptation" if missing or reask else "coordination", register=True,
+'''),
+    Over("P110", "j2.py", r'''                "registered.")}} if missing else {"to": "coordination", "handoff": {"kind": "schedule"}})
+''', r'''                "registered.")}} if missing else {"to": "adaptation", "handoff": {"kind": "propose", "reask": True, "why": (      # P110 (D594)
+                "Registered, but the validator refused " + "; ".join(f"{n} ({r})" for n, r in reask) + ". Fix what each reason names and "
+                "propose each again under its name; the rest of the plan is registered, so propose nothing else.")}} if reask
+                else {"to": "coordination", "handoff": {"kind": "schedule"}})
+'''),
+    Over("P110", "j2.py", r'''    def _unwritten_sections(self):
+''', r'''    def _reask_refused(self, registered, n0):
+        """P110 (D594): the proposals the validator refused in this agreement (self.rejections from n0) while others registered, as
+        [(name, reason)], for Adaptation to fix and propose again: each line of work once (self.reasked, as cover_asked bounds a document's
+        sections), never one of the rules about money or scope (NOT_EDITABLE: no edit decides them; nor a refusal for a dependency that was refused for one),
+        and never one a later pass registered."""
+        done, asked, out = {w["name"] for w in registered}, self.__dict__.setdefault("reasked", set()), {}
+        for x in self.rejections[n0:]:
+            line = json.dumps(self._row_line(self.repeat_rows.get(x["workflow"]) or {}), default=str)
+            key = x.get("key") or []
+            if x["workflow"] not in done and key and key[0] not in NOT_EDITABLE and line not in asked \
+                    and not (key[0] == "dependency_refused" and key[1:] and key[1] in NOT_EDITABLE):      # one refused for what money or scope refused is theirs
+                out[x["workflow"]] = (x["reason"], line)
+        asked.update(line for _, line in out.values())
+        if out:
+            self._event("validator", "reask", ", ".join(out))
+        return [(n, r) for n, (r, _) in out.items()]
+
+    def _unwritten_sections(self):
+'''),
+    Over("P110", "j2.py", r'''        if not wfs and (same or any(w["status"] == "held" and self._first_of(w["id"]) in self.hold_log for w in self.workflows)) \
+''', r'''        if not wfs and (same or h.get("reask") or any(w["status"] == "held" and self._first_of(w["id"]) in self.hold_log for w in self.workflows)) \
+'''),
 )
 
 EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS
@@ -8847,6 +8921,8 @@ PATCH_NOTES = {
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
+    "P109": "(D594, bug SUT-58; no model prompt changes) a python word in a planned real run's command is the form's runner: `_register` calls the new `python_runner_word(rr, runner)` after `home_expanded` and before `real_run_problems`; when the command starts with a python other than the runner's (`python3.11`, `python`, a path to one: `runenv.is_python` on both words) it starts with the runner's word instead (the rest untouched; the row's `real_run` is copied, not edited in place) and one `real_run_runner` row goes to `autofix.json` (`_autofix`). A program that is not a python (`bash`) is left as written, and `real_run_problems`, unchanged, still refuses it. Nothing changes at run time: `run_command` already puts the environment's python in place of any python word",
+    "P110": "(D594, bug SUT-58; prompt-changing per D249 only when some workflows of a batch register and the validator refuses another for a rule that is not about money or scope, which no golden scenario has) a proposal the validator refused while others of its batch registered goes back to Adaptation once. `_agree` records `len(self.rejections)` before its first `_register`; when something registered and the stage is not a document, no change is open, no rejection repeats (`repeat_rejected` is `_repeat_stop`'s: Identity, then the one Requester question), no question for one is pending and no unwritten section was found, the new `_reask_refused` lists this agreement's refusals whose rule is not in `NOT_EDITABLE` (money, scope, Priority's refusal, Audit's job, a parked line, nor a `dependency_refused` that follows one of them), that no later pass registered and whose line of work (`_row_line`) was not asked about before (`self.reasked`). The validator's message names them with their reasons and the hand-off goes to Adaptation (`kind` propose, `reask` True, `why` naming each refused workflow and its reason) in place of Coordination's `schedule`; one `reask` event is written. `_turn_adaptation` sends an empty reply to a hand-off with `reask` to Coordination while work waits (as for an unchanged resubmission), so registered work is never handed to Audit unbuilt. A second identical rejection still goes to `_fix_rejected` and `_repeat_stop`",
 }
 
 

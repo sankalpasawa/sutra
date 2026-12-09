@@ -7493,3 +7493,149 @@ def test_p97_a_ready_sandbox_j2_sandbox_0_and_every_other_os_run_as_before(p31, 
     monkeypatch.setenv("J2_SANDBOX", "0")      # the run itself starts the program as a plain process; the state is what the refusal reads
     assert run._real_run_next({}) is True
     assert len(calls) == 1 and p31_receipts(run)[0]["ran"] is True and os.path.exists(os.path.join(real, "done.txt"))
+
+
+# ---- P109, P110 (D594, SUT-58) and P111, P112 (D595, SUT-60) -----------------------------------------------------------------------
+# SUT-58, the 0.16.2 run j2-20261208-123459-024f (its folder is not available, so the mechanism is read from the code): the planner is told
+# "Built programs run with Python 3.11", wrote python3.11 for "Build daily digest", and real_run_problems refused it for not being the form's
+# python3; the 15 other workflows registered, and nothing sent the refused one back to Adaptation before Audit. SUT-60: a workflow that names
+# a batch-mate the same call refuses registered with a dependency on work that never exists, and was put on HOLD for it.
+def with_word(real, word):
+    """sort_proposals' script (row 0) with the first word of its real run's command replaced."""
+    row = sort_proposals(real, fix=True)[0]
+    return {**row, "real_run": {**row["real_run"], "command": [word, *row["real_run"]["command"][1:]]}}
+
+
+@pytest.mark.parametrize("word", ["python3.11", "python", "python3.12", "/usr/bin/python3"])
+def test_p109_a_python_word_that_is_not_the_runners_registers_as_the_runner_and_is_logged(sort_run, word):
+    make, real = sort_run
+    run, row = make(), with_word(real, word)
+    reg, refused, _ = run._register([row])
+    assert [w["name"] for w in reg] == ["Build sort_files.py"] and not refused, refused
+    assert reg[0]["real_run"]["command"] == ["python3", "sort_files.py", real]      # only the first word; the arguments stay
+    assert row["real_run"]["command"][0] == word      # the proposal's own object is not edited in place
+    assert [(x["workflow"], x["kind"]) for x in run.autofixes] == [("Build sort_files.py", "real_run_runner")]
+    assert repr(word) in run.autofixes[0]["detail"] and "'python3'" in run.autofixes[0]["detail"]
+    assert json.loads((Path(run.dir) / "autofix.json").read_text(encoding="utf-8")) == run.autofixes
+
+
+@pytest.mark.parametrize("word", ["bash", "node", "python3x", "sh"])
+def test_p109_a_program_that_is_not_a_python_is_still_refused(sort_run, word):
+    make, real = sort_run
+    run = make()
+    reg, refused, _ = run._register([with_word(real, word)])
+    assert not reg and len(refused) == 1, refused
+    assert f"real_run command must start with python3 (the form's runner), not {word!r}" in refused[0]
+    assert not getattr(run, "autofixes", [])      # nothing was mended
+
+
+def test_p109_python_runner_word_names_a_python_runner_only_for_another_python(j2):
+    word, py = j2.python_runner_word, ("python3", "{target}")
+    assert word({"command": ["python3.11", "a.py"]}, py) == "python3"
+    assert word({"command": ["python3", "a.py"]}, py) is None      # already the runner's word
+    assert word({"command": ["bash", "a.sh"]}, py) is None
+    assert word({"command": ["python3.11", "a.py"]}, ("node", "{target}")) is None      # a runner that is no python is never replaced
+    assert word({"command": ["python3.11", "a.py"]}, ()) is None and word({"command": ["python3.11"]}, None) is None
+    assert word({"command": []}, py) is None and word({"command": [3]}, py) is None and word({"command": "python3.11 a.py"}, py) is None
+    assert word("not an object", py) is None and word({}, py) is None
+
+
+def refused_beside(run, bad, others=1):
+    """`others` registered workflows (items 1..) and one refused for `bad`, in one agreement."""
+    rows = [digest_row(id=f"ok{i}", name=f"ok{i}", covers=[i]) for i in range(1, others + 1)]
+    run._agree(rows + [digest_row(id="late", name="late", covers=[3], **bad)])
+
+
+@pytest.mark.parametrize("bad", [{"completion_check": ""}, {"dependencies": ["nowhere"]}])
+def test_p110_a_refusal_beside_registered_workflows_goes_back_to_adaptation_with_its_reason(inbox_run, bad):
+    run = inbox_run
+    refused_beside(run, bad, others=2)
+    assert [w["name"] for w in run.workflows] == ["ok1", "ok2"]
+    h = run.handoff
+    assert run.turn == "adaptation" and h["kind"] == "propose" and h["reask"] is True
+    reason = run.rejections[-1]["reason"]
+    assert h["why"].startswith("Registered, but the validator refused late (") and reason in h["why"]
+    said = next(m["text"] for m in run.chat if m.get("register"))
+    assert "Adaptation fixes late and proposes it again now" in said and f"late ({reason})" in said
+    assert any(e["type"] == "reask" and e["detail"] == "late" for e in run.events)
+
+
+def test_p110_each_line_of_work_is_asked_once_even_when_it_is_refused_for_another_rule(inbox_run):
+    run = inbox_run
+    refused_beside(run, {"completion_check": ""})
+    assert run.turn == "adaptation" and run.handoff.get("reask")
+    run._handoff("coordination", kind="schedule")
+    run._agree([digest_row(id="ok2", name="ok2", covers=[2]), digest_row(id="late", name="late", covers=[3], dependencies=["nowhere"])])
+    assert [x["key"][0] for x in run.rejections] == ["missing", "dependencies"]      # not the same rejection twice: no repeat, no question
+    assert run.turn == "coordination" and run.handoff == {"kind": "schedule"}      # the line of work was asked about already
+
+
+def test_p110_a_question_for_a_repeated_rejection_comes_before_the_reask(inbox_run, monkeypatch):
+    run = inbox_run
+    Agents(run, monkeypatch, identity=identity(q={"question": "Which?", "options": ["A", "B"], "recommended": 1, "about": "detail"}))
+    run._agree([digest_row("", id="late", name="late", covers=[3])])      # nothing registered: the old path, and the first time
+    run._agree([digest_row(id="ok1", name="ok1", covers=[1]), digest_row("", id="late", name="late", covers=[3])])      # the same refusal again
+    assert run.paused and run.paused["kind"] == "question" and not run.__dict__.get("reasked")
+    assert not any("Adaptation fixes" in m["text"] for m in run.chat)
+
+
+def test_p110_what_money_scope_or_a_later_pass_settles_is_not_asked(inbox_run):
+    run = inbox_run
+    n0 = len(run.rejections)
+    done = digest_row(id="ok1", name="ok1", covers=[1])
+    reg, *_ = run._register([done, digest_row(id="big", name="big", covers=[2], parts=["agent_file"] * 80)])      # over the budget left
+    assert [x["key"][0] for x in run.rejections[n0:]] == ["over_budget"], run.rejections[n0:]
+    assert run._reask_refused(reg, n0) == []      # money: no edit decides it
+    run.rejections.append({"cycle": 1, "workflow": "p", "reason": "priority said no", "key": ["priority_refused"]})
+    run.rejections.append({"cycle": 1, "workflow": "ok1", "reason": "refused, then registered by a later pass", "key": ["missing", ["completion_check"]]})
+    assert run._reask_refused(reg, n0) == []      # scope (NOT_EDITABLE), and a name that registered
+    run.rejections.append({"cycle": 1, "workflow": "late", "reason": "required field(s) missing: completion_check", "key": ["missing", ["completion_check"]]})
+    assert run._reask_refused(reg, n0) == [("late", "required field(s) missing: completion_check")]
+    assert run._reask_refused(reg, n0) == []      # once
+
+
+def test_p110_an_open_change_and_a_proposal_that_registered_nothing_keep_their_own_path(inbox_run):
+    run = inbox_run
+    run.change = {"id": "C-1", "phase": "build", "allowed": [], "rows": []}      # an open change has its own resend before Audit
+    refused_beside(run, {"completion_check": ""})
+    assert run.turn == "coordination" and not (run.handoff or {}).get("reask")
+    run.change = None
+    run.handoff = None
+    run._agree([digest_row(id="x", name="x", covers=[2], completion_check="")])      # nothing registered: the old path (Adaptation reshapes or parks it)
+    assert not (run.handoff or {}).get("reask")
+
+
+def test_p110_a_document_stage_keeps_its_own_path(inbox_run, monkeypatch):
+    run, real = inbox_run, inbox_run._register
+
+    def as_a_document(wfs, counter=False):
+        out = real(wfs, counter)
+        run.doc = True      # the stage is a document from here: its plan-gap check (_unwritten_sections) is its own re-ask
+        return out
+    monkeypatch.setattr(run, "_register", as_a_document)
+    refused_beside(run, {"completion_check": ""})
+    assert [w["name"] for w in run.workflows] == ["ok1"] and run.turn == "coordination" and not (run.handoff or {}).get("reask")
+
+
+def test_p110_an_empty_reply_to_the_reask_goes_to_coordination_not_to_audit(inbox_run, monkeypatch):
+    run = inbox_run
+    refused_beside(run, {"completion_check": ""})
+    assert run.handoff["reask"]
+    Agents(run, monkeypatch, adaptation=adaptation(run))      # Adaptation sends nothing
+    run._turn_adaptation(run.handoff)
+    assert run.turn == "coordination" and [w["status"] for w in run.workflows] == ["registered"]      # the registered work is built next
+    run._handoff("adaptation", kind="propose", why="x")      # the same empty reply to any other hand-off is unchanged: Audit
+    run._turn_adaptation(run.handoff)
+    assert run.turn == "audit"
+
+
+def test_p110_the_resent_row_registers_and_the_run_goes_on_to_coordination(inbox_run, monkeypatch):
+    run = inbox_run
+    refused_beside(run, {"completion_check": ""})
+    Agents(run, monkeypatch, adaptation=adaptation(run, digest_row(id="late", name="late", covers=[3])))
+    run._turn_adaptation(run.handoff)
+    assert run.turn == "priority"
+    run._agree(run.handoff["table"])
+    assert [w["name"] for w in run.workflows] == ["ok1", "late"] and run.turn == "coordination" and run.handoff == {"kind": "schedule"}
+
+

@@ -888,6 +888,16 @@ def expect_mismatch(expect, diff):
     return "; ".join(out)
 
 
+def python_runner_word(rr, runner):
+    """P109 (D594): the form's runner word when rr's command starts with another python (python3.11 for python3: run_command swaps any
+    python word for the environment's python anyway), else None. Only a python is read as the runner: bash stays refused by real_run_problems."""
+    cmd = rr.get("command") if isinstance(rr, dict) else None
+    if runner and isinstance(cmd, list) and cmd and isinstance(cmd[0], str) and cmd[0] != runner[0] \
+            and j2_runenv.is_python(cmd[0]) and j2_runenv.is_python(runner[0]):
+        return runner[0]
+    return None
+
+
 def real_run_problems(rr, source, runner, run_dir, at_fields=None):
     """Why a planned real run may not be asked for ([] when it may): its command starts with the form's runner, every
     folder is absolute, exists, is named in the brief or the Requester's answers (source, squashed) and is not /, the
@@ -9802,7 +9812,7 @@ class J2Run:
         self.a_named = [c for i, c in enumerate(crit, 1) if i in out or any(i in self._covers(w) for w in wfs)]
         if not wfs and ask:      # P52 (D468): only the Requester can settle what was resubmitted
             return self._ask_settle(*ask)
-        if not wfs and (same or any(w["status"] == "held" and self._first_of(w["id"]) in self.hold_log for w in self.workflows)) \
+        if not wfs and (same or h.get("reask") or any(w["status"] == "held" and self._first_of(w["id"]) in self.hold_log for w in self.workflows)) \
                 and self._waiting_work():      # a hold nobody answered goes back to Coordination, where unchanged it is a repeat
             return self._handoff("coordination", kind="schedule")
         if not wfs and (left := self._left_by_ruling()):
@@ -11211,6 +11221,7 @@ class J2Run:
         wfs = self._carry(wfs)
         first = self.doc and not self.workflows       # a document stage's first plan
         planning = bool(self.change and self.change["phase"] == "plan")      # the change plan has its own resend and judge
+        n_rej = len(self.rejections)      # P110 (D594): this agreement's rejections (_reask_refused)
         registered, refused, defaults = self._register(wfs, counter)
         fixed, ask = ([], None) if planning else self._fix_rejected(counter)      # P52 (D468): the same rejection twice: one agent's edit, checked again here
         if fixed:
@@ -11242,11 +11253,16 @@ class J2Run:
             msg += " Workflow agents: " + "; ".join(self._owns(w) for w in registered) + "."
             left = self._left_by_ruling()
             missing = self._unwritten_sections() if first and not self._run_tpl_partial() else []      # J2_RUN_TEMPLATES=1: not selected is not a gap
+            reask = [] if missing or self.doc or getattr(self, "repeat_rejected", None) or (self.change and self.change["phase"] != "closed") \
+                else self._reask_refused(registered, n_rej)      # P110 (D594): a repeated rejection goes to _repeat_stop, never to a second ask
             if missing:
                 msg += (f" No registered workflow writes {', '.join(missing)}: Adaptation proposes the workflow(s) for "
                         f"{'it' if len(missing) == 1 else 'them'} now.")
+            if reask:      # P110 (D594)
+                msg += (f" Adaptation fixes {and_list(n for n, _ in reask)} and proposes {'it' if len(reask) == 1 else 'them'} "
+                        "again now; the registered work is built after.")
             self._say("validator", msg + f" Budget: {self.spent}/{self.budget} used.",
-                      "adaptation" if missing else "coordination", register=True,
+                      "adaptation" if missing or reask else "coordination", register=True,
                       charged=sum(w["cost"] for w in registered))
             if left:
                 self._ask_after_audit(left)
@@ -11255,7 +11271,10 @@ class J2Run:
                 f"Plan gap: the {self.out['noun']} sections {', '.join(missing)} have no registered workflow"
                 + (f" (the validator rejected: {'; '.join(refused)})" if refused else "")
                 + ". Propose the workflow(s) that write them, naming each in \"sections\"; the other sections are "
-                "registered.")}} if missing else {"to": "coordination", "handoff": {"kind": "schedule"}})
+                "registered.")}} if missing else {"to": "adaptation", "handoff": {"kind": "propose", "reask": True, "why": (      # P110 (D594)
+                "Registered, but the validator refused " + "; ".join(f"{n} ({r})" for n, r in reask) + ". Fix what each reason names and "
+                "propose each again under its name; the rest of the plan is registered, so propose nothing else.")}} if reask
+                else {"to": "coordination", "handoff": {"kind": "schedule"}})
             if ask and not missing:      # P52 (D468); a plan gap goes first: the rejection is asked about when it comes back
                 self.repeat_rejected = []
                 return self._ask_settle(*ask)
@@ -11270,6 +11289,23 @@ class J2Run:
         if self._repeat_stop():      # P22 (D246)
             return
         self._parked("the validator registered nothing")
+
+    def _reask_refused(self, registered, n0):
+        """P110 (D594): the proposals the validator refused in this agreement (self.rejections from n0) while others registered, as
+        [(name, reason)], for Adaptation to fix and propose again: each line of work once (self.reasked, as cover_asked bounds a document's
+        sections), never one of the rules about money or scope (NOT_EDITABLE: no edit decides them; nor a refusal for a dependency that was refused for one),
+        and never one a later pass registered."""
+        done, asked, out = {w["name"] for w in registered}, self.__dict__.setdefault("reasked", set()), {}
+        for x in self.rejections[n0:]:
+            line = json.dumps(self._row_line(self.repeat_rows.get(x["workflow"]) or {}), default=str)
+            key = x.get("key") or []
+            if x["workflow"] not in done and key and key[0] not in NOT_EDITABLE and line not in asked \
+                    and not (key[0] == "dependency_refused" and key[1:] and key[1] in NOT_EDITABLE):      # one refused for what money or scope refused is theirs
+                out[x["workflow"]] = (x["reason"], line)
+        asked.update(line for _, line in out.values())
+        if out:
+            self._event("validator", "reask", ", ".join(out))
+        return [(n, r) for n, (r, _) in out.items()]
 
     def _unwritten_sections(self):
         """Coverage after a document stage's first registration: the sections no registered workflow writes, once per
@@ -11719,6 +11755,10 @@ class J2Run:
                 wf["outputs"] = [o if str(o).startswith(rel + "/") else f"{rel}/{str(o).lstrip('./')}" for o in wf["outputs"]]
             if w.get("real_run") is not None:      # step 7: checked here, asked for when the deliverable is workable
                 w["real_run"] = home_expanded(w["real_run"])      # P31 (D434, beta fix): stored and run written out
+                if word := python_runner_word(w["real_run"], self.out.get("test_runner")):      # P109 (D594): python3.11 is the form's python3
+                    self._autofix(name, "real_run_runner", f"real_run command started with {w['real_run']['command'][0]!r}, a python: it starts with "
+                                                           f"{word!r}, the form's runner")
+                    w["real_run"] = {**w["real_run"], "command": [word, *w["real_run"]["command"][1:]]}
                 at_fields = []      # P52 (D468): which of its folder fields, part of the key
                 bad = real_run_problems(w["real_run"], self._fact_source(pieces=True),      # P43 (D448, review R1-1)
                                         self.out.get("test_runner"), self.dir, at_fields)
