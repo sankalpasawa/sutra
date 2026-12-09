@@ -92,7 +92,7 @@ def test_the_program_is_asked_for_its_status_with_the_exact_settings_and_no_othe
     assert env == {"HOME": "/h"}
 
 
-@pytest.mark.parametrize("change", [{"enabled": False}, {"strictMode": False}, {"autoAllowBashIfSandboxed": False}, {"policyLocked": True}, {"enabled": "true"}, {"strictMode": None}])
+@pytest.mark.parametrize("change", [{"enabled": False}, {"strictMode": False}, {"autoAllowBashIfSandboxed": False}, {"policyLocked": True}, {"enabled": "true"}, {"enabled": 1}, {"strictMode": 1}, {"autoAllowBashIfSandboxed": 1}, {"strictMode": None}])
 def test_a_status_that_does_not_show_what_the_settings_ask_for_is_refused(exe, settings, change):
     assert program_accepts(exe, settings, run=answering({**GOOD, **change})) is False
 
@@ -113,12 +113,34 @@ def test_what_the_status_must_show_comes_from_the_settings_themselves(exe, setti
     assert program_accepts(exe, {"permissions": {}}, run=answering(GOOD)) is False and program_accepts(exe, {"sandbox": "on"}, run=answering(GOOD)) is False
 
 
+def test_settings_that_do_not_say_whether_bash_is_auto_allowed_are_not_taken_for_a_status_that_does_not_either(exe, settings):
+    """`status.get(key) is value` is true for two missing keys: the probe must not take silence for agreement."""
+    silent = copy.deepcopy(settings)
+    del silent["sandbox"]["autoAllowBashIfSandboxed"]
+    assert program_accepts(exe, silent, run=answering({k: v for k, v in GOOD.items() if k != "autoAllowBashIfSandboxed"})) is False
+
+
 def test_a_program_that_cannot_be_found_or_run_is_refused(tmp_path, settings):
     assert program_accepts(str(tmp_path / "nope"), settings, run=answering(GOOD)) is False
     assert program_accepts("", settings, run=answering(GOOD)) is False
     broken = tmp_path / "broken"
     broken.write_text("not a program", encoding="utf-8")
     assert program_accepts(str(broken), settings) is False                                                        # the real runner: it cannot start it
+
+
+def status_script(tmp_path, status, code=0):
+    path = tmp_path / "fake-claude"
+    path.write_text("#!/bin/sh\ncat <<'EOF'\n%s\nEOF\nexit %d\n" % (json.dumps(status), code), encoding="utf-8")
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_the_real_runner_takes_the_programs_last_line_and_only_when_it_exits_cleanly(tmp_path, settings):
+    assert program_accepts(status_script(tmp_path, GOOD), settings) is True
+    shell_gate._ACCEPTS.clear()
+    assert program_accepts(status_script(tmp_path, GOOD, code=3), settings) is False                              # a program that failed has not said what it will do
+    shell_gate._ACCEPTS.clear()
+    assert program_accepts(status_script(tmp_path, {**GOOD, "enabled": False}), settings) is False
 
 
 def test_the_answer_is_remembered_per_program_file_and_per_shape_of_the_settings_not_per_folder(tmp_path, exe, settings, folders):
@@ -135,9 +157,20 @@ def test_the_answer_is_remembered_per_program_file_and_per_shape_of_the_settings
     extra = copy.deepcopy(settings)
     extra["sandbox"]["filesystem"]["denyRead"].append("/x")                                                        # one more entry of the same type: the same shape
     assert program_accepts(exe, extra, run=run) and len(calls) == 2
+    odd = copy.deepcopy(settings)
+    odd["sandbox"]["filesystem"]["denyRead"].append(7)                                                             # an entry of another type inside a list is another shape
+    assert program_accepts(exe, odd, run=answering({**GOOD, "enabled": False}, calls)) is False and len(calls) == 3
     with open(exe, "a", encoding="utf-8") as handle:
-        handle.write("# a new build\n")                                                                          # a changed program file is asked again
-    assert program_accepts(exe, settings, run=run) and len(calls) == 3
+        handle.write("# a new build\n")                                                                          # a program file of another size is asked again
+    assert program_accepts(exe, settings, run=run) and len(calls) == 4
+    stat = os.stat(exe)
+    os.utime(exe, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))                                        # the same size and another time: asked again
+    assert program_accepts(exe, settings, run=run) and len(calls) == 5
+    before = os.stat(exe)
+    with open(exe, "a", encoding="utf-8") as handle:
+        handle.write("# more\n")
+    os.utime(exe, ns=(before.st_atime_ns, before.st_mtime_ns))                                                    # another size and the same time: asked again
+    assert program_accepts(exe, settings, run=run) and len(calls) == 6
 
 
 def test_a_refusal_is_remembered_too_and_the_cache_is_bounded(tmp_path, exe, settings, monkeypatch):
@@ -182,7 +215,7 @@ def test_a_program_that_does_not_take_the_settings_leaves_the_builder_with_the_f
     router.shell_accepts = lambda grant: False
     with caplog.at_level(logging.INFO, logger="sutra_app.connectors.router"):
         got = router.tools_for(TAG, grant_for(folders))
-    assert "Bash" not in got.tools and got.confined_shell is False and got.shell_verdict == "program_rejects_settings"
+    assert "Bash" not in got.tools and got.confined_shell is False and got.shell_verdict == "program_rejects_settings" and got.shell_verdict in shell_gate.REASONS
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("builder shell")]
     assert lines == ["builder shell: not offered (program_rejects_settings)"]                                      # said once, and never "offered" first
     router.shell_accepts = lambda grant: True
@@ -191,6 +224,22 @@ def test_a_program_that_does_not_take_the_settings_leaves_the_builder_with_the_f
         got = router.tools_for(TAG, grant_for(folders))
     assert "Bash" in got.tools and got.confined_shell is True and got.shell_verdict == "offered"
     assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("builder shell")] == ["builder shell: offered"]
+
+
+def test_a_router_built_as_the_app_builds_it_asks_the_real_connector_and_so_the_program(fake, tmp_path, folders, monkeypatch):
+    """No stub on the router's own question: the default is wired to the claude connector, whose answer is the program's."""
+    monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
+    answer = {"ok": False}
+    monkeypatch.setattr(claude_module, "program_accepts", lambda exe, settings, env=None: answer["ok"])
+    router = Router({"claude": ClaudeConnector(ConnectorConfig(**fake.config_kwargs(tmp_path)))}, policy(), sleep=lambda s: None)
+    router.node_rights = NodeRights((0, 1), "none")
+    router.shell_facts = lambda: YES
+    try:
+        assert "Bash" not in router.tools_for(TAG, grant_for(folders)).tools
+        answer["ok"] = True
+        assert "Bash" in router.tools_for(TAG, grant_for(folders)).tools
+    finally:
+        router.close()
 
 
 def test_the_router_asks_the_program_only_for_a_call_that_would_get_a_shell(router, folders):

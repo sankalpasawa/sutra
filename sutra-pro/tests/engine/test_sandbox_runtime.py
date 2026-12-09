@@ -330,7 +330,7 @@ def test_missing_bundle_fails_closed_with_the_sandbox_unset(j2, live, monkeypatc
     assert rerun["pass"] is None and rerun["exit"] is None and rerun["not_run"] == "could_not_start" \
         and str(empty) in rerun["evidence"] and "Restore it" in rerun["evidence"], rerun
     (out / "requirements.txt").write_text("pulsedep==1.2.0\n")
-    plan = {"dir": str(tmp_path / "envs" / "e1"), "requirements": str(out / "requirements.txt"),
+    plan = {"dir": str(tmp_path / "envs" / "e1"), "requirements": str(out / "requirements.txt"), "packages": ["pulsedep==1.2.0"],      # a plan always names its packages (D612, P135: pip is handed them, not the file)
             "base": {"python": sys.executable, "base": sys.prefix}}
     got = j2.j2_runenv.install(plan, 120, llm.sandbox_cmd(), env=llm.run_env())      # as j2's _env_install calls it (P42, P47)
     assert got["ok"] is False and got["exit"] == llm.COULD_NOT_START_EXIT and got["could_not_start"] is True, got

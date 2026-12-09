@@ -188,6 +188,34 @@ def test_digest_refuses_a_file_over_the_limit_and_one_that_grows_past_it(area, m
     assert linksafe.digest(str(out), str(out / "a.bin"))[1] == 10
 
 
+def test_digest_refuses_a_file_over_the_limit_before_it_reads_a_byte(area, monkeypatch):
+    tmp, run, out = area
+    (out / "a.bin").write_bytes(b"x" * 10)
+    real = linksafe.open_regular
+
+    class Unreadable:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def read(self, *a):
+            raise AssertionError("the file was read although it is over the limit")
+
+    class Spy:
+        def __init__(self, cm):
+            self.cm = cm
+
+        def __enter__(self):
+            handle, st = self.cm.__enter__()
+            return Unreadable(handle), st
+
+        def __exit__(self, *a):
+            return self.cm.__exit__(*a)
+    monkeypatch.setattr(linksafe, "open_regular", lambda *a, **k: Spy(real(*a, **k)))
+    with pytest.raises(OSError) as over:
+        linksafe.digest(str(out), str(out / "a.bin"), max_bytes=9)
+    assert over.value.errno == errno.EFBIG
+
+
 def test_copy_function_leaves_out_what_it_refuses_names_it_and_raises_a_full_disk(area, monkeypatch):
     tmp, run, out = area
     (out / "ok.txt").write_text("honest", encoding="utf-8")
@@ -258,6 +286,32 @@ def test_the_document_export_does_not_read_a_markdown_name_that_is_a_link_and_le
     me, posted = export_area(area)
     assert me._export_documents() == [] and not (out / "brief.docx").exists() and posted == []
     assert no_secret_below(out)
+
+
+def test_the_document_export_takes_the_next_place_the_document_is_when_the_first_is_a_link(area):
+    """The candidates are the builder's folder, the run folder, `site/` and `artifacts/`: a link in the first is no document, and the export goes on to a plain one."""
+    tmp, run, out = area
+    (out / "brief.md").symlink_to(tmp / "secret.txt")
+    (run / "site").mkdir()
+    (run / "site" / "brief.md").write_text("# Brief\n\nfrom the site folder\n", encoding="utf-8")
+    me, posted = export_area(area)
+    assert me._export_documents() == ["site/brief.docx"] and "from the site folder" in docx_text(run / "site" / "brief.docx")
+    assert not (out / "brief.docx").exists()
+
+
+def test_the_document_export_does_not_read_a_name_swapped_for_a_link_between_the_check_and_the_read(area, monkeypatch):
+    tmp, run, out = area
+    (out / "brief.md").write_text("# Brief\n\nhonest\n", encoding="utf-8")
+    real = linksafe.exists_regular
+
+    def checked_then_swapped(root, path, *a, **k):
+        got = real(root, path, *a, **k)
+        if path.endswith("brief.md"):
+            swap_to_link(path, tmp / "secret.txt")
+        return got
+    monkeypatch.setattr(linksafe, "exists_regular", checked_then_swapped)
+    me, posted = export_area(area)
+    assert me._export_documents() == [] and not (out / "brief.docx").exists() and no_secret_below(out)
 
 
 def test_the_document_export_does_not_read_a_markdown_that_is_a_pipe_or_over_the_step_limit(area, monkeypatch):
@@ -398,6 +452,22 @@ def test_the_two_copies_of_a_builders_folder_share_one_helper_and_name_what_they
         j2._dry_run_ignore = real
 
 
+def test_the_dry_runs_copy_refuses_a_file_that_grows_past_the_limit_after_the_folder_was_measured(area, monkeypatch):
+    """The folder is measured (50 MB in all) before it is copied; a file a survivor makes larger in between is refused at the copy, so the host never writes what was not measured."""
+    tmp, run, out = area
+    (out / "small.txt").write_text("ok", encoding="utf-8")
+    (out / "grows.txt").write_text("ok", encoding="utf-8")
+    real = j2._dry_run_ignore
+
+    def grow_after_listing(here, names):
+        skip = real(here, names)
+        (out / "grows.txt").write_text("x" * 5000, encoding="utf-8")
+        return skip
+    monkeypatch.setattr(j2, "_dry_run_ignore", grow_after_listing)
+    assert j2.copy_for_dry_run(str(out), str(tmp / "dry"), cap=1000) == ["grows.txt"]
+    assert (tmp / "dry" / "small.txt").is_file() and not (tmp / "dry" / "grows.txt").exists()
+
+
 def test_the_dry_run_says_in_its_event_what_its_copy_left_out(area, monkeypatch):
     """A dry run on an incomplete copy said only that the program failed."""
     tmp, run, out = area
@@ -529,6 +599,21 @@ def test_the_artifact_list_serves_no_link_even_one_that_stays_inside_the_run_fol
     assert views.read_served(str(d), str(d / "field_guide" / "leak.txt")) is None and views.read_served(str(d), str(d / "field_guide" / "notes.txt")) == b"plain notes"
     monkeypatch.setattr(j2_artifacts, "MAX_BYTES", 5)
     assert j2_artifacts.served(str(d), "field_guide/notes.txt") is None
+    assert views.read_served(str(d), str(d / "field_guide" / "notes.txt")) is None                             # the read keeps the limit too: the file may have grown since the name was checked
+
+
+def test_a_name_that_was_listed_and_became_a_link_afterwards_is_not_served(area, monkeypatch):
+    """`served` lists first and checks the name after: the name a survivor swapped in between is refused by the check itself, not only by the list."""
+    tmp, run, out = area
+    d = folder_run(tmp)
+    monkeypatch.setattr(j2_artifacts, "listing", lambda dd: {"deliverables": [{"file": "field_guide/leak.txt"}, {"file": "field_guide/notes.txt"}], "records": []})
+    monkeypatch.setattr(j2_artifacts, "rows", lambda dd, types=None: [])
+    monkeypatch.setattr(j2_artifacts, "tree", lambda dd, m=None: None)
+    monkeypatch.setattr(j2_artifacts, "tree_files", lambda t: [])
+    (d / "inputs-private.txt").write_text("private input of the run", encoding="utf-8")
+    (d / "field_guide" / "leak.txt").symlink_to(d / "inputs-private.txt")
+    assert j2_artifacts.served(str(d), "field_guide/leak.txt") is None
+    assert j2_artifacts.served(str(d), "field_guide/notes.txt") == str(d / "field_guide" / "notes.txt")
 
 
 def test_the_template_library_listing_of_a_folder_output_does_not_read_a_link_or_a_pipe_or_a_huge_file(area, monkeypatch):
@@ -675,6 +760,27 @@ def test_the_seed_copy_of_an_old_run_does_not_follow_a_name_swapped_after_the_ch
     assert (dest / "goal.json").is_file() and not (dest / "site" / "v1.html").exists() and no_secret_below(dest)
 
 
+def test_the_seed_copy_of_an_old_run_refuses_a_file_that_grows_past_the_limit_after_its_size_was_checked(area, monkeypatch):
+    from sutra_app.engine.host import loop
+    tmp, run, out = area
+    old = tmp / "old"
+    old.mkdir()
+    (old / "goal.json").write_text("{}", encoding="utf-8")
+    (old / "summary.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(loop, "UPSTREAM_MAX_BYTES", 20)
+    real = linksafe.copy_file
+
+    def grow_then_copy(root, src, dst, **k):
+        if os.path.basename(src) == "goal.json":                                                                  # the name check said 2 bytes; the file grows before the copy opens it
+            Path(src).write_text("x" * 500, encoding="utf-8")
+        return real(root, src, dst, **k)
+    monkeypatch.setattr(loop, "linksafe", types.SimpleNamespace(copy_file=grow_then_copy))
+    me, upstream, traces = host_like(tmp)
+    dest = tmp / "follow" / "upstream" / "old"
+    me._copy_seed_files(old, dest)
+    assert (dest / "summary.json").is_file() and not (dest / "goal.json").exists()
+
+
 def test_the_export_into_the_project_folder_does_not_read_a_name_swapped_for_a_link_or_a_pipe(area, monkeypatch):
     """`export_run` read each deliverable with `read_bytes` by name: a survivor's link put the private file into the owner's project folder, which is a git work tree."""
     from sutra_app.engine.host import export
@@ -737,6 +843,32 @@ def test_the_reader_page_does_not_show_a_file_swapped_for_a_link_after_the_name_
     assert "data:image/png;base64," in views.view_page(str(d / "field_guide" / "pic.png"), root=str(d))
 
 
+def test_the_reader_page_refuses_a_file_over_the_limit_and_a_folder_swapped_for_a_link_after_the_name_was_checked(area, monkeypatch):
+    tmp, run, out = area
+    d = folder_run(tmp)
+    agent_types(monkeypatch)
+    ctx = types.SimpleNamespace(dir=str(d))
+    monkeypatch.setattr(views, "_dir", lambda c: str(d))
+    p = str(d / "field_guide" / "notes.txt")
+    monkeypatch.setattr(j2_artifacts, "MAX_BYTES", 5)
+    assert "isn't written yet" in views.view_page(p, "field_guide/notes.txt", root=str(d))      # `served_inside` said yes at 11 bytes in a bigger world; the read itself keeps the limit
+    monkeypatch.undo()
+    agent_types(monkeypatch)
+    monkeypatch.setattr(views, "_dir", lambda c: str(d))
+    (tmp / "other").mkdir()
+    (tmp / "other" / "notes.txt").write_text(SECRET, encoding="utf-8")
+    real = views.served_inside
+
+    def checked_then_the_folder_is_swapped(dd, name):
+        got = real(dd, name)
+        shutil.rmtree(d / "field_guide")
+        (d / "field_guide").symlink_to(tmp / "other", target_is_directory=True)
+        return got
+    monkeypatch.setattr(views, "served_inside", checked_then_the_folder_is_swapped)
+    page = views.view(ctx, {"name": "field_guide/notes.txt"})
+    assert SECRET not in str(page.body) and "isn't written yet" in str(page.body)
+
+
 def test_the_named_documents_of_a_run_are_not_read_through_a_link(area):
     tmp, run, out = area
     d = tmp / "docrun"
@@ -749,6 +881,14 @@ def test_the_named_documents_of_a_run_are_not_read_through_a_link(area):
     with must_return_within():
         got = views._named_documents(str(d))
     assert list(got) == ["out/ok.md"] and got["out/ok.md"]["text"] == "# ok"
+    (d / "out" / "big.md").write_text("x" * 50, encoding="utf-8")
+    (d / "workflow_artifacts.jsonl").write_text(json.dumps({key: True, "file": "out/big.md", "workflow": "W-1"}) + "\n", encoding="utf-8")
+    real = j2_artifacts.MAX_BYTES
+    j2_artifacts.MAX_BYTES = 10
+    try:
+        assert views._named_documents(str(d)) == {}                                                           # a document over the app's limit is not read
+    finally:
+        j2_artifacts.MAX_BYTES = real
 
 
 def test_the_zip_of_a_run_does_not_hold_a_name_swapped_for_a_link_after_the_list_and_keeps_the_files_own_time(area, monkeypatch):
@@ -772,6 +912,32 @@ def test_the_zip_of_a_run_does_not_hold_a_name_swapped_for_a_link_after_the_list
     assert swapped.names == ("field_guide/second.txt",) and swapped.skipped == 1
     with zipfile.ZipFile(__import__("io").BytesIO(swapped.data)) as zf:
         assert SECRET not in "".join(zf.read(n).decode("utf-8", "ignore") for n in zf.namelist())
+
+
+def test_the_zip_entry_carries_the_time_of_the_file_that_was_read_not_of_what_the_name_is_by_then(area, monkeypatch):
+    import contextlib
+    import io
+    import zipfile
+    from sutra_app.orchestrator import team_archive
+    tmp, run, out = area
+    d = folder_run(tmp)
+    agent_types(monkeypatch)
+    opened = d / "field_guide" / "notes.txt"
+    os.utime(opened, (1_590_000_000, 1_590_000_000))                                                              # 2020
+    real = linksafe.open_regular
+
+    @contextlib.contextmanager
+    def then_replace_the_name(root, path, **k):
+        with real(root, path, **k) as got:
+            os.unlink(opened)
+            opened.write_text("another file now", encoding="utf-8")
+            os.utime(opened, (978_307_200, 978_307_200))                                                          # 2001
+            yield got
+    monkeypatch.setattr(team_archive, "linksafe", types.SimpleNamespace(open_regular=then_replace_the_name))      # only this module's own read, not the checks `served_inside` makes first
+    got = team_archive.archive_of(str(d), lambda text: text)
+    with zipfile.ZipFile(io.BytesIO(got.data)) as zf:
+        info = zf.getinfo("field_guide/notes.txt")
+        assert info.date_time[0] == 2020 and zf.read("field_guide/notes.txt") == b"plain notes"
 
 
 def test_a_program_shared_to_the_library_does_not_take_a_name_swapped_for_a_link_after_the_list(area, monkeypatch):
@@ -822,8 +988,11 @@ def test_install_hands_pip_the_validated_lines_from_the_environments_own_folder_
     res = runenv.install(plan, 5)
     assert res["ok"] and seen["lines"] == "alpha==1.0\n" and Path(seen["argv"][seen["argv"].index("-r") + 1]).parent == env_dir
     assert str(out) not in " ".join(seen["argv"])
+    from sutra_app.engine import llm
+    monkeypatch.setattr(llm, "sandbox_launch", lambda sandbox, conf, cmd, *a, **k: types.SimpleNamespace(argv=cmd, env={}, cleanup=[], refused=None))
     sandboxed = runenv.install(plan, 5, sandbox="srt")
-    assert sandboxed["sandbox"] is None or str(out) not in json.dumps(sandboxed["sandbox"])
+    reads = sandboxed["sandbox"]["filesystem"]["allowRead"]
+    assert sandboxed["ok"] and str(env_dir) in reads and str(out) not in json.dumps(sandboxed["sandbox"])      # the install sandbox no longer lets pip read the builder's folder
 
 
 # ---- J2_AGENT_MAX_BYTES: a bad value must not break unrelated reads --------------------------------------------------------------------------

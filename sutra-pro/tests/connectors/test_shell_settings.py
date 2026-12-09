@@ -356,8 +356,20 @@ def test_on_macos_the_real_settings_deny_the_whole_per_user_folder_not_just_its_
     deny = builder_shell_settings(grant, data_dir=places["data"], env_file=places["env"])["sandbox"]["filesystem"]["denyRead"]
     for n in (65536, 65537, 65538):
         folder = os.path.realpath(os.confstr(n).rstrip("/"))
-        assert os.path.dirname(folder) in deny, folder
-        assert folder not in deny or folder == os.path.dirname(folder)
+        assert os.path.dirname(folder) in deny and os.path.dirname(folder) not in ("", os.sep), folder          # the folder above the temp, cache and data folders is denied whole (the folder itself may be too: it is under it)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS has a per-user folder of the OS")
+def test_on_macos_with_the_apps_real_temp_folder_the_fence_still_holds(places, grant, monkeypatch):
+    """`scripts/py` sets `TMPDIR=/tmp`, which hid round 3's finding 5 from the whole suite: the app's own `$TMPDIR` is the per-user `.../T/`. The same rows are checked with it."""
+    import tempfile
+    real_t = os.path.realpath(os.confstr(65538).rstrip("/"))
+    monkeypatch.setenv("TMPDIR", real_t + "/")
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    got = builder_shell_settings(grant, data_dir=places["data"], env_file=places["env"])
+    deny = got["sandbox"]["filesystem"]["denyRead"]
+    assert real_t in deny and os.path.dirname(real_t) in deny and "/private/tmp" in deny and "/private/var/tmp" in deny
+    assert confinement_problems(got, grant) == []
 
 
 def test_the_check_sees_the_data_folder_the_secrets_file_and_the_sign_in_folders_denied(places, grant):
