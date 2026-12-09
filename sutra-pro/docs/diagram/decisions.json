@@ -2737,6 +2737,11 @@
   "anchor": null
  },
  {
+  "id": "D593",
+  "label": "a real run may start with any python the computer has (P106)",
+  "anchor": null
+ },
+ {
   "id": "D596",
   "label": "a real-run item is code's: no workflow delivers it and the judge does not count it toward size (D596)",
   "anchor": "band:DEPARTMENT RUNTIME"
