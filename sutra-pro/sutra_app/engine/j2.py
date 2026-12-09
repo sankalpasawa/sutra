@@ -1302,6 +1302,12 @@ def charter_folder_has_file(path):
     return os.path.isdir(path) and any(files for _, _, files in os.walk(path))
 
 
+def granted_rules(meta, tools):
+    """P127 (D604): the permission rules a builder call was really started with: the connector's report (llm.LAST_META "allowed",
+    after the host's router narrowed the request), else the call's own request."""
+    return list(meta.get("allowed") or tools["allow"])
+
+
 def charter_test(goal, conditions):
     """P105 (D583): the test file the charter names for the folder's own test condition (the condition whose check is "test-passed"),
     read as _folder_condition reads it: the first entry of the charter field that condition names; "" when it names none."""
@@ -5902,7 +5908,7 @@ class J2Run:
         over = ([f"{len(held)} files, over J2_AGENT_MAX_FILES ({tools['max_files']})"] if len(held) > tools["max_files"]
                 else []) + ([f"{size} bytes, over J2_AGENT_MAX_BYTES ({tools['max_bytes']})"]
                             if size > tools["max_bytes"] else [])
-        return {"allowed": list(tools["allow"]), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],
+        return {"allowed": granted_rules(m, tools), "cwd": pre.rstrip(os.sep), "calls": m.get("tool_calls") or [],      # P127 (D604)
                 "usd": m.get("usd"), "stop": m.get("stop"), "denied": m.get("denied"), "session": m.get("session"), "files_written": written,
                 "removed": sorted(k[len(pre):] for k in before if mine(k) and k not in after), "outside": outside,
                 "folder_files": len(held), "folder_bytes": size, "over_limits": over}

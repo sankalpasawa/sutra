@@ -474,6 +474,7 @@ class ClaudeParser(LineParser):
             return {"session": session} if self.plan.persist and session else None
         sub = res.get("subtype")
         return {"tool_calls": list(self.tool_calls), "denied": len(res.get("permission_denials") or []), "session": session,
+                "allowed": list(self.plan.run_tools.allow),          # D604: the rules the program was started with (after the router narrowed them), for J2's record
                 "stop": stop or ("done" if sub == "success" else "budget" if sub == "error_max_budget_usd" else sub or "no result")}
 
 
