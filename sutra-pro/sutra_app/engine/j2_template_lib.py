@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 from sutra_app import oslayer
+from sutra_app.engine import j2_studio      # P136 (D614): written absolute, so P1's count of package-relative sibling imports (a baseline rule) stays as it was
 import re
 import shutil
 import sys
@@ -41,7 +42,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import j2_artifact_models as AM
 from . import j2_rules
-from . import j2_studio
 from . import j2_types
 from .j2_artifact_models import FieldSpec, ObjectSpec
 

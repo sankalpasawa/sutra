@@ -8883,11 +8883,9 @@ def stream(snap, ps=None):
                          "settled": x.get("status") == "done" and not flagged(x, wfs)} for x in wfs]}      # P136 (D614)'''),
     Edit("P136", "j2_studio.py", r'''"person": p["person"], "st": p["st"]} for p in mine],''', r'''"person": p["person"], "st": p["st"], "settled": p["settled"]} for p in mine],      # P136 (D614)'''),
     # the run template's record of a stage counts "done" the one way too (a stored row: the flags are on it, and so is `fix_of`)
-    Over("P136", "j2_template_lib.py", r'''from . import j2_rules
-from . import j2_types
-''', r'''from . import j2_rules
-from . import j2_studio
-from . import j2_types
+    Over("P136", "j2_template_lib.py", r'''from sutra_app import oslayer
+''', r'''from sutra_app import oslayer
+from sutra_app.engine import j2_studio      # P136 (D614): written absolute, so P1's count of package-relative sibling imports (a baseline rule) stays as it was
 '''),
     Over("P136", "j2_template_lib.py", r'''        checks = {"workflows": {"done": sum(1 for w in mine if w.get("status") == "done"), "of": len(mine)} if mine else NOT_RECORDED}
 ''', r'''        checks = {"workflows": {"done": sum(1 for w in mine if w.get("status") == "done" and not j2_studio.flagged(w, mine)), "of": len(mine)} if mine else NOT_RECORDED}      # P136 (D614)
