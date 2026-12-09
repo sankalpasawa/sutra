@@ -109,6 +109,13 @@ class ToolGrant(BaseModel):
     log_chars: int = Field(gt=0)
     extra: tuple[str, ...] = ()
     sandbox: bool = False
+    # D612: three more facts for a builder shell, all defaulted so every other grant is what it was. `sandbox_ready`: the engine's sandbox is READY, not merely on (`llm.grant_sandbox_flags`: `sandbox` is
+    # also true for a broken or half-set-up sandbox, which fails J2's own launches closed but does not stop the program's shell). `private_paths`: places a shell must never read (the sign-in folders and the
+    # app's own data, `llm.login_homes`), filled only when ready. `confined_shell`: set ONLY by `connectors/node_tools.narrow` when it offers `Bash` to a node's builder call; the connector keys the shell's
+    # settings on it, never on the word `Bash` (an ordinary run's grant holds `Bash` too, and its settings do not change).
+    sandbox_ready: bool = False
+    private_paths: tuple[str, ...] = ()
+    confined_shell: bool = False
 
 
 class SessionKeep(BaseModel):

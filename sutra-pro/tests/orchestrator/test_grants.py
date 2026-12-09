@@ -389,7 +389,7 @@ def test_the_grant_line_is_true_about_the_builder_tools_the_host_allows(monkeypa
     for owner in OWNER_ACCESS:
         grant = intersect("worker", StepRequest(), "edit", owner)
         line = grant.describe()
-        assert "run_tools engine (own folder; sandboxed shell; no web)" in line and len(line) <= 200
+        assert "run_tools engine (own folder; shell if verified; no web)" in line and len(line) <= 200
         assert node_tools.words(node_tools.NodeRights(grant.tiers, grant.commands)) in line
     assert "(" not in intersect("reviewer", None, "edit", "edit").describe().split("run_tools")[1].split(";")[0]
 
@@ -399,7 +399,7 @@ def test_a_tier_four_grant_says_no_web_and_holds_none(monkeypatch):
     from sutra_app.connectors import node_tools
     grant = intersect("worker", StepRequest(wants=frozenset({4})), "edit", "edit", approved={4})
     assert 4 in grant.tiers and grant.tool_profile in ("github", "sutra+github")
-    assert "sandboxed shell; no web" in grant.describe()
+    assert "shell if verified; no web" in grant.describe()
     narrowed = node_tools.narrow(__import__("sutra_app.engine.port", fromlist=["ToolGrant"]).ToolGrant(
         tools=("Read", "WebSearch", "WebFetch"), allow=("Read", "WebSearch", "WebFetch", "WebFetch(domain:*)"), cwd="/tmp/x", root="/tmp", usd=1, log_chars=5),
         node_tools.NodeRights(grant.tiers, grant.commands))

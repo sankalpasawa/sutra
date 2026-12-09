@@ -1,0 +1,199 @@
+"""Whether a project step's builder call is given a shell, decided in one place and failing closed (D612).
+
+`decide(grant, tag, facts)` is pure: it reads what it is handed and nothing else, so the whole condition matrix is a table test. The host facts are gathered by `facts_from_host`; it looks at the machine
+(files, the PATH, the program's own bytes) and starts at most the two tiny programs that prove the sandbox backend can start. The first condition that fails names the reason; all must hold for `offered`. Any
+failure means the builder keeps the file tools exactly as before (D380). Nothing here reads a word a model wrote: the facts are the engine's own sandbox state on the grant, the engine's own role on the tag,
+the machine, and the settings keys the app itself sends.
+
+    1 switch     `SUTRA_BUILDER_SHELL`: unset or an explicit on word is on, any other value is off (and says so in the log)
+    2 builder    the call is a builder's (the engine's own tag: `role` builder, never a judge, an auditor or a planner) and the call is a step of a project (this runs only for those)
+    3 platform   macOS or Linux (the program has no OS sandbox on native Windows here, D571)
+    4 bypass     the owner's "run without the sandbox" switch (D574) is not in force: the engine then runs with `J2_SANDBOX=0`
+    5 on         the engine's sandbox is on for this grant
+    6 ready      the engine's sandbox is READY, not merely on (a broken or half-set-up one is "on" and fails J2's launches closed, which does not stop the program's shell)
+    7 backend    the program's sandbox backend is there and starts: macOS `sandbox-exec` runs; Linux `bwrap` runs with the namespaces the program asks for, and `socat` is on the PATH
+    8 program    the `claude` program's own bytes contain every settings key the shell's settings rely on (an older program drops a key it does not know without a word, and a missing
+                 `failIfUnavailable` would run the shell unconfined)
+    9 policy     no managed Claude policy file or profile (a policy outranks `--settings` and can switch the sandbox off or relax it)
+   10 folder     the builder's folder is strictly inside the run folder and its path holds no wild-card or control character (a `*` in an allowed path would widen it to siblings)
+
+What this does not establish, because it needs a real model call: that the program really confines a command with these settings. D612 says so, and gives the probe that was run by hand.
+"""
+from __future__ import annotations
+
+import glob
+import logging
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Optional
+
+log = logging.getLogger("sutra_app.connectors.shell_gate")
+
+__all__ = ["ShellFacts", "ShellVerdict", "REASONS", "OFFERED", "ENV_SWITCH", "decide", "folder_is_plain", "facts_from_host", "switch_is_off", "program_knows", "backend_starts",
+           "MANAGED_DIRS", "MANAGED_PROFILES", "ON_WORDS"]
+
+ENV_SWITCH = "SUTRA_BUILDER_SHELL"
+ON_WORDS = ("1", "true", "yes", "on")
+OFFERED = "offered"
+REASONS = ("kill_switch", "not_a_builder", "windows", "platform", "sandbox_bypassed", "sandbox_off", "sandbox_not_ready", "backend_missing", "program_unverified", "managed_policy",
+           "folder_not_plain", OFFERED)
+
+MANAGED_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "linux": "/etc/claude-code"}          # where the program reads a managed policy file (managed-settings.json, managed-settings.d)
+MANAGED_PROFILES = ("/Library/Managed Preferences/com.anthropic.claudecode.plist", "/Library/Managed Preferences/*/com.anthropic.claudecode.plist")      # macOS configuration profiles (MDM)
+_WILD = frozenset("*?[]{}\\")
+
+
+@dataclass(frozen=True)
+class ShellFacts:
+    """What the host looks like at the moment of a call. `j2_sandbox` is the engine process's `J2_SANDBOX` (None when unset). Every field defaults to the closed value."""
+
+    platform: str = ""
+    killed: bool = True
+    j2_sandbox: Optional[str] = None
+    backend: bool = False
+    program: bool = False
+    managed_policy: bool = True
+
+
+@dataclass(frozen=True)
+class ShellVerdict:
+    offered: bool
+    reason: str
+
+
+def folder_is_plain(cwd: str, root: str) -> bool:
+    """The builder's folder is strictly inside the run folder (real paths) and neither path holds a wild-card, a backslash or a control character."""
+    if not cwd or not root:
+        return False
+    real_cwd, real_root = os.path.realpath(cwd), os.path.realpath(root)
+    if real_cwd == real_root or not real_cwd.startswith(real_root.rstrip(os.sep) + os.sep):
+        return False
+    return not any(ch in _WILD or ord(ch) < 32 or ord(ch) == 127 for ch in real_cwd + real_root)
+
+
+def decide(grant: Any, tag: Any, facts: ShellFacts) -> ShellVerdict:
+    """The conditions, in order. Pure: it reads its three arguments only."""
+    def no(reason: str) -> ShellVerdict:
+        return ShellVerdict(False, reason)
+
+    if facts.killed:
+        return no("kill_switch")
+    if getattr(tag, "role", None) != "builder" or getattr(tag, "node_role", "") not in ("", "worker"):
+        return no("not_a_builder")
+    if facts.platform == "win32":
+        return no("windows")
+    if facts.platform not in ("darwin", "linux"):
+        return no("platform")
+    if facts.j2_sandbox == "0":
+        return no("sandbox_bypassed")
+    if not getattr(grant, "sandbox", False):
+        return no("sandbox_off")
+    if not getattr(grant, "sandbox_ready", False):
+        return no("sandbox_not_ready")
+    if not facts.backend:
+        return no("backend_missing")
+    if not facts.program:
+        return no("program_unverified")
+    if facts.managed_policy:
+        return no("managed_policy")
+    if not folder_is_plain(getattr(grant, "cwd", ""), getattr(grant, "root", "")):
+        return no("folder_not_plain")
+    return ShellVerdict(True, OFFERED)
+
+
+def switch_is_off(raw: Optional[str]) -> bool:
+    """`SUTRA_BUILDER_SHELL`: unset or empty leaves the shell to the other conditions (the default); a value is on only if it is an explicit on word (`1 true yes on`, any case, spaces ignored). Any other
+    value ('0', 'off', 'disabled', 'no', a typo) is off: the switch exists to stop the shell, so a value nobody can read as on never leaves it on."""
+    text = (raw or "").strip().lower()
+    return bool(text) and text not in ON_WORDS
+
+
+_KNOWS: dict[tuple, frozenset] = {}
+_CHUNK = 8 * 1024 * 1024
+
+
+def program_knows(exe: str, keys: tuple[str, ...]) -> bool:
+    """Do the bytes of the program `exe` contain every name in `keys`? The settings the shell gets name keys that a program drops without a word when it does not know them, so a program that lacks one is
+    not trusted with them. Read in chunks (a program of this kind is 100 to 300 MB), remembered per file (path, size, time). A program that cannot be found or read, or an empty `keys`, is False. This is
+    evidence that the key exists in the program, not that the program enforces it: D612 says so."""
+    try:
+        path = os.path.realpath(shutil.which(exe) or exe)
+        info = os.stat(path)
+        if not keys or not os.path.isfile(path):
+            return False
+        mark = (path, info.st_size, info.st_mtime_ns)
+        if mark not in _KNOWS:
+            need = {k: k.encode() for k in keys}
+            found: set[str] = set()
+            tail = b""
+            overlap = max(len(v) for v in need.values()) - 1
+            with open(path, "rb") as handle:
+                while len(found) < len(need):
+                    chunk = handle.read(_CHUNK)
+                    if not chunk:
+                        break
+                    window = tail + chunk
+                    found.update(k for k, v in need.items() if k not in found and v in window)
+                    tail = window[-overlap:] if overlap else b""
+            _KNOWS[mark] = frozenset(found)
+            if len(_KNOWS) > 16:
+                _KNOWS.pop(next(iter(_KNOWS)))
+        return set(keys) <= _KNOWS[mark]
+    except (OSError, ValueError):
+        return False
+
+
+Runner = Callable[[list], int]
+
+
+def _run(argv: list) -> int:
+    """The exit status of a small program; -1 when it cannot be started or does not end within 10 seconds."""
+    try:
+        return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False).returncode
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return -1
+
+
+def backend_starts(platform: str, run: Runner = _run, which: Callable[[str], Optional[str]] = shutil.which) -> bool:
+    """The program's own sandbox backend is there AND starts (a file on disk is not enough: user namespaces can be switched off, an app may itself run inside a sandbox). macOS: `sandbox-exec` runs a
+    program under an allow-all profile. Linux: `bwrap` runs a program in new user, process and network namespaces over a read-only root, and `socat` is on the PATH (the program's own install hint is
+    `apt install bubblewrap socat`). Anything else, or any failure, is False."""
+    if platform == "darwin":
+        return os.path.exists("/usr/bin/sandbox-exec") and run(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/true"]) == 0
+    if platform == "linux":
+        bwrap, socat = which("bwrap"), which("socat")
+        if not (bwrap and socat):
+            return False
+        return run([bwrap, "--unshare-user", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "true"]) == 0
+    return False
+
+
+def facts_from_host(*, exe: str = "", keys: tuple[str, ...] = (), environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None,
+                    run: Runner = _run, which: Callable[[str], Optional[str]] = shutil.which) -> ShellFacts:
+    """Looks at the host for one call: the platform, `SUTRA_BUILDER_SHELL`, `J2_SANDBOX`, the backend, the program `exe` and the managed policy places. Never raises: whatever cannot be read is the closed value."""
+    env = os.environ if environ is None else environ
+    plat = "linux" if (platform or sys.platform).startswith("linux") else (platform or sys.platform)
+    raw = env.get(ENV_SWITCH)
+    killed = switch_is_off(raw)
+    if killed:
+        log.warning("%s=%r is not an on word (%s): no builder gets a shell", ENV_SWITCH, raw, "/".join(ON_WORDS))
+    policy = True
+    backend = program = False
+    try:
+        folder = MANAGED_DIRS.get(plat)
+        policy = bool(folder) and (os.path.exists(os.path.join(folder, "managed-settings.json")) or os.path.isdir(os.path.join(folder, "managed-settings.d")))
+        if plat == "darwin" and not policy:
+            policy = any(glob.glob(pattern) for pattern in MANAGED_PROFILES)
+        if plat not in ("darwin", "linux"):            # a platform with no shell: an unknown one must not be taken for "no policy"
+            policy = True
+        if not killed:                                  # nothing is started or read for a shell that is off anyway
+            backend = backend_starts(plat, run, which)
+            program = program_knows(exe, keys)
+    except Exception:                                   # noqa: BLE001  (any doubt is the closed value)
+        log.warning("the host could not be inspected for a builder shell", exc_info=True)
+        return ShellFacts(platform=plat, killed=True, j2_sandbox=env.get("J2_SANDBOX"))
+    return ShellFacts(platform=plat, killed=killed, j2_sandbox=env.get("J2_SANDBOX"), backend=backend, program=program, managed_policy=policy)

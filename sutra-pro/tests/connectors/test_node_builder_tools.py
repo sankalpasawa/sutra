@@ -150,38 +150,49 @@ def test_the_narrowed_grant_is_a_copy_and_the_engines_own_is_untouched(folders):
 def test_the_words_of_the_grant_line_are_true_for_each_case_and_no_shell_level_exists_in_the_code():
     from sutra_app.orchestrator import builder_rights
     assert not hasattr(builder_rights, "SHELL_LEVELS") and not hasattr(builder_rights, "owner_words") and not hasattr(NodeRights(), "shell")
-    assert node_tools.words(NARROWEST) == "own folder; sandboxed shell; no web"
-    assert node_tools.words(NodeRights((0, 1, 4), "none")) == "own folder; sandboxed shell; no web"
+    assert node_tools.words(NARROWEST) == "own folder; shell if verified; no web"      # D612: a condition, never a claim that a shell exists
+    assert node_tools.words(NodeRights((0, 1, 4), "none")) == "own folder; shell if verified; no web"
 
 
-# ---- D592: the shell, only inside the OS sandbox ------------------------------------------------------------------------------------
+# ---- D592, D612: the shell, only when the host verified the call ------------------------------------------------------------------------
 
 def sandboxed_grant(folders) -> ToolGrant:
-    return builder_grant(folders).model_copy(update={"sandbox": True})
+    return builder_grant(folders).model_copy(update={"sandbox": True, "sandbox_ready": True})
 
 
 @pytest.mark.parametrize("rights", [NARROWEST, NodeRights((0, 1), "none"), NodeRights((0, 1, 2, 3, 4), "git_reads")])
-def test_a_sandboxed_step_gets_the_shell_and_still_no_web(folders, rights):
-    """D592 (SUT-55): a builder that runs inside the OS sandbox may run commands, so it can run the tests of what it writes. The web stays closed, and so does the network the
-    sandbox opens only for a WebFetch domain rule: no such rule survives."""
-    narrowed = node_tools.narrow(sandboxed_grant(folders), rights)
-    assert narrowed.tools == ("Read", "Write", "Edit", "Glob", "Grep", "Bash")
+def test_a_verified_step_gets_the_shell_marked_confined_and_still_no_web(folders, rights):
+    """D592 (SUT-55): a builder whose shell the host verified may run commands, so it can run the tests of what it writes. The web stays closed, and so does the network the
+    sandbox opens only for a WebFetch domain rule: no such rule survives. D612: the grant is marked `confined_shell`, the one fact the connector keys its shell settings on."""
+    narrowed = node_tools.narrow(sandboxed_grant(folders), rights, shell_ok=True)
+    assert narrowed.tools == ("Read", "Write", "Edit", "Glob", "Grep", "Bash") and narrowed.confined_shell is True
     assert "Bash" in narrowed.allow and narrowed.sandbox is True
     for name in ("WebSearch", "WebFetch"):
         assert name not in narrowed.tools and not any(a.split("(", 1)[0] == name for a in narrowed.allow)
 
 
-def test_without_the_sandbox_no_step_gets_the_shell(folders):
-    """D592: the shell follows the sandbox, never a grant: an unsandboxed call (sandbox off, native Windows) keeps the D386 list."""
+@pytest.mark.parametrize("sandbox,ready", [(False, False), (True, False), (True, True)])
+def test_a_sandboxed_grant_alone_never_gets_the_shell(folders, sandbox, ready):
+    """D612: `ToolGrant.sandbox` (even `sandbox_ready`) is not the verdict; only `shell_ok` is. D592 offered the shell on `sandbox` alone."""
+    grant = builder_grant(folders).model_copy(update={"sandbox": sandbox, "sandbox_ready": ready})
     for rights in (NARROWEST, NodeRights((0, 1, 2, 3, 4), "shell")):
-        narrowed = node_tools.narrow(builder_grant(folders), rights)
-        assert "Bash" not in narrowed.tools and "Bash" not in narrowed.allow
+        narrowed = node_tools.narrow(grant, rights)
+        assert "Bash" not in narrowed.tools and "Bash" not in narrowed.allow and narrowed.confined_shell is False
 
 
-def test_a_sandboxed_step_is_started_with_the_shell_inside_the_sandbox(fake, tmp_path, folders):
-    """The real command line: the shell is offered and allowed, and the settings carry the CLI's sandbox, which fences its writes to the folder and its reads out of the home folder."""
+def test_a_grant_whose_engine_list_never_had_the_shell_does_not_gain_one(folders):
+    odd = ToolGrant(tools=("Read", "Write"), allow=("Read", "Write"), cwd=folders[0], root=folders[1], usd=0.5, log_chars=10, sandbox=True, sandbox_ready=True)
+    narrowed = node_tools.narrow(odd, NARROWEST, shell_ok=True)
+    assert "Bash" not in narrowed.tools and narrowed.confined_shell is False
+
+
+def test_a_step_with_a_verified_shell_is_started_with_confined_settings(fake, tmp_path, folders, monkeypatch):
+    """The real command line: the shell is offered and allowed, and the settings are the confined ones (`failIfUnavailable`, no network, the read fence), not today's."""
+    from sutra_app.connectors import claude as claude_module, shell_gate
+    monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
     fake.sequence("ok_plain").reply(text="built")
     router = rig(fake, tmp_path, NodeRights((0, 1), "none"))
+    router.shell_facts = lambda: shell_gate.ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
     try:
         run(router, sandboxed_grant(folders), NODE_TAG)
         argv = command_of(fake)
@@ -192,8 +203,23 @@ def test_a_sandboxed_step_is_started_with_the_shell_inside_the_sandbox(fake, tmp
     assert "Bash" in allowed and not any(a.startswith("WebFetch") or a == "WebSearch" for a in allowed)
     settings = json.loads(value(argv, "--settings"))
     sandbox = settings["sandbox"]
-    assert sandbox["enabled"] is True and sandbox["allowUnsandboxedCommands"] is False
-    assert sandbox["filesystem"]["allowWrite"] == [folders[0]] and sandbox["filesystem"]["denyRead"] == ["~/"]
+    assert sandbox["enabled"] is True and sandbox["failIfUnavailable"] is True and sandbox["allowUnsandboxedCommands"] is False
+    assert sandbox["network"] == {"strictAllowlist": True, "allowedDomains": []} and settings["permissions"]["deny"] == ["WebFetch", "WebSearch"]
+    assert sandbox["filesystem"]["allowWrite"] == [folders[0]] and "~/" in sandbox["filesystem"]["denyRead"] and len(sandbox["filesystem"]["denyRead"]) > 1
+
+
+def test_a_sandboxed_step_with_no_verdict_is_started_without_the_shell(fake, tmp_path, folders):
+    """The fake program cannot be verified (its bytes lack the settings keys): the real gate says no, the call still runs, with the file tools of D386 and today's settings."""
+    fake.sequence("ok_plain").reply(text="built")
+    router = rig(fake, tmp_path, NodeRights((0, 1), "none"))
+    try:
+        run(router, sandboxed_grant(folders), NODE_TAG)
+        argv = command_of(fake)
+    finally:
+        router.close()
+    assert value(argv, "--tools") == "Read,Write,Edit,Glob,Grep" and "Bash" not in value(argv, "--allowedTools")
+    settings = json.loads(value(argv, "--settings"))
+    assert "failIfUnavailable" not in settings["sandbox"] and settings["sandbox"]["filesystem"]["denyRead"] == ["~/"]
 
 
 # ---- Codex ---------------------------------------------------------------------------------------------------------------------

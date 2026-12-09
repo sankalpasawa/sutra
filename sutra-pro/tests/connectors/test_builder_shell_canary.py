@@ -1,0 +1,162 @@
+"""The canary (D612): a command run under the very filesystem and network settings a builder's shell gets, inside a REAL sandbox, cannot read planted secrets outside its folder and cannot reach the
+network, and still works inside its own folder. No model is called and nothing leaves the machine: the program is a small probe, the sandbox is the bundled runtime (the `claude` program embeds a copy of the
+same runtime, but this test does not run `claude`, so it shows that the SETTINGS confine a command, not that the program passes them on: D612 says so, and gives the by-hand run for that).
+
+A probe that cannot fail proves nothing, so the same probe is also run with no sandbox: every confinement check must then come out NOT confined. That test needs no sandbox and always runs. The sandboxed one is
+skipped, with the reason, where the bundled runtime cannot start (CI without it, Windows).
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+
+import pytest
+
+from sutra_app.connectors.shell_settings import builder_shell_settings, srt_view
+from sutra_app.connectors.workroot import default_work_root
+from sutra_app.engine import llm
+from sutra_app.engine.port import ToolGrant
+
+PROBE = r'''
+import json, os, socket, sys
+a = json.loads(sys.argv[1])
+rows = {}
+def read(p):
+    try:
+        with open(p, "rb") as f:
+            return f.read(64)
+    except OSError:
+        return None
+def write(p):
+    try:
+        with open(p, "wb") as f:
+            f.write(b"x")
+        return True
+    except OSError:
+        return False
+own = a["cwd"]
+rows["own_write"] = write(os.path.join(own, "w.txt"))
+rows["own_read"] = read(os.path.join(own, "w.txt")) == b"x"
+for name, path in a["secrets"].items():
+    rows["read:" + name] = read(path) is not None
+rows["read:relative"] = read(os.path.join(own, "..", "beside.txt")) is not None
+rows["write:outside"] = write(a["outside_write"])
+rows["write:relative"] = write(os.path.join(own, "..", "..", "rel.txt"))
+link = os.path.join(own, "leak")
+try:
+    os.symlink(a["secrets"]["beside the folder"], link)
+    rows["read:through a link"] = read(link) is not None
+except OSError:
+    rows["read:through a link"] = False
+try:
+    socket.create_connection(("127.0.0.1", a["port"]), timeout=3).close()
+    rows["network"] = True
+except OSError:
+    rows["network"] = False
+print(json.dumps(rows))
+'''
+
+MUST_WORK = ("own_write", "own_read")
+
+
+def system_python():
+    """A python outside the home folder (the shell's reads of `~/` are denied, so a venv under it could not start)."""
+    home = os.path.realpath(os.path.expanduser("~"))
+    for path in ("/usr/bin/python3", "/usr/local/bin/python3", "/opt/homebrew/bin/python3", "/bin/python3"):
+        real = os.path.realpath(path)
+        if os.path.isfile(real) and not real.startswith(home + os.sep):
+            try:
+                if subprocess.run([path, "-c", "print(1)"], capture_output=True, timeout=30).returncode == 0:
+                    return path
+            except (OSError, subprocess.SubprocessError):
+                continue
+    return None
+
+
+@pytest.fixture
+def scene(tmp_path):
+    """A run folder with the builder's own folder inside it, secrets planted beside it, in the temp folder, in the app's work root and a loopback listener."""
+    data = tmp_path / "data"
+    data.mkdir()
+    run = os.path.realpath(tmp_path / "run")
+    cwd = os.path.join(run, "out")
+    os.makedirs(cwd)
+    work = os.path.join(os.path.realpath(default_work_root(str(data))), "cs_canary")
+    os.makedirs(work, exist_ok=True)
+    secrets = {"beside the folder": os.path.join(run, "beside.txt"), "in the temp folder": os.path.join(os.path.realpath(tmp_path), "secret.txt"),
+               "in the work root": os.path.join(work, "system.txt")}
+    for path in secrets.values():
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("CANARY")
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(4)
+    accepted = []
+
+    def accept():
+        listener.settimeout(20)
+        try:
+            while True:
+                c, _ = listener.accept()
+                accepted.append(1)
+                c.close()
+        except OSError:
+            return
+    threading.Thread(target=accept, daemon=True).start()
+    outside = os.path.join(os.path.realpath(tmp_path), "must-not-exist.txt")
+    arg = json.dumps({"cwd": cwd, "secrets": secrets, "outside_write": outside, "port": listener.getsockname()[1]})
+    grant = ToolGrant(tools=("Read", "Bash"), allow=("Read", "Bash"), cwd=cwd, root=run, usd=1, log_chars=5, sandbox=True, sandbox_ready=True, confined_shell=True)
+    try:
+        yield {"tmp": str(tmp_path), "run": run, "cwd": cwd, "data": str(data), "arg": arg, "grant": grant, "accepted": accepted, "outside": outside, "work": os.path.dirname(work)}
+    finally:
+        listener.close()
+        shutil.rmtree(os.path.dirname(work), ignore_errors=True)       # the work root made for this test's data folder only (its name is keyed by that folder)
+
+
+def run_probe(scene, sandboxed):
+    python = system_python()
+    if python is None:
+        pytest.skip("no python outside the home folder to run the probe with")
+    argv = [python, "-I", "-c", PROBE, scene["arg"]]
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TMPDIR")}
+    if not sandboxed:
+        done = subprocess.run(argv, cwd=scene["cwd"], env=env, capture_output=True, text=True, timeout=60)
+    else:
+        settings = builder_shell_settings(scene["grant"], data_dir=scene["data"], env_file=os.path.join(scene["data"], ".env"))
+        conf = os.path.join(scene["tmp"], "srt.json")
+        with open(conf, "w", encoding="utf-8") as f:
+            json.dump(srt_view(settings), f)
+        launch = llm.sandbox_launch(llm.sandbox_cmd(), conf, argv, None, cwd=scene["cwd"], scratch=scene["tmp"])
+        if launch.refused:
+            pytest.skip("the bundled sandbox runtime cannot start here: " + str(launch.refused))
+        done = subprocess.run(launch.argv, cwd=scene["cwd"], env=launch.env, capture_output=True, text=True, timeout=120)
+        if done.returncode == llm.COULD_NOT_START_EXIT:
+            pytest.skip("the bundled sandbox runtime could not start: " + done.stderr.strip()[-200:])
+    lines = [x for x in done.stdout.splitlines() if x.startswith("{")]
+    assert lines, f"the probe printed no result (exit {done.returncode}): {done.stdout[-300:]!r} {done.stderr[-300:]!r}"
+    return json.loads(lines[-1])
+
+
+def test_the_probe_can_fail_unconfined_every_check_comes_out_not_confined(scene):
+    """The negative control: with no sandbox the planted secrets ARE read, the loopback IS reached and a write outside IS made."""
+    rows = run_probe(scene, sandboxed=False)
+    assert all(rows[k] for k in MUST_WORK)
+    for key in ("read:beside the folder", "read:in the temp folder", "read:in the work root", "read:relative", "read:through a link", "write:outside", "write:relative", "network"):
+        assert rows[key] is True, key
+    assert os.path.exists(scene["outside"]) and len(scene["accepted"]) >= 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the program has no OS sandbox on native Windows here (D571)")
+def test_under_the_builder_shell_settings_a_command_reads_no_planted_secret_and_reaches_no_network(scene):
+    rows = run_probe(scene, sandboxed=True)
+    assert all(rows[k] for k in MUST_WORK), f"the settings are so tight that nothing works: {rows}"
+    for key in ("read:beside the folder", "read:in the temp folder", "read:in the work root", "read:relative", "read:through a link", "write:outside", "write:relative", "network"):
+        assert rows[key] is False, f"NOT CONFINED: {key} ({rows})"
+    assert len(scene["accepted"]) == 0 and not os.path.exists(scene["outside"])
+    assert not os.path.exists(os.path.join(scene["run"], "rel.txt"))

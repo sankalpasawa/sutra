@@ -44,6 +44,7 @@ from .errors import (
 )
 from .health import API_KEY_REFUSED, HealthBook, HealthState
 from .jsonio import parse_reply
+from . import shell_gate, shell_settings, shell_sweep
 from .node_tools import NARROWEST, NodeRights, narrow as narrow_tools
 from .models import (
     AskRequest, ConnectorEvent, JsonRequest, JsonResult, M, Message, Pick, Provider, Quota, RouteContext, SESSION_ID_PATTERN,
@@ -381,6 +382,7 @@ class Router:
         self.on_tool: Optional[Callable[[Any, str, str, str], None]] = None   # MAN-14: `(tag, name, kind, base_name)` for each tool call of a call whose tag names a node; set by the node's host
         self.live_cap: Optional[Callable[[], Optional[float]]] = None      # D409: what the next builder call of this step may spend NOW (the project's and the month's remainder, shared by the steps that run); None = nothing limits it
         self.node_rights: Optional[NodeRights] = None          # D380: what a step's frozen grant lets its builder tools be; set by the factory for a node's host, None = the narrowest
+        self.shell_facts: Callable[[], shell_gate.ShellFacts] = self._shell_facts_now      # D612: what the host looks like for the builder-shell gate (a test replaces it)
         self.independence = Independence()                     # who built a run's work, so Audit can go to the other model (off unless the policy says so)
         self._today: dict[str, list] = {}                      # provider -> [date, calls, tokens, usd]
         self._background: list[threading.Thread] = []
@@ -893,7 +895,11 @@ class Router:
         J2's whole list. A call of a step of a project is taken down to what that step's frozen grant allows; with no rights known it is the narrowest list."""
         if grant is None or not (getattr(tag, "node_id", "") or self.node_rights is not None):
             return grant                                        # a router made for a step's process (`node_rights` set from its task file) narrows even a call whose tag lost the node
-        narrowed = narrow_tools(grant, self.node_rights or NARROWEST)
+        rights = self.node_rights or NARROWEST
+        verdict = shell_gate.decide(grant, tag, self.shell_facts()) if "Bash" in getattr(grant, "tools", ()) else shell_gate.ShellVerdict(False, "no_shell_asked")
+        if verdict.reason != "no_shell_asked":
+            log.info("builder shell: %s", "offered" if verdict.offered else f"not offered ({verdict.reason})")
+        narrowed = narrow_tools(grant, rights, shell_ok=verdict.offered)
         left = getattr(allowance, "max_usd", None)
         live = None
         if self.live_cap is not None:
@@ -920,10 +926,14 @@ class Router:
             kind="json" if (req.json_mode or req.json_schema is not None) else "text", effort=req.effort, images=list(req.images),
             schema=req.json_schema, timeout_s=req.timeout_s, partials=on_progress is not None and req.json_schema is None,
             scripted=req.scripted, run_tools=run_tools, keep=req.keep if req.run_tools is None else None, tools=tuple(tools) if req.run_tools is None else ())
+        swept: list[str] = []
         try:
             turn, state = self._ask(ask, on_progress)
         finally:
+            swept = self._sweep_after_shell(run_tools)          # D612: before the engine reads the folder, whether the call ended well or not
             self._call_finished(req.tag)
+        if swept and turn.tool_record is not None:
+            turn.tool_record["swept"] = swept
         row = state.row
         assert row is not None
         stub = turn.provider == "stub"
@@ -934,6 +944,32 @@ class Router:
             structured={"provider": turn.provider, "subtype": turn.subtype, "present": turn.structured is not None}
             if req.json_schema is not None else None,
             note=state.note, detail=row.detail, tool_record=turn.tool_record)
+
+    def _shell_facts_now(self) -> shell_gate.ShellFacts:
+        """The host facts for the builder-shell gate, read now: the claude program this router would run (the one connector that can take a builder tools call) and the settings keys the shell relies on."""
+        cfg = getattr(self._connectors.get("claude"), "cfg", None)
+        return shell_gate.facts_from_host(exe=str(getattr(cfg, "claude_exe", "") or ""), keys=shell_settings.CLI_KEYS)
+
+    @staticmethod
+    def _sweep_after_shell(run_tools: Any) -> list[str]:
+        """After a call that was given a shell (D612): end what the shell left running in its folder, then remove, inside the folder, links that leave it and named pipes or sockets (`shell_sweep`), so
+        that the engine, which reads the folder next, finds neither. (The engine's own reads of the folder also refuse links, P131: this is one moment and that is the lock.) Nothing for any other
+        call. Never raises; what it removed is logged by relative name only."""
+        if run_tools is None or not getattr(run_tools, "confined_shell", False):
+            return []
+        try:
+            reaped = shell_sweep.reap(run_tools.cwd)
+            swept = shell_sweep.sweep(run_tools.cwd)
+            if reaped:
+                log.warning("builder shell: ended %d process(es) it left running in its folder", len(reaped))
+                shell_sweep.reap(run_tools.cwd)
+                swept = [*swept, *shell_sweep.sweep(run_tools.cwd)]
+        except Exception:                                      # noqa: BLE001  (a sweep that fails must not hide the call's own result)
+            log.warning("the builder folder could not be swept", exc_info=True)
+            return []
+        if swept:
+            log.warning("builder shell: removed from its folder: %s", ", ".join(swept[:20]))
+        return swept
 
     def _call_finished(self, tag: CallTag) -> None:
         """Tells whoever watches the engine's calls (the live view of an agent's work, D133) that this one is over, whether it answered or not."""

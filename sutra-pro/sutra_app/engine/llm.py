@@ -71,7 +71,7 @@ from .port import (
 from .run_budget import BudgetReached, CallGate, RunBudget
 
 __all__ = [
-    "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "SandboxState", "sandbox_cmd", "bundled_srt",
+    "ask", "CallTimeout", "can_read_files", "tools_on", "can_use_tools", "keep_sessions_on", "kept_session", "sandbox_on", "sandbox_status", "sandbox_state", "grant_sandbox_flags", "SandboxState", "sandbox_cmd", "bundled_srt",
     "sandbox_launch", "sandbox_setup_command", "launch_failure", "real_run_refusal", "REAL_RUN_REFUSAL_MARK", "BYPASS_STATES", "bypass_possible", "sandbox_bypass", "COULD_NOT_START_EXIT", "inside", "TOOLS", "configure", "tagged", "current_tag", "bind_atom", "bound_atom", "env_mock", "step_label", "ScriptedPort",
     "EmptyReply", "extract_json", "close_json", "extract_html", "partial_html", "LAST_META", "MOCK", "PROVIDER", "MODEL",
     "MOCK_ENV", "TAG_HOOKS", "PROGRESS_HOOKS", "NodeMeter", "NodeCapReached", "CAP_WORDS", "BudgetReached", "RunBudget", "set_budget",
@@ -696,6 +696,13 @@ def _hooked_progress(tag: CallTag, on_progress: Optional[Callable[[dict], None]]
     return composed
 
 
+def grant_sandbox_flags(state: SandboxState, windows: bool) -> tuple[bool, bool]:
+    """(on, ready) for a builder `ToolGrant`, from ONE read of the sandbox state (D612). `on` is what the grant has always carried (J2's sandbox is on and this is not native Windows, where the Claude CLI has
+    no sandbox, D571). `ready` is stricter: the state is `ready`, so a sandbox that is on but broken or not set up (every J2 launch then fails closed) never counts. Both come from the same `state`, so they
+    cannot disagree."""
+    return state.on and not windows, state.state == "ready" and not windows
+
+
 def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, json_mode=False, images=None,
         schema=None, timeout=None, tools=None, *, tag=None, provider=None, model=None) -> str:
     """One model call. `mock` is J2's scripted reply (a callable); only the stub path calls it. `images` are PNG paths and
@@ -709,9 +716,10 @@ def ask(system, user, mock, max_tokens=1500, effort="high", on_progress=None, js
     if tools is not None and not MOCK:      # mock mode ignores tools, as J2's own mock does
         if bad := _tool_problems(tools):
             raise RuntimeError("; ".join(bad))
+        sandbox, ready = grant_sandbox_flags(sandbox_state(), winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows; D612: and whether it is READY, from the same read
         grant = ToolGrant(tools=tuple(tools["tools"]), allow=tuple(tools["allow"]), cwd=os.path.realpath(tools["cwd"]),
                           root=os.path.realpath(tools["root"]), usd=float(tools["usd"]), log_chars=int(tools["log_chars"]),
-                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox_on() and not winsandbox.is_windows())      # D571: the Claude CLI has no sandbox on native Windows
+                          extra=tuple(tools.get("extra") or ()), sandbox=sandbox, sandbox_ready=ready, private_paths=tuple(login_homes()) if ready else ())
     images = [p for p in images or [] if p and os.path.exists(p)]
     LAST_META.clear()
     port = _active_port()
