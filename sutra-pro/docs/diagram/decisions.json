@@ -2750,5 +2750,10 @@
   "id": "D601",
   "label": "a workflow whose dependency is refused, unfunded or skipped is refused or held and asked about at once (P123, P124; D601)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D602",
+  "label": "Audit reads a folder up to its model's room, not 150,000 (P125)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
