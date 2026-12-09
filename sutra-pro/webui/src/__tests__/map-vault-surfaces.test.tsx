@@ -56,6 +56,7 @@ const CHART = [
 ]
 const DEPARTMENTS = [{ id: 'web-design', name: 'sutra-pulse', purpose: 'Design', node_status: 'waiting', last_status: null, live_task_id: null, session_id: 'cs_dept_web-design', functions: [] }]
 const ORG: RouteTable = {
+  'GET /api/state?dept=web-design&since=1000000000': { status: 'running' }, // the team is being made: the Agent Org asks whether its run is quiet (D611); this one is not
   'GET /api/graph?level=chart': GRAPH,
   'GET /api/chart': { version: 1, nodes: CHART },
   'GET /api/chart/notes': { notes: [], total: 0 },

@@ -89,6 +89,9 @@ export interface DocFile {
   kind: string
 }
 
+/** The one word for a live run that has nothing under way (D611): every page that would say "Working" for such a run says this instead. */
+export const WAITING_WORD = 'Waiting'
+
 export interface TeamState {
   /** running | waiting | idle | saved ... as the engine says it. */
   status: string
@@ -116,7 +119,7 @@ export interface TeamState {
   total: number
   /** The Decide for me switch as the engine holds it (`decide_for_me`): the team answers its own questions. */
   decideForMe: boolean
-  /** Seconds a live, running run has had nothing active (`quiet.seconds`, D611: nobody thinking, no part under way, no model call, nothing new published for 30 s); null while anything is active. */
+  /** Seconds a live, running run has had nothing active (`quiet.seconds`, D611: nobody thinking, no part under way, no model call, nothing new published for the declared silent time, `config.silent_after_s`); null while anything is active. */
   quietS: number | null
 }
 

@@ -11,6 +11,7 @@
  *
  *  Read through hooks/useTeamList.ts; on error the screen shows an honest empty state (never a sample team). */
 import { api } from './client'
+import { WAITING_WORD, fetchTeamState } from './teamRun'
 
 export type NodeState =
   | 'idle'
@@ -121,6 +122,8 @@ export interface TeamRow {
   purpose: string
   /** The team's five function agents, in engine order (the Agent Org card's chips). */
   functions: TeamFunctionView[]
+  /** Seconds the team's live run has had nothing active (D611), only on a row `withQuiet` changed to Waiting. */
+  quietS?: number
 }
 
 const askedTeams = (needs: NeedsYouWire[]): Set<string> =>
@@ -166,6 +169,19 @@ async function fetchTeamSource(): Promise<{ departments: DepartmentWire[]; needs
   ])
   return { departments: Array.isArray(departments) ? departments : [], needs: Array.isArray(needs) ? needs : [] }
 }
+
+/** A team that is being made but whose live run has had nothing active (D611: `quiet` of `GET /api/state?dept=`, read as `TeamState.quietS`) says Waiting, the word the team
+ *  page says, not "Being made". Only the rows that are being made are read, one `GET /api/state` each; a team that cannot be read keeps the word it has. */
+export async function withQuiet(rows: TeamRow[], read: (dept: string) => Promise<number | null> = readQuiet): Promise<TeamRow[]> {
+  return Promise.all(
+    rows.map(async (row) => {
+      if (row.tone !== 'making') return row
+      const quietS = await read(row.id).catch(() => null)
+      return quietS === null ? row : { ...row, word: WAITING_WORD, quietS }
+    }),
+  )
+}
+const readQuiet = async (dept: string): Promise<number | null> => (await fetchTeamState(dept, 1_000_000_000)).state.quietS
 
 /** GET /api/departments + GET /api/needs-you → the shared team rows (read through hooks/useTeamList.ts). */
 export async function fetchTeamRows(): Promise<TeamRow[]> {

@@ -700,14 +700,14 @@ class NodeMeter:
             return self._paused_total + (max(0.0, self._clock() - self._paused_at) if self._paused_at is not None else 0.0)
 
     def limit_words(self, which: str) -> str:
-        """The limit that `which` (`calls`, `usd`, `wall`) stands for, in plain words with its value: `400 model calls`, `5 hours of working time` (D610)."""
+        """The limit that `which` (`calls`, `usd`, `wall`) stands for, in plain words with its value: `400 model calls`, `5 hours of working time` (D610). "" when the meter has no such limit set: no value is made up."""
         if which == "calls" and self.max_calls is not None:
             return f"{self.max_calls} model call" + ("" if self.max_calls == 1 else "s")
         if which == "wall" and self.wall_s is not None:
             return f"{_span(self.wall_s)} of working time"
-        if which == "usd":
-            return f"${self.max_usd:g}" if self.max_usd is not None else "its dollar allowance"
-        return CAP_WORDS.get(which, which)
+        if which == "usd" and self.max_usd is not None:
+            return f"${self.max_usd:g}"
+        return ""
 
     def check(self) -> None:
         with self._lock:

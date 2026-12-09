@@ -2,8 +2,11 @@
  *  needsYou :2038, sModel :1081, sPlanHTML :1323). Pure: the state and the chat rows in, words out. No names of agents, no ids. */
 import { questionBody } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
+import { WAITING_WORD } from '../../api/teamRun'
 import type { ChatRow, StreamLine, StudioPart, TeamState } from '../../api/teamRun'
 import { PERSONAS, plain } from './persona'
+
+export { WAITING_WORD }
 
 /** Pause kinds that ask for an OK (real emails, more work credits) rather than an answer. */
 export const APPROVE: readonly string[] = ['send_confirm', 'approval', 'ruling_budget']
@@ -74,8 +77,9 @@ export function durationWords(seconds: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
 }
 
-/** "No agent has been active for 2 h 4 min" while a live run has nothing under way (D611), else ''. */
-export const quietWords = (s: TeamState): string => (s.quietS === null ? '' : `No agent has been active for ${durationWords(s.quietS)}`)
+/** "No agent has been active for 2 h 4 min" for a live run that has had nothing under way for `quietS` seconds (D611), else ''. */
+export const quietFor = (quietS: number | null): string => (quietS === null ? '' : `No agent has been active for ${durationWords(quietS)}`)
+export const quietWords = (s: TeamState): string => quietFor(s.quietS)
 
 /** One plain sentence for where the run is. */
 export function phase(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): string {
@@ -89,7 +93,7 @@ export function phase(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): strin
   }
   if (open.length) return s.saved ? 'Saved while it waited for you' : isApproval(s, asks) ? 'Waiting for your OK' : 'Waiting for your answer'
   if (s.status !== 'running') return s.saved ? 'Saved project' : 'Waiting for your message'
-  if (s.quietS !== null) return `Waiting. ${quietWords(s)}` // D611: the run is live but nothing is active: never "Working"
+  if (s.quietS !== null) return `${WAITING_WORD}. ${quietWords(s)}` // D611: the run is live but nothing is active: never "Working"
   const doing = s.parts.find((p) => p.st === 'doing')
   const st = stage(s)
   if (st === 0) return 'Reading your request'
@@ -194,7 +198,7 @@ const minutesOf = (t: string): number | null => {
 
 /** "Working" while the run runs ("Waiting" when it runs but nothing is active, D611), else "Worked for 12m": from the first and last line's clock times. */
 export function workedWords(lines: TalkLine[], running: boolean, quietS: number | null = null): string {
-  if (running) return quietS === null ? 'Working' : 'Waiting'
+  if (running) return quietS === null ? 'Working' : WAITING_WORD
   if (!lines.length) return ''
   const a = minutesOf(lines[0].t)
   const b = minutesOf(lines[lines.length - 1].t)

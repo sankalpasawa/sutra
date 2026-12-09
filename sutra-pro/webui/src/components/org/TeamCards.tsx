@@ -4,11 +4,12 @@
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { StatusDot } from '../shell/StatusDot'
-import { useTeamList } from '../../hooks/useTeamList'
+import { useQuietTeams, useTeamList } from '../../hooks/useTeamList'
 import { teamRoute } from '../../lib/routes'
 
 export function TeamCards(): ReactElement | null {
-  const { status, teams } = useTeamList()
+  const { status, teams: listed } = useTeamList()
+  const teams = useQuietTeams(listed)
   if (status === 'loading') return <p className="orgcards-note">Loading your teams…</p>
   if (status === 'error') return <p className="orgcards-note">Could not load your teams right now.</p>
   if (teams.length === 0) return <p className="orgcards-note">No teams yet. Start a project and its team shows here.</p>

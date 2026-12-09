@@ -5,7 +5,11 @@ import { Avatar, AGENT_COLOR } from '../../components/ui/Avatar'
 import { Pill } from '../../components/ui/Pill'
 import type { PillTone } from '../../components/ui/Pill'
 import { AgentViewPanel } from './AgentViewPanel'
+import { WAITING_WORD } from '../team/phase'
 import { ACTIVE, STATE_WORDS, clean, sentence, stopWords, usedWords, word } from './projectText'
+import { stepQuiet } from './quiet'
+import type { QuietByTeam } from './quiet'
+import { useQuiet } from './useProjectQuiet'
 import './agent-strip.css'
 
 /* The row of agent cards the old project page carried (project_view.js `stepsHtml` +
@@ -58,10 +62,12 @@ export interface AgentCard {
   attempt: number
   /** why it did not finish, in the owner's words */
   why: string
+  /** under way on paper, but its team has had nothing active (D611): the card says Waiting, not Working */
+  still: boolean
 }
 
 /** The strip's cards, straight off the snapshot: the planner is plumbing, so it is not an agent. */
-export function agentCards(snapshot: ProjectSnapshot): AgentCard[] {
+export function agentCards(snapshot: ProjectSnapshot, quiet: QuietByTeam = {}): AgentCard[] {
   const nodes = (snapshot.nodes ?? []).filter((n) => n.role !== 'planner')
   const byId = new Map(nodes.map((n) => [n.id, n] as [string, ProjectNode]))
   const asking = new Set((snapshot.questions ?? []).map((q) => q.node_id))
@@ -69,17 +75,19 @@ export function agentCards(snapshot: ProjectSnapshot): AgentCard[] {
     const files = (n.scope ?? []).map(clean).filter(Boolean)
     const after = (n.depends_on ?? []).map((id) => byId.get(id)).filter(Boolean).map((x) => nodeName(x))
     const fail = clean(n.failure_reason)
+    const still = !asking.has(n.id) && stepQuiet(snapshot, n, quiet) !== null       // D611: under way on paper, but its team has nothing active
     return {
       id: n.id,
       name: nodeName(n),
       color: colorOf(n, i),
       raw: clean(n.state),
-      state: asking.has(n.id) ? 'Waiting for your answer' : word(STATE_WORDS, n.state, 'Working'),
-      tone: asking.has(n.id) ? 'waiting' : (TONE[n.state] ?? 'neutral'),
+      state: asking.has(n.id) ? 'Waiting for your answer' : still ? WAITING_WORD : word(STATE_WORDS, n.state, 'Working'),
+      tone: asking.has(n.id) || still ? 'waiting' : (TONE[n.state] ?? 'neutral'),
       doing: files.length ? `May change: ${files.join(', ')}` : after.length ? `Starts after: ${after.join(', ')}` : '',
       used: usedWords(n),
       attempt: Number.isFinite(n.attempt) ? (n.attempt as number) : 1,
       why: fail ? sentence(stopWords(fail, snapshot.project)) : '',
+      still,
     }
   })
 }
@@ -87,7 +95,7 @@ export function agentCards(snapshot: ProjectSnapshot): AgentCard[] {
 /** The agent strip above the file tree: one card per agent of THIS project, with its real state
  *  and its real usage. Nothing while the plan has no step yet — never an invented agent. */
 export function AgentStrip({ snapshot }: { snapshot: ProjectSnapshot }): ReactElement | null {
-  const cards = agentCards(snapshot)
+  const cards = agentCards(snapshot, useQuiet())
   const [seeing, setSeeing] = useState<string | null>(null)
   if (cards.length === 0) return null
   return (
@@ -95,7 +103,7 @@ export function AgentStrip({ snapshot }: { snapshot: ProjectSnapshot }): ReactEl
       {cards.map((c) => (
         <div
           key={c.id}
-          className={`agent-card${ACTIVE.indexOf(c.raw) >= 0 ? ' working' : ''}`}
+          className={`agent-card${ACTIVE.indexOf(c.raw) >= 0 && !c.still ? ' working' : ''}`}
           data-node={c.id}
           data-state={c.raw}
         >

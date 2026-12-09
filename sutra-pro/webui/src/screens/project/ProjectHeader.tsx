@@ -16,6 +16,8 @@ import { useCrumb } from '../team/crumb'
 import { useControl } from './useControl'
 import { decisionRows } from './decisions'
 import { projectLiveLine } from './liveLine'
+import { projectQuiet, quietStatusWord } from './quiet'
+import { useQuiet } from './useProjectQuiet'
 import { LiveLineButton } from './LiveLineButton'
 import { ProjectMenu } from './ProjectMenu'
 
@@ -53,6 +55,7 @@ export function ProjectHeader({
 }): ReactElement {
   const navigate = useNavigate()
   const attention = useNeedsYouCount()
+  const quiet = useQuiet()
   const { busy, error, run } = useControl(reload)
   const { teams } = useTeamList()
   const [note, setNote] = useState('')
@@ -61,8 +64,8 @@ export function ProjectHeader({
   const final = FINAL.indexOf(p.status) >= 0
   const paused = p.paused === true && !final
   const asking = (snapshot.questions ?? []).length > 0 && (p.status === 'running' || p.status === 'reviewing')
-  const statusWord = asking ? 'Waiting for your answer' : word(STATUS_WORDS, p.status, 'Working')
-  const tone: PillTone = paused ? 'waiting' : (STATUS_TONE[p.status] ?? 'building')
+  const statusWord = asking ? 'Waiting for your answer' : quietStatusWord(word(STATUS_WORDS, p.status, 'Working'), snapshot, quiet)
+  const tone: PillTone = paused || projectQuiet(snapshot, quiet) !== null ? 'waiting' : (STATUS_TONE[p.status] ?? 'building')
   const held = paused && (snapshot.cards ?? []).some((c) => clean(c.kind) === 'scope_violation')
 
   const steps = (snapshot.nodes ?? []).filter((n) => n.role !== 'planner')
@@ -79,7 +82,7 @@ export function ProjectHeader({
   const dept = deptOf(snapshot)
   // above the title: the section and the team the plan runs in ("Clients / sutra-pulse"); never the title again
   const crumb = useCrumb(isTeamId(dept) ? dept : undefined, name)
-  const line = projectLiveLine(snapshot, (id) => teams.find((t) => t.id === id)?.name ?? '')
+  const line = projectLiveLine(snapshot, (id) => teams.find((t) => t.id === id)?.name ?? '', quiet)
   const moments = useMemo(() => decisionRows(audit, snapshot.nodes, p), [audit, snapshot.nodes, p])
 
   return (

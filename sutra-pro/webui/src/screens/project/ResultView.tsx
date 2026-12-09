@@ -3,6 +3,8 @@ import type { ReactElement } from 'react'
 import { Pill } from '../../components/ui/Pill'
 import type { PillTone } from '../../components/ui/Pill'
 import type { NodeMessage, ProjectSnapshot } from '../../api/project'
+import { projectQuiet, quietStatusWord } from './quiet'
+import { useQuiet } from './useProjectQuiet'
 import { changedFiles, clean, sentence, STATUS_WORDS, stopWords, textOf, verdictPrefix, word } from './projectText'
 import { TextBody } from '../../components/ui/FileBody'
 import { Pagination } from '../../components/ui/Pagination'
@@ -33,8 +35,9 @@ export function ResultView({
   messages: NodeMessage[]
 }): ReactElement {
   const p = snapshot.project
-  const status = p.paused ? 'Paused' : word(STATUS_WORDS, p.status, 'Working')
-  const tone: PillTone = p.paused ? 'waiting' : (TONE[p.status] ?? 'building')
+  const quiet = useQuiet()
+  const status = p.paused ? 'Paused' : quietStatusWord(word(STATUS_WORDS, p.status, 'Working'), snapshot, quiet)
+  const tone: PillTone = p.paused || projectQuiet(snapshot, quiet) !== null ? 'waiting' : (TONE[p.status] ?? 'building')
   const why = clean(p.stop_reason)
   const showWhy = why && ['stopped', 'failed', 'done_with_open_items', 'done'].includes(p.status)
 
