@@ -50,7 +50,7 @@ def _stays_inside(rule: str) -> bool:
     if not text.endswith(")"):
         return False
     pattern = text.split("(", 1)[1][:-1].strip().replace("\\", "/")
-    return bool(_RELATIVE_PATTERN.fullmatch(pattern)) and not pattern.startswith("/") and ".." not in pattern.split("/")
+    return bool(_RELATIVE_PATTERN.fullmatch(pattern)) and not pattern.startswith("/") and ".." not in (part.strip() for part in pattern.split("/"))      # each step is stripped: `.. ` may be read as `..`
 
 
 def narrow(grant: ToolGrant, rights: NodeRights) -> ToolGrant:

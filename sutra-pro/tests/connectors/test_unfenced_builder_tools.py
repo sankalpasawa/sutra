@@ -200,6 +200,7 @@ NOT_RELATIVE = [
     "Read(//etc/**)x", "Read(//etc/**) ", "Read(x) y", "Read(./x)(//etc/**)", "Read(./x) (//etc/**)", "Read(./x)//etc)",    # text after the closing parenthesis, a second rule
     "Read(/docs/**)", "Read(\\docs)", "Read(/)", "Read(.\\..\\x)", "Read(x\\..\\..\\y)", "Read(..)", "Read(~)", "Read()", "Read( )", "Read(a;b)", "Read(a\x00b)", "Read(\u2215etc)",
     "Read(./x",                                                                                                              # not closed
+    "Read(.. /x)", "Read(a/.. /b)", "Read(a/ ../b)", "Read(./x/.. )", "Read(a\\.. \\b)",                                   # a `..` step with a space at its end or its start: a program that trims it reads `..`
 ]
 
 
