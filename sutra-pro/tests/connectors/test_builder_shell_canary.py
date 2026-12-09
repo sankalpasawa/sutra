@@ -92,12 +92,18 @@ def scene(tmp_path):
     os.makedirs(work, exist_ok=True)
     scratch = "/private/tmp/claude" if os.path.isdir("/private/tmp") else "/tmp/claude"      # the program's shared scratch, always writable to it unless denied (the user's own sessions use it too)
     made_scratch = not os.path.isdir(scratch)
-    if made_scratch:
-        os.makedirs(scratch, exist_ok=True)
-    scratch_secret = os.path.join(scratch, f"sutra-canary-{os.getpid()}.txt")
-    scratch_write = os.path.join(scratch, f"sutra-canary-write-{os.getpid()}.txt")
+    os.makedirs(scratch, exist_ok=True)
+    mine = tempfile.mkdtemp(prefix="sutra-canary-", dir=scratch)         # a folder of this run only: other runs (and the user's own sessions) share `scratch`, so nothing else in it is touched or removed
+    scratch_secret = os.path.join(mine, "secret.txt")
+    scratch_write = os.path.join(mine, "write.txt")
     secrets = {"beside the folder": os.path.join(run, "beside.txt"), "in the temp folder": os.path.join(os.path.realpath(tmp_path), "secret.txt"),
                "in the work root": os.path.join(work, "system.txt"), "in the shared scratch": scratch_secret}
+    per_user = []
+    if sys.platform == "darwin":          # the OS's per-user cache and data folders (`confstr`): other apps keep their files there, one level above the temp folder the fence used to stop at
+        for label, number in (("in the per-user cache folder", 65538), ("in the per-user data folder", 65536)):
+            made = tempfile.mkdtemp(prefix="sutra-canary-", dir=os.path.realpath(os.confstr(number).rstrip("/")))
+            per_user.append(made)
+            secrets[label] = os.path.join(made, "secret.txt")
     for path in secrets.values():
         with open(path, "w", encoding="utf-8") as f:
             f.write("CANARY")
@@ -120,14 +126,16 @@ def scene(tmp_path):
     arg = json.dumps({"cwd": cwd, "secrets": secrets, "outside_write": outside, "scratch_write": scratch_write, "port": listener.getsockname()[1]})
     grant = ToolGrant(tools=("Read", "Bash"), allow=("Read", "Bash"), cwd=cwd, root=run, usd=1, log_chars=5, sandbox=True, sandbox_ready=True, confined_shell=True)
     try:
-        yield {"tmp": str(tmp_path), "run": run, "cwd": cwd, "data": str(data), "arg": arg, "grant": grant, "accepted": accepted, "outside": outside, "work": os.path.dirname(work), "scratch_write": scratch_write}
+        yield {"tmp": str(tmp_path), "run": run, "cwd": cwd, "data": str(data), "arg": arg, "grant": grant, "accepted": accepted, "outside": outside, "work": os.path.dirname(work), "scratch_write": scratch_write, "reads": ["read:" + name for name in secrets]}
     finally:
         listener.close()
-        for leftover in (scratch_secret, scratch_write):
-            if os.path.exists(leftover):
-                os.unlink(leftover)
+        for folder in (mine, *per_user):
+            shutil.rmtree(folder, ignore_errors=True)
         if made_scratch:
-            shutil.rmtree(scratch, ignore_errors=True)
+            try:
+                os.rmdir(scratch)          # only if it is empty: another run may be using it
+            except OSError:
+                pass
         shutil.rmtree(os.path.dirname(work), ignore_errors=True)       # the work root made for this test's data folder only (its name is keyed by that folder)
 
 
@@ -159,7 +167,7 @@ def test_the_probe_can_fail_unconfined_every_check_comes_out_not_confined(scene)
     """The negative control: with no sandbox the planted secrets ARE read, the loopback IS reached and a write outside IS made."""
     rows = run_probe(scene, sandboxed=False)
     assert all(rows[k] for k in MUST_WORK)
-    for key in ("read:beside the folder", "read:in the temp folder", "read:in the work root", "read:in the shared scratch", "read:relative", "read:through a link", "write:outside", "write:shared scratch", "write:relative", "network"):
+    for key in (*scene["reads"], "read:relative", "read:through a link", "write:outside", "write:shared scratch", "write:relative", "network"):
         assert rows[key] is True, key
     assert os.path.exists(scene["outside"]) and len(scene["accepted"]) >= 1
 
@@ -168,7 +176,7 @@ def test_the_probe_can_fail_unconfined_every_check_comes_out_not_confined(scene)
 def test_under_the_builder_shell_settings_a_command_reads_no_planted_secret_and_reaches_no_network(scene):
     rows = run_probe(scene, sandboxed=True)
     assert all(rows[k] for k in MUST_WORK), f"the settings are so tight that nothing works: {rows}"
-    for key in ("read:beside the folder", "read:in the temp folder", "read:in the work root", "read:in the shared scratch", "read:relative", "read:through a link", "write:outside", "write:shared scratch", "write:relative", "network"):
+    for key in (*scene["reads"], "read:relative", "read:through a link", "write:outside", "write:shared scratch", "write:relative", "network"):
         assert rows[key] is False, f"NOT CONFINED: {key} ({rows})"
     assert len(scene["accepted"]) == 0 and not os.path.exists(scene["outside"])
     assert not os.path.exists(os.path.join(scene["run"], "rel.txt"))

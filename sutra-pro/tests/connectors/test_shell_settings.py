@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import sys
 import tempfile
 
 import pytest
@@ -43,11 +44,19 @@ def grant(places):
                      private_paths=(places["outside"], "/placeholder/.claude"))
 
 
+def per_user_expected():
+    """macOS keeps one user's temp (`T`), cache (`C`) and data (`0`) folders side by side in `/private/var/folders/xx/yyyy`: the parent is what a shell must not read (spelled out here from the three
+    `confstr` answers, 65536 to 65538 = `_CS_DARWIN_USER_DIR`, `_CS_DARWIN_USER_TEMP_DIR`, `_CS_DARWIN_USER_CACHE_DIR`). Nowhere else has such a folder."""
+    if sys.platform != "darwin":
+        return []
+    return list(dict.fromkeys(os.path.dirname(os.path.realpath(os.confstr(n).rstrip("/"))) for n in (65536, 65537, 65538)))
+
+
 def scratch_for(places, work_root=None):
     """The places outside the home folder that hold other projects' prompts and the user's scratchpads, spelled out here rather than taken from the code under test."""
     tmp = os.path.realpath(tempfile.gettempdir())
     root = os.path.realpath(work_root or default_work_root(places["data"]))
-    found = [root, os.path.join(tmp, f"sutra-app-{os.getuid()}"), tmp, *([os.path.realpath(os.environ["TMPDIR"])] if os.environ.get("TMPDIR") else []),
+    found = [root, os.path.join(tmp, f"sutra-app-{os.getuid()}"), tmp, *per_user_expected(), *([os.path.realpath(os.environ["TMPDIR"])] if os.environ.get("TMPDIR") else []),
              "/tmp/claude", "/private/tmp/claude", "/tmp/claude*", "/private/tmp/claude*"]
     return list(dict.fromkeys(found))
 
@@ -277,3 +286,86 @@ def test_the_cli_keys_the_gate_looks_for_are_exactly_the_keys_the_settings_rely_
                 yield from keys(v)
     sent = {k for k in keys(got) if k not in structure}
     assert sent == set(CLI_KEYS), (sent ^ set(CLI_KEYS))
+
+
+# ---- review round 2: the whole per-user folder, and the places the check must see denied ---------------------------------------------------
+
+def test_per_user_folders_is_the_parent_of_the_oss_own_temp_cache_and_data_folders(tmp_path):
+    """macOS: `.../xx/yyyy/T`, `/C` and `/0` sit side by side; the parent holds every app's cache and data. Taken from the OS's own answer, never from a path written here."""
+    base = os.path.realpath(tmp_path) + "/var/folders/xx/yyyy"
+    answers = {65536: base + "/0/", 65537: base + "/T/", 65538: base + "/C/"}
+    assert shell_settings.per_user_folders(lambda name: answers[name]) == [base]
+    other = os.path.realpath(tmp_path) + "/var/folders/zz/other"
+    mixed = {65536: base + "/0/", 65537: other + "/T/", 65538: "a/b"}
+    assert shell_settings.per_user_folders(lambda name: mixed[name]) == [base, other]
+
+
+def test_per_user_folders_is_empty_where_the_os_has_no_such_answer_and_never_a_wide_folder(tmp_path):
+    def unknown(name):
+        raise ValueError("unrecognized configuration name")
+    assert shell_settings.per_user_folders(unknown) == []
+    assert shell_settings.per_user_folders(lambda name: "") == []
+    for wide in ("/", "/T/", "/a/T", "/a/b/T/", "/a/b/c/T/"):                     # the parent would be "/", "/", "/a", "/a/b" or "/a/b/c": the disk, not a user's folder
+        assert shell_settings.per_user_folders(lambda name, w=wide: w) == [], wide
+    assert shell_settings.per_user_folders(lambda name: "/a/b/c/d/T/") == ["/a/b/c/d"]
+
+
+def test_the_scratch_places_and_the_settings_hold_the_per_user_folder_and_the_check_wants_it(places, grant, monkeypatch):
+    per_user = "/pretend/var/folders/xx/yyyy"
+    monkeypatch.setattr(shell_settings, "per_user_folders", lambda: [per_user])
+    assert per_user in shell_settings.scratch_places()
+    got = builder_shell_settings(grant, data_dir=places["data"], env_file=places["env"])
+    assert per_user in got["sandbox"]["filesystem"]["denyRead"] and confinement_problems(got, grant) == []
+    got["sandbox"]["filesystem"]["denyRead"].remove(per_user)
+    assert any(per_user in line and "not denied for reading" in line for line in confinement_problems(got, grant))
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS has a per-user folder of the OS")
+def test_on_macos_the_real_settings_deny_the_whole_per_user_folder_not_just_its_temp_part(places, grant):
+    deny = builder_shell_settings(grant, data_dir=places["data"], env_file=places["env"])["sandbox"]["filesystem"]["denyRead"]
+    for n in (65536, 65537, 65538):
+        folder = os.path.realpath(os.confstr(n).rstrip("/"))
+        assert os.path.dirname(folder) in deny, folder
+        assert folder not in deny or folder == os.path.dirname(folder)
+
+
+def test_the_check_sees_the_data_folder_the_secrets_file_and_the_sign_in_folders_denied(places, grant):
+    got = builder_shell_settings(grant, data_dir=places["data"], env_file=places["env"])
+    args = dict(data_dir=places["data"], env_file=places["env"])
+    assert confinement_problems(got, grant, **args) == []
+    for what, place in (("data folder", places["data"]), ("secrets file", places["env"]), ("sign-in folder", places["outside"]), ("sign-in folder", "/placeholder/.claude")):
+        weak = copy.deepcopy(got)
+        weak["sandbox"]["filesystem"]["denyRead"].remove(os.path.realpath(place))
+        problems = confinement_problems(weak, grant, **args)
+        assert any(what in line and "not denied for reading" in line for line in problems), (what, problems)
+    only_data = copy.deepcopy(got)
+    only_data["sandbox"]["filesystem"]["denyRead"].remove(os.path.realpath(places["env"]))
+    assert not any("secrets file" in line for line in confinement_problems(only_data, grant, data_dir=places["data"]))      # a place not named to the check is not asked about
+
+
+@pytest.mark.parametrize("which, word", [("data_dir", "data folder"), ("env_file", "secrets file")])
+def test_the_connector_refuses_settings_that_leave_the_data_folder_or_secrets_file_readable(fake, tmp_path, places, grant, monkeypatch, which, word):
+    """The connector must hand the check its own data folder and secrets file, not just trust what the builder of the settings did."""
+    real = shell_settings.builder_shell_settings
+    cfg = ConnectorConfig(**fake.config_kwargs(tmp_path))
+
+    def weak(g, **kw):
+        out = real(g, **kw)
+        out["sandbox"]["filesystem"]["denyRead"].remove(os.path.realpath(kw[which]))
+        return out
+    monkeypatch.setattr(claude_module, "builder_shell_settings", weak)
+    with pytest.raises(InvalidRequestError, match=f"{word} is not denied"):
+        run_tools_settings(grant, data_dir=cfg.data_dir, env_file=places["env"], work_root=cfg.resolved_work_root())
+    from sutra_app.connectors.router import Router
+    from tests.connectors.test_node_builder_tools import policy
+    fake.sequence("ok_plain").reply(text="built")
+    router = Router({"claude": ClaudeConnector(cfg)}, policy(), sleep=lambda s: None)
+    router.node_rights = NodeRights((0, 1, 2, 3, 4), "git_reads")
+    router.shell_facts = lambda: ShellFacts(platform="darwin", killed=False, j2_sandbox=None, backend=True, program=True, managed_policy=False)
+    monkeypatch.setattr(claude_module, "program_knows", lambda exe, keys: True)
+    try:
+        with pytest.raises(InvalidRequestError, match=f"{word} is not denied"):
+            router.complete(CompletionRequest(system="s", user="u", tag=NODE_TAG, run_tools=grant))
+    finally:
+        router.close()
+    assert fake.model_calls("claude") == []

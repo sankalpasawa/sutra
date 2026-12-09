@@ -501,7 +501,7 @@ def run_tools_settings(grant: Any, *, data_dir: Any = None, env_file: Any = None
         if data_dir is None or env_file is None:
             raise InvalidRequestError("a builder's shell needs the app's data folder and secrets file to fence them off", provider="claude")
         settings = builder_shell_settings(grant, data_dir=data_dir, env_file=env_file, work_root=work_root)
-        if problems := confinement_problems(settings, grant, work_root=work_root):
+        if problems := confinement_problems(settings, grant, work_root=work_root, data_dir=data_dir, env_file=env_file):
             raise InvalidRequestError("a builder's shell would not be confined, so the call was not started: " + "; ".join(problems), provider="claude")
         return settings
     folders = [os.path.realpath(grant.cwd)] + [os.path.realpath(x) for x in grant.extra]

@@ -19,6 +19,7 @@ from sutra_app.connectors.models import ConnectorConfig
 from sutra_app.connectors.node_tools import NARROWEST, NodeRights
 from sutra_app.connectors.policy import parse_policy
 from sutra_app.connectors.router import Router
+from sutra_app.connectors.workroot import default_work_root
 from sutra_app.engine.port import CallTag, CompletionRequest, ToolGrant
 
 FULL_TOOLS = ("Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch")
@@ -206,6 +207,11 @@ def test_a_step_with_a_verified_shell_is_started_with_confined_settings(fake, tm
     assert sandbox["enabled"] is True and sandbox["failIfUnavailable"] is True and sandbox["allowUnsandboxedCommands"] is False
     assert sandbox["network"] == {"strictAllowlist": True, "allowedDomains": []} and settings["permissions"]["deny"] == ["WebFetch", "WebSearch"]
     assert sandbox["filesystem"]["allowWrite"] == [folders[0]] and "~/" in sandbox["filesystem"]["denyRead"] and len(sandbox["filesystem"]["denyRead"]) > 1
+    # the connector hands the settings ITS OWN work root and data folder (not the defaults): a configured, non-default work root must be unreadable from the shell too
+    cfg = fake.config_kwargs(tmp_path)
+    denied = sandbox["filesystem"]["denyRead"]
+    assert os.path.realpath(cfg["work_root"]) in denied and os.path.realpath(cfg["data_dir"]) in denied
+    assert os.path.realpath(cfg["work_root"]) != os.path.realpath(default_work_root(cfg["data_dir"]))      # the test would prove nothing if the two were the same
 
 
 def test_a_sandboxed_step_with_no_verdict_is_started_without_the_shell(fake, tmp_path, folders):
