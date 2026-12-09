@@ -646,6 +646,24 @@
           "default": null,
           "title": "Read"
         },
+        "real_data_open": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 600,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Real Data Open"
+        },
         "results": {
           "items": {
             "$ref": "#/$defs/Finding"
