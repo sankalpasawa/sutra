@@ -42,6 +42,61 @@ def test_a_program_that_is_not_a_python_is_still_refused(program, tmp_path, monk
     assert problems == [f"real_run command must start with python3 (the form's runner), not {program!r}"]
 
 
+# P106 review fixes (D593): a path is judged by what it is, not by its name alone ------------------------------------------------
+
+def a_program(path, *, mode=0o755, link_to=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if link_to:
+        path.symlink_to(link_to)
+    else:
+        path.write_text("#!/bin/sh\n")
+        path.chmod(mode)
+    return str(path)
+
+
+def test_an_absolute_path_to_an_executable_python_is_accepted(tmp_path, monkeypatch):
+    here = a_program(tmp_path / "bin" / "python3.11")
+    assert runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False) == []
+
+
+def test_an_absolute_path_that_is_not_there_is_refused_by_name(tmp_path, monkeypatch):
+    gone = str(tmp_path / "bin" / "python3.11")
+    problems = runner_problems([gone, "pulse.py"], tmp_path, monkeypatch, found=False)
+    assert problems == [f"real_run command starts with {gone}, which is not on this computer: start it with python3"]
+
+
+def test_an_absolute_path_to_a_file_that_cannot_run_is_refused(tmp_path, monkeypatch):
+    here = a_program(tmp_path / "bin" / "python3.11", mode=0o644)
+    assert len(runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False)) == 1
+
+
+def test_a_link_named_python_that_leads_to_another_program_is_refused(tmp_path, monkeypatch):
+    shell = a_program(tmp_path / "real" / "sh")
+    here = a_program(tmp_path / "bin" / "python3", link_to=shell)
+    assert len(runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False)) == 1
+
+
+def test_a_link_to_a_python_is_accepted(tmp_path, monkeypatch):
+    target = a_program(tmp_path / "real" / "python3.11")
+    here = a_program(tmp_path / "bin" / "python", link_to=target)
+    assert runner_problems([here, "pulse.py"], tmp_path, monkeypatch, found=False) == []
+
+
+def test_a_relative_path_with_a_folder_is_refused_even_when_it_exists_here(tmp_path, monkeypatch):
+    """It would mean the engine's folder now and the run's folder later."""
+    a_program(tmp_path / "bin" / "python3.11")
+    monkeypatch.chdir(tmp_path)
+    assert len(runner_problems(["bin/python3.11", "pulse.py"], tmp_path, monkeypatch, found=True)) == 1
+    assert len(runner_problems(["./bin/python3.11", "pulse.py"], tmp_path, monkeypatch, found=True)) == 1
+
+
+@pytest.mark.parametrize("program", ["python3.11.4", "python..", "python3.", "pythonx"])
+def test_a_word_the_real_run_guard_does_not_call_a_python_is_refused_here_too(program, tmp_path, monkeypatch):
+    """One rule for what a python is: P80's (is_python), so the plan check and the dry-run guard cannot disagree."""
+    assert runner_problems([program, "pulse.py"], tmp_path, monkeypatch) == [
+        f"real_run command must start with python3 (the form's runner), not {program!r}"]
+
+
 # ---- P107 (D594, SUT-57): a builder that says it is blocked is not done ------------------------------------------------------
 
 import os  # noqa: E402

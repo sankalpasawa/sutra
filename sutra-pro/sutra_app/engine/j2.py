@@ -933,6 +933,17 @@ def expect_mismatch(expect, diff):
     return "; ".join(out)
 
 
+def program_here(word):
+    """P106 (D593; review fix): `word` is a python this computer has: a bare name found on PATH, or an absolute path to an executable file, and
+    what it resolves to (a link followed) is still named like a python (is_python, P80's one test). A relative path with a folder in it is
+    neither: it would mean the engine's folder now and the run's folder later."""
+    if os.path.isabs(word):
+        found = word if os.path.isfile(word) and os.access(word, os.X_OK) else None
+    else:
+        found = shutil.which(word) if os.path.basename(word) == word else None
+    return bool(found) and is_python([os.path.realpath(found)])
+
+
 def real_run_problems(rr, source, runner, run_dir, at_fields=None):
     """Why a planned real run may not be asked for ([] when it may): its command starts with the form's runner, every
     folder is absolute, exists, is named in the brief or the Requester's answers (source, squashed) and is not /, the
@@ -948,9 +959,9 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
     if not (isinstance(cmd, list) and cmd and all(isinstance(x, str) and x.strip() for x in cmd)):
         out.append("real_run command must be a list of strings (the program, then its arguments)")
         cmd = []
-    elif cmd[0] != runner[0] and not (j2_runenv.is_python(runner[0]) and j2_runenv.is_python(cmd[0])):      # P106 (D593): any python
+    elif cmd[0] != runner[0] and not (is_python([runner[0]]) and is_python(cmd)):      # P106 (D593): any python (P80's own test)
         out.append(f"real_run command must start with {runner[0]} (the form's runner), not {cmd[0]!r}")
-    elif cmd[0] != runner[0] and not shutil.which(cmd[0]) and not (os.path.isabs(cmd[0]) and os.path.isfile(cmd[0])):      # P106 (D593)
+    elif cmd[0] != runner[0] and not program_here(cmd[0]):      # P106 (D593)
         out.append(f"real_run command starts with {cmd[0]}, which is not on this computer: start it with {runner[0]}")
     if not isinstance(reads, list) or not all(isinstance(x, str) for x in reads):
         out.append("real_run reads must be a list of folders")
