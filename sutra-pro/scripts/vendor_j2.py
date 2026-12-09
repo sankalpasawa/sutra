@@ -7010,6 +7010,15 @@ def _check(name, entry):
 
 def folder_text(folder, limit=2_000_000):
 '''),
+    # ---- P106 (D593, SUT-58): a real run may name any python when the form's runner is a python (the run swaps it for the environment's
+    # python, run_command and runenv.is_python), but the python it names must be on this computer
+    Edit("P106", "j2.py", r'''    elif cmd[0] != runner[0]:
+        out.append(f"real_run command must start with {runner[0]} (the form's runner), not {cmd[0]!r}")
+''', r'''    elif cmd[0] != runner[0] and not (j2_runenv.is_python(runner[0]) and j2_runenv.is_python(cmd[0])):      # P106 (D593): any python
+        out.append(f"real_run command must start with {runner[0]} (the form's runner), not {cmd[0]!r}")
+    elif cmd[0] != runner[0] and not shutil.which(cmd[0]) and not (os.path.isabs(cmd[0]) and os.path.isfile(cmd[0])):      # P106 (D593)
+        out.append(f"real_run command starts with {cmd[0]}, which is not on this computer: start it with {runner[0]}")
+'''),
 )
 
 # D588: the edits that were made to the vendored files by hand, outside this table (decisions D457, D458, D461, D502, D549, D558, D571 and the Pulse
@@ -8847,6 +8856,7 @@ PATCH_NOTES = {
     "P98": "(D572; no model prompt changes) a type is complete or it is not made, and a saved one that is not is mended: `BORROW` (workflow, cost, conditions, rubric, done, intake, charter_format) are the parts a type must carry and a form like the page form leaves to the type, so `create` (and `create_problems`, which the plan judge reads) copies each the form lacks from the first complete type of that form in types.json (website, for a page) and proves the finished entry with a throwaway `load` (`_check`, which `load` now is, on a candidate `_merged` takes) before anything is written, refusing with the plain reason when it cannot load; `load` counts an empty object as a missing part, and names a key inside cost and workflow that is read later without a default (`_gaps`: cost.card, cost.parts, cost.item_parts, workflow.template, workflow.refs) and the file; `_read_types` mends the saved local types first (`_mend`): one that lacks parts is filled in the same way and the store is rewritten once (the store lock, a temp file and a replace; `_Lock` is P17's lock as a `with`), one whose form types.json does not have, or with no complete type of its form to copy from, is refused with the reason and left as it is, types.json is never written; each mend is a note `take_repairs` hands to the run that meets it, which says it once (`_deliverables`: a system line and the event `type_repaired`); `recorded` gives a type of a form without a workflow the donor's, so `j2_artifacts.rows` (which reads `workflow.refs`) opens the run",
     "P104": "(D583, bug B-0008; prompt-changing per D249 only for a folder or document run whose charter holds an item that names JavaScript errors, which no golden scenario has) the no-errors gate is a page's: the charter intake rewrites an item that names JavaScript errors into `GATE_TEXT` and gives it the render check only when the output is a page. A folder or a document has no render check (`_turn_audit` gives it none), so such an item could never pass, its text spoke of a page, and Identity's own check for it (a test file, for a review page) was replaced by one that cannot run; now the item keeps Identity's words and its check. A charter made before this change keeps its gate item in a reopened folder run",
     "P105": "(D583, bug B-0008; prompt-changing per D249 only when Audit's input is over the limit, which no golden scenario reaches) the test file the charter names is among the files Audit gets first when its input is over the limit: `charter_test` reads it as `_folder_condition` reads it for the folder's test condition (the first entry of the charter field that condition names), and `_audit_text` adds it to the files the item checks name, so the test that code reruns, and that the form's rubric asks Audit about, is no longer sent last in path order behind every other file. Its one call amends P58's text in place; nothing else of P58 changes",
+    "P106": "(D593, SUT-58; no model prompt changes) a planned real run whose form's runner is a python may start with any python (`python`, `python3`, `python3.11`, a path to one: `runenv.is_python`), as `run_command` already swaps any of them for the built folder's environment python; before, only the runner's own word passed, so a brief that asked for `python3.11` was refused at the start. A python that is not the runner's word must be on this computer (`shutil.which`, or an existing absolute path), else the real run is refused naming it. Any other runner is compared word for word, as before",
 }
 
 
