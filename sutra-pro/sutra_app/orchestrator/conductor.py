@@ -28,6 +28,7 @@ from sutra_app.engine.host.toollog import log_path, read_log, summarize
 from sutra_app.engine.host.toolscrub import blank_tool_inputs
 from sutra_app.orchestrator.handoff_intake import Accepted, HandoffRefused, read_handoff, write_accepted
 from sutra_app.orchestrator.models import ProjectOut
+from sutra_app.orchestrator.stopwords import plain_cap
 from sutra_app.syspermissions import is_permission_failure
 from sutra_app.orchestrator.nodes_store import GATE_REFUSED_ACTION, GATE_REFUSED_CLOSED, GATE_REFUSED_SLEEP, PROJECT_STOPPED_ACTION, NodeBlockError, node_block_of
 
@@ -366,7 +367,8 @@ class Conductor:
         if want in ("cancelled", "failed") and outcome.startswith(CAP_REACHED) and any(phrase in outcome for phrase in CAP_PHRASES):
             self.store.audit(tx, actor="conductor", action="trigger.cap_reached", project_id=node["project_id"], node_id=node["id"], role=node["role"], decision="deny", reason=outcome[:200],
                              ref=task_id)
-            self._note(tx, node["project_id"], f"A step stopped: {outcome[len('stopped: '):]}. It was not tried again.", f"project:{node['project_id']}#cap:{node['id']}")
+            said = plain_cap(outcome) or f"{outcome[len('stopped: '):].rstrip('. ')}."                                  # D592: which limit and its value, in plain words
+            self._note(tx, node["project_id"], f"A step stopped. {said} It was not tried again.", f"project:{node['project_id']}#cap:{node['id']}")
             self._fail(tx, node, outcome[:200], retry=False)               # a second attempt would meet the same cap
             tx.emit("node.updated", {"project_id": node["project_id"], "node_id": node["id"], "state": "failed"})
             self._sync_project(tx, node["project_id"])

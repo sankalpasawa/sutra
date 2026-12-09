@@ -428,3 +428,18 @@ def test_the_start_cap_of_a_step_is_what_the_project_and_month_have_left_the_per
     rig.start()
     caps = [json.loads((rig.t.run_dir(task_id) / "task.json").read_text())["node"]["caps"]["usd"] for task_id in tasks.values() if (rig.t.run_dir(task_id) / "task.json").exists()]
     assert caps and all(c == 3.0 for c in caps)
+
+
+def test_a_node_that_reached_its_cap_has_a_note_that_names_the_limit(rig):                                                    # D592
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.finish(tasks["a1"], status="crashed", outcome="stopped: this step used up its model calls (limit: 400 model calls)", handoff=False)
+    (note,) = notes(rig, reservation.project_id, "cap")
+    assert "400 model calls" in note["text"] and "It was not tried again." in note["text"] and rig.audit("node.retry") == []
+    assert [r["action"] for r in rig.audit("trigger.cap_reached")] == ["trigger.cap_reached"]
+
+
+def test_a_cap_note_from_an_engine_that_wrote_no_value_names_no_value(rig):                                                   # D592
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.finish(tasks["a1"], status="crashed", outcome="stopped: this step ran out of time", handoff=False)
+    (note,) = notes(rig, reservation.project_id, "cap")
+    assert "A step stopped. This step ran out of time. It was not tried again." in note["text"] and "limit" not in note["text"]

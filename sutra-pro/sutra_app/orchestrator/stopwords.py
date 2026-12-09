@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+from typing import Optional
 
-__all__ = ["plain_stop", "plain_outcome"]
+__all__ = ["plain_stop", "plain_outcome", "plain_cap"]
 
 _ENGINE_STOP = re.compile(r"^stopped:\s*stopped on request\.?$", re.I)
+_CAP = re.compile(r"^stopped:\s*this step (?P<which>used up its model calls|used up its dollars|ran out of time)(?: \(limit: (?P<limit>[^)]*)\))?\.?$", re.I)
 _WAITING = re.compile(r"^waiting task .* did not finish\.?$", re.I)
 JARGON = re.compile(r"done-when|rubric|necessary condition|work report|\bworkable\b|Requester|workflow|charter|\bAdaptation\b|\bIdentity\b|\bAudit\b|\bJ2\b|run template", re.I)       # the engine's own words (D410)
 _WORKABLE = re.compile(r"^done:\s*the .+? (?:is|are) workable\.\s*every done-when item.*$", re.I | re.S)
@@ -34,10 +36,28 @@ def plain_stop(reason: str) -> str:
     return raw[:1].upper() + raw[1:]
 
 
+def plain_cap(outcome: str) -> Optional[str]:
+    """What a step that used up a limit says to the owner (D592): which limit and its value, as the engine host wrote them (`stopped: this step ran out of time (limit: 5 hours of working time)`). An outcome without
+    `(limit: ...)` (an older engine wrote none) gets the first sentence alone: no value is invented. None for any outcome that is not a limit stop."""
+    found = _CAP.match((outcome or "").strip())
+    if found is None:
+        return None
+    which, limit = found.group("which").lower(), (found.group("limit") or "").strip()
+    first = f"This step {which}."
+    if not limit:
+        return first
+    if which == "ran out of time":
+        return f"{first} Its limit is {limit}; the time it spent waiting for you is not counted."
+    return f"{first} Its limit is {limit}."
+
+
 def plain_outcome(outcome: str, project_reason: str = "") -> str:
     """The words of a step's end on a card. Only the engine's two stock sentences are put into words: how the project was stopped when it was, else "It was stopped before it finished"; and "The step before it did
     not finish". Anything else the step said is shown as it is."""
     text = (outcome or "").strip()
+    capped = plain_cap(text)
+    if capped is not None:
+        return capped
     if _ENGINE_STOP.match(text):
         said = plain_stop(project_reason)
         return said if said and not _ENGINE_STOP.match(said) else "It was stopped before it finished"

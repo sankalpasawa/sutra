@@ -417,3 +417,15 @@ def test_the_project_the_runner_makes_is_titled_by_project_title(tmp_path):
         settle(client, services)                     # the owner says yes to the new teams (D427)
         title = rows(services, "SELECT title FROM projects")[0]["title"]
     assert title == project_title(text) == "Do two separate read-only jobs in this folder and change…"
+
+
+def test_plain_cap_names_the_limit_and_nothing_else():                                                                  # D592
+    from sutra_app.orchestrator.stopwords import plain_cap
+    assert plain_cap("stopped: this step ran out of time (limit: 5 hours of working time)") == (
+        "This step ran out of time. Its limit is 5 hours of working time; the time it spent waiting for you is not counted.")
+    assert plain_cap("stopped: this step used up its model calls (limit: 400 model calls)") == "This step used up its model calls. Its limit is 400 model calls."
+    assert plain_cap("stopped: this step used up its dollars (limit: $2.5)") == "This step used up its dollars. Its limit is $2.5."
+    assert plain_cap("stopped: this step used up its model calls") == "This step used up its model calls."              # an older engine wrote no value: none is made up
+    for other in ("stopped: stopped on request", "ModelError: quota", "Done.", "", "stopped: this step reached a limit", "stopped: this step ran out of time (limit: 1 hour) and more"):
+        assert plain_cap(other) is None
+    assert plain_outcome("stopped: this step used up its model calls (limit: 400 model calls)") == "This step used up its model calls. Its limit is 400 model calls."      # the done card says the same
