@@ -198,6 +198,36 @@ def test_registration_refuses_a_real_data_build_and_registers_the_real_run_that_
     assert run.rejections[-1]["key"] == ["real_data_build"]
 
 
+# ---- a revision of the program that carries the real run needs no real run of its own ----------------------------------------------
+def revision(script, **over):
+    """A fix of the program: it revises W-1, covers nothing of its own and says the goal still needs the real data."""
+    return {**script, "name": "Fix sort_files.py", "revises": "W-1", "parts": ["fix"], "covers": [], "real_run": None, "needs_real_data": True, **over}
+
+
+def test_a_revision_of_a_workflow_that_has_a_real_run_is_not_asked_for_a_second_one(sort_run):
+    make, real = sort_run
+    run = make()
+    script = {**sort_proposals(real)[0], "needs_real_data": True}
+    reg, refused, _ = run._register([script])
+    assert [w["id"] for w in reg] == ["W-1"] and not refused, refused
+    reg[0]["status"] = "done"
+    reg2, refused2, _ = run._register([revision(script)])
+    assert [w["name"] for w in reg2] == ["Fix sort_files.py"] and not refused2, refused2
+    assert [w["id"] for w in run.workflows if w.get("real_run")] == ["W-1"], "the program is run for real once, on the Requester's data"
+
+
+def test_a_revision_of_a_workflow_with_no_real_run_is_refused_as_any_real_data_build(sort_run):
+    make, real = sort_run
+    run = make()
+    script = {**sort_proposals(real)[0], "real_run": None, "covers": [], "needs_real_data": False}
+    reg, refused, _ = run._register([script])
+    assert [w["id"] for w in reg] == ["W-1"], refused
+    reg[0]["status"] = "done"
+    reg2, refused2, _ = run._register([revision(script)])
+    assert reg2 == [] and run.rejections[-1]["key"] == ["real_data_build"], run.rejections
+    assert run._real_data_problem(revision(script, revises="W-9")) and run._real_data_problem(revision(script, revises=None))
+
+
 # ---- the rows that depend on a dropped real-data row: refused with it, by D601's dependency path -------------------------------------
 def pulse_plan(real):
     """Pulse's shape: a profiling step on the real data (flag true, no real run), the program that depends on it and carries the real

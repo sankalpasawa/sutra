@@ -10430,8 +10430,12 @@ class J2Run:
         """P126 (D603): a build whose goal needs data read from the Requester's own accounts or services ("needs_real_data": true) and
         that has no real run is refused: its builder has no home folder, no keys and no network, so it can only write a stub. With a
         runner the reason says how to rework it (made-up input, the data read by a real run); without one, that nothing in the run can
-        read the data. Code reads only the fields: needs_real_data (a JSON true), real_run, kind."""
+        read the data. A revision of a workflow that has a real_run (revises) needs none of its own: that real run reads the data, once, and a
+        second one would run the program twice on the Requester's data. Code reads only the fields: needs_real_data (a JSON true), real_run,
+        kind, revises."""
         if w.get("needs_real_data") is not True or w.get("real_run") is not None or w.get("kind") == "audit":
+            return []
+        if (src := self._wf_any(str(w.get("revises") or "").upper())) and src.get("real_run") is not None:      # a fix of the program that carries the real run
             return []
         return [REAL_DATA_BUILD_RUNNER if (self.out or {}).get("test_runner") else REAL_DATA_BUILD_NO_RUNNER]
 
