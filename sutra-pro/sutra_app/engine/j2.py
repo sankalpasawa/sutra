@@ -13749,14 +13749,17 @@ class J2Run:
 
     def _built_line(self, w, failed, human):
         """P117 (D598): `checks_failed` on the row, from the receipts of the LAST checked build (`failed`, the list of the last _run_checks):
-        the atoms whose checks did not pass, sorted; cleared when that build's checks passed. The chat line is the builder's own words,
-        and "Built, but its checks failed: ..." before them when they did not: a failed check is no clean finish."""
+        the atoms whose checks did not pass, sorted; cleared when that build's checks passed. The line the agents read is the builder's own
+        words, and when checks failed a tag in the form of "[read W-1]": `[checks_failed: <atom ids>]`, the same list as the row: data, not
+        a sentence in one language (review fix, generic audit of PR #406 finding 9). The sentence for the Requester is its own line, which no
+        agent reads (humans_only): a failed check is no clean finish in either."""
         bad = sorted({x["atom"] for x in failed})
         if bad:
             w["checks_failed"] = bad
+            self.post("system", f"{w['id']} was built, but its checks failed: {', '.join(bad)}.", humans_only=True, checks_failed=bad)
         elif "checks_failed" in w:
             w["checks_failed"] = []
-        return f"Built, but its checks failed: {', '.join(bad)}. {human}" if bad else human
+        return f"{human} [checks_failed: {', '.join(bad)}]" if bad else human
 
     def _human_output(self, w, meta, sid):
         """1 to 3 plain sentences saying what the builder built. Code fixes an unusable one itself, with no re-ask

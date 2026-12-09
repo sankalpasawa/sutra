@@ -7,6 +7,7 @@ finish, an amber chip, and the map's existing "done · checks did not pass". Onl
 attempts). The reporter's run folder is not available: these runs are made up with the mock model and a scripted builder. No network.
 """
 import json
+import sys
 from pathlib import Path
 
 from test_engine_patches import (j2, j2ft, make_run, mock_mode, replay_17e1, site_run)  # noqa: F401  (fixtures)
@@ -54,9 +55,21 @@ def test_its_chat_line_is_not_a_clean_finish(replay_17e1):
     run, _ = failing_menu(replay_17e1)
     run._turn_workflow_agent({"wid": "W-4"})
     line = says(run, "W-4")[-1]
-    assert line["text"] == f"@Coordination Built, but its checks failed: W-4.a1. {line['human_output']}", line["text"]
+    assert line["text"] == f"@Coordination {line['human_output']} [checks_failed: W-4.a1]", line["text"]
     assert line["human_output"].startswith("I built") and "Built, but" not in line["human_output"]      # the builder's own words are kept as they were
     assert not any(clean_line(m) for m in says(run, "W-4"))
+
+
+def test_the_line_the_agents_read_is_data_and_the_sentence_is_for_the_requester(replay_17e1):
+    """Generic audit of PR #406, finding 9: no English sentence in what agents read. The list is the row's own; the sentence is a line
+    of its own that no agent reads."""
+    run, _ = failing_menu(replay_17e1)
+    run._turn_workflow_agent({"wid": "W-4"})
+    seen = run.chat_view()
+    assert "[checks_failed: W-4.a1]" in seen and "Built, but" not in seen and "its checks failed" not in seen, seen
+    shown = [m for m in run.chat if m.get("checks_failed") == ["W-4.a1"] and m["who"] == "system"]
+    assert len(shown) == 1 and shown[0]["text"] == "W-4 was built, but its checks failed: W-4.a1." and shown[0]["humans_only"] is True
+    assert not sys.modules[type(run).__module__].for_agents(shown[0])
 
 
 def test_a_passing_build_has_no_list_and_a_clean_line(replay_17e1):
@@ -160,7 +173,7 @@ def test_the_page_tail_sets_it_too(j2, site_run):
     run._turn_workflow_agent({"wid": "W-1"})
     w = run._wf("W-1")
     assert w["status"] == "done" and w["checks_failed"] == ["W-1.a1"], w
-    assert says(run, "W-1")[-1]["text"].startswith("@Coordination Built, but its checks failed: W-1.a1. ")
+    assert says(run, "W-1")[-1]["text"].endswith(" [checks_failed: W-1.a1]")
 
 
 def test_the_file_tail_sets_it_too(j2, site_run):
@@ -172,7 +185,7 @@ def test_the_file_tail_sets_it_too(j2, site_run):
     w["outputs"], w["kind"] = ["notes.md"], "decide"
     run._turn_workflow_agent({"wid": "W-1"})
     assert w["status"] == "done" and w["checks_failed"] == ["W-1.a1"], w
-    assert says(run, "W-1")[-1]["text"].startswith("@Coordination Built, but its checks failed: W-1.a1. ")
+    assert says(run, "W-1")[-1]["text"].endswith(" [checks_failed: W-1.a1]")
 
 
 # ---- the map, the studio, the publisher
