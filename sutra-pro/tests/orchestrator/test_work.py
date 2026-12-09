@@ -331,3 +331,52 @@ def test_a_task_row_names_its_team_by_id_beside_its_name_and_a_project_row_has_n
     only_tasks = service(rig, projects=False).items(q="order")
     assert [r["id"] for r in only_tasks] == [task] and set(only_tasks[0]) == TASK_KEYS
     assert only_tasks[0]["dept"] == "web" and only_tasks[0]["link"] == "/d/web/" and only_tasks[0]["team"]
+
+
+# ---- D593: the minutes of a project that has not ended are measured to now ---------------------------------------------------------------
+class At:
+    """A clock that says what the test says."""
+
+    def __init__(self, now):
+        self.at = now
+
+    def time(self):
+        return float(self.at)
+
+    def now(self):
+        return self.at
+
+
+def timed(rig, *, audit_span):
+    """A two-step project, started: its first task is made to have started `audit_span` seconds before the newest audit row (the audit is append-only, so the start moves, not the row). Returns the project and that start."""
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], title="Cafe site")
+    rig.start()
+    rig.go(tasks["a1"])
+    newest = rig.sql("SELECT MAX(at) FROM node_audit WHERE project_id = ?", reservation.project_id).fetchone()[0]
+    rig.sql("UPDATE tasks SET started_at = ?", newest - audit_span)
+    return reservation.project_id, newest - audit_span
+
+
+def used_line(summary):
+    return next(line for line in summary["lines"] if line.startswith("It used"))
+
+
+def test_a_project_that_has_not_ended_is_measured_to_now_and_says_so_far(rig):
+    pid, start = timed(rig, audit_span=120)                                                                            # nothing was written after the second minute: the project waited for hours
+    summary = WorkService(rig.t.db, projects=True, clock=At(start + 7200)).summary(pid)
+    assert summary["minutes"] == 120
+    assert "over about 120 minutes so far" in used_line(summary) and "to the end" not in used_line(summary)
+
+
+def test_an_ended_project_keeps_its_end_and_its_old_words(rig):
+    pid, start = timed(rig, audit_span=120)
+    rig.sql("UPDATE projects SET status = 'done', ended_at = ? WHERE id = ?", start + 600, pid)
+    summary = WorkService(rig.t.db, projects=True, clock=At(start + 99999)).summary(pid)
+    assert summary["minutes"] == 10 and "over about 10 minutes from the first start to the end" in used_line(summary)
+
+
+def test_a_final_project_with_no_end_time_does_not_grow_with_the_clock(rig):
+    pid, start = timed(rig, audit_span=300)
+    rig.sql("UPDATE projects SET status = 'stopped', ended_at = NULL WHERE id = ?", pid)
+    summary = WorkService(rig.t.db, projects=True, clock=At(start + 7200)).summary(pid)
+    assert summary["minutes"] == 5 and "so far" not in used_line(summary) and "to the end" in used_line(summary)

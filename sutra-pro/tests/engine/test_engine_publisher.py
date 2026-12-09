@@ -257,7 +257,8 @@ def test_wait_on_maps_display_names_back_to_keys(display, expect):
 
 @pytest.mark.parametrize("lane, workflow, atoms, expect", [
     ("working", "registered", None, "running"), ("idle", "running", "open", "running"), ("idle", "unfunded", None, "not_made"),
-    ("blocked", "held", None, "fault"), ("idle", "failed", "verify_failed", "fault"), ("waiting", "registered", None, "waiting"),
+    ("blocked", "held", None, "waiting"), ("idle", "held", None, "waiting"), ("waiting", "held", None, "waiting"),               # D593: a held workflow waits, it did not fail
+    ("blocked", "failed", None, "fault"), ("blocked", None, None, "fault"), ("idle", "failed", "verify_failed", "fault"), ("waiting", "registered", None, "waiting"),
     ("idle", "done", "closed", "filed"), ("idle", "done", None, "filed"), ("idle", "done", "verify_failed", "done_unchecked"),
     ("idle", "done", "abandoned", "not_made"), ("idle", "registered", None, "idle"), (None, None, None, "idle")])
 def test_builder_status_uses_the_nine_map_words(lane, workflow, atoms, expect):
