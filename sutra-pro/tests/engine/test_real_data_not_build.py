@@ -15,6 +15,7 @@ import pytest
 
 from test_engine_patches import FT, j2ft, sort_proposals, sort_run   # noqa: F401  (fixtures)
 from test_engine_host import j2   # noqa: F401  (fixture)
+from test_run_blockers import folder_run, checked_run, add_row   # noqa: F401  (fixtures and helpers)
 
 RUN = "j2-20261209-100000-7f3a"
 
@@ -346,6 +347,21 @@ def test_after_every_real_run_a_failing_real_data_item_no_run_decides_is_a_named
     assert "blocked" in line and "real run" in line
 
 
+@pytest.mark.parametrize("flag", [None, False, "yes", "true", 1, [True]])
+def test_only_a_json_true_in_the_finding_names_an_item_open(j2, tmp_path, flag):
+    """The field is Audit's own (D502): a value that is not the boolean true is no statement that the item needs real data."""
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    rows, _ = after_real_runs(run)
+    findings = [{"item": 2, **({} if flag is None else {"needs_real_data": flag})}]
+    assert run._real_data_open(rows, findings) == []
+
+
+def test_an_item_the_real_run_decides_is_never_named_open_whatever_audit_says(j2, tmp_path):
+    run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
+    rows, _ = after_real_runs(run)
+    assert run._real_data_open(rows, [{"item": 3, "needs_real_data": True}]) == [], "item 3 fails and is flagged: the real run's receipt decides it"
+
+
 def test_an_item_the_gate_of_d502_failed_in_this_audit_keeps_its_remedy_and_is_not_named_open(j2, tmp_path):
     """D502 asks the plan for a real run that checks the item; that stays open until a real run decides the item."""
     run = j2.J2Run(run_dir=tmp_path / "runs" / RUN)
@@ -384,3 +400,57 @@ def test_before_the_real_run_or_without_one_nothing_is_named_open(j2, tmp_path):
     assert run._real_data_open(rows, findings) == [], "no real run planned: D502's gate asks the plan for one"
     run.audits = [{"results": rows}]
     assert ITEMS[1] not in run._blocked_items()
+
+
+# ---- through the audit turn itself: the audit keeps it, the run ends "Done with open items" naming it ------------------------------
+REAL = "The triage taxonomy is worked out from the real data."
+
+
+def scripted_audit(run, monkeypatch, verdicts, flagged):
+    """Audit's own turn, with Audit's reply scripted: one finding per item, `verdicts` in order, needs_real_data true on the numbers in flagged."""
+    def doc(site, crit):
+        return ({"say": "", "findings": [{"id": f"F-{i}", "item": i, "criterion": c, "verdict": verdicts[i - 1], "severity": "low",
+                                          "confidence": "high", "evidence": "e", **({"needs_real_data": True} if i in flagged else {})}
+                                         for i, c in enumerate(crit, 1)],
+                 "rubric": [{"id": n, "verdict": "PASS", "evidence": "e"} for n, _ in run.out["rubric"]]},
+                {"output": run.output, "conditions": [], "read": "r"})
+    monkeypatch.setattr(run, "_audit_doc", doc)
+
+
+@pytest.fixture
+def ran_run(folder_run):
+    """A folder run whose real run (W-2, checks the test's item) has run, and one more item no workflow's real run decides."""
+    run = checked_run(folder_run)
+    run.cycle = 1
+    run.goal["done_when"].append(REAL)
+    run.goal["charter_items"].append(REAL)
+    run.goal["item_checks"][REAL] = {"type": "inside-folder", "target": None, "expect": None}
+    run._wf("W-1")["item_status"][REAL] = {"status": "built", "reason": ""}
+    add_row(run, "W-2", [2])
+    return run
+
+
+def test_the_audit_turn_names_the_item_open_and_the_run_ends_done_with_open_items(ran_run, monkeypatch):
+    scripted_audit(ran_run, monkeypatch, ["PASS", "PASS", "NEEDS_REVISION"], {3})
+    ran_run._turn_audit({})
+    assert ran_run.audits[-1]["real_data_open"] == [REAL], "saved in the audit, from Audit's own reply"
+    ran_run._identity_audit({})
+    out = str(ran_run.outcome)
+    assert out.startswith("Done with open items") and REAL.rstrip(".") in out and "needs the Requester's real data" in out, out
+
+
+def test_the_audit_turn_leaves_an_unflagged_failing_item_to_be_fixed(ran_run, monkeypatch):
+    scripted_audit(ran_run, monkeypatch, ["PASS", "PASS", "NEEDS_REVISION"], set())
+    ran_run._turn_audit({})
+    assert "real_data_open" not in ran_run.audits[-1] and REAL not in ran_run._blocked_items()
+    ran_run._identity_audit({})
+    assert not str(ran_run.outcome).startswith("Done"), ran_run.outcome
+
+
+def test_the_audit_turn_does_not_park_an_item_the_gate_of_d502_failed(ran_run, monkeypatch):
+    """Item 3 passed on made-up data and needs real data: D502 fails it with its remedy, and P126 leaves that remedy to the plan."""
+    scripted_audit(ran_run, monkeypatch, ["PASS", "PASS", "PASS"], {3})
+    ran_run._turn_audit({})
+    last = ran_run.audits[-1]
+    assert [x["verdict"] for x in last["results"]][2] == "NEEDS_REVISION" and "add a real run" in last["results"][2]["note"]
+    assert "real_data_open" not in last and REAL not in ran_run._blocked_items()
