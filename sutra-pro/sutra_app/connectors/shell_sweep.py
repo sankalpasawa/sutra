@@ -61,7 +61,6 @@ def _clear(fd: int, parts: list[str], base: str, done: list[str]) -> list[str]:
         return []
     below: list[str] = []
     for name in names:
-        shown = os.path.join(*parts, name)
         try:
             mode = os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
             if stat.S_ISDIR(mode):
@@ -73,9 +72,9 @@ def _clear(fd: int, parts: list[str], base: str, done: list[str]) -> list[str]:
             elif not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
                 continue
             os.unlink(name, dir_fd=fd)
-            done.append(shown)
+            done.append(os.path.join(*parts, name))          # the path is built only to be said: building it for every folder of a very deep tree costs the square of the depth
         except OSError as exc:
-            done.append(f"{shown} (kept: {exc.errno})")
+            done.append(f"{os.path.join(*parts, name)} (kept: {exc.errno})")
     return below
 
 
