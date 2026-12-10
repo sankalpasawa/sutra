@@ -968,11 +968,14 @@ def expect_mismatch(expect, diff):
     return "; ".join(out)
 
 
-def program_problem(word, run_dir):
-    """P106 (D593; review fixes, D591): why `word` is no python this computer has, as the end of a sentence about the word, or "" when it is
+def program_problem(word, run_dir, runner=None):
+    """P106 (D593; review fixes, D591, D620): why `word` is no python this computer has, as the end of a sentence about the word, or "" when it is
     one. A bare name found on PATH, or an absolute path to an executable file; a link is followed and what it leads to is still a python
     (is_python: the engine's one test); and it is not a file of the run's own folder, where a build writes (that is no python the computer
-    has). A relative path with a folder in it is none of these: it would mean the engine's folder now and the run's folder later."""
+    has). A relative path with a folder in it is none of these: it would mean the engine's folder now and the run's folder later. D620: a file
+    that is the very file of an interpreter the engine resolved (the runner's own program, J2_RUN_PYTHON, the interpreters it looks for, the one it
+    runs on) is a python whatever it is called; any other file is a python only when its name is CPython's AND it is not a script (it does not start
+    with `#!`: a wrapper or a shim of another program is no interpreter, whatever it is called)."""
     if not os.path.isabs(word) and os.path.basename(word) != word:
         return "which is a relative path (it would mean one folder now and another when it runs): name the python by its bare name or its absolute path"
     if os.path.isabs(word):      # PATH search finds executables only; a path is looked at itself
@@ -984,11 +987,14 @@ def program_problem(word, run_dir):
     if not found:
         return "which is not on this computer"
     real = os.path.realpath(found)
-    if not is_python([real]):
+    known = j2_runenv.is_interpreter(real, runner[:1] if runner else ())      # P106 (D620): the file of an interpreter the engine resolved, under any name
+    if not (known or is_python([real])):
         return f"which leads to {os.path.basename(real)}, and that is not a python"
     rd = os.path.realpath(run_dir)
     if real == rd or llm.inside(real, rd):
         return "which is a file of the run's own folder, not a python the computer has"
+    if not known and j2_runenv.is_script(real):      # P106 (D620): named like a python, but a script: it starts another program
+        return f"which is a script (it starts with #!), not a python itself: {os.path.basename(real)} runs another program"
     return ""
 
 
@@ -1007,9 +1013,9 @@ def real_run_problems(rr, source, runner, run_dir, at_fields=None):
     if not (isinstance(cmd, list) and cmd and all(isinstance(x, str) and x.strip() for x in cmd)):
         out.append("real_run command must be a list of strings (the program, then its arguments)")
         cmd = []
-    elif cmd[0] != runner[0] and not (is_python([runner[0]]) and is_python(cmd)):      # P106 (D593): any python (P80's own test)
+    elif cmd[0] != runner[0] and not ((is_python([runner[0]]) and is_python(cmd)) or j2_runenv.same_program(cmd[0], runner[0])):      # P106 (D593): any python (P80's own test); D620: or the runner's own file
         out.append(f"real_run command must start with {runner[0]} (the form's runner), not {cmd[0]!r}")
-    elif cmd[0] != runner[0] and (why := program_problem(cmd[0], run_dir)):      # P106 (D593)
+    elif cmd[0] != runner[0] and (why := program_problem(cmd[0], run_dir, runner)):      # P106 (D593, D620)
         out.append(f"real_run command starts with {cmd[0]}, {why}: start it with {runner[0]}")
     if not isinstance(reads, list) or not all(isinstance(x, str) for x in reads):
         out.append("real_run reads must be a list of folders")

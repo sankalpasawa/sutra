@@ -2825,5 +2825,15 @@
   "id": "D615",
   "label": "the project's time limit counts no wait for you: overrides, decisions on files, one query (D615)",
   "anchor": null
+ },
+ {
+  "id": "D619",
+  "label": "whether a builder call is confined to the file tools is a fact the router sets on the grant, not a list of tool names (D619)",
+  "anchor": "Connector router"
+ },
+ {
+  "id": "D620",
+  "label": "a real run's python is the very file of an interpreter the engine resolved, or a program named like one that is no script (D620, P106)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
