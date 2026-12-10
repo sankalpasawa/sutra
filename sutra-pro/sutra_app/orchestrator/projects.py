@@ -34,20 +34,23 @@ from sutra_app.config import NODE_DEFAULT_CAPS, Settings
 from sutra_app.connectors.cancel import CancelToken
 from sutra_app.orchestrator.livecap import frozen_limit
 from sutra_app.orchestrator.budgets import DEFAULT_SLICE, chain_spend, make_slices, project_cost, project_spend
+from sutra_app.orchestrator.chart_rules import OPEN_STATUSES
 from sutra_app.orchestrator.conductor import NODE_FINAL, PROJECT_FINAL, TASK_TO_NODE, Conductor
 from sutra_app.orchestrator.db import Database, Tx, run_blocking
-from sutra_app.orchestrator.errors import AppError, NotFound
+from sutra_app.orchestrator.errors import AppError, Busy, NotFound
 from sutra_app import oslayer, syspermissions
 from sutra_app.orchestrator.gatekeeper import DECIDE_FOR_ME, Evaluation, Plan, PlanStep, Refusal, decide_for_me_answer, evaluate
 from sutra_app.orchestrator.grants import Grant
 from sutra_app.orchestrator.ids import Clock, IdFactory, SystemClock, iso_z
 from sutra_app.orchestrator.models import NodeApprovalCard, NodeOut, ProjectOut, SystemPermissionCard
 from sutra_app.orchestrator.nodes_store import NodeStore
+from sutra_app.orchestrator.owner_words import json_meta, save_meta
 
 __all__ = ["ProjectService", "ProjectStep", "Reservation", "default_output_of", "default_output_name", "NODE_FINAL", "PROJECT_FINAL", "TASK_TO_NODE"]
 
 log = logging.getLogger(__name__)
 PROBE_SECONDS = 45.0                       # the longest the probe of the computer's permissions may take (D322 e)
+HIDDEN_PLAN_KEY = "phidden:{}"             # D630: the `meta` row of a plan the owner deleted: it leaves the list, every row and file of it stays
 
 
 @dataclass(frozen=True)
@@ -828,6 +831,32 @@ class ProjectService:
                                               platform=str(getattr(adapter, "name", ""))[:20], affects=self._step_names(project_id, a.request.get("nodes") or [])))
         return cards
 
+    # ---- deleting a plan (D630) -----------------------------------------------------------------------------------------------------
+
+    def hide(self, project_id: str) -> None:
+        """Delete a multi-team plan for the owner (D630), with the meaning deleting a project has (D426): it leaves the list of plans and NOTHING is erased: the plan, its steps, tasks, audit rows,
+        messages and files stay, and Work still lists it. Refused (409) while the plan has not ended or a step's task is still open, so a running plan is never orphaned: the owner stops it first. A
+        question of an ended plan that is still open (a permission the computer refused late) is answered no, so no card of a deleted plan waits for the owner. NotFound for a plan that does not exist
+        or is deleted already. The check and the mark are ONE transaction: no work starts in between."""
+        with self.db.tx() as tx:
+            row = tx.conn.execute("SELECT title, status FROM projects WHERE id = ?", (project_id,)).fetchone()
+            if row is None or json_meta(tx.conn, HIDDEN_PLAN_KEY.format(project_id)):
+                raise NotFound("that plan")
+            marks = ",".join("?" * len(OPEN_STATUSES))
+            working = tx.conn.execute(f"SELECT 1 FROM agent_nodes n JOIN tasks t ON t.id = n.task_id WHERE n.project_id = ? AND t.status IN ({marks}) LIMIT 1", (project_id, *OPEN_STATUSES)).fetchone()
+            title = row["title"] or "That plan"
+            if row["status"] not in PROJECT_FINAL:
+                raise Busy(f"{title} is not finished. Stop it first, then delete it.")
+            if working is not None:                          # it has ended but a step is still going down the stop ladder
+                raise Busy(f"{title} is still stopping. Try again in a moment.")
+            for approval in self.store.approvals(project_id, status="open"):
+                self.store.decide(tx, approval.id, "deny", decided_by="system")
+                self.store.audit(tx, actor="system", action="gate.refused", project_id=project_id, node_id=approval.node_id or None, tier=approval.tier, decision="deny", reason="the plan was deleted", ref=approval.id)
+            self.sync_cards(tx, project_id)
+            save_meta(tx.conn, HIDDEN_PLAN_KEY.format(project_id), {"v": 1, "at": tx.now()})
+            self.store.audit(tx, actor="owner", action="project.deleted", project_id=project_id, decision="n/a", reason="deleted by you: it is not listed any more, and nothing was erased")
+            tx.emit("project.updated", {"project_id": project_id, "status": row["status"]})
+
     # ---- reading --------------------------------------------------------------------------------------------------------------------
 
     @staticmethod
@@ -854,15 +883,15 @@ class ProjectService:
         return self._project_out(row)
 
     def list_projects(self, *, status: str | None = None, limit: int = 50, offset: int = 0, request_id: str | None = None) -> list[ProjectOut]:
-        sql, args, where = "SELECT * FROM projects", [], []
+        sql, args = "SELECT * FROM projects", [HIDDEN_PLAN_KEY.format("")]
+        where = ["NOT EXISTS (SELECT 1 FROM meta WHERE key = ? || projects.id)"]          # D630: a deleted plan is not listed (filtered here, so the pages stay full)
         if status:
             where.append("status = ?")
             args.append(status)
         if request_id:
             where.append("request_id = ?")
             args.append(request_id)
-        if where:
-            sql += " WHERE " + " AND ".join(where)
+        sql += " WHERE " + " AND ".join(where)
         rows = self.db.conn().execute(sql + " ORDER BY created_at DESC, id LIMIT ? OFFSET ?", (*args, max(1, min(int(limit), 200)), max(0, int(offset)))).fetchall()
         return [self._project_out(row) for row in rows]
 

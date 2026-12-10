@@ -17,6 +17,8 @@
     GET  /api/projects/{id}/messages ?after=&limit=         -> node-message/1[] in seq order (MAN-6; 1, 2, 3 ... per project with no gap, D297)
     GET  /api/projects/{id}/audit    ?after=&limit=         -> the audit rows of the project
     GET  /api/projects/{id}       -> snapshot: project, nodes, edges, caps, spend, open approvals, last_message_seq
+    DELETE /api/projects/{id}     -> {hidden: true}        (D630: the plan leaves `GET /api/projects`, nothing is erased: its snapshot, audit, messages, files and its place in Work stay; 409 while it has not
+                                  ended or a step's task is open: stop it first; 404 for a plan that does not exist or is deleted already)
     POST /api/projects/{id}/stop  {}                       -> {stopped: n}                  the project is stopped, its agents go through the stop ladder together
     POST /api/projects/{id}/pause {resume?: bool}          -> ProjectOut
     POST /api/projects/{id}/system/{item}/check {}          -> snapshot                      (MAN-15: the probe runs again; allowed: the steps that waited go on)
@@ -192,6 +194,11 @@ def build_router() -> APIRouter:
     @router.get("/api/projects/{project_id}", summary="One project: its nodes, edges, caps, spend and open questions")
     async def get_project(request: Request, project_id: str) -> RedactedJSONResponse:
         return _json(request, await run_blocking(_projects(request).snapshot, project_id))
+
+    @router.delete("/api/projects/{project_id}", summary="Delete (hide) a plan; its steps, history and files stay", dependencies=[Depends(require_token)])
+    async def delete_project(request: Request, project_id: str) -> RedactedJSONResponse:
+        await run_blocking(_projects(request).hide, project_id)
+        return _json(request, {"hidden": True})
 
     @router.get("/api/projects/{project_id}/messages", summary="The messages of a project after `after`, in order (1, 2, 3 ... with no gap)")
     async def project_messages(request: Request, project_id: str, after: int = 0, limit: int = 100) -> RedactedJSONResponse:
