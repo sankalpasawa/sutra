@@ -11654,7 +11654,323 @@ def cites(name):
         }'''),
 # END GENERATED P138 templates/website/generic.json
 )
-EDITS = J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS      # CHAIN_EDITS last: D591's overlays are written over the text of everything above
+
+# ---- P144 (D617, SUT-68): with builder tools off a writing-only brief is still built. The documents product is planned (no stop), and each
+# attempt of a documents workflow is ONE plain model call (no tools grant: any provider, Codex too) whose reply is the tools path's JSON and then
+# each file between <<<FILE <path> and FILE>>>; code checks every path (plain_path, plain_files) and writes the files all or none (write_files).
+# Overlays over the finished text of everything above, written as CHAIN_EDITS' are: one hunk per change, with the lines that make it unique.
+DOCS_PLAIN_EDITS = (
+# BEGIN GENERATED P144 j2.py
+    Over("P144", "j2.py", r'''    nothing from it is used and its workflow is not tried again. kind "limits": its folder is over a limit set in the
+    settings; the attempt fails like a failed check."""
+
+''', r'''    nothing from it is used and its workflow is not tried again. kind "limits": its folder is over a limit set in the
+    settings; the attempt fails like a failed check. kind "reply" (P144, D617): a plain builder's reply (tools off) could not be
+    written as files; nothing from it is written, it is tried once more with the error, then the workflow stops."""
+
+'''),
+    Over("P144", "j2.py", r'''            out[os.path.relpath(p, root)] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+''', r'''            out[os.path.relpath(p, root)] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+# P144 (D617): with builder tools off a documents builder replies with its files, each between a line <<<FILE <path> and a line FILE>>>
+PLAIN_FILE = re.compile(r"^<<<FILE[ \t]+([^\n]*?)[ \t]*\n(.*?)^FILE>>>[ \t]*$", re.S | re.M)
+
+
+def plain_path(cwd, name):
+    """P144 (D617): the absolute path a plain reply's file name stands for inside cwd, or ValueError. Relative only: no absolute, drive,
+    UNC or "~" path and no ".." part (either slash separates); no symbolic link anywhere from cwd down to the file (an existing link is
+    never written through); and inside cwd once resolved. A rule of this module, not a word of the reply."""
+    p = str(name or "").strip()
+    parts = [x for x in re.split(r"[\\/]+", p) if x not in ("", ".")]
+    if (not parts or "\0" in p or p.startswith(("/", "\\", "~")) or re.match(r"[A-Za-z]:", p) or os.path.isabs(p)
+            or ".." in parts):
+        raise ValueError(f"{name!r} is not a relative path inside the output folder")
+    full = cwd
+    for x in ["", *parts]:
+        full = os.path.join(full, x) if x else full
+        if os.path.islink(full):
+            raise ValueError(f"{name!r} goes through a link ({os.path.relpath(full, cwd)}); a link is never written through")
+    real = os.path.realpath(cwd)
+    if not os.path.realpath(full).startswith(real + os.sep):
+        raise ValueError(f"{name!r} is not a relative path inside the output folder")
+    if os.path.isdir(full):
+        raise ValueError(f"{name!r} is a folder, not a file")
+    return full
+
+
+def plain_files(raw, cwd, max_files, max_bytes):
+    """P144 (D617): a plain builder's reply read as (its JSON, {absolute path inside cwd: text}). Nothing is written. ValueError, in words the
+    builder is given back, when the JSON is not first, a <<<FILE line has no FILE>>> line after it, there is no file (unless the JSON says
+    blocked), a name breaks a rule of plain_path or comes twice, or the folder would be over J2_AGENT_MAX_FILES or J2_AGENT_MAX_BYTES."""
+    raw = str(raw or "")
+    try:
+        meta = llm.extract_json(raw.split("<<<FILE")[0].strip())
+    except ValueError:
+        meta = None
+    if not isinstance(meta, dict):
+        raise ValueError("the reply did not start with the JSON object")
+    blocks = PLAIN_FILE.findall(raw)
+    if len(blocks) != len(re.findall(r"^<<<FILE", raw, re.M)):
+        raise ValueError("every file goes between a line <<<FILE <path> and a line FILE>>>; a <<<FILE line had no path or no FILE>>> after it")
+    if not blocks and meta.get("blocked") is not True:
+        raise ValueError("the reply had no file between a line <<<FILE <path> and a line FILE>>>")
+    files = {}
+    for name, body in blocks:
+        p = plain_path(cwd, name)
+        if p in files:
+            raise ValueError(f"{name!r} comes twice in the reply")
+        files[p] = body
+    sizes = {os.path.join(cwd, k): v[0] for k, v in file_states(cwd).items()}
+    sizes.update({p: len(t.encode("utf-8")) for p, t in files.items()})
+    if len(sizes) > max_files:
+        raise ValueError(f"the folder would hold {len(sizes)} files, over J2_AGENT_MAX_FILES ({max_files})")
+    if sum(sizes.values()) > max_bytes:
+        raise ValueError(f"the folder would hold {sum(sizes.values())} bytes, over J2_AGENT_MAX_BYTES ({max_bytes})")
+    return meta, files
+
+
+def write_files(files):
+    """P144 (D617): {absolute path: text} written all or none: each to a temp file beside it (oslayer.temp_path, a new name), then each moved
+    over its name. When a step fails, the names already moved get their old bytes back (or go, when they were new), every temp file goes, and
+    the error is raised. A folder made on the way stays (empty)."""
+    from sutra_app import oslayer
+    old, temps, moved = {}, {}, []
+    try:
+        for p, text in files.items():
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            if os.path.isfile(p):
+                with open(p, "rb") as f:
+                    old[p] = f.read()
+            temps[p] = str(oslayer.temp_path(p))
+            with open(temps[p], "x", encoding="utf-8", newline="") as f:
+                f.write(text)
+        for p, t in temps.items():
+            oslayer.replace(t, p)
+            moved.append(p)
+    except BaseException:
+        for p in moved:
+            try:
+                if p not in old:
+                    os.remove(p)
+                    continue
+                t = str(oslayer.temp_path(p))
+                with open(t, "xb") as f:
+                    f.write(old[p])
+                oslayer.replace(t, p)
+            except OSError:
+                pass
+        for t in temps.values():
+            try:
+                os.remove(t)
+            except OSError:
+                pass
+        raise
+
+
+'''),
+    Over("P144", "j2.py", r'''            named = [k for k in j2_types.named(text, alone=True) if not self._doc_type(k)]
+            if not named and offline_docs():      # P56 (D472): only writing is asked: the documents product, with tools
+                return ["documents"] if llm.tools_on() else []
+            return named or [j2_types.page_type()]
+''', r'''            named = [k for k in j2_types.named(text, alone=True) if not self._doc_type(k)]
+            if not named and offline_docs():      # P56 (D472): only writing is asked: the documents product (P144, D617: with tools or without)
+                return ["documents"]
+            return named or [j2_types.page_type()]
+'''),
+    Over("P144", "j2.py", r'''                               for k in left if f"{k}.md" not in have]
+        if not chosen and self.run_documents and llm.tools_on() and "documents" in known:
+            chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief
+        if r["plan_faults"]:
+''', r'''                               for k in left if f"{k}.md" not in have]
+        if not chosen and self.run_documents and "documents" in known:
+            chosen = ["documents"]      # only writing is asked: the stock product of a writing-only brief (P144, D617: tools off too, _plain_docs)
+        if r["plan_faults"]:
+'''),
+    Over("P144", "j2.py", r'''            self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
+        if not chosen and self.run_documents and not llm.tools_on():
+            self.post("system", "Writing documents needs builder tools; none are available for this run.", warning=True)
+            self.outcome = "Stopped: writing documents needs builder tools."
+            return None
+        if not chosen:
+''', r'''            self._event("adaptation", "deliverables", "; ".join(r["plan_faults"]))
+        if not chosen:
+'''),
+    Over("P144", "j2.py", r'''        """The rules of the J2 system for the realization planner, for the chosen type (artifacts/types.json)."""
+        t = next(x for x in j2_realization.type_list() if x["name"] == self.output)
+        return (f"\nTHIS PLAN RUNS IN J2. Every workflow becomes one funded J2 workflow with one output, run in "
+''', r'''        """The rules of the J2 system for the realization planner, for the chosen type (artifacts/types.json)."""
+        t = next((x for x in j2_realization.type_list() if x["name"] == self.output), None) or j2_types.info(self.output)      # P144 (D617): the documents product with tools off is built but not offered
+        return (f"\nTHIS PLAN RUNS IN J2. Every workflow becomes one funded J2 workflow with one output, run in "
+'''),
+    Over("P144", "j2.py", r'''    def _general(self):
+        """True when builders work with tools (the general path); a provider that can't give tools keeps the old one."""
+        try:
+''', r'''    def _general(self):
+        """True when builders work with tools (the general path); a provider that can't give tools keeps the old one, but for the documents
+        product, whose builders then write through plain replies (P144, D617: _plain_docs)."""
+        try:
+'''),
+    Over("P144", "j2.py", r'''        try:
+            return self._builder_tools() is not None
+        except ValueError:
+''', r'''        try:
+            return self._builder_tools() is not None or self._plain_docs()
+        except ValueError:
+'''),
+    Over("P144", "j2.py", r'''        except ValueError:
+            return False
+
+    def _out_dir(self):
+''', r'''        except ValueError:
+            return False
+
+    def _plain_docs(self):
+        """P144 (D617): builder tools are off and the run writes the documents product. Its builders get no tools: each attempt is one plain
+        call whose reply carries the files, and code writes them (_plain_build). With tools on, never."""
+        return self.output == "documents" and not llm.tools_on()
+
+    PLAIN_FMT = ("First line: a JSON object " + TOOLS_FMT + ". Then every file you write or change, whole, each between a line <<<FILE "
+                 "<its path inside the output folder, such as notes/plan.md> and a line FILE>>>. You have no tools in this run: you cannot "
+                 "read, run or look anything up, and having none is no block: code writes the files you send into the output folder, and a "
+                 "file you do not send stays as it is.")      # P144 (D617)
+
+    def _plain_build(self, fn, w, tools, task):
+        """P144 (D617): one attempt of a workflow with builder tools off: ONE plain model call (no tools grant, so any provider, Codex too) whose
+        reply is the tools path's JSON and then each file between <<<FILE <path> and FILE>>>. Code reads it (plain_files: every path checked
+        before anything is written), writes the files all or none (write_files) and keeps the run folder's before/after check (_tool_record,
+        _tool_fault) as a backstop. Returns the reply's JSON; BuilderToolFault "reply" (nothing written) with what was wrong."""
+        cwd = tools["cwd"]
+        raw = self.call(fn, self.PLAIN_FMT, task + self._plain_folder(w, cwd, tools["max_bytes"]),
+                        lambda: self._mock_tools(w, cwd, blocks=True), max_tokens=16000, json_reply=False, timeout=builder_timeout())
+        before = self._tool_start()
+        try:
+            meta, files = plain_files(raw, cwd, tools["max_files"], tools["max_bytes"])
+            write_files(files)
+        except (ValueError, OSError) as e:
+            self._event(fn, "plain_reply", f"{fn}: nothing written: {e}")
+            raise BuilderToolFault("reply", str(e)) from None
+        self._event(fn, "plain_files", f"{fn}: code wrote " + (", ".join(os.path.relpath(p, cwd) for p in files) or "no file"))
+        self._tool_fault(fn, self._tool_record(tools, before))
+        return meta
+
+    def _plain_folder(self, w, cwd, cap):
+        """P144 (D617): the output folder's files as they are now, for a plain builder's prompt (a retry, a follow-up, a workflow after another
+        one): it cannot read them itself. Never through a link (plain_path); each cut at INPUT_LIMIT (_capped says so), and no more than cap
+        bytes in all."""
+        # ponytail: every file of the folder goes into every plain prompt; the caps bound it. Send only what a workflow reads if folders grow.
+        parts, n = [], 0
+        for k in sorted(file_states(cwd)):
+            try:
+                p = plain_path(cwd, k)
+                with open(p, encoding="utf-8") as f:
+                    text = self._capped(w, f.read(), k, p)
+            except (ValueError, OSError, UnicodeDecodeError):
+                continue
+            n += len(text.encode("utf-8"))
+            if n > cap:
+                break
+            parts.append(f"<<<FILE {k.replace(os.sep, '/')}\n{text.rstrip(chr(10))}\nFILE>>>")
+        return ("\nTHE OUTPUT FOLDER HOLDS THESE FILES NOW (send a file shown cut only when you rewrite it whole):\n" + "\n".join(parts)
+                if parts else "")
+
+    def _out_dir(self):
+'''),
+    Over("P144", "j2.py", r'''
+    def _mock_tools(self, w, cwd):
+        """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or a
+''', r'''
+    def _mock_tools(self, w, cwd, blocks=False):
+        """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or a
+'''),
+    Over("P144", "j2.py", r'''        """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or a
+        page naming every done-when item), then its reply."""
+        g, m = self.goal or {}, self._main_file()
+''', r'''        """Mock only: what a scripted builder's tools would write (the form's mock files, a document's sections, or a
+        page naming every done-when item), then its reply. blocks (P144, D617): nothing is written; the reply carries the files."""
+        g, m = self.goal or {}, self._main_file()
+'''),
+    Over("P144", "j2.py", r'''                files[f] = f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit if f in str(c))
+        for name, text in files.items():
+''', r'''                files[f] = f"# {os.path.splitext(os.path.basename(f))[0]}\n\n" + "".join(f"- {c}\n" for c in crit if f in str(c))
+        reply = json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
+                            "atom_human_output": "This adds a working part of the result.",
+                            "item_status": self._built_status(w), "next": "Coordination"})      # P30 (D433)
+        if blocks:      # P144 (D617): the plain builder's reply (tools off): the same files, as blocks code writes
+            return reply + "".join(f"\n<<<FILE {name}\n{text.rstrip(chr(10))}\nFILE>>>" for name, text in files.items())
+        for name, text in files.items():
+'''),
+    Over("P144", "j2.py", r'''                f.write(text)
+        return json.dumps({"say": f"@Coordination {w['id']} wrote its files.", "human_output": f"I wrote {w['name']}.",
+                           "atom_human_output": "This adds a working part of the result.",
+                           "item_status": self._built_status(w), "next": "Coordination"})      # P30 (D433)
+
+''', r'''                f.write(text)
+        return reply
+
+'''),
+    Over("P144", "j2.py", r'''        MAX_CHECK_ATTEMPTS attempts, and reports to Coordination like any workflow (or hands the receipts to Adaptation
+        after the last failed attempt). A change outside the folder fails the workflow at once."""
+        fn, tools = w["id"], self._builder_tools()
+''', r'''        MAX_CHECK_ATTEMPTS attempts, and reports to Coordination like any workflow (or hands the receipts to Adaptation
+        after the last failed attempt). A change outside the folder fails the workflow at once. With builder tools off (_plain_docs) each
+        attempt is one plain call whose files code writes (P144, D617: _plain_build); the loop around it is the same."""
+        fn, tools = w["id"], self._builder_tools()
+'''),
+    Over("P144", "j2.py", r'''        fn, tools = w["id"], self._builder_tools()
+        cwd, main, label = tools["cwd"], self._main_file(), self.out["label"]
+''', r'''        fn, tools = w["id"], self._builder_tools()
+        plain = tools is None      # P144 (D617)
+        if plain:
+            tools = {"cwd": self._out_dir(), "max_files": int(agent_setting("J2_AGENT_MAX_FILES")),
+                     "max_bytes": int(agent_setting("J2_AGENT_MAX_BYTES"))}
+            os.makedirs(tools["cwd"], exist_ok=True)
+        cwd, main, label = tools["cwd"], self._main_file(), self.out["label"]
+'''),
+    Over("P144", "j2.py", r'''        unmet = ""      # P42 (D447): a requirements.txt code will not install as written (j2_runenv.bad_lines)
+        reused = self._reuse_folder(w, cwd)
+''', r'''        unmet = ""      # P42 (D447): a requirements.txt code will not install as written (j2_runenv.bad_lines)
+        unread = 0      # P144 (D617): plain replies that could not be written as files
+        reused = self._reuse_folder(w, cwd)
+'''),
+    Over("P144", "j2.py", r'''            evidence = "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed)
+        self.tools_builder = j2_types.builder_tools().get("builder")
+        try:
+''', r'''            evidence = "\n".join(f"- {x['check']} ({x['type']} {x['target']}, expect {x['expect']}): {x['evidence']}" for x in failed)
+        self.tools_builder = None if plain else j2_types.builder_tools().get("builder")
+        try:
+'''),
+    Over("P144", "j2.py", r'''                try:
+                    r = self.call(fn, self.TOOLS_FMT, task0 + (
+                        f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
+                        f"{evidence}\nFix the files so they pass." if evidence else ""),
+                        lambda: self._mock_tools(w, cwd), max_tokens=4000, timeout=builder_timeout(), tools=tools)
+                except BuilderToolFault as e:
+''', r'''                try:
+                    task = task0 + (f"\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\n"
+                                    f"{evidence}\nFix the files so they pass." if evidence else "")
+                    r = (self._plain_build(fn, w, tools, task) if plain else
+                         self.call(fn, self.TOOLS_FMT, task, lambda: self._mock_tools(w, cwd), max_tokens=4000, timeout=builder_timeout(),
+                                   tools=tools))
+                except BuilderToolFault as e:
+'''),
+    Over("P144", "j2.py", r'''                        stop, fault = f"it changed files outside its folder ({e})", e      # P28 (D431)
+                        break
+''', r'''                        stop, fault = f"it changed files outside its folder ({e})", e      # P28 (D431)
+                        break
+                    unread += e.kind == "reply"
+                    if unread > 1:      # P144 (D617): one retry with the error, then the workflow stops in plain words
+                        stop = f"its reply could not be written as files, twice ({e})"
+                        break
+'''),
+# END GENERATED P144 j2.py
+)
+EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above
+         + DOCS_PLAIN_EDITS)      # P144 (D617): over CHAIN_EDITS' text
 
 PATCH_NOTES = {
     "P1": P1_NOTE,
@@ -11753,6 +12069,7 @@ PATCH_NOTES = {
     "P136": "(D614, SUT-57; prompt-changing per D249 only for the post-run reviewer, whose input is the run summary: one new key, `built_checks_failed`, in the golden event file) one rule for \"settled\": `j2_studio.UNSETTLED` (`awaiting_real_run`, `checks_failed`) and `flagged(x)`, which works on a workflow row and on a part. `CODE_FLAGS` is that tuple (so a new flag changes the strip from every agent's state, the summary and the counters together). `_metrics` counts `done` as done and not flagged, keeps `built_waiting_real_run` and adds `built_checks_failed`; `j2_studio.build` and `record` count a part as done only when it is not flagged. Before, the summary left out only the real-run flag and the part counters left out neither, so \"N of M parts built\" and the summary disagreed. Amended (D614, review of 0.17.4): `OF_ITS_ATOMS` (`checks_failed`) is the flag about a workflow's own atoms, and `flagged(x, wfs)` / `taken_over(w, wfs)` do not count it on a workflow a `done` revision took over (P135), in the summary (`done`, `built_checks_failed`), the part's own flag and the activity line; the run template's record of a stage (`j2_template_lib.run_artifacts`) counts `done` by the same rule; the activity line says \"waiting for its real run\" for that flag (`FLAG_WORDS`) instead of \"finished\"",
     "P137": '(D591; prompt-changing per D249 in one place only, the website template\'s rule N8, which is P138\'s: the goldens of a page run are otherwise unchanged) the document chain is deleted. Documents were stages (the PRD, then the HLD, then the LLD, each written from the one before) until P56 (D472) made a document a file the plan writes inside the product; D591 removes what the chain still held. j2.py loses the stage code of a document (`stage_goal`, `_begin_stage`, `_stage_needs`, `_stage_artifacts`, `_chain_record`, `_chain_edges`, `_hld_edges`, `_slice_edges`), the parsers of the three documents and their agent outputs (`parse_hld`, `parse_lld`, `doc_agent_output`, `template_agent_output`, `doc_cites`, `doc_files`, `doc_names`, `doc_sections`), the LLD as the page\'s blueprint and its `lld-slice` check (`lld_slice`, `lld_check`, `lld_condition`, `_lld_*`, `_blueprint_plan`, `_revise_lld`), a folder stage built from documents (`_folder_stage_goal`), the board\'s changes to a document and their re-checks (`_board_doc_update`, `_board_propagate`, `_board_tally`, `_recheck_page`, `audits_recheck`), the content door (`J2_ARTIFACT_LIBRARY`: `_route_content`, `_serve_content`, `_save_reuse`) and the mocks of the three documents (`mock_prd_charter`, `mock_hld_section`, `mock_lld_section`, `mock_doc_section`, `mock_form_charter`, `mock_form_section`). What a send needs stays: a send is a stage after the product (`stages = [product] + sends`: `_plan_stages`, `_advance`, `_deed_stage`, `_stage_gate`, `_stage_decision`, `_drop_stages`), and `_advance` starts only a send. The funding question has no "finish as it is" option (only a document chain was offered it), `_reask` has no `clear` and an answer that names no stage still to be made is asked again as unclear. The offline planner names a document only through `J2Run.mock_documents`, which a test sets; no word of a brief picks one (`j2_types.named` still reads the page types). The board\'s answer that asks to change a document says it is not a document of this run. `J2Run.docset`, `docs`, `chain`, `site_tag`, `blueprint` and `lld_revisions` are gone, and so are the `documents`/`content_door` features of `features.py` and `artifact_library` of the settings. `j2_schema.py` loses `CONTENT_EDGES` and `content_edge`, `j2_template_lib.py` the content door\'s implication of auto-reuse and the citation dependency of a run template, `j2_artifacts.py` the `reused_from` of a served section, `j2_types.py` `section_of` and `cites`. A run made before D472 is still read: its records, documents and views open as before (P87\'s and P56\'s readers stay; a type the run recorded in its own `artifacts.json` keeps its label and, since the review, the types it depended on: `_recorded_deps`); `rehydrate.py` (Sutra\'s own file) says in plain words that it can no longer be continued.',
     "P138": '(D591; prompt-changing per D249 only for the page runs that use the website template library, which no run without it reaches) the data and the module that went with the chain are not taken from J2 any more: the seven document types (`prd`, `hld`, `lld`, `business_report` and Sutra\'s `agent_prd`, `agent_hld`, `agent_lld`) leave `artifacts/types.json`, their `conditions/` and `templates/` files are excluded from the trees (REMOVED_TYPE_FILES) and `j2_artifact_lib.py` leaves CODE. `types.json` keeps `website`, `documents` and the records and forms; `website` and `documents` name no document in `groups` or `depends_on`. The one rule of the website template that named a deleted type, N8 (`implements` is a section id of the LLD), is removed: with no LLD in a run it could only ever report "not recorded" (`pass: null`), and a rule that names a type that does not exist is refused by the template check. Its result was one of the five rules Audit\'s prompt lists in a template-library run, so that run\'s later prompts changed (`golden/prompts_template_library.json` is recorded again); a page run without the template library, the realization run and the agent answer are byte for byte as before.',
+    "P144": "(D617, SUT-68; prompt-changing per D249 only with builder tools off, where a new builder prompt, `PLAIN_FMT` and the output folder's files, is reached: with tools on every prompt and golden is as before) a writing-only brief is built when builder tools are off (the Claude CLI missing or signed out, a Codex-only router, J2_AGENT_TOOLS=0): `_deliverables` plans the documents product instead of stopping with \"Writing documents needs builder tools\", `_general` is true for it (`_plain_docs`), and `_run_tools` makes each attempt ONE plain call (`_plain_build`, no `run_tools` grant, so any provider) whose reply is the tools path's JSON and then each file between a line `<<<FILE <path>` and a line `FILE>>>`. Code reads it (`plain_files`, `plain_path`: relative only, no `..`, no absolute, drive, UNC or `~` path, no link anywhere from the output folder down, inside the folder once resolved, the folder within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES) and writes the files all or none (`write_files`: temp files, then each moved; a failure puts back what was moved); a reply that breaks a rule writes nothing and is tried once more with the error (BuilderToolFault kind `reply`), then the workflow fails in plain words. The run folder's before/after check stays as a backstop. The prompt carries the folder's files as they are (`_plain_folder`: never through a link, each cut at INPUT_LIMIT). `_real_note` reads the documents type from `j2_types.info` when `type_list` (which offers no folder type with tools off) does not list it. `_mock_tools(blocks=True)` is the scripted plain reply.",
 }
 
 
