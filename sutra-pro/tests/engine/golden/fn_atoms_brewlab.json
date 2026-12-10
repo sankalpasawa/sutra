@@ -1168,9 +1168,7 @@
   "user_text": "a website for my cafe"
  },
  "schema": "fn-atoms-golden/1",
- "touches_miss": {
-  "adaptation goal.json": 1
- },
+ "touches_miss": {},
  "usage": {
   "on_builder_atoms": 6,
   "on_function_atoms": 25,
