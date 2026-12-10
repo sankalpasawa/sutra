@@ -315,8 +315,8 @@ def test_every_patch_a_file_row_names_has_a_note_and_every_note_a_file_row():
 def test_the_pinned_own_files_are_the_second_table_and_the_files_on_disk():
     module = vendor_module()
     section = MD.read_text(encoding="utf-8").split("## Sutra's own data files")[1]
-    table = dict(re.findall(r"^\| `([^`]+)` \| P87 \| `([0-9a-f]{64})` \|$", section, re.M))
-    assert table == module.OWN_FILES and len(table) == 5
+    table = dict(re.findall(r"^\| `([^`]+)` \| P(?:87|152) \| `([0-9a-f]{64})` \|$", section, re.M))
+    assert table == module.OWN_FILES and len(table) == 8      # P152 (D628) added the three no-shell twins
     for rel, digest in module.OWN_FILES.items():
         assert sha((REPO / rel).read_bytes()) == digest, rel
 
@@ -345,7 +345,7 @@ def test_the_checkout_is_exactly_what_the_pin_and_the_patches_make(capsys):
     module = vendor_module()
     assert module.main(["--from-git", "--check"]) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[-1] == "vendor_j2 --check: 512 files, ok", out
+    assert out.splitlines()[-1] == "vendor_j2 --check: 515 files, ok", out
 
 
 def managed_copy(module, files, tmp_path):
