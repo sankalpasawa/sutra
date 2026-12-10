@@ -374,7 +374,7 @@ def test_one_hand_edit_to_the_real_engine_is_named_by_file_line_and_patch_and_it
     assert original.count(line) == 1
     target.write_text(original.replace(line, line.replace("the table", "a table")), encoding="utf-8")
     found = module.compare(built, copy, ranges)
-    assert len(found) == 1 and found[0].startswith("differs: sutra_app/engine/j2.py (1 region(s))\n    line 73 (inside P8, P89): expected ")
+    assert len(found) == 1 and found[0].startswith("differs: sutra_app/engine/j2.py (1 region(s))\n    line 75 (inside P8, P89): expected ")
     assert found[0].split("\n")[1].endswith(
         "expected \"...Sutra's own module, the table that picks a workflow's model and effort\", "
         "found \"...Sutra's own module, a table that picks a workflow's model and effort\"")      # cut 20 characters before the first one that differs
