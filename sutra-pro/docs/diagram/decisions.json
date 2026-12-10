@@ -2880,5 +2880,10 @@
   "id": "D627",
   "label": "no style guide: a shared look is a workflow (P151)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D634",
+  "label": "a bare number is dollars; the raise is said back (P158)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

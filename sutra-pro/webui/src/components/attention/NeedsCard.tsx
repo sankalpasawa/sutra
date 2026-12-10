@@ -326,7 +326,7 @@ function RaiseBox({ text, busy, onSend }: { text: string; busy: boolean; onSend:
       <button type="button" className="atc-btn atc-btn-solid atc-btn-sm" disabled={busy} onClick={send}>
         {raiseStopped(text) ? 'Raise budget' : 'Add and keep going'}
       </button>
-      <small className="bchipapi">API price, estimated</small>
+      <small className="bchipapi">Added to the current limit · API price, estimated</small>
       {bad && (
         <p className="atc-note atc-note-bad" role="alert">
           Dollars from $1 to $10,000

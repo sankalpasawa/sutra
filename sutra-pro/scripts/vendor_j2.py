@@ -13535,11 +13535,61 @@ MOCK_STYLE = {"palette": {"primary": "#1f5f8b", "secondary": "#e8eef3", "accent"
          r'''RUBRIC = (("R-1", "Consistent styling: the whole page uses the same fonts, colours, button and card "'''),
 )
 # END STYLE_EDITS
+# BEGIN P158_EDITS
+P158_EDITS = (      # D634: a bare number is dollars, the raise is said back, a step's options name dollars (SUT-82)
+    Over('P158', 'j2.py', r'''
+def stated_usd(text):
+''',
+         r'''
+_BARE_USD = re.compile(r"\s*\+?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*")      # P158 (D634): "80", "+20", "12.50": an amount with no unit
+
+
+def stated_usd(text):
+'''),
+    Over('P158', 'j2.py', r'''    """P51 (D467): the dollars of an answer that says nothing but an amount ("$12.50", "10 dollars", a card's "Add $10 and keep going"),
+    else None: an amount inside a longer answer ("no, don't add $3") is for the Requester to say again, never for a model to read."""
+    return parse_usd(text) if USD_RAISE_TEXT.fullmatch(text or "") or _USD.fullmatch((text or "").strip()) else None
+''',
+         r'''    """P51 (D467): the dollars of an answer that says nothing but an amount ("$12.50", "10 dollars", a card's "Add $10 and keep going"),
+    else None: an amount inside a longer answer ("no, don't add $3") is for the Requester to say again, never for a model to read.
+    P158 (D634): a bare number ("80") is dollars too, asked in dollars as it is; a single digit 1 to 9 stays an option's number (ONLY_PICK)."""
+    bare = _BARE_USD.fullmatch(text or "")
+    if bare and not ONLY_PICK.fullmatch(text or ""):
+        return float(bare[1].replace(",", ""))
+    return parse_usd(text) if USD_RAISE_TEXT.fullmatch(text or "") or _USD.fullmatch((text or "").strip()) else None
+'''),
+    Over('P158', 'j2.py', r'''        add = q["budget"][j - 1] if q.get("budget") else 0
+        return f"\n   Option {j}: {o}" + ((f" [adds {fmt_usd(add)}]" if USD_BUDGET else f" [adds {add} work credits]") if add else "")
+    if options_only:
+''',
+         r'''        add = q["budget"][j - 1] if q.get("budget") else 0
+        return f"\n   Option {j}: {o}" + ((f" [adds {fmt_usd(add)}]" if USD_BUDGET or STEP_USD else f" [adds {add} work credits]") if add else "")      # P158 (D634): a project step's are dollars too
+    if options_only:
+'''),
+    Over('P158', 'j2.py', r'''        "So far: 100 + 30 = 130 work credits approved." (the start alone when nothing was added yet)."""
+        if USD_BUDGET:
+            return self._usd_so_far()      # P26 (D422): in dollar mode the approved total is in dollars
+''',
+         r'''        "So far: 100 + 30 = 130 work credits approved." (the start alone when nothing was added yet)."""
+        if USD_BUDGET or STEP_USD:      # P158 (D634): a project step's too
+            return self._usd_so_far()      # P26 (D422): in dollar mode the approved total is in dollars
+'''),
+    Over('P158', 'j2.py', r'''        self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).")
+        rate = rate or self._usd_rate()
+''',
+         r'''        self.post("system", f"Budget raised on the Requester's approval: {fmt_usd(old)} -> {fmt_usd(new)} (API price).")
+        self.post("identity", f"Adding {fmt_usd(new - old)}: new limit {fmt_usd(new)} (API price).", to_user=True, shaped=True)      # P158 (D634): said back
+        rate = rate or self._usd_rate()
+'''),
+
+)
+# END P158_EDITS
 
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
-         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627): over all of them
+         + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P148_EDITS + PARALLEL_EDITS + STYLE_EDITS + P158_EDITS)      # P146 (D617), then P147 (D616), then P148 (D625), then P149 to P151 (D626, D627): over all of them
 
 PATCH_NOTES = {
+    "P158": "(D634, SUT-82) `stated_usd` reads a bare number (\"80\", \"+20\", \"12.50\") as dollars; a single digit 1 to 9 stays an option's number (ONLY_PICK). `_usd_add` says every approved raise back to the Requester: \"Adding $80: new limit $X (API price).\" A project step (J2_STEP_USD, no J2_USD_BUDGET) names its question's amounts in dollars: the option's `[adds $Z]` tail and the \"So far\" line, never work credits",
     "P1": P1_NOTE,
     "P2": "role files: `J2_DIR` (j2.py), `AGENTS` (j2_realization.py) and `AGENTS_DIR` (j2_types.py: a page type's builder is a role file) are `J2_AGENTS_DIR` or the package copy `agents/j2/`; conditions, `artifacts/types.json` and `templates/` stay package-relative; `J2_RUNS_DIR`, `J2_MEMORY_FILE`, `J2_PLAYBOOK_FILE` and `J2_LIBRARY_DIR` were already environment-driven",
     "P3": "`J2Run.__init__(*, run_dir=None, run_id=None, hooks=None)`: the host names the run folder and id (the first `reset` takes them; `run_id` without `run_dir` is an error; default id = folder name without `j2-`, as before); `self.hooks` defaults to `NullHooks()`",
