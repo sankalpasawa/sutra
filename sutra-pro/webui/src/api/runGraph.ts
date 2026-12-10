@@ -35,6 +35,8 @@ export interface RunGraph {
   /** How many builders the run lets work at the same time (1: one at a time). */
   cap: number
   waves: RunWave[]
+  /** The wave building now (its members and the ones whose calls run), while it runs; null otherwise. */
+  live: { wave: number; members: string[]; running: string[] } | null
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -76,6 +78,7 @@ export function parseRunGraph(raw: unknown): RunGraph | null {
     cycles: Array.isArray(d.cycles) ? d.cycles.map(strs) : [],
     cap: Math.max(1, num(d.cap, 1)),
     waves,
+    live: d.live && typeof d.live === 'object' ? { wave: num(obj(d.live).wave), members: strs(obj(d.live).members), running: strs(obj(d.live).running) } : null,
   }
 }
 
