@@ -295,6 +295,8 @@ def _copy(src: Path, dst: Path, files: list, builder: list = (), outputs: list =
                 budget.copy(rel, lambda admit: linksafe.copy_file(str(src), str(src / rel), str(target), admit=admit))      # (D612, P143): the earlier run's folder was a builder's: a name swapped for a link or a pipe after the listing is refused at the open
             except OSError as exc:
                 why = exc.strerror if exc.errno == errno.EFBIG else unreadable(src, src / rel)      # (round 9): a file the host cannot read is left out and named, not a run that cannot be continued
+                if not why and exc.errno == errno.ENAMETOOLONG:      # the builder chose the name and the depth, and the new run's folder may be the longer one
+                    why = f"cannot be copied ({exc.strerror})"
                 if not why:
                     raise
                 left_out.append({"path": rel, "why": why})

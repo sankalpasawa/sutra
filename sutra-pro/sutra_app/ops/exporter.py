@@ -192,6 +192,8 @@ def _copy_tree(src: Path, dest: Path, skip: tuple[str, ...] = (), budget: RunCop
                     leave(path, exc.strerror)
                 elif why := unreadable(src, path):
                     leave(path, why)
+                elif exc.errno == errno.ENAMETOOLONG:      # the builder chose the name and the depth, and the export folder may be the longer one
+                    leave(path, f"cannot be copied ({exc.strerror})")
                 elif not target.parent.is_dir():
                     raise      # the export folder itself cannot be written
                 continue

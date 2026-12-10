@@ -6,6 +6,7 @@ seed copies fail or stop. Each is now left out by name; a destination that canno
 from __future__ import annotations
 
 import errno
+import os
 import types
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from sutra_app import linksafe
 from sutra_app.engine import rehydrate as R
 from sutra_app.engine.file_cap import unreadable
 from sutra_app.engine.host import export
+from sutra_app.ops import exporter
 from tests.unreadable_folders import KINDS, left, needs_rights
 
 pytestmark = needs_rights
@@ -84,3 +86,26 @@ def test_the_export_into_the_project_folder_writes_the_other_files(tmp_path, kin
     with left(run / "documents", kind):
         result = export.export_run(run, folder, RUN, [{"file": "documents/*", "form": "notes"}])
     assert "documents/zz.md" in result.new and (folder / "documents" / "zz.md").is_file()
+
+
+@pytest.mark.parametrize("copy", ["continued run", "team export"])
+def test_a_name_the_copys_longer_folder_cannot_take_is_left_out_too(tmp_path, copy):
+    """A builder chooses the names and the depth: a file that is readable where it lies can be past the path limit below the copy's own, longer, folder."""
+    src, dst = tmp_path / "s", tmp_path / ("d" * 120) / "to"
+    (src / "documents").mkdir(parents=True)
+    dst.mkdir(parents=True)
+    limit = os.pathconf(src, "PC_PATH_MAX")
+    deep, here = "documents", len(os.path.realpath(src / "documents"))
+    while limit - here > 140:
+        deep, here = deep + "/" + "n" * 60, here + 61
+    long_name = f"{deep}/{'f' * (limit - here - 20)}"      # fits below `src`, not below `dst`
+    for rel in ("documents/ok.md", long_name):
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_text("ok", encoding="utf-8")
+    if copy == "continued run":
+        left_out = R._copy(src, dst, ["documents/ok.md", long_name], builder=["documents"])
+    else:
+        left_out = []
+        exporter._copy_tree(src, dst, left_out=left_out)
+    assert [item["path"] for item in left_out] == [long_name] and "too long" in left_out[0]["why"]
+    assert (dst / "documents" / "ok.md").read_text(encoding="utf-8") == "ok"
