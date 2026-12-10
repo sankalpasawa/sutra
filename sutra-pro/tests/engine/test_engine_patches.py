@@ -398,7 +398,9 @@ def test_p7_every_agent_call_carries_its_function_step_and_the_hosts_base_tag(j2
         t = req.tag
         assert (t.run_id, t.dept_id, t.task_id) == (BASE_RUN, "web", "tsk_a1b2c3d4e5f6")
         assert t.function == rec["fn"] and t.step == rec["step"] and t.cycle == rec["cycle"] and t.call_no == rec["id"]
-        assert t.stage == "website" and req.allowance is None, "the engine sends no allowance (S1-contracts-06)"
+        assert t.stage in ("website", None, "deliverables") and req.allowance is None, "the engine sends no allowance (S1-contracts-06)"
+    stages = [r.tag.stage for r in agent]      # P148 (D625): Identity's charter has no type yet, then Adaptation chooses it
+    assert stages[0] is None and stages[-1] == "website"
     assert {r.tag.function for r in agent} >= {"identity", "adaptation", "priority", "coordination", "audit", "W-1"}
 
 

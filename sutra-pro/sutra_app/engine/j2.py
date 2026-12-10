@@ -5174,9 +5174,11 @@ class J2Run:
                 except llm.CallTimeout as e:
                     self.call_timeouts += 1
                     again = self.call_timeouts == 1
-                    self._event(fn, "builder_timeout", f"{fn}: AI call stopped after {timeout:g}s ({e}); "
+                    limit = f"{timeout:g}s" if isinstance(timeout, (int, float)) else "time"      # P148 (D625): an agent turn has no timeout of its own
+                    self._event(fn, "builder_timeout", f"{fn}: AI call stopped after "
+                                + (limit if limit != "time" else "its time limit") + f" ({e}); "
                                 + ("retried once" if again else "not retried again"))
-                    self.post("system", f"{fn}'s AI call ran past its {timeout:g}s limit and was stopped; nothing from "
+                    self.post("system", f"{fn}'s AI call ran past its {limit} limit and was stopped; nothing from "
                                         "it is used. " + ("It is tried once more." if again else
                                                           "It is not tried again."), warning=True)
                     if not again:
@@ -8112,12 +8114,15 @@ class J2Run:
             return False, "goal has no statement"
         # the form's minimum (types.json min_done_when); whether an item can be checked is Identity's call, judged
         # by Audit (a fact only the Requester can give goes to to_be_confirmed), never read from its words
-        need = self._min_done_when()
+        # P148 (D625): an open charter (no type yet, or Adaptation chose it) needs OPEN_MIN; read from fields only, so a host's
+        # stand-in with goal, output and out gets the same answer (fnodes/registry.py stamp_check)
+        open_ = self.out is None or bool(vars(self).get("type_by_adaptation"))
+        need = OPEN_MIN if open_ else self.out["min_done_when"]
         if len(g.get("done_when") or []) < need:
             return False, (f"fewer than {need} 'done when' criteria (the "
-                           + ("charter " if self._open_charter() else f"{j2_types.info(self.output)['label'].lower()} ")
+                           + ("charter " if open_ else f"{j2_types.info(self.output)['label'].lower()} ")
                            + f"needs at least {need})")
-        if "item_checks" in g and not self._open_charter():      # P30 (D433): structural only, by set membership at normalise; P148 (D625): Adaptation's
+        if "item_checks" in g and not open_:      # P30 (D433): structural only, by set membership at normalise; P148 (D625): Adaptation's
             miss = [n for n, c in enumerate(g.get("done_when") or [], 1) if c not in g["item_checks"]]
             why = [f"done-when item(s) {miss} have no runnable check (item_checks: one of {self._item_check_types()})"] if miss else []
             for n, c in enumerate(g.get("done_when") or [], 1):      # P54 (D470): and one no build could pass, as it is written
