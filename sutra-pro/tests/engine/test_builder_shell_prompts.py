@@ -3,12 +3,10 @@
 Mock J2 with builder tools on; no network, no model, no program is started.
 """
 import json
-import os
 
 import pytest
 
 from sutra_app.engine import llm, winsandbox
-from sutra_app.engine.port import CallTag
 from test_engine_patches import fresh_j2, mock_mode  # noqa: F401
 
 OK = json.dumps({"say": "@Coordination wrote the files", "human_output": "I wrote it.", "atom_human_output": "The files.", "blocked": False,

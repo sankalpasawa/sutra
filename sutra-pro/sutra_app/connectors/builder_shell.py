@@ -13,7 +13,7 @@ A builder call is one that carries the engine's builder tools (`run_tools`) or w
 from __future__ import annotations
 
 import sys
-from typing import Any, Optional
+from typing import Any
 
 from . import shell_gate
 from .node_tools import NARROWEST, narrow
