@@ -413,7 +413,7 @@ def test_the_charter_stamp_names_what_is_built_by_the_stage_type(j2):
     assert f"the {j2.j2_types.info(name)['label'].lower()} needs at least" in why
     bare = build_evidence("charter-stamp", {"turn": {"function": "identity", "kind": "intake"}, "reply": {"enough": True},
                                             "records": {"goal.json": goal}, "saved": ["goal.json"]})
-    assert "the output needs at least" in REGISTRY.run("charter-stamp", bare, ()).evidence
+    assert "the charter needs at least" in REGISTRY.run("charter-stamp", bare, ()).evidence      # P148 (D625): no type yet, the open charter
 
 
 def _row(i, verdict="PASS", **kw):

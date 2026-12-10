@@ -251,7 +251,8 @@
       "writes": [
         "proposals",
         "revisions",
-        "conflict positions"
+        "conflict positions",
+        "item checks"
       ],
       "may_not": [
         "grant your own resources",

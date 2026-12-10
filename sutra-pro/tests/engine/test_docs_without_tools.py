@@ -138,8 +138,10 @@ def test_p146_a_writing_only_brief_is_planned_and_built_with_tools_off(j2, tmp_p
     run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261210-100001-5a57")
     run.post("user", "Write a short guide to the Brew Lab for new staff.")
     run.request, run.mock_deliverables = "Write a short guide to the Brew Lab for new staff.", []
-    run.mock_documents = [{"file": "guide.md", "why": "the brief asks for it"}]
-    assert run._plan_stages() is not False
+    run._charter_wants({"documents": [{"file": "guide.md", "why": "the brief asks for it"}]})      # P148 (D625): Identity's
+    run.goal = {"statement": run.request, "done_when": ["one", "two", "three"]}
+    monkeypatch.setattr(run, "_type_choice", lambda picked=False: {"deliverables": [], "plan": {"deliverables": []}, "plan_faults": []})
+    assert run._choose_output() is True      # Adaptation named no type: a writing-only charter is the documents product
     assert run.output == "documents" and not any("needs builder tools" in t for t in system_lines(run))
     built, w, out = docs_run(j2, tmp_path / "b")
     build(built)
