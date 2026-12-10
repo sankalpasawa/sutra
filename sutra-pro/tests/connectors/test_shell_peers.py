@@ -34,8 +34,10 @@ class Reader:
 
 
 WHICH = {"bwrap": "/usr/bin/bwrap"}.get
+posix = pytest.mark.skipif(sys.platform == "win32", reason="the probe starts a process with a one-name environment; no shell is offered on Windows and nothing is probed there")
 
 
+@posix
 @pytest.mark.parametrize("platform", ["darwin", "linux"])
 def test_hidden_only_when_the_read_outside_worked_and_the_read_inside_a_sandbox_did_not_see_it(platform):
     reader = Reader()
@@ -67,6 +69,7 @@ def test_no_sandbox_to_try_it_in_and_a_runner_that_raises_are_a_no():
     assert peers_hidden("darwin", broken, WHICH) is False
 
 
+@posix
 def test_the_value_is_planted_in_a_process_of_its_own_that_is_alive_while_it_is_read_and_gone_after():
     seen = {}
 
@@ -82,6 +85,7 @@ def test_the_value_is_planted_in_a_process_of_its_own_that_is_alive_while_it_is_
         os.kill(seen["pid"], 0)
 
 
+@posix
 def test_an_answer_stands_for_a_while_and_is_then_asked_again(monkeypatch):
     clock = [1000.0]
     monkeypatch.setattr(shell_gate, "_now", lambda: clock[0])
@@ -94,7 +98,7 @@ def test_an_answer_stands_for_a_while_and_is_then_asked_again(monkeypatch):
     assert peers_hidden("darwin", reader, WHICH) is False and len(reader.ran) == 4
 
 
-@pytest.mark.skipif(sys.platform not in ("darwin", "linux") and not sys.platform.startswith("linux"), reason="no sandbox backend on this system")
+@posix
 def test_the_real_probe_reads_the_planted_process_outside_a_sandbox():
     """The real reader on this machine: it sees a planted value when nothing stands in the way, so its "hidden" means something."""
     platform = "linux" if sys.platform.startswith("linux") else sys.platform
