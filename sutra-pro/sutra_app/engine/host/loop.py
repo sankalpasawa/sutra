@@ -702,6 +702,9 @@ class Host:
             lines.append(upstream)
         for line in lines:
             run.post("system", line)
+        shell_off = getattr(self.port, "builder_shell_note", None)
+        if shell_off is not None and (note := shell_off()):
+            run.post("system", note, humans_only=True)  # D628: said once, in the run's own feed and to the owner only: builders have no shell on this computer, and why
         self._install_handlers()
         self.publisher.publish(force=True)
         self.publisher.start()

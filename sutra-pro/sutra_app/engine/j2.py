@@ -4680,7 +4680,7 @@ class J2Run:
                                 f"the builder's folder, never with the folder's own name in front: \"run.py\", never "
                                 f"\"{self.out.get('folder') or 'folder'}/run.py\". Use the same path for a file everywhere.")
         if llm.tools_on() and self.out.get("tools"):      # the general path: builders with tools (builder_tools.atom_rules)
-            self.ATOM_RULES += "\n" + (j2_types.builder_tools().get("atom_rules") or "")
+            self.ATOM_RULES += "\n" + (j2_types.builder_texts(llm.builder_shell()).get("atom_rules") or "")      # P152 (D628): no shell, no word of one
             if self.out.get("test_runner"):      # a form whose builds can be run: how to plan a real run (step 7)
                 self.ATOM_RULES += "\n" + (j2_types.builder_tools().get("real_run") or "") + REAL_RUN_EXPECT_RULE      # P35 (D438)
                 self.ATOM_RULES += REAL_RUN_ENV_RULE      # P41 (D446)
@@ -6264,7 +6264,7 @@ class J2Run:
             return [dict(d) for d in self.mock_documents or []]
         note = (f"\nThe Requester chose the {output_def(self.output)['label']} on the start page: include it."
                 if self.output else "")
-        r = self._deliverable_kept() or j2_realization.plan_goal(goal, web=llm.tools_on(), log=lambda m: None, extra=note, types=types,
+        r = self._deliverable_kept() or j2_realization.plan_goal(goal, web=llm.tools_on() and llm.builder_shell(), log=lambda m: None, extra=note, types=types,
                                      mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only
                                          j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),
                                          documents=offline_docs), trail=True,      # P46 (D452); documents: P56 (D472)
@@ -6379,7 +6379,10 @@ class J2Run:
             skill = STAGE_SKILLS.get(str((self._wf(fn) or {}).get("stage") or ""))
             if skill:
                 return skill
-        return getattr(self, "tools_builder", None) or self.out["builder"]
+        found = getattr(self, "tools_builder", None)      # P152 (D628): the tools builder's role file, its no-shell twin when it has no shell
+        if found and not llm.builder_shell():
+            found = j2_types.builder_texts(False).get("builder")
+        return found or self.out["builder"]
 
     def _sw(self, k):
         """A stage in words (stage_words)."""
@@ -9439,7 +9442,7 @@ class J2Run:
                                                                                     self.out.get("practice", "")))
                 + "\nA goal that names a time, price, number or email needs a facts-present check or a named test."
                 + self._docs_note()      # P56 (D472): "" when the brief names no document
-                + ("\n" + (j2_types.builder_tools().get("atom_rules") or "") if llm.tools_on() and self.out.get("tools")
+                + ("\n" + (j2_types.builder_texts(llm.builder_shell()).get("atom_rules") or "") if llm.tools_on() and self.out.get("tools")      # P152 (D628)
                    else ""))
 
     def _docs_note(self):
@@ -9477,7 +9480,7 @@ class J2Run:
         if self.real is None:
             self.post("system", "Realization is on: Adaptation plans by stage and certainty, and a separate judge scores "
                                 "every workflow before anything is built.")
-            r = j2_realization.plan_goal(self.goal, web=llm.tools_on(), log=lambda m: None, extra=self._real_note(),
+            r = j2_realization.plan_goal(self.goal, web=llm.tools_on() and llm.builder_shell(), log=lambda m: None, extra=self._real_note(),
                                          documents=self.run_documents or None)      # P56 (D472)
             self.real, self.real_base = r, copy.deepcopy(self.goal)     # a change is diffed against this charter
             self.calls += r["calls"]
@@ -13193,14 +13196,18 @@ class J2Run:
         rel = self._out_rel() + "/"      # the builder works inside the folder: its outputs, relative to it
         brief = {**brief, "outputs": [o[len(rel):] if str(o).startswith(rel) else o for o in brief.get("outputs") or []]}
         runner = " ".join(self.out.get("test_runner") or ())
-        guide = self.out["builder"]
+        shell = llm.builder_shell()      # P152 (D628): a builder with no shell is never told to run anything
+        guide = self.out["builder"] if shell else self.out.get("builder_no_shell") or self.out["builder"]
+        code_runs = (f" Code runs your test after your call, with: {runner} ({{target}} = the test file). You cannot run it or "
+                     "anything else: where a line below says to test, write that test so that it passes when code runs it.")
         task0 = (f"YOU ARE {NAMES[fn]}, the agent for one registered workflow.\nYOUR WORKFLOW: "
                  f"{json.dumps(brief, ensure_ascii=False)}\nTHE OUTPUT is a {label}, built in your working directory "
                  f"({os.path.relpath(cwd, self.dir)}/ in the run), as the workflows before you left it."
                  + (f" Its main file is {main}." if main else "")
                  + (f" Its sections, in this order, each a level-2 heading in {main}: {', '.join(self.out['sections'])}."
                     if self.out.get("sections") else "")
-                 + (f" Run a test with: {runner} ({{target}} = the test file)." + SCRIPT_ENV_RULE if runner else "")      # P41 (D446)
+                 + ((f" Run a test with: {runner} ({{target}} = the test file)." if shell else code_runs)
+                    + SCRIPT_ENV_RULE if runner else "")      # P41 (D446), P152 (D628)
                  + (SCRIPT_NET_RULE if runner else "")      # P46 (D452)
                  + (SCRIPT_SEND_RULE if runner else "")      # P69 (D488)
                  + (SCRIPT_DRY_RUN_RULE if runner else "")      # P80 (D502)
