@@ -2855,5 +2855,10 @@
   "id": "D624",
   "label": "the router runs on the tools path; the template comes from the type registry (P144)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D626",
+  "label": "builders of one turn build together in waves; graph.json per run (P147, P148)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

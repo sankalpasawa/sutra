@@ -17,6 +17,7 @@ import { AshaChat } from './team/AshaChat'
 import { CenterTabs, resolveTab } from './team/CenterTabs'
 import { CrewRail } from './team/CrewRail'
 import { MadeTab } from './team/MadeTab'
+import { WorkGraph } from './team/WorkGraph'
 import { PagePreview, pageOf } from './team/PagePreview'
 import { PartDrawer } from './team/PartDrawer'
 import type { DrawerSubject } from './team/PartDrawer'
@@ -287,6 +288,7 @@ function TeamRunView({
               }
             >
               <MadeTab dept={deptId} run={run} state={state} chat={chat} asks={asks.items} artifacts={artifacts} onOpenPart={openPart} onOpenArt={openArt} />
+              <WorkGraph dept={deptId} run={run} live={isRunning(state)} />
             </CenterTabs>
           </section>
           {hasSide && (

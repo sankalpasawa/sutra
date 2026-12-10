@@ -1312,6 +1312,27 @@ class SummaryRealization(Value):
     proposed: Optional[Free] = None
 
 
+class SummaryWaveEstimate(Value):
+    """What waves would have done with the run's built workflows (waves.estimate, P147/D626)."""
+    cap: Count
+    workflows: Count
+    waves: Count
+    serial_seconds: Seconds
+    wave_seconds: Seconds
+    saved_seconds: float
+    chain_seconds: Seconds
+
+
+class SummaryWaves(Value):
+    """The run report's line on waves (P147/D626): the cap it ran with, the waves it ran, and the estimate for waves of 2 or its cap."""
+    cap: Optional[Count] = None
+    ran: Optional[Count] = None
+    builders_together: Optional[Count] = None
+    saved_seconds: Optional[Seconds] = None
+    estimate: Optional[SummaryWaveEstimate] = None
+    error: Optional[Text] = None
+
+
 class SummaryDocuments(Value):
     requested: seq(Id, 10)
     stages: seq(Id, 10)
@@ -1347,6 +1368,7 @@ class RunSummary(Wire):
     budget: SummaryBudget
     ai_calls: Count
     cycles: Count
+    waves: Optional[SummaryWaves] = None      # P147 (D626)
     links: table(Count, 500)
     verification: SummaryVerification
     identity_to_requester_decisions: Count
