@@ -24,6 +24,7 @@ from sutra_app.engine.file_cap import RunCopy
 from sutra_app.ops import cli, exporter                                              # noqa: E402
 from sutra_app.orchestrator.db import Database                                       # noqa: E402
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector                # noqa: E402
+from tests.unreadable_folders import KINDS, left, needs_rights
 
 
 @pytest.fixture(autouse=True)
@@ -445,3 +446,19 @@ def test_an_export_of_many_sparse_files_under_the_limit_adds_no_more_than_one_fo
     assert sum(p.stat().st_size for p in (folder / "site").rglob("*") if p.is_file()) <= LIMIT
     assert len(info["left_out"]) == 99 and all(item["path"].startswith("site/") for item in info["left_out"])
     assert len([f for f in info["files"] if f.startswith("artifacts/")]) == 5
+
+
+# ---- a file a builder's shell made unreadable (D612, review round 9) --------------------------------------------------------------------------------------------------
+@needs_rights
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_team_export_leaves_an_unreadable_entry_out_by_name_and_copies_the_rest(tmp_path, capsys, kind):
+    """The finding: with `chmod 600 sub` the export's `_copy_tree` raised on the `is_symlink()` of a file in it."""
+    s = make_folder(tmp_path)
+    add_team(s, "web")
+    run = add_task(s, 1, "web", "done", 10, "j2-a")
+    (run / "site").mkdir()
+    (run / "site" / "index.html").write_text("ok", encoding="utf-8")
+    with left(run / "site", kind) as (entry, _):
+        out, info = exporter.export_team(s, "web", tmp_path / "out")
+    assert "site/index.html" in info["files"] and [item["path"] for item in info["left_out"]] == [f"site/{entry}"]
+    assert "cannot be read" in info["left_out"][0]["why"] and (out / "site" / "index.html").is_file()

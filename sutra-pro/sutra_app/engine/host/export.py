@@ -72,7 +72,7 @@ def _walk(run_dir: Path, top: str) -> set[str]:
         dirs[:] = [d for d in dirs if not d.startswith(".") and not os.path.islink(os.path.join(here, d))]
         for name in files:
             path = Path(here) / name
-            if name.startswith(".") or path.is_symlink():
+            if name.startswith(".") or os.path.islink(path):      # (D612, round 9): never raises for a folder without the search right; the write then says the file failed
                 continue
             found.add(path.relative_to(run_dir).as_posix())
     return found
@@ -94,11 +94,11 @@ def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
         if not rel or _is_record(rel):
             continue
         src = run_dir / rel
-        if src.is_file() and not src.is_symlink():
+        if os.path.isfile(src) and not os.path.islink(src):      # (never raises)
             out.add(rel)
         if rel.endswith(".md"):
             docx = rel[:-3] + ".docx"
-            if (run_dir / docx).is_file() and not (run_dir / docx).is_symlink():
+            if os.path.isfile(run_dir / docx) and not os.path.islink(run_dir / docx):
                 out.add(docx)
     return sorted(out)
 
@@ -178,7 +178,12 @@ def export_run(run_dir: Path, folder: Path, run_id: str, rows: list[dict]) -> Ex
             result.failed.append(rel)
             continue
         fresh = hashlib.sha256(data).hexdigest()
-        if target.exists():
+        try:
+            there = target.exists()
+        except OSError:      # a name longer than the system takes (a builder's folders nested past the path limit)
+            result.failed.append(rel)
+            continue
+        if there:
             on_disk = _sha(target)
             if rel not in manifest.files or on_disk != manifest.files[rel]:
                 result.outside.append(rel)                     # the owner's file, or one the owner changed since Sutra wrote it

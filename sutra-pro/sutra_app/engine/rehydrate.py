@@ -42,7 +42,7 @@ from pathlib import Path
 
 from sutra_app import linksafe      # (D612, P143): a builder's folder is copied only through linksafe
 from . import forms
-from .file_cap import PUBLISHED, RunCopy, builder_folders_of, smallest_first
+from .file_cap import PUBLISHED, RunCopy, builder_folders_of, smallest_first, unreadable, unreadable_why
 from .events import END_STATUSES
 
 __all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "fresh_line", "left_out_line", "HOST_FILES", "RUN_TREES",
@@ -89,11 +89,11 @@ def continuing_line(run_id: str) -> str:
 
 
 def left_out_line(left_out: list) -> str:
-    """The system line that names the earlier files a continued run did not get because they are past the limits of a step's folder (D612, rounds 7 and 8), or "" when there is none. They are still in the earlier run's folder."""
+    """The system line that names the earlier files a continued run did not get because they are past the limits of a step's folder or cannot be read (D612, rounds 7 to 9), or "" when there is none. They are still in the earlier run's folder."""
     if not left_out:
         return ""
     names = ", ".join(str(item["path"]) for item in left_out[:10]) + (f" and {len(left_out) - 10} more" if len(left_out) > 10 else "")
-    return f"Not brought along: {len(left_out)} earlier file(s) past the byte limit or the file limit of a step's folder: {names}. They are still in the earlier run's folder."
+    return f"Not brought along: {len(left_out)} earlier file(s) past the byte limit or the file limit of a step's folder, or that cannot be read: {names}. They are still in the earlier run's folder."
 
 
 def fresh_line(run_id: str, reason: str) -> str:
@@ -146,8 +146,16 @@ def _jsonl(src: Path, name: str) -> list:
     return rows
 
 
-def _files(src: Path) -> list:
-    """Paths (relative, POSIX) to copy: top-level JSON and JSONL files that are not the host's, and the files of the trees."""
+def _walk(src: Path, base: Path, unread: list | None):
+    """`os.walk` of a folder of the earlier run, naming in `unread` a folder that cannot be listed (D612, round 9)."""
+    def not_listed(exc: OSError) -> None:
+        if unread is not None and (why := unreadable_why(exc)):
+            unread.append({"path": Path(exc.filename).relative_to(src).as_posix(), "why": why})
+    return os.walk(base, followlinks=False, onerror=not_listed)
+
+
+def _files(src: Path, unread: list | None = None) -> list:
+    """Paths (relative, POSIX) to copy: top-level JSON and JSONL files that are not the host's, and the files of the trees. A name that cannot be asked about stays in the list: the copy leaves it out and says why."""
     found = []
     for entry in sorted(os.scandir(src), key=lambda e: e.name):
         if entry.is_file(follow_symlinks=False) and entry.name.endswith((".json", ".jsonl")) \
@@ -156,10 +164,10 @@ def _files(src: Path) -> list:
     for tree in RUN_TREES:
         base = src / tree
         if base.is_dir() and not base.is_symlink():
-            for root, dirs, names in os.walk(base, followlinks=False):
+            for root, dirs, names in _walk(src, base, unread):
                 dirs.sort()
                 found += [Path(root, n).relative_to(src).as_posix() for n in sorted(names)
-                          if not Path(root, n).is_symlink()]
+                          if not os.path.islink(os.path.join(root, n))]
     return found
 
 
@@ -198,7 +206,7 @@ def _continuable(kind, src: Path | None = None) -> bool:
     return bool(info) and (info["single"] or info["output"] == forms.FOLDER)
 
 
-def _output_files(src: Path, kind) -> list:
+def _output_files(src: Path, kind, unread: list | None = None) -> list:
     """The files of a single or folder output to bring into the follow-up (relative, POSIX): the type's file (and its .docx), or every file
     of its folder at any depth. Dotfiles, dot-folders and links are left out."""
     info = _output_info(kind, src) or {}
@@ -206,10 +214,10 @@ def _output_files(src: Path, kind) -> list:
     if info.get("output") == forms.FOLDER and _plain_name(info.get("folder")):
         base = src / info["folder"]
         if base.is_dir() and not base.is_symlink():
-            for root, dirs, names in os.walk(base, followlinks=False):
+            for root, dirs, names in _walk(src, base, unread):
                 dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not os.path.islink(os.path.join(root, d)))
                 found += [Path(root, n).relative_to(src).as_posix() for n in sorted(names)
-                          if not n.startswith(".") and not Path(root, n).is_symlink()]
+                          if not n.startswith(".") and not os.path.islink(os.path.join(root, n))]
         return sorted(found)
     name = info.get("file")
     if _plain_name(name):
@@ -250,8 +258,9 @@ def check_source(src_dir) -> dict:
         single = kind
     goal = _json(src, "goal.json", "the earlier run has no charter (goal.json)", dict)
     workflows = _json(src, "workflows.json", "the earlier run has no workflows (workflows.json)", list)
-    files = _files(src)
-    outputs = _output_files(src, single) if single else []
+    unread: list = []
+    files = _files(src, unread)
+    outputs = _output_files(src, single, unread) if single else []
     files += [f for f in outputs if f not in files]
     folder = (_output_info(single) or {}).get("folder") if single else None
     audits = _optional(src, "audits.json", [], list)
@@ -263,6 +272,7 @@ def check_source(src_dir) -> dict:
         "sites": _sites(src), "receipts": _jsonl(src, "receipts.jsonl"), "calls_logged": _jsonl(src, "calls.jsonl"),
         "realization": _optional(src, "realization.json", None, dict), "files": files,
         "outputs": outputs, "builder": sorted(builder_folders_of(src) | ({folder} if folder else set())),
+        "unread": list({item["path"]: item for item in unread}.values()),      # (a folder both walks met is named once)
     }
 
 
@@ -280,13 +290,14 @@ def _copy(src: Path, dst: Path, files: list, builder: list = (), outputs: list =
         dst.mkdir(parents=True, exist_ok=True)
         for rel in smallest_first(files, lambda rel: src / rel):
             target = dst / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
             try:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 budget.copy(rel, lambda admit: linksafe.copy_file(str(src), str(src / rel), str(target), admit=admit))      # (D612, P143): the earlier run's folder was a builder's: a name swapped for a link or a pipe after the listing is refused at the open
             except OSError as exc:
-                if exc.errno != errno.EFBIG:
+                why = exc.strerror if exc.errno == errno.EFBIG else unreadable(src, src / rel)      # (round 9): a file the host cannot read is left out and named, not a run that cannot be continued
+                if not why:
                     raise
-                left_out.append({"path": rel, "why": exc.strerror})
+                left_out.append({"path": rel, "why": why})
                 continue
             copied.append(target)
     except OSError as exc:
@@ -327,6 +338,8 @@ def rehydrate(run, src_dir) -> dict:
     rec = check_source(src_dir)
     src, summary = Path(src_dir), rec["summary"]
     left_out = _copy(src, Path(run.dir), rec["files"], rec["builder"], rec["outputs"])
+    copied = len(rec["files"]) - len(left_out)
+    left_out = sorted(left_out + rec["unread"], key=lambda item: item["path"])
     budget = summary.get("budget") if isinstance(summary.get("budget"), dict) else {}
     first_user = next((m.get("text") for m in rec["chat"] if m.get("who") == "user"), "")
     run.chat = rec["chat"]
@@ -351,5 +364,5 @@ def rehydrate(run, src_dir) -> dict:
     if run.out is None:                     # a single stage: the run is the earlier run's type (nothing is chosen for it: there is no default type)
         j2, _ = _types()
         run._apply_output(j2.saved_output(str(src)))
-    return {"source": Path(src_dir).name, "files": len(rec["files"]) - len(left_out), "left_out": left_out, "messages": len(run.chat),
+    return {"source": Path(src_dir).name, "files": copied, "left_out": left_out, "messages": len(run.chat),
             "workflows": len(run.past_workflows) + len(run.workflows), "sites": len(run.sites), "realization": rec["realization"] is not None}

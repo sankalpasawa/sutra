@@ -53,7 +53,7 @@ from typing import Any
 
 from sutra_app import __version__, linksafe
 from sutra_app.config import DB_FILENAME, Settings
-from sutra_app.engine.file_cap import RunCopy, builder_folders_of, smallest_first
+from sutra_app.engine.file_cap import RunCopy, builder_folders_of, smallest_first, unreadable, unreadable_why
 from sutra_app.ops import cli, lock
 from sutra_app.orchestrator import schema
 
@@ -227,8 +227,9 @@ def _is_old_log(path: Path, now: float) -> bool:
     return path.name in RUN_LOGS and now - path.stat().st_mtime > LOG_MAX_AGE_S
 
 
-def collect_files(data_dir: Path, *, include_runs: bool = True, now: float | None = None) -> list[tuple[str, Path]]:
-    """(archive name, path) of every file a backup holds besides the database and the manifest, sorted by name."""
+def collect_files(data_dir: Path, *, include_runs: bool = True, now: float | None = None, unread: list | None = None) -> list[tuple[str, Path]]:
+    """(archive name, path) of every file a backup holds besides the database and the manifest, sorted by name. A file whose status cannot be asked stays in the list (the copy says why, by name); a folder that
+    cannot be listed is added to `unread` (`path`, `why`) when that list is given."""
     when = time.time() if now is None else now
     found: dict[str, Path] = {}
     for rel in _ROOT_FILES:
@@ -239,19 +240,24 @@ def collect_files(data_dir: Path, *, include_runs: bool = True, now: float | Non
         top = data_dir / tree
         if not top.is_dir() or top.is_symlink():
             continue
-        for root, dirs, names in os.walk(top, followlinks=False):
+        def not_listed(exc: OSError) -> None:
+            if unread is not None and (why := unreadable_why(exc)):
+                unread.append({"path": Path(exc.filename).relative_to(data_dir).as_posix(), "why": why})
+
+        for root, dirs, names in os.walk(top, followlinks=False, onerror=not_listed):
             rootp = Path(root)
             if tree == "departments" and not include_runs:
                 dirs[:] = [d for d in dirs if not (d == "runs" and rootp.parent == top)]
             for name in names:
                 path = rootp / name
-                if path.is_symlink() or not path.is_file():
-                    continue
-                try:
+                try:      # (D612, round 9): a builder's folder may hold a name the host cannot ask about (a folder without the search right, a path past the limit): kept, and named by the copy
+                    if path.is_symlink() or not path.is_file():
+                        continue
                     if include_runs and _is_old_log(path, when):
                         continue
-                except OSError:
-                    continue
+                except OSError as exc:
+                    if not unreadable_why(exc):
+                        continue
                 found[path.relative_to(data_dir).as_posix()] = path
     return sorted(found.items())
 
@@ -320,7 +326,7 @@ def create_backup(settings: Settings, *, to: Path | None = None, include_runs: b
 
                 add(DB_FILENAME, db_copy, started)
                 budgets: dict[str, RunCopy] = {}      # D612 (rounds 7 and 8): one running budget for each run folder: what a builder's shell wrote is held to the step's limits, the files the host wrote or was given are not
-                for arcname, path in smallest_first(collect_files(data_dir, include_runs=include_runs, now=started), lambda item: item[1]):
+                for arcname, path in smallest_first(collect_files(data_dir, include_runs=include_runs, now=started, unread=left_out), lambda item: item[1]):
                     run = _run_of(arcname)
                     if run is not None and run[0] not in budgets:
                         budgets[run[0]] = RunCopy(builder_folders_of(data_dir / run[0]))
@@ -336,8 +342,11 @@ def create_backup(settings: Settings, *, to: Path | None = None, include_runs: b
                         if exc.errno == errno.EFBIG:              # D612 (rounds 7 and 8): past the limits of a step's folder (a sparse file a shell made): not copied, and named, so the owner sees what the backup does not hold
                             left_out.append({"path": arcname, "why": exc.strerror})
                             continue
+                        if run is not None and (why := unreadable(data_dir, path)):      # D612 (round 9): `chmod 000` on its own file stopped every backup of every team; left out and named
+                            left_out.append({"path": arcname, "why": why})
+                            continue
                         if exc.errno not in _REFUSED:
-                            raise
+                            raise BackupError(f"the backup could not be written to {target_dir}: {arcname}: {exc.strerror or exc}") from None
                         continue                                  # swapped for a link or a pipe since the walk (a builder's shell can leave a process that does it): never followed, left out
                 entries[1:] = sorted(entries[1:], key=lambda item: item["path"])      # copied smallest first; listed by name, the database first
                 left_out.sort(key=lambda item: item["path"])
@@ -587,7 +596,7 @@ def size_text(size: int) -> str:
 def left_out_text(left_out: list[dict[str, Any]]) -> str:
     """The line that tells the owner what a backup does not hold (D612, rounds 7 and 8): the files, by name, and that they are still where they were."""
     names = ", ".join(item["path"] for item in left_out[:10]) + (f" and {len(left_out) - 10} more" if len(left_out) > 10 else "")
-    return f"Not in it: {len(left_out)} file(s) past the byte limit or the file limit of a step's folder: {names}. They are still in their run folders."
+    return f"Not in it: {len(left_out)} file(s) past the byte limit or the file limit of a step's folder, or that cannot be read: {names}. They are still in their run folders."
 
 
 def cmd_backup(args: argparse.Namespace) -> int:

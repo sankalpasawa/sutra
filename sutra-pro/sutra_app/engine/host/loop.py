@@ -42,7 +42,7 @@ from sutra_app.library.types import clip, overhead_atom_id
 
 from .. import llm
 from ..events import EventError, EventUsageSink, EventWriter, run_ended_event, run_started_event
-from ..file_cap import RunCopy, builder_folders_of, smallest_first
+from ..file_cap import RunCopy, builder_folders_of, smallest_first, unreadable_why
 from ..hooks import EventHooks, load_validator
 from ..paths import DataPaths, RunDirError, load_env_file
 from ..port import CallTag, ModelError, PortSpec
@@ -613,31 +613,31 @@ class Host:
         left_out: list = []
 
         def copy(src: Path, rel: str) -> None:
-            if src.is_symlink() or not src.is_file() or src.stat().st_size > UPSTREAM_MAX_BYTES:
-                return
-            target = dest / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
             try:      # (D612, P143): the old run's folder was a builder's: opened through linksafe, so a name swapped after the check above is refused, and no file over the limit is copied
+                if src.is_symlink() or not src.is_file() or src.stat().st_size > UPSTREAM_MAX_BYTES:
+                    return
+                target = dest / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
                 budget.copy(Path(rel).as_posix(), lambda admit: linksafe.copy_file(str(source), str(src), str(target), max_bytes=UPSTREAM_MAX_BYTES, admit=admit))
-            except OSError as exc:
-                if exc.errno == errno.EFBIG:
+            except OSError as exc:      # (round 9): one file that cannot be read does not end the copy of the others
+                if exc.errno == errno.EFBIG or unreadable_why(exc):
                     left_out.append(rel)
                 return
 
         try:
             for entry in sorted(source.iterdir(), key=lambda p: p.name):
-                if entry.name in HOST_FILES or entry.is_symlink():
+                if entry.name in HOST_FILES or os.path.islink(entry):
                     continue
                 if entry.is_file() and (entry.name in SEED_FILES or entry.suffix in SEED_SUFFIXES):
                     copy(entry, entry.name)
                 elif entry.is_dir() and entry.name in SEED_TREES:
                     for sub in smallest_first(sorted(entry.rglob("*"))):
-                        if not any(part.is_symlink() for part in [sub, *sub.parents][: len(sub.relative_to(entry).parts) + 1]):
+                        if not any(os.path.islink(part) for part in [sub, *sub.parents][: len(sub.relative_to(entry).parts) + 1]):
                             copy(sub, str(sub.relative_to(source)))
         except OSError as exc:
             self.trace("seed.refused", {"seed_from": self.task.seed_from, "reason": f"files not copied: {exc}"})
         if left_out:
-            self.trace("upstream.skipped", {"run_id": self.task.seed_from, "file": clip(", ".join(sorted(left_out)[:10]), 200), "reason": f"{len(left_out)} file(s) past the limits of a step's folder"})
+            self.trace("upstream.skipped", {"run_id": self.task.seed_from, "file": clip(", ".join(sorted(left_out)[:10]), 200), "reason": f"{len(left_out)} file(s) past the limits of a step's folder, or that cannot be read"})
 
     def _upstream_line(self) -> Optional[str]:
         """Copy each upstream file to `upstream/<run id>/` and list them in one line. A path that is absolute, holds `..`, runs
@@ -677,7 +677,7 @@ class Host:
         current = root
         for part in pure.parts:
             current = current / part
-            if current.is_symlink():
+            if os.path.islink(current):      # (never raises: a folder without the search right is refused below, by name)
                 return "a symbolic link"
         try:
             if not current.is_file():

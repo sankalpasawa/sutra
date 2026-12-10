@@ -13,6 +13,9 @@ here. `RunCopy` is the running budget of one copy of one run folder, and what a 
 
 The builder's folder is the one its shell can write in (`connectors/shell_settings`: writes only in the folder of the call), and it is the output folder the run's own records name, so a type called like one of the
 host's folders is still treated as the builder's. A file past a limit raises OSError(EFBIG) with the reason as its message: the caller leaves it out and names it.
+
+A builder's shell can also leave a file or folder the host cannot read (`chmod 000` on its own file, a folder without the search right, folders nested past the path limit). One such entry stopped a whole
+backup (review round 9). `unreadable` says so of a SOURCE entry, so a copy of a run folder leaves it out and names it; a failure on the writing side is still a failure.
 """
 from __future__ import annotations
 
@@ -23,7 +26,9 @@ from collections.abc import Callable, Iterable
 from pathlib import PurePosixPath
 from typing import Optional
 
-__all__ = ["INPUTS_FOLDER", "PUBLISHED", "UPSTREAM_FOLDER", "RunCopy", "builder_folders_of", "given_folders", "smallest_first", "step_file_cap", "step_files_cap"]
+from sutra_app import linksafe
+
+__all__ = ["INPUTS_FOLDER", "PUBLISHED", "UPSTREAM_FOLDER", "RunCopy", "builder_folders_of", "given_folders", "smallest_first", "step_file_cap", "step_files_cap", "unreadable", "unreadable_why"]
 
 INPUTS_FOLDER = "inputs"          # the files a run was given (D451): `orchestrator/run_inputs.materialize` writes them
 UPSTREAM_FOLDER = "upstream"      # earlier work copied in for reference: `engine/host/loop`
@@ -62,6 +67,26 @@ def builder_folders_of(run_dir) -> set[str]:
     except (OSError, ValueError, AttributeError):
         pass
     return names - {""}
+
+
+# What the system answers when an entry itself cannot be read: no right to it (or to search a folder above it), or a path longer than it takes.
+_UNREADABLE = (errno.EACCES, errno.EPERM, errno.ENAMETOOLONG)
+
+
+def unreadable_why(exc: BaseException) -> str:
+    """"cannot be read (...)" when `exc` is the system refusing to read an entry, else ""."""
+    return f"cannot be read ({exc.strerror})" if isinstance(exc, OSError) and exc.errno in _UNREADABLE else ""
+
+
+def unreadable(root, path) -> str:
+    """Why the file `path` below `root` cannot itself be read (""): its status is asked by its whole path (a path past the limit is not one the host or a restore can use) and it is opened as `linksafe` opens it.
+    Asked after a copy failed, so that only the SOURCE's refusal leaves a file out: a destination that cannot be written is still an error."""
+    try:
+        os.lstat(path)
+        with linksafe.open_regular(str(root), str(path)):
+            return ""
+    except OSError as exc:
+        return unreadable_why(exc)
 
 
 def smallest_first(paths: Iterable, path_of: Callable = lambda item: item) -> list:

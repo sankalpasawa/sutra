@@ -29,6 +29,7 @@ from sutra_app.ops.lock import InstanceLock                                     
 from sutra_app.orchestrator import schema                                            # noqa: E402
 from sutra_app.orchestrator.db import Database                                       # noqa: E402
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector                # noqa: E402
+from tests.unreadable_folders import KINDS, left, needs_rights                     # noqa: E402
 
 RUN = "j2-20261101-100000-abcd"
 DAY = 86400
@@ -896,3 +897,45 @@ def test_sparse_files_in_the_products_history_do_not_fill_a_restore(data, monkey
         sparse(run / "site" / f"s{i:03d}.bin", LIMIT)
     result = backup.create_backup(data)
     assert len(result.left_out) == 99 and all(str(LIMIT) in item["why"] for item in result.left_out)
+
+
+# ============================================================ a file a builder's shell made unreadable (D612, review round 9) ========================
+
+@needs_rights
+@pytest.mark.parametrize("kind", KINDS)
+def test_one_unreadable_entry_in_a_run_folder_does_not_stop_the_backup_and_is_named(data, kind):
+    """The finding: `chmod 000 a.txt`, `chmod 600 sub` or a path past the limit raised BackupError, no archive was written for any team and the message named no file."""
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    write(run / "out" / "ok.txt", "honest")
+    with left(run / "out", kind) as (entry, _):
+        result = backup.create_backup(data)
+    name = f"departments/web/runs/{RUN}/out/{entry}"
+    assert f"departments/web/runs/{RUN}/out/ok.txt" in names_of(result.path) and name not in names_of(result.path)
+    assert [item["path"] for item in result.left_out] == [name] and "cannot be read" in result.left_out[0]["why"]
+    assert name in backup.left_out_text(result.left_out)
+    assert json.loads(contents(result.path)["MANIFEST.json"])["left_out"] == result.left_out
+
+
+@needs_rights
+def test_an_unreadable_file_outside_the_run_folders_still_stops_the_backup_and_is_named(data):
+    write(data.data_dir / "library" / "mine.txt", "x")
+    os.chmod(data.data_dir / "library" / "mine.txt", 0)
+    try:
+        with pytest.raises(backup.BackupError, match="library/mine.txt"):
+            backup.create_backup(data)
+    finally:
+        os.chmod(data.data_dir / "library" / "mine.txt", 0o600)
+
+
+def test_a_right_that_is_missing_where_the_backup_writes_is_an_error_not_a_file_left_out(data, monkeypatch):
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    write(run / "out" / "ok.txt", "honest")
+    real = backup._sha256_copy
+
+    def broken(src, dest, root=None, max_bytes=None, admit=None):
+        if Path(src).name == "ok.txt":
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return real(src, dest, root, max_bytes, admit)
+    monkeypatch.setattr(backup, "_sha256_copy", broken)
+    with pytest.raises(backup.BackupError, match="out/ok.txt"):
+        backup.create_backup(data)

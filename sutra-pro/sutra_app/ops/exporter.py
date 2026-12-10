@@ -35,7 +35,7 @@ from pydantic import ValidationError
 
 from sutra_app import __version__, linksafe
 from sutra_app.config import Settings
-from sutra_app.engine.file_cap import RunCopy, builder_folders_of, smallest_first
+from sutra_app.engine.file_cap import RunCopy, builder_folders_of, smallest_first, unreadable, unreadable_why
 from sutra_app.engine.spec import is_dept_id, is_run_id
 from sutra_app.library.org_chart import ChartChange, OrgChart
 from sutra_app.ops import backup, cli
@@ -159,27 +159,41 @@ def _ledger_rows(conn: sqlite3.Connection, dept: str) -> Iterator[dict[str, Any]
 
 def _copy_tree(src: Path, dest: Path, skip: tuple[str, ...] = (), budget: RunCopy | None = None, left_out: list[dict[str, Any]] | None = None, label: str = "") -> list[str]:
     """Copy the files below `src` to `dest`; the names copied. `budget` (D612, rounds 7 and 8): the running limits of this export of one run folder (`file_cap.RunCopy`; `label` is where `src` lies in the run); a file past them is
-    not copied (a shell can make a sparse file of 200 GiB, or thousands just under any per-file limit, that take no disk, and the copy would be one that does) and is added to `left_out` (`path`, `why`) when that list is given."""
+    not copied (a shell can make a sparse file of 200 GiB, or thousands just under any per-file limit, that take no disk, and the copy would be one that does) and is added to `left_out` (`path`, `why`) when that list is given;
+    so is a file or folder that cannot be read (`chmod 000`, a path past the limit: round 9)."""
     copied: list[str] = []
-    for root, dirs, names in os.walk(src, followlinks=False):
+
+    def leave(path: Path, why: str) -> None:
+        if why and left_out is not None:
+            left_out.append({"path": label + path.relative_to(src).as_posix(), "why": why})
+
+    for root, dirs, names in os.walk(src, followlinks=False, onerror=lambda exc: leave(Path(exc.filename), unreadable_why(exc))):
         rootp = Path(root)
-        dirs[:] = [d for d in dirs if d != ".claude" and not (rootp / d).is_symlink()      # D437: the Claude CLI's folder never travels
+        dirs[:] = [d for d in dirs if d != ".claude" and not os.path.islink(rootp / d)      # D437: the Claude CLI's folder never travels
                    and (rootp / d).relative_to(src).as_posix() not in skip]
         for name in smallest_first(sorted(names), lambda n: rootp / n):
             path = rootp / name
-            if path.is_symlink() or not path.is_file():
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+            except OSError as exc:
+                leave(path, unreadable_why(exc))
                 continue
             target = dest / path.relative_to(src)
-            target.parent.mkdir(parents=True, exist_ok=True)
             rel = label + path.relative_to(src).as_posix()
 
             def copier(admit, path=path, target=target) -> int:
                 return linksafe.copy_file(str(src), str(path), str(target), admit=admit)      # D612 (round 6): opened with no link in any part of its path, so a name a builder's shell swapped for a link after the check above is refused, not copied
             try:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 budget.copy(rel, copier) if budget is not None else copier(None)
             except OSError as exc:
-                if exc.errno == errno.EFBIG and left_out is not None:      # D612 (rounds 7 and 8): past the limits of a step's folder: named, never copied
-                    left_out.append({"path": rel, "why": exc.strerror})
+                if exc.errno == errno.EFBIG:      # D612 (rounds 7 and 8): past the limits of a step's folder: named, never copied
+                    leave(path, exc.strerror)
+                elif why := unreadable(src, path):
+                    leave(path, why)
+                elif not target.parent.is_dir():
+                    raise      # the export folder itself cannot be written
                 continue
             copied.append(target.relative_to(dest).as_posix())
     return copied
@@ -246,7 +260,7 @@ def cmd_team(args: argparse.Namespace) -> int:
         return 1
     cli.emit(args, {"path": str(folder), **info},
              [f"Exported team {args.dept} (run {info['run_id']}) to {folder}: {len(info['files'])} file(s), {info['ledger_rows']} Atom log row(s)."]
-             + ([f"Not copied: {len(info['left_out'])} file(s) past the byte limit or the file limit of a step's folder (they stay in the run folder): "
+             + ([f"Not copied: {len(info['left_out'])} file(s) past the byte limit or the file limit of a step's folder, or that cannot be read (they stay in the run folder): "
                  + ", ".join(item["path"] for item in info["left_out"][:10]) + (f" and {len(info['left_out']) - 10} more" if len(info["left_out"]) > 10 else "") + "."] if info["left_out"] else []))
     return 0
 
