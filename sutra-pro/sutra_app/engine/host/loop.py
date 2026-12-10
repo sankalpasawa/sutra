@@ -575,12 +575,15 @@ class Host:
             self.trace("seed.skipped", {"seed_from": task.seed_from, "reason": "not a run of this department"})
             return "fresh", []
         try:
-            self.run.rehydrate(str(source))
+            brought = self.run.rehydrate(str(source))
         except rh.RehydrateRefused as refused:
             self.trace("seed.refused", {"seed_from": task.seed_from, "reason": refused.reason})
             self._copy_seed_files(source, paths.upstream_dir / task.seed_from)
             return "fresh", [rh.fresh_line(task.seed_from, refused.reason)]
-        return "rehydrated", [rh.continuing_line(task.seed_from)] + self._start_from_folder()
+        left = (brought or {}).get("left_out") or []      # D612 (round 7): an earlier file over the step's byte limit is not copied; the owner is told which
+        if left:
+            self.trace("seed.left_out", {"seed_from": task.seed_from, "files": left[:50], "count": len(left)})
+        return "rehydrated", [rh.continuing_line(task.seed_from)] + ([rh.left_out_line(left)] if left else []) + self._start_from_folder()
 
     def _start_from_folder(self) -> list[str]:
         """Named projects, R2.2: a continued run starts from the files Sutra wrote into the team's own folder (its manifest), so an edit the

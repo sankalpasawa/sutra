@@ -54,7 +54,7 @@ def fake_chrome(j2_check) -> None:
     j2_check.find_chrome = lambda: None
     j2_check.tap_targets = lambda html, selector, min_px=44: {"available": True, "roots": 1, "checked": 0, "small_count": 0,
                                                               "small": []}
-    j2_check.check = lambda html: fake_check(j2_check, html)
+    j2_check.check = lambda html, folder=None: fake_check(j2_check, html)
 
 
 @contextlib.contextmanager
@@ -698,6 +698,21 @@ def test_seed_from_a_finished_run_of_the_department_is_rehydrated_and_the_messag
     assert (new / "site" / "v1.html").is_file() and len(chat(new)) > len(chat(old))
     assert rows[-1]["status"] in ("done", "done_with_open_items")
     assert not (old / "upstream").exists() and (old / "events.jsonl").read_text().count('"run.started"') == 1, "the old folder is never written again"
+
+
+def test_a_continued_run_is_told_which_earlier_file_was_not_brought_along_for_its_size(j2, make_run_dir):
+    """D612, review round 7: a builder's shell can leave a sparse file of any size in the earlier run's folder; the continued run does not copy a file over the step's byte limit, and its first lines say which."""
+    old = finished_run(make_run_dir, "j2-20261104-100005-7f3b")
+    with open(old / "site" / "big.bin", "wb") as handle:
+        handle.truncate(4 * j2.read_cap())
+    (old / "site" / "kept.txt").write_text("small")
+    new = make_run_dir(run_id="j2-20261104-110001-aaab", user_text="Add a section for visiting hours", settings=QUIET, seed_from=old.name)
+    assert Running(new, "--mock").wait() == 0
+    assert events(new)[0]["seed"] == "rehydrated"
+    assert not (new / "site" / "big.bin").exists() and (new / "site" / "kept.txt").read_text() == "small" and (new / "site" / "v1.html").is_file()
+    line = next(t for t in systems(new) if t.startswith("Not brought along"))
+    assert "1 earlier file(s)" in line and "site/big.bin" in line and "still in the earlier run's folder" in line
+    assert [t["data"]["count"] for t in trace(new, "seed.left_out")] == [1]
 
 
 def test_a_refused_seed_starts_fresh_with_the_old_files_as_upstream(j2, make_run_dir, data_dir):

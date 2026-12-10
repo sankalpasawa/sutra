@@ -57,7 +57,7 @@ def fresh_j2(base: Path):
             mod.j2_check.find_chrome = lambda: None
             mod.j2_check.tap_targets = lambda html, selector, min_px=44: {"available": True, "roots": 1, "checked": 0,
                                                                           "small_count": 0, "small": []}
-            mod.j2_check.check = lambda html: fake_check(mod.j2_check, html)
+            mod.j2_check.check = lambda html, folder=None: fake_check(mod.j2_check, html)
             yield mod
         finally:
             for name, (old, attr) in saved.items():
@@ -145,7 +145,7 @@ def test_a_classic_follow_up_reaches_done_with_one_more_workflow(j2, finished, n
     follow = new_run()
     info = follow.rehydrate(finished.dir)
     assert info == {"source": os.path.basename(finished.dir), "files": info["files"], "messages": len(finished.chat),
-                    "workflows": len(finished.workflows), "sites": len(finished.sites), "realization": False}
+                    "workflows": len(finished.workflows), "sites": len(finished.sites), "realization": False, "left_out": []}
     assert follow.done and follow.status == "waiting" and follow.outcome == finished.outcome
     say(follow, CHANGE)
     assert follow.outcome.startswith("Done"), follow.outcome
@@ -468,6 +468,39 @@ def test_a_copy_that_fails_half_way_is_undone(j2, source, new_run, monkeypatch):
         follow.rehydrate(source)
     assert (dict(vars(follow)), tree_sha(Path(follow.dir))) == before
     assert not (Path(follow.dir) / "site").exists() and not (Path(follow.dir) / "artifacts").exists(), "no empty folders left"
+
+
+def test_a_file_over_the_steps_byte_limit_is_not_copied_into_the_continued_run_and_is_named(j2, source, new_run, monkeypatch):
+    """D612, review round 7: the earlier run's builder folder can hold a sparse file of any size (a shell makes one in a moment); `_copy` took no limit, so the new run's folder got a real file of that size. The step's own
+    limit (J2_AGENT_MAX_BYTES) applies to the trees a builder wrote in; the run's own records have none."""
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", "100000")
+    (source / "artifacts").mkdir(exist_ok=True)
+    for path in (source / "site" / "big.bin", source / "artifacts" / "huge.bin"):
+        with open(path, "wb") as handle:
+            handle.truncate(50 * 100000)
+    (source / "site" / "exact.bin").write_bytes(b"x" * 100000)
+    (source / "site" / "over.bin").write_bytes(b"x" * 100001)
+    summary = json.loads((source / "summary.json").read_text())
+    summary["outcome"] = str(summary.get("outcome") or "Done") + " " + "p" * 200000      # a record of the run itself, over the limit: still copied
+    (source / "summary.json").write_text(json.dumps(summary))
+    from sutra_app.engine import rehydrate as R
+    listed = len(R._files(source))
+    follow = new_run()
+    info = follow.rehydrate(source)
+    assert info["files"] == listed - 3, "the count is of what was copied"
+    assert sorted(item["path"] for item in info["left_out"]) == ["artifacts/huge.bin", "site/big.bin", "site/over.bin"]
+    assert all("100000" in item["why"] for item in info["left_out"])
+    for name in ("site/big.bin", "site/over.bin", "artifacts/huge.bin"):
+        assert not (Path(follow.dir) / name).exists(), name
+    assert (Path(follow.dir) / "site" / "exact.bin").stat().st_size == 100000 and (Path(follow.dir) / "summary.json").stat().st_size > 100000
+    assert follow.done and follow.status == "waiting"
+
+
+def test_the_line_for_left_out_files_names_ten_and_counts_the_rest(j2):
+    from sutra_app.engine.rehydrate import left_out_line
+    assert left_out_line([]) == ""
+    line = left_out_line([{"path": f"site/f{i}.bin", "why": "x"} for i in range(13)])
+    assert line.startswith("Not brought along: 13 earlier file(s)") and "site/f9.bin" in line and "site/f10.bin" not in line and "and 3 more" in line
 
 
 # ---- the fixed system lines ------------------------------------------------------------------------------------------------

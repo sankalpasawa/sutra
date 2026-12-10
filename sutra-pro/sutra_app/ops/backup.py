@@ -53,6 +53,7 @@ from typing import Any
 
 from sutra_app import __version__, linksafe
 from sutra_app.config import DB_FILENAME, Settings
+from sutra_app.engine.file_cap import step_file_cap
 from sutra_app.ops import cli, lock
 from sutra_app.orchestrator import schema
 
@@ -89,6 +90,7 @@ class BackupResult:
     size: int
     user_version: int
     rotated: list[Path] = field(default_factory=list)
+    left_out: list[dict[str, Any]] = field(default_factory=list)      # D612 (round 7): a file of a builder's folder over the step's byte limit is not copied; each is named here (`path`, `why`) and in the manifest
 
 
 @dataclass(frozen=True)
@@ -187,19 +189,33 @@ def snapshot_database(src: Path, dest: Path) -> int:
 _REFUSED = (errno.ELOOP, errno.EINVAL, errno.ENOTDIR, errno.ENXIO)      # what `linksafe` answers for a link, a pipe or a name that is no file: the file is left out, the backup goes on
 
 
-def _sha256_copy(src: Path, dest: Path, root: Path | None = None) -> tuple[str, int]:
+def _in_a_builders_folder(arcname: str) -> bool:
+    """True for a file below a folder of a run (`departments/<team>/runs/<run>/<folder>/...`): the folders a builder's shell writes in (the output folder, `site/`, `artifacts/`). The run's own top-level files (its records and logs, written by the host) are not."""
+    parts = PurePosixPath(arcname).parts
+    return len(parts) >= 6 and parts[0] == "departments" and parts[2] == "runs"
+
+
+def _sha256_copy(src: Path, dest: Path, root: Path | None = None, max_bytes: int | None = None) -> tuple[str, int]:
     """Copy `src` to `dest` and say its sha256 and size. `root`: the data folder `src` is in (D612, P143): the run folders below it hold what a builder's shell wrote, and a process it left
     running can swap a name for a link after the walk (`collect_files` checks, this opens): the file is then opened with `linksafe`, so a link in any part of the path or a pipe is refused
-    (an OSError), never followed into the archive."""
+    (an OSError), never followed into the archive. `max_bytes` (D612, round 7): the most the file may be; a file over it, by its size when it is opened or because it grew while it was read, is refused with EFBIG before more than that is
+    copied (a shell can make a sparse file of 200 GiB that takes no disk, and a copy of it would be one that does)."""
     digest = hashlib.sha256()
     size = 0
     with contextlib.ExitStack() as stack:
-        reader = stack.enter_context(linksafe.open_regular(str(root), str(src)))[0] if root is not None else stack.enter_context(open(src, "rb"))
+        if root is not None:
+            reader, status = stack.enter_context(linksafe.open_regular(str(root), str(src)))
+            if max_bytes is not None and status.st_size > max_bytes:
+                raise OSError(errno.EFBIG, f"larger than the {max_bytes} bytes allowed", str(src))
+        else:
+            reader = stack.enter_context(open(src, "rb"))
         writer = stack.enter_context(open(dest, "wb"))
         while chunk := reader.read(1 << 20):
+            size += len(chunk)
+            if max_bytes is not None and root is not None and size > max_bytes:
+                raise OSError(errno.EFBIG, f"larger than the {max_bytes} bytes allowed", str(src))
             digest.update(chunk)
             writer.write(chunk)
-            size += len(chunk)
     return digest.hexdigest(), size
 
 
@@ -273,6 +289,7 @@ def create_backup(settings: Settings, *, to: Path | None = None, include_runs: b
     final = _unique(target_dir, f"sutra-pro-backup-{utc_stamp(started)}", ".tar.gz")
     part = target_dir / f".{final.name}.part"
     entries: list[dict[str, Any]] = []
+    left_out: list[dict[str, Any]] = []
     try:
         with tempfile.TemporaryDirectory(prefix="sutra-backup-", dir=target_dir) as scratch_name:
             scratch = Path(scratch_name)
@@ -281,9 +298,14 @@ def create_backup(settings: Settings, *, to: Path | None = None, include_runs: b
             _refuse_a_damaged_copy(db_copy, settings.db_path)
             fd = os.open(part, os.O_WRONLY | oslayer.O_BINARY | os.O_CREAT | os.O_TRUNC, _FILE_MODE)
             with os.fdopen(fd, "wb") as raw, tarfile.open(fileobj=raw, mode="w:gz") as tar:
-                def add(arcname: str, source: Path, mtime: float, root: Path | None = None) -> None:
+                def add(arcname: str, source: Path, mtime: float, root: Path | None = None, max_bytes: int | None = None) -> None:
                     copy = scratch / "file.tmp"
-                    sha, size = _sha256_copy(source, copy, root)
+                    try:
+                        sha, size = _sha256_copy(source, copy, root, max_bytes)
+                    except OSError:
+                        with contextlib.suppress(OSError):
+                            copy.unlink()                              # what was copied before a refusal is not kept
+                        raise
                     info = tarfile.TarInfo(arcname)
                     info.size, info.mtime, info.mode = size, int(mtime), _FILE_MODE
                     with open(copy, "rb") as handle:
@@ -292,17 +314,23 @@ def create_backup(settings: Settings, *, to: Path | None = None, include_runs: b
                     entries.append({"path": arcname, "size": size, "sha256": sha})
 
                 add(DB_FILENAME, db_copy, started)
-                for arcname, path in collect_files(data_dir, include_runs=include_runs, now=started):
+                found = collect_files(data_dir, include_runs=include_runs, now=started)
+                cap = step_file_cap() if any(_in_a_builders_folder(name) for name, _ in found) else None      # D612 (round 7): the step's own byte limit, for the folders a builder's shell writes in
+                for arcname, path in found:
+                    limit = cap if _in_a_builders_folder(arcname) else None
                     try:
-                        add(arcname, path, path.stat().st_mtime, data_dir)
+                        add(arcname, path, path.stat().st_mtime, data_dir, limit)
                     except FileNotFoundError:
                         continue                                  # a live server removed it between the walk and the copy
                     except OSError as exc:
+                        if exc.errno == errno.EFBIG:              # D612 (round 7): over the step's byte limit (a sparse file a shell made): not copied, and named, so the owner sees what the backup does not hold
+                            left_out.append({"path": arcname, "why": f"larger than the {limit} bytes one file of a step's folder may be"})
+                            continue
                         if exc.errno not in _REFUSED:
                             raise
                         continue                                  # swapped for a link or a pipe since the walk (a builder's shell can leave a process that does it): never followed, left out
                 manifest = {"format": FORMAT, "app": "sutra-pro", "app_version": __version__, "user_version": user_version,
-                            "created": _iso(started), "runs_included": include_runs, "files": entries}
+                            "created": _iso(started), "runs_included": include_runs, "files": entries, "left_out": left_out}
                 body = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
                 info = tarfile.TarInfo(MANIFEST_NAME)
                 info.size, info.mtime, info.mode = len(body), int(started), _FILE_MODE
@@ -320,7 +348,7 @@ def create_backup(settings: Settings, *, to: Path | None = None, include_runs: b
             part.unlink()
         raise BackupError(f"the backup could not be written to {target_dir}: {exc.strerror or exc}") from None
     rotated = prune_backups(target_dir) if to is None else []
-    return BackupResult(path=final, files=len(entries), size=final.stat().st_size, user_version=user_version, rotated=rotated)
+    return BackupResult(path=final, files=len(entries), size=final.stat().st_size, user_version=user_version, rotated=rotated, left_out=left_out)
 
 
 def before_upgrade(settings: Settings) -> Path | None:
@@ -563,8 +591,11 @@ def cmd_backup(args: argparse.Namespace) -> int:
                                                                        if args.no_runs else " Run logs older than 7 days were left out.")]
     if result.rotated:
         lines.append(f"Removed {len(result.rotated)} older backup(s); the newest {KEEP_AUTOMATIC} are kept.")
+    if result.left_out:
+        lines.append(f"Not in it: {len(result.left_out)} file(s) of a step's folder over the byte limit of a step's file, which a copy would have filled the disk with: "
+                     + ", ".join(item["path"] for item in result.left_out[:10]) + (f" and {len(result.left_out) - 10} more" if len(result.left_out) > 10 else "") + ". They are still in their run folders.")
     cli.emit(args, {"path": str(result.path), "size": result.size, "files": result.files, "user_version": result.user_version,
-                    "rotated": [str(p) for p in result.rotated], "server_running": live}, lines)
+                    "rotated": [str(p) for p in result.rotated], "server_running": live, "left_out": result.left_out}, lines)
     return 0
 
 

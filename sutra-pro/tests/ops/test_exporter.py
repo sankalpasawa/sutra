@@ -380,3 +380,48 @@ def test_a_file_swapped_for_a_link_while_the_tree_is_copied_is_not_copied(tmp_pa
     monkeypatch.setattr(exporter.Path, "is_file", swapping)
     assert sorted(exporter._copy_tree(src, dest)) == ["other.html"]
     assert not (dest / "index.html").exists() or (dest / "index.html").read_text(encoding="utf-8") != "made-up private text"
+
+
+# ---- a builder's file over the step's byte limit (D612, review round 7) -------------------------------------------------------------------------------------------------
+LIMIT = 1_000_000
+
+
+def sparse(path: Path, size: int) -> Path:
+    """A file of `size` bytes that takes no disk (what `truncate -s 200G` makes in a builder's shell)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.truncate(size)
+    return path
+
+
+def test_copy_tree_leaves_out_a_file_over_the_limit_and_names_it(tmp_path):
+    """The finding: `site/big.bin` of 200 GiB (0 blocks) was copied whole into the export folder. A file over the limit is not copied, is named, and a file at the limit is."""
+    src, dest = tmp_path / "site", tmp_path / "copy"
+    sparse(src / "big.bin", 60 * LIMIT)
+    (src / "exact.bin").write_bytes(b"x" * LIMIT)
+    (src / "over.bin").write_bytes(b"x" * (LIMIT + 1))
+    (src / "index.html").write_text("<p>hi</p>", encoding="utf-8")
+    left: list = []
+    assert sorted(exporter._copy_tree(src, dest, (), LIMIT, left, "site/")) == ["exact.bin", "index.html"]
+    assert sorted(item["path"] for item in left) == ["site/big.bin", "site/over.bin"] and all(str(LIMIT) in item["why"] for item in left)
+    assert not (dest / "big.bin").exists() and not (dest / "over.bin").exists(), "nothing of a refused file is left in the export"
+    assert sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()) < 2 * LIMIT + 100
+
+
+def test_a_team_export_uses_the_steps_byte_limit_and_says_what_it_left_out(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", str(LIMIT))
+    s = make_folder(tmp_path)
+    add_team(s, "web")
+    run = add_task(s, 1, "web", "done", 10, "j2-a")
+    (run / "site").mkdir()
+    (run / "site" / "index.html").write_text("ok", encoding="utf-8")
+    sparse(run / "site" / "big.bin", 60 * LIMIT)
+    sparse(run / "artifacts" / "deep" / "huge.bin", 60 * LIMIT)
+    folder, info = exporter.export_team(s, "web", tmp_path / "o")
+    assert "site/index.html" in info["files"] and not [f for f in info["files"] if f.endswith(".bin")]
+    assert sorted(item["path"] for item in info["left_out"]) == ["artifacts/deep/huge.bin", "site/big.bin"]
+    assert json.loads((folder / "EXPORT.json").read_text(encoding="utf-8"))["left_out"] == info["left_out"], "the export's own record names them"
+    assert not list(folder.rglob("*.bin"))
+    code = cli.main(["export", "team", "web", "--data-dir", str(s.data_dir), "--out", str(tmp_path / "o2")])
+    out = capsys.readouterr().out
+    assert code == 0 and "big.bin" in out and "huge.bin" in out and "byte limit" in out

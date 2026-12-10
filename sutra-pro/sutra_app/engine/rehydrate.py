@@ -34,6 +34,7 @@ folder's first. Not restored (off by default or not needed for a change): the me
 J2_CHANGE state, `call_log` (the old calls stay readable by id through calls.jsonl) and board re-checks in audits.json.
 """
 import copy
+import errno
 import json
 import os
 import re
@@ -41,9 +42,10 @@ from pathlib import Path
 
 from sutra_app import linksafe      # (D612, P143): a builder's folder is copied only through linksafe
 from . import forms
+from .file_cap import step_file_cap
 from .events import END_STATUSES
 
-__all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "fresh_line", "HOST_FILES", "RUN_TREES",
+__all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "fresh_line", "left_out_line", "HOST_FILES", "RUN_TREES",
            "RESTORED", "RESTORED_REALIZATION", "RESTORED_TYPE", "RESTORED_REUSE", "NOT_RESTORED_REUSE", "CHAIN_REFUSED",
            "STAGES_REFUSED"]
 
@@ -84,6 +86,14 @@ class RehydrateRefused(Exception):
 def continuing_line(run_id: str) -> str:
     """The system line of a continued run (fixed wording, engine design 4.8)."""
     return CONTINUING.format(run_id=run_id)
+
+
+def left_out_line(left_out: list) -> str:
+    """The system line that names the earlier files a continued run did not get because each is over the step's byte limit (D612, round 7), or "" when there is none. They are still in the earlier run's folder."""
+    if not left_out:
+        return ""
+    names = ", ".join(str(item["path"]) for item in left_out[:10]) + (f" and {len(left_out) - 10} more" if len(left_out) > 10 else "")
+    return f"Not brought along: {len(left_out)} earlier file(s) larger than one file of a step's folder may be: {names}. They are still in the earlier run's folder."
 
 
 def fresh_line(run_id: str, reason: str) -> str:
@@ -254,16 +264,26 @@ def check_source(src_dir) -> dict:
 
 
 # ---- bringing it back -------------------------------------------------------------------------------------------------
-def _copy(src: Path, dst: Path, files: list) -> None:
+def _copy(src: Path, dst: Path, files: list) -> list:
     """Copy the files into the new run folder; on a failure undo what was copied (a half-restored folder would mislead a
-    fresh start) and refuse."""
-    copied = []
+    fresh start) and refuse. Returns what was left out: a file of the trees (the folders a builder wrote in) over the step's byte
+    limit is not copied (D612, round 7: a shell can make a sparse file of 200 GiB that takes no disk, and the copy would be one that
+    does); each is `{"path", "why"}`. The run's own records are the host's and have no limit here."""
+    copied, left_out = [], []
     try:
         dst.mkdir(parents=True, exist_ok=True)
         for rel in files:
             target = dst / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            linksafe.copy_file(str(src), str(src / rel), str(target))      # (D612, P143): the earlier run's folder was a builder's: a name swapped for a link or a pipe after the listing is refused at the open
+            built = Path(rel).parts[0] in RUN_TREES
+            limit = step_file_cap() if built else None
+            try:
+                linksafe.copy_file(str(src), str(src / rel), str(target), max_bytes=limit)      # (D612, P143): the earlier run's folder was a builder's: a name swapped for a link or a pipe after the listing is refused at the open
+            except OSError as exc:
+                if exc.errno != errno.EFBIG:
+                    raise
+                left_out.append({"path": rel, "why": f"larger than the {limit} bytes one file of a step's folder may be"})
+                continue
             copied.append(target)
     except OSError as exc:
         for target in reversed(copied):
@@ -278,6 +298,7 @@ def _copy(src: Path, dst: Path, files: list) -> None:
                 except OSError:
                     pass
         raise RehydrateRefused(f"the earlier files could not be copied ({exc.strerror or type(exc).__name__})") from None
+    return left_out
 
 
 def restore_documents(run, src_dir) -> None:
@@ -301,7 +322,7 @@ def rehydrate(run, src_dir) -> dict:
         raise ValueError("rehydrate continues a run that has not started: this one already holds a chat")
     rec = check_source(src_dir)
     src, summary = Path(src_dir), rec["summary"]
-    _copy(src, Path(run.dir), rec["files"])
+    left_out = _copy(src, Path(run.dir), rec["files"])
     budget = summary.get("budget") if isinstance(summary.get("budget"), dict) else {}
     first_user = next((m.get("text") for m in rec["chat"] if m.get("who") == "user"), "")
     run.chat = rec["chat"]
@@ -326,5 +347,5 @@ def rehydrate(run, src_dir) -> dict:
     if run.out is None:                     # a single stage: the run is the earlier run's type (nothing is chosen for it: there is no default type)
         j2, _ = _types()
         run._apply_output(j2.saved_output(str(src)))
-    return {"source": Path(src_dir).name, "files": len(rec["files"]), "messages": len(run.chat),
+    return {"source": Path(src_dir).name, "files": len(rec["files"]) - len(left_out), "left_out": left_out, "messages": len(run.chat),
             "workflows": len(run.past_workflows) + len(run.workflows), "sites": len(run.sites), "realization": rec["realization"] is not None}

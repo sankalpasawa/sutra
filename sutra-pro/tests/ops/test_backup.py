@@ -740,10 +740,100 @@ def test_a_backup_still_reports_a_real_read_error_instead_of_leaving_the_file_ou
     write(run / "out" / "ok.txt", "honest")
     real = backup._sha256_copy
 
-    def broken(src, dest, root=None):
+    def broken(src, dest, root=None, max_bytes=None):
         if Path(src).name == "ok.txt":
             raise OSError(errno.EIO, "disk")
-        return real(src, dest, root)
+        return real(src, dest, root, max_bytes)
     monkeypatch.setattr(backup, "_sha256_copy", broken)
     with pytest.raises(backup.BackupError, match="disk"):
         backup.create_backup(data)
+
+
+# ============================================================ a builder's file over the step's byte limit (D612, review round 7) ====================
+
+LIMIT = 1_000_000
+
+
+def sparse(path: Path, size: int) -> Path:
+    """A file of `size` bytes that takes no disk (what `truncate -s 200G` makes in a builder's shell)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.truncate(size)
+    return path
+
+
+def test_a_backup_leaves_out_a_file_over_the_steps_byte_limit_and_names_it(data, monkeypatch):
+    """The finding: a shell makes `big.bin` of 200 GiB with 0 blocks, and the backup copied it whole (a scratch copy and a tar member). The limit is the step's own (J2_AGENT_MAX_BYTES): the file is left out of the scratch copy,
+    the archive and the manifest's files, and is named in the result and in the manifest."""
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", str(LIMIT))
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    sparse(run / "out" / "big.bin", 60 * LIMIT)
+    write(run / "out" / "exact.bin", "x" * LIMIT)
+    write(run / "out" / "over.bin", "x" * (LIMIT + 1))
+    write(run / "out" / "small.txt", "honest")
+    result = backup.create_backup(data)
+    names = names_of(result.path)
+    assert f"departments/web/runs/{RUN}/out/small.txt" in names and f"departments/web/runs/{RUN}/out/exact.bin" in names, "a file at the limit is kept"
+    assert f"departments/web/runs/{RUN}/out/big.bin" not in names and f"departments/web/runs/{RUN}/out/over.bin" not in names
+    assert result.path.stat().st_size < 100_000, "nothing of the big file went into the archive"
+    assert sorted(item["path"] for item in result.left_out) == [f"departments/web/runs/{RUN}/out/big.bin", f"departments/web/runs/{RUN}/out/over.bin"]
+    assert all(str(LIMIT) in item["why"] for item in result.left_out)
+    with tarfile.open(result.path) as tar:
+        manifest = json.load(tar.extractfile("MANIFEST.json"))
+    assert [item["path"] for item in manifest["left_out"]] == [item["path"] for item in result.left_out]
+    assert not [item for item in manifest["files"] if item["path"].endswith(("big.bin", "over.bin"))]
+    assert not list(result.path.parent.glob("sutra-backup-*")), "no scratch folder is left behind"
+
+
+def test_the_runs_own_records_have_no_such_limit(data, monkeypatch):
+    """Only the folders a builder writes in (below a run's own files) take the step's limit: the host's records (`calls.jsonl` can be many MB) are not left out."""
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", str(LIMIT))
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    write(run / "calls.jsonl", "c" * (3 * LIMIT))
+    write(data.data_dir / "library" / "big.json", "l" * (3 * LIMIT))
+    result = backup.create_backup(data)
+    assert result.left_out == []
+    assert {f"departments/web/runs/{RUN}/calls.jsonl", "library/big.json"} <= names_of(result.path)
+
+
+def test_a_file_that_grew_while_it_was_read_is_cut_at_the_limit(tmp_path, monkeypatch):
+    """The size taken at the open can be a lie a moment later (a process that keeps writing): the read is counted too, and stops past the limit."""
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "grows.bin").write_bytes(b"x" * 5000)
+    real = backup.linksafe.open_regular
+
+    class Small:
+        def __init__(self, status):
+            self.st_size = 10
+            self.status = status
+    import contextlib as cl
+
+    @cl.contextmanager
+    def lying(rootdir, path, **kw):
+        with real(rootdir, path, **kw) as (handle, status):
+            yield handle, Small(status)
+    monkeypatch.setattr(backup.linksafe, "open_regular", lying)
+    with pytest.raises(OSError) as raised:
+        backup._sha256_copy(root / "grows.bin", tmp_path / "copy", root, 1000)
+    assert raised.value.errno == errno.EFBIG
+    assert (tmp_path / "copy").stat().st_size <= 1000 + 1 << 20, "no more than one block past the limit was written"
+
+
+def test_the_backup_says_what_it_left_out(data, monkeypatch, capsys):
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", str(LIMIT))
+    sparse(data.data_dir / "departments" / "web" / "runs" / RUN / "out" / "big.bin", 9 * LIMIT)
+    assert cli.main(["backup", "--data-dir", str(data.data_dir)]) == 0
+    out = capsys.readouterr().out
+    assert "big.bin" in out and "byte limit" in out
+    assert cli.main(["backup", "--data-dir", str(data.data_dir), "--json"]) == 0
+    assert [item["path"] for item in json.loads(capsys.readouterr().out)["left_out"]] == [f"departments/web/runs/{RUN}/out/big.bin"]
+
+
+def test_a_file_over_the_limit_is_refused_by_its_size_before_a_byte_is_copied(tmp_path):
+    """A sparse file's real size is known from the open file: the copy is not started at all (no scratch file is made), so nothing is written for a file that is refused."""
+    root = tmp_path / "root"
+    big = sparse(root / "big.bin", 60 * LIMIT)
+    with pytest.raises(OSError) as raised:
+        backup._sha256_copy(big, tmp_path / "copy", root, LIMIT)
+    assert raised.value.errno == errno.EFBIG and not (tmp_path / "copy").exists()
