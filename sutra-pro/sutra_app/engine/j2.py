@@ -6702,7 +6702,7 @@ class J2Run:
         for w in getattr(self, "workflows", None) or []:
             if isinstance(w, dict) and w.get("real_run") and w.get("awaiting_real_run") is not (now := self._awaiting_real_run(w)):
                 w["awaiting_real_run"], changed = now, True
-        return changed
+        return self._stamp_checks_failed() or changed      # P136 (D614), P135: the same hook (every write of workflows.json, the end of a run, the summary) keeps D598's list as live as the atoms
 
     def _real_run_positions(self):
         """P113 (D596): the current done-when positions of the items only a real run decides: those the charter marks "real-run" in
@@ -6831,21 +6831,29 @@ class J2Run:
         parent's row counts), or None."""
         return next((x for x in reversed(self._real_rows()) if x.get("workflow") == wid), None)      # P54 (D470)
 
-    def _taken_over(self, w):
-        """P135 (D613, amended): the latest `done` workflow of this stage that revises w (its `revises`, or `fix_of`, which _register writes
-        also when the revision does not take over w's section: every folder run), or None. A revision is written to replace what it revises
-        (D603: it needs no real run of its own, w's run reads the data), so w's checks are no longer w's: they are the revision's."""
-        return j2_studio.taken_over(w, self.workflows)
-
-    def _checks_open(self, w, seen=()):
-        """P135 (D613): the ids of w's atoms whose checks did not pass, by the engine's own rule for an atom (`j2_schema.atom_status`, the word
+    def _atoms_open(self, w):
+        """P135 (D613): the ids of w's own atoms whose checks did not pass, by the engine's own rule for an atom (`j2_schema.atom_status`, the word
         `verify_failed`: failed after its workflow stopped trying, or escalated; for a done workflow, failed or escalated), not a copy of its
-        statuses here. An atom with no status or whose check could not run is not here: P59's _unchecked stops every real run for those.
-        D598's `checks_failed` is a snapshot written at the end of a build; the atoms are live. Once a `done` revision of w exists, w's own
-        atoms are history and the revision's (and its own revision's) are the ones that count: its escalated atom is what a fix replaced."""
-        if (x := self._taken_over(w)) and x["id"] not in (*seen, w["id"]):
-            return self._checks_open(x, (*seen, w["id"]))
-        return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and j2_schema.atom_status(a, w) == "verify_failed"]
+        statuses here. An atom with no status or whose check could not run is not here: P59's _unchecked stops every real run for those."""
+        return [a["id"] for a in w.get("atoms") or [] if isinstance(a, dict) and a.get("id") and j2_schema.atom_status(a, w) == "verify_failed"]
+
+    def _checks_open(self, w):
+        """P135 (D613): the ids of the atoms of the workflow that stands for w now whose checks did not pass: read live from the atoms, not from
+        D598's `checks_failed` list, a snapshot written when a build ended. The workflow that stands for w is the latest `done` one of the chain
+        of its revisions (`j2_studio.taken_over`, any status in between: a fix that failed was fixed in turn), else w: what a fix replaced is
+        history. The part's flag, the run summary and the activity line find the row through the same function."""
+        return self._atoms_open(j2_studio.taken_over(w, self.workflows) or w)
+
+    def _stamp_checks_failed(self):
+        """P136 (D614), P135: D598's `checks_failed` on a done row is the list written when its build ended; an atom that fails or escalates after
+        that (Adaptation escalates it) is added here from the atoms, by the same rule the real-run hold reads them (`_atoms_open`), so the summary,
+        the part's flag and the activity line say what the hold says. It only adds: a check that passes later leaves the list where it is removed
+        (D598). True when a row changed."""
+        changed = False
+        for w in getattr(self, "workflows", None) or []:
+            if isinstance(w, dict) and w.get("status") == "done" and (new := [i for i in self._atoms_open(w) if i not in (w.get("checks_failed") or [])]):
+                w["checks_failed"], changed = [*(w.get("checks_failed") or []), *new], True
+        return changed
 
     def _ran_real_run(self, wid):
         """P46 (D452): wid's real run has a row, so it never runs again (each workflow id at most once)."""
@@ -15136,7 +15144,7 @@ class J2Run:
                 "workflows": {"registered": len(self._all_wfs()),
                               "done": sum(w["status"] == "done" and not j2_studio.flagged(w, self._all_wfs()) for w in self._all_wfs()),      # P115 (D597), P136 (D614): built, waiting for its real run, or with failed checks, is counted apart
                               "built_waiting_real_run": sum(bool(w.get("awaiting_real_run")) for w in self._all_wfs()),
-                              "built_checks_failed": sum(bool(w.get("checks_failed")) and not j2_studio.taken_over(w, self._all_wfs()) for w in self._all_wfs()),      # P136 (D614); P135: not one a done revision took over
+                              "built_checks_failed": sum(w["status"] == "done" and j2_studio.has_flag("checks_failed", w, self._all_wfs()) for w in self._all_wfs()),      # P136 (D614); P135: the same reading as the part's flag and the real-run hold
                               "failed": sum(w["status"] == "failed" for w in self._all_wfs()),
                               "held_ever": len({e["detail"].split(":")[0] for e in ev("hold")}),
                               "estimate_vs_charged": est_vs_price},
