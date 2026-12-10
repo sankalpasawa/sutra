@@ -175,6 +175,8 @@ afterEach(() => {
 })
 /** A team node also lists its standing rules (StandingRules, GET /api/departments/{id}/rules). */
 const RULES = { 'GET /api/departments/web/rules': { rules: [], max_rules: 10, max_chars: 200, full: false, pack: null, rev: 'r0' } }
+/** A node the engine reports running asks its team's quiet verdict (D621, the one read the graph and the cards share): GET /api/state?dept=. A run with something active has none. */
+const STATE = { 'GET /api/state?dept=web&since=1000000000': { status: 'running' } }
 const urls = (): string[] => h.calls().map((c) => `${c.method} ${c.url}`)
 
 describe('NodeDrawer in the served app', () => {
@@ -252,6 +254,7 @@ describe('NodeDrawer in the served app', () => {
     mount({
       [nodeUrl('web')]: DEPT,
       ...RULES,
+      ...STATE,
       [sessionUrl(DEPT_SID)]: deptSession(false),
       [messagesUrl(DEPT_SID)]: { messages: [], next_after: 0 },
     })
@@ -267,6 +270,7 @@ describe('NodeDrawer in the served app', () => {
     mount({
       [nodeUrl('web')]: DEPT,
       ...RULES,
+      ...STATE,
       [sessionUrl(DEPT_SID)]: deptSession(true),
       [messagesUrl(DEPT_SID)]: { messages: [], next_after: 0 },
     })
@@ -296,7 +300,7 @@ describe('NodeDrawer in the served app', () => {
   })
 
   it('a node with no session says so on both tabs and makes no chat or transcript request', async () => {
-    mount({ [nodeUrl('web')]: NO_SESSION, ...RULES })
+    mount({ [nodeUrl('web')]: NO_SESSION, ...RULES, ...STATE })
     renderDrawer('web')
     await screen.findByRole('heading', { name: 'Web' })
 
@@ -307,7 +311,7 @@ describe('NodeDrawer in the served app', () => {
     // let any stray effect fire before counting
     await new Promise((r) => setTimeout(r, 20))
     expect(urls().filter((u) => u.includes('/api/chats'))).toEqual([])
-    expect(urls()).toEqual([nodeUrl('web'), 'GET /api/departments/web/rules'])
+    expect(urls()).toEqual([nodeUrl('web'), 'GET /api/departments/web/rules', 'GET /api/state?dept=web&since=1000000000'])
   })
 
   it('Esc and the close button both call onClose', async () => {
@@ -360,7 +364,7 @@ describe('NodeDrawer in the served app', () => {
   })
 
   it('a team node has no agent link', async () => {
-    mount({ [nodeUrl('web')]: DEPT, ...RULES })
+    mount({ [nodeUrl('web')]: DEPT, ...RULES, ...STATE })
     renderDrawer('web')
     await screen.findByRole('heading', { name: 'Web' })
     expect(screen.queryByRole('link', { name: /^Go to the/ })).toBeNull()

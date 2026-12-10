@@ -46,7 +46,7 @@ describe('the run story: GET /api/state', () => {
   })
 
   it('a missing field is its empty value, never a sample', () => {
-    expect(mapStory(null)).toEqual({ rows: [], live: [], status: '', outcome: '', paused: false, run: '' })
+    expect(mapStory(null)).toEqual({ rows: [], live: [], status: '', outcome: '', paused: false, run: '', quietS: null })
   })
 
   it('asks the run by its exact URL, with and without a run', async () => {

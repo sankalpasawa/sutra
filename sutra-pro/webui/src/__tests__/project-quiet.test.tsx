@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectNode, ProjectSnapshot } from '../api/project'
-import { withQuiet } from '../api/orgTeams'
+import { applyQuiet } from '../api/orgTeams'
 import type { TeamRow } from '../api/orgTeams'
 import { AgentStrip, agentCards } from '../screens/project/AgentStrip'
 import { projectLiveLine } from '../screens/project/liveLine'
@@ -94,18 +94,16 @@ describe('the step cards', () => {
 describe('the team list (the org chart cards)', () => {
   const row = (id: string, tone: TeamRow['tone'], word: string): TeamRow => ({ id, name: id, tone, word, sessionId: null, purpose: '', functions: [] })
 
-  it('a team being made whose run is quiet says Waiting, and the others keep their word', async () => {
-    const asked: string[] = []
+  it('a team being made whose run is quiet says Waiting, and the others keep their word', () => {
     const rows = [row('pulse', 'making', 'Being made'), row('web', 'making', 'Being made'), row('ops', 'idle', 'Not started yet'), row('hr', 'needs', 'Needs your answer')]
-    const out = await withQuiet(rows, async (dept) => (asked.push(dept), dept === 'pulse' ? TWO_H : null))
+    const out = applyQuiet(rows, { pulse: TWO_H, web: null, ops: TWO_H, hr: TWO_H })
     expect(out.map((r) => r.word)).toEqual(['Waiting', 'Being made', 'Not started yet', 'Needs your answer'])
     expect(out[0].quietS).toBe(TWO_H)
-    expect(asked).toEqual(['pulse', 'web'])                                  // only the teams being made are asked
+    expect(out[1].quietS).toBeUndefined()                                    // a verdict of null, or of a team not being made, changes nothing
   })
 
-  it('a team that cannot be read keeps the word it has', async () => {
-    const out = await withQuiet([row('pulse', 'making', 'Being made')], () => Promise.reject(new Error('no run')))
-    expect(out[0].word).toBe('Being made')
+  it('a team with no verdict keeps the word it has', () => {
+    expect(applyQuiet([row('pulse', 'making', 'Being made')], {})[0].word).toBe('Being made')
   })
 })
 

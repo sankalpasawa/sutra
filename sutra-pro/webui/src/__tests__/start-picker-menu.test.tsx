@@ -28,7 +28,9 @@ const scoped = (depts: Array<{ id: string }>): Record<string, unknown> =>
   Object.fromEntries(depts.map((d) => [`GET /api/engine/settings?dept=${d.id}`, { output_types: [], effective: { output: 'auto', usd_budget: 20 }, next_run: { output: 'auto' } }]))
 const mount = async (over: Record<string, unknown> = {}): Promise<void> => {
   const depts = (over['GET /api/departments'] ?? DEPTS) as Array<{ id: string }>
-  net = routeFetch(startReads({ 'GET /api/departments': DEPTS, 'PUT /api/teams/last': { dept: '' }, ...scoped(depts), ...over }))
+  // a team being made asks its quiet verdict (D621: GET /api/state?dept=, the one read every list's dot shares); one with something active has none
+  const making = Object.fromEntries(['web-design', 'landing', 'hiring', 'audit'].map((id) => [`GET /api/state?dept=${id}&since=1000000000`, { status: 'running' }]))
+  net = routeFetch(startReads({ 'GET /api/departments': DEPTS, 'PUT /api/teams/last': { dept: '' }, ...scoped(depts), ...making, ...over }))
   render(
     <MemoryRouter>
       <StartScreen />

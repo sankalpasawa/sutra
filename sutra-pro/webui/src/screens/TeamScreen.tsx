@@ -26,7 +26,7 @@ import { TeamEmpty } from './team/TeamEmpty'
 import { TeamHeader } from './team/TeamHeader'
 import { crew } from './team/crew'
 import { progressOf } from './team/journey'
-import { addressText, ashaProgress, chatPlaceholder, isAsking, isRunning, titleOf } from './team/phase'
+import { addressText, ashaProgress, chatPlaceholder, isAsking, isRunning, settledCount, titleOf } from './team/phase'
 import { useCrumb } from './team/crumb'
 import { useTeamAsks } from './team/useTeamAsks'
 import '../styles/team.css'
@@ -259,7 +259,7 @@ function TeamRunView({
               lines={lines}
               open={openedPerson}
               onOpen={(who) => onSide({ chat: false, agent: openedPerson === who ? null : who })}
-              plan={{ done: state.partsDone, total: state.partsTotal, open: planOpen, onToggle: () => setPlanOpen((o) => !o) }}
+              plan={{ done: settledCount(state), total: state.partsTotal, open: planOpen, onToggle: () => setPlanOpen((o) => !o) }}
               chat={{ open: openChat, ask: lines.asha.ask, onToggle: () => (openChat ? closeSide() : onSide({ chat: true, agent: null })) }}
             />
             <PlanRail state={state} phoneOpen={planOpen} onOpenPart={openPart} />

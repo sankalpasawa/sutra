@@ -301,6 +301,13 @@ function statusWord(state: NodeState, isFunction: boolean, waitOn: string | null
   return STATE_WORDS[state] ?? 'idle'
 }
 
+/** A node the engine reports `running` whose team has nothing active (D611, D621; `quiet` is the team's verdict, `hooks/useTeamQuiet`) says what the graph says for it:
+ *  waiting, in the waiting tone. Any other node, or no verdict, is returned as it is. Pure. */
+export function quietNodeView(view: NodeView, quiet: Readonly<Record<string, number | null>>): NodeView {
+  if (view.status !== 'running' || !view.deptId || typeof quiet[view.deptId] !== 'number') return view
+  return { ...view, status: 'waiting', statusWord: STATE_WORDS.waiting, tone: STATE_TONE.waiting }
+}
+
 function functionKey(node: GraphNodeWire): FunctionName | null {
   if (node.fn && node.fn in PERSONA) return node.fn
   const tail = node.id.slice(node.id.lastIndexOf('.') + 1)

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { quietNodeView } from '../../api/node'
 import type { AtomView, NodeView } from '../../api/node'
 import { useNode } from '../../hooks/useNode'
+import { useTeamQuiet } from '../../hooks/useTeamQuiet'
 import { teamRoute } from '../../lib/routes'
 import { LiveChat } from '../chat/LiveChat'
 import { AgentSession } from '../session/AgentSession'
@@ -60,7 +62,9 @@ export function NodeDrawer({ nodeId, onClose }: { nodeId: string; onClose: () =>
     }
   }
 
-  const node = state.status === 'ready' ? state.node : null
+  const read = state.status === 'ready' ? state.node : null
+  const quiet = useTeamQuiet(read && read.status === 'running' && read.deptId ? [read.deptId] : []) // D621: the verdict the graph and the cards use, read once for all of them
+  const node = read && quietNodeView(read, quiet)
   const heading = node ? node.title : 'Node'
 
   return (
