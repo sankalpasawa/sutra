@@ -2820,5 +2820,10 @@
   "id": "D614",
   "label": "one rule for settled: done and not flagged (P136)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D621",
+  "label": "Waiting on every surface: one shared read of the quiet verdict (D621)",
+  "anchor": null
  }
 ]

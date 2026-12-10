@@ -247,6 +247,43 @@ export function mapWorkflowGraph(view: GraphViewOut): OrgView {
   return { data: { nodes: gnodes, edges }, info }
 }
 
+/* ---------------- Waiting, not Working (D611, D621) ---------------- */
+
+const SAYS_RUNNING = 'running'
+
+/** The team a box of the workflow graph belongs to: a department box is the team itself (its id), every other box names it (`dept_id`); '' when it names none. */
+export function boxTeam(n: WireNode): string {
+  const id = typeof n.id === 'string' ? n.id : ''
+  const dept = typeof n.dept_id === 'string' ? n.dept_id : ''
+  return n.kind === 'department' ? id : dept
+}
+
+/** The teams that have a box the engine reports `running`: the only teams whose quiet verdict could change a word on the graph. Each once, in graph order. */
+export function runningTeams(wire: GraphViewWire): string[] {
+  const found: string[] = []
+  for (const n of Array.isArray(wire.nodes) ? wire.nodes : []) {
+    const team = n && n.status === SAYS_RUNNING ? boxTeam(n) : ''
+    if (team && !found.includes(team)) found.push(team)
+  }
+  return found
+}
+
+/** The workflow graph with the engine's own verdict applied: a box (a team, one of its function agents or a step) the engine reports `running` whose team has nothing
+ *  active is `waiting`, the state the graph already has words and a look for, with `meta.quiet_s` saying for how long. `quiet` is the shared verdict of each team
+ *  (`hooks/useTeamQuiet`: `quiet.seconds` of `GET /api/state?dept=`). A box of a team with no verdict, or in any other state, is drawn as the graph says. Pure. */
+export function quietWire(wire: GraphViewWire, quiet: Readonly<Record<string, number | null>>): GraphViewWire {
+  const nodes = Array.isArray(wire.nodes) ? wire.nodes : []
+  let changed = false
+  const out = nodes.map((n) => {
+    const seconds = n && n.status === SAYS_RUNNING ? quiet[boxTeam(n)] : null
+    if (typeof seconds !== 'number') return n
+    changed = true
+    const meta = typeof n.meta === 'object' && n.meta !== null && !Array.isArray(n.meta) ? (n.meta as Record<string, unknown>) : {}
+    return { ...n, status: 'waiting', meta: { ...meta, quiet_s: seconds } }
+  })
+  return changed ? { ...wire, nodes: out } : wire
+}
+
 /** Pure: the org chart's nodes → the org-chart view. Every unit a node, every
  *  parent link an edge (re-implements live.ts mapOrgChart, carrying `purpose`). */
 export function mapOrgChartView(nodes: ChartNodeOut[]): OrgView {

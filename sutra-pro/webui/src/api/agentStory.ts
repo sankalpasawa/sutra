@@ -51,9 +51,11 @@ export interface Story {
   paused: boolean
   /** The run id the server answered for ('' for a run it did not name). */
   run: string
+  /** Seconds the live run has had nothing active (`quiet.seconds`, D611); null while anything is (the same reading as `TeamState.quietS`). */
+  quietS: number | null
 }
 
-const EMPTY: Story = { rows: [], live: [], status: '', outcome: '', paused: false, run: '' }
+const EMPTY: Story = { rows: [], live: [], status: '', outcome: '', paused: false, run: '', quietS: null }
 
 export function mapStory(raw: unknown): Story {
   const r = isObj(raw) ? raw : {}
@@ -62,7 +64,7 @@ export function mapStory(raw: unknown): Story {
     return [{ id: c.id === null || c.id === undefined ? '' : String(c.id), t: str(c.t), who: str(c.who), text: str(c.text), pause: !!c.pause }]
   })
   const live = isObj(r.live) ? Object.entries(r.live).map(([key, e]) => ({ key, tool: isObj(e) ? str(e.tool) : '' })) : []
-  return { rows, live, status: str(r.status), outcome: str(r.outcome), paused: isObj(r.paused), run: str(r.run_id) }
+  return { rows, live, status: str(r.status), outcome: str(r.outcome), paused: isObj(r.paused), run: str(r.run_id), quietS: isObj(r.quiet) && typeof r.quiet.seconds === 'number' && r.quiet.seconds >= 0 ? r.quiet.seconds : null }
 }
 
 /** GET /api/state?dept=&since=0[&run=]. A team without a run (404) has an empty story; any other refusal throws. */
