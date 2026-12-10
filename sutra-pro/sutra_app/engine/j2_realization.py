@@ -374,9 +374,10 @@ def document_faults(p, documents):
     return out
 
 
-def deliverable_faults(p, types):
+def deliverable_faults(p, types, workflows=True):
     """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
-    type that needs it, a workflow serving no deliverable, a deliverable no workflow serves (R4)."""
+    type that needs it, a workflow serving no deliverable, a deliverable no workflow serves (R4). workflows=False (P146,
+    D625): a choice of the type alone, with no plan, so nothing about workflows."""
     by = {t["name"]: t for t in types}
     names = deliverables(p)
     if not names:
@@ -394,6 +395,8 @@ def deliverable_faults(p, types):
                 out.append(f"deliverable {n} needs {d} first, which is not in deliverables")
             elif d in names and names.index(d) > i:
                 out.append(f"deliverable {n} is written from {d}: put {d} before it")
+    if not workflows:
+        return out
     serves = {}
     for w in lst(p.get("workflows")):
         if isinstance(w, dict):
@@ -660,6 +663,13 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, 
                     '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503)
 
 
+# P146 (D625): Adaptation's choice of the deliverable after the charter: the deliverables part of the plan's format,
+# without the documents and sends (Identity's) and without workflows
+_D = DELIVERABLES_FMT
+TYPE_FMT = ('{"say": str (one sentence to the team: what this run delivers and why)' + _D[:_D.index(',\n "documents"')]
+            + _D[_D.index(',\n "named"'):])
+
+
 def plan_fmt(types=None, revise=False, writes=False):
     """PLAN_FMT (REVISE_FMT), with types: plus deliverables, and the type each workflow serves. writes (P56, D472): the
     brief names documents, so each workflow lists the ones it writes (with types, always)."""
@@ -743,6 +753,22 @@ def charter_block(goal, by_number=False):
         return ("BRIEF (the Requester's words and answers so far; Identity writes the charter for each chosen type "
                 f"afterwards):\n{goal.get('statement', '')}")
     return f"CHARTER (from Identity):\n{charter_text(goal, by_number)}"
+
+
+def choose_text(types):
+    """P146 (D625): the type list Adaptation chooses the deliverable from, after the charter (no plan, no judge). Identity
+    has already listed the written documents and the sends, so they are not asked here."""
+    return ("TYPES you can build (needs: the types it is written from, built first; after: types it reads when they are "
+            "built, so they go before it):\n" + "\n".join(json.dumps(t, ensure_ascii=False) for t in types)
+            + "\nChoose what this run delivers: the type the charter needs, in build order (a second type only when one is "
+            "written from the other), each with a one-clause why. A form is how a type is built, not a type: when no type in "
+            "TYPES names what this charter makes, make a new one, named for what it makes: a deliverable whose type is a new "
+            "name (lower case, _ between words) with \"new\": its label, its form from FORMS and recommended_practice: true "
+            "when the type is guidance people follow (it may give labelled good practice), else false; J2 makes it in that "
+            "form and keeps it for later runs. A written document the charter asks for is a file inside the product, never "
+            "a type. Set named to false only when the charter does not say clearly what is delivered.\nFORMS (how a type is "
+            "built):\n" + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+                                    if not j2_types.templated_form(k)))
 
 
 def types_text(types):
