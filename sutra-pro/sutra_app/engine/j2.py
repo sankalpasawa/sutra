@@ -1424,6 +1424,15 @@ def read_cap():
     return n if n > 0 else int(AGENT_DEFAULTS["J2_AGENT_MAX_BYTES"])      # a value that is no number or no more than 0 is the default: it must not break (ValueError) or hide (a limit of 0) every read of a builder's folder
 
 
+def files_cap():
+    """(D612) the most files a builder's folder may hold when the host copies it: the step's own J2_AGENT_MAX_FILES, read as `read_cap` reads the byte limit."""
+    try:
+        n = int(agent_setting("J2_AGENT_MAX_FILES"))
+    except ValueError:
+        n = 0
+    return n if n > 0 else int(AGENT_DEFAULTS["J2_AGENT_MAX_FILES"])
+
+
 def folder_text(folder, limit=2_000_000):
     """Every text file in a folder, joined: what a facts check reads."""
     out, n = [], 0
@@ -3426,10 +3435,10 @@ def _dry_run_ignore(here, names):
 def copy_builder_folder(src, dst, ignore=None, cap=None, exist_ok=True):
     """(D612) a builder's folder copied beside it (the dry run's copy and the test rerun's copy: the ONE place that does it): a link is copied as a link, never followed, and every file opens through
     `linksafe.copy_file` from a directory handle, so a name that a process the builder's shell left running swaps for a link or a pipe after the listing is refused at the open, never read or waited on, and a file
-    over `cap` bytes is not copied. `shutil.copytree` alone opens each name by name. Returns the files left out (their paths below `src`); a full disk is raised."""
+    over `cap` bytes, or one that would take the copy past `cap` bytes in all, is not copied (thousands of sparse files each under `cap` would otherwise fill the disk). `shutil.copytree` alone opens each name by name. Returns the files left out (their paths below `src`); a full disk is raised."""
     left = []
     try:
-        shutil.copytree(src, dst, symlinks=True, ignore=ignore, dirs_exist_ok=exist_ok, copy_function=linksafe.copy_function(src, max_bytes=cap, left_out=left))
+        shutil.copytree(src, dst, symlinks=True, ignore=ignore, dirs_exist_ok=exist_ok, copy_function=linksafe.copy_function(src, max_bytes=cap, left_out=left, max_total=cap))
     except shutil.Error as e:      # an entry that vanished or turned into something else between the listing and its copy (a process the builder's shell left running does it every few milliseconds) is left out and named, not a copy that fails whole
         errors = e.args[0] if e.args and isinstance(e.args[0], list) else None
         if not errors or not all(isinstance(x, tuple) and len(x) == 3 for x in errors):
@@ -5494,6 +5503,8 @@ class J2Run:
         if not llm.MOCK and not llm.can_use_tools():
             raise ValueError(f"{llm.PROVIDER} can't give a builder tools (llm.TOOLS)")
         cwd = self._out_dir()
+        if os.path.islink(cwd):      # (D612): the folder itself became a link: the link goes, never what it names, and a real folder is made
+            os.remove(cwd)
         os.makedirs(cwd, exist_ok=True)
         return {"tools": list(self.out["tools"]), "allow": list(self.out["allow"]), "cwd": cwd, "root": self.dir,
                 "usd": float(agent_setting("J2_AGENT_USD")), "log_chars": int(agent_setting("J2_TOOL_LOG_CHARS")),
@@ -5509,7 +5520,8 @@ class J2Run:
         """A tools call's record, from code's comparison of the run folder and the CLI's tool calls (llm.LAST_META):
         the files written or removed in the builder's folder (sha256 of each written), every changed file outside it
         that J2 did not write, the folder's size against the limits, the tool calls, cost and stop reason."""
-        shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
+        if not os.path.islink(tools["cwd"]):      # (D612): through a folder that became a link this would remove another place's `.claude`
+            shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
         after = file_states(self.dir)
         pre = os.path.relpath(tools["cwd"], self.dir) + os.sep
         mine = lambda k: k.startswith(pre)
@@ -13053,7 +13065,7 @@ class J2Run:
         if self.doc:
             names = (self.out["file"], f"site/v{n}.md")
         elif m and self.out.get("output") != "folder":
-            linksafe.copy_tree(d, os.path.join(self.dir, "site"), skip=(".claude",), max_bytes=read_cap())      # P34 (D437); D612: no link, pipe or socket is followed or copied; no file over the step's byte limit
+            linksafe.copy_tree(d, os.path.join(self.dir, "site"), skip=(".claude",), max_bytes=read_cap(), max_total=read_cap(), max_files=files_cap())      # P34 (D437); D612: no link, pipe or socket is followed or copied; no more than the step's byte and file limits
             names = (f"site/v{n}{os.path.splitext(m)[1]}",)
         else:
             names = ()

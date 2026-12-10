@@ -42,7 +42,7 @@ from pathlib import Path
 
 from sutra_app import linksafe      # (D612, P143): a builder's folder is copied only through linksafe
 from . import forms
-from .file_cap import step_file_cap
+from .file_cap import PUBLISHED, RunCopy, builder_folders_of, smallest_first
 from .events import END_STATUSES
 
 __all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "fresh_line", "left_out_line", "HOST_FILES", "RUN_TREES",
@@ -53,7 +53,7 @@ HOST_FILES = ("task.json", "settings.json", "snapshot.json", "live.json", "event
               "choices.json", "node_context.json",           # the server's notes to a run's agents (D131, D132): plumbing, never a follow-up's seed
               "deliverable.json",                             # what the host recorded at the end of a run for the team's chat (D135)
               "agent_live.json")                              # the live view of an agent's call (D133); also kept out of a builder's writes (P21, D245)
-RUN_TREES = ("site", "artifacts")
+RUN_TREES = PUBLISHED
 RESTORED = ("chat", "goal", "stamped", "workflows", "conflicts", "audits", "sections", "style", "sites", "request", "calls",
             "cycle", "spent", "budget", "receipts", "decisions", "done", "status", "outcome")
 RESTORED_REALIZATION = ("real", "real_base", "real_summary", "real_asked")
@@ -89,11 +89,11 @@ def continuing_line(run_id: str) -> str:
 
 
 def left_out_line(left_out: list) -> str:
-    """The system line that names the earlier files a continued run did not get because each is over the step's byte limit (D612, round 7), or "" when there is none. They are still in the earlier run's folder."""
+    """The system line that names the earlier files a continued run did not get because they are past the limits of a step's folder (D612, rounds 7 and 8), or "" when there is none. They are still in the earlier run's folder."""
     if not left_out:
         return ""
     names = ", ".join(str(item["path"]) for item in left_out[:10]) + (f" and {len(left_out) - 10} more" if len(left_out) > 10 else "")
-    return f"Not brought along: {len(left_out)} earlier file(s) larger than one file of a step's folder may be: {names}. They are still in the earlier run's folder."
+    return f"Not brought along: {len(left_out)} earlier file(s) past the byte limit or the file limit of a step's folder: {names}. They are still in the earlier run's folder."
 
 
 def fresh_line(run_id: str, reason: str) -> str:
@@ -170,8 +170,9 @@ def _sites(src: Path) -> list:
         return []
     versions = sorted((int(m[1]), f.name) for f in folder.iterdir()
                       if f.is_file() and not f.is_symlink() and (m := SITE_VERSION.fullmatch(f.name)))
+    budget = RunCopy(builder_folders_of(src))      # (D612, round 8): a version is read whole into memory: one over the limits (a sparse file under a version's name) is never loaded
     try:
-        return [(folder / name).read_text(encoding="utf-8") for _, name in versions]
+        return [linksafe.read_text(str(src), str(folder / name), max_bytes=budget.admit(f"site/{name}", os.lstat(folder / name))) for _, name in versions]
     except (OSError, UnicodeDecodeError):
         raise RehydrateRefused("a site version of the earlier run cannot be read") from None
 
@@ -250,8 +251,9 @@ def check_source(src_dir) -> dict:
     goal = _json(src, "goal.json", "the earlier run has no charter (goal.json)", dict)
     workflows = _json(src, "workflows.json", "the earlier run has no workflows (workflows.json)", list)
     files = _files(src)
-    if single:
-        files += [f for f in _output_files(src, single) if f not in files]
+    outputs = _output_files(src, single) if single else []
+    files += [f for f in outputs if f not in files]
+    folder = (_output_info(single) or {}).get("folder") if single else None
     audits = _optional(src, "audits.json", [], list)
     return {
         "summary": summary, "chat": [m for m in chat if not m.get("meta")], "goal": goal, "workflows": workflows,
@@ -260,29 +262,31 @@ def check_source(src_dir) -> dict:
         "sections": _optional(src, "sections.json", {}, dict), "style": _optional(src, "style.json", None, dict),
         "sites": _sites(src), "receipts": _jsonl(src, "receipts.jsonl"), "calls_logged": _jsonl(src, "calls.jsonl"),
         "realization": _optional(src, "realization.json", None, dict), "files": files,
+        "outputs": outputs, "builder": sorted(builder_folders_of(src) | ({folder} if folder else set())),
     }
 
 
 # ---- bringing it back -------------------------------------------------------------------------------------------------
-def _copy(src: Path, dst: Path, files: list) -> list:
+def _copy(src: Path, dst: Path, files: list, builder: list = (), outputs: list = ()) -> list:
     """Copy the files into the new run folder; on a failure undo what was copied (a half-restored folder would mislead a
-    fresh start) and refuse. Returns what was left out: a file of the trees (the folders a builder wrote in) over the step's byte
-    limit is not copied (D612, round 7: a shell can make a sparse file of 200 GiB that takes no disk, and the copy would be one that
-    does); each is `{"path", "why"}`. The run's own records are the host's and have no limit here."""
+    fresh start) and refuse. Returns what was left out, each `{"path", "why"}`: a file past the limits of `file_cap.RunCopy`
+    (D612, rounds 7 and 8: a shell can make a sparse file of 200 GiB, or thousands just under any per-file limit, that take no
+    disk, and the copy would be one that does). The builder's own folder (`builder`: the output folder) takes the step's byte and
+    file limits, smallest files first; the product's history (`RUN_TREES`) and the output file take the limit of one file, and the
+    history adds no more than a step's folder to the disk. The run's own records are the host's and have no limit here."""
     copied, left_out = [], []
+    budget = RunCopy(builder, outputs)
     try:
         dst.mkdir(parents=True, exist_ok=True)
-        for rel in files:
+        for rel in smallest_first(files, lambda rel: src / rel):
             target = dst / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            built = Path(rel).parts[0] in RUN_TREES
-            limit = step_file_cap() if built else None
             try:
-                linksafe.copy_file(str(src), str(src / rel), str(target), max_bytes=limit)      # (D612, P143): the earlier run's folder was a builder's: a name swapped for a link or a pipe after the listing is refused at the open
+                budget.copy(rel, lambda admit: linksafe.copy_file(str(src), str(src / rel), str(target), admit=admit))      # (D612, P143): the earlier run's folder was a builder's: a name swapped for a link or a pipe after the listing is refused at the open
             except OSError as exc:
                 if exc.errno != errno.EFBIG:
                     raise
-                left_out.append({"path": rel, "why": f"larger than the {limit} bytes one file of a step's folder may be"})
+                left_out.append({"path": rel, "why": exc.strerror})
                 continue
             copied.append(target)
     except OSError as exc:
@@ -291,14 +295,14 @@ def _copy(src: Path, dst: Path, files: list) -> list:
                 target.unlink()
             except OSError:
                 pass
-        for tree in RUN_TREES:                      # folders made for the copy, deepest first
+        for tree in sorted({rel.split("/")[0] for rel in files if "/" in rel}):      # folders made for the copy, deepest first
             for root, _, _ in sorted(os.walk(dst / tree), reverse=True):
                 try:
                     os.rmdir(root)
                 except OSError:
                     pass
         raise RehydrateRefused(f"the earlier files could not be copied ({exc.strerror or type(exc).__name__})") from None
-    return left_out
+    return sorted(left_out, key=lambda item: item["path"])
 
 
 def restore_documents(run, src_dir) -> None:
@@ -322,7 +326,7 @@ def rehydrate(run, src_dir) -> dict:
         raise ValueError("rehydrate continues a run that has not started: this one already holds a chat")
     rec = check_source(src_dir)
     src, summary = Path(src_dir), rec["summary"]
-    left_out = _copy(src, Path(run.dir), rec["files"])
+    left_out = _copy(src, Path(run.dir), rec["files"], rec["builder"], rec["outputs"])
     budget = summary.get("budget") if isinstance(summary.get("budget"), dict) else {}
     first_user = next((m.get("text") for m in rec["chat"] if m.get("who") == "user"), "")
     run.chat = rec["chat"]

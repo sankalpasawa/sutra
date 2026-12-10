@@ -35,7 +35,7 @@ from pydantic import ValidationError
 
 from sutra_app import __version__, linksafe
 from sutra_app.config import Settings
-from sutra_app.engine.file_cap import step_file_cap
+from sutra_app.engine.file_cap import RunCopy, builder_folders_of, smallest_first
 from sutra_app.engine.spec import is_dept_id, is_run_id
 from sutra_app.library.org_chart import ChartChange, OrgChart
 from sutra_app.ops import backup, cli
@@ -157,25 +157,29 @@ def _ledger_rows(conn: sqlite3.Connection, dept: str) -> Iterator[dict[str, Any]
         yield {"seq": row["seq"], "atom_id": row["atom_id"], "node_id": row["node_id"], "status": row["status"], "ts": row["ts"], "body": body}
 
 
-def _copy_tree(src: Path, dest: Path, skip: tuple[str, ...] = (), max_bytes: int | None = None, left_out: list[dict[str, Any]] | None = None, label: str = "") -> list[str]:
-    """Copy the files below `src` to `dest`; the names copied. `max_bytes` (D612, round 7): the step's own byte limit; a file over it is not copied (a shell can make a sparse file of 200 GiB that takes no disk, and the copy would
-    be one that does) and is added to `left_out` (`path`, `why`: the path after `label`) when that list is given."""
+def _copy_tree(src: Path, dest: Path, skip: tuple[str, ...] = (), budget: RunCopy | None = None, left_out: list[dict[str, Any]] | None = None, label: str = "") -> list[str]:
+    """Copy the files below `src` to `dest`; the names copied. `budget` (D612, rounds 7 and 8): the running limits of this export of one run folder (`file_cap.RunCopy`; `label` is where `src` lies in the run); a file past them is
+    not copied (a shell can make a sparse file of 200 GiB, or thousands just under any per-file limit, that take no disk, and the copy would be one that does) and is added to `left_out` (`path`, `why`) when that list is given."""
     copied: list[str] = []
     for root, dirs, names in os.walk(src, followlinks=False):
         rootp = Path(root)
         dirs[:] = [d for d in dirs if d != ".claude" and not (rootp / d).is_symlink()      # D437: the Claude CLI's folder never travels
                    and (rootp / d).relative_to(src).as_posix() not in skip]
-        for name in names:
+        for name in smallest_first(sorted(names), lambda n: rootp / n):
             path = rootp / name
             if path.is_symlink() or not path.is_file():
                 continue
             target = dest / path.relative_to(src)
             target.parent.mkdir(parents=True, exist_ok=True)
+            rel = label + path.relative_to(src).as_posix()
+
+            def copier(admit, path=path, target=target) -> int:
+                return linksafe.copy_file(str(src), str(path), str(target), admit=admit)      # D612 (round 6): opened with no link in any part of its path, so a name a builder's shell swapped for a link after the check above is refused, not copied
             try:
-                linksafe.copy_file(str(src), str(path), str(target), max_bytes=max_bytes)      # D612 (round 6): opened with no link in any part of its path, so a name a builder's shell swapped for a link after the check above is refused, not copied
+                budget.copy(rel, copier) if budget is not None else copier(None)
             except OSError as exc:
-                if exc.errno == errno.EFBIG and left_out is not None:      # D612 (round 7): over the step's byte limit: named, never copied
-                    left_out.append({"path": label + path.relative_to(src).as_posix(), "why": f"larger than the {max_bytes} bytes one file of a step's folder may be"})
+                if exc.errno == errno.EFBIG and left_out is not None:      # D612 (rounds 7 and 8): past the limits of a step's folder: named, never copied
+                    left_out.append({"path": rel, "why": exc.strerror})
                 continue
             copied.append(target.relative_to(dest).as_posix())
     return copied
@@ -215,9 +219,10 @@ def export_team(settings: Settings, dept: str, out: Path | None = None, *, now: 
             if path.is_file() and not path.is_symlink():
                 shutil.copyfile(path, folder / name)
                 files.append(name)
+        budget = RunCopy(builder_folders_of(run_dir))
         for tree, skip in (("site", ("shots",)), ("artifacts", ())):
             if (run_dir / tree).is_dir() and not (run_dir / tree).is_symlink():
-                files += [f"{tree}/{name}" for name in _copy_tree(run_dir / tree, folder / tree, skip, step_file_cap(), left_out, f"{tree}/")]
+                files += [f"{tree}/{name}" for name in _copy_tree(run_dir / tree, folder / tree, skip, budget, left_out, f"{tree}/")]
         lines = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in ledger)
         (folder / "atom-ledger.jsonl").write_text(lines, encoding="utf-8")
         files.append("atom-ledger.jsonl")
@@ -241,7 +246,7 @@ def cmd_team(args: argparse.Namespace) -> int:
         return 1
     cli.emit(args, {"path": str(folder), **info},
              [f"Exported team {args.dept} (run {info['run_id']}) to {folder}: {len(info['files'])} file(s), {info['ledger_rows']} Atom log row(s)."]
-             + ([f"Not copied: {len(info['left_out'])} file(s) over the byte limit of a step's file, which a copy would have filled the disk with: "
+             + ([f"Not copied: {len(info['left_out'])} file(s) past the byte limit or the file limit of a step's folder (they stay in the run folder): "
                  + ", ".join(item["path"] for item in info["left_out"][:10]) + (f" and {len(info['left_out']) - 10} more" if len(info["left_out"]) > 10 else "") + "."] if info["left_out"] else []))
     return 0
 

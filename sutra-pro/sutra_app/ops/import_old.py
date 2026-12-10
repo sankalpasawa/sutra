@@ -299,6 +299,9 @@ def cmd_import(args: argparse.Namespace) -> int:
                 made = backup.create_backup(settings)
                 lines.append(f"Backup written first: {made.path}")
                 payload["backup"] = str(made.path)
+                if made.left_out:      # D612: what the backup does not hold is said, not left to its manifest
+                    lines.append(backup.left_out_text(made.left_out))
+                    payload["backup_left_out"] = made.left_out
             db = Database(settings.db_path, lambda events: None)
             try:
                 db.migrate()

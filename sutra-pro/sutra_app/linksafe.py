@@ -11,7 +11,7 @@ puts the target (a secret) into a model prompt or into the run's `site/` folder.
     copy_function            the `copy_function` of `shutil.copytree` for a builder's folder: `copy_file`, a refusal leaves the file out (and lists it) instead of failing or following the name
     write_bytes              the file `path` below `root` written whole through a temp name in its own folder and an atomic rename, so a link or a pipe that sits on the name is REPLACED, never written through
     exists_regular           True when the path is a regular file reached with no link in any part (the same refusal as a read, for a question about a name)
-    copy_tree                the tree below `src` copied to `dst` file by file, in blocks; a link, a pipe, a socket, a name in `skip` and a file over `max_bytes` are left out and listed in the result.
+    copy_tree                the tree below `src` copied to `dst` file by file, in blocks; a link, a pipe, a socket, a name in `skip`, a file over `max_bytes` and what is past `max_total` or `max_files` are left out and listed in the result.
     open_regular(inside_links=True)   for a folder that is not a builder's own (a plan-named folder may hold honest links to its own files): a link is followed only when it stays inside the folder
 
 Where `O_NOFOLLOW` or `dir_fd` is missing (Windows) the same refusal is made by a check of every part of the path before the open: no builder shell is offered there (D571), so that is a floor, not the fence.
@@ -31,6 +31,8 @@ from typing import Callable, Optional
 __all__ = ["copy_file", "copy_function", "copy_tree", "digest", "exists_regular", "open_regular", "read_bytes", "read_text", "write_bytes"]
 
 _BLOCK = 1 << 20
+
+Admit = Callable[[os.stat_result], Optional[int]]      # asked about an opened file: the most bytes of it to read (None: no limit), or OSError
 
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _DIRECTORY = getattr(os, "O_DIRECTORY", 0)
@@ -104,19 +106,26 @@ def _too_big(st: os.stat_result, max_bytes: Optional[int], path: str) -> None:
         raise OSError(errno.EFBIG, f"larger than the {max_bytes} bytes allowed", path)
 
 
-def _read_with_stat(root: str, path: str, max_bytes: Optional[int] = None) -> tuple[bytes, os.stat_result]:
+def _asked(st: os.stat_result, max_bytes: Optional[int], admit: Optional[Admit]) -> Optional[int]:
+    """The most of the opened file that may be read: `max_bytes` and what `admit` says of its status, the smaller (None: no limit). `admit` may refuse it with an OSError."""
+    allowed = admit(st) if admit is not None else None
+    return min((n for n in (max_bytes, allowed) if n is not None), default=None)
+
+
+def _read_with_stat(root: str, path: str, max_bytes: Optional[int] = None, admit: Optional[Admit] = None) -> tuple[bytes, os.stat_result]:
     with open_regular(root, path) as (handle, st):
         _too_big(st, max_bytes, path)
+        max_bytes = _asked(st, max_bytes, admit)
         data = handle.read() if max_bytes is None else handle.read(max_bytes + 1)
         if max_bytes is not None and len(data) > max_bytes:          # it grew while it was read
             raise OSError(errno.EFBIG, f"larger than the {max_bytes} bytes allowed", path)
         return data, st
 
 
-def read_bytes(root: str, path: str, max_bytes: Optional[int] = None) -> bytes:
+def read_bytes(root: str, path: str, max_bytes: Optional[int] = None, admit: Optional[Admit] = None) -> bytes:
     """The bytes of the regular file `path` below `root`. Raises OSError (ELOOP for a link in any part of the path, EINVAL for a file that is not a regular one, EACCES for a path outside `root`, EFBIG
-    for a file larger than `max_bytes` when that is given: a shell can make a sparse file of any size, and a read that loads it whole would exhaust the host's memory)."""
-    return _read_with_stat(root, path, max_bytes)[0]
+    for a file larger than `max_bytes` when that is given: a shell can make a sparse file of any size, and a read that loads it whole would exhaust the host's memory). `admit`: as for `copy_file`."""
+    return _read_with_stat(root, path, max_bytes, admit)[0]
 
 
 def read_text(root: str, path: str, encoding: str = "utf-8", errors: str = "strict", *, limit: Optional[int] = None, max_bytes: Optional[int] = None, inside_links: bool = False) -> str:
@@ -165,11 +174,21 @@ def exists_regular(root: str, path: str, max_bytes: Optional[int] = None) -> boo
         return False
 
 
-def copy_tree(src: str, dst: str, skip: Iterable[str] = (), max_bytes: Optional[int] = None) -> list[str]:
+def copy_tree(src: str, dst: str, skip: Iterable[str] = (), max_bytes: Optional[int] = None, max_total: Optional[int] = None, max_files: Optional[int] = None) -> list[str]:
     """Copy the regular files and folders below `src` into `dst` (made when missing, files replaced) without following any link, in blocks. A link, a named pipe, a socket, any entry whose name is in `skip`
     (a folder with its content) and, when `max_bytes` is given, any file larger than that are left out; returns their names relative to `src`. A file that turns into a link while the copy runs is refused by
-    the read and listed too."""
+    the read and listed too. `max_total` and `max_files`: the most bytes and files copied in all (a shell can make thousands of sparse files, each under any per-file limit); what is past them is left out and listed."""
     left_out: list[str] = []
+    total = count = 0
+
+    def room(st: os.stat_result) -> Optional[int]:
+        if max_files is not None and count >= max_files:
+            raise OSError(errno.EFBIG, f"past the {max_files} files allowed")
+        if max_total is None:
+            return None
+        if st.st_size > max_total - total:
+            raise OSError(errno.EFBIG, f"past the {max_total} bytes allowed in all")
+        return max_total - total
     names = set(skip)
     os.makedirs(dst, exist_ok=True)
     for here, dirs, files in os.walk(src, followlinks=False):
@@ -190,44 +209,72 @@ def copy_tree(src: str, dst: str, skip: Iterable[str] = (), max_bytes: Optional[
                 left_out.append(shown)
                 continue
             try:
-                copy_file(src, os.path.join(here, name), os.path.join(target, name), max_bytes=max_bytes)
+                total += copy_file(src, os.path.join(here, name), os.path.join(target, name), max_bytes=max_bytes, admit=room)
+                count += 1
             except OSError:
                 left_out.append(shown)
     return left_out
 
 
-def copy_file(root: str, src: str, dst: str, max_bytes: Optional[int] = None, dst_root: Optional[str] = None) -> None:
+def copy_file(root: str, src: str, dst: str, max_bytes: Optional[int] = None, dst_root: Optional[str] = None, admit: Optional[Admit] = None) -> int:
     """Copy the regular file `src` below `root` to `dst` (replaced), in blocks, never following a link in any part of `src` (see `open_regular`). Raises OSError for what `open_regular` refuses and for a file larger
     than `max_bytes` when that is given. Only the permission bits and the times are carried over: a setuid or sticky bit is not. It is the `copy_function` for `shutil.copytree` of a builder's folder (see `copy_function`): a
     name that is swapped for a link or a pipe between the listing and the copy is refused here, not followed or waited on. `dst_root`: `dst` is below a folder a builder's shell can write in (a reused template's files go
     into the builder's folder): it is then written as `write_bytes` writes, through a temp name and a rename, with the folders above it made one part at a time with `O_NOFOLLOW`, so what is planted there is replaced or
-    refused, never written through. Without it `dst` is the host's own place: a link on the name itself is removed, and the folders above are not looked at."""
+    refused, never written through. Without it `dst` is the host's own place: a link on the name itself is removed, and the folders above are not looked at.
+
+    `admit(status)` is asked about the file that was OPENED and answers the most bytes of it to read (None: no limit), or raises OSError to refuse it: a running budget over many files (`engine/file_cap.RunCopy`).
+    The read is counted: a file that grows past its limit while it is copied is refused (EFBIG) and what was written of it is removed. Returns the bytes copied."""
+    copied = 0
     with open_regular(root, src) as (handle, st):
         _too_big(st, max_bytes, src)
+        limit = _asked(st, max_bytes, admit)
+        _too_big(st, limit, src)
         mode = stat.S_IMODE(st.st_mode) & 0o777      # permission bits only: a setuid or sticky bit is not carried into `site/`
         times = (st.st_atime_ns, st.st_mtime_ns)
 
         def fill(sink) -> None:
+            nonlocal copied
             for block in iter(lambda: handle.read(_BLOCK), b""):
+                copied += len(block)
+                if limit is not None and copied > limit:
+                    raise OSError(errno.EFBIG, f"grew past the {limit} bytes allowed while it was copied", src)
                 sink.write(block)
         if dst_root is not None:
             _write_into(dst_root, dst, fill, mode=mode, times=times, parents=True)
-            return
+            return copied
         if os.path.islink(dst):
             os.unlink(dst)              # the host's own folder, but never write through a link
-        with open(dst, "wb") as sink:
-            fill(sink)
+        try:
+            with open(dst, "wb") as sink:
+                fill(sink)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.unlink(dst)              # no half file is left
+            raise
     os.chmod(dst, mode)
     os.utime(dst, ns=times)
+    return copied
 
 
-def copy_function(root: str, max_bytes: Optional[int] = None, left_out: Optional[list] = None) -> Callable[[str, str], None]:
+def copy_function(root: str, max_bytes: Optional[int] = None, left_out: Optional[list] = None, max_total: Optional[int] = None) -> Callable[[str, str], None]:
     """The `copy_function` for `shutil.copytree(src, dst, copy_function=...)` of a builder's folder `root` (also the one the copy of a folder beside it uses): every file is opened through `copy_file`, so a name that a
     surviving process swaps for a link or a pipe after the listing is refused at the open, never followed or waited on. A file that is refused (a link, a pipe, a socket, a device, a file over `max_bytes`, one that
-    vanished or cannot be read) is left out of the copy and its source path is appended to `left_out` when that list is given, so the caller can say it. A full disk is not a refusal and is raised."""
+    vanished or cannot be read) is left out of the copy and its source path is appended to `left_out` when that list is given, so the caller can say it. A full disk is not a refusal and is raised.
+    `max_total`: the most bytes all the files together may be; a file that would pass it is left out too."""
+    total = 0
+
+    def room(st: os.stat_result) -> Optional[int]:
+        if max_total is None:
+            return None
+        if st.st_size > max_total - total:
+            raise OSError(errno.EFBIG, f"past the {max_total} bytes allowed in all")
+        return max_total - total
+
     def one(src: str, dst: str) -> None:
+        nonlocal total
         try:
-            copy_file(root, src, dst, max_bytes=max_bytes)
+            total += copy_file(root, src, dst, max_bytes=max_bytes, admit=room)
         except OSError as e:
             if e.errno in (errno.ENOSPC, errno.EDQUOT):
                 raise

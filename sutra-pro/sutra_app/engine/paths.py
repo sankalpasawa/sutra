@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from .file_cap import UPSTREAM_FOLDER
 from .spec import DEPT_ID_RE, is_dept_id, is_run_id
 
 __all__ = ["DataPaths", "RunDirError", "SMTP_VARS", "FIXED_PUSH_RUNS", "FIXED_RUN_BY", "load_env_file", "default_env_file", "default_data_dir", "project_root", "pid_alive"]
@@ -155,7 +156,7 @@ class DataPaths:
 
     @property
     def upstream_dir(self) -> Path:
-        return self._run("upstream")
+        return self._run(UPSTREAM_FOLDER)
 
     def j2_env(self) -> dict[str, str]:
         """The variables the host exports before it imports J2 and that no setting can change: where this department's runs and memory are, the

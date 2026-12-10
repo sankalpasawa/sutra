@@ -23,19 +23,28 @@ def _inside(real: str, folder: str) -> bool:
     return real == folder or real.startswith(folder.rstrip(os.sep) + os.sep)
 
 
+def _builders_own(folder: str) -> str:
+    """The real path of the folder a builder call ran in, or "" for a name that must not be acted on: empty or relative ("" would be the host's own current folder, and a relative name depends on it), no folder at
+    all, the root or the home folder (the one guard of `sweep` and `reap`). A folder that became a link is the router's to refuse (`Router._sweep_after_shell`): by its own name it may be reached through one."""
+    if not folder or not os.path.isabs(str(folder)):
+        return ""
+    base = os.path.realpath(folder)
+    if not os.path.isdir(base) or base == os.path.realpath(os.sep) or base == os.path.realpath(os.path.expanduser("~")):
+        return ""
+    return base
+
+
 def sweep(folder: str) -> list[str]:
     """Remove, inside `folder`, every symlink whose real target is not inside the folder (a dangling one too) and every named pipe or socket. A regular file is never removed here, whatever its size: a shell can
     write a file of any size in a moment (`truncate -s 1G` takes no time), but the engine measures the folder after the call and a folder over the step's byte limit is a `BuilderToolFault('limits')` that
     the builder is told about (review round 2: a sweep that removed the file first made that fault impossible and the step lost the file without a word). The host's reads of a file are bounded
     on their own (`linksafe`, `read_cap`, patches P139 to P141). Returns the relative names removed; a name that could not be removed is listed as `<name> (kept: <errno>)`. Nothing is raised."""
     done: list[str] = []
-    if not folder or not os.path.isabs(str(folder)):            # "" would be the host's own current folder, and a relative name depends on it (as in `reap`)
-        return done
     try:
-        base = os.path.realpath(folder)
-        if not os.path.isdir(base):
-            return done
+        base = _builders_own(folder)
     except OSError:
+        return done
+    if not base:
         return done
     for here, dirs, files in os.walk(base, followlinks=False):
         for name in [*dirs, *files]:
@@ -153,10 +162,8 @@ def reap(folder: str, *, rounds: int = 3, token: str = "") -> list[int]:
     Best effort and never raises: a process that changed folder is found only by the token (when the program passed its environment on to the shell, which the real program has been shown to do only by test, not in a real call), which is why the host's reads refuse links as well (P139)."""
     done: list[int] = []
     try:
-        if not folder or not os.path.isabs(str(folder)):            # "" would be the host's own current folder, and a relative name depends on it
-            return done
-        base = os.path.realpath(folder)
-        if not os.path.isdir(base) or base == os.path.realpath(os.sep) or base == os.path.realpath(os.path.expanduser("~")):
+        base = _builders_own(folder)
+        if not base:
             return done
         skip = _ancestors() | _descendants() | {0, 1}          # never the host, its parents or its own live children; a failure to read the table ends the whole attempt below
         for _ in range(max(1, rounds)):

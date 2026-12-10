@@ -740,10 +740,10 @@ def test_a_backup_still_reports_a_real_read_error_instead_of_leaving_the_file_ou
     write(run / "out" / "ok.txt", "honest")
     real = backup._sha256_copy
 
-    def broken(src, dest, root=None, max_bytes=None):
+    def broken(src, dest, root=None, max_bytes=None, admit=None):
         if Path(src).name == "ok.txt":
             raise OSError(errno.EIO, "disk")
-        return real(src, dest, root, max_bytes)
+        return real(src, dest, root, max_bytes, admit)
     monkeypatch.setattr(backup, "_sha256_copy", broken)
     with pytest.raises(backup.BackupError, match="disk"):
         backup.create_backup(data)
@@ -770,10 +770,10 @@ def test_a_backup_leaves_out_a_file_over_the_steps_byte_limit_and_names_it(data,
     sparse(run / "out" / "big.bin", 60 * LIMIT)
     write(run / "out" / "exact.bin", "x" * LIMIT)
     write(run / "out" / "over.bin", "x" * (LIMIT + 1))
-    write(run / "out" / "small.txt", "honest")
+    write(run / "notes" / "small.txt", "honest")      # in a folder of its own: out/ holds the limit in all (round 8), and exact.bin is the whole of it
     result = backup.create_backup(data)
     names = names_of(result.path)
-    assert f"departments/web/runs/{RUN}/out/small.txt" in names and f"departments/web/runs/{RUN}/out/exact.bin" in names, "a file at the limit is kept"
+    assert f"departments/web/runs/{RUN}/notes/small.txt" in names and f"departments/web/runs/{RUN}/out/exact.bin" in names, "a file at the limit is kept"
     assert f"departments/web/runs/{RUN}/out/big.bin" not in names and f"departments/web/runs/{RUN}/out/over.bin" not in names
     assert result.path.stat().st_size < 100_000, "nothing of the big file went into the archive"
     assert sorted(item["path"] for item in result.left_out) == [f"departments/web/runs/{RUN}/out/big.bin", f"departments/web/runs/{RUN}/out/over.bin"]
@@ -837,3 +837,62 @@ def test_a_file_over_the_limit_is_refused_by_its_size_before_a_byte_is_copied(tm
     with pytest.raises(OSError) as raised:
         backup._sha256_copy(big, tmp_path / "copy", root, LIMIT)
     assert raised.value.errno == errno.EFBIG and not (tmp_path / "copy").exists()
+
+
+# ============================================================ what the user gave and what the host wrote is not lost (D612, review round 8) ====================
+
+def test_an_attachment_over_a_steps_limit_and_the_hosts_other_copies_are_backed_up_and_restored(data, tmp_path):
+    """The round 8 finding: an 8 MB file the owner attached (the app takes up to 20 MiB), saved by the app's own store and copied into the run, was left out of the backup, and no other copy of it is in one: a restore lost it.
+    The same for the upstream work a run was given, the copied result of a real run, and the product's history. Every limit here is the DEFAULT one."""
+    from sutra_app.connectors.attachments import AttachmentStore
+    from sutra_app.orchestrator import run_inputs
+    from sutra_app.orchestrator.models import InputFile
+    blob = b"%PDF-1.7\n" + os.urandom(8_000_000)
+    store = AttachmentStore(data.data_dir)
+    ref = store.save("contract.pdf", blob)
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    run_inputs.materialize(run, [InputFile(id=ref.id, name="contract.pdf", kind="pdf", size=len(blob), where="attached")], store)
+    kept = {"inputs/attached/contract.pdf": len(blob)}
+    for rel, size in (("upstream/j2-20261101-090000-aaaa/data.pdf", 12_000_000), ("run_output/rr-1/result/report.csv", 5_100_000)):
+        write(run / rel, "y" * size)
+        kept[rel] = size
+    for i in range(1, 9):
+        write(run / "site" / f"v{i}.html", "v" * 900_000)      # 7.2 MB of history: more than a step's folder may hold in all
+        kept[f"site/v{i}.html"] = 900_000
+    result = backup.create_backup(data)
+    assert result.left_out == []
+    into = settings_for(tmp_path / "restored")
+    backup.restore_backup(into, result.path)
+    restored = into.data_dir / "departments" / "web" / "runs" / RUN
+    for rel, size in kept.items():
+        assert (restored / rel).stat().st_size == size, rel
+    assert (restored / "inputs" / "attached" / "contract.pdf").read_bytes() == blob
+
+
+def test_a_backup_holds_the_builders_folders_to_the_steps_limits_in_all(data, monkeypatch):
+    """Many sparse files each under the limit: the backup (and so a restore) holds no more of a builder's folder than the step would have accepted, smallest first, and names the rest."""
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", str(LIMIT))
+    monkeypatch.setenv("J2_AGENT_MAX_FILES", "7")
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    for i in range(100):
+        sparse(run / "documents" / f"a{i:03d}.bin", LIMIT)
+    for i in range(20):
+        write(run / "out" / f"f{i:02d}.txt", "abc")
+    write(run / "documents" / "zz.md", "kept")
+    result = backup.create_backup(data)
+    with tarfile.open(result.path) as tar:
+        held = {m.name: m.size for m in tar.getmembers() if "/documents/" in m.name or "/out/" in m.name}
+        manifest = json.load(tar.extractfile("MANIFEST.json"))
+    assert sum(size for name, size in held.items() if "/documents/" in name) <= LIMIT and f"departments/web/runs/{RUN}/documents/zz.md" in held
+    assert len([name for name in held if "/out/" in name]) == 7
+    assert len(result.left_out) == 100 + 13 and [e["path"] for e in manifest["files"][1:]] == sorted(e["path"] for e in manifest["files"][1:])
+
+
+@pytest.mark.skipif(not hasattr(os.stat_result, "st_blocks"), reason="this system does not say what a file takes on disk")
+def test_sparse_files_in_the_products_history_do_not_fill_a_restore(data, monkeypatch):
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", str(LIMIT))
+    run = data.data_dir / "departments" / "web" / "runs" / RUN
+    for i in range(100):
+        sparse(run / "site" / f"s{i:03d}.bin", LIMIT)
+    result = backup.create_backup(data)
+    assert len(result.left_out) == 99 and all(str(LIMIT) in item["why"] for item in result.left_out)

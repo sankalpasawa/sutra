@@ -28,6 +28,7 @@ from typing import Any
 from sutra_app import oslayer
 from sutra_app.connectors import attachments as _attachments
 from sutra_app.connectors.attachments import AttachmentStore, clean_name
+from sutra_app.engine.file_cap import INPUTS_FOLDER
 from sutra_app.orchestrator import project_context as ctx
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import NotFound
@@ -140,7 +141,7 @@ def materialize(run_dir: Path, inputs: Sequence[InputFile], store: AttachmentSto
     leave the folder raises `InputsError` naming the file, and whatever was made is removed: a run never starts with a file silently missing."""
     if not inputs:
         return
-    root = Path(run_dir) / "inputs"
+    root = Path(run_dir) / INPUTS_FOLDER
     try:
         for f in inputs:
             folder = root / f.where

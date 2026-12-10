@@ -21,6 +21,7 @@ Exit codes: 0 normal (also a stop line), 2 bad run folder or task, 3 could not s
 `make_port(sink=..., mock=..., task=..., paths=...)` replaces the default port.
 """
 import argparse
+import errno
 import importlib
 import json
 import os
@@ -41,6 +42,7 @@ from sutra_app.library.types import clip, overhead_atom_id
 
 from .. import llm
 from ..events import EventError, EventUsageSink, EventWriter, run_ended_event, run_started_event
+from ..file_cap import RunCopy, builder_folders_of, smallest_first
 from ..hooks import EventHooks, load_validator
 from ..paths import DataPaths, RunDirError, load_env_file
 from ..port import CallTag, ModelError, PortSpec
@@ -607,14 +609,19 @@ class Host:
 
     def _copy_seed_files(self, source: Path, dest: Path) -> None:
         """The old run's site, documents and key records go to `upstream/<old run id>/` (symbolic links are never followed)."""
+        budget = RunCopy(builder_folders_of(source), file_cap=UPSTREAM_MAX_BYTES)      # D612 (round 8): the running limits of this copy of the old run's folder
+        left_out: list = []
+
         def copy(src: Path, rel: str) -> None:
             if src.is_symlink() or not src.is_file() or src.stat().st_size > UPSTREAM_MAX_BYTES:
                 return
             target = dest / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             try:      # (D612, P143): the old run's folder was a builder's: opened through linksafe, so a name swapped after the check above is refused, and no file over the limit is copied
-                linksafe.copy_file(str(source), str(src), str(target), max_bytes=UPSTREAM_MAX_BYTES)
-            except OSError:
+                budget.copy(Path(rel).as_posix(), lambda admit: linksafe.copy_file(str(source), str(src), str(target), max_bytes=UPSTREAM_MAX_BYTES, admit=admit))
+            except OSError as exc:
+                if exc.errno == errno.EFBIG:
+                    left_out.append(rel)
                 return
 
         try:
@@ -624,11 +631,13 @@ class Host:
                 if entry.is_file() and (entry.name in SEED_FILES or entry.suffix in SEED_SUFFIXES):
                     copy(entry, entry.name)
                 elif entry.is_dir() and entry.name in SEED_TREES:
-                    for sub in sorted(entry.rglob("*")):
+                    for sub in smallest_first(sorted(entry.rglob("*"))):
                         if not any(part.is_symlink() for part in [sub, *sub.parents][: len(sub.relative_to(entry).parts) + 1]):
                             copy(sub, str(sub.relative_to(source)))
         except OSError as exc:
             self.trace("seed.refused", {"seed_from": self.task.seed_from, "reason": f"files not copied: {exc}"})
+        if left_out:
+            self.trace("upstream.skipped", {"run_id": self.task.seed_from, "file": clip(", ".join(sorted(left_out)[:10]), 200), "reason": f"{len(left_out)} file(s) past the limits of a step's folder"})
 
     def _upstream_line(self) -> Optional[str]:
         """Copy each upstream file to `upstream/<run id>/` and list them in one line. A path that is absolute, holds `..`, runs
@@ -640,21 +649,24 @@ class Host:
             if not run_id:
                 continue
             root = self.paths.data_dir / "departments" / dept_id / "runs" / run_id
-            copied = []
-            for rel in entry.get("files") or []:
-                reason = self._copy_upstream_file(root, run_id, rel)
+            files = list(entry.get("files") or [])
+            budget = RunCopy(builder_folders_of(root), file_cap=UPSTREAM_MAX_BYTES)      # D612 (round 8): one running budget for what is taken from this run
+            taken = set()
+            for rel in smallest_first(files, lambda rel: root / str(rel)):
+                reason = self._copy_upstream_file(root, run_id, rel, budget)
                 if reason:
                     self.trace("upstream.skipped", {"run_id": run_id, "file": clip(str(rel), 200), "reason": reason})
                 else:
-                    copied.append(rel)
+                    taken.add(rel)
+            copied = [rel for rel in files if isinstance(rel, str) and rel in taken]
             if copied:
                 parts.append(f"{entry.get('title') or run_id} (run {run_id}): {', '.join(copied)}")
         if not parts:
             return None
         return clip("Earlier work from other teams is in upstream/<run id>/ for reference. " + "; ".join(parts), 1500)
 
-    def _copy_upstream_file(self, root: Path, run_id: str, rel: Any) -> Optional[str]:
-        """None when the file was copied, else why not."""
+    def _copy_upstream_file(self, root: Path, run_id: str, rel: Any, budget: Optional[RunCopy] = None) -> Optional[str]:
+        """None when the file was copied, else why not. `budget`: the running limits of what is taken from this run (None: of this one file)."""
         if not isinstance(rel, str) or not rel or "\x00" in rel:
             return "not a file path"
         pure = PurePosixPath(rel)
@@ -676,7 +688,8 @@ class Host:
                 return "leaves the run folder"
             target = self.paths.upstream_dir / run_id / pure
             target.parent.mkdir(parents=True, exist_ok=True)
-            linksafe.copy_file(str(root), str(current), str(target), max_bytes=UPSTREAM_MAX_BYTES)      # (D612, P143): a name swapped for a link or a pipe after the checks above is refused at the open
+            budget = budget or RunCopy(builder_folders_of(root), file_cap=UPSTREAM_MAX_BYTES)
+            budget.copy(pure.as_posix(), lambda admit: linksafe.copy_file(str(root), str(current), str(target), max_bytes=UPSTREAM_MAX_BYTES, admit=admit))      # (D612, P143): a name swapped for a link or a pipe after the checks above is refused at the open
         except OSError as exc:
             return f"cannot be copied: {exc}"
         return None

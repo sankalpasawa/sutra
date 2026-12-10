@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from sutra_app import linksafe, oslayer
+from ..file_cap import INPUTS_FOLDER, RunCopy, builder_folders_of, smallest_first
 
 from .finish import Skip
 
@@ -35,7 +36,8 @@ MANIFEST_PARTS = (".sutra", "manifest.json")
 RECORD = "export.json"
 NAMED = 10                                         # files named one by one in the chat; the rest are counted
 _RECORD_SUFFIXES = (".json", ".jsonl")
-_RECORD_TOPS = ("site", "out", "inputs")             # `inputs/` holds the files the run was GIVEN (D451): the project's and the request's own, never a result
+_RECORD_TOPS = ("site", "out", INPUTS_FOLDER)        # `inputs/` holds the files the run was GIVEN (D451): the project's and the request's own, never a result
+_FOLDER_FORMS = ("agent", "notes")                   # the forms whose output is a folder (D472: notes, a folder of written files)
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,7 @@ def deliverable_files(run_dir: Path, rows: list[dict]) -> list[str]:
     out: set[str] = set()
     for row in rows or []:
         rel = str((row or {}).get("file") or "").replace("\\", "/").lstrip("/")
-        if (row or {}).get("form") in ("agent", "notes"):      # a folder output (D472: notes, a folder of written files)
+        if (row or {}).get("form") in _FOLDER_FORMS:      # a folder output
             top = rel.split("/")[0]
             if top and not top.startswith(".") and top not in _RECORD_TOPS and ".." not in rel.split("/") and ":" not in top:
                 out |= _walk(run_dir, top)
@@ -164,12 +166,14 @@ def export_run(run_dir: Path, folder: Path, run_id: str, rows: list[dict]) -> Ex
     run_dir, folder = Path(run_dir), Path(folder)
     manifest = Manifest.load(folder)
     result = ExportResult()
-    for rel in deliverable_files(run_dir, rows):
+    budget = RunCopy(builder_folders_of(run_dir) | {str((row or {}).get("file") or "").replace("\\", "/").strip("/").split("/")[0] for row in rows or [] if (row or {}).get("form") in _FOLDER_FORMS})      # D612 (round 8): a folder output is the builder's, whatever it is called
+    for rel in smallest_first(deliverable_files(run_dir, rows), lambda rel: run_dir / rel):
         target = _inside(folder, rel)
         if target is None:
             continue
-        try:      # (D612, P143): a folder output is the builder's: never read through a link or a pipe its shell left there after the walk, nor a file over the step's byte limit
-            data = linksafe.read_bytes(str(run_dir), str(run_dir / rel), max_bytes=_file_cap())
+        try:      # (D612, P143): a folder output is the builder's: never read through a link or a pipe its shell left there after the walk, nor a file over the step's byte limit; (round 8) nor past the limits of its folder in all
+            data = linksafe.read_bytes(str(run_dir), str(run_dir / rel), max_bytes=_file_cap(), admit=lambda status: budget.admit(rel, status))
+            budget.took(rel, len(data))
         except OSError:
             result.failed.append(rel)
             continue
@@ -193,6 +197,8 @@ def export_run(run_dir: Path, folder: Path, run_id: str, rows: list[dict]) -> Ex
             continue
         manifest.files[rel] = fresh
         bucket.append(rel)
+    for bucket_ in (result.new, result.updated, result.unchanged, result.outside, result.failed):
+        bucket_.sort()                                         # copied smallest first; listed by name
     manifest.run_id = run_id
     if result.new or result.updated or not Manifest.path(folder).exists():
         manifest.save(folder)

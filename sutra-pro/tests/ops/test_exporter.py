@@ -20,6 +20,7 @@ from harness import LiveApp, run_new_team                                       
 
 from sutra_app.config import Settings                                                # noqa: E402
 from sutra_app.library.org_chart import ChartChange, OrgChart                        # noqa: E402
+from sutra_app.engine.file_cap import RunCopy
 from sutra_app.ops import cli, exporter                                              # noqa: E402
 from sutra_app.orchestrator.db import Database                                       # noqa: E402
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector                # noqa: E402
@@ -394,7 +395,7 @@ def sparse(path: Path, size: int) -> Path:
     return path
 
 
-def test_copy_tree_leaves_out_a_file_over_the_limit_and_names_it(tmp_path):
+def test_copy_tree_leaves_out_a_file_over_the_limit_and_names_it(tmp_path, monkeypatch):
     """The finding: `site/big.bin` of 200 GiB (0 blocks) was copied whole into the export folder. A file over the limit is not copied, is named, and a file at the limit is."""
     src, dest = tmp_path / "site", tmp_path / "copy"
     sparse(src / "big.bin", 60 * LIMIT)
@@ -402,7 +403,8 @@ def test_copy_tree_leaves_out_a_file_over_the_limit_and_names_it(tmp_path):
     (src / "over.bin").write_bytes(b"x" * (LIMIT + 1))
     (src / "index.html").write_text("<p>hi</p>", encoding="utf-8")
     left: list = []
-    assert sorted(exporter._copy_tree(src, dest, (), LIMIT, left, "site/")) == ["exact.bin", "index.html"]
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", str(LIMIT))
+    assert sorted(exporter._copy_tree(src, dest, (), RunCopy(), left, "site/")) == ["exact.bin", "index.html"]
     assert sorted(item["path"] for item in left) == ["site/big.bin", "site/over.bin"] and all(str(LIMIT) in item["why"] for item in left)
     assert not (dest / "big.bin").exists() and not (dest / "over.bin").exists(), "nothing of a refused file is left in the export"
     assert sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()) < 2 * LIMIT + 100
@@ -425,3 +427,21 @@ def test_a_team_export_uses_the_steps_byte_limit_and_says_what_it_left_out(tmp_p
     code = cli.main(["export", "team", "web", "--data-dir", str(s.data_dir), "--out", str(tmp_path / "o2")])
     out = capsys.readouterr().out
     assert code == 0 and "big.bin" in out and "huge.bin" in out and "byte limit" in out
+
+
+@pytest.mark.skipif(not hasattr(os.stat_result, "st_blocks"), reason="this system does not say what a file takes on disk")
+def test_an_export_of_many_sparse_files_under_the_limit_adds_no_more_than_one_folder(tmp_path, monkeypatch):
+    """The round 8 finding: 100 sparse files of exactly one file's limit were all copied (500 MB written at the default limit). The history's real files are not dropped for being large in all."""
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", str(LIMIT))
+    s = make_folder(tmp_path)
+    add_team(s, "web")
+    run = add_task(s, 1, "web", "done", 10, "j2-a")
+    for i in range(100):
+        sparse(run / "site" / f"s{i:03d}.bin", LIMIT)
+    (run / "artifacts").mkdir()
+    for i in range(5):
+        (run / "artifacts" / f"doc{i}.md").write_bytes(b"x" * (LIMIT // 2))
+    folder, info = exporter.export_team(s, "web", tmp_path / "o")
+    assert sum(p.stat().st_size for p in (folder / "site").rglob("*") if p.is_file()) <= LIMIT
+    assert len(info["left_out"]) == 99 and all(item["path"].startswith("site/") for item in info["left_out"])
+    assert len([f for f in info["files"] if f.startswith("artifacts/")]) == 5

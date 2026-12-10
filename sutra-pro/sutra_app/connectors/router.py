@@ -981,6 +981,10 @@ class Router:
             return []
         try:
             token = str(getattr(run_tools, "shell_token", "") or "")
+            if os.path.islink(run_tools.cwd):          # the builder's folder ITSELF became a link: what it names is not the builder's. The link goes (never its target), so nothing is ended or removed through it
+                os.remove(run_tools.cwd)
+                os.makedirs(run_tools.cwd, exist_ok=True)
+                log.warning("builder shell: its folder had become a link; the link was removed and not followed")
             reaped = shell_sweep.reap(run_tools.cwd, token=token)
             swept = shell_sweep.sweep(run_tools.cwd)
             if reaped:

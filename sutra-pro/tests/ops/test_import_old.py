@@ -338,3 +338,16 @@ def test_a_dry_run_whose_rehearsal_cannot_run_still_answers_and_says_so(old, tmp
     code, out = run(["--source", str(old), "--data-dir", str(tmp_path / "data")], capsys)
     assert code == 0 and "could not run" in out.out and "No space left on device" in out.out and "Dry run: nothing was written" in out.out
     assert out.err == ""
+
+
+def test_the_backup_made_before_an_import_says_what_it_does_not_hold(old, tmp_path, capsys, monkeypatch):
+    """D612: the import makes a backup first and printed only its path; a file the backup leaves out (past the limits of a step's folder) was visible only in its MANIFEST.json."""
+    data = tmp_path / "data"
+    assert run(["--source", str(old), "--data-dir", str(data), "--apply"], capsys)[0] == 0
+    monkeypatch.setenv("J2_AGENT_MAX_BYTES", "1000")
+    big = data / "departments" / "web" / "runs" / "j2-20261101-100000-abcd" / "out" / "big.bin"
+    big.parent.mkdir(parents=True)
+    with open(big, "wb") as handle:
+        handle.truncate(50_000)
+    code, out = run(["--source", str(old), "--data-dir", str(data), "--apply"], capsys)
+    assert code == 0 and "Backup written first" in out.out and "Not in it: 1 file(s)" in out.out and "out/big.bin" in out.out
