@@ -1101,7 +1101,7 @@
     },
     "SummaryWaveEstimate": {
       "additionalProperties": false,
-      "description": "What waves would have done with the run's built workflows (waves.estimate, P148/D626).",
+      "description": "What waves would have done with the run's built workflows (waves.estimate, P149/D626).",
       "properties": {
         "cap": {
           "minimum": 0,
@@ -1152,7 +1152,7 @@
     },
     "SummaryWaves": {
       "additionalProperties": false,
-      "description": "The run report's line on waves (P148/D626): the cap it ran with, the waves it ran, and the estimate for waves of 2 or its cap.",
+      "description": "The run report's line on waves (P149/D626): the cap it ran with, the waves it ran, and the estimate for waves of 2 or its cap.",
       "properties": {
         "builders_together": {
           "anyOf": [

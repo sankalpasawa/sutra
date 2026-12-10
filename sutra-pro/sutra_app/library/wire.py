@@ -1314,7 +1314,7 @@ class SummaryRealization(Value):
 
 
 class SummaryWaveEstimate(Value):
-    """What waves would have done with the run's built workflows (waves.estimate, P148/D626)."""
+    """What waves would have done with the run's built workflows (waves.estimate, P149/D626)."""
     cap: Count
     workflows: Count
     waves: Count
@@ -1325,7 +1325,7 @@ class SummaryWaveEstimate(Value):
 
 
 class SummaryWaves(Value):
-    """The run report's line on waves (P148/D626): the cap it ran with, the waves it ran, and the estimate for waves of 2 or its cap."""
+    """The run report's line on waves (P149/D626): the cap it ran with, the waves it ran, and the estimate for waves of 2 or its cap."""
     cap: Optional[Count] = None
     ran: Optional[Count] = None
     builders_together: Optional[Count] = None
@@ -1369,7 +1369,7 @@ class RunSummary(Wire):
     budget: SummaryBudget
     ai_calls: Count
     cycles: Count
-    waves: Optional[SummaryWaves] = None      # P148 (D626)
+    waves: Optional[SummaryWaves] = None      # P149 (D626)
     links: table(Count, 500)
     verification: SummaryVerification
     identity_to_requester_decisions: Count
