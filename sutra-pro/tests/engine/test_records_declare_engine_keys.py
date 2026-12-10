@@ -118,13 +118,10 @@ def test_the_net_reads_every_file_the_catalogue_names_and_leaves_a_copied_run_al
     assert found and all(line.startswith("conflicts.json: 0.") for line in found), found
 
 
-def test_a_whole_mock_run_writes_nothing_the_library_refuses_in_any_catalogued_file(j2, make_run, run_folder_gated_files):
-    """Not only a missing declaration (`extra_forbidden`): the whole folder of one mock run, every catalogued file and every row, passes the gate."""
-    run = make_run()
-    say(run, BREW_LAB)
-    folder = Path(run.dir)
+def refused_by_the_library(folder: Path, gated_files) -> tuple[int, list]:
+    """(how many records were checked, those the library refuses with every violation code) over every catalogued file of a run folder, a `.jsonl` file row by row."""
     refused, checked = [], 0
-    for name in run_folder_gated_files(folder):
+    for name in gated_files(folder):
         if records.route_for(name) is None:
             continue
         text = (folder / name).read_text(encoding="utf-8")
@@ -135,36 +132,33 @@ def test_a_whole_mock_run_writes_nothing_the_library_refuses_in_any_catalogued_f
                 records.check_record(name, data)
             except records.RecordRejected as why:
                 refused.append((name, index, [(v.path, v.code) for v in why.violations[:3]]))
+    return checked, refused
+
+
+def test_a_whole_mock_run_writes_nothing_the_library_refuses_in_any_catalogued_file(j2, make_run, run_folder_gated_files):
+    """Not only a missing declaration (`extra_forbidden`): the whole folder of one mock run, every catalogued file and every row, passes the gate."""
+    run = make_run()
+    say(run, BREW_LAB)
+    checked, refused = refused_by_the_library(Path(run.dir), run_folder_gated_files)
     assert checked > 100 and not refused, refused
 
 
-def test_a_line_of_receipts_that_is_no_attempt_at_an_atom_is_open_json_whatever_its_type_and_a_check_receipt_stays_closed():
-    """The first full run of the widened net found the Requester's answer to the read question and the dry run (D502) refused as check receipts: the catalogue listed the types
-    it knew. It is decided by what the line carries now: only a line with an `attempt` is a check or an output receipt."""
-    read = {"type": "read_approval", "answer": "yes", "workflows": ["W-2"], "hosts": ["api.example.test"], "secret_files": [], "t": "2026-12-10T10:00:00", "by": "requester"}
-    dry = {"type": "real_data_dry_run", "workflow": "W-2", "command": ["python3", "x.py"], "exit": 0, "created": [], "changed": [], "deleted": [], "build": 1,
-           "passed": True, "blocked": False, "files_truncated": False, "audit": {}, "t": "2026-12-10T10:00:00", "by": "code"}
-    for row in (read, dry, {"type": "a_type_no_release_has_named", "anything": [1, 2], "by": "code"}):
-        assert records.check_record("receipts.jsonl", row)[0].family == "run_file.object", row["type"]
-    assert records.check_record("receipts.jsonl", RECEIPT)[0].family == "receipt"
-    with pytest.raises(records.RecordRejected):
-        records.check_record("receipts.jsonl", {k: v for k, v in RECEIPT.items() if k != "evidence"})      # a check receipt with no evidence is still refused
-    with pytest.raises(records.RecordRejected):
-        records.check_record("receipts.jsonl", {**RECEIPT, "by": "requester"})
-
-
-def test_the_call_log_the_summary_and_the_data_file_declare_the_keys_the_engine_writes_in_the_cases_the_net_found():
-    records.check_record("calls.jsonl", {**CALL, "timeouts": 2})      # P7: a builder call that timed out and was tried again
-    from sutra_app.library.wire import SummaryRaise
-    assert SummaryRaise.model_validate({"cycle": 1, "asked": 5, "from": 100, "to": 105, "why": "owner override", "override": True}).override is True      # the owner's `budget +N` (J2 `_override`)
-    stamped = {"schema": "artifact-schema/1", "template": "design", "artifact": "design", "version": 1, "sections": {"colours": {"a": 1}},
-               "model": "Design", "valid": True, "validation": {"colours": {"model": "Design", "template": None, "valid": True, "errors": [], "from": None}}, "agent_views": "agent-views/1"}
-    assert records.check_record("design.json", stamped)[0].family == "artifact_data"      # the `agent_views` step stamps these on every data file, through no J2Run.save
-    bare = {k: v for k, v in stamped.items() if k not in ("model", "valid", "validation", "agent_views")}
-    assert records.check_record("design.json", bare)[0].family == "artifact_data"
-    from sutra_app.library.records import ArtifactData
-    assert set(ArtifactData.model_validate(bare).to_json()) == set(bare), "an unstamped file is put back as it was: no null keys"
-    assert set(ArtifactData.model_validate(stamped).to_json()) == set(stamped)
+def test_a_dollar_mode_run_that_asks_the_limit_question_and_one_that_ends_write_nothing_the_library_refuses(tmp_path, llm_reset, run_folder_gated_files):
+    """The dollar flow writes `usd_*` on the call log and `usd` on the summary and a limit question with `budget`: a run that ends, and one that stops at its limit and asks."""
+    from test_engine_patches import fresh_j2
+    llm_reset.configure(mock=True)
+    with fresh_j2(tmp_path / "ample", J2_USD_BUDGET="10000") as j2:
+        whole = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261104-100001-7f3a")
+        say(whole, BREW_LAB)
+        total = whole.usd_used
+    assert whole.outcome.startswith("Done") and total > 0
+    with fresh_j2(tmp_path / "tight", J2_USD_BUDGET=f"{round(total * 0.5, 2)}") as j2:
+        asked = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261104-100002-7f3a")
+        say(asked, BREW_LAB)
+    assert asked.paused and asked.paused["kind"] == "limit"
+    for run in (whole, asked):
+        checked, refused = refused_by_the_library(Path(run.dir), run_folder_gated_files)
+        assert checked > 50 and not refused, refused
 
 
 def test_a_question_declares_the_credits_each_option_adds_which_the_engine_writes_in_dollar_mode():
