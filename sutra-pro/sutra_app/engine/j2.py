@@ -4213,6 +4213,7 @@ class J2Run:
         # J2_TEMPLATE_LIBRARY=1 (template-library/1): the template each workflow's builder fills, chosen by the router
         self.tpl_lib = j2_template_lib.enabled()
         self.tpl_routes, self.tpl_decisions, self.tpl_cur = {}, [], None
+        self.tpl_none = []      # P144 (D624): the workflows whose output type has no template, each with the reason
         self.tpl_similar = {}      # how similar each other business's templates were found to this run's (j2_template_lib.route)
         self.reused_from = None      # step 6: the run template whose folder files this run started from
         self.style = None                              # the style guide, written by the first workflow that runs
@@ -4321,9 +4322,12 @@ class J2Run:
                                      "decisions": self.tpl_decisions, **self._run_tpl_record()})
 
     def _run_tpl_record(self):
-        """What templates.json holds about the run template ({} without one, so the file is as it was)."""
+        """What templates.json holds about the run template ({} without one, so the file is as it was), and P144 (D624) the
+        workflows whose type has no template ("no_template", only when there is one)."""
         t = self.run_tpl
         auto = {"auto_reuse": self.auto_pick} if self.auto_pick else {}      # J2_AUTO_REUSE=1: the scores and the pick
+        if getattr(self, "tpl_none", None):      # P144 (D624)
+            auto = {**auto, "no_template": self.tpl_none}
         if not t:
             return auto
         return {"run_template": {"id": t["id"], "name": t["name"], "selected": t["selected"], "added": t["added"],
@@ -6056,17 +6060,17 @@ class J2Run:
         """P81 (D503): the planner said the brief does not clearly name what is delivered ("named": false) and named other types it
         could be: Identity asks the Requester, one question with the likely choice first. True when it asked. After the answer the
         pick is the plan's one deliverable. A start-page choice, a plan that named it, or no other type it could be asks nothing.
-        P144 (D616): when the plan says needs_real_data, the types whose form runs are listed first; a start-page choice whose form
+        P147 (D616): when the plan says needs_real_data, the types whose form runs are listed first; a start-page choice whose form
         runs nothing is asked about once (with builder tools on and a type that runs to offer): keep it, or build a type that runs."""
         pick = self.__dict__.get("deliverable_pick")
         if pick:
             r["deliverables"] = [pick]
             return False
         plan = r.get("plan") if isinstance(r.get("plan"), dict) else {}
-        real = plan.get("needs_real_data") is True      # P144 (D616)
+        real = plan.get("needs_real_data") is True      # P147 (D616)
         runs = lambda k: j2_types.runs(j2_types.info(k).get("form"))      # noqa: E731
         known = [k for k in j2_types.names() if not self._doc_type(k)]
-        if self.output and real and llm.tools_on() and not runs(self.output):      # P144 (D616): the start-page pick cannot read their accounts
+        if self.output and real and llm.tools_on() and not runs(self.output):      # P147 (D616): the start-page pick cannot read their accounts
             alts = [k for k in dict.fromkeys(list(r.get("deliverables") or []) + known) if k in known and runs(k)][:3]
             if not alts:
                 return False
@@ -6087,7 +6091,7 @@ class J2Run:
             return False
         self.deliverable_r = copy.deepcopy(r)
         choices = [likely] + alts
-        if real:      # P144 (D616): the types whose form runs first, the planner's order kept within each group
+        if real:      # P147 (D616): the types whose form runs first, the planner's order kept within each group
             choices.sort(key=lambda k: not runs(k))
         why = next((str(d.get("why") or "").strip() for d in j2_realization.lst(plan.get("deliverables"))
                     if isinstance(d, dict) and d.get("type") == likely), "")
@@ -6106,7 +6110,7 @@ class J2Run:
         if i is None:
             low = answer.lower()
             i = next((n for n, k in enumerate(choices) if k.lower() in low or j2_types.info(k)["label"].lower() in low), None)
-            if i is None and h.get("keep") and "keep" in low:      # P144 (D616): "keep" keeps the start-page pick
+            if i is None and h.get("keep") and "keep" in low:      # P147 (D616): "keep" keeps the start-page pick
                 i = 0
         if i is None or not 0 <= i < len(choices):
             self._ask_user("I couldn't tell which you chose.", [q], "deliverable", handoff=h)
@@ -6168,7 +6172,7 @@ class J2Run:
                                      mocks=j2_realization.deliverable_mocks(goal, offline, sends=lambda: (      # P54 (D470): offline only
                                          j2_send.detect_deeds(*said) if self.mock_sends is None else self.mock_sends),
                                          documents=offline_docs), trail=True,      # P46 (D452); documents: P56 (D472)
-                                     picked=bool(self.output))      # P144 (D616): a start-page pick is asked about, never faulted
+                                     picked=bool(self.output))      # P147 (D616): a start-page pick is asked about, never faulted
         bad = [{"who": t["who"], "seconds": t["seconds"], "chars": len(t["raw"]), "raw": t["raw"][:20000]}
                for t in r.pop("trail", []) if not t["parsed"]]      # P46 (D452): a reply that was not JSON is kept, the rest of the trail is not
         if bad:
@@ -12393,25 +12397,10 @@ class J2Run:
             return self._run_artifact(w, brief, max_calls)
         if self._general():      # the general path: the builder writes files with its tools
             return self._run_tools(w, brief, max_calls)
-        art_kind, art_sec, art_model = None, None, None
-        if self.schemas:      # J2_ARTIFACT_SCHEMA=1: this workflow's own template (a document section, or a page section)
-            art_kind = self.output if self.doc else "website"
-            art_sec = (next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
-                             if isinstance(x, dict) and x.get("kind") == "heading"), None) or w.get("name")) \
-                if self.doc else "Section"
-            art_model = j2_artifact_models.model_for(art_kind, art_sec)
-            if art_model is None:
-                self._event("system", "artifact_schema", f"{fn}: no artifact template for {art_kind} {art_sec!r}; "
-                                                         "this builder keeps the plain reply")
-        art_tpl, art_sec_schema, self.tpl_cur = None, None, None
-        if art_model is not None and self.tpl_lib:      # J2_TEMPLATE_LIBRARY=1: reuse, extend, create, or generic
-            art_tpl = self._route_template(w, art_kind, art_model.SECTION or art_sec)
+        art_kind, art_sec, art_model, art_tpl = self._pick_template(w)      # P144 (D624)
+        art_sec_schema = None
+        if art_model is not None and self.tpl_lib:      # J2_TEMPLATE_LIBRARY=1: the schema of the section the router chose
             if art_tpl is not None:
-                art_sec = art_tpl.section
-                # J2_RUN_TEMPLATES=1: agents read the template by its section, not by the name of its first business
-                # (J2_AUTO_REUSE=1 too: an adapted template keeps the name of the business it was first made for)
-                art_model = j2_template_lib.build_model(art_tpl, **({"label": f"the {art_tpl.section} template v{art_tpl.version}"}
-                                                                    if self.run_tpl or auto_reuse_on() else {}))
                 art_sec_schema = j2_template_lib.transport(art_tpl)
         attempt, failed, evidence, prev_sig, early = 0, [], "", set(), None
         while True:
@@ -13069,6 +13058,7 @@ class J2Run:
                  + ("\nRUBRIC (Audit judges the result against it):\n" + "\n".join(f"{i} {t}" for i, t in self.out["rubric"]))
                  + (f"\nGUIDANCE FOR A {label.upper()} (where it speaks of a reply's sections or code assembling them, "
                     f"write into the files instead):\n{guide}" if guide else "")
+                 + (self._tools_template(w) if self.tpl_lib else "")      # P144 (D624): the router runs on the tools path too
                  + self._artifact_context(w))
         attempt, evidence, r, failed, stop = 0, "", {}, [], None      # D452: no real-path leak check
         fault = None      # P28 (D431): the outside-write fault, for the failure's signature
@@ -13996,7 +13986,76 @@ class J2Run:
         self.post("system", f"Run {rid} pushed to Git ({rel}).")
 
     # ---- J2_TEMPLATE_LIBRARY=1 (template-library/1): the router picks the template a workflow's builder fills
-    def _route_template(self, w, kind, section):
+    def _pick_template(self, w, tools=False):
+        """P144 (D624): the template one workflow's builder fills, on the reply path and on the tools path alike. The artifact
+        comes from the type registry only (j2_types.template_artifact: the output type's own template, else the one its form
+        names); the section is the workflow's heading (a document), or for a page its template's section (an artifact with
+        one section template takes the workflow whatever it is called). J2_TEMPLATE_LIBRARY=1: the router reuses, extends, creates or keeps the generic; a type
+        with no template gets none, recorded with the reason. (kind, section, model, specialised template or None)."""
+        self.tpl_cur = None
+        if not self.schemas:      # J2_ARTIFACT_SCHEMA=1 (the library implies it)
+            return None, None, None, None
+        fn = w["id"]
+        kind, why = j2_types.template_artifact(self.output)
+        sec = next((x.get("target") for a in w.get("atoms") or [] for x in a.get("expected_output") or []
+                    if isinstance(x, dict) and x.get("kind") == "heading"), None) if self.doc else None
+        sec = sec or w.get("name")
+        model = j2_artifact_models.model_for(kind, sec) if kind else None
+        if model is None:
+            why = why if kind is None else f"{kind} has no section template for {sec!r}"
+            self._event("system", "artifact_schema", f"{fn}: no artifact template for {self.output} {sec!r} ({why}); "
+                                                     + ("its builder gets no template" if tools else "this builder keeps the plain reply"))
+            if self.tpl_lib:
+                self._record_no_template(w, sec, why)
+            return None, None, None, None
+        if not self.doc:      # a page section goes by its template's section name, as before P144
+            sec = model.SECTION or sec
+        tpl = None
+        if self.tpl_lib:      # J2_TEMPLATE_LIBRARY=1: reuse, extend, create, or generic
+            tpl = self._route_template(w, kind, model.SECTION or sec, tools=tools)
+            if tpl is not None:
+                sec = tpl.section
+                # J2_RUN_TEMPLATES=1: agents read the template by its section, not by the name of its first business
+                # (J2_AUTO_REUSE=1 too: an adapted template keeps the name of the business it was first made for)
+                model = j2_template_lib.build_model(tpl, **({"label": f"the {tpl.section} template v{tpl.version}"}
+                                                            if self.run_tpl or auto_reuse_on() else {}))
+        return kind, sec, model, tpl
+
+    def _tools_template(self, w):
+        """P144 (D624): the template block of a tools-path builder's task: the template the router chose for this workflow
+        (or the generic it kept), its fields, objects and rules, for a builder that writes files instead of a JSON reply.
+        "" when the output type has no template (recorded in templates.json's "no_template")."""
+        kind, sec, model, tpl = self._pick_template(w, tools=True)
+        t = tpl or (j2_template_lib.generic(kind, model.SECTION or sec) if model is not None else None)
+        if t is None:
+            return ""
+        ref = self._tpl_ref()
+        gen = j2_template_lib.generic(kind, t.section) if tpl is not None else None      # a specialised one keeps its generic's rules too
+        rules = [r for i, r in enumerate([*(gen.rules if gen else []), *t.rules])
+                 if (r.get("name") or r.get("rule")) not in [x.get("name") or x.get("rule") for x in [*(gen.rules if gen else []), *t.rules][:i]]]
+
+        def field(f):
+            return (f"- {f.name}{'*' if f.required else ''} ({f.type}): {f.description or 'no description'}"
+                    + (f"; one of: {', '.join(f.enum)}" if f.enum else ""))
+        return (f"\nYOUR TEMPLATE: {ref.get('template') or t.name} v{ref.get('version') or t.version} ({ref.get('action') or 'generic'}), "
+                f"for {t.section}. Build the section the html field describes; the other fields say what it must contain. "
+                "You write files, not a JSON reply."
+                + "\nFIELDS (* = required):\n" + "\n".join(field(f) for f in t.fields)
+                + ("".join(f"\nOBJECT {o.name}:\n" + "\n".join(field(f) for f in o.fields) for o in t.objects))
+                + ("\nRULES:\n" + "\n".join(f"- {r.get('name') or r.get('rule')}" for r in rules) if rules else ""))
+
+    def _record_no_template(self, w, section, why):
+        """P144 (D624): templates.json's "no_template" keeps one row per workflow whose output type has no template."""
+        wid = w["id"]
+        if any(r.get("workflow") == wid for r in self.tpl_none):
+            return
+        self.tpl_none.append({"run": os.path.basename(self.dir), "t": time.strftime("%Y-%m-%dT%H:%M:%S"), "workflow": wid,
+                              "atom": (w.get("atoms") or [{}])[0].get("id") or "", "output": self.output,
+                              "section": str(section or ""), "action": "none", "reason": why})
+        self.save("templates.json", {"schema": j2_template_lib.SCHEMA, "library": j2_template_lib.lib_dir(),
+                                     "decisions": self.tpl_decisions, **self._run_tpl_record()})
+
+    def _route_template(self, w, kind, section, tools=False):
         """Once per workflow, after J2.e registered it and before its builder runs: reuse, extend or create a
         specialised template, or fall back to the generic one. Records the decision in templates.json, the use in the
         library, and one system line in the chat. Returns the SpecialisedTemplate, or None for the generic."""
@@ -14028,10 +14087,10 @@ class J2Run:
             self._run_tpl_decided(w, first, rec)
         self.tpl_routes[wid] = (t, rec, need)
         self.tpl_decisions.append(rec)
-        if is_page(kind) and self.style is None and not self.doc:
-            gd = j2_template_lib.generic("design", "Style guide")
+        if is_page(kind) and self.style is None and not self.doc and not tools and j2_types.style_guide():      # P144 (D624): the tools path writes no style guide in a reply
+            gd = j2_template_lib.generic(j2_types.style_guide(), "Style guide")
             self.tpl_decisions.append({"run": run_id, "t": rec["t"], "workflow": wid, "atom": aid,
-                                       "artifact": "design", "section": "Style guide", "action": "generic",
+                                       "artifact": j2_types.style_guide(), "section": "Style guide", "action": "generic",
                                        "template": gd.name, "version": gd.version, "kind": "generic", "score": None,
                                        "rule": "-", "reason": "the style guide is written inside the first page "
                                                               "builder's reply, so it keeps the generic template"})

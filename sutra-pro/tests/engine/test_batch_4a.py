@@ -68,7 +68,7 @@ def test_p81_the_planner_is_asked_whether_the_brief_named_it():
     assert '"named": bool' in fmt and '"alternatives": [str]' in fmt
 
 
-# ---- D616 (P144): a brief that reads the Requester's own accounts lands on a deliverable whose form runs, or the Requester is asked
+# ---- D616 (P147): a brief that reads the Requester's own accounts lands on a deliverable whose form runs, or the Requester is asked
 TYPES = [{"name": "website", "form": "page", "needs": [], "after": []}, {"name": "documents", "form": "notes", "needs": [], "after": []},
          {"name": FT, "form": "agent", "needs": [], "after": []}]
 
@@ -85,13 +85,13 @@ def typed(*names, new=None, **top):
     return {"deliverables": ds, "workflows": [{"name": f"Build {d['type']}", "serves": d["type"]} for d in ds], **top}
 
 
-def test_p144_runs_says_whether_a_form_has_a_test_runner(j2ft):
+def test_p147_runs_says_whether_a_form_has_a_test_runner(j2ft):
     runs = j2ft.j2_types.runs
     assert runs("agent") is True
     assert [runs(f) for f in ("notes", "page", "document", "no_such_form", None)] == [False] * 5
 
 
-def test_p144_a_real_data_plan_with_no_runnable_deliverable_gets_one_fault_with_tools_on(j2ft, monkeypatch):
+def test_p147_a_real_data_plan_with_no_runnable_deliverable_gets_one_fault_with_tools_on(j2ft, monkeypatch):
     monkeypatch.setenv("J2_AGENT_TOOLS", "1")
     faults = real_data_faults(j2ft, typed("website", "documents", needs_real_data=True))
     assert len(faults) == 1 and FT in faults[0] and "agent" in faults[0] and "needs_real_data" in faults[0]
@@ -103,25 +103,25 @@ def test_p144_a_real_data_plan_with_no_runnable_deliverable_gets_one_fault_with_
     assert real_data_faults(j2ft, typed("documents", needs_real_data=True), picked=True) == []      # a start-page pick: asked instead
 
 
-def test_p144_no_runnable_type_in_types_is_named_none(j2ft, monkeypatch):
+def test_p147_no_runnable_type_in_types_is_named_none(j2ft, monkeypatch):
     monkeypatch.setenv("J2_AGENT_TOOLS", "1")
     faults = j2ft.j2_realization.deliverable_faults(typed("documents", needs_real_data=True), TYPES[:2])
     assert any("(in TYPES: none;" in f for f in faults)
 
 
-def test_p144_with_tools_off_a_real_data_plan_gets_no_fault(j2ft):
+def test_p147_with_tools_off_a_real_data_plan_gets_no_fault(j2ft):
     assert not j2ft.llm.tools_on()
     assert real_data_faults(j2ft, typed("website", "documents", needs_real_data=True)) == []
 
 
-def test_p144_the_planner_states_needs_real_data_once_per_brief():
+def test_p147_the_planner_states_needs_real_data_once_per_brief():
     from sutra_app.engine import j2_realization
     fmt = j2_realization.plan_fmt(types=[])
     assert '"needs_real_data": bool (true when what this brief asks for reads the Requester\'s own accounts or services' in fmt
     assert fmt.count('"needs_real_data"') == 1
 
 
-def test_p144_the_d503_question_lists_runnable_types_first_when_the_brief_needs_real_data(j2ft, tmp_path, monkeypatch):
+def test_p147_the_d503_question_lists_runnable_types_first_when_the_brief_needs_real_data(j2ft, tmp_path, monkeypatch):
     page = j2ft.j2_types.page_type()
     label = lambda k: f"{j2ft.j2_types.info(k)['label']} ({k})"      # noqa: E731
     for real, order in ((True, [FT, page]), (None, [page, FT]), (False, [page, FT])):
@@ -144,7 +144,7 @@ def start_page(j2ft, tmp_path, monkeypatch, pick, real=True, tools=True):
     return run, calls, seen
 
 
-def test_p144_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it(j2ft, tmp_path, monkeypatch):
+def test_p147_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it(j2ft, tmp_path, monkeypatch):
     run, calls, seen = start_page(j2ft, tmp_path, monkeypatch, "documents")
     assert run._plan_stages() is False and run.paused["kind"] == "deliverable" and seen.get("picked") is True
     q = run.paused["questions"][0]
@@ -159,7 +159,7 @@ def test_p144_a_start_page_pick_that_cannot_run_is_asked_once_and_keep_keeps_it(
     assert run._deliverable_ask(r) is False and r["deliverables"] == ["documents"]      # answered: never asked again in this run
 
 
-def test_p144_a_start_page_pick_switched_to_a_runnable_type_builds_that_type(j2ft, tmp_path, monkeypatch):
+def test_p147_a_start_page_pick_switched_to_a_runnable_type_builds_that_type(j2ft, tmp_path, monkeypatch):
     run, calls, _ = start_page(j2ft, tmp_path, monkeypatch, "documents")
     assert run._plan_stages() is False
     assert run._deliverable_answer(run.paused["handoff"], run.paused["questions"][0], "Option 2") is True
@@ -167,7 +167,7 @@ def test_p144_a_start_page_pick_switched_to_a_runnable_type_builds_that_type(j2f
     assert run._plan_stages() is None and run.output == FT and len(calls) == 1
 
 
-def test_p144_a_start_page_pick_is_not_asked_when_it_runs_needs_no_real_data_or_tools_are_off(j2ft, tmp_path, monkeypatch):
+def test_p147_a_start_page_pick_is_not_asked_when_it_runs_needs_no_real_data_or_tools_are_off(j2ft, tmp_path, monkeypatch):
     for n, (pick, real, tools) in enumerate(((FT, True, True), ("documents", False, True), ("documents", None, True), ("documents", True, False))):
         monkeypatch.delenv("J2_AGENT_TOOLS", raising=False)
         run, _, _ = start_page(j2ft, tmp_path / str(n), monkeypatch, pick, real, tools)

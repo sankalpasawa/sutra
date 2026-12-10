@@ -177,7 +177,7 @@ def host_faults(p, goal):
     return out
 
 
-def plan_faults(p, goal, items=None, types=None, documents=None, picked=False):      # picked: P144 (D616)
+def plan_faults(p, goal, items=None, types=None, documents=None, picked=False):      # picked: P147 (D616)
     """What a plan breaks: [] when it follows the Realization and Certainty sections. Each fault names what to fix.
     items: the active charter numbers (a change); by default done-when positions 1 to n. types (before the
     charter): the type list the deliverables are checked against."""
@@ -377,7 +377,7 @@ def document_faults(p, documents):
 def deliverable_faults(p, types, picked=False):
     """What the choice breaks: no deliverable, a name not in the type list, a needed type left out or put after the
     type that needs it, a workflow serving no deliverable, a deliverable no workflow serves (R4), a brief that needs the
-    Requester's real data with no deliverable whose form runs (P144, D616; not when the Requester picked the type: picked)."""
+    Requester's real data with no deliverable whose form runs (P147, D616; not when the Requester picked the type: picked)."""
     by = {t["name"]: t for t in types}
     names = deliverables(p)
     if not names:
@@ -402,7 +402,7 @@ def deliverable_faults(p, types, picked=False):
     out += [f"workflow {w}: serves {s!r}, which is not in deliverables" for s, ws in serves.items() if s not in names
             for w in ws]
     out += [f"R4: deliverable {n} has no workflow that serves it" for n in names if (n in by or n in new) and n not in serves]
-    # P144 (D616): a brief that reads the Requester's own accounts needs a deliverable whose form runs a program. Code reads only the
+    # P147 (D616): a brief that reads the Requester's own accounts needs a deliverable whose form runs a program. Code reads only the
     # plan's needs_real_data and each form's test_runner. A start-page pick (picked) is not faulted: the Requester is asked (j2.py).
     if p.get("needs_real_data") is True and llm.tools_on() and not picked:
         form = {**{n: spec.get("form") for n, spec in new.items()}, **{n: t["form"] for n, t in by.items()}}
@@ -669,7 +669,7 @@ DELIVERABLES_FMT = (',\n "deliverables": [{"type": str (a type name from TYPES, 
                     '"why": str (one clause)}] (each written document the brief asks for; [] when none),\n '
                     '"sends": ["send_email"|"send_slack_message"] ([] when none),\n "needs_real_data": bool (true when what this '
                     'brief asks for reads the Requester\'s own accounts or services, e.g. their Slack, Gmail or calendar; a file the '
-                    'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P144 (D616)
+                    'Requester gave to this run is not such data),\n "named": bool (false when the brief does not say clearly what is delivered and the first deliverable is your best reading),\n "alternatives": [str] (when named is false: the other types from TYPES it could be, likeliest first; [] otherwise)\n}')      # sends: P54 (D470); documents: P56 (D472); named, alternatives: P81 (D503); needs_real_data: P147 (D616)
 
 
 def plan_fmt(types=None, revise=False, writes=False):
@@ -941,7 +941,7 @@ class Session:
         self.log(f"  {who}: {dt:.0f}s" + ("" if reply is not None else " (reply was not JSON)"))
         return reply
 
-    def plan(self, goal, task, mock, types=None, documents=None, picked=False):      # picked: P144 (D616)
+    def plan(self, goal, task, mock, types=None, documents=None, picked=False):      # picked: P147 (D616)
         """A plan, sent back once with its faults named. Returns (plan, faults still open)."""
         p = self.ask("adaptation", planner_system(), task, mock) or {}
         faults = plan_faults(p, goal, types=types, documents=documents, picked=picked)
@@ -1011,7 +1011,7 @@ class Session:
 
 
 def plan_goal(goal, web=True, out_dir=None, log=print, mocks=None, extra="", types=None, trail=False,      # P46 (D452): trail
-              documents=None, picked=False):      # P56 (D472): the documents the brief asks for, each written by one workflow; picked: P144 (D616), the Requester chose the type on the start page
+              documents=None, picked=False):      # P56 (D472): the documents the brief asks for, each written by one workflow; picked: P147 (D616), the Requester chose the type on the start page
     """The planning half of realization for one charter. mocks: {"checklist", "plan", "revise", "judge"} callables for
     offline runs (plan and revise take the round; judge takes the round, the plan and the question spec), used only
     when llm.MOCK. extra: rules of the system the plan runs in (J2 passes its own), added to Adaptation's task.

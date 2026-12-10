@@ -639,7 +639,7 @@ def test_the_typed_planners_top_level_keys_are_part_of_a_plan():
     new_type = {"label": "FAQ", "form": "document", "recommended_practice": False, "sections": ["Q"], "file": "faq.md"}
     typed = {"deliverables": [{"type": "prd", "why": "w", "new": None}, {"type": "faq", "why": "w", "new": new_type}],
              "documents": [{"file": "a.md", "why": "w"}], "sends": ["send_email"], "named": False, "alternatives": ["site"],
-             "needs_real_data": True}      # P144 (D616)
+             "needs_real_data": True}      # P147 (D616)
     doc = passes("realization_plan", plan(**typed))
     assert doc.sends == ["send_email"] and doc.named is False and doc.alternatives == ["site"] and doc.deliverables[1].new.sections == ["Q"]
     assert doc.needs_real_data is True and doc.wire()["needs_real_data"] is True
