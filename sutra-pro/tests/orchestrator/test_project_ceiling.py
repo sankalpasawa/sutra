@@ -148,11 +148,91 @@ def test_a_step_that_waits_while_another_step_works_does_not_make_the_project_wa
     assert done["stopped"] == [reservation.project_id] and [r["action"] for r in rig.audit("trigger.project_wall")] == ["trigger.project_wall"]
 
 
-def test_a_step_waiting_with_no_question_row_counts_as_waiting_since_its_last_event(rig):
+def test_a_step_waiting_with_no_question_row_is_not_credited_with_a_wait_it_cannot_date(rig):                    # D615 (5): heartbeats advance last_event_at, so it never dated a wait; a step waits only through a question row
     reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
     rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?, status = 'waiting_user'", BASE - 22_100, BASE - 22_000, BASE - 20_000)
     done = tick(rig, 10)
-    assert done["stopped"] == [] and rig.audit("trigger.project_wall") == []
+    assert done["stopped"] == [reservation.project_id] and [r["action"] for r in rig.audit("trigger.project_wall")] == ["trigger.project_wall"]
+
+
+def owner_says(rig, task_id, at, text="Go on"):
+    """The owner's own line in the step's chat: an override is such a line and answers no question row (D415, test_tasks)."""
+    session = rig.sql("SELECT id FROM chat_sessions WHERE kind = 'department' LIMIT 1").fetchone()["id"]
+    rig.sql("INSERT INTO chat_messages(session_id, role, who, kind, text, task_id, at) VALUES (?, 'user', 'user', 'text', ?, ?, ?)", session, text, task_id, at)
+
+
+def test_a_question_the_owner_overrode_stops_counting_as_waiting_at_the_override(rig):                          # D615 (1)
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?, status = 'waiting_user'", BASE - 30_100, BASE - 30_000, BASE + 5)
+    for task_id in tasks.values():
+        ask(rig, task_id, BASE - 20_000)                                                                      # a question that stays open: the override does not answer it ...
+        owner_says(rig, task_id, BASE - 19_000)                                                               # ... the owner overrode it 1000 s later and the step ran on
+        ask(rig, task_id, BASE - 100)                                                                         # a second question, 100 s ago: only now does the step wait again
+    done = tick(rig, 10)
+    assert done["stopped"] == [reservation.project_id], "30010 s - (1000 + 110) s of waiting is 28900 s of work: over the wall; counted to now the first question would credit 20000 s"
+
+
+def test_a_question_left_open_when_its_step_ended_counts_until_the_step_ended(rig):                               # D615 (1)
+    from sutra_app.orchestrator.conductor import Conductor
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    pid = reservation.project_id
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?, status = 'stopped', ended_at = ?", BASE - 5100, BASE - 5000, BASE + 5, BASE - 1000)
+    ask(rig, tasks["a1"], BASE - 4000)
+    ask(rig, tasks["a2"], BASE - 4000)
+    with rig.t.db.tx() as tx:
+        assert Conductor._paused_seconds(tx, pid, BASE, BASE - 5000) == 3000                                    # the wait ran from the question to the stop, and not on to now
+
+
+def test_a_step_the_owner_has_not_yet_kept_or_set_aside_is_a_wait_for_the_owner(rig):                            # D615 (4)
+    from sutra_app.orchestrator.conductor import Conductor
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    pid = reservation.project_id
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?, status = 'done'", BASE - 22_100, BASE - 22_000, BASE + 5)
+    rig.sql("UPDATE tasks SET ended_at = ? WHERE id = ?", BASE - 20_500, tasks["a2"])
+    rig.sql("UPDATE tasks SET ended_at = ? WHERE id = ?", BASE - 20_000, tasks["a1"])
+    rig.sql("UPDATE agent_nodes SET state = 'done' WHERE plan_ref = 'a2'")
+    rig.sql("UPDATE agent_nodes SET state = 'awaiting_approval' WHERE plan_ref = 'a1'")                          # its work is over; the owner has not said keep or set aside
+    rig.sql("INSERT INTO approvals(id, project_id, node_id, tier, request_json, status, expires_at, created_at) VALUES ('ap_x', ?, ?, 2, '{\"kind\": \"scope_violation\"}', 'open', ?, ?)",
+            pid, rig.node_of(tasks["a1"])["id"], BASE + 86_400, BASE - 19_900)
+    with rig.t.db.tx() as tx:
+        assert Conductor._paused_seconds(tx, pid, BASE, BASE - 22_000) == 19_900, "from the question about its files to now: no pause row was written here, the node's own state decides"
+    rig.sql("UPDATE approvals SET status = 'allowed_once', decided_at = ?", BASE - 10_000)
+    rig.sql("UPDATE agent_nodes SET state = 'done' WHERE plan_ref = 'a1'")
+    with rig.t.db.tx() as tx:
+        assert Conductor._paused_seconds(tx, pid, BASE, BASE - 22_000) == 0, "answered: the node left the state, and a decided approval is no wait of its own"
+
+
+def test_a_step_waiting_for_the_owners_decision_with_no_approval_row_counts_from_the_end_of_its_work(rig):        # D615 (4)
+    from sutra_app.orchestrator.conductor import Conductor
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", [])])
+    pid = reservation.project_id
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, last_event_at = ?, status = 'done', ended_at = ?", BASE - 5100, BASE - 5000, BASE + 5, BASE - 3000)
+    rig.sql("UPDATE agent_nodes SET state = 'awaiting_approval' WHERE plan_ref = 'a1'")
+    rig.sql("UPDATE agent_nodes SET state = 'done' WHERE plan_ref = 'a2'")
+    with rig.t.db.tx() as tx:
+        assert Conductor._paused_seconds(tx, pid, BASE, BASE - 5000) == 3000
+
+
+def test_the_waits_of_a_project_are_read_with_one_query_on_the_chat_whatever_the_number_of_steps(rig):           # D615 (2)
+    from sutra_app.orchestrator.conductor import Conductor
+    reservation, tasks = running(rig, [("a1", "web", []), ("a2", "sales", []), ("a3", "ops", [])])
+    for task_id in tasks.values():
+        ask(rig, task_id, BASE - 100, BASE - 50)
+    seen: list[str] = []
+    with rig.t.db.tx() as tx:
+        tx.conn.set_trace_callback(seen.append)
+        try:
+            Conductor._waiting_spans(tx, reservation.project_id, BASE)
+        finally:
+            tx.conn.set_trace_callback(None)
+    assert len([sql for sql in seen if "chat_messages" in sql]) == 1
+
+
+def test_the_chat_query_of_the_waits_uses_an_index_on_the_task(rig):                                              # D615 (2)
+    from sutra_app.orchestrator.conductor import WAIT_MESSAGES_SQL
+    plan = " ".join(str(row[3]) for row in rig.sql("EXPLAIN QUERY PLAN " + WAIT_MESSAGES_SQL, "p").fetchall())
+    assert "USING INDEX chat_messages_task" in plan or "USING COVERING INDEX chat_messages_task" in plan, plan
+    assert rig.sql("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'chat_messages_task'").fetchone() is not None
 
 
 def test_the_egress_file_is_read_before_the_write_transaction_and_the_row_is_written_once_even_when_the_stop_fails(rig, settings, monkeypatch):
