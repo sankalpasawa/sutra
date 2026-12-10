@@ -2850,5 +2850,10 @@
   "id": "D623",
   "label": "next run shows `auto` for a pin the registry does not know (D623, amends D591)",
   "anchor": null
+ },
+ {
+  "id": "D624",
+  "label": "the router runs on the tools path; the template comes from the type registry (P144)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

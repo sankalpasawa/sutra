@@ -757,11 +757,27 @@ class AutoReuse(Value):
     scores: Annotated[list[AutoScore], Field(max_length=500)] = Field(default_factory=list)
 
 
+class NoTemplate(Value):
+    """P144 (D624): one row of `no_template` of templates.json: a workflow whose output type has no template in the type registry
+    (no template file of its own, and its form names none), so its builder got none, with the reason."""
+
+    run: Optional[Line200] = None
+    t: Optional[Annotated[str, StringConstraints(max_length=40)]] = None
+    workflow: Line200
+    atom: Annotated[str, StringConstraints(max_length=200)] = ""
+    output: TemplateArtifact
+    section: Annotated[str, StringConstraints(max_length=200)] = ""
+    action: Literal["none"]
+    reason: Text2000
+
+
 class TemplatesFile(_TemplateDoc):
-    """templates.json of a run. `run_template` and `auto_reuse` appear only when a run template or auto-reuse was in play."""
+    """templates.json of a run. `run_template` and `auto_reuse` appear only when a run template or auto-reuse was in play;
+    `no_template` (P144, D624) only when a workflow's output type had no template."""
 
     library: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
     decisions: Annotated[list[TemplateDecision], Field(max_length=2000)] = Field(default_factory=list)
+    no_template: Annotated[list[NoTemplate], Field(max_length=2000)] = Field(default_factory=list)
     run_template: Optional[RunTemplateUse] = None
     auto_reuse: Optional[AutoReuse] = None
 
