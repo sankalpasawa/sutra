@@ -533,6 +533,11 @@ def builder_texts(shell=True, path=None):
     return d
 
 
+def about(form_data, shell=True):
+    """P152 (D628): what a form is, as the planner is told; its "about_no_shell" when builders have no shell and the form gives one."""
+    return (None if shell else form_data.get("about_no_shell")) or form_data.get("about")
+
+
 def practice_rule(entry, form):
     """What a type's prompts add at "{practice}" (the builder's Assumption rule, the no-invented-facts condition and
     rubric item): its form's practice_rule when the type's data says "recommended_practice": true (a policy, guide,
@@ -684,10 +689,15 @@ def _check(name, entry):
            "practice": fill("{practice}"),
            "check_types": tuple(entry["check_types"]),
            "builder": fill(_text(entry["builder"])) if own else entry["builder"],
-           **({"builder_no_shell": fill(_text(twin))} if own and (twin := no_shell_twin(entry["builder"])) else {}),      # P152 (D628)
            "export": entry.get("export"), "done": entry["done"], "output": kind,
            "min_done_when": entry["min_done_when"]}
     out.update({key: fill(_text(entry[k])) for k, key in TEXTS.items() if entry.get(k)})
+    quiet = {key: fill(_text(twin)) for k, key in TEXTS.items() if (twin := no_shell_twin(entry.get(k)))}      # P152 (D628): what reads differently with no shell
+    if own and (twin := no_shell_twin(entry["builder"])):
+        quiet["builder"] = fill(_text(twin))
+    if any(r.get("text_no_shell") for r in entry["rubric"]):
+        quiet["rubric"] = tuple((r["id"], (r.get("text_no_shell") or r["text"]).replace("{practice}", fill("{practice}"))) for r in entry["rubric"])
+    out["no_shell"] = quiet
     # the kinds of done-when item Identity tags at J2.a (cost.item_parts): part -> what it is about; the default kind
     # for an untagged item; mock_words only for the mock Identity's tags
     parts = entry["cost"].get("item_parts") or ()

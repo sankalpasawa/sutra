@@ -772,7 +772,7 @@ def types_text(types):
             "type.\nsends: list a send only when the Requester asks that a finished file of this "
             "run be sent to them by email or Slack. What the built product will do is not a send of this run, and a sentence "
             "that forbids sending is not one.\nFORMS (how a type is built):\n"
-            + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+            + "\n".join(f"{k}: {j2_types.about(v, llm.builder_shell())}" for k, v in j2_types.forms().items()
                         if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
 
 

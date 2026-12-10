@@ -316,7 +316,7 @@ def test_the_pinned_own_files_are_the_second_table_and_the_files_on_disk():
     module = vendor_module()
     section = MD.read_text(encoding="utf-8").split("## Sutra's own data files")[1]
     table = dict(re.findall(r"^\| `([^`]+)` \| P(?:87|152) \| `([0-9a-f]{64})` \|$", section, re.M))
-    assert table == module.OWN_FILES and len(table) == 8      # P152 (D628) added the three no-shell twins
+    assert table == module.OWN_FILES and len(table) == 9      # P152 (D628) added the four no-shell twins
     for rel, digest in module.OWN_FILES.items():
         assert sha((REPO / rel).read_bytes()) == digest, rel
 
@@ -345,7 +345,7 @@ def test_the_checkout_is_exactly_what_the_pin_and_the_patches_make(capsys):
     module = vendor_module()
     assert module.main(["--from-git", "--check"]) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[-1] == "vendor_j2 --check: 515 files, ok", out
+    assert out.splitlines()[-1] == "vendor_j2 --check: 516 files, ok", out
 
 
 def managed_copy(module, files, tmp_path):
@@ -384,7 +384,7 @@ def test_one_hand_edit_to_the_real_engine_is_named_by_file_line_and_patch_and_it
     types.write_text(types_text.replace('"noun": "documents", "deliverable": true', '"noun": "documentz", "deliverable": true'), encoding="utf-8")
     found = module.compare(built, copy, ranges)
     assert [f.split("\n")[0] for f in found] == ["differs: sutra_app/engine/artifacts/types.json (1 region(s))", "differs: sutra_app/engine/j2.py (1 region(s))"]
-    assert found[0].split("\n")[1].startswith("    line 114 (inside P56, P138): expected ")
+    assert found[0].split("\n")[1].startswith("    line 115 (inside P56, P138): expected ")
     types.write_text(types_text, encoding="utf-8")
     target.write_text(original, encoding="utf-8")
     assert module.compare(built, copy, ranges) == []      # the revert is clean

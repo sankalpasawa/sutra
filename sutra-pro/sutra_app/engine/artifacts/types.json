@@ -32,6 +32,7 @@
     },
     "agent": {
       "about": "a folder of files a builder writes and runs with its tools (code, scripts, configs), with a test it runs",
+      "about_no_shell": "a folder of files a builder writes with its file tools (code, scripts, configs), with a test that code runs",
       "output": "folder", "min_done_when": 1, "folder": "{name}", "file": "{name}/*", "builder": "templates/agent/builder.md", "preview": "folder", "export": null,
       "test_runner": ["python3", "{target}"], "tests": true,
       "check_types": ["file-exists", "test-passed", "inside-folder", "facts-present"],
@@ -40,7 +41,7 @@
         {"id": "A-1", "text": "The {lower} does the one job the charter names, and nothing else"},
         {"id": "A-2", "text": "It touches only what the charter says it may touch"},
         {"id": "A-3", "text": "Every must-never-do item in the charter is enforced in the {lower}'s own instructions or code"},
-        {"id": "A-4", "text": "Its test exercises the main job, and it passed when the builder ran it"}
+        {"id": "A-4", "text": "Its test exercises the main job, and it passed when the builder ran it", "text_no_shell": "Its test exercises the main job, and it passed when code reran it"}
       ],
       "done": "Done: the {label} is workable. Its test passed when code reran it and every done-when item, rubric item and necessary condition passes.",
       "ready": "Your {lower} is ready.",

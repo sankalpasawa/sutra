@@ -12440,6 +12440,11 @@ def deliverable_faults(p, types, picked=False):
 '''),
 )
 P152_EDITS = (      # D628: where builders have no shell, J2's prompts say so and ask them to run nothing
+    Over("P152", "j2.py", r'''        self.out = output_def(self.output) if self.output else None
+''', r'''        self.out = output_def(self.output) if self.output else None
+        if self.out and not llm.builder_shell():      # P152 (D628): its guide, atom rules and rubric (builder, planner and Audit read them) for a builder with no shell
+            self.out = {**self.out, **(self.out.get("no_shell") or {})}
+'''),
     Over("P152", "j2.py", r'''            self.ATOM_RULES += "\n" + (j2_types.builder_tools().get("atom_rules") or "")
 ''', r'''            self.ATOM_RULES += "\n" + (j2_types.builder_texts(llm.builder_shell()).get("atom_rules") or "")      # P152 (D628): no shell, no word of one
 '''),
@@ -12450,7 +12455,7 @@ P152_EDITS = (      # D628: where builders have no shell, J2's prompts say so an
     Over("P152", "j2.py", r'''plan_goal(self.goal, web=llm.tools_on(), log=lambda m: None, extra=self._real_note(),''', r'''plan_goal(self.goal, web=llm.tools_on() and llm.builder_shell(), log=lambda m: None, extra=self._real_note(),'''),
     Over("P152", "j2.py", r'''        guide = self.out["builder"]
         task0 = (''', r'''        shell = llm.builder_shell()      # P152 (D628): a builder with no shell is never told to run anything
-        guide = self.out["builder"] if shell else self.out.get("builder_no_shell") or self.out["builder"]
+        guide = self.out["builder"] if shell else (self.out.get("no_shell") or {}).get("builder") or self.out["builder"]
         code_runs = (f" Code runs your test after your call, with: {runner} ({{target}} = the test file). You cannot run it or "
                      "anything else: where a line below says to test, write that test so that it passes when code runs it.")
         task0 = ('''),
@@ -12482,12 +12487,35 @@ def builder_texts(shell=True, path=None):
     return d
 
 
+def about(form_data, shell=True):
+    """P152 (D628): what a form is, as the planner is told; its "about_no_shell" when builders have no shell and the form gives one."""
+    return (None if shell else form_data.get("about_no_shell")) or form_data.get("about")
+
+
 def practice_rule(entry, form):
 '''),
-    Over("P152", "j2_types.py", r'''           "builder": fill(_text(entry["builder"])) if own else entry["builder"],
-''', r'''           "builder": fill(_text(entry["builder"])) if own else entry["builder"],
-           **({"builder_no_shell": fill(_text(twin))} if own and (twin := no_shell_twin(entry["builder"])) else {}),      # P152 (D628)
+    Over("P152", "j2_types.py", r'''    out.update({key: fill(_text(entry[k])) for k, key in TEXTS.items() if entry.get(k)})
+''', r'''    out.update({key: fill(_text(entry[k])) for k, key in TEXTS.items() if entry.get(k)})
+    quiet = {key: fill(_text(twin)) for k, key in TEXTS.items() if (twin := no_shell_twin(entry.get(k)))}      # P152 (D628): what reads differently with no shell
+    if own and (twin := no_shell_twin(entry["builder"])):
+        quiet["builder"] = fill(_text(twin))
+    if any(r.get("text_no_shell") for r in entry["rubric"]):
+        quiet["rubric"] = tuple((r["id"], (r.get("text_no_shell") or r["text"]).replace("{practice}", fill("{practice}"))) for r in entry["rubric"])
+    out["no_shell"] = quiet
 '''),
+)
+P152_EDITS += (      # D628: what the planner and Audit are told of a run's builders
+    Over("P152", "j2_realization.py", r'''            + "\n".join(f"{k}: {v.get('about')}" for k, v in j2_types.forms().items()
+                        if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
+''', r'''            + "\n".join(f"{k}: {j2_types.about(v, llm.builder_shell())}" for k, v in j2_types.forms().items()
+                        if not j2_types.templated_form(k)))      # P56 (D472): a document is a file, never a form to choose
+'''),
+    Over("P152", "artifacts/types.json", r'''      "about": "a folder of files a builder writes and runs with its tools (code, scripts, configs), with a test it runs",
+''', r'''      "about": "a folder of files a builder writes and runs with its tools (code, scripts, configs), with a test it runs",
+      "about_no_shell": "a folder of files a builder writes with its file tools (code, scripts, configs), with a test that code runs",
+'''),
+    Over("P152", "artifacts/types.json", r'''{"id": "A-4", "text": "Its test exercises the main job, and it passed when the builder ran it"}''',
+         r'''{"id": "A-4", "text": "Its test exercises the main job, and it passed when the builder ran it", "text_no_shell": "Its test exercises the main job, and it passed when code reran it"}'''),
 )
 EDITS = (J2_EDITS + OTHER_EDITS + RECONCILED_EDITS + AUDIT_LIMIT_EDITS + REAL_RUN_HOLD_EDITS + SETTLED_EDITS + CHAIN_EDITS + P144_EDITS + P145_EDITS      # CHAIN_EDITS: D591's overlays are written over the text of everything above; P144_EDITS and P145_EDITS (D624) over theirs
          + DOCS_PLAIN_EDITS + REAL_DATA_FORM_EDITS + P152_EDITS)      # P146 (D617), then P147 (D616), then P152 (D628): over all of them
@@ -12593,7 +12621,7 @@ PATCH_NOTES = {
     "P145": '(D624; prompt-changing per D249 only for a page type without a template of its own, with the template library on, which no golden scenario has) `artifacts/types.json`: the page form names its section template, `"section_template": "templates/website/generic.json"`, so a page type without a template of its own (a run\'s `web_app`) fills the website section template through the registry (`j2_types.template_artifact`, P144). A new key, not the form\'s `template`: that one makes a form a templated form (D472, `templated_form`), which the planner, the start page and a new type never offer.',
     "P146": "(D617, SUT-68; prompt-changing per D249 only with builder tools off, where a new builder prompt, `PLAIN_FMT` and the output folder's files, is reached: with tools on every prompt and golden is as before) a writing-only brief is built when builder tools are off (the Claude CLI missing or signed out, a Codex-only router, J2_AGENT_TOOLS=0): `_deliverables` plans the documents product instead of stopping with \"Writing documents needs builder tools\", `_general` is true for it (`_plain_docs`), and `_run_tools` makes each attempt ONE plain call (`_plain_build`, no `run_tools` grant, so any provider) whose reply is the tools path's JSON and then each file between a line `<<<FILE <path>` and a line `FILE>>>`. Code reads it (`plain_files`, `plain_path`: relative only, no `..`, no absolute, drive, UNC or `~` path, no link anywhere from the output folder down, inside the folder once resolved, the folder within J2_AGENT_MAX_FILES and J2_AGENT_MAX_BYTES) and writes the files all or none (`write_files`: temp files, then each moved; a failure puts back what was moved); a reply that breaks a rule writes nothing and is tried once more with the error (BuilderToolFault kind `reply`), then the workflow fails in plain words. The run folder's before/after check stays as a backstop. The prompt carries the folder's files as they are (`_plain_folder`: never through a link, each cut at INPUT_LIMIT). `_real_note` reads the documents type from `j2_types.info` when `type_list` (which offers no folder type with tools off) does not list it. `_mock_tools(blocks=True)` is the scripted plain reply.",
     "P147": "(D616, SUT-70; prompt-changing per D249: the deliverables planner's format, DELIVERABLES_FMT, asks for one new top-level field, `needs_real_data`) the deliverables planner states once per brief whether what it asks for reads the Requester's own accounts or services (`needs_real_data`; a file given to the run is not such data). Code reads only that field and each form's `test_runner` (`j2_types.runs(form)`): with builder tools on, `deliverable_faults` adds one fault when it is true and no deliverable of the plan (a type of TYPES or a `new` type) has a form that runs, naming the runnable types (or none) and forms; the planner fixes it on its one retry. The D503 question lists the types whose form runs first when it is true (stable, the planner's order within each group). A type the Requester chose on the start page is never faulted (`picked`, threaded through `plan_goal`, `Session.plan` and `plan_faults`): when it is true, tools are on and the chosen type's form does not run, Identity asks once through the D503 question (kind `deliverable`, which pauses like it): keep the choice (first option, Decide for me's answer; a reply that says keep) or build a type whose form runs, saying that if they keep it nothing in the run reads their accounts and the parts that need their real data stay open (D603 still applies). The answer is the run's `deliverable_pick`, so a resumed run does not ask again. No type that runs to offer: nothing is asked",
-    "P152": "(D628; prompt-changing per D249 only for a live run whose builders have no shell, which no golden scenario is) where the host says builders have no shell (`llm.builder_shell`), J2 writes its prompts for file tools only: the atom rules and the tools builder's role file are the `_no_shell` twins that lie beside them (`j2_types.no_shell_twin`, `builder_texts`), a form's builder guide is its twin when it has one, the builder's task says code runs the test and that a line asking to test means writing the test, instead of asking it to run it, and the deliverables planner is told there is no web access. The twins are Sutra's own files (OWN_FILES).",
+    "P152": "(D628; prompt-changing per D249 only for a live run whose builders have no shell, which no golden scenario is) where the host says builders have no shell (`llm.builder_shell`), J2 writes its prompts for file tools only: the atom rules and the tools builder's role file are the `_no_shell` twins that lie beside them (`j2_types.no_shell_twin`, `builder_texts`), a form's builder guide and atom rules are their twins when they have one, its rubric items and its description for the planner are the `text_no_shell` and `about_no_shell` that `artifacts/types.json` gives beside them (the test passed when code reran it, not when the builder ran it: builder, planner and Audit read these), the builder's task says code runs the test and that a line asking to test means writing the test, instead of asking it to run it, and the deliverables planner is told there is no web access. The twins are Sutra's own files (OWN_FILES).",
 }
 
 
@@ -12604,7 +12632,7 @@ PATCH_NOTES = {
 # script writes from this table.
 OWN_PATCH = "P87"
 # a file of Sutra's own that a later patch added names that patch in the second table
-OWN_PATCH_OF = {f"sutra_app/engine/templates/{name}": "P152" for name in ("agent/builder_no_shell.md", "atom_rules_no_shell.md", "builder_no_shell.md")}
+OWN_PATCH_OF = {f"sutra_app/engine/templates/{name}": "P152" for name in ("agent/atom_rules_no_shell.md", "agent/builder_no_shell.md", "atom_rules_no_shell.md", "builder_no_shell.md")}
 OWN_NOTE = ("Files of the engine's data folders that J2 does not have (P87): Sutra added them by hand, so no J2 path and no J2 sha256. "
             "`tests/engine/test_engine_vendor.py` holds each to its hash and to this list, as it does the table above.")
 OWN_FILES = {
@@ -12613,6 +12641,7 @@ OWN_FILES = {
     "sutra_app/engine/templates/notes/builder.md": "800759c15cf4822227ef5268ba0a4f56cb69a7890c6ec70fe679a4ce1f928bf6",
     "sutra_app/engine/templates/notes/charter.txt": "cb72ae39620b7ed7b9468a73b30328a447d6041ab1b2df1f91a6a0a6c1b6c3b9",
     "sutra_app/engine/templates/notes/intake.md": "5c0176d9b58afc72def9aff26b0cfc008c7e7e9147c3f5a7290bd9d1e4e242b3",
+    "sutra_app/engine/templates/agent/atom_rules_no_shell.md": "6f8f755ef5bb343a505124c384fc23023f402445b2f519e5b6cf6c070eb31df8",      # P152 (D628)
     "sutra_app/engine/templates/agent/builder_no_shell.md": "b30cf74bacb14ec284751fac5ef4c59657e1a35742ff45cf587138c5e9cf52d5",      # P152 (D628)
     "sutra_app/engine/templates/atom_rules_no_shell.md": "7529210919c16bebbe156ccd04e4828dd48b94a1ec59667a52102d71a78a222c",      # P152 (D628)
     "sutra_app/engine/templates/builder_no_shell.md": "71c8a879c0b41d8fc3174dfb8e713436f290b0cd45fb68617ddd6fe15e4dd60f",      # P152 (D628)
