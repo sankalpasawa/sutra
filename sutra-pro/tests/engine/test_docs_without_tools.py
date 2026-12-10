@@ -199,6 +199,18 @@ def test_p144_a_linked_folder_is_never_written_through(j2, tmp_path):
     assert not list(elsewhere.iterdir()) and "goes through a link" in seen[1]["prompt"]
 
 
+def test_p144_a_link_in_the_middle_of_a_path_is_never_written_through(j2, tmp_path):
+    """docs/link/file.md: a real folder, then a link, then the file; not only a link as the first or the last name."""
+    run, w, out = docs_run(j2, tmp_path)
+    (out / "docs").mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(elsewhere, out / "docs" / "link", target_is_directory=True)
+    seen = scripted(run, reply(("docs/link/file.md", "# Over\n")), GOOD)
+    build(run)
+    assert not list(elsewhere.iterdir()) and "goes through a link (docs/link)" in seen[1]["prompt"]
+
+
 @pytest.mark.parametrize("name, value, words", [("J2_AGENT_MAX_FILES", "1", "over J2_AGENT_MAX_FILES (1)"),
                                                 ("J2_AGENT_MAX_BYTES", "40", "over J2_AGENT_MAX_BYTES (40)")])
 def test_p144_a_reply_over_a_limit_writes_nothing(j2, tmp_path, monkeypatch, name, value, words):
