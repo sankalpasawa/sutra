@@ -73,8 +73,8 @@ def test_bad_files_fail_with_evidence(tmp_path):
     c = {"type": "file-shape", "format": "python", "rule": {"rule": "defines", "names": ["f"]}}
     assert fs.run({**c, "target": "a.py"}, str(tmp_path))["pass"] is False
     md = {"type": "file-shape", "format": "markdown", "rule": {"rule": "min_words", "min": 1}}
-    b = fs.run({**md, "target": "b.md"}, str(tmp_path))      # read with replacement, no raise
-    assert b["pass"] in (True, False) and b["evidence"]
+    b = fs.run({**md, "target": "b.md"}, str(tmp_path))      # not UTF-8: a failed check, no raise
+    assert b["pass"] is False and "UTF-8" in b["evidence"]
     big = fs.run({**md, "target": "c.md"}, str(tmp_path))
     assert big["pass"] is False and "2000000" in big["evidence"]
 

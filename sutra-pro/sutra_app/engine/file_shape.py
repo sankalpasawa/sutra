@@ -5,6 +5,7 @@ are copies of j2.MD_HEADING, strip_md and md_sections). `pass` is True, False, o
 (opened_this_run with no record of fetched pages). Python 3.9 syntax throughout.
 """
 import ast
+import fnmatch
 import json
 import os
 import re
@@ -43,7 +44,7 @@ def heading_matches(pattern: str, heading: str) -> bool:
     if not p:
         return False
     if "*" in p:
-        return re.fullmatch(".*".join(re.escape(part) for part in p.split("*")), h, re.S) is not None
+        return fnmatch.fnmatchcase(h, p)
     return h.startswith(p)
 
 
@@ -359,4 +360,7 @@ def run(c: dict, root: str, fetched: Optional[Set[str]] = None) -> dict:
         return _fail(f"file could not be read: {e.__class__.__name__}")
     if len(raw) > MAX_BYTES:
         return _fail(f"file is over {MAX_BYTES} bytes")
-    return check(c["rule"], c.get("format", "text"), raw.decode("utf-8", errors="replace"), fetched)
+    text = raw.decode("utf-8", errors="replace")
+    if "\ufffd" in text:
+        return _fail(f"{target} is not UTF-8")
+    return check(c["rule"], c.get("format", "text"), text, fetched)

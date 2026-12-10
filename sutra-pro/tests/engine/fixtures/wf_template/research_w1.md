@@ -5,7 +5,7 @@
 **Question.** What do the official Google, Slack and Microsoft documents say about the parts Pulse depends on?
 - reading the five Google Workspace mailboxes read-only through the service account key (delegation and token signing)
 - incremental Gmail sync, history expiry and quotas
-- Slack scopes, whole threads with replies, rate limits, looking up Kaivan by email and the length of a direct message
+- Slack scopes, whole threads with replies, rate limits, looking up the owner by email and the length of a direct message
 - a daily Windows scheduled task that still runs after a missed start
 
 I opened every source below in this run (2026-12-08). Everything here comes from those pages. Anything else is marked **Assumption**. I did not read the key or the token.
@@ -57,7 +57,7 @@ I opened every source below in this run (2026-12-08). Everything here comes from
 13. `conversations.replies` takes `channel`, `ts` (the parent's ts), `oldest`, `latest`, `limit` and `cursor`, and needs the same history scopes. Pulse calls it for every parent message that has replies, so it sees the whole thread.
 14. **Rate limits (S6, S7, S8):** for internal, customer-built ("Custom") apps, both history methods allow 50+ requests per minute with `limit` up to 1,000. Since 2025-05-29, non-Marketplace apps that are commercially distributed (apps created on or after that date, and new installs) are held to **1 request per minute and 15 objects per call** for both methods. **Assumption:** Testlify's bot is an internal app, so the higher limit applies. Pulse should still honour `Retry-After` on HTTP 429 and record a channel as "not checked" instead of failing the whole run.
 15. `users.lookupByEmail` needs `users:read.email` and takes `email=person@example.com`. It is Tier 3. It returns `users_not_found` for an unknown or deactivated user.
-16. `chat.postMessage` needs `chat:write`. Passing Kaivan's user ID (`U…`) as `channel` opens or uses the direct message with him. A DM between other users is not allowed, and `channel_not_found` means the bot may not DM that user. Message length:
+16. `chat.postMessage` needs `chat:write`. Passing the owner's user ID (`U…`) as `channel` opens or uses the direct message with him. A DM between other users is not allowed, and `channel_not_found` means the bot may not DM that user. Message length:
     - `text` should stay within about 4,000 characters (longer messages may be split).
     - Messages over 40,000 characters are cut off and a `message_truncated` warning is returned.
     - Posting is about 1 message per second per channel.
@@ -72,6 +72,6 @@ I opened every source below in this run (2026-12-08). Everything here comes from
 ### What changes in the plan
 Here is what changes:
 - gmail_client.py signs RS256 JWTs per mailbox (`sub` = mailbox) with only the read-only scope. It syncs with `history.list` and falls back to a full 30-day resync on HTTP 404.
-- slack_client.py reads only channels where `is_member` is true, fetches every thread with `conversations.replies`, looks up Kaivan with `users.lookupByEmail`, and keeps the digest under about 4,000 characters.
+- slack_client.py reads only channels where `is_member` is true, fetches every thread with `conversations.replies`, looks up the owner with `users.lookupByEmail`, and keeps the digest under about 4,000 characters.
 - Both clients back off on HTTP 429 and mark a source "not checked" rather than failing the run.
 - schedule.py registers the task from XML with StartWhenAvailable=true, and Pulse itself catches up from the last successful run.
