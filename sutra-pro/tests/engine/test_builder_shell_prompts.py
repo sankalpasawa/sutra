@@ -71,6 +71,31 @@ def test_a_builder_with_a_shell_gets_j2s_texts_as_before(j2, tmp_path, monkeypat
     assert "BUILDERS WORK WITH TOOLS" in rules and "FILE TOOLS ONLY" not in rules
 
 
+def test_the_workflow_still_completes_code_runs_the_test_the_builder_could_not(j2, tmp_path, monkeypatch):
+    """A builder with file tools only writes the program and its test; code runs the test and the workflow is done."""
+    monkeypatch.setenv("J2_AGENT_TOOLS", "1")
+    monkeypatch.setattr(j2.llm, "builder_shell", lambda: False)
+    run = j2.J2Run(run_dir=tmp_path / "runs" / "j2-20261210-100000-d629")
+    run._apply_output(FT)
+    run.goal, run.budget = {"statement": "a tool that adds two numbers", "done_when": ["add.py adds"]}, 100
+    w = {"id": "W-1", "name": "Write the tool", "purpose": "the tool", "outputs": [f"{FT}/add.py"], "status": "registered", "calls_used": 0, "retries_used": 0,
+         "cost": 5, "charged": True, "cycle": 1, "section": "W-1", "covers": [1], "covers_text": ["add.py adds"], "dependencies": [], "kind": "build",
+         "envelope": {"model_call_limit": 1, "retry_limit": 0},
+         "atoms": [{"id": "W-1.a1", "goal": "the tool", "expected_output": [], "verification": [{"text": "its test passes", "type": "test-passed", "target": "test_add.py", "expect": True}]}]}
+    run.workflows = [w]
+    j2.add_workflow_agent("W-1")
+    out = tmp_path / "runs" / "j2-20261210-100000-d629" / FT
+
+    def call(fn, fmt, prompt, mock, **kw):
+        if kw.get("tools"):
+            (out / "add.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+            (out / "test_add.py").write_text("from add import add\nassert add(2, 3) == 5\nprint('ok')\n", encoding="utf-8")
+        return json.loads(OK)
+    run.call = call
+    run._build_workflow({"wid": "W-1"})
+    assert w["status"] == "done" and not w.get("checks_failed"), [m.get("text") for m in run.chat if m.get("who") == "system"]
+
+
 def test_every_tools_prompt_file_has_its_twin(j2):
     """The files the data names for builders with tools, and the guide of each form that gives tools and tests, have a no-shell twin: a new one without it would tell a shell-less builder to run things."""
     from sutra_app.engine import j2_types
